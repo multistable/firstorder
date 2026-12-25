@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of access's application take of its store, under the feature `testing`: an empty database of access's shape, the store on it, its units, which the board's store would begin and finish, an organisation marked removed, and the members that it keeps.
+//! What the tests of access's application take of its store, under the feature `testing`: an empty database of access's shape, the store of the tests' organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which the organisation is made, an organisation marked removed, and the members that it keeps.
 
 use pg::{Failure as Postgres, NotMade, TestDatabase, Transaction};
 use uuid::Uuid;
@@ -44,28 +44,37 @@ impl Empty {
         Ok(Self { test })
     }
 
-    /// Returns the store on the database, whose units read the server's clock.
+    /// Returns the store of the tests' organisation, whose id is the test database's key, `test`, on the database, whose reads read the server's clock.
     #[must_use]
     pub fn store(&self) -> PostgresStore {
-        PostgresStore::new(self.test.database().clone())
+        PostgresStore::new(self.test.bound())
     }
 
-    /// Begins a unit, as the board's store begins one, which reads the server's clock.
+    /// Begins a unit bound to the tests' organisation, as the board's store of that organisation begins one, which reads the server's clock.
     ///
     /// # Errors
     ///
     /// The server's failure, where no unit could be begun.
     pub async fn begin(&self) -> Result<Transaction, Postgres> {
-        self.test.database().begin().await
+        self.test.bound().begin().await
     }
 
-    /// Begins a unit whose one time is `micros`, in microseconds since the Unix epoch, as a unit of a store whose clock a test fixed reads it, so that a test keeps a token that has ended by the server's clock.
+    /// Begins a unit bound to the tests' organisation whose one time is `micros`, in microseconds since the Unix epoch, as a unit of a store whose clock a test fixed reads it, so that a test keeps a token that has ended by the server's clock.
     ///
     /// # Errors
     ///
     /// The server's failure, where no unit could be begun.
     pub async fn begin_at(&self, micros: i64) -> Result<Transaction, Postgres> {
-        self.test.database().fixed(micros).begin().await
+        self.test.bound().fixed(micros).begin().await
+    }
+
+    /// Begins a unit bound to no organisation, as [`begin`](crate::begin) does, in which an organisation is made.
+    ///
+    /// # Errors
+    ///
+    /// The store's failure, where no unit could be begun.
+    pub async fn unbound(&self) -> Result<Transaction, access_ports::Failure> {
+        crate::begin(self.test.database()).await
     }
 
     /// Keeps all that `unit` wrote, as the board's store finishes a unit.

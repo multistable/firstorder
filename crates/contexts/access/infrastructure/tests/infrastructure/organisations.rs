@@ -9,7 +9,7 @@ use pg::{Bound, Key};
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
-use crate::fresh::{DatabaseRole, Fresh, ROLES};
+use crate::empty::{DatabaseRole, Empty, ROLES};
 
 /// Texts at each edge of an organisation's id: its length, its first character, and the characters that follow.
 const EDGES: [&str; 14] = [
@@ -29,14 +29,12 @@ const EDGES: [&str; 14] = [
     "aé",
 ];
 
-/// Makes the organisation `id` in a unit of the store's own, run as the migrations' role, with the person at `address`, the actor `n`, as its member.
-async fn made(fresh: &Fresh, id: &str, address: &str, n: u8) -> ActorId {
-    let store = fresh.store();
-    let unit = store.begin().await.unwrap();
-    let (unit, kept) = store
-        .organisation(unit, &id.parse().unwrap())
-        .await
-        .unwrap();
+/// Makes the organisation `id` in a unit bound to none, by its own store, run as the migrations' role, with the person at `address`, the actor `n`, as its member.
+async fn made(empty: &Empty, id: &str, address: &str, n: u8) -> ActorId {
+    let id: OrganisationId = id.parse().unwrap();
+    let store = empty.store_of(&id);
+    let unit = empty.unbound().await;
+    let (unit, kept) = store.organisation(unit, &id).await.unwrap();
     let (unit, member) = store.actor(unit, &email(address), actor(n)).await.unwrap();
     let unit = store.member(unit, member).await.unwrap();
     store.finish(unit).await.unwrap();
@@ -46,17 +44,17 @@ async fn made(fresh: &Fresh, id: &str, address: &str, n: u8) -> ActorId {
 
 /// The table's domain takes a text as an organisation's id exactly where the id's type takes it, at each of its edges, and each id that it takes is a key of a database.
 ///
-/// Scenario: on a fresh database of access's shape, each text at an edge of an id (one character and two, 39 and 40, a first character that is a digit, a hyphen or upper case, and a later one that is upper case, an underscore, a space, a full stop or not ASCII) is read as an `OrganisationId`, cast to the domain `org_id`, and, where the type takes it, read as a key.
+/// Scenario: on an empty database of access's shape, each text at an edge of an id (one character and two, 39 and 40, a first character that is a digit, a hyphen or upper case, and a later one that is upper case, an underscore, a space, a full stop or not ASCII) is read as an `OrganisationId`, cast to the domain `org_id`, and, where the type takes it, read as a key.
 ///
 /// Expected behavior:
 /// - the domain takes each text that the type takes, and refuses each that it refuses, with the code of a check that a value breaks, `23514`;
 /// - each text that the type takes is a key.
 #[tokio::test]
 async fn the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key() {
-    let fresh = Fresh::create_as(DatabaseRole::Migrations).await;
+    let empty = Empty::create_as(DatabaseRole::Migrations).await;
     let mut domain = Vec::new();
     for text in EDGES {
-        let mut reading = fresh.database().begin().await.unwrap();
+        let mut reading = empty.database().begin().await.unwrap();
         let cast = sqlx::query("SELECT $1::text::org_id")
             .bind(text)
             .execute(reading.connection())
@@ -65,7 +63,7 @@ async fn the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key() {
         drop(reading);
         domain.push(cast.and_then(|error| error.as_database_error()?.code().map(Cow::into_owned)));
     }
-    fresh.remove().await;
+    empty.remove().await;
     let typed: Vec<Option<String>> = EDGES
         .iter()
         .map(|text| {
@@ -93,10 +91,10 @@ async fn the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key() {
 /// - the keeping is refused by the row rule, with the code of a right not held, `42501`.
 #[tokio::test]
 async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
-    let fresh = Fresh::create_as(DatabaseRole::Migrations).await;
-    let grace = made(&fresh, "acme", "grace@example.com", 1).await;
-    let ada = made(&fresh, "beta", "ada@example.com", 2).await;
-    let mut granting = fresh.database().begin().await.unwrap();
+    let empty = Empty::create_as(DatabaseRole::Migrations).await;
+    let grace = made(&empty, "acme", "grace@example.com", 1).await;
+    let ada = made(&empty, "beta", "ada@example.com", 2).await;
+    let mut granting = empty.database().begin().await.unwrap();
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "GRANT SELECT, INSERT ON members TO {}",
         ROLES.callers
@@ -105,7 +103,7 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
     .await
     .unwrap();
     granting.finish().await.unwrap();
-    let callers = fresh.as_role(DatabaseRole::Callers);
+    let callers = empty.as_role(DatabaseRole::Callers);
     let bound = |key: &str| Bound::new(callers.clone(), Key::read(key).unwrap());
     let read = "SELECT org::text, actor FROM members ORDER BY org";
 
@@ -132,7 +130,7 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
         .await
         .unwrap();
     drop(in_none);
-    fresh.remove().await;
+    empty.remove().await;
 
     assert_eq!(acme, [("acme".to_owned(), grace.as_uuid())]);
     assert_eq!(beta, [("beta".to_owned(), ada.as_uuid())]);

@@ -7,7 +7,7 @@ use wire::board::{Command, CommentId, Committed, Move, Role};
 use wire::{Envelope, NextAction};
 
 use crate::answers::{Program, misread};
-use crate::card::{answered, expect, key, refusing, roles, show, unmade};
+use crate::card::{called, expect, key, refusing, roles, show};
 use crate::commands::CARD_MOVE;
 use crate::shell::quoted;
 use crate::words::{Given, Unread};
@@ -28,7 +28,6 @@ struct Words<'a> {
 
 /// Answers `card move` with what its form read of the words after its own, the card and a role of the published language, then `--cites`, `--expect` and `--key` where they are given: what the move wrote, or the refusal whole.
 pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let command = CARD_MOVE.line();
     let &[card, to] = given.places.as_slice() else {
         return misread(&CARD_MOVE, &Unread::Places(given.places.len()));
     };
@@ -59,7 +58,7 @@ pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<
     ]);
     let (key, cites, expect) = match made {
         Ok(made) => made,
-        Err(refused) => return unmade(&command, refused, args),
+        Err(refused) => return refused.envelope(&CARD_MOVE, args, None),
     };
     if let Some(expect) = expect {
         args.insert("expect".to_owned(), Value::from(expect.get()));
@@ -71,7 +70,7 @@ pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<
     });
     let sent = Client::new(program.transport).send(given.card, &moved, &key, expect);
     let again = again(&given, key.as_str());
-    answered(&command, sent, args, vec![show(given.card)], again)
+    called(&CARD_MOVE, sent, args, vec![show(given.card)], again)
 }
 
 /// Returns `card move` as `given` ran it, under `key`, to be run again.

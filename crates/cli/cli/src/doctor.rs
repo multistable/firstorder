@@ -3,11 +3,12 @@
 //!
 //! This crate reads the database's address, as `serve` reads it, and refuses what it gets wrong before anything connects. It knows no database: the [`DoctorReplay`] that it is handed replays the log and hands back what it found, and this leaf answers it, or refuses it `drifted` where a card as kept differs from the fold of its lines.
 
+use serde_json::Map;
 use wire::Envelope;
 use wire::board::{CardId, Replayed, drifted};
 
 use crate::commands::DOCTOR_REPLAY;
-use crate::database::{self, Database, database};
+use crate::database::{self, Addresses, database};
 use crate::describe::describe;
 use crate::refused::Refused;
 use crate::words::Given;
@@ -28,29 +29,20 @@ pub trait DoctorReplay {
 /// Answers `doctor --replay` with what its form read of the words after its own: what the replay found, where no card drifted; the refusal `drifted`, which names each card that did; or the refusal that says why it did not replay. A line whose address is wrong is refused before anything connects.
 pub(crate) fn answer(
     doctor: &dyn DoctorReplay,
-    named: &dyn Database,
+    named: &dyn Addresses,
     given: &Given<'_>,
 ) -> Envelope<Replayed> {
     let command = DOCTOR_REPLAY.line();
-    let describe = vec![describe()];
     let address = given.value("--database");
     let replayed = database(address, named).and_then(|database| doctor.replay(&database));
     match replayed {
         Ok((replayed, cards)) => match drifted(replayed, &cards) {
             None => Envelope::answered(&command, replayed, Vec::new()),
-            Some(refusal) => Envelope::refused(&command, refusal, DRIFTED, describe),
+            Some(refusal) => Envelope::refused(&command, refusal, DRIFTED, vec![describe()]),
         },
         Err(refused) => {
-            let next = if refused.refusal.retryable() {
-                [
-                    vec![database::again(&command, DOCTOR_REPLAY.says, address)],
-                    describe,
-                ]
-                .concat()
-            } else {
-                describe
-            };
-            Envelope::refused(&command, refused.refusal, &refused.fix, next)
+            let again = database::again(&command, DOCTOR_REPLAY.says, address);
+            refused.envelope(&DOCTOR_REPLAY, Map::new(), Some(again))
         }
     }
 }
