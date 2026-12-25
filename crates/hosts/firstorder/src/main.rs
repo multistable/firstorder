@@ -16,6 +16,10 @@ mod serve;
 #[cfg(test)]
 #[path = "../tests/shared/handed.rs"]
 mod handed;
+/// A log line as the program's own tests read it, and the engine's as they expect it: one file, which the built program's tests reach too.
+#[cfg(test)]
+#[path = "../tests/shared/logged.rs"]
+mod logged;
 /// A refusal's parts, read apart, as the program's own tests read them: one file, which each of them reaches here.
 #[cfg(test)]
 #[path = "../tests/shared/refused.rs"]
@@ -32,7 +36,7 @@ use std::process::ExitCode;
     reason = "this is the one place that opens the program's input and output"
 )]
 fn main() -> std::io::Result<ExitCode> {
-    logging::set_up(std::env::var_os(logging::VARIABLE), std::io::stderr);
+    logging::set_up(std::env::var_os(cli::LOG_VARIABLE), std::io::stderr);
     let words: Vec<_> = std::env::args_os().skip(1).collect();
     let database = database::Reader {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
