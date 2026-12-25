@@ -266,7 +266,7 @@ fn values_that_the_chart_takes_and_must_refuse_are_refused() {
 
 /// A manifest that its kind's schema refuses is refused at every kept version, and so is a kind whose schema is not kept.
 ///
-/// Scenario: the `ConfigMap` is given an `immutable` that is text, where its schema asks for a boolean, and a `ServiceAccount` is rendered beside it, of which no schema is kept.
+/// Scenario: the `ConfigMap` is given an `immutable` that is text, where its schema asks for a boolean, and a `ReplicationController` is rendered beside it: a kind of Kubernetes' own, which Deployments replace, so that no chart renders it and no schema of it is kept.
 ///
 /// Expected behavior:
 /// - each rendered copy holds two findings of CHART-003, one for each manifest, each naming the three kept versions; and no other check's.
@@ -278,9 +278,12 @@ fn a_manifest_that_its_kind_s_schema_refuses_is_refused() {
             &format!("{CHART}/templates/configmap.yaml"),
             &format!("{template}immutable: \"yes\"\n"),
         );
-        let account =
-            "apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: {{ .Release.Name }}\n";
-        tree.write(&format!("{CHART}/templates/serviceaccount.yaml"), account);
+        let unkept =
+            "apiVersion: v1\nkind: ReplicationController\nmetadata:\n  name: {{ .Release.Name }}\n";
+        tree.write(
+            &format!("{CHART}/templates/replicationcontroller.yaml"),
+            unkept,
+        );
     });
 
     let found = found(&tree);
@@ -309,7 +312,7 @@ fn a_manifest_that_its_kind_s_schema_refuses_is_refused() {
     );
     assert_eq!(
         said(
-            "The ServiceAccount `greeter` of `v1` is not judged: could not find schema for ServiceAccount"
+            "The ReplicationController `greeter` of `v1` is not judged: could not find schema for ReplicationController"
         ),
         2,
         "{found:?}"
