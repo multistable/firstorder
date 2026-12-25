@@ -12,6 +12,7 @@ language: css
 severity: error
 message: This casts a shadow, and only a button stands proud.
 note: 'Draw it flat, or as a line that opens with `inset`, as `ui/design-system/foundations/shape.md` says.'
+files: ["ui/**"]
 rule:
   kind: declaration
   all:

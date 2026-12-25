@@ -393,7 +393,7 @@ unseen = "A test that waits on what the machine does beside it. A system that ch
 # The lints of the design system's stylesheets, each by the name that its design rules give it.
 
 [no-looping-animation]
-rule = "No stylesheet moves by an animation, or for a time of its own: no `@keyframes`, no `animation` but `none`, and no transition for a time written out, but zero."
+rule = "No stylesheet under `ui/` moves by an animation, or for a time of its own: no `@keyframes`, no `animation` but `none`, and no transition for a time written out, but zero."
 because = "since nothing on a screen loops, and a state changes for the time of a duration design token (`DS-MOTION-001`, `DS-AGENT-002`)"
 fix = "Change the state by a transition of a duration design token, `var(--motion-…)`, as `ui/design-system/foundations/motion.md` says."
 held = ["tools/xtask/rules/no-looping-animation.css.yml"]
@@ -401,7 +401,7 @@ case = "tools/xtask/planted/css/no-looping-animation"
 unseen = "A time that a custom property of the stylesheet's own holds, read by `var()` as a design token is; and what moves by a script, or on a board, which is no stylesheet."
 
 [shadow-on-buttons-only]
-rule = "No stylesheet casts a shadow but a button's: no `box-shadow` or `text-shadow` but `none`, `initial` or one whose every shadow opens with `inset`, and no `drop-shadow()`, in a rule of which a selector does not hold the word `button`."
+rule = "No stylesheet under `ui/` casts a shadow but a button's: no `box-shadow` or `text-shadow` but `none`, `initial` or one whose every shadow opens with `inset`, and no `drop-shadow()`, in a rule of which a selector does not hold the word `button`."
 because = "since only a button stands proud (`DS-SHAPE-002`)"
 fix = "Draw it flat, or as a line that opens with `inset`, as `ui/design-system/foundations/shape.md` says."
 held = ["tools/xtask/rules/shadow-on-buttons-only.css.yml"]
@@ -409,7 +409,7 @@ case = "tools/xtask/planted/css/shadow-on-buttons-only"
 unseen = "A selector that holds the word `button` and names no button; a shadow that a custom property holds, which is seen only where a `box-shadow` or a `text-shadow` takes it, and never in a `filter`; and how far a button stands."
 
 [type-floor]
-rule = "No stylesheet sets text under 11 px: no size under 11 px written in px, in `font-size` or as the size of `font`."
+rule = "No stylesheet under `ui/` sets text under 11 px: no size under 11 px written in px, in `font-size` or as the size of `font`."
 because = "since 11 px is the floor of the type scale, for captions alone (`DS-TYPE-001`)"
 fix = "Take a size of the type scale, in `ui/design-system/foundations/tokens.json`."
 held = ["tools/xtask/rules/type-floor.css.yml"]

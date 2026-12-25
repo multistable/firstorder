@@ -11,6 +11,7 @@ language: css
 severity: error
 message: This text is under 11 px, the floor that `ui/design-system/foundations/type.md` sets.
 note: 'Take a size of the type scale, in `ui/design-system/foundations/tokens.json`.'
+files: ["ui/**"]
 rule:
   kind: declaration
   all:

@@ -9,6 +9,7 @@ language: css
 severity: error
 message: This moves by an animation, or for a time of its own.
 note: 'Change the state by a transition of a duration design token, `var(--motion-…)`, as `ui/design-system/foundations/motion.md` says.'
+files: ["ui/**"]
 rule:
   any:
     - { kind: keyframes_statement }
