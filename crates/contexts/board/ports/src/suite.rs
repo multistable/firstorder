@@ -8,7 +8,6 @@ mod kept;
 mod lines;
 mod lookups;
 mod numbers;
-mod order;
 mod policies;
 mod rebuild;
 mod receipts;
@@ -47,7 +46,6 @@ pub use numbers::{
     a_number_past_its_bound_is_corrupt_and_writes_nothing,
     lines_are_numbered_on_from_the_head_and_each_cards_from_its_revision,
 };
-pub use order::a_call_out_of_the_units_order_is_misused;
 pub use policies::policies_are_numbered_from_one_and_a_board_is_kept_once;
 pub use rebuild::{
     a_replay_folds_every_card_that_the_log_holds_and_finds_one_whose_row_is_gone,
@@ -64,6 +62,7 @@ pub use time::{
     a_units_time_is_read_once_after_its_locks_and_every_line_carries_it,
 };
 pub use units::{
+    a_call_out_of_the_units_order_is_misused,
     a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_passes_it,
     a_line_that_names_no_card_is_fed_and_folds_into_no_card,
     a_unit_dropped_or_failed_writes_nothing,
