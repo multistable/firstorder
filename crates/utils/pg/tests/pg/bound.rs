@@ -175,6 +175,39 @@ async fn a_transaction_bound_after_a_statement_reads_its_key_from_then_on() {
     assert_eq!(later_read, (None, first));
 }
 
+/// A bound database binds a transaction bound to its own key, by whichever handle on the database it was bound, and no other.
+///
+/// Scenario: a test database is bound to `acme` and to `beta`. A transaction of `acme`'s is begun; one of the database bound to none; and one of the database bound to none, then bound to `acme` after its first statement.
+///
+/// Expected behavior:
+/// - `acme` binds its own transaction, and the one bound to `acme` after its first statement;
+/// - `beta` binds none of the three, and `acme` does not bind the transaction bound to none.
+#[tokio::test]
+async fn a_bound_database_binds_a_transaction_of_its_own_key_alone() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let acme = Bound::new(test.database().clone(), Key::read("acme").unwrap());
+    let beta = Bound::new(test.database().clone(), Key::read("beta").unwrap());
+
+    let own = acme.begin().await.unwrap();
+    let none = test.database().begin().await.unwrap();
+    let later = test
+        .database()
+        .begin()
+        .await
+        .unwrap()
+        .bind_to(Key::read("acme").unwrap())
+        .await
+        .unwrap();
+    let by_acme = [acme.binds(&own), acme.binds(&none), acme.binds(&later)];
+    let by_beta = [beta.binds(&own), beta.binds(&none), beta.binds(&later)];
+    drop((own, none, later, acme, beta));
+    test.remove().await.unwrap();
+
+    assert_eq!(by_acme, [true, false, true]);
+    assert_eq!(by_beta, [false, false, false]);
+}
+
 /// A transaction bound to a key already is refused a second key, its own or another, before the server is asked anything.
 ///
 /// Scenario: a test database is bound to `acme`. A transaction of it is asked to be bound to `beta`; another, to `acme` again; a transaction of the database bound to none, bound to `acme` after its first statement, is asked to be bound to `beta`; and a transaction bound to `acme` whose statement Postgres failed is asked to be bound to `beta`.

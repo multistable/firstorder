@@ -41,13 +41,12 @@ impl PostgresStore {
     ///
     /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another.
     fn ours(&self, unit: &Transaction) -> Result<String, Failure> {
-        let key = self.database.key();
-        if unit.key() != Some(key) {
+        if !self.database.binds(unit) {
             return Err(Failure::Misused(
                 "A unit came that is not bound to the store's organisation: a unit writes and reads the actors and the tokens of its own organisation alone.",
             ));
         }
-        Ok(key.as_str().to_owned())
+        Ok(self.database.key().as_str().to_owned())
     }
 }
 
