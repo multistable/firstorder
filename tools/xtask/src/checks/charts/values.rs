@@ -228,7 +228,7 @@ struct Walk<'a> {
     siblings: Siblings,
     /// Each pointer that a `$ref` that the walk follows names in the schema's own document, or names a part of, with whether each such `$ref` stands in the place of an object that `unevaluatedProperties` closes.
     named: BTreeMap<String, Vec<Evaluated>>,
-    /// How many references the walk does not follow.
+    /// How many references the walk does not follow, a part below the root that gives its own `$id` among them.
     unread: usize,
     /// The pointer of each object that takes keys it does not name, with why.
     open: Vec<(String, Opening)>,
@@ -236,7 +236,7 @@ struct Walk<'a> {
 
 /// Puts in `open` the pointer, with why, of each object of `schema`, which stands at `at` of the document that its `$ref`s name, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself, whatever its `type`: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
 ///
-/// A definition, under `$defs` or `definitions`, applies where a `$ref` names it, in the place of the object that holds the `$ref`. So it is judged closed where every `$ref` that names it, or a part of it, stands in the place of an object that `unevaluatedProperties` closes, and on its own where one does not, or none names it. A reference that the walk does not follow may name any definition from any place, so where the schema holds one, every definition is judged on its own. Under a draft before 2019-09, a `$ref` replaces the keywords beside it, so the definition that it names stands where nothing closes it.
+/// A definition, under `$defs` or `definitions`, applies where a `$ref` names it, in the place of the object that holds the `$ref`. So it is judged closed where every `$ref` that names it, or a part of it, stands in the place of an object that `unevaluatedProperties` closes, and on its own where one does not, or none names it. A reference that the walk does not follow may name any definition from any place, and so may a pointer inside a part of the schema that gives its own `$id`, which resolves against that part, so where the schema holds either, every definition is judged on its own. Under a draft before 2019-09, a `$ref` replaces the keywords beside it, so the definition that it names stands where nothing closes it.
 fn opened(schema: &Value, at: &str, open: &mut Vec<(String, Opening)>) {
     let siblings = Siblings::of(schema);
     let walked = |closed: &BTreeSet<String>| {
@@ -309,6 +309,8 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), walk: &mut Walk<'_
     }
     referred(keys, in_place, walk);
     let part = |one: &Value, at: &str, key: &str, walk: &mut Walk<'_>| {
+        // A part that gives its own `$id` is a document of its own, against which a pointer inside it resolves, where the walk reads each against the root's: it is a reference that the walk does not follow.
+        walk.unread += usize::from(one.get("$id").is_some());
         let below = if IN_PLACE.contains(&key) {
             in_place
         } else if DEFINITIONS.contains(&key) && walk.closed.contains(at) {
