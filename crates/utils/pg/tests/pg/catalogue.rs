@@ -15,6 +15,8 @@ macro_rules! rule {
     };
 }
 
+mod across;
+
 /// A role that the test database makes for a name passes no rule by, on a database whose tables the migrations' role owns.
 ///
 /// Scenario: on an empty database, a named role is made, and the migrations' role makes a table; the catalogue is read for that role.

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A listing, read from a list of the test's own: whole levels, the lowest first, while they fit in twelve; a group (of commands) read from its commands' words; and a line that names neither.
 
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
+
 use serde_json::{Value, json};
 use wire::{Envelope, Level};
 
@@ -205,6 +208,46 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
         json!({"argument": "--detail", "valid": ["full"]})
     );
     let offered: Vec<&Value> = unread["next_actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|next| &next["command"])
+        .collect();
+    assert_eq!(offered, [&json!("firstorder describe")]);
+}
+
+/// A group's line that gives a word that is no UTF-8 text after the group's words is refused as a command's line is: the group is named, and the word is said to be no text.
+///
+/// Scenario: a list of the test's own holds `card create` and `card show`, of level 0; it is run with `card --detail` and then a word of the bytes `ff fe`, which are no UTF-8 text.
+///
+/// Expected behavior:
+/// - it is refused `usage`, exit 2, for `firstorder card`;
+/// - its message says that the line gives `card` a word that is no UTF-8 text, and its fix says what `card` takes;
+/// - it offers `describe` alone, as a line that a form does not take does.
+#[test]
+fn a_groups_word_that_is_no_text_is_refused_as_such() {
+    let list = [at("card create", Level::Zero), at("card show", Level::Zero)];
+    let line = [
+        OsString::from("card"),
+        OsString::from("--detail"),
+        OsString::from_vec(vec![0xff, 0xfe]),
+    ];
+
+    let answer = answered(&list, &program(), &line, &mut std::io::empty(), &mut |_| {
+        true
+    })
+    .unwrap();
+    let said: Value = serde_json::from_str(&answer.line).unwrap();
+
+    assert_eq!(answer.exit, 2);
+    assert_eq!(said["command"], "firstorder card");
+    assert_eq!(said["error"]["code"], "usage");
+    assert_eq!(
+        said["error"]["message"],
+        "This line gives `card` a word that is no UTF-8 text."
+    );
+    assert_eq!(said["fix"], "Give `card` and at most `--detail full`.");
+    let offered: Vec<&Value> = said["next_actions"]
         .as_array()
         .unwrap()
         .iter()

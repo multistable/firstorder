@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# The one list of the names that a span's fields take from OpenTelemetry's semantic conventions,
+# `listed`, and its check: a field of a span (`spans`: of a span's macro, alone or among
+# another macro's tokens, or of `fields(…)` in `#[instrument]`), or one that `record` gives a
+# span later, named by a dotted name, is named by a string, or a raw string, that the list
+# holds. A dotted name written as identifiers is refused, so that each name is read whole. A
+# convention's name is added to the list in the change that first writes it.
+id: LOG-007
+language: rust
+severity: error
+message: The span names a field by a dotted name that the list of the conventions' names does not hold, or not as a string.
+note: 'Name the field as OpenTelemetry''s semantic conventions name it, by a string that the list in `LOG-007.yml` holds, as `"http.request.method" = "GET"`; or add the convention''s name to the list.'
+utils:
+  # The list: each name of the conventions that a span of the program writes, as a string or
+  # a raw string.
+  listed:
+    regex: |-
+      (?x)^r?\#*"(
+          error\.type
+        | http\.request\.method
+        | http\.response\.status_code
+        | server\.address
+        | server\.port
+        | url\.template
+      )"\#*$
+  # A dotted name, as a string or a raw string.
+  dotted:
+    any: [{ kind: string_literal }, { kind: raw_string_literal }]
+    regex: '^r?#*"[^"]*\.[^"]*"#*$'
+rule:
+  any:
+    # A dotted name given as a string, a span's field's or the first argument of `record`.
+    - matches: dotted
+      not: { matches: listed }
+      any:
+        - inside: { matches: spans }
+          precedes: { regex: '^=$' }
+        - follows: { regex: '^\($' }
+          inside:
+            kind: arguments
+            inside:
+              kind: call_expression
+              has: { field: function, kind: field_expression, has: { field: field, regex: '^record$' } }
+    # A dotted name written as identifiers: its first part, where a field's name begins.
+    - kind: identifier
+      inside: { matches: spans }
+      precedes: { regex: '^\.$' }
+      any:
+        - follows: { regex: '^[(,]$' }
+        - follows: { regex: '^[%?]$', follows: { regex: '^[(,]$' } }

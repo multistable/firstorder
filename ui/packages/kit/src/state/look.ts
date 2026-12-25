@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line.
+// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line and the words of its comments.
 // How the kit draws a state: the shape of its mark, its tone and its word. These are the kit's own
-// looks, as the system canvas draws them; which look a run's status, a firing's phase or an open
-// kind takes is the screens' to say, from the client library's types.
+// looks, as the boards of a canvas draw them; which state a value of the TypeScript client takes
+// is a screen's to say.
 
 /**
  * Every shape of a mark. Each differs from every other in form or fill, so that a state reads
- * without colour (DS-STATE-001): the squares of a state, the marks of what a run waits for, and the
- * inset squares of a message's receipt, each named as the board that draws it describes it.
+ * without colour: plain squares, open, filled or marked; the shapes of what waits; and squares
+ * set inside a square, each named as the board that draws it describes it.
  */
 export const SHAPES = [
   "hollow",
