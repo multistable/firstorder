@@ -23,10 +23,7 @@ pub(super) async fn made(
     let Some(first) = owners(people).into_iter().next() else {
         return Ok(());
     };
-    let new = NewOrganisation {
-        id: crate::database::local_id()?,
-        first,
-    };
+    let new = NewOrganisation { first };
     let (platform, first) = (drawn()?, drawn()?);
     let made = async {
         let unit = access_infrastructure::begin(database).await?;
@@ -50,7 +47,7 @@ pub(super) async fn made(
         Made::Removed => Err(Refused::usage(
             &format!(
                 "The organisation `{}` that the program serves was removed from the database at `{address}`, and its id is never given again.",
-                new.id
+                crate::database::local_id()?
             ),
             "Serve a database in which that organisation was never removed.",
         )),

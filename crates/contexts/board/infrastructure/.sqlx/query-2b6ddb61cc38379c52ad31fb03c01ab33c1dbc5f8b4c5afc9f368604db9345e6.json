@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)\n        VALUES ($1, $2, $3, $4, (SELECT board FROM cards WHERE org = $1 AND id = $3),\n            timestamptz 'epoch' + $5::bigint * interval '1 microsecond',\n            $6, $7, $8, $9, $10, $11, $12)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2b6ddb61cc38379c52ad31fb03c01ab33c1dbc5f8b4c5afc9f368604db9345e6"
+}

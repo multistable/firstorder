@@ -17,6 +17,8 @@ mod first_token;
 #[cfg(test)]
 mod killed;
 #[cfg(test)]
+mod logged;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod quiet;

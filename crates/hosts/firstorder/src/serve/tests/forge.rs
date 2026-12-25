@@ -30,7 +30,6 @@ fn with_no_token_serve_starts_and_asks_no_forge() {
             token: None,
         },
         settings: QUICK,
-        errors: |_| {},
     };
     let mut said = Vec::new();
 
