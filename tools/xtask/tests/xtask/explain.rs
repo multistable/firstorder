@@ -65,11 +65,11 @@ fn a_rule_is_explained_by_what_the_list_says() {
 
 /// A design rule is explained from the design system's index, as the checkout holds it, and the tool's list of rules holds none.
 ///
-/// Scenario: in a checkout with no index, a design rule is asked for, and the list of rules; then an index in the generator's shape, with four of its rows, is written, with the leaf of one, and a rule held by a reader, one held by a test, one that the index does not list, the list, and one of the design system's lints are asked for.
+/// Scenario: in a checkout with no index, a design rule is asked for, and the list of rules; then an index in the generator's shape, with four of its rows, is written, with the leaf of one, which cites it in a paragraph above its heading, and a rule held by a reader, one held by a test, one that the index does not list, the list, and one of the design system's lints are asked for.
 ///
 /// Expected behavior:
 /// - with no index, the design rule exits 2, and says that the checkout holds no index and what writes it; the list exits 0, holds ours, and says on its error why it lists no design rule;
-/// - with the index, the rule held by a reader is said at its leaf's line, as held by a reader, with no planted fault; the one held by a test names the test, at the first line of a leaf that is not there;
+/// - with the index, the rule held by a reader is said at the line of its heading in its leaf, below a paragraph that cites it, as held by a reader, with no planted fault; the one held by a test names the test, at the first line of a leaf that is not there;
 /// - the one that the index does not list exits 2, and says so; the list names each design rule after ours;
 /// - a lint of the stylesheets is a rule of ours, which names the design rules that it holds.
 #[test]
@@ -87,7 +87,7 @@ fn a_design_rule_is_explained_from_the_design_systems_index() {
     );
     tree.write(
         "ui/design-system/foundations/range.md",
-        "# Range\n\n### DS-RANGE-001 A value is drawn against where it should be\n",
+        "# Range\n\nA bar is drawn as DS-RANGE-001 says.\n\n### DS-RANGE-001 A value is drawn against where it should be\n",
     );
     let reader = tree.xtask("explain DS-RANGE-001");
     let test = tree.xtask("explain DS-COLOUR-001");
@@ -108,7 +108,7 @@ fn a_design_rule_is_explained_from_the_design_systems_index() {
     let note = format!("note: no design rule is listed: {absent}; ");
     assert!(unlisted.err.starts_with(&note), "{}", unlisted.err);
     let read = format!(
-        "[DS-RANGE-001] ui/design-system/foundations/range.md:3: A value is drawn against where it should be. It is held by a reader.{fix}"
+        "[DS-RANGE-001] ui/design-system/foundations/range.md:5: A value is drawn against where it should be. It is held by a reader.{fix}"
     );
     assert_eq!((reader.exit, reader.out), (Some(0), read));
     let held = "[DS-COLOUR-001] ui/design-system/foundations/colour.md:1: Amber means a person is needed. It is held by the test \"the signal fills the kit's parts for a person alone\" in `ui/tools/tests/signal.test.ts`, over every design token";

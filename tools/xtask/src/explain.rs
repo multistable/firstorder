@@ -195,10 +195,19 @@ fn designed(
     writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED)
 }
 
-/// Returns a design rule as a finding of it, at the line of its leaf that names it: what holds, and what holds it, which may be a reader alone.
+/// Returns a design rule as a finding of it, at the line of its heading in its leaf: what holds, and what holds it, which may be a reader alone.
 fn design_said(root: &Path, rule: &design::Rule) -> Finding {
     let leaf = std::fs::read_to_string(root.join(&rule.leaf)).unwrap_or_default();
-    let line = leaf.lines().position(|line| line.contains(&rule.id));
+    // The rule's own heading, which opens with its id; the first line that names it only where no heading does, since another rule's paragraph may cite it above.
+    let named = |line: &str| {
+        let ends = line.match_indices(rule.id.as_str());
+        ends.map(|(at, id)| &line[at + id.len()..])
+            .any(|after| after.is_empty() || after.starts_with(' '))
+    };
+    let heading = leaf
+        .lines()
+        .position(|line| line.starts_with('#') && named(line));
+    let line = heading.or_else(|| leaf.lines().position(|line| line.contains(&rule.id)));
     let what = rule.what.trim_end_matches('.');
     Finding {
         path: rule.leaf.clone(),
