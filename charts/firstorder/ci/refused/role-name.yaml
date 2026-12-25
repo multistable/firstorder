@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A database role's name with a capital, which the database would fold to lower case unless it
+# were quoted: here the front's.
+# Helm says: at '/database/roles/front/name': 'Front' does not match pattern
+database:
+  roles:
+    front:
+      name: Front

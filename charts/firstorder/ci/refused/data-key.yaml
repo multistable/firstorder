@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A data key that Kubernetes does not take, with a `/`: here the authority's key.
+# Helm says: at '/database/authority/key': 'ca/pem' does not match pattern
+database:
+  authority:
+    key: ca/pem
