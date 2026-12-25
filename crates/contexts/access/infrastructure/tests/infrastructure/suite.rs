@@ -245,7 +245,8 @@ async fn an_organisations_actors_and_tokens_are_not_found_under_another() {
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn an_organisations_actors_and_tokens_are_not_found_under_another_as_the_migrations_database_role() {
+async fn an_organisations_actors_and_tokens_are_not_found_under_another_as_the_migrations_database_role()
+ {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::an_organisations_actors_and_tokens_are_not_found_under_another(&empty).await;
     empty.remove().await.unwrap();
@@ -297,7 +298,8 @@ async fn a_token_is_refused_for_the_platform_of_its_own_organisation() {
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_token_is_refused_for_the_platform_of_its_own_organisation_as_the_migrations_database_role() {
+async fn a_token_is_refused_for_the_platform_of_its_own_organisation_as_the_migrations_database_role()
+ {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::a_token_is_refused_for_the_platform_of_its_own_organisation(&empty).await;
     empty.remove().await.unwrap();
