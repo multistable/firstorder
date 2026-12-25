@@ -11,7 +11,7 @@ use wire::Open;
 use wire::board::plan::{Id, Plan};
 use wire::board::{CheckState, Role};
 
-use super::{LEAST, checks, cut_as, cut_one, given, plan, written};
+use super::{LEAST, checks, closes, cut_as, cut_one, given, plan, written};
 use crate::fixtures::id;
 
 /// The revision that the tests accept: the piece `read`, with a brief, which proves criterion 1; the piece `export`, which needs `read` and the milestone `pilot`; and the milestones `pilot`, which follows `read`, and `review` and `beta`, which follow nothing.
@@ -252,6 +252,7 @@ fn a_revision_that_drops_cut_pieces_that_have_not_landed_closes_their_cards_once
     ];
     let mut cut = cut_as(&format!("{LEAST}{DROPPED}"), Role::Working);
     for (piece, role) in cut.values_mut().zip(roles) {
+        piece.closed = closes(&role);
         piece.role = role;
     }
     let read = cut_one(&format!("{LEAST}{REVISION}"), "read", Role::Working);
@@ -305,6 +306,41 @@ fn a_revision_that_drops_cut_pieces_that_have_not_landed_closes_their_cards_once
             pending: vec![named("pilot"), named("review"), named("beta")],
             not_needed: Vec::new(),
         }))
+    );
+}
+
+/// A cut piece whose card closed in a way that this program does not know, and so kept the role that it worked in, is not in the state cut, and a revision that drops it closes nothing.
+///
+/// Scenario: beside a project whose newest revision is the tests' 3rd, which does not hold `old-a`, `old-a` is cut and its card is in working and closed, as a newer program closes a card by a way that this program does not know. The revision is accepted unconfirmed and confirmed.
+///
+/// Expected behavior:
+/// - unconfirmed, it is accepted, and closes nothing: no preview lists `old-a`'s card;
+/// - confirmed, it is accepted in the same way.
+#[test]
+fn a_revision_that_drops_a_piece_whose_card_closed_in_an_unknown_way_closes_nothing() {
+    let mut cut = cut_one(&format!("{LEAST}{DROPPED}"), "old-a", Role::Working);
+    for piece in cut.values_mut() {
+        piece.closed = true;
+    }
+    let beside = PlanGiven {
+        newest: NonZeroU32::new(3),
+        cut,
+        ..given()
+    };
+    let accepted = Ok(Accepting::Accepted(Accepted {
+        revision: number(3),
+        closes: Vec::new(),
+        pending: vec![named("pilot"), named("review"), named("beta")],
+        not_needed: Vec::new(),
+    }));
+
+    assert_eq!(
+        judge_accept(number(3), &revision(), &beside, Confirmation::Unconfirmed),
+        accepted
+    );
+    assert_eq!(
+        judge_accept(number(3), &revision(), &beside, Confirmation::Confirmed),
+        accepted
     );
 }
 

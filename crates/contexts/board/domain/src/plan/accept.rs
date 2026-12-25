@@ -12,7 +12,7 @@ use crate::plan::{
     refused,
 };
 
-/// The card of a piece whose state is cut, its card in no role that closes it or in one that this program does not know, that a revision drops, which its acceptance closes.
+/// The card of a piece whose state is cut, its card open, that a revision drops, which its acceptance closes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Closing {
     /// The piece.

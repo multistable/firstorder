@@ -56,7 +56,7 @@ fn listed(plan: &Plan) -> impl Iterator<Item = (PieceOrMilestone, &Id)> {
         )
 }
 
-/// A piece of a project that is cut already, its card made from the plan, whatever has become of that card since, in any role: the piece as it was cut, its card, and the role (of a column) of its card now. Its state is the state cut only while that role closes nothing, or is one that this program does not know.
+/// A piece of a project that is cut already, its card made from the plan, whatever has become of that card since, in any role: the piece as it was cut, its card, the role (of a column) of its card now, and whether its card is closed. Its state is the state cut only while its card is open, in a role that closes nothing or in one that this program does not know.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CutPiece {
     /// The piece as it was cut, whose card's brief speaks for it since.
@@ -65,6 +65,8 @@ pub struct CutPiece {
     pub card: CardId,
     /// The role of its card's column, as the card's lines fold it.
     pub role: Open<Role>,
+    /// Whether its card is closed, as the card's lines fold it: by a close or a move into done or dropped, and not reopened since. A card closed in a way that this program does not know keeps the role that it stood in, so its role alone does not say that it closed.
+    pub closed: bool,
 }
 
 /// What is given beside a plan that the board judges: what its project's log says, which the plan does not hold.
