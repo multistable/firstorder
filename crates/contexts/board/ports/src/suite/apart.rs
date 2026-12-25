@@ -4,7 +4,7 @@
 use std::num::{NonZeroU16, NonZeroU32};
 use std::slice;
 
-use wire::board::Target;
+use wire::board::{BoardId, CommandKey, Target};
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -160,11 +160,11 @@ pub async fn a_commands_key_is_its_organisations_alone<S: Stores>(stores: &S) {
 
 /// A unit of another organisation's store, or of a database bound to none, is `Misused` by the store, at every call that takes a unit, and writes nothing.
 ///
-/// Scenario: on one database, `beta` keeps a policy of the board `main`. For each call of the store that takes a unit, a unit that the store of the store's organisation began, and one begun on the database bound to no organisation, are handed to `beta`'s store. Then `beta` follows its log.
+/// Scenario: on one database, the store's organisation and `beta` each keep a policy of the board `main`. For each call of the store that takes a unit, two units are handed to `beta`'s store: one that the store's own began and brought, through its own calls, to the step at which the call takes a unit (its card locked before `lines`; its time read before `facts`; its board and its card locked and its time read before `append`; its key locked and its time read before `keep_receipt`), so that the one thing wrong with it is whose it is; and one begun on the database bound to no organisation, which no store brings to a step, so that `lines`, `facts`, `append` and `keep_receipt` refuse it for its order as well. Then each follows its log.
 ///
 /// Expected behavior:
 /// - every call, with either unit, is `Misused`;
-/// - `beta`'s log holds no line.
+/// - neither log holds a line.
 ///
 /// # Panics
 ///
@@ -172,6 +172,7 @@ pub async fn a_commands_key_is_its_organisations_alone<S: Stores>(stores: &S) {
 pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
     let (ours, theirs) = (stores.store(), stores.store_of(&organisation(OTHER)));
     let main = board("main");
+    kept_policy(&ours, &policy(&["main"])).await;
     kept_policy(&theirs, &policy(&["main"])).await;
     let [(command, receipt), _] = sent();
     let same = key("other");
@@ -184,9 +185,9 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
 
     let mut refused = Vec::new();
     for bound in [true, false] {
-        for call in 0..11 {
+        for call in 0_u8..11 {
             let unit = if bound {
-                sure(ours.begin().await, "begin")
+                brought(&ours, call, &main, &same).await
             } else {
                 stores.unbound().await
             };
@@ -209,10 +210,28 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
             refused.push(case(failure.as_ref()));
         }
     }
-    let log = logged(&theirs).await;
+    let logs = (logged(&ours).await, logged(&theirs).await);
 
     assert_eq!(refused, [Some("Misused"); 22]);
-    assert_eq!(log, (Vec::new(), None));
+    assert_eq!(logs, ((Vec::new(), None), (Vec::new(), None)));
+}
+
+/// Returns a unit that `store` began and brought, through its own calls, to the step at which [`a_unit_of_another_organisation_is_misused`]'s call numbered `call` takes a unit: the card 1 locked for `lines` (4); the time read for `facts` (6); `board` and the card 1 locked and the time read for `append` (7); the actor 9's `key` locked and the time read for `keep_receipt` (8); and none taken for any other.
+async fn brought<S: Store>(store: &S, call: u8, board: &BoardId, key: &CommandKey) -> S::Unit {
+    let mut unit = sure(store.begin().await, "begin");
+    if call == 7 {
+        unit = sure(store.lock_board(unit, board).await, "lock_board").0;
+    }
+    if matches!(call, 4 | 7) {
+        unit = sure(store.lock(unit, card(1)).await, "lock").0;
+    }
+    if call == 8 {
+        unit = sure(store.receipt(unit, actor(9), key).await, "receipt").0;
+    }
+    if matches!(call, 6..=8) {
+        unit = sure(store.now(unit).await, "now").0;
+    }
+    unit
 }
 
 /// An organisation's lines wait for its own head alone: a unit of one organisation that holds its head keeps no unit of another from numbering and keeping its lines.
