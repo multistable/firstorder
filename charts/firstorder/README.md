@@ -38,7 +38,7 @@ A network policy for each part, and one for the job before a roll-out, names bot
 
 ## The keys, by holder
 
-The chart takes each key or secret that a part holds by reference, as one key of a Secret that exists, and mounts that key alone into the one part that holds it, under `/etc/firstorder/secrets`:
+The chart takes each key or secret that a part holds by reference, as one key of a Secret that exists, and gives that key alone to the one part that holds it. Each of the two secrets is a file under `/etc/firstorder/secrets`; a database role's password, where it logs in by one, is the variable `PGPASSWORD`, from its key, as [the database](#the-database) says:
 
 | Key or secret | Held by | Its value |
 |---|---|---|
