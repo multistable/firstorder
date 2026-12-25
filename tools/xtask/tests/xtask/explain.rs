@@ -143,7 +143,7 @@ fn a_design_rule_is_explained_from_the_design_systems_index() {
 
 /// A design rule's heading is the line that opens with `### ` and its id, outside a fence of code, as the design system's generator reads its leaves.
 ///
-/// Scenario: with the index, three leaves each cite a rule on a line that starts with `#` above the rule's own heading: an earlier rule's heading whose title cites it; a comment of a shell inside a fence of code; a heading of a deeper level that cites it, and a heading whose first word holds the id after other letters.
+/// Scenario: with the index, three leaves each cite a rule on a line that starts with `#` above the rule's own heading: an earlier rule's heading whose title cites it; a rule's heading, `### <id>`, shown inside a fence of code; a heading of a deeper level that opens with the id, and a heading whose first word holds the id after other letters. The fenced line and the deeper heading are each refused by one check alone: the fence, and the heading's level.
 ///
 /// Expected behavior:
 /// - each rule is said at the line of its own heading, and at none of the lines that cite it.
@@ -160,11 +160,11 @@ fn a_design_rule_is_said_at_its_own_heading_alone() {
     );
     tree.write(
         "ui/design-system/foundations/motion.md",
-        "# Motion\n\n```sh\n# DS-MOTION-001 is held by its lint\ncargo xtask explain no-looping-animation\n```\n\n### DS-MOTION-001 Nothing loops\n",
+        "# Motion\n\n```md\n### DS-MOTION-001 is how a leaf writes the rule\n**Held by:** the lint `no-looping-animation`.\n```\n\n### DS-MOTION-001 Nothing loops\n",
     );
     tree.write(
         "ui/design-system/patterns/agent.md",
-        "# Agent\n\n#### A lamp, as DS-AGENT-002 has it\n\n### XDS-AGENT-002 is no id\n\n### DS-AGENT-002 An agent at work shows five things\n",
+        "# Agent\n\n#### DS-AGENT-002 as a lamp\n\n### XDS-AGENT-002 is no id\n\n### DS-AGENT-002 An agent at work shows five things\n",
     );
     let at = |rule: &str| {
         let said = tree.xtask(&format!("explain {rule}"));
