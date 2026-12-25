@@ -59,7 +59,7 @@ async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing() {
 
 /// An organisation's store claims and renews the one lease that the cell's side claims and renews, alike: each renews and finds standing what the other claimed and renewed.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role, which the row rule binds.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -70,15 +70,43 @@ async fn an_organisations_store_claims_and_renews_the_cells_lease_alike() {
     empty.remove().await.unwrap();
 }
 
-/// The cell's side reads the engine's place in every organisation where it has followed a line, and each organisation that holds a card due by a time, once and by id, of what units kept alone.
+/// An organisation's store claims and renews the one lease that the cell's side claims and renews, alike, by the store's own statements, as the migrations' role runs them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_organisations_store_claims_and_renews_the_cells_lease_alike_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::an_organisations_store_claims_and_renews_the_cells_lease_alike(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The cell's side reads the engine's place in every organisation where it has followed a line, and each organisation that holds a card due by a time, once and by id, of what units kept alone; each organisation's own store reads its own alone.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role, which the row rule binds.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn the_cells_side_reads_every_organisations_place_and_which_hold_cards_due() {
     let empty = Empty::create().await.unwrap();
+    suite::the_cells_side_reads_every_organisations_place_and_which_hold_cards_due(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The cell's side reads every organisation's place and which hold cards due, and each organisation's own store its own alone, by the store's own statements, as the migrations' role runs them, which no row rule binds. The cell's reads go across organisations by design, so they return the same as the platform's database role reads; what this run holds is what they still must not return, and that no organisation's store returns another's.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_cells_side_reads_every_organisations_place_and_which_hold_cards_due_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::the_cells_side_reads_every_organisations_place_and_which_hold_cards_due(&empty).await;
     empty.remove().await.unwrap();
 }
