@@ -3,7 +3,14 @@
 
 use serde_json::json;
 
-use super::opened;
+use super::{Opening, opened};
+
+/// Returns the pointer of each open object, in order.
+fn pointers(open: Vec<(String, Opening)>) -> Vec<String> {
+    let mut open: Vec<String> = open.into_iter().map(|(at, _)| at).collect();
+    open.sort();
+    open
+}
 
 /// An object is open where it gives nothing that closes it, wherever it stands in the schema, and closed where it gives `false` or a schema of its other values.
 ///
@@ -11,7 +18,8 @@ use super::opened;
 ///
 /// Expected behavior:
 /// - the open ones are those that give `true`, that give nothing, inside `anyOf`, inside `items` and under `$defs`, and the object named inside the `allOf`, each by its pointer;
-/// - the first level, the one that closes, the one that takes a schema of its values, and the parts of the `allOf`, the `if` and the `then`, which `unevaluatedProperties` closes, are not.
+/// - the first level, the one that closes, the one that takes a schema of its values, and the parts of the `allOf`, the `if` and the `then`, which `unevaluatedProperties` closes, are not;
+/// - each is open as nothing closes it, which a `false` or a schema of its other values mends.
 #[test]
 fn an_object_is_open_where_nothing_closes_it() {
     let schema = json!({
@@ -42,7 +50,9 @@ fn an_object_is_open_where_nothing_closes_it() {
 
     opened(&schema, "", &mut open);
 
-    open.sort();
+    let why: Vec<Opening> = open.iter().map(|(_, why)| *why).collect();
+    let open = pointers(open);
+    assert_eq!(why, [Opening::Unclosed; 6]);
     assert_eq!(
         open,
         [
@@ -61,7 +71,8 @@ fn an_object_is_open_where_nothing_closes_it() {
 /// Scenario: an object that `unevaluatedProperties` closes holds in its `anyOf` a part that gives an `additionalProperties` of `true`, one that gives `false` and one that gives a schema of its other values; another object gives an `additionalProperties` of `true` beside an `unevaluatedProperties` of `false`; and a last one gives both beside a `$ref` to a definition that names its keys, and no `type`.
 ///
 /// Expected behavior:
-/// - the open ones are the part that gives `true`, the object that gives both, and the one that gives both beside its `$ref`, each by its pointer; the parts that give `false` or a schema are not, and nor is the definition, which an object that `unevaluatedProperties` closes takes.
+/// - the open ones are the part that gives `true`, the object that gives both, and the one that gives both beside its `$ref`, each by its pointer; the parts that give `false` or a schema are not, and nor is the definition, which an object that `unevaluatedProperties` closes takes;
+/// - each is open as it takes every key, which taking its `true` away mends.
 #[test]
 fn a_part_that_takes_every_key_is_open_where_unevaluated_properties_closes_its_object() {
     let schema = json!({
@@ -96,7 +107,8 @@ fn a_part_that_takes_every_key_is_open_where_unevaluated_properties_closes_its_o
 
     opened(&schema, "", &mut open);
 
-    open.sort();
+    let why: Vec<Opening> = open.iter().map(|(_, why)| *why).collect();
+    let open = pointers(open);
     assert_eq!(
         open,
         [
@@ -105,6 +117,7 @@ fn a_part_that_takes_every_key_is_open_where_unevaluated_properties_closes_its_o
             "/properties/referred"
         ]
     );
+    assert_eq!(why, [Opening::EveryKey; 3]);
 }
 
 /// A definition is closed where each `$ref` that names it stands in the place of an object that `unevaluatedProperties` closes, and open where one does not, or none names it.
@@ -139,7 +152,7 @@ fn a_definition_is_closed_where_each_ref_to_it_stands_in_a_closed_object() {
 
     opened(&schema, "", &mut open);
 
-    open.sort();
+    let open = pointers(open);
     assert_eq!(open, ["/$defs/shared", "/$defs/unnamed"]);
 }
 
@@ -174,7 +187,7 @@ fn under_an_older_draft_a_definition_that_a_ref_names_is_judged_on_its_own() {
             });
             let mut open = Vec::new();
             opened(&schema, "", &mut open);
-            open
+            pointers(open)
         })
         .collect();
 
@@ -222,8 +235,7 @@ fn a_definition_is_judged_on_its_own_where_a_reference_that_is_not_followed_may_
             });
             let mut open = Vec::new();
             opened(&schema, "", &mut open);
-            open.sort();
-            open
+            pointers(open)
         })
         .collect();
 

@@ -257,6 +257,63 @@ fn a_part_that_takes_every_key_opens_the_object_that_it_stands_in_the_place_of()
     );
 }
 
+/// A part that gives an `additionalProperties` of `true` under an object that `unevaluatedProperties` closes is refused with the move that mends it, to take the `true` away, and not to give it `false`, which would refuse the keys that the object names beside it.
+///
+/// Scenario: the chart's schema closes the greeting's object by `unevaluatedProperties`, names a key of its own there, and names the text in the one part of an `anyOf`, which gives an `additionalProperties` of `true`; the other file of values sets the text and the object's own key.
+///
+/// Expected behavior:
+/// - the one finding is CHART-001's, at the schema, naming the part by its pointer and saying to take the `true` away;
+/// - the rule's own fix says the same move.
+#[test]
+fn a_part_that_takes_every_key_is_refused_with_the_move_that_mends_it() {
+    let schema = r#"{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "greeting": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "properties": { "extra": { "type": "string" } },
+      "anyOf": [
+        {
+          "properties": { "text": { "type": "string", "minLength": 1 } },
+          "additionalProperties": true
+        }
+      ]
+    }
+  }
+}
+"#;
+    let tree = charted("charts-mended", |tree| {
+        tree.write(&format!("{CHART}/values.schema.json"), schema);
+        tree.write(
+            &format!("{CHART}/ci/values/other.yaml"),
+            "greeting:\n  text: good day\n  extra: more\n",
+        );
+    });
+
+    let found = found(&tree);
+    let explained = tree.xtask("explain CHART-001");
+
+    assert_eq!(
+        placed(&found),
+        [format!("CHART-001 {CHART}/values.schema.json:1")],
+        "{found:?}"
+    );
+    assert!(
+        found[0].contains("`/properties/greeting/anyOf/0`")
+            && found[0].contains("take the `true` away"),
+        "{found:?}"
+    );
+    assert!(
+        explained.out.contains("take the `true` away"),
+        "{}{}",
+        explained.out,
+        explained.err
+    );
+}
+
 /// An object that `unevaluatedProperties` closes, and that takes the keys of a definition by `$ref`, is closed, and so is the definition, where it stands under `$defs`.
 ///
 /// Scenario: the chart's schema gives the greeting's object a `$ref` to a definition that names the greeting's text, a key of its own, and `unevaluatedProperties` of `false`; the definition gives nothing that closes it. The other file of values sets the greeting's own key; then a key that neither names.

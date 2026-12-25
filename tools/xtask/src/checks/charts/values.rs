@@ -147,11 +147,23 @@ fn closed(root: &Path, file: &str) -> Vec<(u32, String)> {
     let mut open = Vec::new();
     opened(&schema, "", &mut open);
     open.into_iter()
-        .map(|at| {
-            let what = format!("the object at `{at}` of the schema takes keys that it does not name, as it gives no `additionalProperties` of `false` or a schema");
+        .map(|(at, opening)| {
+            let what = match opening {
+                Opening::Unclosed => format!("the object at `{at}` of the schema takes keys that it does not name, as it gives no `additionalProperties` of `false` or a schema"),
+                Opening::EveryKey => format!("the object at `{at}` of the schema takes every key, as its `additionalProperties` of `true` counts each as evaluated where `unevaluatedProperties` closes it: take the `true` away, since a `false` would refuse the keys that are named beside it"),
+            };
             (1, what)
         })
         .collect()
+}
+
+/// Why an object of a schema takes keys that it does not name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opening {
+    /// It gives no `additionalProperties` or `unevaluatedProperties` that closes it, and stands in the place of no object that `unevaluatedProperties` closes: a `false` or a schema of its other values closes it.
+    Unclosed,
+    /// It gives an `additionalProperties` of `true` where `unevaluatedProperties` closes it, its own or that of the object that it stands in the place of: taking the `true` away closes it, where a `false` would also refuse the keys that are named beside it.
+    EveryKey,
 }
 
 /// Whether a part of a schema stands in the place of an object that `unevaluatedProperties` closes, which then closes the keys that the part names as well.
@@ -218,14 +230,14 @@ struct Walk<'a> {
     named: BTreeMap<String, Vec<Evaluated>>,
     /// How many references the walk does not follow.
     unread: usize,
-    /// The pointer of each object that takes keys it does not name.
-    open: Vec<String>,
+    /// The pointer of each object that takes keys it does not name, with why.
+    open: Vec<(String, Opening)>,
 }
 
-/// Puts in `open` the pointer of each object of `schema`, which stands at `at` of the document that its `$ref`s name, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself, whatever its `type`: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
+/// Puts in `open` the pointer, with why, of each object of `schema`, which stands at `at` of the document that its `$ref`s name, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself, whatever its `type`: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
 ///
 /// A definition, under `$defs` or `definitions`, applies where a `$ref` names it, in the place of the object that holds the `$ref`. So it is judged closed where every `$ref` that names it, or a part of it, stands in the place of an object that `unevaluatedProperties` closes, and on its own where one does not, or none names it. A reference that the walk does not follow may name any definition from any place, so where the schema holds one, every definition is judged on its own. Under a draft before 2019-09, a `$ref` replaces the keywords beside it, so the definition that it names stands where nothing closes it.
-fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
+fn opened(schema: &Value, at: &str, open: &mut Vec<(String, Opening)>) {
     let siblings = Siblings::of(schema);
     let walked = |closed: &BTreeSet<String>| {
         let mut walk = Walk {
@@ -283,18 +295,17 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), walk: &mut Walk<'_
     };
     // It counts every key as evaluated, so `unevaluatedProperties` closes none: neither its own nor that of an object that it stands in the place of, whatever its `type`.
     let takes_every_key = keys.get("additionalProperties") == Some(&Value::Bool(true));
-    let opens = match evaluated {
-        Evaluated::Closed => takes_every_key,
-        Evaluated::Open => {
-            (takes_every_key && closes("unevaluatedProperties"))
-                || (is_object
-                    && !closes("additionalProperties")
-                    && !closes("unevaluatedProperties"))
+    let unclosed = is_object && !closes("additionalProperties") && !closes("unevaluatedProperties");
+    let opening = match evaluated {
+        Evaluated::Closed => takes_every_key.then_some(Opening::EveryKey),
+        Evaluated::Open if takes_every_key && closes("unevaluatedProperties") => {
+            Some(Opening::EveryKey)
         }
+        Evaluated::Open => unclosed.then_some(Opening::Unclosed),
     };
-    if opens {
-        walk.open
-            .push(if at.is_empty() { "/" } else { at }.to_owned());
+    if let Some(opening) = opening {
+        let at = if at.is_empty() { "/" } else { at };
+        walk.open.push((at.to_owned(), opening));
     }
     referred(keys, in_place, walk);
     let part = |one: &Value, at: &str, key: &str, walk: &mut Walk<'_>| {
