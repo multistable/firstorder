@@ -11,6 +11,7 @@ use wire::policy::{Repositories, Repository, Requirement};
 use crate::account::ours;
 use crate::flaws::{Flaw, flaws};
 use crate::order::{Apply, First, first};
+use crate::policy::naming;
 use crate::pulls::{Pulled, Pulls};
 use crate::statuses::{Standing, Status, kept, standing};
 use crate::touches::{Touch, Touched, touches};
@@ -327,10 +328,7 @@ fn unrequired(pulls: &Pulls, table: &Repositories, require: &[Requirement]) -> V
         .each()
         .filter_map(|(_, pulled)| open(pulled))
         .flat_map(|open| {
-            let required: BTreeSet<StatusName> = table
-                .repository
-                .iter()
-                .filter(|repository| repository.name == open.pull.repository)
+            let required: BTreeSet<StatusName> = naming(table, &open.pull.repository)
                 .flat_map(|repository| repository.required.iter().cloned())
                 .chain(tagged(&open.pull.repository, require))
                 .collect();

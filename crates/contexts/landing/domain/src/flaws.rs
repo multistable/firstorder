@@ -7,6 +7,7 @@ use wire::landing::{Account, Login, OpenPull, PullNumber, PullRead, PullRef, Rep
 use wire::policy::Repositories;
 
 use crate::account::ours;
+use crate::policy::naming;
 use crate::pulls::{Pulled, Pulls};
 use crate::who_acts::WhoActs;
 
@@ -62,7 +63,6 @@ impl Flaw {
 /// Returns the flaws of the change whose pulls are `pulls`, under `table`, where the program's own account is `program`. The flaws come in this order: no pull, alone; then each pull's, in the order of its repository's name and its number, each closed pull on its own; then several open in one repository, in the order of the repositories' names. Empty where the pulls are one change that may merge.
 #[must_use]
 pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> {
-    let named: BTreeSet<&RepositoryName> = table.repository.iter().map(|it| &it.name).collect();
     let open: Vec<&OpenPull> = pulls
         .each()
         .filter_map(|(_, pulled)| match pulled {
@@ -95,7 +95,7 @@ pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> 
         return vec![Flaw::NoPull];
     }
     let each = pulls.each().flat_map(|(pull, pulled)| {
-        let unnamed = !named.contains(&pull.repository);
+        let unnamed = naming(table, &pull.repository).next().is_none();
         match pulled {
             Pulled::Unread | Pulled::Read(PullRead::Open(_)) if unnamed => {
                 vec![Flaw::Unnamed(pull.clone())]
@@ -117,7 +117,7 @@ pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> 
     let mut several: BTreeMap<&RepositoryName, Vec<PullNumber>> = BTreeMap::new();
     for pull in open
         .iter()
-        .filter(|open| named.contains(&open.pull.repository))
+        .filter(|open| naming(table, &open.pull.repository).next().is_some())
     {
         several
             .entry(&pull.pull.repository)

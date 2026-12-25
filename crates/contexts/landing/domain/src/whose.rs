@@ -8,6 +8,7 @@ use wire::landing::{BranchName, Login, PullFound, PullState};
 use wire::policy::Repositories;
 
 use crate::account::ours;
+use crate::policy::naming;
 
 /// What one card's log and the forge give of a pull, beside the pull as found, so that whose it is of that card can be judged.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,11 +120,7 @@ pub enum Whose {
 /// 8. any other pull is none.
 #[must_use]
 pub fn whose(pull: &PullFound, footing: &Footing, program: &Login, table: &Repositories) -> Whose {
-    if !table
-        .repository
-        .iter()
-        .any(|named| named.name == pull.pull.repository)
-    {
+    if naming(table, &pull.pull.repository).next().is_none() {
         return Whose::None(Stray::Unnamed);
     }
     match footing.linking {
