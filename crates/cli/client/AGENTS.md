@@ -19,6 +19,7 @@ The crate `client/`, the package `firstorder-client`, of the row `cli`, whose [h
 - [`src/credentials.rs`](src/credentials.rs): `found`, where the server is and who calls it.
 - [`src/http.rs`](src/http.rs): `Http`, the transport, and `CALL`.
 - [`src/ids.rs`](src/ids.rs): the ids made from a key.
+- [`src/testing.rs`](src/testing.rs): `Answering`, the one stand-in server that answers calls and keeps them, under the feature `testing`, for this crate's tests and the command line's.
 
 ## Language
 
