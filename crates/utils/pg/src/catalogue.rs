@@ -56,17 +56,23 @@ const WIDENED: &str = tables!(
     ORDER BY 1, 2"
 );
 
-/// Each column of a table that `$3` names, other than its column `$1`, whose type, or a domain's own type, is none of an integer, a `uuid`, a date or a time, by its table's name and its own: a read across keys takes ids, numbers and times alone, and a column of another type, `text`, `jsonb` and `bytea` among them, can carry what one key holds to a transaction of none.
+/// Each column of a table that `$3` names, other than its column `$1`, whose type, or a domain's base type, is none of Postgres's own `smallint`, `integer`, `bigint`, `uuid`, `date`, `timestamp` and `timestamptz`, by its table's name and its own: a read across keys takes ids, numbers, dates and timestamps alone, and a column of another type, `text`, `jsonb` and `bytea` among them, can carry what one key holds to a transaction of none. A type is Postgres's own where its schema is `pg_catalog`, which no search path can stand in for, so that a type of one of those names in another schema, which a search path that puts its schema first resolves before Postgres's, is a gap; and a domain over a domain is one too, since its base type is the inner domain.
 const CARRIES: &str = tables!(
     "SELECT t.name, a.attname::text FROM tables t
     JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
     JOIN pg_type y ON y.oid = a.atttypid
+    JOIN pg_type b ON b.oid = CASE WHEN y.typtype = 'd' THEN y.typbasetype ELSE y.oid END
     WHERE t.name = ANY ($3::text[]) AND a.attnum IS DISTINCT FROM t.key
-    AND (CASE WHEN y.typtype = 'd' THEN y.typbasetype ELSE y.oid END)::regtype NOT IN (
-        'smallint'::regtype, 'integer'::regtype, 'bigint'::regtype, 'uuid'::regtype,
-        'date'::regtype, 'timestamp'::regtype, 'timestamptz'::regtype)
+    AND NOT (b.typnamespace = 'pg_catalog'::regnamespace AND b.typname IN (
+        'int2', 'int4', 'int8', 'uuid', 'date', 'timestamp', 'timestamptz'))
     ORDER BY 1, 2"
 );
+
+/// Each role but `$1` itself, and but a superuser, whom every role counts as a member, that is a member of the role `$1`, directly or through others, by its name; none where `$2` names no table. A policy for a role lets through every role that inherits its rights, and a role that may only `SET ROLE` to it reads as it once it has, so the read across keys of `$1` is each such role's too; a member that may do neither is named as well, so that the check fails closed.
+const MEMBERS: &str = "SELECT m.rolname::text FROM pg_roles r JOIN pg_roles m
+        ON m.oid <> r.oid AND NOT m.rolsuper AND pg_has_role(m.oid, r.oid, 'MEMBER')
+    WHERE r.rolname = $1 AND cardinality($2::text[]) > 0
+    ORDER BY 1";
 
 /// Each unique index, a primary key's and a unique key's among them, and each exclusion constraint's index, of a table that has the column `$1`, whose first column is not that column, an expression among them, or, an exclusion constraint's, whose first operator is no equality of a B-tree's; and each foreign key of such a table whose first column is not that column, or whose first column that it references, in a table that has the column, is not it; by its table's name and its own. Postgres compares each across every row, whatever a row rule lets through.
 const KEY_NOT_FIRST: &str = tables!(
@@ -238,7 +244,12 @@ pub enum Gap {
         /// The policy's name.
         policy: String,
     },
-    /// A table that [`Across`] names has a column, other than the key's, whose type is none of an integer, a `uuid`, a date or a time, and so can carry what one key holds to a read bound to none.
+    /// A role other than the one that [`Across`] names, and no superuser, is a member of that role, directly or through others, and so reads every key as that role does, by the rights that it inherits or by `SET ROLE`.
+    Member {
+        /// The member's name.
+        role: String,
+    },
+    /// A table that [`Across`] names has a column, other than the key's, whose type, or a domain's base type, is none of Postgres's own `smallint`, `integer`, `bigint`, `uuid`, `date`, `timestamp` and `timestamptz`, and so can carry what one key holds to a read bound to none.
     Carries {
         /// The table's name.
         table: String,
@@ -304,11 +315,11 @@ pub async fn keyed(
 pub struct Across<'a> {
     /// The tables that the read takes, each as Postgres writes its name, with its schema where the search path does not reach it.
     pub tables: &'a [&'a str],
-    /// The one role that the read is for.
+    /// The one role that the read is for, of which no other role but a superuser is a member.
     pub role: &'a str,
 }
 
-/// Reads the gaps that [`keyed`] reads, where the read `across` is no gap: a policy of a table that it names, for `SELECT` alone, for its role alone, whose expression is the form of a read bound to none, as Postgres 17 writes it back, is no widening. Every other policy that widens the row rule is one, the same policy for every command, for another role, for every role or on another table among them. And each column of a table that it names, other than the key's, whose type is none of an integer, a `uuid`, a date or a time, or a domain over one of them, is a gap of its own: such a read takes ids, numbers and times alone. The gaps come in [`keyed`]'s order, those of a column after the policies' and in the order of their tables' and their own names. A caller that names no table is read as [`keyed`] reads it.
+/// Reads the gaps that [`keyed`] reads, where the read `across` is no gap: a policy of a table that it names, for `SELECT` alone, for its role alone, whose expression is the form of a read bound to none, as Postgres 17 writes it back, is no widening. Every other policy that widens the row rule is one, the same policy for every command, for another role, for every role or on another table among them. Each role but a superuser that is a member of its role, directly or through others, is a gap of its own, since it reads as that role does. And each column of a table that it names, other than the key's, whose type is none of Postgres's own `smallint`, `integer`, `bigint`, `uuid`, `date`, `timestamp` and `timestamptz`, or a domain over one of them, is a gap of its own: such a read takes ids, numbers, dates and timestamps alone, and a type of one of those names in another schema is none of Postgres's own, whatever the search path. The gaps come in [`keyed`]'s order, those of a member after the policies', then those of a column, each in the order of their names, a column's by its table's first. A caller that names no table is read as [`keyed`] reads it.
 ///
 /// # Errors
 ///
@@ -329,7 +340,7 @@ pub async fn keyed_across(
     Ok(gaps)
 }
 
-/// Reads on `connection` the gaps of the tables, as [`keyed_across`] reads them for the key's column `column`, the tables `outside` and the read `across`: those of a table, a policy, a column, then a key, in that order.
+/// Reads on `connection` the gaps of the tables, as [`keyed_across`] reads them for the key's column `column`, the tables `outside` and the read `across`: those of a table, a policy, a member, a column, then a key, in that order.
 async fn table_gaps(
     connection: &mut PgConnection,
     column: &str,
@@ -354,6 +365,11 @@ async fn table_gaps(
         .bind(across.role)
         .fetch_all(&mut *connection)
         .await?;
+    let members: Vec<String> = sqlx::query_scalar(MEMBERS)
+        .bind(across.role)
+        .bind(across.tables)
+        .fetch_all(&mut *connection)
+        .await?;
     let carries: Vec<(String, String)> = sqlx::query_as(CARRIES)
         .bind(column)
         .bind(Bound::SETTING)
@@ -370,6 +386,7 @@ async fn table_gaps(
     let wider = widened
         .into_iter()
         .map(|(table, policy)| Gap::Widened { table, policy });
+    let members = members.into_iter().map(|role| Gap::Member { role });
     let columns = carries
         .into_iter()
         .map(|(table, column)| Gap::Carries { table, column });
@@ -379,6 +396,7 @@ async fn table_gaps(
     Ok(tables
         .chain(rules)
         .chain(wider)
+        .chain(members)
         .chain(columns)
         .chain(keys)
         .collect())
