@@ -198,15 +198,19 @@ fn designed(
 /// Returns a design rule as a finding of it, at the line of its heading in its leaf: what holds, and what holds it, which may be a reader alone.
 fn design_said(root: &Path, rule: &design::Rule) -> Finding {
     let leaf = std::fs::read_to_string(root.join(&rule.leaf)).unwrap_or_default();
-    // The rule's own heading, which opens with its id; the first line that names it only where no heading does, since another rule's paragraph may cite it above.
-    let named = |line: &str| {
-        let mut afters = line.split(rule.id.as_str()).skip(1);
-        afters.any(|after| after.is_empty() || after.starts_with(' '))
+    // The rule's own heading, `### <id>` outside a fence of code, as the generator reads a leaf; the first line that names it only where no heading does, since another rule's heading, a paragraph or a fence may cite it above.
+    let heading = |line: &str| {
+        let after = line
+            .strip_prefix("### ")
+            .and_then(|rest| rest.strip_prefix(rule.id.as_str()));
+        after.is_some_and(|after| after.is_empty() || after.starts_with(' '))
     };
-    let heading = leaf
+    let fenced = fenced(&leaf);
+    let own = leaf
         .lines()
-        .position(|line| line.starts_with('#') && named(line));
-    let line = heading.or_else(|| leaf.lines().position(|line| line.contains(&rule.id)));
+        .zip(&fenced)
+        .position(|(line, &fenced)| !fenced && heading(line));
+    let line = own.or_else(|| leaf.lines().position(|line| line.contains(&rule.id)));
     let what = rule.what.trim_end_matches('.');
     Finding {
         path: rule.leaf.clone(),
@@ -217,4 +221,39 @@ fn design_said(root: &Path, rule: &design::Rule) -> Finding {
             "do as its leaf says, which says why; a design rule is changed in its leaf, and `pnpm --dir ui run gen` writes the index from it",
         ),
     }
+}
+
+/// Returns, for each line of a leaf, whether it stands in a fence of code, its opening and closing lines with it, as the design system's generator reads one: a fence opens at up to three spaces and three backticks or tildes or more, closes at a line of its own character alone at least as long, and one that never closes runs to the end.
+fn fenced(leaf: &str) -> Vec<bool> {
+    let mark = |line: &str| {
+        let indent = line.chars().take_while(|&c| c == ' ').count();
+        let text = line.trim_start_matches(' ');
+        let first = text
+            .chars()
+            .next()
+            .filter(|first| matches!(first, '`' | '~'))?;
+        let run = text.chars().take_while(|&c| c == first).count();
+        (indent <= 3 && run >= 3).then_some((first, run))
+    };
+    let mut open: Option<(char, usize)> = None;
+    leaf.lines()
+        .map(|line| {
+            let here = mark(line);
+            match (open, here) {
+                (None, _) => {
+                    open = here;
+                    here.is_some()
+                }
+                (Some((first, run)), Some((closing, length)))
+                    if closing == first
+                        && length >= run
+                        && line.trim().chars().all(|c| c == first) =>
+                {
+                    open = None;
+                    true
+                }
+                (Some(_), _) => true,
+            }
+        })
+        .collect()
 }

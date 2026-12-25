@@ -71,8 +71,9 @@ fn stopped_by_its_own_tool(tree: &Tree) {
     assert!(ran.out.starts_with('{'), "{}{}", ran.out, ran.err);
     let said: Value = serde_json::from_str(&ran.out).unwrap();
     assert_eq!(said["decision"], "block", "{said}");
+    // A stop says the first fifty findings, by their paths: the stray crate's comes before the planted crates' many.
     assert!(
-        said["reason"].as_str().unwrap().contains("\n[LINTS-002] "),
+        said["reason"].as_str().unwrap().contains("\n[LINTS-001] "),
         "{said}"
     );
 }

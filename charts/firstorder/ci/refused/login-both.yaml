@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A login by both forms: a token beside the password that `values.yaml` gives.
+# Helm says: at '/database/roles/front/login': 'oneOf' failed, subschemas 0, 1 matched
+database:
+  roles:
+    front:
+      login:
+        token: {}

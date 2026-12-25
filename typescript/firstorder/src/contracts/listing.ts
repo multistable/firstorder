@@ -76,7 +76,7 @@ export interface Listed {
 }
 
 /**
- * Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person who works on a real repository; 2, a team; 3, those who run the program and study it. Nothing of a higher level is needed at a lower one, nor shown before it.
+ * Where a command stands in the order in which a listing shows commands, from 0 to 3: 0, listed first, before every level above it; 1, listed after level 0, and before levels 2 and 3; 2, listed after levels 0 and 1, and before level 3; 3, listed last, after every level below it. A listing shows the lowest level first, and no level before a lower one.
  */
 export type Level = number;
 
