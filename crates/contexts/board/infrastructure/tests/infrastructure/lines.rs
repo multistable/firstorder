@@ -4,38 +4,19 @@
 use std::num::NonZeroU16;
 
 use board_ports::suite::{ByHand, Stores, board, card, created};
-use board_ports::{Failure, Line, Store};
-use firstorder_board_infrastructure::PostgresStore;
+use board_ports::{Failure, Store};
 use firstorder_board_infrastructure::testing::Empty;
 use pg::TestDatabase;
-use wire::board::{BoardId, CardId, NoteAdded};
+use wire::board::NoteAdded;
 use wire::log::Event;
 
-/// Creates `card` on `board`, numbered `number`, in a unit of `store`'s own, with the lines that `after` makes of the creation's line beside it, and keeps it.
-async fn created_on(
-    store: &PostgresStore,
-    board: &BoardId,
-    card: CardId,
-    number: u32,
-    after: &[fn(Line) -> Line],
-) {
-    let made = created(card, board, number);
-    let mut lines = vec![made.clone()];
-    lines.extend(after.iter().map(|each| each(made.clone())));
-    let unit = store.begin().await.unwrap();
-    let (unit, _) = store.lock_board(unit, board).await.unwrap();
-    let (unit, _) = store.lock(unit, card).await.unwrap();
-    let (unit, _) = store.now(unit).await.unwrap();
-    let (unit, _) = store.append(unit, &lines).await.unwrap();
-    store.finish(unit).await.unwrap();
-}
+use super::organisations::created_on;
 
-/// Returns `line` as a line that adds a note to its card, in place of its event.
-fn noted(mut line: Line) -> Line {
-    line.event = Event::NoteAdded(NoteAdded {
+/// Returns the event that adds a note to a card.
+fn noted() -> Event {
+    Event::NoteAdded(NoteAdded {
         text: "noted".to_owned(),
-    });
-    line
+    })
 }
 
 /// The lines that the log held before its lines said their board each take the board of their card, as its row says it.
@@ -136,7 +117,7 @@ async fn each_line_on_a_card_says_its_cards_board_and_one_about_the_organisation
     let (main, side) = (board("main"), board("side"));
 
     created_on(&store, &main, card(1), 1, &[]).await;
-    created_on(&store, &side, card(2), 1, &[noted]).await;
+    created_on(&store, &side, card(2), 1, &[noted()]).await;
     empty
         .write_by_hand(ByHand::Line {
             card: None,
@@ -144,13 +125,12 @@ async fn each_line_on_a_card_says_its_cards_board_and_one_about_the_organisation
             v: NonZeroU16::MIN,
         })
         .await;
+    let mut again = created(card(1), &main, 1);
+    again.event = noted();
     let unit = store.begin().await.unwrap();
     let (unit, _) = store.lock(unit, card(1)).await.unwrap();
     let (unit, _) = store.now(unit).await.unwrap();
-    let (unit, _) = store
-        .append(unit, &[noted(created(card(1), &main, 1))])
-        .await
-        .unwrap();
+    let (unit, _) = store.append(unit, &[again]).await.unwrap();
     store.finish(unit).await.unwrap();
     let boards = empty
         .kept(
