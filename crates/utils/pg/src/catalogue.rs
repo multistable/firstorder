@@ -3,12 +3,13 @@
 
 use crate::{Bound, Database, Failure};
 
-/// Prefixes `$then` with the statement's table `tables`: each table of the database's own, a foreign table among them, in any schema but Postgres's, by its oid and name, with whether its row rule is enabled, the number of its column `$1`, where it has one, and the row rule's form over that column, as Postgres writes a policy's expression back: the column, cast to `text` where it is not of that type, against the setting `$2`, read missing as none and empty as none.
+/// Prefixes `$then` with the statement's table `tables`: each table of the database's own, a foreign table among them, in any schema but Postgres's, by its oid and its name as Postgres writes it, with its schema where the search path does not reach it, with whether its row rule is enabled, the number of its column `$1`, where it has one, and the row rule's form over that column, as Postgres writes a policy's expression back: the column, cast to `text` where it is not of that type, against the setting `$2`, read missing as none and empty as none.
 macro_rules! tables {
     ($then:literal) => {
         concat!(
             "WITH tables AS (
-                SELECT c.oid, c.relname::text AS name, c.relrowsecurity AS ruled, a.attnum AS key,
+                SELECT c.oid, c.oid::regclass::text AS name, c.relrowsecurity AS ruled,
+                    a.attnum AS key,
                     format('(%s = NULLIF(current_setting(%L::text, true), %L::text))',
                         CASE WHEN a.atttypid = 'text'::regtype THEN quote_ident(a.attname)
                             ELSE format('(%s)::text', quote_ident(a.attname)) END,
@@ -24,7 +25,7 @@ macro_rules! tables {
     };
 }
 
-/// Each table that has no column `$1`, other than those that `$3` names, by its name.
+/// Each table that has no column `$1`, other than those that `$3` names, by its name: a name of `$3` is compared as Postgres writes the table's, so it names a table of another schema only with that schema.
 const UNKEYED: &str =
     tables!("SELECT name FROM tables WHERE key IS NULL AND name <> ALL ($3::text[]) ORDER BY 1");
 
@@ -68,20 +69,20 @@ const KEY_NOT_FIRST: &str = tables!(
 );
 
 /// Each rewrite rule (`CREATE RULE`) of a table or a view of the database's own, in any schema but Postgres's, other than a view's own definition, by its table's name and its own: Postgres runs a rule's action with the rights of its table's owner, whom no row rule that is not forced binds.
-const REWRITTEN: &str = "SELECT c.relname::text, r.rulename::text FROM pg_rewrite r
+const REWRITTEN: &str = "SELECT c.oid::regclass::text, r.rulename::text FROM pg_rewrite r
     JOIN pg_class c ON c.oid = r.ev_class JOIN pg_namespace s ON s.oid = c.relnamespace
     WHERE s.nspname NOT IN ('pg_catalog', 'information_schema')
     AND NOT (c.relkind IN ('v', 'm') AND r.rulename = '_RETURN')
     ORDER BY 1, 2";
 
 /// Each trigger of a table or a view of the database's own, in any schema but Postgres's, other than those that Postgres makes for a foreign key, by its table's name and its own: no check reads what a trigger's function does, and Postgres runs a foreign key's cascade with the rights of the table's owner, whom no row rule that is not forced binds, and with them each trigger that fires before the cascade changes a row.
-const TRIGGERS: &str = "SELECT c.relname::text, g.tgname::text FROM pg_trigger g
+const TRIGGERS: &str = "SELECT c.oid::regclass::text, g.tgname::text FROM pg_trigger g
     JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_namespace s ON s.oid = c.relnamespace
     WHERE NOT g.tgisinternal AND s.nspname NOT IN ('pg_catalog', 'information_schema')
     ORDER BY 1, 2";
 
-/// Each view, or materialized view, of the database's own, in any schema but Postgres's, that does not run with its caller's rights, by its name: a view reads its tables as its owner, whom no row rule that is not forced binds, unless it is made `security_invoker`, and a materialized view keeps the rows that its owner read.
-const VIEWS: &str = "SELECT c.relname::text FROM pg_class c
+/// Each view, or materialized view, of the database's own, in any schema but Postgres's, that does not run with its caller's rights, by its name as Postgres writes it, with its schema where the search path does not reach it: a view reads its tables as its owner, whom no row rule that is not forced binds, unless it is made `security_invoker`, and a materialized view keeps the rows that its owner read.
+const VIEWS: &str = "SELECT c.oid::regclass::text FROM pg_class c
     JOIN pg_namespace s ON s.oid = c.relnamespace
     WHERE c.relkind IN ('v', 'm') AND s.nspname NOT IN ('pg_catalog', 'information_schema')
     AND NOT coalesce((SELECT o.option_value::boolean FROM pg_options_to_table(c.reloptions) o
@@ -198,7 +199,7 @@ fn own(role: &str, rights: (bool, bool), owns: Vec<String>) -> Vec<Flaw> {
     flaws
 }
 
-/// What lets a row of one key reach a transaction of another, or of none, through the database's own tables, views, functions, rewrite rules and triggers, as [`keyed`] reads it from Postgres's catalogue.
+/// What lets a row of one key reach a transaction of another, or of none, through the database's own tables, views, functions, rewrite rules and triggers, as [`keyed`] reads it from Postgres's catalogue. A table, a view or a function is named as Postgres writes it, with its schema where the search path does not reach it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Gap {
     /// The table has no column of the key, and its caller did not name it as one that carries none.
@@ -251,7 +252,7 @@ pub enum Gap {
     },
 }
 
-/// Reads from the catalogue of `database` what lets a row of one key reach a transaction of another, or of none, where each of the database's own tables, a foreign table among them, in any schema but Postgres's, keeps its key in the column `column`, but those that `outside` names, which carry no key: a table without the column, one whose row rule is not enabled or does not hold the row rule's form, a permissive policy that widens it, a unique index, an exclusion constraint or a foreign key that does not start with the column, or an exclusion constraint that compares it by another operator than equality, a rewrite rule, a trigger, a view that runs with its owner's rights, and a function that does; each in that order, and in the order of their names. The row rule's form is the column, cast to `text` where it is not of that type, equal to the setting [`Bound::SETTING`], read as none where it is missing or empty, as Postgres 17 writes a policy's expression back; a policy written otherwise is read as not holding it, so the check fails closed. A restrictive policy narrows what the row rule lets through, and is read as no gap.
+/// Reads from the catalogue of `database` what lets a row of one key reach a transaction of another, or of none, where each of the database's own tables, a foreign table among them, in any schema but Postgres's, keeps its key in the column `column`, but those that `outside` names, which carry no key, each as Postgres writes its name, with its schema where the search path does not reach it: a table without the column, one whose row rule is not enabled or does not hold the row rule's form, a permissive policy that widens it, a unique index, an exclusion constraint or a foreign key that does not start with the column, or an exclusion constraint that compares it by another operator than equality, a rewrite rule, a trigger, a view that runs with its owner's rights, and a function that does; each in that order, and in the order of their names. The row rule's form is the column, cast to `text` where it is not of that type, equal to the setting [`Bound::SETTING`], read as none where it is missing or empty, as Postgres 17 writes a policy's expression back; a policy written otherwise is read as not holding it, so the check fails closed. A restrictive policy narrows what the row rule lets through, and is read as no gap.
 ///
 /// The caller hands the database as its tables' owner, as a context's shape test does: the catalogue holds the same for every role, and the owner reaches all that the check names.
 ///
