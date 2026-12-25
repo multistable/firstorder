@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, kind, email FROM actors WHERE email = $1",
+  "query": "SELECT id, kind, email FROM actors WHERE org = $1::text AND email = $2",
   "describe": {
     "columns": [
       {
@@ -39,6 +39,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Text"
       ]
     },
@@ -48,5 +49,5 @@
       true
     ]
   },
-  "hash": "850e40b8379b93df321b7636de83efe3af28a3b89024f9fab08a1bd885735a4a"
+  "hash": "61e9b98b6035b429eafe6f4e449b7b2317800dc310f45ea3da470d84dc2d99e7"
 }

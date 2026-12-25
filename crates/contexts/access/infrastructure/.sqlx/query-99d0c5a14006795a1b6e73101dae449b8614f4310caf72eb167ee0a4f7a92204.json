@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT kind = 'platform' AS \"platform!\" FROM actors WHERE id = $1",
+  "query": "SELECT kind = 'platform' AS \"platform!\" FROM actors WHERE org = $1::text AND id = $2",
   "describe": {
     "columns": [
       {
@@ -12,6 +12,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Uuid"
       ]
     },
@@ -19,5 +20,5 @@
       null
     ]
   },
-  "hash": "0eaa4d2b166a48a3289bd6bb0d9546ca1d7e723f64a80218e795e519a79016b2"
+  "hash": "99d0c5a14006795a1b6e73101dae449b8614f4310caf72eb167ee0a4f7a92204"
 }
