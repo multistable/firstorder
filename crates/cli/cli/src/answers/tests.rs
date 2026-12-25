@@ -94,7 +94,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
         "ok": true,
         "command": "firstorder",
         "result": {
-            "entries": [
+            "listed": [
                 {"words": "planted", "level": 3, "commands": 2},
                 {"words": "dev", "level": 3, "commands": 1},
             ],
@@ -136,7 +136,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
         ],
     });
     assert_eq!(answer(BARE, line), (refused, 2));
-    let entries = &answer(BARE, "").0["result"]["entries"];
+    let entries = &answer(BARE, "").0["result"]["listed"];
     assert_eq!(
         entries,
         &json!([{"words": "planted", "level": 3, "commands": 2}])

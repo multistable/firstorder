@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use wire::Open;
-use wire::board::Role;
 use wire::board::plan::{Id, Plan};
+use wire::board::{CheckState, Role};
 
-use crate::plan::CutPiece;
+use crate::plan::{CutPiece, passed};
 
 /// The state (of a piece): where a piece of a project stands, derived from the project's plan and from its card, and never kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +29,7 @@ pub enum PieceState {
     Dropped,
 }
 
-/// Returns the state of the piece `id`, which a revision of a project's plan held, beside `plan`, the newest revision that was accepted; `cut`, the project's pieces cut already; and `passed`, its milestones that have passed.
+/// Returns the state of the piece `id`, which a revision of a project's plan held, beside `plan`, the newest revision that was accepted; `cut`, the project's pieces cut already; and `milestones`, the state of its milestones' checks.
 ///
 /// A cut piece, whose card is made, whatever has become of the card since, takes its state from its card: landed where the card is in done, closed where it is in dropped and the plan holds the piece, dropped where it is in dropped and the plan does not, and else the state cut. A piece that is not cut is dropped where the plan does not hold it, coarse where it has no brief, waiting where a piece that it needs has not landed or a milestone that it needs has not passed, and else ready.
 #[must_use]
@@ -37,7 +37,7 @@ pub fn piece_state(
     id: &Id,
     plan: &Plan,
     cut: &BTreeMap<Id, CutPiece>,
-    passed: &BTreeSet<Id>,
+    milestones: &BTreeMap<Id, Open<CheckState>>,
 ) -> PieceState {
     let held = plan.piece.iter().find(|piece| piece.id == *id);
     if let Some(card) = cut.get(id) {
@@ -70,7 +70,7 @@ pub fn piece_state(
     let needs_met = piece
         .needs
         .iter()
-        .all(|needed| landed(needed, cut) || passed.contains(needed));
+        .all(|needed| landed(needed, cut) || passed(needed, milestones));
     if needs_met {
         PieceState::Ready
     } else {
@@ -78,7 +78,7 @@ pub fn piece_state(
     }
 }
 
-/// Returns whether the criterion numbered `number` is met, beside `plan`, the newest revision that was accepted; `cut`, the project's pieces cut already; and `passed`, its milestones that have passed: a piece proves it or a milestone asks for it, every piece that proves it has landed, and every milestone that asks for it has passed.
+/// Returns whether the criterion numbered `number` is met, beside `plan`, the newest revision that was accepted; `cut`, the project's pieces cut already; and `milestones`, the state of its milestones' checks: a piece proves it or a milestone asks for it, every piece that proves it has landed, and every milestone that asks for it has passed.
 ///
 /// The pieces that prove it are those of the plan that name it in `proves`, and the landed pieces that named it as they were cut, since a revision no longer lists what has landed; a piece that the plan no longer holds and that has not landed proves nothing. The milestones that ask for it are those of the plan that name it in `criteria`. A criterion that no piece proves and no milestone asks for is not met, since nothing shows it.
 #[must_use]
@@ -86,7 +86,7 @@ pub fn met(
     number: NonZeroU32,
     plan: &Plan,
     cut: &BTreeMap<Id, CutPiece>,
-    passed: &BTreeSet<Id>,
+    milestones: &BTreeMap<Id, Open<CheckState>>,
 ) -> bool {
     let held = plan
         .piece
@@ -106,11 +106,11 @@ pub fn met(
         .collect();
     (!proving.is_empty() || !asking.is_empty())
         && proving.iter().all(|id| landed(id, cut))
-        && asking.iter().all(|id| passed.contains(*id))
+        && asking.iter().all(|id| passed(id, milestones))
 }
 
 /// Returns whether the piece `id` has landed: it is cut, and its card is in done.
-fn landed(id: &Id, cut: &BTreeMap<Id, CutPiece>) -> bool {
+pub(super) fn landed(id: &Id, cut: &BTreeMap<Id, CutPiece>) -> bool {
     cut.get(id)
         .is_some_and(|card| card.role == Open::Known(Role::Done))
 }

@@ -98,7 +98,7 @@ pub(crate) fn answer(list: &[Command], asked: &Asked<'_>) -> Envelope<Listing> {
         ));
     }
     let listing = Listing {
-        entries: listed,
+        listed,
         more: u32::try_from(more).unwrap_or(u32::MAX),
     };
     Envelope::answered(&line, listing, next)

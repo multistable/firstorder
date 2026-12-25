@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The first token: the way in of an install that no one has signed in to.
+//! The first token: the way in of an organisation that no one has signed in to.
 
 use access_domain::{Token, owners};
 use access_ports::{Failure, Store};
@@ -21,7 +21,7 @@ pub enum First {
 ///
 /// # Errors
 ///
-/// The store's failure, as each of its calls says; the unit is then dropped, and keeps nothing.
+/// [`Failure::Misused`] where `token`'s text names another organisation than the store's, which keeps nothing: a token is kept in the organisation that its text names, where alone it is looked up; and the store's failure, as each of its calls says; the unit is then dropped, and keeps nothing.
 pub async fn first_token<S: Store>(
     store: &S,
     unit: S::Unit,
@@ -29,6 +29,11 @@ pub async fn first_token<S: Store>(
     id: ActorId,
     token: &Token,
 ) -> Result<(S::Unit, First), Failure> {
+    if !store.is_of(token.organisation()) {
+        return Err(Failure::Misused(
+            "The first token names another organisation than the store's: a token is kept in the organisation that its text names.",
+        ));
+    }
     let owners = owners(people);
     let Some(first) = owners.first() else {
         return Ok((unit, First::NoOwner));

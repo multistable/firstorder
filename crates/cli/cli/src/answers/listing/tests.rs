@@ -40,7 +40,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
 
 /// Returns the words of each entry of the listing `said`, in its order.
 fn listed(said: &Value) -> Vec<&str> {
-    said["result"]["entries"]
+    said["result"]["listed"]
         .as_array()
         .unwrap()
         .iter()
@@ -107,6 +107,34 @@ fn whole_levels_are_listed_lowest_first_while_they_fit_in_twelve() {
     assert_eq!(full["next_actions"], json!([]));
 }
 
+/// Returns a list of the test's own: `zero` commands of level 0, `one` of level 1 and `two` of level 2, in that order.
+fn counted(zero: usize, one: usize, two: usize) -> Vec<Command> {
+    let of = |count, level, words| (0..count).map(move |_| at(words, level));
+    of(zero, Level::Zero, "zero")
+        .chain(of(one, Level::One, "one"))
+        .chain(of(two, Level::Two, "two"))
+        .collect()
+}
+
+/// A level that brings the listing to twelve entries exactly is listed, and one that would bring it to thirteen is not.
+///
+/// Scenario: two lists of the test's own, each run with no word: six commands of level 0, six of level 1 and one of level 2; then seven of level 0 and six of level 1.
+///
+/// Expected behavior:
+/// - the first lists the six of level 0 and the six of level 1, twelve entries, and leaves out the one of level 2: `more` is 1;
+/// - the second lists the seven of level 0 alone, since its six of level 1 would bring it to thirteen: `more` is 6.
+#[test]
+fn a_level_is_listed_where_it_brings_the_listing_to_twelve_and_not_to_thirteen() {
+    let (twelve, _) = answer(&counted(6, 6, 1), "");
+    let (thirteen, _) = answer(&counted(7, 6, 0), "");
+
+    let expected: Vec<&str> = ["zero"; 6].into_iter().chain(["one"; 6]).collect();
+    assert_eq!(listed(&twelve), expected);
+    assert_eq!(twelve["result"]["more"], 1);
+    assert_eq!(listed(&thirteen), ["zero"; 7]);
+    assert_eq!(thirteen["result"]["more"], 6);
+}
+
 /// The lowest level is listed whole, however many it holds, so that nothing that a newcomer meets first is left out; the census refuses a listing past twelve.
 ///
 /// Scenario: a list of the test's own holds thirteen commands of level 0 and one of level 1; it is run with no word.
@@ -134,7 +162,7 @@ fn the_lowest_level_is_listed_whole() {
 /// - with no word, it lists the group `card`, of level 0 and three commands, and then `doctor --replay`, with its sentence, and offers to list `card`;
 /// - `card` lists `card create` and `card show`, and then the group `card deep`, of level 2 and one command;
 /// - `doctor` names no command and no group, and is refused `usage`, exit 2;
-/// - `card --detail more` is refused `usage`, exit 2, for `card`, with `full` as the one value under `valid`.
+/// - `card --detail more` is refused `usage`, exit 2, for `card`, with `full` as the one value under `valid`, and offers `describe` alone, as a line that a form does not take does.
 #[test]
 fn a_group_is_read_from_its_commands_words_and_lists_them() {
     let list = [
@@ -152,7 +180,7 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
     assert_eq!(
         program["result"],
         json!({
-            "entries": [
+            "listed": [
                 {"words": "card", "level": 0, "commands": 3},
                 {"words": "doctor --replay", "level": 3, "says": "Answer nothing."},
             ],
@@ -162,7 +190,7 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
     assert_eq!(program["next_actions"][0]["command"], "firstorder card");
     assert_eq!(card["command"], "firstorder card");
     assert_eq!(
-        card["result"]["entries"],
+        card["result"]["listed"],
         json!([
             {"words": "card create", "level": 0, "says": "Answer nothing."},
             {"words": "card show", "level": 0, "says": "Answer nothing."},
@@ -176,4 +204,11 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
         unread["error"]["details"],
         json!({"argument": "--detail", "valid": ["full"]})
     );
+    let offered: Vec<&Value> = unread["next_actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|next| &next["command"])
+        .collect();
+    assert_eq!(offered, [&json!("firstorder describe")]);
 }
