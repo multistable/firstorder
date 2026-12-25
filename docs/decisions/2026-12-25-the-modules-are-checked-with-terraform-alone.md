@@ -20,7 +20,8 @@ Status: accepted
 
 ## Alternatives
 
-- **OpenTofu alone.** Its licence is the Mozilla Public License 2.0, an open-source one. Refused for now: the maintainers chose Terraform, and a check with OpenTofu alone would leave the users of Terraform to find its faults.- **Both at once, from the first module.** Refused: a second check of every module is a cost paid before any user of OpenTofu has asked for it. The language that both read keeps it a check to add, and not a rewrite.
+- **OpenTofu alone.** Its licence is the Mozilla Public License 2.0, an open-source one. Refused for now: the maintainers chose Terraform, and a check with OpenTofu alone would leave the users of Terraform to find its faults.
+- **Both at once, from the first module.** Refused: a second check of every module is a cost paid before any user of OpenTofu has asked for it. The language that both read keeps it a check to add, and not a rewrite.
 - **Terraform at its last release under the Mozilla Public License 2.0, 1.5.7.** Refused: it lacks `terraform test`, which came in 1.6.0, and with it the tests that plan a module in the door.
 
 ## Consequences
