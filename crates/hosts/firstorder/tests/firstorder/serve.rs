@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
-use pg::{Bound, Key, TestDatabase, Timeouts};
+use pg::{Bound, TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
 use crate::logged::lost;
@@ -52,7 +52,7 @@ pub(crate) const LOCAL: &str = access_infrastructure::LOCAL;
 
 /// Returns `test` as its migrations' role takes it, bound to the one organisation that the program serves, [`LOCAL`]: what a test builds access's store, and the board's units that it hands that store, from.
 pub(crate) fn local(test: &TestDatabase) -> Bound {
-    Bound::new(test.database().clone(), Key::read(LOCAL).unwrap())
+    access_infrastructure::bound(test.database().clone(), &LOCAL.parse().unwrap())
 }
 
 /// Returns `serve` of the built program with `words` after its own and no `FIRSTORDER_DATABASE`, its output and its errors kept.
@@ -256,7 +256,10 @@ async fn serve_runs_accesss_migrations_before_the_boards() {
     let (running, listen) = started(&mut command);
     let ready = asked(listen, "/readyz");
     let (exit, answer) = stopped(running, "TERM");
-    let access = test.installed("access_migrations").await.unwrap();
+    let access = test
+        .installed(access_infrastructure::HISTORY)
+        .await
+        .unwrap();
     let board = test.installed("board_migrations").await.unwrap();
     test.remove().await.unwrap();
 

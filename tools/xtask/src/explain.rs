@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `explain`: what a rule holds, why, and what to do. A rule of ours is printed from the list of them, in the one form of a finding; another tool's is pointed to the tool's own page.
+//! `explain`: what a rule holds, why, and what to do. A rule of ours is printed from the list of them, and a design rule from the design system's index, in the one form of a finding; another tool's is pointed to the tool's own page.
 //!
 //! The answer's form is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
 use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
 use crate::UNJUDGED;
 use crate::finding::{Failure, Finding, Form, sentence};
+use crate::members;
+use crate::registry::design::{self, INDEX};
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
@@ -91,12 +94,17 @@ pub(crate) fn run(
             return writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED);
         }
     };
+    let designs: Designs =
+        members::root().and_then(|root| design::rules(&root).map(|rules| (rules, root)));
     let Some(asked) = asked else {
         for (id, entry) in &rules {
             writeln!(out, "cargo xtask explain {id}  # {}", entry.rule)?;
         }
-        return Ok(0);
+        return listed(&designs, out, err);
     };
+    if design::is_id(asked) {
+        return designed(asked, &designs, out, err);
+    }
     let named = |(id, entry): &&(String, Entry)| id == asked || entry.shows(asked);
     let own = rules.iter().find(named);
     if let Some((id, entry)) = own {
@@ -140,5 +148,73 @@ fn said(id: &str, entry: &Entry) -> Finding {
             entry.case
         ),
         fix: sentence(&entry.fix),
+    }
+}
+
+/// The design rules that the index lists, with the root that it was read from, or why there are none.
+type Designs = Result<(Vec<design::Rule>, PathBuf), String>;
+
+/// Lists the design rules after ours, each as the command that explains it, or says on `err` why there are none to list. Returns the exit, 0.
+fn listed(designs: &Designs, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
+    match designs {
+        Ok((rules, _)) => {
+            for rule in rules {
+                let (id, what) = (&rule.id, sentence(&rule.what));
+                writeln!(out, "cargo xtask explain {id}  # {what}")?;
+            }
+        }
+        Err(why) => writeln!(
+            err,
+            "note: no design rule is listed: {why}; {}",
+            design::FIX
+        )?,
+    }
+    Ok(0)
+}
+
+/// Prints the design rule `asked` from the index. Returns the exit: 0, or 2 where the checkout holds no index, or the index no such rule.
+fn designed(
+    asked: &str,
+    designs: &Designs,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> io::Result<u8> {
+    let failure = match designs {
+        Ok((rules, root)) => match rules.iter().find(|rule| rule.id == asked) {
+            Some(rule) => {
+                return writeln!(out, "{}", design_said(root, rule).print(Form::Text)?).map(|()| 0);
+            }
+            None => Failure::new(
+                "xtask",
+                &format!("`{INDEX}` lists no design rule `{asked}`"),
+                "give a design rule by the id that its leaf gives it, or run `cargo xtask explain`, which lists them",
+            ),
+        },
+        Err(why) => Failure::new("xtask", why, design::FIX),
+    };
+    writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED)
+}
+
+/// Returns a design rule as a finding of it, at the line of its heading in its leaf: what holds, and what holds it, which may be a reader alone.
+fn design_said(root: &Path, rule: &design::Rule) -> Finding {
+    let leaf = std::fs::read_to_string(root.join(&rule.leaf)).unwrap_or_default();
+    // The rule's own heading, which opens with its id; the first line that names it only where no heading does, since another rule's paragraph may cite it above.
+    let named = |line: &str| {
+        let mut afters = line.split(rule.id.as_str()).skip(1);
+        afters.any(|after| after.is_empty() || after.starts_with(' '))
+    };
+    let heading = leaf
+        .lines()
+        .position(|line| line.starts_with('#') && named(line));
+    let line = heading.or_else(|| leaf.lines().position(|line| line.contains(&rule.id)));
+    let what = rule.what.trim_end_matches('.');
+    Finding {
+        path: rule.leaf.clone(),
+        line: line.map_or(1, |above| u32::try_from(above + 1).unwrap_or(u32::MAX)),
+        rule: rule.id.clone(),
+        message: sentence(&format!("{what}. It is held by {}", rule.held)),
+        fix: sentence(
+            "do as its leaf says, which says why; a design rule is changed in its leaf, and `pnpm --dir ui run gen` writes the index from it",
+        ),
     }
 }

@@ -7,14 +7,14 @@ use std::slice;
 use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Found, Store};
-use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES, bound};
-use firstorder_access_infrastructure::{HISTORY, LOCAL, PostgresStore, migrate};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
+use firstorder_access_infrastructure::{HISTORY, LOCAL, PostgresStore, bound, migrate};
 use pg::TestDatabase;
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 
 /// Returns the organisation's id `text`.
-fn id(text: &str) -> OrganisationId {
+pub(crate) fn id(text: &str) -> OrganisationId {
     text.parse().unwrap()
 }
 
