@@ -3,12 +3,12 @@
 
 use std::cell::RefCell;
 
-use firstorder_cli::{COMMANDS, DevRead, FORGE_TOKEN_VARIABLE, Program, Refused, run};
+use firstorder_cli::{COMMANDS, DevRead, FORGE_TOKEN_VARIABLE, Program, Refused};
 use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Code, Time};
 
-use firstorder_cli::testing::program;
+use firstorder_cli::testing::{self, program};
 
 /// A forge that answers what it was given, and keeps the pulls that it was asked.
 struct Answering {
@@ -34,22 +34,13 @@ impl DevRead for Answering {
 
 /// Runs `dev read` and the words of `after`, parted by a space, against `forge`, and returns the exit status and the line printed, read as JSON.
 fn answered(after: &str, forge: &Answering) -> (u8, Value) {
-    let words: Vec<_> = format!("dev read {after}")
-        .split_whitespace()
-        .map(Into::into)
-        .collect();
-    let mut output = Vec::new();
-    let exit = run(
-        &Program {
-            dev_read: forge,
-            ..program()
-        },
-        &words,
-        std::io::empty(),
-        &mut output,
-    )
-    .unwrap();
-    (exit, serde_json::from_slice(&output).unwrap())
+    let program = Program {
+        dev_read: forge,
+        ..program()
+    };
+    let line = format!("dev read {after}");
+    let (exit, text) = testing::answered(&program, &line, std::io::empty()).unwrap();
+    (exit, serde_json::from_str(&text).unwrap())
 }
 
 /// Returns the pull `n` of `multistable/firstorder`.

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev cases`: the answers to recorded cases, with rules that stand in for the program's.
 
-use firstorder_cli::testing::program;
-use firstorder_cli::{Program, Ruled, Rules, run};
+use firstorder_cli::testing::{self, program};
+use firstorder_cli::{Program, Ruled, Rules};
 use serde_json::{Value, json};
 use wire::{Outcome, Raised};
 
@@ -27,14 +27,11 @@ impl Rules for EchoRules {
 
 /// Runs `dev cases` with `input`, and returns its exit status and the one line that it printed, parsed.
 fn answered(input: &str) -> (u8, Value) {
-    let mut output = Vec::new();
-    let words = ["dev".into(), "cases".into()];
     let program = Program {
         rules: &EchoRules,
         ..program()
     };
-    let exit = run(&program, &words, input.as_bytes(), &mut output).unwrap();
-    let text = String::from_utf8(output).unwrap();
+    let (exit, text) = testing::answered(&program, "dev cases", input.as_bytes()).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
     (exit, serde_json::from_str(&text).unwrap())
 }
