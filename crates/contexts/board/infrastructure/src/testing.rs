@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use board_ports::suite::{ByHand, Stores};
 use jiff::Timestamp;
-use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts};
+use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts, Unmade};
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
@@ -42,15 +42,6 @@ const CHILD_TIMEOUTS: Timeouts = Timeouts {
 pub struct Empty {
     /// The database.
     test: TestDatabase,
-}
-
-/// Why an empty database was not given: the tests' server was not reached, or the board's migrations did not run on it.
-#[derive(Debug)]
-pub enum Unmade {
-    /// The tests' server was not reached, as the sentence of `firstorder-pg` says.
-    Server(NotMade),
-    /// The board's migrations did not run on it.
-    Shape(board_ports::Failure),
 }
 
 /// Which process of a test that ends a process this one is.
@@ -98,7 +89,7 @@ impl Empty {
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
-    pub async fn create() -> Result<Self, Unmade> {
+    pub async fn create() -> Result<Self, Unmade<board_ports::Failure>> {
         let empty = Self::unshaped(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
@@ -164,6 +155,15 @@ impl Empty {
     /// The server's failure, [`Postgres::Busy`] among them where another session holds the lock past the unit's wait.
     pub async fn hold_migrations(&self) -> Result<pg::Transaction, Postgres> {
         self.test.hold(HISTORY).await
+    }
+
+    /// Returns the version of each of the board's migrations that the database's history holds, in order, as [`TestDatabase::versions`] reads them.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where it could not be asked.
+    pub async fn versions(&self) -> Result<Vec<i64>, Postgres> {
+        self.test.versions(HISTORY).await
     }
 
     /// Drops the database from the server.
@@ -355,17 +355,16 @@ impl Stores for Empty {
         PostgresStore::new(self.test.bound().fixed(micros))
     }
 
-    async fn both<A: Future, B: Future>(&self, first: A, second: B) -> (A::Output, B::Output) {
-        tokio::join!(first, second)
+    fn both<A: Future, B: Future>(
+        &self,
+        first: A,
+        second: B,
+    ) -> impl Future<Output = (A::Output, B::Output)> {
+        TestDatabase::both(first, second)
     }
 
-    /// Asks Postgres, as the test database's waiter does, whether a session of the database waits for a lock: Postgres tells nobody when one starts to.
-    async fn waiting(&self) {
-        let waiter = self.waiter().await.expect("The server could not be asked.");
-        assert!(
-            waiter.is_some(),
-            "No unit of the store came to wait for a lock within the waiter's asks."
-        );
+    fn waiting(&self) -> impl Future<Output = ()> {
+        self.test.waiting()
     }
 
     /// Writes `row` in a transaction that passes the tables' references, as [`Empty::by_hand`] begins it.

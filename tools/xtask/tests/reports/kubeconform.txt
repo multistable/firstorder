@@ -1,0 +1,41 @@
+{
+  "resources": [
+    {
+      "filename": "charts/greeter/ci/rendered/values.yaml",
+      "kind": "ConfigMap",
+      "name": "greeter",
+      "version": "v1",
+      "status": "statusInvalid",
+      "msg": "problem validating schema. Check JSON formatting: jsonschema validation failed",
+      "validationErrors": [
+        { "path": "/immutable", "msg": "got string, want boolean" },
+        { "path": "/data/greeting", "msg": "got number, want string" }
+      ]
+    },
+    {
+      "filename": "charts/greeter/ci/rendered/values.yaml",
+      "kind": "ServiceAccount",
+      "name": "greeter",
+      "version": "v1",
+      "status": "statusError",
+      "msg": "could not find schema for ServiceAccount"
+    },
+    {
+      "filename": "charts/greeter/ci/rendered/other.yaml",
+      "kind": "Pod",
+      "name": "greeter",
+      "version": "v1",
+      "status": "statusInvalid",
+      "msg": "error unmarshalling resource"
+    },
+    {
+      "filename": "charts/greeter/ci/rendered/other.yaml",
+      "kind": "ConfigMap",
+      "name": "greeter",
+      "version": "v1",
+      "status": "statusSkipped",
+      "msg": ""
+    }
+  ],
+  "summary": { "valid": 1, "invalid": 2, "errors": 1, "skipped": 1 }
+}

@@ -16,6 +16,15 @@ impl Digest {
         Self(hex::encode(Sha256::digest(bytes)))
     }
 
+    /// Reads a digest from `text`, as one is written; none where `text` is not 64 lower-case hexadecimal digits.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let hexadecimal = text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+        (text.len() == 64 && hexadecimal).then(|| Self(text.to_owned()))
+    }
+
     /// Returns the digest as it is written.
     #[must_use]
     pub fn as_str(&self) -> &str {
