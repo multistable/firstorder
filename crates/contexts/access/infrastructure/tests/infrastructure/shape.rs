@@ -7,7 +7,7 @@ use std::slice;
 use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
-use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, PostgresStore, bound, migrate};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed};
 use sqlx::AssertSqlSafe;
@@ -17,19 +17,19 @@ use crate::apart::id;
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 6] = [
     // `actor`, as the first token keeps its person's actor.
-    (ROLES.callers, "actors", "INSERT"),
+    (TestDatabase::ROLES.callers, "actors", "INSERT"),
     // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
     // read a token's actor.
-    (ROLES.callers, "actors", "SELECT"),
+    (TestDatabase::ROLES.callers, "actors", "SELECT"),
     // `keep_token`, as the first token is kept.
-    (ROLES.callers, "tokens", "INSERT"),
+    (TestDatabase::ROLES.callers, "tokens", "INSERT"),
     // `token`, as a request's token is read; and `live`, as the first token asks whether
     // an owner holds one.
-    (ROLES.callers, "tokens", "SELECT"),
+    (TestDatabase::ROLES.callers, "tokens", "SELECT"),
     // `platform`, as the platform keeps its own actor.
-    (ROLES.platform, "actors", "INSERT"),
+    (TestDatabase::ROLES.platform, "actors", "INSERT"),
     // `platform`, which reads it back; and `actors`, as the platform reads the policy in force.
-    (ROLES.platform, "actors", "SELECT"),
+    (TestDatabase::ROLES.platform, "actors", "SELECT"),
 ];
 
 /// Every grant that the catalogue holds on a table of the schema `public`, or on one of its columns, to anyone but the table's owner: its grantee, `PUBLIC` where it is every role, the table, followed by `.` and the column for a column's, and the privilege, in that order.
@@ -55,7 +55,11 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 async fn the_database_roles_pass_no_row_rule_by() {
     let empty = Empty::create().await.unwrap();
 
-    let flaws = catalogue(empty.database(), &[ROLES.callers, ROLES.platform]).await;
+    let flaws = catalogue(
+        empty.database(),
+        &[TestDatabase::ROLES.callers, TestDatabase::ROLES.platform],
+    )
+    .await;
     empty.remove().await.unwrap();
 
     assert_eq!(flaws, Ok(vec![]));
@@ -151,20 +155,23 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
 /// - the third runs, and the callers' database role finds no token kept.
 #[tokio::test]
 async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
-    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.callers, ROLES.platform])
-        .await
-        .unwrap();
+    let test = TestDatabase::create_with(
+        TestDatabase::TIMEOUTS,
+        &[TestDatabase::ROLES.callers, TestDatabase::ROLES.platform],
+    )
+    .await
+    .unwrap();
     let untold = pg::migrate(test.database(), HISTORY, sqlx::migrate!(), &[]).await;
     let half = pg::migrate(
         test.database(),
         HISTORY,
         sqlx::migrate!(),
-        &[("callers", ROLES.callers)],
+        &[("callers", TestDatabase::ROLES.callers)],
     )
     .await;
     let tables = test.tables().await.unwrap();
-    migrate(test.database(), ROLES).await.unwrap();
-    let callers = test.as_role(ROLES.callers).unwrap();
+    migrate(test.database(), TestDatabase::ROLES).await.unwrap();
+    let callers = test.as_role(TestDatabase::ROLES.callers).unwrap();
     let found = PostgresStore::new(bound(callers, &id("test")))
         .token(&token(1).hash())
         .await;

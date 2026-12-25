@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of a unit's whole: what one that is dropped or fails leaves, how the store reads a line that a newer program wrote, and how it reads a line that names no card.
+//! The clauses of a unit's whole: what one that is dropped or fails leaves, how the store reads a line that a newer program wrote, and how it reads a line that names no card; and, in `order`, the order of its calls.
+
+mod order;
 
 use std::num::NonZeroU16;
 
@@ -11,6 +13,8 @@ use crate::suite::given::{
 };
 use crate::suite::{ByHand, Stores};
 use crate::{Fed, Followed, Read, Replay, Store};
+
+pub use order::a_call_out_of_the_units_order_is_misused;
 
 /// A unit dropped before `finish`, or one that met a failure, writes nothing: no policy, board, card, line, number or head.
 ///

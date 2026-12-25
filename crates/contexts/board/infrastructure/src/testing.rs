@@ -13,12 +13,12 @@ use std::time::Duration;
 
 use board_ports::suite::{ByHand, Stores};
 use jiff::Timestamp;
-use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts, Unmade};
+use pg::{Bound, Failure as Postgres, Key, NotMade, TestDatabase, Timeouts, Transaction, Unmade};
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
-use crate::history::HISTORY;
-use crate::{PostgresStore, migrate, steps};
+use crate::{HISTORY, PostgresStore, migrate, steps};
 
 /// The variable that names the database that a child opens; a process of the tests started with it is a child.
 const DATABASE: &str = "FIRSTORDER_TEST_CHILD_DATABASE";
@@ -352,6 +352,21 @@ impl Stores for Empty {
         PostgresStore::new(self.test.bound())
     }
 
+    /// Returns the store of the organisation `id` on the database, as the migrations' role takes it, bound to `id` by its id as its key, as `store_on` binds it.
+    fn store_of(&self, id: &OrganisationId) -> PostgresStore {
+        let key = Key::read(id.as_str()).expect("An organisation's id is a key.");
+        store_on(self.test.database().clone(), key)
+    }
+
+    /// Begins a unit on the database, as the migrations' role takes it, bound to no organisation.
+    async fn unbound(&self) -> Transaction {
+        self.test
+            .database()
+            .begin()
+            .await
+            .expect("The server did not begin a unit bound to none.")
+    }
+
     fn fixed(&self, at: Time) -> PostgresStore {
         let micros = Timestamp::from(at).as_microsecond();
         PostgresStore::new(self.test.bound().fixed(micros))
@@ -415,12 +430,14 @@ pub async fn run() -> Run {
         return Run::Parent;
     };
     match TestDatabase::open(&name, CHILD_TIMEOUTS).await {
-        Ok(database) => Run::Child(PostgresStore::new(Bound::new(
-            database,
-            TestDatabase::key(),
-        ))),
+        Ok(database) => Run::Child(store_on(database, TestDatabase::key())),
         Err(unopened) => Run::Unopened(unopened),
     }
+}
+
+/// Returns the store on `database`, bound to `key`: the one place where the board's tests bind a database themselves. The test database of `firstorder-pg` binds the database that it made, to its own key alone, which [`Empty::store`] takes; and the map lets no crate of the board name access's, whose `bound` binds an organisation's database for the program. So the store of another organisation, and a child's store on the database that its parent made, are bound here.
+fn store_on(database: pg::Database, key: Key) -> PostgresStore {
+    PostgresStore::new(Bound::new(database, key))
 }
 
 /// Returns `number` as a column of Postgres's `bigint` holds it: a number that a clause writes by hand and that no such column holds fails the clause where it stands.

@@ -3,14 +3,12 @@
 
 use std::num::NonZeroU16;
 
-use board_ports::suite::{ByHand, Stores, board, card, created};
+use board_ports::suite::{ByHand, Stores, board, card, created, created_on};
 use board_ports::{Failure, Store};
 use firstorder_board_infrastructure::testing::Empty;
 use pg::TestDatabase;
 use wire::board::NoteAdded;
 use wire::log::Event;
-
-use super::organisations::created_on;
 
 /// Returns the event that adds a note to a card.
 fn noted() -> Event {
