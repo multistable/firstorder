@@ -1,0 +1,16 @@
+{
+  "name": "firstorder-ui-tools",
+  "private": true,
+  "description": "The programs that write and check firstorder's design system. It follows kinegraph's at bf926c90.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run --dir tests --testTimeout=4000"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -48,7 +48,7 @@ Held by GUIDE-001, for a rule id that is no rule of `rules.toml`. Whether what i
 
 | Part | How it is written |
 |---|---|
-| the first line | the part's own line, where a source states one: `cargo xtask gen` writes it, and the root hub says from what. Change the source, never the line |
+| the first line | the part's own line, where a source states one: `cargo xtask gen` writes it, and [`hubs.rs`](../../../tools/xtask/src/checks/guides/hubs.rs) says from what. Change the source, never the line |
 | the second line | by hand: where the part stands, and what the first line leaves out |
 | `## Rules` | a list, each item one rule in the form above |
 | `## Map` | between its two comments, the lines that `cargo xtask gen` writes, one for each place below that states its own line; a line written by hand stands outside them |
