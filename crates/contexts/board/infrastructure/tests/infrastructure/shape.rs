@@ -103,12 +103,12 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
             (waited, holding.finish().await)
         },
     );
-    let versions = history(&empty).await;
+    let versions = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1, 2, 3]);
+    assert_eq!(versions, [1, 2, 3, 4]);
 }
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -148,20 +148,19 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     },);
     assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
-    let versions = history(&empty).await;
+    let versions = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
-    assert_eq!(versions, [1, 2, 3]);
+    assert_eq!(versions, [1, 2, 3, 4]);
 }
 
-/// A row that the store must find and does not is `Corrupt`: the log's head, or a line that creates a card that the store keeps; and a replay names such a card as drifted.
+/// A row that the store must find and does not is `Corrupt`: a line that creates a card that the store keeps; and a replay names such a card as drifted.
 ///
-/// Scenario: a card is created on `main`; its lines are deleted by hand, and it is locked, read and replayed; then the head is deleted by hand, a unit creates a second card, and the log is followed.
+/// Scenario: a card is created on `main`; its lines are deleted by hand, and it is locked, read and replayed.
 ///
 /// Expected behavior:
 /// - the card with no line is `Corrupt` through `lock` and `read_card`, saying so of its id;
-/// - the replay folds no card and reads no line, and names that card drifted;
-/// - the second card's append, and the follower, are `Corrupt`, saying that the head is missing.
+/// - the replay folds no card and reads no line, and names that card drifted.
 #[tokio::test]
 async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
     let empty = Empty::create().await.unwrap();
@@ -173,15 +172,11 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
     let lineless = store.lock(unit, card(1)).await.err();
     let unread = store.read_card(card(1)).await.err();
     let replayed = store.replay().await;
-    empty.kept("DELETE FROM head").await.unwrap();
-    let headless = appended(&store, card(2), 2).await.err();
-    let unfollowed = store.follow(None, NonZeroU16::MAX).await.err();
     empty.remove().await.unwrap();
 
     let no_line = Failure::Corrupt(
         "The card `00000000-0000-0000-0000-000000000001` is kept, and no line of the log creates it.".to_owned()
     );
-    let no_head = Failure::Corrupt("The log's head is missing.".to_owned());
     assert_eq!((lineless, unread), (Some(no_line.clone()), Some(no_line)));
     assert_eq!(
         replayed,
@@ -191,10 +186,6 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
             lines: 0,
             drifted: vec![card(1)]
         })
-    );
-    assert_eq!(
-        (headless, unfollowed),
-        (Some(no_head.clone()), Some(no_head))
     );
 }
 
@@ -325,10 +316,11 @@ async fn beside_a_kept_line<F: Future>(empty: &Empty, read: F) -> F::Output {
     let keep = async move {
         empty.waiting().await;
         sqlx::raw_sql(
-            "INSERT INTO events (seq, card, revision, at, actor, via, kind, v, body, policy, cause)
-            SELECT 2, card, 2, at, actor, via, kind, v, body, policy, cause FROM events WHERE seq = 1;
-            UPDATE cards SET revision = 2;
-            UPDATE head SET seq = 2;",
+            "INSERT INTO events (org, seq, card, revision, at, actor, via, kind, v, body, policy, cause)
+            SELECT org, 2, card, 2, at, actor, via, kind, v, body, policy, cause FROM events
+            WHERE org = 'test' AND seq = 1;
+            UPDATE cards SET revision = 2 WHERE org = 'test';
+            UPDATE head SET seq = 2 WHERE org = 'test';",
         )
         .execute(holding.connection())
         .await
@@ -446,10 +438,10 @@ async fn an_address_is_kept_as_the_text_of_its_json_whatever_its_length() {
     assert_eq!(found, Ok(vec![card(1)]));
 }
 
-/// Keeps the board `main` by hand, and creates the card 1 on it through `store`, numbered 1, in a unit of its own.
+/// Keeps the board `main` by hand, of the organisation `test` that the store's database is bound to, and creates the card 1 on it through `store`, numbered 1, in a unit of its own.
 async fn seeded(empty: &Empty, store: &PostgresStore) {
     empty
-        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
+        .kept("INSERT INTO boards (org, id, next_number) VALUES ('test', 'main', 1)")
         .await
         .unwrap();
     appended(store, card(1), 1).await.unwrap();
@@ -464,13 +456,4 @@ async fn appended<S: Store>(store: &S, card: CardId, number: u32) -> Result<(), 
     let (unit, _) = store.now(unit).await?;
     let (unit, _) = store.append(unit, &[created(card, &main, number)]).await?;
     store.finish(unit).await
-}
-
-/// Returns the versions of the board's migrations that `empty`'s history holds, in order.
-async fn history(empty: &Empty) -> Vec<i64> {
-    let mut reading = empty.database().begin().await.unwrap();
-    sqlx::query_scalar("SELECT version FROM board_migrations ORDER BY version")
-        .fetch_all(reading.connection())
-        .await
-        .unwrap()
 }

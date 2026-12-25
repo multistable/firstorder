@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO boards (org, id, next_number) VALUES ($1, $2, 1)\n            ON CONFLICT (org, id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af80bbf5111c7da42ebd6286d519137878fffff7313bf8a61597fd5189ef3deb"
+}

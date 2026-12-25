@@ -47,6 +47,9 @@ use crate::schema::admitted;
 /// The schema of `describe`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/describe.json");
 
+/// The schema of what the program run with no word, or with a group's words, answers, as the repository holds it.
+const LISTING: &str = include_str!("../../../../../contracts/listing.json");
+
 /// Runs the program with `words` to its end, within the wait of [`running`].
 fn run(words: &[&str]) -> Output {
     Running::spawn(&mut program(words)).output()
@@ -86,16 +89,48 @@ fn describe_says_what_the_program_is() {
     assert_eq!(answer["result"]["layers"][0], json!("api"));
 }
 
+/// The program run with no word lists its groups and commands, the lowest level first.
+///
+/// Scenario: the program is run with no word, and with the words of the first group that it lists.
+///
+/// Expected behavior:
+/// - each exits 0 with one line, which the committed schema of a listing admits;
+/// - the first lists `describe` and the group `card`, of level 0, before any entry of a higher level;
+/// - the group's lists `card create`, with its sentence.
+#[test]
+fn the_program_with_no_word_lists_its_groups() {
+    let output = run(&[]);
+    let answer = line(&output).unwrap();
+
+    assert_eq!(output.status.code(), Some(0));
+    assert!(admitted(LISTING, &answer));
+    assert_eq!(answer["command"], json!("firstorder"));
+    let entries = answer["result"]["listed"].as_array().unwrap();
+    let first: Vec<(&Value, &Value)> = entries
+        .iter()
+        .take(2)
+        .map(|entry| (&entry["words"], &entry["level"]))
+        .collect();
+    assert_eq!(
+        first,
+        [(&json!("describe"), &json!(0)), (&json!("card"), &json!(0))]
+    );
+    let card = line(&run(&["card"])).unwrap();
+    assert!(admitted(LISTING, &card));
+    assert_eq!(card["result"]["listed"][0]["words"], json!("card create"));
+    assert!(card["result"]["listed"][0]["says"].is_string());
+}
+
 /// A line that is no command is refused, and the refusal holds the command to run.
 ///
-/// Scenario: the program is run with no word, with a word that is no command, and with a word too many.
+/// Scenario: the program is run with a word that is no command, and with a word too many.
 ///
 /// Expected behavior:
 /// - each exits 2 with one line, which the committed schema admits;
 /// - the command that it offers next exits 0.
 #[test]
 fn another_line_is_refused_with_what_to_run() {
-    for words in [&[][..], &["descibe"], &["describe", "more"]] {
+    for words in [&["descibe"][..], &["describe", "more"]] {
         let output = run(words);
         let answer = line(&output).unwrap();
 
@@ -110,14 +145,14 @@ fn another_line_is_refused_with_what_to_run() {
 
 /// The schema refuses an answer that the program never gives.
 ///
-/// Scenario: the answer of `describe` and a refusal are each planted with one fault at a time: `ok` turned over, the result or the error taken out, and the one put in beside the other.
+/// Scenario: the answer of `describe` and the refusal of a word that is no command are each planted with one fault at a time: `ok` turned over, the result or the error taken out, and the one put in beside the other.
 ///
 /// Expected behavior:
 /// - the schema admits none of them.
 #[test]
 fn the_schema_refuses_a_planted_answer() {
     let answer = line(&run(&["describe"])).unwrap();
-    let refusal = line(&run(&[])).unwrap();
+    let refusal = line(&run(&["descibe"])).unwrap();
     let mut emptied = answer.clone();
     emptied.as_object_mut().unwrap().remove("result");
     let mut errorless = refusal.clone();
@@ -145,7 +180,7 @@ fn the_schema_refuses_a_planted_answer() {
 #[test]
 fn the_schema_refuses_a_null() {
     let answer = line(&run(&["describe"])).unwrap();
-    let refusal = line(&run(&[])).unwrap();
+    let refusal = line(&run(&["descibe"])).unwrap();
     let next = "/next_actions/0";
     let template = with(&refusal, next, "params", &json!({"n": {}})).unwrap();
     let param = "/next_actions/0/params/n";
@@ -179,7 +214,7 @@ fn the_schema_refuses_a_null() {
 #[test]
 fn the_schema_admits_what_a_newer_program_may_say() {
     let answer = line(&run(&["describe"])).unwrap();
-    let refusal = line(&run(&[])).unwrap();
+    let refusal = line(&run(&["descibe"])).unwrap();
 
     for newer in [
         with(&refusal, "/error", "code", &json!("not_thought_of_yet")).unwrap(),
@@ -195,14 +230,14 @@ fn the_schema_admits_what_a_newer_program_may_say() {
 
 /// A caller that closes the output early is no fault.
 ///
-/// Scenario: the program is run with an output whose reader is closed already, once with `describe` and once with no word.
+/// Scenario: the program is run with an output whose reader is closed already, once with `describe` and once with a word that is no command.
 ///
 /// Expected behavior:
 /// - it exits 0 and 2, as it does when its line is read;
 /// - standard error holds nothing.
 #[test]
 fn a_closed_output_ends_the_program_quietly() {
-    for (words, exit) in [(&["describe"][..], 0), (&[], 2)] {
+    for (words, exit) in [(&["describe"][..], 0), (&["descibe"], 2)] {
         let (reader, writer) = std::io::pipe().unwrap();
         drop(reader);
         let mut command = program(words);

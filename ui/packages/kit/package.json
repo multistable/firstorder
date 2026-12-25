@@ -1,7 +1,7 @@
 {
   "name": "firstorder-kit",
   "private": true,
-  "description": "The kit of firstorder's design system in React: each part as the signed-off boards draw it. It follows kinegraph's at bf926c90.",
+  "description": "The kit of firstorder's design system in React: each part as the signed-off boards of its canvas draw it. It follows kinegraph's at bf926c90.",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

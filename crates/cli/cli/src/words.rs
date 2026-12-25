@@ -153,6 +153,15 @@ impl Flag {
         }
     }
 
+    /// Returns the flag `name`, which takes one value of `choice`, and which a line may leave out.
+    pub(crate) const fn one_of(name: &'static str, choice: Choice) -> Self {
+        Self {
+            name,
+            takes: Takes::Value(Values::OneOf(choice)),
+            need: Need::Optional,
+        }
+    }
+
     /// Returns the flag `name`, which takes a value of any text, and which a line must give.
     pub(crate) const fn required(name: &'static str) -> Self {
         Self {

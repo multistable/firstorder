@@ -12,3 +12,7 @@ minimumReleaseAge: 20160
 # A command that `pnpm run` or `pnpm exec` starts refuses where the lock does not hold
 # what the manifests ask, and never installs: a check would otherwise write the lock.
 verifyDepsBeforeRun: error
+
+# The workspace's packages are not linked into pnpm's own folder, so that no package reaches
+# another's sources by a path through it.
+hoistWorkspacePackages: false
