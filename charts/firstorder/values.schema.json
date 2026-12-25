@@ -3,7 +3,7 @@
   "title": "The values of firstorder's chart",
   "type": "object",
   "additionalProperties": false,
-  "required": ["image", "front"],
+  "required": ["image", "front", "database", "organisations"],
   "properties": {
     "image": {
       "description": "The image of the program, by its digest alone: a tag can be pushed over, a digest cannot. The front and the engine run the same image.",
@@ -39,6 +39,144 @@
           "type": "integer",
           "minimum": 1024,
           "maximum": 65535
+        }
+      }
+    },
+    "database": {
+      "description": "The cell's database: its address, the authority that its server's certificate is checked against, and its three database roles. The chart makes no database role and no Secret.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["address", "authority", "roles"],
+      "properties": {
+        "address": {
+          "description": "The database's address, `postgres://<host>[:<port>]/<database>?sslmode=verify-full`: with TLS that checks the server's name against the authority, and with no user, no password and no other parameter, since the chart writes each database role's name as the user and the path of the authority's certificate.",
+          "type": "string",
+          "pattern": "^postgres(ql)?://[A-Za-z0-9._-]+(:[0-9]{1,5})?/[A-Za-z0-9._-]+\\?sslmode=verify-full$"
+        },
+        "authority": {
+          "description": "The certificate of the authority that signs the database server's, from a ConfigMap that exists, since it is no secret. It is mounted into each pod that logs in.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["configMap", "key"],
+          "properties": {
+            "configMap": {
+              "description": "The ConfigMap's name, in the release's namespace.",
+              "$ref": "#/definitions/name"
+            },
+            "key": {
+              "description": "Its key that holds the certificate, in PEM.",
+              "$ref": "#/definitions/key"
+            }
+          }
+        },
+        "roles": {
+          "description": "The cell's three database roles, each the cell's own, since two cells may share one server, whose database roles are the whole server's.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["migrations", "front", "engine"],
+          "properties": {
+            "migrations": {
+              "description": "The migrations' database role, which owns the tables, and which the job before a roll-out alone logs in as.",
+              "$ref": "#/definitions/role"
+            },
+            "front": {
+              "description": "The front's database role, which owns no table, and which the front alone logs in as.",
+              "$ref": "#/definitions/role"
+            },
+            "engine": {
+              "description": "The engine's database role, which owns no table, and which the engine alone logs in as.",
+              "$ref": "#/definitions/role"
+            }
+          }
+        }
+      }
+    },
+    "organisations": {
+      "description": "The organisations of the cell. The job before a roll-out makes each that is missing, with its first admin.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/organisation"
+      }
+    }
+  },
+  "definitions": {
+    "name": {
+      "description": "The name of an object of Kubernetes in the release's namespace.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+    },
+    "key": {
+      "description": "A key of a Secret's or a ConfigMap's data.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^[-._A-Za-z0-9]+$"
+    },
+    "role": {
+      "description": "A database role: its name, and how it logs in.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "login"],
+      "properties": {
+        "name": {
+          "description": "The database role's name, which the deployment made: lower-case letters, digits and `_`, beginning with a letter or `_`.",
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_]{0,62}$"
+        },
+        "login": {
+          "description": "How the database role logs in.",
+          "$ref": "#/definitions/login"
+        }
+      }
+    },
+    "login": {
+      "description": "How a database role logs in, by one of two forms and never both: `password`, from a Secret that exists, or `token`, through the identity of the service account of the workload that logs in, which the deployment lets log in as the database role.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "password": {
+          "description": "A password, from a Secret that exists, given to the one workload that logs in as the database role.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["secret", "key"],
+          "properties": {
+            "secret": {
+              "description": "The Secret's name, in the release's namespace.",
+              "$ref": "#/definitions/name"
+            },
+            "key": {
+              "description": "Its key that holds the password.",
+              "$ref": "#/definitions/key"
+            }
+          }
+        },
+        "token": {
+          "description": "A token that the program makes for each connection, through its workload's identity, written `{}`: it takes nothing more.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "oneOf": [
+        { "required": ["password"] },
+        { "required": ["token"] }
+      ]
+    },
+    "organisation": {
+      "description": "An organisation of the cell.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "admin"],
+      "properties": {
+        "id": {
+          "description": "Its id, given once and never changed: a lower-case letter, then 1 to 38 lower-case letters, digits and `-`.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,38}$"
+        },
+        "admin": {
+          "description": "The email address of its first admin, who is bound to it at their first sign-in.",
+          "type": "string",
+          "pattern": "^[^@\\s]+@[^@\\s]+$"
         }
       }
     }

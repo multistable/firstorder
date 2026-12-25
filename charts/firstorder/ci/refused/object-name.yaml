@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# An object's name that Kubernetes does not take, with capitals and a `_`: here the authority's
+# ConfigMap's.
+# Helm says: at '/database/authority/configMap': 'Authority_CA' does not match pattern
+database:
+  authority:
+    configMap: Authority_CA

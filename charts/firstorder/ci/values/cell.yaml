@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# A cell whose front and engine log in by token, through their own service accounts, and whose
+# migrations log in by password, with two organisations to make. Every name is an example.
+database:
+  address: "postgresql://cell.database.example:6432/cell_one?sslmode=verify-full"
+  authority:
+    configMap: cell-database-authority
+    key: authority.crt
+  roles:
+    migrations:
+      name: cell_one_migrations
+      login:
+        password:
+          secret: cell-one-migrations
+          key: secret
+    front:
+      name: cell_one_front
+      login:
+        password: null
+        token: {}
+    engine:
+      name: cell_one_engine
+      login:
+        password: null
+        token: {}
+organisations:
+  - id: example-one
+    admin: admin@one.example
+  - id: example-two
+    admin: admin@two.example

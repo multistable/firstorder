@@ -110,12 +110,12 @@ fn the_programs_pull_from_another_branch_is_none_whatever_its_card_lines_name() 
     }
 }
 
-/// The program's pull from the card's branch whose latest commit's push set off a tripwire is none of the card's, with a session of the kind `build` at work and with a card line that names it.
+/// The program's pull from the card's branch, where the push that made its latest commit set off a tripwire, is none of the card's, with a session of the kind `build` at work and with a card line that names it.
 ///
-/// Scenario: the program's pull from the card's branch, whose push tripped, with a session of the kind `build` at work on the card at its opening; and the same with none at work and a card line that names `FO-12`.
+/// Scenario: the program's pull from the card's branch, where the push that made its latest commit set off a tripwire, with a session of the kind `build` at work on the card at its opening; and the same with none at work and a card line that names `FO-12`.
 ///
 /// Expected behavior:
-/// - each is none, as tripped.
+/// - each is none, as one whose push set off a tripwire.
 #[test]
 fn the_programs_pull_whose_push_tripped_is_none() {
     let tripped = |footing: Footing| Footing {
