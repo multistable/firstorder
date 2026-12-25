@@ -286,3 +286,42 @@ fn a_piece_is_cut_only_when_it_is_ready() {
         )
     );
 }
+
+/// The ready pieces of the newest accepted revision come in the revision's order, which is not the order of their ids, and a piece that is not ready is left out.
+///
+/// Scenario: beside the tests' project with nothing cut, a revision that holds, in this order, `read`, `later`, which has no brief, `write` and `audit`, each with a brief and needing nothing.
+///
+/// Expected behavior:
+/// - the ready pieces are `read`, `write` and `audit`, in this order.
+#[test]
+fn the_ready_pieces_come_in_the_revisions_order() {
+    let pieces = r#"
+[[piece]]
+id = "read"
+title = "Read"
+done_when = "Read."
+brief = "Read the log."
+
+[[piece]]
+id = "later"
+title = "Later"
+done_when = "Later."
+
+[[piece]]
+id = "write"
+title = "Write"
+done_when = "Written."
+brief = "Write the log."
+
+[[piece]]
+id = "audit"
+title = "Audit"
+done_when = "Audited."
+brief = "Audit the log."
+"#;
+
+    assert_eq!(
+        ready(&plan(&format!("{LEAST}{pieces}")), &given()),
+        [named("read"), named("write"), named("audit")]
+    );
+}
