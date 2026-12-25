@@ -70,7 +70,7 @@ async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
         .fence(empty.begin(at(50, 0)).await, first)
         .await
         .unwrap();
-    let waiting = ours(empty.database()).begin().await.unwrap();
+    let waiting = ours(empty.served()).begin().await.unwrap();
     let (claim, claim_read) = tokio::join!(other.claim(waiting), meanwhile(&empty, fencing));
     let (unit, lease) = claim.unwrap();
     empty.finish(unit).await;
@@ -80,7 +80,7 @@ async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
         .fence(empty.begin(at(50, 0)).await, lease.number)
         .await
         .unwrap();
-    let waiting = ours(empty.database()).begin().await.unwrap();
+    let waiting = ours(empty.served()).begin().await.unwrap();
     let (renewal, renewal_read) = tokio::join!(
         other.renew(waiting, lease.number),
         meanwhile(&empty, fencing)
@@ -103,7 +103,7 @@ async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
 
 /// An organisation's place that the engine has moved stays locked from a unit's read until the unit ends: no other transaction moves it meanwhile. (One that stands at none holds no lock: the suite's `a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers`.)
 ///
-/// Scenario: a lease is claimed at 0 s, and a unit of the suite's organisation at 1 s makes the card 1 due through the line 1, which makes its place. A unit at 2 s, fenced for the lease, reads the place, and holds it; a transaction of the test's own moves that organisation's place by hand, and waits; while it waits, the reading unit is kept.
+/// Scenario: a lease is claimed at 0 s, and a unit of the suite's organisation at 1 s makes the card 1 due through the line 1, which makes its place. A unit at 2 s, fenced for the lease, reads the place, and holds it; a transaction of the test's own, bound to that organisation as the platform's database role, moves its place by hand, and waits; while it waits, the reading unit is kept.
 ///
 /// Expected behavior:
 /// - the place read is the line 1;
@@ -128,7 +128,7 @@ async fn a_place_that_a_unit_reads_stays_locked_until_the_unit_ends() {
         .await
         .unwrap();
     let (reading, place) = store.place(unit).await.unwrap();
-    let mut moving = empty.database().begin().await.unwrap();
+    let mut moving = ours(empty.served()).begin().await.unwrap();
     let (moved, ()) = tokio::join!(
         sqlx::query("UPDATE places SET followed = 2 WHERE org = 'acme'")
             .execute(moving.connection()),
@@ -147,7 +147,7 @@ async fn a_place_that_a_unit_reads_stays_locked_until_the_unit_ends() {
 
 /// A move of a place that stands at none, while another transaction makes it and is not yet kept, waits for that one, and then moves the place only past where it left it.
 ///
-/// Scenario: a lease is claimed at 0 s. A unit at 1 s, fenced for it, reads the suite's organisation's place; a transaction of the test's own then makes that place at the line 4, and is not yet kept; the unit makes the card 1 due at 1 s through the line 3, and waits; while it waits, the test's transaction is kept. A unit at 2 s, fenced for the lease, reads the place and when the card 1 is due.
+/// Scenario: a lease is claimed at 0 s. A unit at 1 s, fenced for it, reads the suite's organisation's place; a transaction of the test's own, bound to that organisation as the platform's database role, then makes that place at the line 4, and is not yet kept; the unit makes the card 1 due at 1 s through the line 3, and waits; while it waits, the test's transaction is kept. A unit at 2 s, fenced for the lease, reads the place and when the card 1 is due.
 ///
 /// Expected behavior:
 /// - the place read first is none;
@@ -163,7 +163,7 @@ async fn a_move_of_a_place_at_none_waits_for_another_that_makes_it() {
         .await
         .unwrap();
     let (unit, read) = store.place(unit).await.unwrap();
-    let mut making = empty.database().begin().await.unwrap();
+    let mut making = ours(empty.served()).begin().await.unwrap();
     sqlx::query("INSERT INTO places (org, followed) VALUES ('acme', 4)")
         .execute(making.connection())
         .await

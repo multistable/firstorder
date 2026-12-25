@@ -1,21 +1,102 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of organisations kept apart: the engine's place and the cards' due times that a release before this one kept are the organisation `local`'s, and that release keeps no due time on a database that this one migrated.
+//! What only Postgres shows of organisations kept apart: the platform's database role reaches an organisation's places and due times in that organisation's transactions alone, and reads every organisation's, and writes none, in a transaction bound to none; and the engine's place and the cards' due times that a release before this one kept are the organisation `local`'s, and that release keeps no due time on a database that this one migrated.
 
 use std::borrow::Cow;
 
 use firstorder_flow_infrastructure::HISTORY;
 use flow_ports::Store;
 use flow_ports::suite::{Stores, at, card};
-use pg::TestDatabase;
+use pg::{TestDatabase, Transaction};
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 use wire::board::Seq;
 
-use crate::empty::Empty;
+use crate::empty::{Empty, bound};
 
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
     text.parse().unwrap()
+}
+
+/// Returns the code of the database's error `error`, where it has one.
+fn code(error: &sqlx::Error) -> Option<String> {
+    error.as_database_error()?.code().map(Cow::into_owned)
+}
+
+/// The engine's places and the cards' due times are reached, by the platform's database role, in their organisation's transactions alone; in a transaction bound to none, it reads every organisation's, and writes none.
+///
+/// Scenario: as the platform's database role, a transaction bound to `acme` keeps its place at the line 1 and its card 1 due, and one bound to `beta` its place at the line 2 and its card 1 due. The platform's database role then reads every place and every due time by hand, in a transaction bound to `acme`, in one bound to `beta` and in one bound to none. Last, in a transaction bound to none and in one bound to `acme`, it moves `beta`'s place and its due times, and keeps a place of `beta`'s.
+///
+/// Expected behavior:
+/// - bound to `acme`, it reads `acme`'s place and card alone; bound to `beta`, `beta`'s alone; bound to none, both organisations';
+/// - in either of the last two, each move reaches no row, and the keeping is refused by the row rule, with the code of a right not held, `42501`.
+#[tokio::test]
+async fn the_platform_reaches_an_organisations_rows_in_its_transactions_alone_and_reads_all_bound_to_none()
+ {
+    let empty = Empty::create().await.unwrap();
+    for (org, kept) in [
+        (
+            "acme",
+            "INSERT INTO places (org, followed) VALUES ('acme', 1);
+            INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', now())",
+        ),
+        (
+            "beta",
+            "INSERT INTO places (org, followed) VALUES ('beta', 2);
+            INSERT INTO runs (org, card, due_at) VALUES ('beta', '00000000-0000-0000-0000-000000000001', now())",
+        ),
+    ] {
+        empty.kept_in(org, kept).await.unwrap();
+    }
+    let read = "SELECT org, followed::text FROM places
+        UNION ALL SELECT org, card::text FROM runs ORDER BY 1, 2";
+    let mut rows = Vec::new();
+    for key in [Some("acme"), Some("beta"), None] {
+        let mut reading = match key {
+            Some(key) => bound(empty.served(), &id(key)).begin().await.unwrap(),
+            None => empty.served().begin().await.unwrap(),
+        };
+        let found: Vec<(String, String)> = sqlx::query_as(read)
+            .fetch_all(reading.connection())
+            .await
+            .unwrap();
+        rows.push(found);
+    }
+    let unbound = written(empty.served().begin().await.unwrap()).await;
+    let in_acme = written(bound(empty.served(), &id("acme")).begin().await.unwrap()).await;
+    empty.remove().await.unwrap();
+
+    let row = |org: &str, value: &str| (org.to_owned(), value.to_owned());
+    let first = "00000000-0000-0000-0000-000000000001";
+    let (acme, beta) = (
+        vec![row("acme", first), row("acme", "1")],
+        vec![row("beta", first), row("beta", "2")],
+    );
+    assert_eq!(rows, [acme.clone(), beta.clone(), [acme, beta].concat()]);
+    let refused = (0, 0, Some("42501".to_owned()));
+    assert_eq!((unbound, in_acme), (refused.clone(), refused));
+}
+
+/// In `writing`, moves `beta`'s place and its cards' due times, then keeps a place of `beta`'s at the line 3, and returns how many rows each move reached and the code with which the keeping was refused, where it was.
+async fn written(mut writing: Transaction) -> (u64, u64, Option<String>) {
+    let mut moved = Vec::new();
+    for statement in [
+        "UPDATE places SET followed = 9 WHERE org = 'beta'",
+        "UPDATE runs SET due_at = NULL WHERE org = 'beta'",
+    ] {
+        let done = sqlx::query(statement)
+            .execute(writing.connection())
+            .await
+            .unwrap();
+        moved.push(done.rows_affected());
+    }
+    let kept = sqlx::query("INSERT INTO places (org, followed) VALUES ('beta', 3)")
+        .execute(writing.connection())
+        .await
+        .err()
+        .as_ref()
+        .and_then(code);
+    (moved[0], moved[1], kept)
 }
 
 /// The engine's place and a card's due time that a release before this one kept are the organisation `local`'s, and no other's; and the statement by which that release keeps a due time is refused on a database that this one migrated.
@@ -50,7 +131,7 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
         )
         .await
         .unwrap();
-    firstorder_flow_infrastructure::migrate(empty.database())
+    firstorder_flow_infrastructure::migrate(empty.database(), TestDatabase::ROLES)
         .await
         .unwrap();
 

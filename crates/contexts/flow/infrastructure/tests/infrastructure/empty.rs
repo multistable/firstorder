@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An empty database of the flow's shape, made by the test database of `firstorder-pg`, and what the suite asks of a store's tests.
+//! An empty database of the flow's shape, made by the test database of `firstorder-pg` with the flow's two database roles, and what the suite asks of a store's tests: the store and its units run as the platform's database role, as the engine runs.
 
 use std::future::Future;
 use std::num::NonZeroU32;
@@ -15,43 +15,74 @@ use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::Seq;
 
-/// An empty database of its own on the tests' server, brought to the flow's shape or, made [`Empty::unshaped`], to none, with the store on it.
+/// An empty database of its own on the tests' server, made with the flow's two database roles, brought to the flow's shape or, made [`Empty::unshaped`], to none, with the store on it as the platform's database role.
 pub(crate) struct Empty {
     /// The database.
     test: TestDatabase,
+    /// The database as the platform's database role takes it, which the store runs as.
+    served: Database,
 }
 
 impl Empty {
-    /// Makes an empty database on the tests' server, whose units wait and sit idle as [`TestDatabase::TIMEOUTS`] says, and runs the flow's migrations on it.
+    /// Makes an empty database on the tests' server, whose units wait and sit idle as [`TestDatabase::TIMEOUTS`] says, and runs the flow's migrations on it as the migrations' role, told the two database roles.
     pub(crate) async fn create() -> Result<Self, Unmade<Failure>> {
         let empty = Self::unshaped(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
-        migrate(empty.database()).await.map_err(Unmade::Shape)?;
+        migrate(empty.database(), TestDatabase::ROLES)
+            .await
+            .map_err(Unmade::Shape)?;
         Ok(empty)
     }
 
-    /// Makes an empty database on the tests' server, whose units wait for a lock and sit idle as `timeouts` say, and runs none of the flow's migrations on it.
+    /// Makes an empty database on the tests' server with the flow's two database roles, whose units wait for a lock and sit idle as `timeouts` say, and runs none of the flow's migrations on it. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
     pub(crate) async fn unshaped(timeouts: Timeouts) -> Result<Self, NotMade> {
-        let test = TestDatabase::create(timeouts).await?;
-        Ok(Self { test })
+        let roles = TestDatabase::ROLES;
+        let test = TestDatabase::create_with(timeouts, &[roles.callers, roles.platform]).await?;
+        let served = test.as_role(roles.platform).unwrap();
+        Ok(Self { test, served })
     }
 
-    /// Returns the database, for what only Postgres shows.
+    /// Returns the database as the migrations' role takes it, which owns the tables, for what only Postgres shows.
     pub(crate) const fn database(&self) -> &Database {
         self.test.database()
     }
 
-    /// Returns another handle on the database, of one connection of its own: each of its units runs on one session, and none on a session of [`Empty::database`]'s.
+    /// Returns the database as the platform's database role takes it, which the store runs as.
+    pub(crate) const fn served(&self) -> &Database {
+        &self.served
+    }
+
+    /// Returns the database as the tests' superuser takes it, whom no rule binds, for a fault that a test plants, as [`TestDatabase::superuser`] says.
+    pub(crate) const fn superuser(&self) -> &Database {
+        self.test.superuser()
+    }
+
+    /// Returns the database as the callers' database role takes it.
+    pub(crate) fn callers(&self) -> Database {
+        self.test.as_role(TestDatabase::ROLES.callers).unwrap()
+    }
+
+    /// Returns another handle on the database, as the migrations' role, of one connection of its own: each of its units runs on one session, and none on a session of [`Empty::database`]'s.
     pub(crate) async fn alone(&self) -> Result<Database, Postgres> {
         self.test
             .connected(NonZeroU32::MIN, TestDatabase::TIMEOUTS)
             .await
     }
 
-    /// Runs `statements`, the test's own, in one transaction, and keeps it, as [`TestDatabase::kept`] does.
+    /// Runs `statements`, the test's own, in one transaction, as the migrations' role, and keeps it, as [`TestDatabase::kept`] does.
     pub(crate) async fn kept(&self, statements: &'static str) -> Result<(), Postgres> {
         self.test.kept(statements).await
+    }
+
+    /// Runs `statements`, the test's own, in one transaction of the platform's database role bound to the organisation `id`, as a writer of that organisation's rows that is not the store would, and keeps it.
+    pub(crate) async fn kept_in(&self, id: &str, statements: &'static str) -> Result<(), Postgres> {
+        let mut writing = bound(self.served(), &id.parse().unwrap()).begin().await?;
+        sqlx::raw_sql(statements)
+            .execute(writing.connection())
+            .await
+            .map_err(|error| Postgres::of(&error))?;
+        writing.finish().await
     }
 
     /// Begins a transaction that holds the lock that a run of the flow's migrations takes first, named by their [`HISTORY`], as [`TestDatabase::hold`] takes it, until the transaction ends.
@@ -64,6 +95,11 @@ impl Empty {
         self.test.versions(HISTORY).await
     }
 
+    /// Returns the name of each table that the database holds, as [`TestDatabase::tables`] reads them.
+    pub(crate) async fn tables(&self) -> Result<Vec<String>, Postgres> {
+        self.test.tables().await
+    }
+
     /// Drops the database from the server.
     pub(crate) async fn remove(self) -> Result<(), Postgres> {
         self.test.remove().await
@@ -71,7 +107,7 @@ impl Empty {
 }
 
 /// Returns `database` bound to the organisation `id`, by its id as its key.
-fn bound(database: &Database, id: &OrganisationId) -> Bound {
+pub(crate) fn bound(database: &Database, id: &OrganisationId) -> Bound {
     Bound::new(database.clone(), Key::read(id.as_str()).unwrap())
 }
 
@@ -84,12 +120,12 @@ impl Stores for Empty {
     type Store = PostgresStore;
 
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
-        PostgresStore::new(bound(self.database(), id))
+        PostgresStore::new(bound(self.served(), id))
     }
 
     async fn begin_in(&self, id: OrganisationId, at: Time) -> Transaction {
         let micros = Timestamp::from(at).as_microsecond();
-        bound(self.database(), &id)
+        bound(self.served(), &id)
             .fixed(micros)
             .begin()
             .await
@@ -97,11 +133,12 @@ impl Stores for Empty {
     }
 
     async fn unbound(&self) -> Transaction {
-        self.database().begin().await.unwrap()
+        self.served().begin().await.unwrap()
     }
 
+    /// Keeps the place as the platform's database role, in a transaction bound to the organisation `id`: no writer but a migration writes the engine's places as the tables' owner.
     async fn keep_place(&self, id: &OrganisationId, through: Seq) {
-        let mut writing = self.database().begin().await.unwrap();
+        let mut writing = bound(self.served(), id).begin().await.unwrap();
         sqlx::query(
             "INSERT INTO places (org, followed) VALUES ($1, $2)
             ON CONFLICT (org) DO UPDATE SET followed = EXCLUDED.followed",
