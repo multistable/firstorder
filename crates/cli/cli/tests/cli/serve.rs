@@ -4,26 +4,18 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
-use firstorder_cli::{COMMANDS, DATABASE_VARIABLE, Effect, Program, Reading, run};
+use firstorder_cli::{AddressRead, COMMANDS, DATABASE_VARIABLE, Effect, Program};
 use serde_json::{Value, json};
 
-use firstorder_cli::testing::{Addresses, program};
+use firstorder_cli::testing::{self, Named, program};
 
 /// Runs the words of `line`, parted by a space, with `variable` as the value of `FIRSTORDER_DATABASE` and a reader that finds `reading` in every text, and returns the exit status and the one line printed.
-fn answered(line: &str, variable: Option<OsString>, reading: Reading) -> (u8, String) {
-    let words: Vec<_> = line.split(' ').map(Into::into).collect();
-    let mut output = Vec::new();
-    let exit = run(
-        &Program {
-            database: &Addresses { variable, reading },
-            ..program()
-        },
-        &words,
-        std::io::empty(),
-        &mut output,
-    )
-    .unwrap();
-    let text = String::from_utf8(output).unwrap();
+fn answered(line: &str, variable: Option<OsString>, reading: AddressRead) -> (u8, String) {
+    let program = Program {
+        database: &Named { variable, reading },
+        ..program()
+    };
+    let (exit, text) = testing::answered(&program, line, std::io::empty()).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
     (exit, text)
 }
@@ -50,7 +42,7 @@ fn an_address_in_an_argument_that_holds_a_password_is_refused() {
     ];
 
     for (line, password) in lines {
-        let (exit, text) = answered(line, None, Reading::Password);
+        let (exit, text) = answered(line, None, AddressRead::Password);
         let said: Value = serde_json::from_str(&text).unwrap();
 
         assert_eq!(
@@ -86,7 +78,7 @@ fn an_address_in_an_argument_that_holds_a_password_is_refused() {
 /// - the line printed holds nothing of the address.
 #[test]
 fn an_address_that_the_reader_does_not_read_is_refused() {
-    let unread = |fix: Option<&str>| Reading::Unread {
+    let unread = |fix: Option<&str>| AddressRead::Unread {
         why: "The reader's sentence.".to_owned(),
         fix: fix.map(str::to_owned),
     };
@@ -144,7 +136,7 @@ fn a_line_that_names_no_database_is_refused() {
     ];
 
     let said = variables.map(|variable| {
-        let (exit, text) = answered("serve --policy policy", variable, Reading::Address);
+        let (exit, text) = answered("serve --policy policy", variable, AddressRead::Address);
         let said: Value = serde_json::from_str(&text).unwrap();
         (
             exit,
@@ -216,7 +208,7 @@ fn a_line_that_serve_does_not_take_is_refused() {
         let (exit, text) = answered(
             line,
             Some("postgresql://keeper@db.example/firstorder".into()),
-            Reading::Address,
+            AddressRead::Address,
         );
         let said: Value = serde_json::from_str(&text).unwrap();
 
