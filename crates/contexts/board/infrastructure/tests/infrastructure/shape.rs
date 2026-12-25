@@ -10,7 +10,7 @@ use board_ports::suite::{Stores, board, card, created, incompressible};
 use board_ports::{Failure, Line, Replay, Store};
 use firstorder_board_infrastructure::testing::Empty;
 use firstorder_board_infrastructure::{PostgresStore, migrate};
-use pg::{TestDatabase, Timeouts, Transaction};
+use pg::{TestDatabase, Timeouts};
 use serde_json::json;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Seq, Target};
@@ -92,17 +92,21 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
     })
     .await
     .unwrap();
-    let holding = empty.hold_migrations().await.unwrap();
+    let mut holding = empty.hold_migrations().await.unwrap();
 
     let (first, second, ended) = tokio::join!(
         migrate(empty.database()),
         migrate(empty.database()),
-        let_go_once_waited_for(&empty, holding),
+        async {
+            empty.waiting().await;
+            let waited = TestDatabase::holds_a_waiter(&mut holding).await;
+            (waited, holding.finish().await)
+        },
     );
     let versions = history(&empty).await;
     empty.remove().await.unwrap();
 
-    assert_eq!(ended, (true, Ok(())));
+    assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
     assert_eq!(versions, [1, 2, 3]);
 }
@@ -137,11 +141,12 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(held, 0);
 
     empty.kept("DROP TABLE boards").await.unwrap();
-    let (again, waited) = tokio::join!(
-        migrate(empty.database()),
-        let_go_once_waited_for(&empty, reading),
-    );
-    assert_eq!(waited, (true, Ok(())));
+    let (again, waited) = tokio::join!(migrate(empty.database()), async {
+        empty.waiting().await;
+        let waited = TestDatabase::holds_a_waiter(&mut reading).await;
+        (waited, reading.finish().await)
+    },);
+    assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
     let versions = history(&empty).await;
     empty.remove().await.unwrap();
@@ -468,19 +473,4 @@ async fn history(empty: &Empty) -> Vec<i64> {
         .fetch_all(reading.connection())
         .await
         .unwrap()
-}
-
-/// Lets `holding` go once a session of `empty`'s database waits for a lock, and returns whether a session waited for a lock that `holding` holds, as the server shows it before the lock is let go, with how it was let go: a run of the migrations waits so only where `holding` holds the lock that the run takes first.
-async fn let_go_once_waited_for(
-    empty: &Empty,
-    mut holding: Transaction,
-) -> (bool, Result<(), pg::Failure>) {
-    empty.waiting().await;
-    let waited = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid)))",
-    )
-    .fetch_one(holding.connection())
-    .await
-    .unwrap();
-    (waited, holding.finish().await)
 }

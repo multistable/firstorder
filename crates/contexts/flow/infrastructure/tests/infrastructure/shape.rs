@@ -4,7 +4,7 @@
 use firstorder_flow_infrastructure::migrate;
 use flow_ports::suite::{Stores, at, card, lease};
 use flow_ports::{Failure, Store};
-use pg::Transaction;
+use pg::TestDatabase;
 
 use crate::empty::Empty;
 
@@ -88,17 +88,21 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 #[tokio::test]
 async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
     let empty = Empty::unshaped().await;
-    let holding = empty.hold_migrations().await;
+    let mut holding = empty.hold_migrations().await;
 
     let (first, second, ended) = tokio::join!(
         migrate(empty.database()),
         migrate(empty.database()),
-        let_go_once_waited_for(&empty, holding),
+        async {
+            empty.waiting().await;
+            let waited = TestDatabase::holds_a_waiter(&mut holding).await;
+            (waited, holding.finish().await)
+        },
     );
     let versions = history(&empty).await;
     empty.remove().await;
 
-    assert_eq!(ended, (true, Ok(())));
+    assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
     assert_eq!(versions, [1]);
 }
@@ -127,10 +131,11 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .await
     .unwrap();
     empty.kept("DROP TABLE fleet").await;
-    let (again, waited) = tokio::join!(
-        migrate(empty.database()),
-        let_go_once_waited_for(&empty, reading),
-    );
+    let (again, waited) = tokio::join!(migrate(empty.database()), async {
+        empty.waiting().await;
+        let waited = TestDatabase::holds_a_waiter(&mut reading).await;
+        (waited, reading.finish().await)
+    },);
     let versions = history(&empty).await;
     empty.remove().await;
 
@@ -139,7 +144,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
         Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
     );
     assert_eq!(held, 0);
-    assert_eq!(waited, (true, Ok(())));
+    assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
     assert_eq!(versions, [1]);
 }
@@ -259,19 +264,4 @@ async fn history(empty: &Empty) -> Vec<i64> {
         .fetch_all(reading.connection())
         .await
         .unwrap()
-}
-
-/// Lets `holding` go once a session of `empty`'s database waits for a lock, and returns whether a session waited for a lock that `holding` holds, as the server shows it before the lock is let go, with how it was let go: a run of the migrations waits so only where `holding` holds the lock that the run takes first.
-async fn let_go_once_waited_for(
-    empty: &Empty,
-    mut holding: Transaction,
-) -> (bool, Result<(), pg::Failure>) {
-    empty.waiting().await;
-    let waited = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid)))",
-    )
-    .fetch_one(holding.connection())
-    .await
-    .unwrap();
-    (waited, holding.finish().await)
 }
