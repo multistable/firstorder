@@ -20,7 +20,7 @@ pub use default::{PAUSED, default_policy};
 pub use files::{Policy, PolicyFile};
 pub use people::{Email, Identity, People, Person, Reminders, Weekday, Working};
 pub use problems::refusal;
-// The crate's one problem and its location, named here as well for the judges that name them here.
+// The crate's one problem and its location, named here as well for the command line, which names them here.
 pub use crate::{Location, Problem};
 pub use repositories::{Merge, Repositories, Repository};
 pub use tags::{

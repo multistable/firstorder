@@ -3,13 +3,13 @@
 
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Declared, PlanGiven, Setter, judge_hand_in};
+use firstorder_board_domain::{Declared, PlanGiven, Setter};
 use serde_json::json;
 use wire::access::Kind;
 use wire::board::plan::Id;
 use wire::board::{Role, TagName};
 
-use super::{LEAST, cut_as, given, plan, problems, said, taking, written};
+use super::{LEAST, cut_as, each, given, problems, refused, said, taking};
 use crate::fixtures::declared;
 
 /// A piece that the tests add to the least plan: `one`, which proves criterion 1.
@@ -34,7 +34,7 @@ fn of_area(name: &str) -> (TagName, Declared) {
 /// Scenario: beside the tests' project, the least plan, each time with one fault: a budget of 1001 over the ceiling of 1000; a decision on the ask 8 of a card of seven; a decision on the ask 7 that reverses the ask 9; a piece, and then a milestone, whose id an earlier revision dropped; the piece `one`, cut as it is, now retitled; a piece of the type `chore`; a piece that names its plain tag twice; a piece with two declared tags of one group; a milestone signed by the owner of a project with none; a milestone signed by the person numbered 9, who is none of the organisation's.
 ///
 /// Expected behavior:
-/// - each answers its one problem, as the board's law of the plan at hand-in states it: `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask` and `/decision/0/reverses/0`; `piece_id_reused` at `/piece/0/id` and `/milestone/0/id`; `piece_already_cut` at `/piece/0`; `type_unknown` at `/piece/0/type`; `duplicate` and `tag_conflict` at `/piece/0/tags/1`; `signer_unknown` at `/milestone/0/signs` twice.
+/// - each is refused of the code of its one problem, which it holds, as the board's law of the plan at hand-in states it: `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask` and `/decision/0/reverses/0`; `piece_id_reused` at `/piece/0/id` and `/milestone/0/id`; `piece_already_cut` at `/piece/0`; `type_unknown` at `/piece/0/type`; `duplicate` and `tag_conflict` at `/piece/0/tags/1`; `signer_unknown` at `/milestone/0/signs` twice.
 #[test]
 fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it() {
     let dropped = PlanGiven {
@@ -112,6 +112,7 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
     ];
 
     for (text, beside, expected) in cases {
+        assert_eq!(refused(&text, &beside)["code"], json!(expected.0), "{text}");
         assert_eq!(problems(&text, &beside), [expected], "{text}");
     }
 }
@@ -149,7 +150,8 @@ fn a_plan_not_written_against_the_newest_revision_is_stale() {
 /// - then the piece `gone`'s: `criterion_unknown` at `/piece/2/proves/0`, `piece_needs_unknown` at `/piece/2/needs/0`;
 /// - so one piece answers, in the law's order, each two of its steps that stand next to each other and that one piece can earn: a change to a cut piece before no proof; no proof before an id that it needs; a criterion that it proves before an id that it needs; an id that it needs before its type, and its type before its tags;
 /// - then the milestone `m`'s: `milestone_follows_unknown` at `/milestone/0/after/1`, `criterion_unknown` at `/milestone/0/criteria/0`, `signer_unknown` at `/milestone/0/signs`;
-/// - then `piece_cycle` at `/piece/1/needs`, for the piece `two` and the milestone `m`.
+/// - then `piece_cycle` at `/piece/1/needs`, for the piece `two` and the milestone `m`;
+/// - all in one refusal, of the code of the first, `stale`.
 #[test]
 fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
     let beside = PlanGiven {
@@ -198,6 +200,7 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
             said("piece_cycle", "/piece/1/needs"),
         ]
     );
+    assert_eq!(refused(text, &beside)["code"], json!("stale"));
 }
 
 /// A criterion's number that an earlier revision dropped is refused at that number, after each id that an earlier revision dropped and before each piece's problems; a number that no revision dropped is not.
@@ -302,12 +305,13 @@ fn a_cut_piece_carried_as_it_was_is_not_judged_by_its_cards_type_and_tags() {
     );
 }
 
-/// The refusals beside a project's facts say what is wrong and how to mend it, and those of a revision against what its project already did are of the class `conflict`.
+/// The refusals beside a project's facts say what is wrong and how to mend it, in one refusal of the code and the class of the first.
 ///
 /// Scenario: beside a project with no owner whose newest revision is the 4th, whose card holds no ask, whose earlier revision dropped `one` and the criterion number 1, whose board takes `change` alone and whose ceiling of a budget is 1000 US dollars, a plan is handed in written against the revision 3, with a budget of 1001, a decision on the ask 1, a piece `one` of the type `chore`, and a milestone `m` that its owner signs.
 ///
 /// Expected behavior:
-/// - it answers, in this order: `stale`, conflict, "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."; `budget_over_ceiling`, invalid, "The plan's budget is 1001 US dollars, above the ceiling of a budget, 1000 US dollars: give it 1000 at most."; `decision_unknown`, invalid, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, conflict, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `criterion_number_reused`, conflict, "The criterion number 1 was dropped by an earlier revision of the plan, and a criterion's number is never given again: give the criterion a number of its own."; `type_unknown`, invalid, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, invalid, "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.".
+/// - it is refused `stale`, of the class `conflict`, its message "The plan has 7 problems, each in `details`; the first is at `/on`: …";
+/// - its problems are, in this order: `stale`, "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."; `budget_over_ceiling`, "The plan's budget is 1001 US dollars, above the ceiling of a budget, 1000 US dollars: give it 1000 at most."; `decision_unknown`, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `criterion_number_reused`, "The criterion number 1 was dropped by an earlier revision of the plan, and a criterion's number is never given again: give the criterion a number of its own."; `type_unknown`, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.".
 #[test]
 fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
     let beside = PlanGiven {
@@ -323,59 +327,101 @@ fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
         LEAST.replace("v = 2\n", "v = 2\non = 3\nbudget = 1001\n")
     );
 
-    let found: Vec<_> = judge_hand_in(&plan(&text), &beside)
-        .iter()
-        .map(written)
-        .map(|written| {
-            (
-                written["code"].as_str().unwrap().to_owned(),
-                written["class"].as_str().unwrap().to_owned(),
-                written["message"].as_str().unwrap().to_owned(),
-            )
-        })
-        .collect();
+    let refusal = refused(&text, &beside);
+    let found = each(&refusal, |problem| {
+        problem["message"].as_str().unwrap().to_owned()
+    });
 
-    let row = |code: &str, class: &str, message: &str| {
-        (code.to_owned(), class.to_owned(), message.to_owned())
-    };
+    let row = |code: &str, message: &str| (code.to_owned(), message.to_owned());
+    assert_eq!(refusal["code"], json!("stale"));
+    assert_eq!(refusal["class"], json!("conflict"));
+    assert_eq!(
+        refusal["message"],
+        json!(
+            "The plan has 7 problems, each in `details`; the first is at `/on`: The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."
+        )
+    );
     assert_eq!(
         found,
         [
             row(
                 "stale",
-                "conflict",
                 "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."
             ),
             row(
                 "budget_over_ceiling",
-                "invalid",
                 "The plan's budget is 1001 US dollars, above the ceiling of a budget, 1000 US dollars: give it 1000 at most."
             ),
             row(
                 "decision_unknown",
-                "invalid",
                 "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."
             ),
             row(
                 "piece_id_reused",
-                "conflict",
                 "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."
             ),
             row(
                 "criterion_number_reused",
-                "conflict",
                 "The criterion number 1 was dropped by an earlier revision of the plan, and a criterion's number is never given again: give the criterion a number of its own."
             ),
             row(
                 "type_unknown",
-                "invalid",
                 "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."
             ),
             row(
                 "signer_unknown",
-                "invalid",
                 "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first."
             ),
         ]
+    );
+}
+
+/// A plan whose first problem holds against what its project already did is refused of the class `conflict`, and one whose first problem is of the plan's own values `invalid`, since the refusal takes the code of its first problem.
+///
+/// Scenario: beside the tests' project, the least plan with one fault each: a piece whose id an earlier revision dropped; a piece that is cut already, retitled; its criterion numbered 1 where an earlier revision dropped that number; and a budget of 1001, over the ceiling.
+///
+/// Expected behavior:
+/// - the first is refused `piece_id_reused`, the second `piece_already_cut` and the third `criterion_number_reused`, each of the class `conflict`;
+/// - the fourth is refused `budget_over_ceiling`, of the class `invalid`.
+#[test]
+fn a_plan_is_refused_of_the_class_of_its_first_problem() {
+    let dropped = PlanGiven {
+        dropped: ["one".parse::<Id>().unwrap()].into(),
+        ..given()
+    };
+    let renumbered = PlanGiven {
+        dropped_criteria: [NonZeroU32::new(1).unwrap()].into(),
+        ..given()
+    };
+    let cut = PlanGiven {
+        cut: cut_as(&format!("{LEAST}{ONE}"), Role::Working),
+        ..given()
+    };
+    let classed = |text: &str, given: &PlanGiven| {
+        let refused = refused(text, given);
+        (refused["code"].clone(), refused["class"].clone())
+    };
+
+    assert_eq!(
+        classed(&format!("{LEAST}{ONE}"), &dropped),
+        (json!("piece_id_reused"), json!("conflict"))
+    );
+    assert_eq!(
+        classed(
+            &format!("{LEAST}{}", ONE.replace("\"One\"", "\"One, again\"")),
+            &cut
+        ),
+        (json!("piece_already_cut"), json!("conflict"))
+    );
+    assert_eq!(
+        classed(LEAST, &renumbered),
+        (json!("criterion_number_reused"), json!("conflict"))
+    );
+    assert_eq!(
+        classed(
+            &LEAST.replace("v = 2\n", "v = 2\nbudget = 1001\n"),
+            &given()
+        ),
+        (json!("budget_over_ceiling"), json!("invalid"))
     );
 }
