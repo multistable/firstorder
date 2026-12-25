@@ -25,7 +25,7 @@ Each pod runs under the `restricted` profile of the cluster's pod standards: as 
 
 An Ingress, `ingress.enabled`, takes `host` over TLS, with the certificate of the Secret `ingress.secret`, which exists, to the front's Service at its port `http` alone, so that no way in reaches the front's metrics. A cluster that publishes hosts in its own way turns it off, and points its own at the front's Service.
 
-The chart renders no route of the Gateway API. A route's kind is no kind of Kubernetes' own, and the charts' checks keep the strict schemas of Kubernetes' own kinds alone, so a route would be held to none: it waits until they keep one for its kind.
+The chart renders no route of the Gateway API. A route's kind is no kind of Kubernetes' own, the charts' checks keep the strict schemas of Kubernetes' own kinds alone, and they refuse a manifest of a kind whose schema is not kept (CHART-003), so a route waits until they keep one for its kind.
 
 ## The database
 
