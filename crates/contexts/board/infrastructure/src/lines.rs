@@ -18,10 +18,10 @@ use crate::failures::of;
 pub(crate) struct Row {
     /// Its number in the whole log.
     pub(crate) seq: i64,
-    /// Its card.
-    pub(crate) card: Uuid,
-    /// Its card's revision after it.
-    pub(crate) revision: i64,
+    /// Its card, where it names one: a line about the organisation names none.
+    pub(crate) card: Option<Uuid>,
+    /// Its card's revision after it, where it names a card.
+    pub(crate) revision: Option<i64>,
     /// When it was written.
     pub(crate) at: i64,
     /// Who did what it says.
@@ -149,7 +149,7 @@ pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Read>, Failure> {
     Ok(board_domain::replay(&entries).map(|folded| Read::Card(Box::new(folded))))
 }
 
-/// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole.
+/// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole, or absent from a line that names no card.
 ///
 /// # Errors
 ///
@@ -176,7 +176,7 @@ pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
     let at = Timestamp::from_microsecond(row.at).map_err(|_| unreadable())?;
     let written = json!({
         "seq": row.seq,
-        "card": row.card.to_string(),
+        "card": row.card.map(|card| card.to_string()),
         "revision": row.revision,
         "at": at.to_string(),
         "actor": row.actor.to_string(),
