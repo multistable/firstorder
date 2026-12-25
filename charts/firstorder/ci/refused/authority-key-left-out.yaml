@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# An authority with its key left out: helm drops a key that a file of values sets to null, and
+# then judges the values that it merged.
+# Helm says: at '/database/authority': missing property 'key'
+database:
+  authority:
+    key: null

@@ -8,8 +8,11 @@ use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
-use firstorder_access_infrastructure::{HISTORY, PostgresStore, migrate};
-use pg::{Bound, Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed};
+use firstorder_access_infrastructure::{HISTORY, PostgresStore, bound, migrate};
+use pg::{Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed};
+use sqlx::AssertSqlSafe;
+
+use crate::apart::id;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 6] = [
@@ -118,7 +121,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     let mut histories = Vec::new();
     for role in [DatabaseRole::Callers, DatabaseRole::Platform] {
         let mut reading = empty.as_role(role).begin().await.unwrap();
-        let history = sqlx::query("SELECT FROM access_migrations")
+        let history = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
             .execute(reading.connection())
             .await
             .err()
@@ -162,7 +165,7 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
     let tables = test.tables().await.unwrap();
     migrate(test.database(), ROLES).await.unwrap();
     let callers = test.as_role(ROLES.callers).unwrap();
-    let found = PostgresStore::new(Bound::new(callers, TestDatabase::key()))
+    let found = PostgresStore::new(bound(callers, &id("test")))
         .token(&token(1).hash())
         .await;
     test.remove().await.unwrap();

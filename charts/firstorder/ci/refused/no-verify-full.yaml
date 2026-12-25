@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An address whose TLS does not check the server's name against the authority.
+# Helm says: at '/database/address': 'postgres://database.example:5432/firstorder?sslmode=require' does not match pattern
+database:
+  address: "postgres://database.example:5432/firstorder?sslmode=require"

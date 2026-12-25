@@ -145,7 +145,7 @@ pub enum Code {
     DecisionUnknown,
     /// The plan's budget is above the ceiling of a budget that is given beside it.
     BudgetOverCeiling,
-    /// The plan changes a piece that is already cut, whose card's brief speaks for it now.
+    /// The piece is already cut, and its card's brief speaks for it now: a plan changes it, or a cut would make its card again.
     PieceAlreadyCut,
     /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,

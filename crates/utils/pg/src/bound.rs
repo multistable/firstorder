@@ -30,6 +30,12 @@ impl Bound {
         &self.key
     }
 
+    /// Returns whether `transaction` is bound to its key, by its first statement or by [`Transaction::bind_to`]: what a store built from it asks of a transaction that its caller began, before it writes or reads in it.
+    #[must_use]
+    pub fn binds(&self, transaction: &Transaction) -> bool {
+        transaction.key() == Some(&self.key)
+    }
+
     /// Returns another handle on the same connections and the same key, whose transactions each answer `micros` as their one time, as [`Database::fixed`] says.
     #[must_use]
     pub fn fixed(&self, micros: i64) -> Self {

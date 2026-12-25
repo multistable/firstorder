@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An address that names a user, which is each database role's own and the chart's to write.
+# Helm says: at '/database/address': 'postgres://someone@database.example:5432/firstorder?sslmode=verify-full' does not match pattern
+database:
+  address: "postgres://someone@database.example:5432/firstorder?sslmode=verify-full"
