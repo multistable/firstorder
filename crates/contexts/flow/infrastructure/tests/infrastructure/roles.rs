@@ -157,20 +157,27 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
 
 /// A run of the flow's migrations that is not told both of its database roles' names is refused, with what to tell it, and keeps nothing, so that a later run told them grants to them.
 ///
-/// Scenario: on an empty database made with the flow's two database roles, the flow's migrations are run under their history, told no name, as a run by hand is; then told only the callers'; then told both, after which the store of `acme`, as the platform's database role, reads the cards due.
+/// Scenario: on an empty database made with the flow's two database roles, the flow's migrations are run under their history, told no name, as a run by hand is; then told only the callers'; then told only the platform's; then told both, after which the store of `acme`, as the platform's database role, reads the cards due.
 ///
 /// Expected behavior:
-/// - each of the first two runs is refused by the migration that grants, with the code of a raised exception, `P0001`, and the sentence that says what to tell it; it keeps no table and no history;
-/// - the third runs, and the platform's database role finds no card due.
+/// - each of the first three runs is refused by the migration that grants, with the code of a raised exception, `P0001`, and the sentence that says what to tell it; it keeps no table and no history;
+/// - the fourth runs, and the platform's database role finds no card due.
 #[tokio::test]
 async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
     let untold = pg::migrate(empty.database(), HISTORY, sqlx::migrate!(), &[]).await;
-    let half = pg::migrate(
+    let callers_alone = pg::migrate(
         empty.database(),
         HISTORY,
         sqlx::migrate!(),
         &TestDatabase::ROLES.told()[..1],
+    )
+    .await;
+    let platform_alone = pg::migrate(
+        empty.database(),
+        HISTORY,
+        sqlx::migrate!(),
+        &TestDatabase::ROLES.told()[1..],
     )
     .await;
     let tables = empty.tables().await.unwrap();
@@ -186,7 +193,10 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
         code: Some("P0001".to_owned()),
         words: "The flow's migrations put a row rule on its tables for the callers' database role and for the platform's, and grant to the platform's, and were not told both names: tell the run each, as the settings `firstorder.callers` and `firstorder.platform`, which the flow's `migrate` sets from its `DatabaseRoles`.".to_owned(),
     }));
-    assert_eq!([untold, half], [refused.clone(), refused]);
+    assert_eq!(
+        [untold, callers_alone, platform_alone],
+        [refused.clone(), refused.clone(), refused]
+    );
     assert_eq!(tables, Vec::<String>::new());
     assert_eq!(found, Ok(vec![]));
 }
