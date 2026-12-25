@@ -122,6 +122,45 @@ async fn a_second_fence_waits_for_the_first_and_reads_what_it_kept() {
     empty.remove().await.unwrap();
 }
 
+/// One card's id is due in each of two organisations at its own time: each organisation's store keeps, reads and reads by a time its own due times alone, and a due time kept in one leaves the other's as it was.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time() {
+    let empty = Empty::create().await.unwrap();
+    suite::one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The engine has a place of its own in each organisation's log: each stands at none until its own first move, and each moves only forward, whatever the other's.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_engine_has_a_place_of_its_own_in_each_organisation() {
+    let empty = Empty::create().await.unwrap();
+    suite::the_engine_has_a_place_of_its_own_in_each_organisation(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, and keeps nothing.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_of_another_organisation_or_of_none_is_misused() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_unit_of_another_organisation_or_of_none_is_misused(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A unit that waits for the fleet's lock past the time that the store gives a wait meets `Busy`.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.

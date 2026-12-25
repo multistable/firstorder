@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO places AS kept (org, followed) VALUES ($1, $2)\n        ON CONFLICT (org) DO UPDATE SET followed = EXCLUDED.followed\n        WHERE kept.followed < EXCLUDED.followed\n        RETURNING followed",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "followed",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "followed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c0b37a2a99144744c34878e45d46f2d29d61bf853ebe0d653d68e67d63784335"
+}

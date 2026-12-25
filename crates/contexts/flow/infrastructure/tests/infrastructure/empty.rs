@@ -6,10 +6,13 @@ use std::num::NonZeroU32;
 
 use firstorder_flow_infrastructure::{HISTORY, PostgresStore, migrate};
 use flow_ports::Failure;
-use flow_ports::suite::Stores;
+use flow_ports::suite::{ORGANISATION, Stores};
 use jiff::Timestamp;
-use pg::{Database, Failure as Postgres, NotMade, TestDatabase, Timeouts, Transaction, Unmade};
+use pg::{
+    Bound, Database, Failure as Postgres, Key, NotMade, TestDatabase, Timeouts, Transaction, Unmade,
+};
 use wire::Time;
+use wire::access::OrganisationId;
 
 /// An empty database of its own on the tests' server, brought to the flow's shape or, made [`Empty::unshaped`], to none, with the store on it.
 pub(crate) struct Empty {
@@ -66,16 +69,34 @@ impl Empty {
     }
 }
 
+/// Returns `database` bound to the organisation `id`, by its id as its key.
+fn bound(database: &Database, id: &OrganisationId) -> Bound {
+    Bound::new(database.clone(), Key::read(id.as_str()).unwrap())
+}
+
+/// Returns `database` bound to the suite's organisation, whose store and units [`Stores::store`] and [`Stores::begin`] give: for a unit on a handle of the test's own.
+pub(crate) fn ours(database: &Database) -> Bound {
+    Bound::new(database.clone(), Key::read(ORGANISATION).unwrap())
+}
+
 impl Stores for Empty {
     type Store = PostgresStore;
 
-    fn store(&self) -> PostgresStore {
-        PostgresStore::new(self.test.bound())
+    fn store_of(&self, id: &OrganisationId) -> PostgresStore {
+        PostgresStore::new(bound(self.database(), id))
     }
 
-    async fn begin(&self, at: Time) -> Transaction {
+    async fn begin_in(&self, id: OrganisationId, at: Time) -> Transaction {
         let micros = Timestamp::from(at).as_microsecond();
-        self.test.bound().fixed(micros).begin().await.unwrap()
+        bound(self.database(), &id)
+            .fixed(micros)
+            .begin()
+            .await
+            .unwrap()
+    }
+
+    async fn unbound(&self) -> Transaction {
+        self.database().begin().await.unwrap()
     }
 
     async fn finish(&self, unit: Transaction) {
