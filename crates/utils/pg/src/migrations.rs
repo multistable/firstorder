@@ -11,12 +11,12 @@ use crate::{Database, Failure, Reading, Transaction};
 /// The start of each setting under which a run of migrations tells them a role's name: the caller's key follows it.
 pub const TOLD: &str = "firstorder.";
 
-/// The names of the two database roles that a server runs as, as the contexts' pages state them: the callers', as which a store serves every caller but the platform, and the platform's. A context's migrations that grant to them are told both, each under its key, by [`DatabaseRoles::told`].
+/// Two roles' names that a run of migrations is told together, under the keys `callers` and `platform`, each as [`TOLD`] and its key, by [`DatabaseRoles::told`]. What each role may do is its caller's to say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DatabaseRoles<'a> {
-    /// The callers' database role.
+    /// The name told under the key `callers`.
     pub callers: &'a str,
-    /// The platform's database role.
+    /// The name told under the key `platform`.
     pub platform: &'a str,
 }
 
