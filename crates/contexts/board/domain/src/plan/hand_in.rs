@@ -7,11 +7,11 @@ use std::num::NonZeroU32;
 use wire::board::plan::{Id, Plan};
 use wire::{Code, Refusal};
 
-use crate::plan::{PieceOrMilestone, PlanGiven, at, beside, circles};
+use crate::plan::{PieceOrMilestone, PlanGiven, at, beside, circles, listed};
 
 /// Returns every problem of `plan`, handed in beside what `given` says of its project; none where it may be handed in.
 ///
-/// The problems come in this order: a plan not written against its project's newest revision, no aim, nothing said of what keeps the work from users, no criterion, a budget above the policy's ceiling; each decision's ask, and each ask that it reverses, that the project's card does not hold; each criterion's number and each id of a piece or a milestone that the plan names a second time; each id of a piece or a milestone that an earlier revision dropped; each piece's, in its order: a change to it where it is cut already, no proof, a criterion that it proves and the plan does not hold, an id that it needs and that names nothing, and, where it is not cut already, a type that its board does not take and each tag that its card could not be created with; each milestone's, in its order: an id that it follows and that is no piece, a criterion that it asks for and the plan does not hold, a signer who is no person of the organisation; then each circle, in the order of its first member.
+/// The problems come in this order: a plan not written against its project's newest revision, no aim, nothing said of what keeps the work from users, no criterion, a budget above the ceiling of a budget; each decision's ask, and each ask that it reverses, that the project's card does not hold; each criterion's number and each id of a piece or a milestone that the plan names a second time; each id of a piece or a milestone that an earlier revision dropped; each piece's, in its order: a change to it where it is cut already, no proof, a criterion that it proves and the plan does not hold, an id that it needs and that names nothing, and, where it is not cut already, a type that its board does not take and each tag that its card could not be created with; each milestone's, in its order: an id that it follows and that is no piece, a criterion that it asks for and the plan does not hold, a signer who is no person of the organisation; then each circle, in the order of its first member.
 #[must_use]
 pub fn judge_hand_in(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     let mut found: Vec<Refusal> = beside::stale(plan, given).into_iter().collect();
@@ -63,12 +63,8 @@ fn twice(plan: &Plan) -> Vec<Refusal> {
         }
     }
     let mut ids: BTreeSet<&Id> = BTreeSet::new();
-    let pieces = plan.piece.iter().enumerate();
-    let milestones = plan.milestone.iter().enumerate();
-    let listed = pieces
-        .map(|(index, piece)| ("piece", index, &piece.id))
-        .chain(milestones.map(|(index, milestone)| ("milestone", index, &milestone.id)));
-    for (list, index, id) in listed {
+    for (node, id) in listed(plan) {
+        let (list, index) = node.in_plan();
         if !ids.insert(id) {
             found.push(at(
                 Code::PlanShape,
@@ -80,7 +76,7 @@ fn twice(plan: &Plan) -> Vec<Refusal> {
     found
 }
 
-/// Returns the problems of each piece of `plan`, in its order: one that neither proves a criterion nor says when it is done, in words that are more than spaces; each criterion that it proves and the plan does not hold; each id that it needs and that is no piece and no milestone of the plan, nor a piece of `given` that is cut or a milestone that has passed.
+/// Returns the problems of each piece of `plan`, in its order: a change to it where it is cut already, `piece_already_cut`; that it neither proves a criterion nor says when it is done, in words that are more than spaces, `piece_without_proof`; each criterion that it proves and the plan does not hold, `criterion_unknown`; each id that it needs and that is no piece and no milestone of the plan, nor a piece of `given` that is cut or a milestone that has passed, `piece_needs_unknown`; and, where it is not cut already, a type that its board does not take, `type_unknown`, and each tag that its card could not be created with, by the refusal that a create would give it.
 fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     let mut found = Vec::new();
     for (index, piece) in plan.piece.iter().enumerate() {
@@ -128,7 +124,7 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     found
 }
 
-/// Returns the problems of each milestone of `plan`, in its order: each id that it follows and that is no piece of the plan nor a piece of `given` that is cut; each criterion that it asks for and the plan does not hold.
+/// Returns the problems of each milestone of `plan`, in its order: each id that it follows and that is no piece of the plan nor a piece of `given` that is cut, `milestone_follows_unknown`; each criterion that it asks for and the plan does not hold, `criterion_unknown`; and a signer who is no person of the organisation, or the owner of a project with none, `signer_unknown`.
 fn milestones(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
     let mut found = Vec::new();
     for (index, milestone) in plan.milestone.iter().enumerate() {

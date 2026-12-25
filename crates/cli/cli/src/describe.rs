@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `describe`: what the program is, and the parts that it is made of; and `describe` as the next action that every refusal offers, after the line run again where that may mend it.
+//! `describe`: what the program is, and the parts that it is made of; and `describe` as the next action that a refusal offers last, after the line run again where that may mend it, but for a policy's problems, which offer `policy check` of its folder alone.
 
 use wire::{Description, Envelope, NextAction, Refusal};
 

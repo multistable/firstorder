@@ -42,7 +42,7 @@ impl Keys {
         }
     }
 
-    /// Returns the signature of `digest` by `key`, ECDSA's of a digest of SHA-256 (`ECDSA_SHA_256`), as the service gave it and turned to its fixed form, in one call. The service's answer does not name the key's curve, and a key of secp256k1 signs with that algorithm as a key of P-256 does, so the signature of either is answered: [`Keys::public_key`] is what refuses a key that is not of P-256, and a caller that signs tokens with ES256 asks for its key's public key first.
+    /// Returns the signature of `digest` by `key`, ECDSA's of a digest of SHA-256 (`ECDSA_SHA_256`), as the service gave it and turned to its fixed form, in one call. The service's answer does not name the key's curve, and a key of secp256k1 signs with that algorithm as a key of P-256 does, so the signature of either is answered: [`Keys::public_key`] is what refuses a key that is not of P-256, and a caller that signs JSON web tokens with ES256 asks for its key's public key first.
     ///
     /// # Errors
     ///
