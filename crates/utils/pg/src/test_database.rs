@@ -13,7 +13,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::{Bound, Database, Failure, Key, Timeouts, Transaction, migrations};
+use crate::{Bound, Database, DatabaseRoles, Failure, Key, Timeouts, Transaction, migrations};
 
 mod not_made;
 
@@ -66,6 +66,12 @@ impl TestDatabase {
     pub const TIMEOUTS: Timeouts = Timeouts {
         lock: Duration::from_secs(1),
         idle: Duration::from_secs(10),
+    };
+
+    /// The two names that the tests tell a run of migrations, under the keys `callers` and `platform`, which a test names to [`TestDatabase::create_with`] and so reaches by [`TestDatabase::as_role`]: one home for the tests of every crate whose migrations are told both, so that each test names the roles that another made.
+    pub const ROLES: DatabaseRoles<'static> = DatabaseRoles {
+        callers: "firstorder_test_callers",
+        platform: "firstorder_test_platform",
     };
 
     /// Makes an empty database on the tests' server, which the migrations' role and the tests' superuser reach, each of which waits and lets a transaction sit idle there as `timeouts` say, and connects to it as the migrations' role: [`TestDatabase::create_with`], naming no role.
