@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# An image with its digest left out: helm drops a key that a file of values sets to null, and
+# then judges the values that it merged.
+# Helm says: at '/image': missing property 'digest'
+image:
+  digest: null
