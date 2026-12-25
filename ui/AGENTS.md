@@ -36,7 +36,7 @@ Owns:
 
 Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check.
 
-Never says: ledger; board, alone, for a board of a canvas.
+Never says: lane; ledger; board, alone, for a board of a canvas.
 
 ## Commands
 

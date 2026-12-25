@@ -16,6 +16,7 @@ use wire::Saying;
 use wire::board::CardId;
 
 use super::{filter, subscriber, told};
+use crate::logged::{ENGINE, engine, logged};
 
 /// What the logger wrote, kept in the test's memory.
 #[derive(Clone, Default)]
@@ -32,20 +33,15 @@ impl Write for Kept {
     }
 }
 
-/// Hands each of `told` to the engine's log lines under the program's logger, filtered by its default, and returns what each answered and each log line that it wrote, as JSON, without its time, which it fails the test where a line lacks.
-fn logged(told_each: &[Told]) -> (Vec<Option<Saying>>, Vec<Value>) {
+/// Hands each of `told` to the engine's log lines under the program's logger, filtered by its default, and returns what each answered and each log line that it wrote, as [`logged`] reads it.
+fn written(told_each: &[Told]) -> (Vec<Option<Saying>>, Vec<Value>) {
     let kept = Kept::default();
     let writer = kept.clone();
     let logger = subscriber(filter(None).0, move || writer.clone());
     let answered =
         tracing::subscriber::with_default(logger, || told_each.iter().map(told).collect());
     let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
-    let lines = written.lines().map(|line| {
-        let mut line: Value = serde_json::from_str(line).unwrap();
-        line.as_object_mut().unwrap().remove("timestamp").unwrap();
-        line
-    });
-    (answered, lines.collect())
+    (answered, written.lines().map(logged).collect())
 }
 
 /// The card of the engine's log lines in these tests.
@@ -70,14 +66,14 @@ fn the_engines_line_names_the_failures_code_alone() {
         Told::StandsBy,
     ];
 
-    let (answered, lines) = logged(&told);
+    let (answered, lines) = written(&told);
 
     assert_eq!(answered, [None, None, Some(Saying::StandingBy)]);
     assert_eq!(
         lines,
         [
-            json!({"level": "WARN", "event": "engine.beat", "outcome": "failed", "code": "board_lost", "target": "firstorder::logging::engine"}),
-            json!({"level": "WARN", "event": "engine.advance", "outcome": "failed", "card": CARD, "code": "flow_busy", "target": "firstorder::logging::engine"}),
+            engine("engine.beat", None, "board_lost"),
+            engine("engine.advance", Some(card), "flow_busy"),
         ]
     );
 }
@@ -99,9 +95,9 @@ fn a_failed_readings_line_names_the_card_and_the_code_alone() {
         Failed::Unreadable,
     ];
 
-    let (answered, lines) = logged(&failed.map(|failed| Told::NotRead { card, failed }));
+    let (answered, lines) = written(&failed.map(|failed| Told::NotRead { card, failed }));
 
-    let said = |code: &str| json!({"level": "WARN", "event": "engine.read", "outcome": "failed", "card": CARD, "code": code, "target": "firstorder::logging::engine"});
+    let said = |code: &str| engine("engine.read", Some(card), code);
     assert_eq!(answered, [None, None, None, None]);
     assert_eq!(
         lines,
@@ -127,7 +123,7 @@ fn the_default_admits_the_programs_own_targets_at_warn() {
     let (read, unread) = filter(None);
 
     let admitted = [
-        ("firstorder::logging::engine", Level::WARN),
+        (ENGINE, Level::WARN),
         ("firstorder_flow_processes::run", Level::ERROR),
         ("firstorder", Level::INFO),
         ("sqlx::query", Level::ERROR),
@@ -182,7 +178,7 @@ fn a_bare_level_is_the_programs_own_targets_alone() {
         .map(|given| filter(Some(OsString::from(given))));
 
     let admitted = [
-        warn.would_enable("firstorder::logging::engine", &Level::WARN),
+        warn.would_enable(ENGINE, &Level::WARN),
         warn.would_enable("firstorder", &Level::INFO),
         trace.would_enable("firstorder_board_api", &Level::TRACE),
         warn.would_enable("sqlx_postgres::options::parse", &Level::WARN),
