@@ -43,14 +43,14 @@ Owns:
 - **judgement (of a policy)**: what a context refuses in a policy that read, said as its problems: the trait `Judgements`, which the host fills from the contexts, the board's and then landing's, as it fills `Rules`.
 - **program (as the commands are handed it)**: the one value, `Program`, that the host makes once and `run` answers every command with: its version, and a part for each command that needs one. Program alone means `firstorder` itself.
 - **refused (by a part)**: what a part of the host answers when it cannot do what a command asks: `Refused`, a refusal and its fix. The client's **stop (of a call)** is its sense.
-- **census**: a test that reads every entry of one list and holds each to what every entry owes, as the census holds `COMMANDS`.
+- **census**: a test that reads every entry of one list and holds each to what every entry owes; the census holds each of `COMMANDS` to what it owes its callers.
 - **flag**: a word that opens with `--`, which a form takes once, anywhere after the command's words, with the next word as its value or alone, required or not: `Flag`. **either (of a form)**: two flags of which a line gives one: `Either`.
 - **choice (declared)**: the closed set that a word by place or a flag's value is held to, given by the type that owns the set, so that the two cannot disagree: `Choice`. **written (of a word)**: how a word must be written, as `owner/name#number`: `Written`.
-- **details (of a usage refusal)**: its facts by key: `places`, the count of words by place; `flag`, the flag that is wrong, up to any `=`, or missing; `flags`, the pair given both or neither; `closest`, the commands or flags nearest those given; `argument`, the place, by what it names, or the flag whose value is wrong; `valid`, the choice's values; `written`, how the value is written.
+- **details (of a usage refusal)**: its facts by key: `places`, the count of words by place; `flag`, the flag that is wrong, up to any `=`, or missing; `flags`, the pair given both or neither; `closest`, the commands or flags nearest what was given; `argument`, the place, by what it names, or the flag whose value is wrong; `valid`, the choice's values; `written`, how the value is written.
 - **effect (of a command)**: what a command does to what it reaches: it reads, writes or destroys. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
-- **level (of a command)**: who meets a command first, 0 to 3: `Level`.
+- **level (of a command)**: who meets it first, 0 to 3: `Level`.
 - **external (of a command)**: whether it reaches outside the program's own: `Command::external`.
-- **reversible (of a command's effect)**: whether a command of that effect can be undone: `Effect::reversible`; board's **reversible**, an ask's, is another sense.
+- **reversible (of a command's effect)**: whether it can be undone: `Effect::reversible`. Board owns **reversible (of an ask)**.
 
 Reads from below: from `wire`, envelope, refusal, code, next action, description (of the program), case answer, forge answer, served, saying and credentials (file); from access's page, first token. Reads from the client's hub, beside it in the row: client, transport and stop (of a call). Reads from the board's page: policy, policy file, problem (of a policy), checked (policy), replayed, drifted, key (of a command), key (of a card), expect (of a command), revision, card view, committed (of a command), role (of a column) and kind (of a link); from landing's: forge, pull as found and failure (of the forge); each of which `wire` publishes. Each keeps its owner's sense.
 
