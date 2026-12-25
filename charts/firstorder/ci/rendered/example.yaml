@@ -109,12 +109,33 @@ spec:
             - serve
             - --part
             - engine
+            - --database
+            - "postgres://firstorder_engine@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
+            - --database-login
+            - password
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: "firstorder-database-engine"
+                  key: "password"
+          volumeMounts:
+            - name: database-authority
+              mountPath: /etc/firstorder/database
+              readOnly: true
+      volumes:
+        - name: database-authority
+          configMap:
+            name: "firstorder-database-authority"
+            items:
+              - key: "ca.pem"
+                path: authority.pem
 
 ---
 # Source: firstorder/templates/deployment-front.yaml
@@ -163,6 +184,10 @@ spec:
             - front
             - --listen
             - "0.0.0.0:8080"
+            - --database
+            - "postgres://firstorder_front@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
+            - --database-login
+            - password
           ports:
             - name: http
               containerPort: 8080
@@ -173,3 +198,154 @@ spec:
             capabilities:
               drop:
                 - ALL
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: "firstorder-database-front"
+                  key: "password"
+          volumeMounts:
+            - name: database-authority
+              mountPath: /etc/firstorder/database
+              readOnly: true
+      volumes:
+        - name: database-authority
+          configMap:
+            name: "firstorder-database-authority"
+            items:
+              - key: "ca.pem"
+                path: authority.pem
+---
+# Source: firstorder/templates/serviceaccount-migrate.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The service account of the job before a roll-out, so that it is given the migrations' role of
+# the cloud, and the migrations' login, and no other. It is made before the job, at each install
+# and upgrade, since on a first install nothing of the release exists before its hooks run.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: firstorder-migrate
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+automountServiceAccountToken: false
+
+---
+# Source: firstorder/templates/configmap-organisations.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The organisations of the cell, as the job before a roll-out reads them: a list of JSON, each
+# with its id and its first admin. It is made before the job, at each install and upgrade, so
+# that the job reads the list of the release that it runs for.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: firstorder-organisations
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  organisations.json: |
+    []
+
+---
+# Source: firstorder/templates/job-migrate.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The job before a roll-out: at each install and upgrade, before any Deployment changes, it brings
+# the database's tables to the program's shape and makes each organisation of the values that is
+# missing, as the migrations' database role. Where it fails, the release fails, and nothing that
+# serves is replaced. It runs once: the next roll-out runs it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: firstorder-migrate
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # The last job is kept, with its pod and its lines, until the next roll-out's replaces it.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: firstorder
+        app.kubernetes.io/instance: firstorder
+        app.kubernetes.io/component: migrate
+    spec:
+      serviceAccountName: firstorder-migrate
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: registry.example/firstorder@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+          # The migrations make the tables' rules on rows for the front's database role and the
+          # engine's, which it names.
+          args:
+            - migrate
+            - --database
+            - "postgres://firstorder_migrations@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
+            - --database-login
+            - password
+            - --front-role
+            - "firstorder_front"
+            - --engine-role
+            - "firstorder_engine"
+            - --organisations
+            - /etc/firstorder/organisations/organisations.json
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: "firstorder-database-migrations"
+                  key: "password"
+          volumeMounts:
+            - name: database-authority
+              mountPath: /etc/firstorder/database
+              readOnly: true
+            - name: organisations
+              mountPath: /etc/firstorder/organisations
+              readOnly: true
+      volumes:
+        - name: database-authority
+          configMap:
+            name: "firstorder-database-authority"
+            items:
+              - key: "ca.pem"
+                path: authority.pem
+        - name: organisations
+          configMap:
+            name: firstorder-organisations
+

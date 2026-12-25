@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Names that the schema takes and that YAML would read as no string, were the chart to write them
+# unquoted: a boolean (`on`, `no`, `true`), nothing (`null`) and a number (`1`). Each is written
+# into the manifests as the string that it is.
+database:
+  authority:
+    configMap: "1"
+    key: "true"
+  roles:
+    migrations:
+      login:
+        password:
+          secret: "no"
+          key: "1"
+    front:
+      name: "on"
+    engine:
+      name: "null"

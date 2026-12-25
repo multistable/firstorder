@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# An object's name of 254 characters, one more than Kubernetes takes: here the authority's
+# ConfigMap's.
+# Helm says: at '/database/authority/configMap': maxLength: got 254, want 253
+database:
+  authority:
+    configMap: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

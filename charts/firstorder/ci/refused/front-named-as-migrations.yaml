@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The front given the migrations' database role by its name, which owns the tables, with a
+# password of its own.
+# Helm says: `database.roles.migrations` and `database.roles.front` name one database role, `firstorder_migrations`, so the job before a roll-out and the front would log in as one
+database:
+  roles:
+    front:
+      name: firstorder_migrations

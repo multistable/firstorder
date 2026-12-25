@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# The engine given the migrations' database role by its name, which owns the tables, logging in by
+# token, so that no Secret is shared.
+# Helm says: `database.roles.migrations` and `database.roles.engine` name one database role, `firstorder_migrations`, so the job before a roll-out and the engine would log in as one
+database:
+  roles:
+    engine:
+      name: firstorder_migrations
+      login:
+        password: null
+        token: {}
