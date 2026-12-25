@@ -127,3 +127,52 @@ fn a_definition_is_closed_where_each_ref_to_it_stands_in_a_closed_object() {
     open.sort();
     assert_eq!(open, ["/$defs/shared", "/$defs/unnamed"]);
 }
+
+/// A definition is judged on its own where a reference that the walk does not follow may name it, or where a `$ref` names a part of it, from a place that nothing closes, beside a `$ref` that names it by its pointer from an object that `unevaluatedProperties` closes.
+///
+/// Scenario: an object that `unevaluatedProperties` closes takes a definition by its pointer, whose `allOf` names its keys; and another object, which nothing closes, takes the same definition by its anchor, by its pointer after the root's `$id`, by its pointer percent-encoded, by `$dynamicRef` to its dynamic anchor, or names the root by `$recursiveRef`; or takes the part of the definition's `allOf` by its pointer. Each form stands in a schema of its own.
+///
+/// Expected behavior:
+/// - in each schema, the definition and the part of its `allOf` are open, each by its pointer.
+#[test]
+fn a_definition_is_judged_on_its_own_where_a_reference_that_is_not_followed_may_name_it() {
+    let forms = [
+        json!({ "$ref": "#g" }),
+        json!({ "$ref": "urn:example:values#/$defs/g" }),
+        json!({ "$ref": "#/%24defs/g" }),
+        json!({ "$dynamicRef": "#g" }),
+        json!({ "$recursiveRef": "#" }),
+        json!({ "$ref": "#/$defs/g/allOf/0" }),
+    ];
+    let count = forms.len();
+
+    let found: Vec<Vec<String>> = forms
+        .into_iter()
+        .map(|other| {
+            let schema = json!({
+                "$id": "urn:example:values",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "greeting": { "$ref": "#/$defs/g", "unevaluatedProperties": false },
+                    "other": other
+                },
+                "$defs": {
+                    "g": {
+                        "$anchor": "g",
+                        "$dynamicAnchor": "g",
+                        "type": "object",
+                        "allOf": [{ "properties": { "text": { "type": "string" } } }]
+                    }
+                }
+            });
+            let mut open = Vec::new();
+            opened(&schema, "", &mut open);
+            open.sort();
+            open
+        })
+        .collect();
+
+    let open = vec!["/$defs/g".to_owned(), "/$defs/g/allOf/0".to_owned()];
+    assert_eq!(found, vec![open; count]);
+}

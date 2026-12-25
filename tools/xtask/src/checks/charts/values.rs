@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::{Chart, Helm, Schema, misnamed, yaml};
 use crate::finding::{Failure, Finding, sentence};
@@ -52,6 +52,9 @@ const IN_PLACE: [&str; 7] = [
 
 /// The keywords of a schema whose value names a definition for each of its keys, which applies where a `$ref` names it, in the place of the object that holds the `$ref`.
 const DEFINITIONS: [&str; 2] = ["$defs", "definitions"];
+
+/// The keywords of a schema whose value names a schema by a reference, which the walk follows only in the form that [`followed`] reads.
+const REFERENCES: [&str; 3] = ["$dynamicRef", "$recursiveRef", "$ref"];
 
 /// What opens the line of a file of refused values that gives the words that helm refuses it with.
 const SAYS: &str = "# Helm says: ";
@@ -174,29 +177,37 @@ impl Evaluated {
 struct Walk<'a> {
     /// The pointer of each definition that is judged to stand in the place of an object that `unevaluatedProperties` closes.
     closed: &'a BTreeSet<String>,
-    /// Each pointer that a `$ref` names in the schema's own document, with whether each such `$ref` stands in the place of an object that `unevaluatedProperties` closes.
+    /// Each pointer that a `$ref` that the walk follows names in the schema's own document, or names a part of, with whether each such `$ref` stands in the place of an object that `unevaluatedProperties` closes.
     named: BTreeMap<String, Vec<Evaluated>>,
+    /// How many references the walk does not follow.
+    unread: usize,
     /// The pointer of each object that takes keys it does not name.
     open: Vec<String>,
 }
 
 /// Puts in `open` the pointer of each object of `schema`, which stands at `at` of the document that its `$ref`s name, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
 ///
-/// A definition, under `$defs` or `definitions`, applies where a `$ref` names it, in the place of the object that holds the `$ref`. So it is judged closed where every `$ref` that names it stands in the place of an object that `unevaluatedProperties` closes, and on its own where one does not, or none names it.
+/// A definition, under `$defs` or `definitions`, applies where a `$ref` names it, in the place of the object that holds the `$ref`. So it is judged closed where every `$ref` that names it, or a part of it, stands in the place of an object that `unevaluatedProperties` closes, and on its own where one does not, or none names it. A reference that the walk does not follow may name any definition from any place, so where the schema holds one, every definition is judged on its own.
 fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
     let walked = |closed: &BTreeSet<String>| {
         let mut walk = Walk {
             closed,
             named: BTreeMap::new(),
+            unread: 0,
             open: Vec::new(),
         };
         judged(schema, (at, Evaluated::Open), &mut walk);
-        (walk.named, walk.open)
+        (walk.named, walk.unread, walk.open)
     };
+    let (named, unread, found) = walked(&BTreeSet::new());
+    if unread > 0 {
+        open.extend(found);
+        return;
+    }
     // Each definition that a `$ref` names is judged closed at first, and on its own once a `$ref` that names it stands where nothing closes it, until none changes; a definition so judged can only make more `$ref`s stand where nothing closes them.
-    let mut closed: BTreeSet<String> = walked(&BTreeSet::new()).0.into_keys().collect();
+    let mut closed: BTreeSet<String> = named.into_keys().collect();
     loop {
-        let (named, found) = walked(&closed);
+        let (named, _, found) = walked(&closed);
         let still: BTreeSet<String> = closed
             .iter()
             .filter(|at| {
@@ -214,7 +225,7 @@ fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
     }
 }
 
-/// Puts in the walk's `open` what [`opened`] does, of `schema`, which stands at `at`, `evaluated` as an object that it stands in the place of closes it; and in its `named` each `$ref` of it.
+/// Puts in the walk's `open` what [`opened`] does, of `schema`, which stands at `at`, `evaluated` as an object that it stands in the place of closes it; in its `named` each `$ref` of it that it follows; and counts in its `unread` each reference of it that it does not.
 fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), walk: &mut Walk<'_>) {
     let Some(keys) = schema.as_object() else {
         return;
@@ -245,13 +256,7 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), walk: &mut Walk<'_
         walk.open
             .push(if at.is_empty() { "/" } else { at }.to_owned());
     }
-    let named = keys.get("$ref").and_then(Value::as_str);
-    if let Some(named) = named.and_then(|named| named.strip_prefix('#')) {
-        walk.named
-            .entry(named.to_owned())
-            .or_default()
-            .push(in_place);
-    }
+    referred(keys, in_place, walk);
     let part = |one: &Value, at: &str, key: &str, walk: &mut Walk<'_>| {
         let below = if IN_PLACE.contains(&key) {
             in_place
@@ -297,6 +302,34 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), walk: &mut Walk<'_
             part(one, &format!("{at}/{key}/{place}"), key, walk);
         }
     }
+}
+
+/// Puts in the walk's `named` each pointer that a `$ref` of the schema whose keys are `keys` names, or names a part of, as it follows them, with `in_place`, whether the schema stands in the place of an object that `unevaluatedProperties` closes; and counts in its `unread` each reference of it that it does not follow.
+fn referred(keys: &Map<String, Value>, in_place: Evaluated, walk: &mut Walk<'_>) {
+    for key in REFERENCES {
+        let Some(reference) = keys.get(key) else {
+            continue;
+        };
+        let Some(pointer) = followed(key, reference) else {
+            walk.unread += 1;
+            continue;
+        };
+        // A `$ref` that names a part of a definition applies that part where it stands, so it names each schema above that part as well.
+        let mut named = String::new();
+        for token in pointer.split('/').skip(1) {
+            named.push('/');
+            named.push_str(token);
+            walk.named.entry(named.clone()).or_default().push(in_place);
+        }
+    }
+}
+
+/// Returns the pointer that `reference`, the value of the keyword `key`, names in the schema's own document, where the walk follows it: a `$ref` of `#`, or of `#/` and a pointer that holds no `%`. A reference by an anchor, by the root's `$id` or to another document, a pointer that is percent-encoded, and every `$dynamicRef` and `$recursiveRef`, it does not follow.
+fn followed<'a>(key: &str, reference: &'a Value) -> Option<&'a str> {
+    let pointer = reference.as_str()?.strip_prefix('#')?;
+    let read =
+        key == "$ref" && (pointer.is_empty() || pointer.starts_with('/')) && !pointer.contains('%');
+    read.then_some(pointer)
 }
 
 #[cfg(test)]

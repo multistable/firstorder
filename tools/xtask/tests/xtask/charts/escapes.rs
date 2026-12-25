@@ -266,3 +266,46 @@ fn a_definition_that_a_closed_object_takes_by_ref_is_closed() {
         "{refused:?}"
     );
 }
+
+/// A definition that a closed object takes by its pointer is open where an object that nothing closes takes it by its anchor, which the walk does not follow, though helm takes a key that the definition does not name there.
+///
+/// Scenario: the chart's schema gives the greeting's object a `$ref` to a definition by its pointer, and `unevaluatedProperties` of `false`; another object of the values takes the same definition by `$ref` to its `$anchor`, and nothing closes it; and the other file of values sets that object's text and a key that the definition does not name.
+///
+/// Expected behavior:
+/// - the one finding is CHART-001's, at the schema, naming the definition by its pointer; helm takes the other file of values, and no finding names it.
+#[test]
+fn a_definition_that_an_open_object_takes_by_its_anchor_is_open() {
+    let schema = r##"{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "greeting": { "$ref": "#/$defs/g", "unevaluatedProperties": false },
+    "other": { "$ref": "#g" }
+  },
+  "$defs": {
+    "g": {
+      "$anchor": "g",
+      "type": "object",
+      "properties": { "text": { "type": "string", "minLength": 1 } }
+    }
+  }
+}
+"##;
+    let tree = charted("charts-anchored", |tree| {
+        tree.write(&format!("{CHART}/values.schema.json"), schema);
+        tree.write(
+            &format!("{CHART}/ci/values/other.yaml"),
+            "other:\n  text: x\n  colour: red\n",
+        );
+    });
+
+    let found = found(&tree);
+
+    assert_eq!(
+        placed(&found),
+        [format!("CHART-001 {CHART}/values.schema.json:1")],
+        "{found:?}"
+    );
+    assert!(found[0].contains("`/$defs/g`"), "{found:?}");
+}
