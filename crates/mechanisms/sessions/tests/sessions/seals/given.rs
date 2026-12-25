@@ -37,13 +37,17 @@ pub(super) fn whole() -> Vec<Segment> {
     ]
 }
 
-/// Returns what `store` holds at the seal's names under `rules`.
+/// Returns what `store` holds at the seal's names under `rules`: the names under its prefix, as a listing gives them, and the bytes at its manifest's name.
 pub(super) fn found(store: &Store, rules: &Rules) -> Found {
     let names = Names::of(NAME, rules.digest());
+    let prefix = names.prefix();
     Found {
-        transcript: store.get(names.transcript()).cloned(),
-        index: store.get(names.index()).cloned(),
-        manifest: store.get(names.manifest()).cloned(),
+        names: store
+            .keys()
+            .filter(|name| name.starts_with(prefix))
+            .cloned()
+            .collect(),
+        manifest: store.get(&names.manifest()).cloned(),
     }
 }
 
@@ -60,12 +64,13 @@ pub(super) fn writes(asked: &Sealing) -> Vec<(String, Vec<u8>, bool)> {
     };
     let mut writes = vec![];
     if let Some(bytes) = transcript {
-        writes.push((names.transcript().to_owned(), bytes.clone(), false));
+        writes.push((names.transcript(manifest), bytes.clone(), false));
     }
     if let Some(bytes) = index {
-        writes.push((names.index().to_owned(), bytes.clone(), false));
+        writes.push((names.index(manifest), bytes.clone(), false));
     }
-    writes.push((names.manifest().to_owned(), manifest.clone(), true));
+    let written = manifest.written().into_bytes();
+    writes.push((names.manifest(), written, true));
     writes
 }
 
@@ -106,7 +111,7 @@ pub(super) fn manifest(asked: &Sealing) -> Manifest {
             transcript: _,
             index: _,
             manifest,
-        } => Manifest::read(manifest).unwrap(),
+        } => Manifest::read(manifest.written().as_bytes()).unwrap(),
         Sealing::Sealed(sealed) => panic!("the seal is there already: {sealed:?}"),
     }
 }

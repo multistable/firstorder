@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How much of a session its seal holds: whole, partial or empty, and what its transcript and its index then say.
 
-use firstorder_sessions::{Digest, Extent, Found, Names, Rules, Sealed, Sealing, Segment, sealing};
+use firstorder_sessions::{
+    Digest, Extent, Found, Manifest, Names, Rules, Sealed, Sealing, Segment, sealing,
+};
 
 use super::given::{NAME, Store, apply, manifest, seal, segment, whole};
 
@@ -10,8 +12,8 @@ use super::given::{NAME, Store, apply, manifest, seal, segment, whole};
 /// Scenario: a session of two segments, numbered 1 and 2, the first with an item that holds a made-up credential, the second with the session's one end; sealed under the binary's rules.
 ///
 /// Expected behavior:
-/// - the transcript, the index and the manifest are written, under the caller's name and the rules' digest;
-/// - the transcript reads as the session's lines, the credential blanked;
+/// - the transcript, the index and the manifest are written, under the caller's name and the rules' digest, the transcript and the index each at a name that holds its digest;
+/// - the transcript that the manifest names reads as the session's lines, the credential blanked;
 /// - the index says that segment 1 holds lines 1 and 2 from byte 0, and segment 2 line 3 from the byte after them;
 /// - the manifest says the rules' digest, `whole`, each segment's digest, and the digests of the transcript and the index, in that order.
 #[test]
@@ -22,7 +24,8 @@ fn a_whole_session_is_sealed_whole() {
     let asked = seal(&mut store, &segments, &rules);
 
     let names = Names::of(NAME, rules.digest());
-    let transcript = &store[names.transcript()];
+    let read = Manifest::read(&store[&names.manifest()]).unwrap();
+    let transcript = &store[&names.transcript(&read)];
     let lines: Vec<String> = Segment::numbered(1, transcript.clone())
         .lines()
         .unwrap()
@@ -42,10 +45,15 @@ fn a_whole_session_is_sealed_whole() {
         Digest::of(transcript),
         Digest::of(index.as_bytes()),
     );
+    let prefix = format!("sessions/one/{}/", rules.digest());
     assert_eq!(asked, Sealing::Sealed(Sealed::Same));
     assert_eq!(
         store.keys().cloned().collect::<Vec<_>>(),
-        [names.index(), names.manifest(), names.transcript()]
+        [
+            format!("{prefix}index-{}.json", Digest::of(index.as_bytes())),
+            format!("{prefix}manifest.json"),
+            format!("{prefix}transcript-{}.jsonl.zst", Digest::of(transcript)),
+        ]
     );
     assert_eq!(
         lines,
@@ -55,8 +63,8 @@ fn a_whole_session_is_sealed_whole() {
             "{\"end\":{\"why\":\"closed\"}}"
         ]
     );
-    assert_eq!(String::from_utf8_lossy(&store[names.index()]), index);
-    assert_eq!(String::from_utf8_lossy(&store[names.manifest()]), manifest);
+    assert_eq!(String::from_utf8_lossy(&store[&names.index(&read)]), index);
+    assert_eq!(String::from_utf8_lossy(&store[&names.manifest()]), manifest);
 }
 
 /// A seal of a part of a session is partial.
@@ -141,12 +149,13 @@ fn a_segment_that_does_not_parse_makes_the_seal_partial() {
     let asked = sealing(NAME, &session, &rules, &Found::default());
     apply(&mut store, &asked, usize::MAX);
 
-    let names = Names::of(NAME, rules.digest());
-    let lines = Segment::numbered(1, store[names.transcript()].clone()).lines();
+    let (names, read) = (Names::of(NAME, rules.digest()), manifest(&asked));
+    let transcript = store[&names.transcript(&read)].clone();
+    let lines = Segment::numbered(1, transcript).lines();
     let index = "{\"segments\":[{\"number\":1,\"first\":1,\"count\":1,\"offset\":0},{\"number\":2,\"unread\":\"not_a_line\",\"line\":1},{\"number\":3,\"first\":2,\"count\":1,\"offset\":11}]}";
-    assert_eq!(manifest(&asked).extent(), Extent::Partial);
+    assert_eq!(read.extent(), Extent::Partial);
     assert_eq!(lines.map(|lines| lines.len()), Ok(2));
-    assert_eq!(String::from_utf8_lossy(&store[names.index()]), index);
+    assert_eq!(String::from_utf8_lossy(&store[&names.index(&read)]), index);
 }
 
 /// A seal of nothing is empty, with a transcript of no line and an index of no segment.
@@ -164,13 +173,13 @@ fn a_seal_of_nothing_is_empty() {
     let asked = sealing(NAME, &[], &rules, &Found::default());
     apply(&mut store, &asked, usize::MAX);
 
-    let names = Names::of(NAME, rules.digest());
-    let lines = Segment::numbered(1, store[names.transcript()].clone()).lines();
-    assert_eq!(manifest(&asked).extent(), Extent::Empty);
-    assert_eq!(manifest(&asked).inputs(), []);
+    let (names, read) = (Names::of(NAME, rules.digest()), manifest(&asked));
+    let lines = Segment::numbered(1, store[&names.transcript(&read)].clone()).lines();
+    assert_eq!(read.extent(), Extent::Empty);
+    assert_eq!(read.inputs(), []);
     assert_eq!(lines, Ok(vec![]));
     assert_eq!(
-        String::from_utf8_lossy(&store[names.index()]),
+        String::from_utf8_lossy(&store[&names.index(&read)]),
         "{\"segments\":[]}"
     );
 }
