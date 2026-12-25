@@ -19,7 +19,7 @@ const LOCAL: &str = "local";
 
 /// Returns the actor's id numbered `n`, which no run draws.
 fn actor(n: u8) -> ActorId {
-    ActorId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    ActorId::numbered(n.into())
 }
 
 /// Returns what access's act makes of the one organisation, asked with Grace named first and ids that no run drew: `Kept` where a run made it.

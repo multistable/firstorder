@@ -29,7 +29,7 @@ impl Forge for PastItsFailure {
 
 /// Returns the link numbered `n`'s id.
 fn id(n: u32) -> LinkId {
-    format!("00000000-0000-0000-0000-{n:012}").parse().unwrap()
+    LinkId::numbered(n.into())
 }
 
 /// Returns the link numbered `n`, of the kind `pull`, to the thing outside the board at `address`.
@@ -62,11 +62,7 @@ async fn a_cards_pulls_are_asked_once_in_one_asking() {
     let to_a_card = LinkAdded {
         link: id(2),
         kind: LinkKind::pull(),
-        target: Open::Known(Target::Card(
-            "00000000-0000-0000-0000-000000000009"
-                .parse::<CardId>()
-                .unwrap(),
-        )),
+        target: Open::Known(Target::Card(CardId::numbered(9))),
     };
     let unknown = LinkAdded {
         link: id(6),

@@ -3,7 +3,6 @@
 
 use std::fmt::Debug;
 use std::num::NonZeroU64;
-use std::str::FromStr;
 
 use flow_domain::{Lease, LeaseNumber};
 use jiff::Timestamp;
@@ -60,10 +59,7 @@ pub(super) fn nanoseconds_after(time: Time, nanoseconds: i128) -> Time {
 /// Returns the card's id numbered `n`: ids rise as their numbers do. A store's own tests take it too.
 #[must_use]
 pub fn card(n: u8) -> CardId {
-    sure(
-        CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")),
-        "a card's id",
-    )
+    CardId::numbered(n.into())
 }
 
 /// Returns the line's number `n`, which is not 0.

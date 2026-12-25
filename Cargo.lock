@@ -1013,6 +1013,7 @@ dependencies = [
  "futures-util",
  "object_store",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
