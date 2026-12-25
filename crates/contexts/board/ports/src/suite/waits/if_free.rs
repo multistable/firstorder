@@ -100,7 +100,7 @@ pub async fn a_card_that_another_unit_holds_is_skipped_at_once_and_its_unit_goes
     let unit = sure(unit.ok_or(fourth), "lock_if_free");
     let (again, _, _) = answered(store.lock_if_free(unit, card(1)).await);
 
-    drop(holding);
+    sure(store.finish(holding).await, "finish");
     let unit = sure(store.begin().await, "begin");
     let (last, read, _) = answered(store.lock_if_free(unit, card(1)).await);
 
