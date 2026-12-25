@@ -200,9 +200,8 @@ fn design_said(root: &Path, rule: &design::Rule) -> Finding {
     let leaf = std::fs::read_to_string(root.join(&rule.leaf)).unwrap_or_default();
     // The rule's own heading, which opens with its id; the first line that names it only where no heading does, since another rule's paragraph may cite it above.
     let named = |line: &str| {
-        let ends = line.match_indices(rule.id.as_str());
-        ends.map(|(at, id)| &line[at + id.len()..])
-            .any(|after| after.is_empty() || after.starts_with(' '))
+        let mut afters = line.split(rule.id.as_str()).skip(1);
+        afters.any(|after| after.is_empty() || after.starts_with(' '))
     };
     let heading = leaf
         .lines()
