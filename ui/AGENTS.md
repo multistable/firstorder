@@ -24,7 +24,7 @@ Owns:
 
 - **workspace**: `ui/`, the packages that pnpm installs together from one lock, `ui/pnpm-lock.yaml`. The TypeScript client is no package of it, and has a lock of its own.
 - **kit**: the parts that the boards of a canvas and the screens are drawn with; in React, the components of `ui/packages/kit/`.
-- **canvas**: the boards that draw the design system, or a screen, before any code of it is written.
+- **canvas**: the drawings of the design system, or of a screen, before any code of it is written.
 - **board (of a canvas)**: one drawing of a canvas. Never the board that a project's work flows on, which the context `board` keeps.
 - **state (of the kit)**: one of the conditions that the kit draws a thing in, each with its look. Which state a value of the client takes is a screen's to say. Never the state of a piece or of a check, which are the board's, nor of a pull or of a status, which are landing's.
 - **look (of a state)**: how the kit draws a state: the shape of its mark, its tone and its word.
