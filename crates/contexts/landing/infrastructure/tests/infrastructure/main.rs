@@ -23,7 +23,7 @@ pub(crate) mod stand_in {
     use serde_json::{Value, json};
     use wire::landing::{ForgeFailure, PullFound, PullRef};
     use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{Mock, MockServer, Respond, ResponseTemplate};
 
     /// Returns the pull `n` of `multistable/firstorder`.
     pub(crate) fn pull(n: u32) -> PullRef {
@@ -37,7 +37,7 @@ pub(crate) mod stand_in {
     }
 
     /// Returns a stand-in that gives each answer at its path once, and fails the test where it is asked more.
-    pub(crate) async fn answering(answers: Vec<(String, ResponseTemplate)>) -> MockServer {
+    pub(crate) async fn answering<A: Respond + 'static>(answers: Vec<(String, A)>) -> MockServer {
         let server = MockServer::start().await;
         for (at, answer) in answers {
             Mock::given(method("GET"))
