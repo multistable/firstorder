@@ -33,7 +33,7 @@ pub async fn a_free_card_is_locked_at_once_and_held_until_its_unit_ends<S: Store
 
     let unit = sure(store.begin().await, "begin");
     let (found, read, unit) = answered(store.lock_if_free(unit, card(1)).await);
-    let unit = sure(unit.ok_or("no unit"), "lock_if_free");
+    let unit = sure(unit.ok_or(found), "lock_if_free");
     let (unit, lines) = sure(store.lines(unit, card(1)).await, "lines");
     let (unit, _) = sure(store.now(unit).await, "now");
     let (unit, _) = sure(
@@ -79,9 +79,9 @@ pub async fn a_card_that_another_unit_holds_is_skipped_at_once_and_its_unit_goes
 
     let unit = sure(store.begin().await, "begin");
     let (skipped, _, unit) = answered(store.lock_if_free(unit, card(1)).await);
-    let unit = sure(unit.ok_or("no unit"), "lock_if_free");
+    let unit = sure(unit.ok_or(skipped), "lock_if_free");
     let (went_on, _, unit) = answered(store.lock_if_free(unit, card(2)).await);
-    let unit = sure(unit.ok_or("no unit"), "lock_if_free");
+    let unit = sure(unit.ok_or(went_on), "lock_if_free");
     let (unit, _) = sure(store.now(unit).await, "now");
     let (unit, _) = sure(
         store.append(unit, &[note(card(2), "noted")]).await,
@@ -92,12 +92,12 @@ pub async fn a_card_that_another_unit_holds_is_skipped_at_once_and_its_unit_goes
 
     let unit = sure(store.begin().await, "begin");
     let (third, _, unit) = answered(store.lock_if_free(unit, card(1)).await);
-    let unit = sure(unit.ok_or("no unit"), "lock_if_free");
+    let unit = sure(unit.ok_or(third), "lock_if_free");
     let unlocked = case(store.lines(unit, card(1)).await.err().as_ref());
 
     let unit = sure(store.begin().await, "begin");
     let (fourth, _, unit) = answered(store.lock_if_free(unit, card(1)).await);
-    let unit = sure(unit.ok_or("no unit"), "lock_if_free");
+    let unit = sure(unit.ok_or(fourth), "lock_if_free");
     let (again, _, _) = answered(store.lock_if_free(unit, card(1)).await);
 
     drop(holding);
@@ -137,7 +137,7 @@ pub async fn a_card_that_the_store_does_not_hold_is_no_card_and_its_unit_may_cre
     let unit = sure(store.begin().await, "begin");
     let (unit, _) = sure(store.lock_board(unit, &main).await, "lock_board");
     let (none, _, unit) = answered(store.lock_if_free(unit, card(1)).await);
-    let unit = sure(unit.ok_or("no unit"), "lock_if_free");
+    let unit = sure(unit.ok_or(none), "lock_if_free");
     let (unit, _) = sure(store.now(unit).await, "now");
     let (unit, _) = sure(
         store.append(unit, &[created(card(1), &main, 1)]).await,

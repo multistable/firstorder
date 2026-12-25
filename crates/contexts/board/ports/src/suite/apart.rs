@@ -305,7 +305,7 @@ pub async fn a_lock_that_does_not_wait_finds_its_organisations_card_alone<S: Sto
     let (held, _) = sure(theirs.lock(unit, card(2)).await, "lock");
     let unit = sure(ours.begin().await, "begin");
     let (beside, _, unit) = answered(ours.lock_if_free(unit, card(1)).await);
-    let unit = sure(unit.ok_or("no unit"), "lock_if_free");
+    let unit = sure(unit.ok_or(beside), "lock_if_free");
     let (only_theirs, _, unit) = answered(ours.lock_if_free(unit, card(2)).await);
     drop((unit, held));
 
