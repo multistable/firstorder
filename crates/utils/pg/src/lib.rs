@@ -20,7 +20,9 @@ pub use catalogue::{Across, Flaw, Gap, catalogue, keyed, keyed_across};
 pub use database::Database;
 pub use failure::{Failure, Reading};
 pub use key::{Key, NoKey};
-pub use migrations::{DatabaseRoles, Fit, Misfit, TOLD, Unfit, Unmigrated, fits, migrate};
+pub use migrations::{
+    DatabaseRoles, Fit, Misfit, TOLD, Unfit, Unmigrated, fits, migrate, told_declared, told_read,
+};
 pub use test_database::{NotMade, TestDatabase, Unmade};
 pub use timeouts::Timeouts;
 pub use transaction::{Isolation, Transaction};

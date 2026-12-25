@@ -70,6 +70,17 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Read>), Failure>> + Send;
 
+    /// Locks `card` as kept where no other unit holds its lock, and else answers at once: it never waits for another unit, and meets no failure for a lock that another unit holds. It takes the card's place among the unit's locks, as [`Store::lock`] does, and answers what [`Locking`] says.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] after a card of a greater id, after the time was read, after the head, or for a card that the unit skipped; [`Failure::Corrupt`] as [`Store::lock`]; [`Failure::Busy`] or [`Failure::Lost`] as anywhere, but never for a lock that another unit holds.
+    fn lock_if_free(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> impl Future<Output = Result<Locking<Self::Unit>, Failure>> + Send;
+
     /// Returns every line of `card`, in the card's order, as the unit sees them. Misused without the card's lock.
     ///
     /// # Errors
@@ -192,4 +203,15 @@ pub trait Store: Send + Sync {
     ///
     /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn replay(&self) -> impl Future<Output = Result<Replay, Failure>> + Send;
+}
+
+/// What [`Store::lock_if_free`] found of a card's lock, each with the unit, `U`, that asked: one of three, none of them a failure.
+#[derive(Debug)]
+pub enum Locking<U> {
+    /// The unit locked the card, and holds it until it ends: the card, folded from its lines, as [`Store::lock`] reads it.
+    Locked(U, Read),
+    /// Another unit holds the card's lock, which the unit skipped: it holds nothing of the card, and may go on to a card of a greater id, or to its end, but never back to this card.
+    Elsewhere(U),
+    /// The store holds no such card: the unit may create it, under its board's lock, as after [`Store::lock`].
+    NoCard(U),
 }
