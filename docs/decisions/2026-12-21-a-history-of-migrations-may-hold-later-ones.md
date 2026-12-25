@@ -15,7 +15,7 @@ The runner lets a history hold later migrations than the program's: it leaves th
 ## Alternatives
 
 - **Refuse a history that holds a migration that the program does not.** A release rolled back would not start, though the schema that it finds was made to be read by it.
-- **Tell apart, now, a schema that a program cannot read.** No migration yet drops or changes what a release before it reads, so there is nothing yet to tell apart, and no case to test it on.
+- **Tell apart, now, a schema that a program cannot read.** Only the migrations that key a context's tables by organisation change what a release before them reads, and no release before one of them ever runs on a database that it migrated, so there is nothing yet to tell apart, and no case to test it on.
 
 ## Consequences
 
