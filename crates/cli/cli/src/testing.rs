@@ -25,7 +25,7 @@ impl Rules for NoRules {
     }
 }
 
-/// Judgements that refuse nothing. No test of the command line reaches them: a policy is judged only once it is read from a folder, and these tests read no disk.
+/// Judgements that refuse nothing. No test of the command line reaches them: a policy is judged only once it is read from a folder, and no folder that these tests name holds one.
 pub struct NoJudgements;
 
 impl Judgements for NoJudgements {
@@ -58,7 +58,7 @@ static UNNAMED: Named = Named {
     reading: AddressRead::Address,
 };
 
-/// A server that serves nothing. No test of the command line reaches it: it is reached only once a policy is read from a folder, and these tests read no disk. Reached, it refuses with `bug`.
+/// A server that serves nothing. No test of the command line reaches it: it is reached only once a policy is read from a folder, and no folder that these tests name holds one. Reached, it refuses with `bug`.
 pub struct NoServer;
 
 impl Serve for NoServer {

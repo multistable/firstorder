@@ -61,4 +61,4 @@ Held by the types of `crates/wire`; by the census, for an `ok` and a status that
 
 Exemplar: `answered` finds the words in the list of commands, or a group's, before it runs anything, `unnamed` refuses what it does not find there, and `misread` the words that the command's form does not take.
 
-Held by the tests `another_line_is_refused_with_what_to_run`, for a word that is no command and a word too many; `each_command_answers_as_every_command_must`, which gives every command of the list a word that it does not take; and `a_line_is_read_by_its_commands_form_before_the_command_runs`, for the details and the command that never ran.
+Held by CLI-001 and CLI-002, and the tests `another_line_is_refused_with_what_to_run`, for a word that is no command and a word too many; `each_command_answers_as_every_command_must`, which gives every command of the list a word that it does not take; `a_line_is_read_by_its_commands_form_before_the_command_runs`, for the details and the command that never ran; and `no_usage_refusal_holds_a_value_given_to_a_flag`, for a value that no refusal writes.

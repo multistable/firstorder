@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, Effect, takes};
+use firstorder_cli::{COMMANDS, takes};
 use serde_json::{Value, json};
 
 use firstorder_cli::testing::{self, program, words};
+
+mod declarations;
 
 /// The most examples that a command gives: a pattern to copy, never a manual.
 const MOST_EXAMPLES: usize = 3;
@@ -217,24 +219,6 @@ fn a_planted_example_is_refused() {
     ];
     for (examples, why) in planted {
         assert_eq!(unexampled("card show", examples), [why], "{examples:?}");
-    }
-}
-
-/// Whether a command can be undone is said by its effect alone: what reads changes nothing, what writes a later command puts back, and what destroys none does.
-///
-/// Scenario: each effect is asked whether it can be undone.
-///
-/// Expected behavior:
-/// - `Reads` and `Writes` can be undone, and `Destroys` cannot.
-#[test]
-fn whether_a_command_can_be_undone_follows_from_its_effect() {
-    let effects = [
-        (Effect::Reads, true),
-        (Effect::Writes, true),
-        (Effect::Destroys, false),
-    ];
-    for (effect, undone) in effects {
-        assert_eq!(effect.reversible(), undone, "{effect:?}");
     }
 }
 
