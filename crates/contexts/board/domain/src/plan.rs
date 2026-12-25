@@ -43,7 +43,7 @@ fn listed(plan: &Plan) -> impl Iterator<Item = (PieceOrMilestone, &Id)> {
         )
 }
 
-/// A piece of a project that is cut already: the piece as it was cut, its card, and the role (of a column) of its card now.
+/// A piece of a project that is cut already, its card made from the plan, whatever has become of that card since, in any role: the piece as it was cut, its card, and the role (of a column) of its card now. Its state is the state cut only while that role closes nothing, or is one that this program does not know.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CutPiece {
     /// The piece as it was cut, whose card's brief speaks for it since.
@@ -59,7 +59,7 @@ pub struct CutPiece {
 pub struct PlanGiven {
     /// The newest revision of the project's plan, against which a plan handed in must be written; none where the project holds no plan yet.
     pub newest: Option<NonZeroU32>,
-    /// The project's pieces that are cut already, by their ids.
+    /// The project's pieces that are cut already, by their ids: every piece whose card was made, its card open or closed.
     pub cut: BTreeMap<Id, CutPiece>,
     /// The state of each of the project's milestones' checks, by the milestone's id: a milestone whose check is absent was named by no accepted revision.
     pub milestones: BTreeMap<Id, Open<CheckState>>,
