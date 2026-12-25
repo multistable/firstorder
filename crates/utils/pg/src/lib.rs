@@ -21,6 +21,6 @@ pub use failure::{Failure, Reading};
 pub use key::{Key, NoKey};
 pub use migrations::{Fit, Misfit, TOLD, Unfit, Unmigrated, fits, migrate};
 pub use roles::{Flaw, catalogue};
-pub use test_database::{NotMade, TestDatabase};
+pub use test_database::{NotMade, TestDatabase, Unmade};
 pub use timeouts::Timeouts;
 pub use transaction::{Isolation, Transaction};
