@@ -23,7 +23,7 @@ pub(crate) fn local_id() -> Result<OrganisationId, Box<Refused>> {
     })
 }
 
-/// Returns `database` bound to the one organisation that the program serves, [`LOCAL`], as access binds a database to an organisation: what the board's and the flow's stores are built from.
+/// Returns `database` bound to the one organisation that the program serves, [`LOCAL`], as access binds a database to an organisation: what access's, the board's and the flow's stores are built from.
 ///
 /// # Errors
 ///
