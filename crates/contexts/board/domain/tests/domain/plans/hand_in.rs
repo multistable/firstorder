@@ -6,10 +6,10 @@ use std::num::NonZeroU32;
 use firstorder_board_domain::{PlanGiven, judge_hand_in};
 use serde_json::json;
 use wire::Sample;
-use wire::board::Role;
-use wire::board::plan::{Id, Plan};
+use wire::board::plan::Plan;
+use wire::board::{CheckState, Role};
 
-use super::{LEAST, cut_as, each, given, plan, problems, refused, said};
+use super::{LEAST, checks, cut_as, each, given, plan, problems, refused, said};
 
 /// A plan that says what a plan must, and whose every id names something, answers no problem.
 ///
@@ -170,7 +170,7 @@ fn a_piece_may_need_what_is_cut_or_has_passed() {
     );
     let beside = PlanGiven {
         cut,
-        passed: ["pilot".parse::<Id>().unwrap()].into(),
+        milestones: checks(&[("pilot", CheckState::Passed)]),
         ..given()
     };
 

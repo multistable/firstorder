@@ -13,9 +13,9 @@ use crate::empty::Empty;
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }
 
 /// A lease's number is never given twice: a claim in a unit that is not kept gives its number to no one, and supersedes no one.
@@ -26,9 +26,9 @@ async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_befo
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn a_leases_number_is_never_given_twice() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::a_leases_number_is_never_given_twice(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }
 
 /// Of two units that claim a lease that ran out at once, the second waits for the first's lock, and then finds the lease claimed.
@@ -39,9 +39,9 @@ async fn a_leases_number_is_never_given_twice() {
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }
 
 /// A unit is fenced for the lease that a kept unit claimed last, whether or not it ran out since; a unit of an engine whose lease another claimed, or that has none, is `Superseded`, and keeps nothing.
@@ -52,9 +52,9 @@ async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed() {
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }
 
 /// A card made due keeps its earliest due time, so that one due later is made due earlier, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
@@ -65,9 +65,9 @@ async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing() {
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }
 
 /// A due time is kept to the microsecond, what is finer dropped, up to the greatest time that a time holds, and the cards due by a time are read by it to the microsecond.
@@ -78,9 +78,9 @@ async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }
 
 /// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is never among them.
@@ -91,9 +91,9 @@ async fn a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time() {
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn the_cards_due_by_a_time_are_read_earliest_first_within_the_limit() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::the_cards_due_by_a_time_are_read_earliest_first_within_the_limit(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }
 
 /// A call out of the unit's order is `Misused`, and the order that the port states is not.
@@ -104,9 +104,9 @@ async fn the_cards_due_by_a_time_are_read_earliest_first_within_the_limit() {
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn a_call_out_of_the_units_order_is_misused() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::a_call_out_of_the_units_order_is_misused(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }
 
 /// A unit fenced while another is fenced waits until the other ends, then reads what the other kept.
@@ -117,9 +117,9 @@ async fn a_call_out_of_the_units_order_is_misused() {
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn a_second_fence_waits_for_the_first_and_reads_what_it_kept() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::a_second_fence_waits_for_the_first_and_reads_what_it_kept(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }
 
 /// A unit that waits for the fleet's lock past the time that the store gives a wait meets `Busy`.
@@ -130,7 +130,7 @@ async fn a_second_fence_waits_for_the_first_and_reads_what_it_kept() {
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn a_wait_for_the_fleet_past_its_time_is_busy() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     suite::a_wait_for_the_fleet_past_its_time_is_busy(&empty).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 }

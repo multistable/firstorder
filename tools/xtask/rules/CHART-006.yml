@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# In the rendered copies of what each chart renders, which CHART-004 holds to what it renders now.
+# A pair of block or flow style, as JSON is too, its key and its value bare or in either quote.
+id: CHART-006
+language: yaml
+severity: error
+message: The image is not named by its digest, so the tag can be moved to another image.
+note: Name the image as `<repository>@sha256:<digest>`, and take the digest as a value.
+files: ["charts/*/ci/rendered/*.yaml"]
+rule:
+  any:
+    - kind: block_mapping_pair
+    - kind: flow_pair
+  all:
+    - has: { field: key, regex: '^["'']?image["'']?$' }
+    - not: { has: { field: value, regex: '@sha256:[0-9a-f]{64}["'']?$' } }

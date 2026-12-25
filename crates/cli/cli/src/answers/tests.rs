@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the program answers and takes, read from a list of commands: a command planted in a list is run, taken and told by its entry alone. And the writing of a line that a command says before its answer, which no caller can show: `run` says one only for a `serve` that serves, which reads its policy from disk, and the tests of the command line read none.
 
-use std::ffi::OsString;
 use std::io::{self, ErrorKind, Write};
 
 use serde_json::{Value, json};
 use wire::{Envelope, Saying};
 
 use super::{Answer, after, answered, sayer, taken};
-use crate::commands::{COMMANDS, Command, Effect};
-use crate::testing::program;
+use crate::commands::{COMMANDS, Command, Effect, Level};
+use crate::testing::{program, words};
 use crate::words::{Flag, Form, Need, Place, Places, Takes};
 
 /// A command that no list of the program holds: `dev planted`, which takes one word and `--flag` with its value, and answers the word and the flag's value.
@@ -17,6 +16,9 @@ const PLANTED: Command = Command {
     words: "dev planted",
     says: "Answer the word after these words, and the value of `--flag`.",
     effect: Effect::Reads,
+    external: false,
+    level: Level::Three,
+    examples: &["dev planted card --flag on"],
     given: "and one word",
     form: Form {
         places: Places::These(&[Place::any("word")]),
@@ -39,6 +41,9 @@ const fn bare(words: &'static str) -> Command {
         words,
         says: "Answer nothing.",
         effect: Effect::Reads,
+        external: false,
+        level: Level::Three,
+        examples: &[],
         given: "and nothing after it",
         form: Form::NOTHING,
         run: |_, _, _, _| Answer::of(&Envelope::answered("firstorder bare", (), Vec::new())),
@@ -47,11 +52,6 @@ const fn bare(words: &'static str) -> Command {
 
 /// Two commands that no list of the program holds, side by side, which take the same: nothing.
 const BARE: &[Command] = &[bare("planted first"), bare("planted second")];
-
-/// Returns the words of `line`, parted by a space.
-fn words(line: &str) -> Vec<OsString> {
-    line.split_whitespace().map(OsString::from).collect()
-}
 
 /// Returns the line that `list` answers `line` with, read as JSON, and the status to exit with.
 fn answer(list: &[Command], line: &str) -> (Value, u8) {
@@ -336,6 +336,9 @@ fn a_flag_that_stands_alone_given_a_value_is_refused_with_the_fix_that_gives_it_
         words: "dev alone",
         says: "Answer nothing.",
         effect: Effect::Reads,
+        external: false,
+        level: Level::Three,
+        examples: &["dev alone --yes"],
         given: "and at most `--yes`",
         form: Form {
             places: Places::These(&[]),

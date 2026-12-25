@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a plan handed in is judged by beside its project's facts, which the plan does not hold: the newest revision of its plan, the ceiling of a budget, the project's card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags and the organisation's people.
+//! What a plan handed in is judged by beside its project's facts, which the plan does not hold: the newest revision of its plan, the ceiling of a budget, the project's card's asks, the ids and the criteria's numbers that earlier revisions dropped, the pieces cut already, the board's types, the declared tags and the organisation's people.
 
 use wire::Code;
 use wire::board::TagName;
@@ -88,6 +88,25 @@ pub(super) fn reused(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
                     "The id `{id}` was dropped by an earlier revision of the plan, and an id is never taken again: give the {list} an id of its own."
                 ),
                 &[list, &index.to_string(), "id"],
+            )
+        })
+        .collect()
+}
+
+/// Returns a `criterion_number_reused` for each criterion, in the plan's order, whose number an earlier revision dropped, at its number.
+pub(super) fn renumbered(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
+    plan.criterion
+        .iter()
+        .enumerate()
+        .filter(|(_, criterion)| given.dropped_criteria.contains(&criterion.number))
+        .map(|(index, criterion)| {
+            at(
+                Code::CriterionNumberReused,
+                &format!(
+                    "The criterion number {} was dropped by an earlier revision of the plan, and a criterion's number is never given again: give the criterion a number of its own.",
+                    criterion.number
+                ),
+                &["criterion", &index.to_string(), "number"],
             )
         })
         .collect()
