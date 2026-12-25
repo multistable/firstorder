@@ -6,8 +6,8 @@ use pg::Database;
 
 use crate::failures::unmigrated;
 
-/// The table that keeps which of the flow's migrations a database has run: the flow's own, so that it numbers its migrations from 1, and named so since its first migration. The board's is `board_migrations`, and the flow's tables name none of the board's, so either history may run first.
-const HISTORY: &str = "flow_migrations";
+/// The table that keeps which of the flow's migrations a database has run: the flow's own, so that it numbers its migrations from 1, and named so since its first migration. The board's is `board_migrations`, and the flow's tables name none of the board's, so either history may run first. A run of the migrations takes the lock of this name first, which the store's tests hold by it.
+pub const HISTORY: &str = "flow_migrations";
 
 /// Runs each migration of the flow, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again; a history that holds later migrations than these, which a newer release ran, is left as it is.
 ///
