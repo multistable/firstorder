@@ -13,7 +13,7 @@ Two Deployments of one image, each with a service account of its own:
 - **The front**, `serve --part front`, which answers requests. It listens on `front.port`, on every address of its pod, and its Service, of the same name and port, reaches it inside the cluster. `front.replicas` of it run.
 - **The engine**, `serve --part engine`, which advances cards and acts outside. It listens on nothing, and has no Service and no port. Two of it run: one holds the engine's lease and acts, and the other waits to take it. Since no probe can ask it, a roll-out counts a new engine as available only once it has run for 60 seconds, longer than the 30 that the program waits for its database before it ends, and stops no engine before a new one is available.
 
-Before them, at each install and upgrade, **the job before a roll-out**, `migrate`, under a service account of its own. It brings the database's tables to the program's shape, and makes each organisation of `organisations` that is missing, with its first admin. It is a hook of Helm: where it fails, the release fails and no Deployment changes. Its service account and the list of organisations that it reads are hooks too, made just before it, and the last job is kept until the next roll-out's replaces it. Helm removes none of the three when the release is removed.
+Before them, at each install and upgrade, **the job before a roll-out**, `migrate`, under a service account of its own. It brings the database's tables to the program's shape, and makes each organisation of `organisations` that is missing, with its first admin. It is a hook of Helm: where it fails, the release fails and no Deployment changes. Its service account and the list of organisations that it reads are hooks too, made just before it, and the last job is kept until the next roll-out's replaces it. Helm removes none of the three when the release is removed: a hook is no object of the release, and each is kept until the next roll-out replaces it, since a hook deleted sooner would take the job's own lines with it.
 
 Each pod runs under the `restricted` profile of the cluster's pod standards: as the image's own user, 65532, with a root that it cannot write, no capability, the runtime's default system calls, and no token of the cluster's API.
 
@@ -25,7 +25,7 @@ The chart takes the database's address, the certificate of the authority that si
 
 - **The address** asks for TLS that checks the server's name, `sslmode=verify-full`, and names no user and no password. Each workload logs in at it as its own role, with the authority's certificate, which is mounted from a ConfigMap that exists, as its `sslrootcert`.
 - **Each workload logs in as its own role, and is given no other's login:** the job before a roll-out as the migrations' role, which owns the tables, the front as the front's, and the engine as the engine's. The job names the front's role and the engine's to the migrations.
-- **A role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a role that logs in by token also sets `password: null`, as `ci/values/cell.yaml` does.
+- **A role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a file of values that switches a role's login to `token` also sets that role's `password` to null, as `ci/values/cell.yaml` does.
 
 ## The values
 
@@ -62,6 +62,8 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | `migrate` | no |
 | `--front-role <name>`, `--engine-role <name>`, to `migrate` | no |
 | `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | no |
+
+What the program checks, and the schema cannot: `migrate` refuses two organisations of one id, and two roles of one name, when it reads them. That is not built either.
 
 Today's `serve` therefore does not run under the chart. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts is proved only by a cluster.
 
