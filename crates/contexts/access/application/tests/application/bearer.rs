@@ -2,12 +2,13 @@
 //! A token's bearer: the actor and the type of a live token, why an ended one has none, and none for any other text, nor for a token of another organisation, which is never looked up.
 
 use access_infrastructure::testing::Empty;
+use access_ports::suite::Stores;
 use firstorder_access_application::{Bearer, NoBearer, TokenType, bearer, first_token};
 use wire::Sample;
 use wire::board::ActorId;
 use wire::policy::People;
 
-use crate::given::{elsewhere, token};
+use crate::given::{elsewhere, ours, token};
 
 /// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
 const LONG_AGO: i64 = 978_307_200_000_000;
@@ -23,20 +24,20 @@ const LONG_AGO: i64 = 978_307_200_000_000;
 #[tokio::test]
 async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
     let empty = Empty::create().await.unwrap();
-    let store = empty.store();
+    let store = empty.store_of(&ours());
     let people = People::samples().remove(0);
     let actor = ActorId::numbered(1);
     let (ended, kept, stranger) = (token(6), token(7), token(8));
-    let unit = empty.begin_at(LONG_AGO).await.unwrap();
+    let unit = empty.begin_at(&ours(), LONG_AGO).await.unwrap();
     let (unit, _) = first_token(&store, unit, &people, actor, &ended)
         .await
         .unwrap();
-    empty.finish(unit).await.unwrap();
-    let unit = empty.begin().await.unwrap();
+    empty.finish(unit).await;
+    let unit = empty.begin_now(&ours()).await.unwrap();
     let (unit, _) = first_token(&store, unit, &people, actor, &kept)
         .await
         .unwrap();
-    empty.finish(unit).await.unwrap();
+    empty.finish(unit).await;
 
     let shown = [
         bearer(&store, None).await.unwrap(),
@@ -72,7 +73,7 @@ async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
 #[tokio::test]
 async fn a_token_refused_by_its_text_is_never_looked_up() {
     let empty = Empty::create().await.unwrap();
-    let store = empty.store();
+    let store = empty.store_of(&ours());
     let mut summed = token(7).written().to_owned();
     let last = summed.pop().unwrap();
     summed.push(if last == 'A' { 'B' } else { 'A' });

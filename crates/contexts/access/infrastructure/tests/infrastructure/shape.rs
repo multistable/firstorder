@@ -7,13 +7,9 @@ use std::slice;
 use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
-use firstorder_access_infrastructure::{PostgresStore, migrate};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
+use firstorder_access_infrastructure::{HISTORY, PostgresStore, migrate};
 use pg::{Bound, Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed};
-
-use crate::empty::{DatabaseRole, Empty, ROLES};
-
-/// Access's history of migrations, as its crate names it, for a run that a test makes by hand.
-const HISTORY: &str = "access_migrations";
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 6] = [
@@ -54,10 +50,10 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 /// - the catalogue finds no flaw.
 #[tokio::test]
 async fn the_database_roles_pass_no_row_rule_by() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
 
     let flaws = catalogue(empty.database(), &[ROLES.callers, ROLES.platform]).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(flaws, Ok(vec![]));
 }
@@ -70,10 +66,10 @@ async fn the_database_roles_pass_no_row_rule_by() {
 /// - the catalogue finds no gap.
 #[tokio::test]
 async fn the_tables_keep_each_organisations_rows_apart() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
 
     let gaps = keyed(empty.database(), "org", &["organisations", HISTORY]).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(gaps, Ok(vec![]));
 }
@@ -86,14 +82,14 @@ async fn the_tables_keep_each_organisations_rows_apart() {
 /// - the grants are the list that names, for each, the store's call that needs it.
 #[tokio::test]
 async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let mut reading = empty.database().begin().await.unwrap();
     let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
         .fetch_all(reading.connection())
         .await
         .unwrap();
     drop(reading);
-    empty.remove().await;
+    empty.remove().await.unwrap();
     let granted: Vec<(String, String, String)> = GRANTED
         .iter()
         .map(|&(role, table, privilege)| (role.to_owned(), table.to_owned(), privilege.to_owned()))
@@ -111,7 +107,7 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
 /// - each read of the history is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
-    let empty = Empty::create_as(DatabaseRole::Platform).await;
+    let empty = Empty::create_as(DatabaseRole::Platform).await.unwrap();
     let store = empty.store();
     let read = store.token(&token(1).hash()).await.err();
     let unit = empty.begin(at(0, 0)).await;
@@ -133,7 +129,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
             other => Some(format!("{other:?}")),
         });
     }
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let refused = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
     assert_eq!([read, asked], [refused.clone(), refused]);
@@ -189,7 +185,7 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
 /// - no row holds the token's text, nor its 43 characters and its checksum.
 #[tokio::test]
 async fn the_store_keeps_no_token_but_its_hash() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let owner = email("grace@example.com");
     let unit = empty.begin(at(0, 0)).await;
@@ -209,7 +205,7 @@ async fn the_store_keeps_no_token_but_its_hash() {
     .await
     .unwrap();
     reading.finish().await.unwrap();
-    empty.remove().await;
+    empty.remove().await.unwrap();
     let written = token(1).written().to_owned();
     let characters = written.strip_prefix("fo_laptop_acme_").unwrap();
     let hash = hexadecimal(token(1).hash().bytes());
@@ -235,7 +231,7 @@ fn hexadecimal(bytes: &[u8]) -> String {
 /// - the insert keeps it, of the kind `person`, in the organisation `local`.
 #[tokio::test]
 async fn an_actor_kept_with_no_kind_is_a_person() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let mut writing = empty.database().begin().await.unwrap();
     let kept: (String, String) = sqlx::query_as(
         "INSERT INTO actors (id, email)
@@ -246,7 +242,7 @@ async fn an_actor_kept_with_no_kind_is_a_person() {
     .await
     .unwrap();
     writing.finish().await.unwrap();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(kept, ("person".to_owned(), "local".to_owned()));
 }
@@ -259,7 +255,7 @@ async fn an_actor_kept_with_no_kind_is_a_person() {
 /// - the insert is refused by the check `tokens_kind_check`, with the code of a check that a row breaks, `23514`.
 #[tokio::test]
 async fn a_tokens_row_takes_a_types_word_alone() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let mut writing = empty.database().begin().await.unwrap();
     sqlx::query(
         "INSERT INTO actors (id, kind, email)
@@ -276,7 +272,7 @@ async fn a_tokens_row_takes_a_types_word_alone() {
     .await
     .unwrap_err();
     drop(writing);
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let refused = refused.as_database_error().unwrap();
     assert_eq!(
@@ -294,7 +290,7 @@ async fn a_tokens_row_takes_a_types_word_alone() {
 /// - Ada's token is `Corrupt`, naming the key of the tokens' hashes, with access's sentence.
 #[tokio::test]
 async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let grace = email("grace@example.com");
     let ada = email("ada@example.com");
@@ -319,7 +315,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
         .keep_token(unit, &token(1).hash(), holder, TokenType::Laptop)
         .await
         .err();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let said = "Another row already holds that id or that token, which its caller gave again.";
     assert_eq!(
@@ -344,9 +340,9 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
 /// - the read is `Lost`.
 #[tokio::test]
 async fn a_database_dropped_since_the_store_opened_is_lost() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let read = store.token(&token(1).hash()).await.err();
 

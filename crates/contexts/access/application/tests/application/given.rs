@@ -23,9 +23,14 @@ pub(crate) fn organisation(text: &str) -> OrganisationId {
     OrganisationId::from_str(text).unwrap()
 }
 
-/// Returns the laptop's token of the tests' organisation, `test`, whose store the tests take, whose 32 bytes are each `n`.
+/// Returns the tests' organisation, `test`, whose store and units the tests take.
+pub(crate) fn ours() -> OrganisationId {
+    organisation("test")
+}
+
+/// Returns the laptop's token of the tests' organisation, whose 32 bytes are each `n`.
 pub(crate) fn token(n: u8) -> Token {
-    Token::made(TokenType::Laptop, &organisation("test"), &[n; 32])
+    Token::made(TokenType::Laptop, &ours(), &[n; 32])
 }
 
 /// Returns the laptop's token of the organisation `beta`, whose 32 bytes are each `n`: one that names another organisation than the tests' store's.
