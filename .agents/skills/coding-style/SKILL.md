@@ -49,7 +49,7 @@ A rule states its principle once, in words that hold for any language, and its m
 
 | Rule | Held by |
 |---|---|
-| No panic that input can reach | `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `unreachable`, `indexing_slicing`, `string_slice` |
+| No panic that input can reach | LOG-009 (`unwrap_used`, `expect_used`, `panic`); `todo`, `unimplemented`, `unreachable`, `indexing_slicing`, `string_slice`; review, for a suppression's reason |
 | A failure is told by its type, never by its words | review |
 | A refusal is whole where it is made: its code, its sentence, its fix and what to run next | the types of `crates/wire`; the test `a_refusal_holds_its_error_and_its_fix` |
 | The exit status and whether to retry follow from the code alone | the types of `crates/wire` |

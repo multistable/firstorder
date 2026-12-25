@@ -271,13 +271,13 @@ case = "tools/xtask/planted/crates/utils/logged"
 unseen = "That a call outward opens its span at all, which the tests of the crate that makes it hold, the forge's in `spans.rs`, and which the crate that first calls another system owes; the database, whose units and statements open no span of the program's yet; that a name is the convention's for what its field holds, and a span's own name; a name given in braces, as an expression or a constant; a name that `record` gives when it is called by its path, as `Span::record(&span, …)`, which the repository writes as a method; and a span's macro renamed by a `use`, or reached through a crate that names it again, which review holds."
 
 [LOG-009]
-rule = "A cause is kept: a failure that wraps another keeps it as its typed value, and nothing outside a test unwraps, expects or panics; a test may, as `clippy.toml` admits."
+rule = "A cause is kept, and no input reaches a panic: a failure that wraps another keeps it as its typed value, and outside a test nothing unwraps, expects or panics but under a suppression that says why no input reaches it, as the coding-style skill's reference on failure (`.agents/skills/coding-style/references/failure.md`) says; a test may, as `clippy.toml` admits."
 because = "so that a log line at the edge says a failure's cause by its type and its code"
 fix = "Return the failure as a value, and keep the failure that it wraps as a field of its type."
 held = ["Cargo.toml", "clippy.toml"]
 case = "tools/xtask/planted/rust/unwrap_used"
 shown = ["clippy/unwrap_used", "clippy/expect_used", "clippy/panic"]
-unseen = "That a wrapped failure is kept as its typed value and not as its text, and an `assert!` outside a test, which panics where it does not hold, which review holds."
+unseen = "That a wrapped failure is kept as its typed value and not as its text, an `assert!` outside a test, which panics where it does not hold, and whether a suppression's reason is true, which review holds."
 
 [MAP-001]
 rule = "A crate's tests may import the crate itself, to turn on a feature of its own for them, which crosses no place; beyond that, a crate imports only what `crates/map.toml` lets its row, its context and its layer import."
