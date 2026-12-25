@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the flow's two database roles: the row rule on the tables that carry an organisation, which neither passes by, and which the platform's alone reads across, bound to none; what each is granted, and nothing else; what each is refused, the history of migrations among it; and a run of the migrations not told both of their names, which is refused.
+//! What only Postgres shows of the flow's two database roles: the row rule on the tables that carry an organisation, which neither passes by, and which the platform's alone reads across, bound to none; what each is granted, and nothing else; what each is refused, the history of migrations among it; and a run of the migrations not told both of their names, which is refused, and the store's manifest and its migrations, which say the keys that a run is told.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 use firstorder_flow_infrastructure::{HISTORY, PostgresStore, migrate};
@@ -199,4 +200,27 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
     );
     assert_eq!(tables, Vec::<String>::new());
     assert_eq!(found, Ok(vec![]));
+}
+
+/// The manifest of the flow's store, whose `told` the check of the queries' descriptions reads.
+const MANIFEST: &str = include_str!("../../Cargo.toml");
+
+/// The flow's manifest declares, and its migrations read, the keys of its two database roles that `migrate` tells them, and no other: those of `pg`'s `DatabaseRoles::told`, their one home.
+///
+/// Scenario: the keys of `DatabaseRoles::told` are taken; the store's manifest is read for the keys that it declares its migrations are told, and its migrations for the keys that they read.
+///
+/// Expected behavior:
+/// - the manifest declares those keys, and the migrations read those keys.
+#[test]
+fn the_manifest_and_the_migrations_say_the_keys_that_migrate_tells() {
+    let keys: BTreeSet<String> = TestDatabase::ROLES
+        .told()
+        .iter()
+        .map(|&(key, _)| key.to_owned())
+        .collect();
+
+    let declared = pg::told_declared(MANIFEST);
+    let read = pg::told_read(&sqlx::migrate!());
+
+    assert_eq!([declared, read], [keys.clone(), keys]);
 }
