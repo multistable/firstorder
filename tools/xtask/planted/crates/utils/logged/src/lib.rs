@@ -25,10 +25,9 @@ pub fn uncounted(card: u32) {
 ///
 /// The failure of the reading, where `text` is no number.
 pub fn read(text: &str) -> Result<u32, std::num::ParseIntError> {
-    text.parse().map_err(|failure| {
+    text.parse().inspect_err(|_| {
         // The fault of LOG-005: the failure is logged where it is returned.
         tracing::warn!(event = "number.read", outcome = "failed");
-        failure
     })
 }
 
