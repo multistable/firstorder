@@ -206,9 +206,9 @@ fn a_rules_search_goes_on_inside_its_match_as_far_as_its_reach() {
     let within = rules.redact(&two(45)).into_owned();
     let beyond = rules.redact(&two(44)).into_owned();
 
-    assert_eq!(Rules::REACH, 256);
     assert_eq!(within, "[redacted:k]");
     assert_eq!(beyond, format!("[redacted:k]{}", "a".repeat(44)));
+    assert_eq!(Rules::REACH, 256);
 }
 
 /// A set's digest is the SHA-256 of what a match becomes and of its rules, as its documentation writes them.
