@@ -404,11 +404,16 @@ fn every_lint_of_the_workspace_has_a_planted_fault() {
     }
 }
 
-/// Writes what `gen` writes once the planted crates have joined the workspace, and plants the stale schema again.
+/// Writes what `gen` writes once the planted crates have joined the workspace, and plants the stale schema again. `gen` leaves the planted folder, which no type writes, and fails on it as `gen --check` does.
 fn regenerated(tree: &Tree, tool: &str) {
     // The planted crates join the workspace, and so the map of `crates/`'s hub: `gen` writes their lines, as a change that adds a crate would.
     let generated = tree.run(&format!("{tool} gen"));
-    assert_eq!(generated.exit, Some(0), "{}", generated.err);
+    assert_eq!(generated.exit, Some(2), "{}", generated.err);
+    assert!(
+        generated.err.contains("`contracts/planted`"),
+        "{}",
+        generated.err
+    );
     // It writes the schema back too, whose stale copy is planted again.
     let schema = tree.read("contracts/describe.json");
     tree.write("contracts/describe.json", &(schema + "\n"));
