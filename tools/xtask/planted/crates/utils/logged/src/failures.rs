@@ -282,6 +282,24 @@ pub fn ended(read: Result<usize, std::io::Error>) -> Result<usize, Refused> {
     })
 }
 
+/// Answers the bytes read, or a refusal where the reading failed: the same edge, which ends the failure by `mem::drop`.
+///
+/// # Errors
+///
+/// A refusal, where the reading failed.
+pub fn ended_by_mem(read: Result<usize, std::io::Error>) -> Result<usize, Refused> {
+    use std::mem;
+    read.map_err(|failure| {
+        tracing::warn!(
+            event = "file.read",
+            outcome = "failed",
+            code = %failure.kind()
+        );
+        mem::drop(failure);
+        Refused::Busy
+    })
+}
+
 /// Answers the card, or a list that a macro makes of the failure's code: the edge that logs the failure once, and answers its code alone.
 ///
 /// # Errors

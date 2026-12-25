@@ -51,7 +51,7 @@ utils:
       any:
         - inside:
             kind: arguments
-            inside: { kind: call_expression, has: { field: function, regex: '^((std|core)::mem::)?drop$' } }
+            inside: { kind: call_expression, has: { field: function, regex: '^(((::)?(std|core)::)?mem::)?drop$' } }
         - inside: { stopBy: end, matches: logs }
     any:
       - inside: { kind: arguments }
