@@ -9,12 +9,13 @@ use std::str::FromStr;
 
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
-use board_infrastructure::testing::{Empty, TIMEOUTS};
+use board_infrastructure::testing::Empty;
 use board_ports::{Line, Store as _};
 use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
 use flow_infrastructure::PostgresStore as FlowStore;
+use pg::TestDatabase;
 use serde_json::json;
 use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
 use wire::log::{Entry, Event};
@@ -37,7 +38,7 @@ struct Both {
 impl Both {
     /// Makes the database, runs access's migrations, the board's and the flow's on it, in the order that `serve` runs them, and keeps a policy of one board.
     async fn create() -> Self {
-        let empty = Empty::unshaped(TIMEOUTS).await.unwrap();
+        let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
         let role = empty.database().role();
         access_infrastructure::migrate(
             empty.database(),
