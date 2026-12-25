@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 use wire::board::plan::{Id, Plan};
 use wire::{Code, Refusal};
 
-use crate::plan::{PieceOrMilestone, PlanGiven, at, beside, circles, listed};
+use crate::plan::{PieceOrMilestone, PlanGiven, at, beside, circles, listed, passed};
 
 /// Returns every problem of `plan`, handed in beside what `given` says of its project; none where it may be handed in.
 ///
@@ -110,7 +110,7 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
                     .iter()
                     .any(|milestone| milestone.id == *needed)
                 || given.cut.contains_key(needed)
-                || given.passed.contains(needed);
+                || passed(needed, &given.milestones);
             if !known {
                 found.push(at(
                     Code::PieceNeedsUnknown,

@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A project's plan, judged by the board: at hand-in, every problem at once, of the plan alone and beside its project's facts.
+//! A project's plan, judged by the board: at hand-in, every problem at once, of the plan alone and beside its project's facts; at its acceptance; at each cut; and what is derived of its pieces and milestones.
 
+#[cfg(test)]
+mod accept;
 #[cfg(test)]
 mod beside;
 #[cfg(test)]
+mod cut;
+#[cfg(test)]
 mod hand_in;
+#[cfg(test)]
+mod milestones;
 #[cfg(test)]
 mod states;
 
@@ -12,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_board_domain::{CutPiece, PlanGiven, judge_hand_in};
 use serde_json::{Value, json};
-use wire::board::Role;
 use wire::board::plan::{Dollars, Id, Plan};
+use wire::board::{CheckState, Role};
 use wire::policy::Board;
 use wire::{Open, Refusal};
 
@@ -30,12 +36,12 @@ says = "An exported log reads back."
 oracle = "cases"
 "#;
 
-/// Returns what the tests' project gives beside its plan: its board takes the type `change`; Ada is its owner and a person of the organisation, as is the person numbered 4; its card holds seven asks; the ceiling of a budget is 1000 US dollars; it holds no plan yet; nothing is cut, nothing has passed, no revision dropped an id, and no tag is declared.
+/// Returns what the tests' project gives beside its plan: its board takes the type `change`; Ada is its owner and a person of the organisation, as is the person numbered 4; its card holds seven asks; the ceiling of a budget is 1000 US dollars; it holds no plan yet; nothing is cut, no milestone has a check, no revision dropped an id, and no tag is declared.
 pub(crate) fn given() -> PlanGiven {
     PlanGiven {
         newest: None,
         cut: BTreeMap::new(),
-        passed: BTreeSet::new(),
+        milestones: BTreeMap::new(),
         dropped: BTreeSet::new(),
         owner: Some(ada()),
         people: [ada(), id(4)].into(),
@@ -62,18 +68,35 @@ pub(crate) fn taking(types: &[&str]) -> Board {
     .unwrap()
 }
 
-/// Returns every piece of the plan `text`, cut, with its card in the role `role`, by its id.
+/// Returns every piece of the plan `text`, cut, with its card in the role `role`, by its id: the card of the piece at the place `n` of the plan, from 0, is the card numbered 100 + `n`.
 pub(crate) fn cut_as(text: &str, role: Role) -> BTreeMap<Id, CutPiece> {
     plan(text)
         .piece
         .into_iter()
-        .map(|piece| {
+        .enumerate()
+        .map(|(place, piece)| {
             let cut = CutPiece {
                 piece,
+                card: id(100 + u128::try_from(place).unwrap()),
                 role: Open::Known(role),
             };
             (cut.piece.id.clone(), cut)
         })
+        .collect()
+}
+
+/// Returns the piece `piece` of the plan `text`, cut, with its card in the role `role`, as [`cut_as`] cuts it, by its id.
+pub(crate) fn cut_one(text: &str, piece: &str, role: Role) -> BTreeMap<Id, CutPiece> {
+    let mut cut = cut_as(text, role);
+    cut.retain(|id, _| id.as_str() == piece);
+    cut
+}
+
+/// Returns the state of each milestone's check that `states` names, by the milestone's id.
+pub(crate) fn checks(states: &[(&str, CheckState)]) -> BTreeMap<Id, Open<CheckState>> {
+    states
+        .iter()
+        .map(|(milestone, state)| (milestone.parse().unwrap(), Open::Known(*state)))
         .collect()
 }
 
