@@ -23,7 +23,9 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use crate::asked::{Asked, COMMANDS, Gen};
-use crate::checks::{generate, grown, guides, map, programs, queries, secrets, shape, weakened};
+use crate::checks::{
+    charts, generate, grown, guides, map, programs, queries, secrets, shape, weakened,
+};
 use crate::finding::{Failure, Finding, Form};
 
 /// The exit of a run that could not judge: a tool failed, or the words ask for nothing.
@@ -67,8 +69,12 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
         Ok(Asked::Schemas(form)) => judged(grown::check, form, out, err),
         Ok(Asked::Queries(form)) => judged(queries::check, form, out, err),
         Ok(Asked::Programs(form)) => judged(programs::check, form, out, err),
+        Ok(Asked::Charts(asked, form)) => {
+            judged(|root: &Path| charts::check(root, asked), form, out, err)
+        }
+        Ok(Asked::Rendered) => written(charts::write, out, err),
         Ok(Asked::Gen(Gen::Check(form))) => judged(generate::check, form, out, err),
-        Ok(Asked::Gen(Gen::Write)) => generated(out, err),
+        Ok(Asked::Gen(Gen::Write)) => written(generate::write, out, err),
         Ok(Asked::Secrets(form)) => judged(secrets::check, form, out, err),
         Ok(Asked::Pushed(remote, commits)) => {
             let check = |root: &Path| secrets::pushed(root, &remote, &commits);
@@ -125,11 +131,15 @@ fn guided(form: Form, out: &mut impl Write, err: &mut impl Write) -> io::Result<
     })
 }
 
-/// Writes every generated file, says which it wrote, and returns the exit.
-fn generated(out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
+/// Writes the files that `writer` writes, from the repository's root, says which it wrote, and returns the exit.
+fn written(
+    writer: fn(&Path) -> Result<String, Failure>,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> io::Result<u8> {
     let mut files = String::new();
     let write = |root: &Path| {
-        files = generate::write(root)?;
+        files = writer(root)?;
         Ok(Vec::new())
     };
     let exit = judged(write, Form::Text, out, err)?;
