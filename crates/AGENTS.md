@@ -41,7 +41,7 @@ Owns:
 - **log line**: one JSON object that the program writes to its standard error through its one logger, of what the program did: read by whoever runs it, and never by a board's people. It is never a board's line of the log, which is a fact of the work, and nothing is written as both.
 - **event (of a log line)**: the field of a log line that says what happened, in words joined by dots, as `engine.advance`; never board's event.
 - **span**: one stretch of the program's work, such as a call outward, with fields of its own, under which its log lines stand.
-- **trace (of a request)**: the spans and the log lines of one request, and of what the program does of it, joined by one id; never the lake's trace.
+- **trace (of a request)**: the spans and the log lines of one request, and of what the program does of it, joined by one id.
 
 Reads from the specification: context, one of the five parts of the program that decide, as [`docs/spec/contexts.md`](../docs/spec/contexts.md) states it, with their order and the words that change meaning from one context to the next. Its code stands in its folder of the row `contexts`.
 

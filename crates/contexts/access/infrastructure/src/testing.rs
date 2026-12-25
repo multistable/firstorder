@@ -7,19 +7,13 @@ use std::future::Future;
 
 use access_ports::suite::Stores;
 use jiff::Timestamp;
-use pg::{Bound, Database, DatabaseRoles, Failure as Postgres, TestDatabase, Transaction, Unmade};
+use pg::{Bound, Database, Failure as Postgres, TestDatabase, Transaction, Unmade};
 use uuid::Uuid;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
 use crate::{PostgresStore, migrate};
-
-/// The names of the tests' callers' database role and platform's, which the test database makes for each name once for the tests' server.
-pub const ROLES: DatabaseRoles<'static> = DatabaseRoles {
-    callers: "firstorder_test_callers",
-    platform: "firstorder_test_platform",
-};
 
 /// Which database role a store runs as: one of access's two, or the migrations' role, which owns the tables and makes an organisation.
 #[derive(Clone, Copy, Debug)]
@@ -56,11 +50,12 @@ impl Empty {
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
     pub async fn create_as(role: DatabaseRole) -> Result<Self, Unmade<access_ports::Failure>> {
+        let roles = TestDatabase::ROLES;
         let test =
-            TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.callers, ROLES.platform])
+            TestDatabase::create_with(TestDatabase::TIMEOUTS, &[roles.callers, roles.platform])
                 .await
                 .map_err(Unmade::Server)?;
-        migrate(test.database(), ROLES)
+        migrate(test.database(), roles)
             .await
             .map_err(Unmade::Shape)?;
         let served = taken(&test, role);
@@ -170,10 +165,10 @@ impl Empty {
 fn taken(test: &TestDatabase, role: DatabaseRole) -> Database {
     match role {
         DatabaseRole::Callers => test
-            .as_role(ROLES.callers)
+            .as_role(TestDatabase::ROLES.callers)
             .expect("The test database was made with the callers' database role."),
         DatabaseRole::Platform => test
-            .as_role(ROLES.platform)
+            .as_role(TestDatabase::ROLES.platform)
             .expect("The test database was made with the platform's database role."),
         DatabaseRole::Migrations => test.database().clone(),
     }

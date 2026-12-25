@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # A cell whose front and engine log in by token, through their own service accounts, and whose
-# migrations log in by password, with two organisations to make. Every name is an example.
+# migrations log in by password, with two organisations to make, in a cluster that publishes
+# its host in its own way, with no Ingress. Every name is an example.
+host: cell-one.example
+ingress:
+  enabled: false
 database:
   address: "postgresql://cell.database.example:6432/cell_one?sslmode=verify-full"
   authority:

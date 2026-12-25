@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Whether the Ingress is rendered, written as a string: the template would read any string but
+# the empty one as true, and render the Ingress that `"false"` asks it not to.
+# Helm says: at '/ingress/enabled': got string, want boolean
+ingress:
+  enabled: "false"

@@ -16,7 +16,7 @@ mod transaction;
 
 pub use address::{Address, Asker, Unread};
 pub use bound::Bound;
-pub use catalogue::{Flaw, Gap, catalogue, keyed};
+pub use catalogue::{Across, Flaw, Gap, catalogue, keyed, keyed_across};
 pub use database::Database;
 pub use failure::{Failure, Reading};
 pub use key::{Key, NoKey};
