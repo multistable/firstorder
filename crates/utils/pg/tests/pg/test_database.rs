@@ -176,7 +176,8 @@ async fn paused(watching: &mut Transaction) -> bool {
             .unwrap();
         let found: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM pg_stat_activity AS a JOIN pg_roles AS r ON r.oid = a.usesysid
-            WHERE a.datname = current_database() AND r.rolsuper AND a.query = 'SELECT pg_sleep(0.005)')",
+            WHERE a.datname = current_database() AND r.rolsuper
+            AND a.query = 'SELECT clock_timestamp() < $1::timestamptz FROM pg_sleep(0.005)')",
         )
         .fetch_one(watching.connection())
         .await
