@@ -5,13 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use wire::Time;
 use wire::board::{CheckName, SIGNOFF, Stage};
-use wire::landing::{
-    Account, Commit, Login, OpenPull, PullRead, PullRef, RepositoryName, StatusName,
-};
+use wire::landing::{Commit, Login, OpenPull, PullRead, PullRef, RepositoryName, StatusName};
 use wire::policy::{Repositories, Repository, Requirement};
 
+use crate::account::ours;
 use crate::flaws::{Flaw, flaws};
 use crate::order::{Apply, First, first};
+use crate::policy::naming;
 use crate::pulls::{Pulled, Pulls};
 use crate::statuses::{Standing, Status, kept, standing};
 use crate::touches::{Touch, Touched, touches};
@@ -206,7 +206,10 @@ pub fn verdict(
                         pull: pull.pull.clone(),
                         status,
                     })
-                    .chain((!ours(pull, program)).then(|| Kept::PersonMerges(pull.pull.clone())))
+                    .chain(
+                        (!ours(&pull.author, program))
+                            .then(|| Kept::PersonMerges(pull.pull.clone())),
+                    )
                     .chain(checks)
                     .collect();
                 if keeping.is_empty() {
@@ -284,14 +287,6 @@ fn open(pulled: Pulled<'_>) -> Option<&OpenPull> {
     }
 }
 
-/// Returns whether the program merges `pull`: only where its own account, `program`, opened it.
-fn ours(pull: &OpenPull, program: &Login) -> bool {
-    match &pull.author {
-        Account::Bot(login) => login == program,
-        Account::Person(_) => false,
-    }
-}
-
 /// Returns the named statuses that a pull of `repository` owes, in their order: the repository's own required ones, then each that a requirement of `require` names before `merge` of that repository.
 fn owed(repository: &Repository, require: &[Requirement]) -> Vec<StatusName> {
     repository
@@ -333,10 +328,7 @@ fn unrequired(pulls: &Pulls, table: &Repositories, require: &[Requirement]) -> V
         .each()
         .filter_map(|(_, pulled)| open(pulled))
         .flat_map(|open| {
-            let required: BTreeSet<StatusName> = table
-                .repository
-                .iter()
-                .filter(|repository| repository.name == open.pull.repository)
+            let required: BTreeSet<StatusName> = naming(table, &open.pull.repository)
                 .flat_map(|repository| repository.required.iter().cloned())
                 .chain(tagged(&open.pull.repository, require))
                 .collect();
