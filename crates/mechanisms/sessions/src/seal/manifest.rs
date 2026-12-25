@@ -5,12 +5,12 @@ use serde_json::{Map, Value, json};
 
 use crate::Digest;
 
-/// The manifest (of a seal): its rules' digest, how much of its record it holds, each input segment's number and digest, and the digests of its transcript and its index. It is written as one JSON object of those fields, in that order: `rules`, `extent`, `inputs`, `transcript` and `index`.
+/// The manifest (of a seal): its rules' digest, how much of its session it holds, each input segment's number and digest, and the digests of its transcript and its index. It is written as one JSON object of those fields, in that order: `rules`, `extent`, `inputs`, `transcript` and `index`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
     /// The digest of the rules that redacted it.
     rules: Digest,
-    /// How much of its record it holds.
+    /// How much of its session it holds.
     extent: Extent,
     /// Each segment that it was made from, in the order of their numbers.
     inputs: Vec<Input>,
@@ -20,12 +20,12 @@ pub struct Manifest {
     index: Digest,
 }
 
-/// The extent (of a seal): how much of its record a seal holds.
+/// The extent (of a seal): how much of its session a seal holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Extent {
     /// All of it: every segment was read, they are numbered from 1 with no gap, and its one end is its last line.
     Whole,
-    /// A part: a segment was not read, a number is missing or given twice, or the record does not end with its one end.
+    /// A part: a segment was not read, a number is missing or given twice, or the session does not end with its one end.
     Partial,
     /// Nothing: no segment was found.
     Empty,
@@ -49,7 +49,7 @@ impl Extent {
 /// One segment that a seal was made from: its number, and the digest of its bytes as they were found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Input {
-    /// Its number in its record.
+    /// Its number in its session.
     pub number: u64,
     /// The digest of its bytes.
     pub digest: Digest,
@@ -129,7 +129,7 @@ impl Manifest {
         &self.rules
     }
 
-    /// Returns how much of its record it holds.
+    /// Returns how much of its session it holds.
     #[must_use]
     pub const fn extent(&self) -> Extent {
         self.extent

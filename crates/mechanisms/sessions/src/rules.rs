@@ -70,7 +70,7 @@ impl Rules {
         ),
         // An AWS access key's id: `AKIA`, or `ASIA` for a temporary one, then 16 capitals and digits.
         Rule::new("aws-access-key-id", "(?:AKIA|ASIA)[A-Z0-9]{16}"),
-        // Anthropic's keys: `sk-ant-`, the key's kind with its number, `-`, and the key.
+        // Anthropic's keys: `sk-ant-`, a word that names the key's use, perhaps with a number, `-`, and the key.
         Rule::new("anthropic-key", "sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]{32,}"),
         // OpenAI's keys of a project, a service account or an admin: `sk-proj-`, `sk-svcacct-` or `sk-admin-`, and the key.
         Rule::new("openai-key", "sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{32,}"),

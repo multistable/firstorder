@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A record's sealing, applied to a map that stands for a store, as its caller applies it: the transcript and the index written in order, the manifest last and only where absent, and the sealing asked again after any write.
+//! A session's sealing, applied to a map that stands for a store, as its caller applies it: the transcript and the index written in order, the manifest last and only where absent, and the sealing asked again after any write.
 //!
 //! The credential below is made up for a test, put together while the test runs.
 
@@ -15,7 +15,7 @@ use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 type Store = BTreeMap<String, Vec<u8>>;
 
 /// The caller's name for the seal in every test.
-const NAME: &str = "records/one";
+const NAME: &str = "sessions/one";
 
 /// Returns the segment numbered `number` that holds `text`.
 fn segment(number: u64, text: &str) -> Segment {
@@ -31,7 +31,7 @@ fn token() -> String {
     format!("{}{body}", "gh".to_owned() + "p_")
 }
 
-/// Returns a whole record of two segments: an item with a made-up credential and another item, then an end.
+/// Returns a whole session of two segments: an item with a made-up credential and another item, then an end.
 fn whole() -> Vec<Segment> {
     let first = format!("{{\"item\":\"{}\"}}\n{{\"item\":2}}\n", token());
     vec![
@@ -114,17 +114,17 @@ fn manifest(asked: &Sealing) -> Manifest {
     }
 }
 
-/// A whole record is sealed whole: its redacted lines in its transcript, where each segment's lines stand in its index, and what it is in its manifest.
+/// A whole session is sealed whole: its redacted lines in its transcript, where each segment's lines stand in its index, and what it is in its manifest.
 ///
-/// Scenario: a record of two segments, numbered 1 and 2, the first with an item that holds a made-up credential, the second with the record's one end; sealed under the binary's rules.
+/// Scenario: a session of two segments, numbered 1 and 2, the first with an item that holds a made-up credential, the second with the session's one end; sealed under the binary's rules.
 ///
 /// Expected behavior:
 /// - the transcript, the index and the manifest are written, under the caller's name and the rules' digest;
-/// - the transcript reads as the record's lines, the credential blanked;
+/// - the transcript reads as the session's lines, the credential blanked;
 /// - the index says that segment 1 holds lines 1 and 2 from byte 0, and segment 2 line 3 from the byte after them;
 /// - the manifest says the rules' digest, `whole`, each segment's digest, and the digests of the transcript and the index, in that order.
 #[test]
-fn a_whole_record_is_sealed_whole() {
+fn a_whole_session_is_sealed_whole() {
     let (rules, segments) = (Rules::binary(), whole());
     let mut store = Store::new();
 
@@ -170,7 +170,7 @@ fn a_whole_record_is_sealed_whole() {
 
 /// A seal's names come from its caller's name and its rules' digest alone.
 ///
-/// Scenario: the names of the seal `records/one` under a set of rules.
+/// Scenario: the names of the seal `sessions/one` under a set of rules.
 ///
 /// Expected behavior:
 /// - they are the name, the digest and `transcript.jsonl.zst`, `index.json` and `manifest.json`, joined by `/`.
@@ -183,25 +183,25 @@ fn a_seals_names_come_from_its_name_and_its_rules() {
     let digest = rules.digest();
     assert_eq!(
         names.transcript(),
-        format!("records/one/{digest}/transcript.jsonl.zst")
+        format!("sessions/one/{digest}/transcript.jsonl.zst")
     );
-    assert_eq!(names.index(), format!("records/one/{digest}/index.json"));
+    assert_eq!(names.index(), format!("sessions/one/{digest}/index.json"));
     assert_eq!(
         names.manifest(),
-        format!("records/one/{digest}/manifest.json")
+        format!("sessions/one/{digest}/manifest.json")
     );
 }
 
-/// A seal of a part of a record is partial.
+/// A seal of a part of a session is partial.
 ///
-/// Scenario: records with a segment missing between two; with the first missing; with one number given twice; with no end; with its end before its last line; with two ends.
+/// Scenario: sessions with a segment missing between two; with the first missing; with one number given twice; with no end; with its end before its last line; with two ends.
 ///
 /// Expected behavior:
 /// - each seal is partial.
 #[test]
 fn a_seal_of_a_part_is_partial() {
     let (item, end) = ("{\"item\":1}\n", "{\"end\":{\"why\":\"time\"}}\n");
-    let records = [
+    let sessions = [
         vec![segment(1, item), segment(3, end)],
         vec![segment(2, end)],
         vec![segment(1, item), segment(1, end)],
@@ -210,15 +210,19 @@ fn a_seal_of_a_part_is_partial() {
         vec![segment(1, end), segment(2, end)],
     ];
 
-    for (place, record) in records.iter().enumerate() {
-        let asked = sealing(NAME, record, &Rules::binary(), &Found::default());
-        assert_eq!(manifest(&asked).extent(), Extent::Partial, "record {place}");
+    for (place, session) in sessions.iter().enumerate() {
+        let asked = sealing(NAME, session, &Rules::binary(), &Found::default());
+        assert_eq!(
+            manifest(&asked).extent(),
+            Extent::Partial,
+            "session {place}"
+        );
     }
 }
 
 /// A segment that does not parse makes the seal partial, never a failure, and the index says which and why.
 ///
-/// Scenario: a record whose first segment holds an item and whose second holds a line of no kind, then a third with the end.
+/// Scenario: a session whose first segment holds an item and whose second holds a line of no kind, then a third with the end.
 ///
 /// Expected behavior:
 /// - the seal is partial;
@@ -227,14 +231,14 @@ fn a_seal_of_a_part_is_partial() {
 #[test]
 fn a_segment_that_does_not_parse_makes_the_seal_partial() {
     let rules = Rules::binary();
-    let record = [
+    let session = [
         segment(1, "{\"item\":1}\n"),
         segment(2, "{\"note\":1}\n"),
         segment(3, "{\"end\":{\"why\":\"failed\"}}\n"),
     ];
     let mut store = Store::new();
 
-    let asked = sealing(NAME, &record, &rules, &Found::default());
+    let asked = sealing(NAME, &session, &rules, &Found::default());
     apply(&mut store, &asked, usize::MAX);
 
     let names = Names::of(NAME, rules.digest());
@@ -247,7 +251,7 @@ fn a_segment_that_does_not_parse_makes_the_seal_partial() {
 
 /// A seal of nothing is empty, with a transcript of no line and an index of no segment.
 ///
-/// Scenario: a record of which no segment was found.
+/// Scenario: a session of which no segment was found.
 ///
 /// Expected behavior:
 /// - the seal is empty, from no input;
@@ -273,7 +277,7 @@ fn a_seal_of_nothing_is_empty() {
 
 /// The transcript and the index are written first, in that order, and the manifest last, only where absent.
 ///
-/// Scenario: a whole record, of which nothing is sealed yet.
+/// Scenario: a whole session, of which nothing is sealed yet.
 ///
 /// Expected behavior:
 /// - the sealing replaces the transcript and then the index, and creates the manifest, under the seal's names.
@@ -355,9 +359,9 @@ fn what_is_there_is_kept_only_where_it_is_this_seals() {
     assert_eq!(store, clean);
 }
 
-/// A second seal of the same record under the same rules writes nothing.
+/// A second seal of the same session under the same rules writes nothing.
 ///
-/// Scenario: a whole record, sealed; then sealed again, with its segments given in another order.
+/// Scenario: a whole session, sealed; then sealed again, with its segments given in another order.
 ///
 /// Expected behavior:
 /// - the second sealing is that the seal is there, the same;
@@ -379,7 +383,7 @@ fn a_second_seal_writes_nothing() {
 
 /// A manifest that is there stands, though it is not what this seal would write, and nothing is written.
 ///
-/// Scenario: a record sealed while it held one segment, then asked for again once a second segment is found.
+/// Scenario: a session sealed while it held one segment, then asked for again once a second segment is found.
 ///
 /// Expected behavior:
 /// - the sealing is that the seal is there, and another;
@@ -400,7 +404,7 @@ fn a_manifest_there_stands_though_it_is_another() {
 
 /// A seal under new rules stands beside the seal under the old, which it leaves as it was.
 ///
-/// Scenario: a whole record sealed under the binary's rules, then under a set of one rule more.
+/// Scenario: a whole session sealed under the binary's rules, then under a set of one rule more.
 ///
 /// Expected behavior:
 /// - the store holds both seals, at six names;
@@ -432,7 +436,7 @@ fn a_seal_under_new_rules_stands_beside_the_old() {
 
 /// A manifest is read as it was written, a field it does not know passed over, and bytes that are no manifest are none.
 ///
-/// Scenario: a whole record's manifest, as written, and with a field more; then no JSON, a manifest without its index, one whose digest is not hexadecimal, and one of an unknown extent.
+/// Scenario: a whole session's manifest, as written, and with a field more; then no JSON, a manifest without its index, one whose digest is not hexadecimal, and one of an unknown extent.
 ///
 /// Expected behavior:
 /// - the first two read as the manifest that was asked for;

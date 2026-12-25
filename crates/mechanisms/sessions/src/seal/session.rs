@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A record read for its seal: its segments in the order of their numbers, each redacted line written once, what the index says of each segment, and how much of the record there is.
+//! A session (of lines) read for its seal: its segments in the order of their numbers, each redacted line written once, what the index says of each segment, and how much of the session there is.
 
 use crate::seal::index::Entry;
 use crate::{Digest, Extent, Input, Line, Rules, Segment};
 
-/// A record, read and redacted.
-pub(crate) struct Record {
+/// A session (of lines), read and redacted.
+pub(crate) struct Session {
     /// The transcript's lines, each written and ended by a newline.
     pub(crate) text: String,
     /// What the index says of each segment.
     pub(crate) entries: Vec<Entry>,
     /// Each segment's number and digest.
     pub(crate) inputs: Vec<Input>,
-    /// How much of the record there is.
+    /// How much of the session there is.
     pub(crate) extent: Extent,
 }
 
-/// Returns the record of `segments`, in any order, redacted by `rules`.
-pub(crate) fn read(segments: &[Segment], rules: &Rules) -> Record {
+/// Returns the session of `segments`, in any order, redacted by `rules`.
+pub(crate) fn read(segments: &[Segment], rules: &Rules) -> Session {
     let mut ordered: Vec<&Segment> = segments.iter().collect();
     ordered.sort_by_key(|segment| segment.number());
-    // From 1 with no gap and none twice: a missing first segment, or two writers of one record, make a part.
+    // From 1 with no gap and none twice: a missing first segment, or two writers of one session, make a part.
     let numbers = ordered.iter().map(|segment| segment.number());
     let numbered = numbers.eq(1..=ordered.len() as u64);
     let (mut text, mut entries, mut lines) = (String::new(), Vec::new(), 0_u64);
@@ -63,7 +63,7 @@ pub(crate) fn read(segments: &[Segment], rules: &Rules) -> Record {
         number: segment.number(),
         digest: Digest::of(segment.bytes()),
     });
-    Record {
+    Session {
         text,
         entries,
         inputs: inputs.collect(),

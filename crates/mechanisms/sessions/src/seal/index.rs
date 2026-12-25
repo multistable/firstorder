@@ -10,7 +10,7 @@ use crate::Unread;
 pub(crate) enum Entry {
     /// It was read: its lines are `count` lines of the transcript from its line `first`, counted from 1, whose first byte is at `offset` of the transcript as it opens.
     Read {
-        /// Its number in its record.
+        /// Its number in its session.
         number: u64,
         /// The transcript's line where its lines begin, counted from 1.
         first: u64,
@@ -21,7 +21,7 @@ pub(crate) enum Entry {
     },
     /// It was not read, and why.
     Unread {
-        /// Its number in its record.
+        /// Its number in its session.
         number: u64,
         /// Why.
         why: Unread,

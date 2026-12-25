@@ -3,7 +3,7 @@
 
 use crate::Digest;
 
-/// The names under which one seal's transcript, index and manifest are written: its caller's name, `/`, its rules' digest, `/`, and `transcript.jsonl.zst`, `index.json` or `manifest.json`. So a record has one seal under each set of rules, and a seal under new rules stands beside the old.
+/// The names under which one seal's transcript, index and manifest are written: its caller's name, `/`, its rules' digest, `/`, and `transcript.jsonl.zst`, `index.json` or `manifest.json`. So a session has one seal under each set of rules, and a seal under new rules stands beside the old.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Names {
     /// Its transcript's.

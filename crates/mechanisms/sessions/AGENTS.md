@@ -17,7 +17,7 @@ The crate `sessions/`, the package `firstorder-sessions`, of the row `mechanisms
 <!-- end generated map -->
 - [`src/segment.rs`](src/segment.rs): `Segment`, and `Unread`, why one is not read. [`src/line.rs`](src/line.rs): `Line`, `Why` and `NotALine`.
 - [`src/rules.rs`](src/rules.rs): `Rule`, `Rules` with `Rules::BINARY` and `Rules::REACH`, and `Unreadable`. [`src/digest.rs`](src/digest.rs): `Digest`.
-- [`src/seal/sealing.rs`](src/seal/sealing.rs): `sealing`, `Sealing`, `Found` and `Sealed`. [`src/seal/manifest.rs`](src/seal/manifest.rs): `Manifest`, `Extent`, `Input` and `NotAManifest`. [`src/seal/names.rs`](src/seal/names.rs): `Names`. [`src/seal/record.rs`](src/seal/record.rs) reads a record's segments in order; [`src/seal/index.rs`](src/seal/index.rs) writes its index.
+- [`src/seal/sealing.rs`](src/seal/sealing.rs): `sealing`, `Sealing`, `Found` and `Sealed`. [`src/seal/manifest.rs`](src/seal/manifest.rs): `Manifest`, `Extent`, `Input` and `NotAManifest`. [`src/seal/names.rs`](src/seal/names.rs): `Names`. [`src/seal/session.rs`](src/seal/session.rs) reads a session's segments in order; [`src/seal/index.rs`](src/seal/index.rs) writes its index.
 
 ## Language
 
@@ -31,9 +31,12 @@ Owns:
 - **digest (of the rules)**: the SHA-256 of what a match becomes and of its rules' names and patterns, in order (`Rules::digest`), which any change to the set moves. A set has a digest, never a version.
 - **digest**: the SHA-256 of some bytes, in lower-case hexadecimal (`Digest`).
 - **seal (of a session)**: its transcript, its index and its manifest, under one set of rules, each written once; a seal under new rules stands beside the old, and a seal with no manifest is none.
-- **transcript (of a seal)**: its session's lines, each redacted, each ended by a newline, compressed.
-- **index (of a seal)**: where each segment's lines are in its transcript, or why a segment was not read.
-- **manifest (of a seal)**: what a seal is, written last: its rules' digest, its inputs' digests, the digests of its transcript and its index, and whether it holds its whole session, a part or nothing.
+- **name (of a seal)**: the caller's name for its session, its rules' digest, and `transcript.jsonl.zst`, `index.json` or `manifest.json`, joined by `/` (`Names`). The caller's name is the caller's to keep fit for its store.
+- **transcript (of a seal)**: its session's lines, each redacted and written once, each ended by a newline, as one Zstandard frame of the fastest level.
+- **index (of a seal)**: for each segment, in the order of their numbers, the transcript's lines that it holds, from which line and from which byte of the opened transcript, or why it was not read. It places a segment, never a step: a reader by step folds the transcript.
+- **manifest (of a seal)**: what a seal is, written last: its rules' digest, its extent, each input segment's number and digest, and the digests of its transcript and its index, as written (`Manifest`); a field it does not know is passed over when read.
+- **extent (of a seal)**: how much of its session a seal holds (`Extent`): whole, where every segment was read, numbered from 1 with no gap and none twice, and its one end is its last line; empty, where no segment was found; partial, otherwise.
+- **sealing (of a session)**: what to write for its seal, given what was found at its names (`Sealing`): the transcript and the index, each left out where what is there is its bytes, and the manifest; or sealed already, the same or another (`Sealed`).
 
 Never says: lane; ledger; attempt, turn, card, organisation, agent and host, which are the program's; version, for the digest of the rules.
 
