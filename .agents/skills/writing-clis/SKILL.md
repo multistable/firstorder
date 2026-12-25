@@ -11,9 +11,9 @@ The program's first reader is another program: an agent that runs a command in a
 
 ## Before you add or change a command
 
-1. **Run the program, and read what it answers:** a command, and a line that is no command. The second shows a refusal.
+1. **Run the program, and read what it answers:** with no word, a command, and a line that is no command. The first lists the groups and commands, and the last shows a refusal.
 2. **Say what the command answers, and each way in which it refuses,** before you write it, in words that their owner states: [`a-command.md`](references/a-command.md#adding-a-command). Its result is a type of `crates/wire`, the published language: [`the-answer.md`](references/the-answer.md).
-3. **List it,** with its words, a sentence that says what it does, and its effect: [`a-command.md`](references/a-command.md).
+3. **List it,** with its words, a sentence that says what it does, and what it declares: its effect, whether it reaches outside, its level and its examples. Its words open with its group's word, or are one word, and its level keeps its group's lowest within twelve entries: [`a-command.md`](references/a-command.md).
 4. **Refuse whole:** a code, a message, a fix, and a command to run next. Add no code where one of the published language says what happened: [`refusals-and-exits.md`](references/refusals-and-exits.md).
 5. **Print nothing, and choose no exit status.** The command returns its answer, the program's `main` writes it, and the code gives the status.
 6. **Write the tests of what the command alone does,** as [`writing-tests`](../writing-tests/SKILL.md) says. The census, a test that reads the list of commands, holds what every command owes.
@@ -21,7 +21,8 @@ The program's first reader is another program: an agent that runs a command in a
 
 ```sh
 cargo run --quiet --package firstorder -- describe  # an answer: one line, and exit 0
-cargo run --quiet --package firstorder  # a refusal: the code `usage`, exit 2, and what to run
+cargo run --quiet --package firstorder  # the groups and commands, the lowest level first
+cargo run --quiet --package firstorder -- descibe  # a refusal: the code `usage`, exit 2, and what to run
 cargo test --package firstorder-cli  # the crate's tests, the census of commands among them
 ```
 
@@ -44,7 +45,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 | Every command answers with one JSON object on the last line of standard output, whether it did what was asked or not | the census; the tests `the_schema_refuses_a_planted_answer` and `the_schema_refuses_a_null` |
 | What a command answers is a type of `crates/wire`, and its schema is a file that the type writes | the check `gen`; OUT-003; review |
 | Standard output holds what a command answers: its answer, and before it only sayings; what is no part of it goes to standard error, through one writer | OUT-001; `disallowed_methods`; the tests `describe_says_what_the_program_is` and `serve_migrates_answers_and_stops_on_a_signal` |
-| Every envelope holds the commands that can be run next, each a command of the list, and a refusal offers at least one | the census; the test `another_line_is_refused_with_what_to_run` |
+| Every envelope holds the commands that can be run next, each a command of the list or a listing that the program takes, and a refusal offers at least one | the census; the test `another_line_is_refused_with_what_to_run` |
 | A command that follows something as it happens writes each line whole, stops at a bound that its caller gives, and says how it ended | review |
 | A command that serves says where it listens once it serves, and ends before it serves where that line does not go out | the tests `the_server_says_where_it_listens_once_its_signals_are_taken` and `a_server_whose_line_did_not_go_out_ends_before_it_serves` |
 
@@ -64,6 +65,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 |---|---|
 | Every command is an entry of one list, and the program runs and offers a command only from that list | the census, for a next action; review |
 | A command declares what it does: its effect, which says whether it can be undone, whether it reaches outside, its level, and one to three examples that the program takes | the type `Command`; the census, for the examples; review, for an effect, a reach and a level that are true |
+| The program with no word, and a group alone, list their groups and commands from the one list: whole levels, the lowest first, in twelve entries at most, and what `--detail full` adds | the census; CLI-004 |
 | A rule that every command owes enters the census, with a planted answer that breaks it | the test `a_planted_answer_is_refused`, for the rules that the census has; review |
 | A command never prints, never ends the process, and never tries again by itself | OUT-001; `clippy/exit`; review |
 

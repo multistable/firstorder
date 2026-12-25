@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Answers, for each line on standard input, whether the program takes it: the words that a caller types after the program's name. `cargo xtask guides` runs it, to hold each `firstorder …` line that a guide quotes to the program's own commands (`GUIDE-008`).
 //!
-//! Each answer is one line, in the order of the lines asked: `yes`, or `no` and why. A line is taken where the program's own reading of words takes it, [`firstorder_cli::takes`]: the words of a command of [`firstorder_cli::COMMANDS`], and after them what that command takes, as `policy check` takes one folder.
+//! Each answer is one line, in the order of the lines asked: `yes`, or `no` and why. A line is taken where the program's own reading of words takes it, [`firstorder_cli::takes`]: the words of a command of [`firstorder_cli::COMMANDS`], and after them what that command takes, as `policy check` takes one folder; or no word, or a group's words, and after them at most `--detail full`, as the program's listing and a group's are asked.
 
 use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
@@ -45,11 +45,11 @@ mod tests {
 
     /// Each line asked has one answer, in its order: a command of the list with what it takes is taken, and another line is not, with why.
     ///
-    /// Scenario: `describe`, `dev cases`, `dev read` with a pull and `policy check <folder>` are asked at once, then `nosuch`, `describe more`, `dev read` with no pull, `policy check` with no folder and `policy check` with two.
+    /// Scenario: `describe`, `dev cases`, `dev read` with a pull, `policy check <folder>`, the group `dev` alone and with `--detail full`, and no word are asked at once, then `nosuch`, `describe more`, `dev read` with no pull, `policy check` with no folder and `policy check` with two.
     ///
     /// Expected behavior:
     /// - the list holds the four commands above, and `serve`;
-    /// - one line for each line asked: `yes` for the first four, and `no` for the other five, naming the words and each command of the list, so that a command listed later changes nothing here.
+    /// - one line for each line asked: `yes` for the first seven, and `no` for the other five, naming the words and each command of the list, so that a command listed later changes nothing here.
     #[test]
     fn each_line_has_one_answer() {
         let asked = [
@@ -57,6 +57,9 @@ mod tests {
             "dev cases",
             "dev read multistable/firstorder#12",
             "policy check <folder>",
+            "dev",
+            "dev --detail full",
+            "",
             "nosuch",
             "describe more",
             "dev read",
@@ -68,13 +71,13 @@ mod tests {
         let said = String::from_utf8(out).unwrap();
         let lines: Vec<&str> = said.lines().collect();
         assert_eq!(lines.len(), asked.len(), "{said}");
-        let (taken, refused) = lines.split_at(4);
-        assert_eq!(taken, ["yes"; 4], "{said}");
+        let (taken, refused) = lines.split_at(7);
+        assert_eq!(taken, ["yes"; 7], "{said}");
         let commands: Vec<&str> = COMMANDS.iter().map(|command| command.words).collect();
         for command in ["describe", "dev cases", "dev read", "policy check", "serve"] {
             assert!(commands.contains(&command), "{command}");
         }
-        for (line, words) in refused.iter().zip(&asked[4..]) {
+        for (line, words) in refused.iter().zip(&asked[7..]) {
             let why = format!(
                 "no `{words}` is no command, or gives one what it does not take: the commands are `{}`",
                 commands.join("`, `")

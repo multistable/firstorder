@@ -311,9 +311,9 @@ fn a_fix_that_writes_the_credentials_file_quotes_a_line_that_the_program_takes()
             .find(|span| span.starts_with("firstorder serve "))
             .unwrap_or_else(|| panic!("{fix}"));
         let filled = quoted.replace("<folder>", "policy").replace("<path>", path);
-        let words: Vec<_> = filled.split_whitespace().skip(1).map(Into::into).collect();
+        let line = filled.strip_prefix("firstorder ").unwrap();
 
-        assert!(takes(&words), "{fix}");
+        assert!(takes(&testing::words(line)), "{fix}");
     }
 }
 

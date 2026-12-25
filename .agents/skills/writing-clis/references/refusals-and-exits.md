@@ -52,13 +52,13 @@ Held by the types of `crates/wire`; by the census, for an `ok` and a status that
 
 ## A wrong command line is refused before anything runs
 
-**A line that names no command, or gives a command what it does not take, is refused with the code `usage` and the exit status 2, before any command runs,** so that a wrong line changes nothing, and its caller is told what to run in its place.
+**A line that names no command and no group of commands, or gives a command or a listing what it does not take, is refused with the code `usage` and the exit status 2, before any command runs,** so that a wrong line changes nothing, and its caller is told what to run in its place.
 
-- The program run with no word at all is answered the same way: with what to run.
-- Its next action is a command that runs as written, and exits 0.
+- The program run with no word at all is no wrong line: it answers its listing, as [`a-command.md`](a-command.md#the-program-lists-its-groups) says.
+- Its next action is a command that runs as written, and exits 0: a line that names no command and no group offers the program's listing, and then `describe`; a line that a command's form or a listing's does not take offers `describe`.
 - `usage` is never worth trying again unchanged: the line itself is wrong.
 - **Its `details` say what to type, and never run it.** A line of no command gives `closest`, the commands nearest its words, best first. A line that its command's form does not take is refused for that command, before it runs, with the facts of what is wrong, each key as the command line's hub states it: `places`, `flag`, `closest`, the flags nearest one that it does not take, `argument`, or `valid`, each value of a declared choice. No fact, message or fix writes a value that a word gave, which may be a secret: a flag is named up to any `=`, and a value outside its choice is said to be so. A guess is never offered as a command to run next, since an agent takes what it is offered for a confirmation.
 
-Exemplar: `answered` finds the words in the list of commands before it runs anything, `unnamed` refuses what it does not find there, and `misread` the words that the command's form does not take.
+Exemplar: `answered` finds the words in the list of commands, or a group's, before it runs anything, `unnamed` refuses what it does not find there, and `misread` the words that the command's form does not take.
 
-Held by the tests `another_line_is_refused_with_what_to_run`, for no word, a word that is no command and a word too many; `each_command_answers_as_every_command_must`, which gives every command of the list a word that it does not take; and `a_line_is_read_by_its_commands_form_before_the_command_runs`, for the details and the command that never ran.
+Held by the tests `another_line_is_refused_with_what_to_run`, for a word that is no command and a word too many; `each_command_answers_as_every_command_must`, which gives every command of the list a word that it does not take; and `a_line_is_read_by_its_commands_form_before_the_command_runs`, for the details and the command that never ran.
