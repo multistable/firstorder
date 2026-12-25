@@ -17,6 +17,7 @@ use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts};
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
+use crate::history::HISTORY;
 use crate::{PostgresStore, migrate, steps};
 
 /// The variable that names the database that a child opens; a process of the tests started with it is a child.
@@ -153,7 +154,7 @@ impl Empty {
     ///
     /// The server's failure, [`Postgres::Busy`] among them where another session holds the lock past the unit's wait.
     pub async fn hold_migrations(&self) -> Result<pg::Transaction, Postgres> {
-        self.test.hold("board_migrations").await
+        self.test.hold(HISTORY).await
     }
 
     /// Drops the database from the server.

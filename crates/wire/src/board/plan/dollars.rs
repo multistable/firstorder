@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An amount of a plan's money, in whole US dollars: its budget, and the ceiling that a policy sets on one.
+//! An amount of a plan's money, in whole US dollars: its budget, and the ceiling of a budget.
 
 use std::fmt::{self, Display, Formatter};
 use std::num::NonZeroU32;
@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// An amount of money in whole US dollars, from 1, which a plan's budget and a policy's ceiling on one are written in.
+/// An amount of money in whole US dollars, from 1, which a plan's budget and the ceiling of a budget are written in.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
