@@ -11,7 +11,8 @@ use firstorder_board_infrastructure::testing::Empty;
 use pg::{Bound, Key};
 use wire::Sample;
 use wire::board::{
-    ActorId, Command, CommandKey, LinkAdded, LinkId, LinkKind, LinkRemoved, Receipt, Target,
+    ActorId, BoardId, Command, CommandKey, LinkAdded, LinkId, LinkKind, LinkRemoved, Receipt,
+    Target,
 };
 use wire::log::Event;
 use wire::policy::default_policy;
@@ -32,22 +33,22 @@ async fn kept_policy(store: &PostgresStore) -> u32 {
     number.get().get()
 }
 
-/// Creates `card` on `main`, numbered `number`, in a unit of `store`'s own, with the lines `after` on it beside its creation, and keeps it.
-async fn created_on_main(
+/// Creates `card` on `on`, numbered `number`, in a unit of `store`'s own, with the lines `after` on it beside its creation, and keeps it.
+pub(super) async fn created_on(
     store: &PostgresStore,
+    on: &BoardId,
     card: wire::board::CardId,
     number: u32,
     after: &[Event],
 ) {
-    let main = board("main");
-    let mut lines = vec![created(card, &main, number)];
+    let mut lines = vec![created(card, on, number)];
     for event in after {
-        let mut line = created(card, &main, number);
+        let mut line = created(card, on, number);
         line.event = event.clone();
         lines.push(line);
     }
     let unit = store.begin().await.unwrap();
-    let (unit, _) = store.lock_board(unit, &main).await.unwrap();
+    let (unit, _) = store.lock_board(unit, on).await.unwrap();
     let (unit, _) = store.lock(unit, card).await.unwrap();
     let (unit, _) = store.now(unit).await.unwrap();
     let (unit, _) = store.append(unit, &lines).await.unwrap();
@@ -107,16 +108,16 @@ async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbe
 
     let before = (followed(&one).await, followed(&two).await);
     let policies = (kept_policy(&one).await, kept_policy(&two).await);
-    created_on_main(&one, card(1), 1, &[]).await;
-    created_on_main(&two, card(1), 1, &[linked]).await;
-    created_on_main(&two, card(2), 2, &[]).await;
+    let main = board("main");
+    created_on(&one, &main, card(1), 1, &[]).await;
+    created_on(&two, &main, card(1), 1, &[linked]).await;
+    created_on(&two, &main, card(2), 2, &[]).await;
     let logs = (followed(&one).await, followed(&two).await);
     let cards = (
         revision_and_links(one.read_card(card(1)).await.unwrap()),
         revision_and_links(two.read_card(card(1)).await.unwrap()),
         one.read_card(card(2)).await,
     );
-    let main = board("main");
     let mut numbered = Vec::new();
     for store in [&one, &two] {
         for number in [1, 2] {
@@ -185,10 +186,11 @@ async fn a_link_removed_in_one_organisation_stays_in_the_other() {
     });
     kept_policy(&one).await;
     kept_policy(&two).await;
-    created_on_main(&one, card(1), 1, std::slice::from_ref(&linked)).await;
-    created_on_main(&two, card(1), 1, &[linked]).await;
+    let main = board("main");
+    created_on(&one, &main, card(1), 1, std::slice::from_ref(&linked)).await;
+    created_on(&two, &main, card(1), 1, &[linked]).await;
 
-    let mut unlinked = created(card(1), &board("main"), 1);
+    let mut unlinked = created(card(1), &main, 1);
     unlinked.event = Event::LinkRemoved(LinkRemoved {
         link,
         reason: "It points elsewhere now.".to_owned(),
