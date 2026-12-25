@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# An organisation's id with a capital, which no id holds.
+# Helm says: at '/organisations/0/id': 'Example' does not match pattern
+organisations:
+  - id: Example
+    admin: admin@example.example

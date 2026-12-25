@@ -23,7 +23,7 @@ The context `flow`, which holds five crates today: `domain/`, its rules, in the 
 
 Owns: no word.
 
-Reads from flow's page: every word that flow uses, situation (`Situation`) among them, as [`docs/spec/flow.md`](../../../docs/spec/flow.md) states it or reads it from below; each keeps the page's sense.
+Reads from flow's page: every word that flow uses, situation (`Situation`) among them, as [`docs/spec/flow.md`](../../../docs/spec/flow.md) states it or reads it from below; each keeps the page's sense. `wire`'s `Listing` and `Listed` are another sense, the command line's **listing (of commands)**, never flow's **listed (of a claim)**.
 
 Never says: what flow's page never says, as its `Never says` lists it.
 

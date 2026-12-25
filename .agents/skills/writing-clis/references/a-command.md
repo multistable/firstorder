@@ -50,8 +50,8 @@ Held by CLI-003: by the type `Command`, for each declaration that is there; by t
 **The program run with no word lists its groups (of commands) and the commands that stand beside them, and a group run alone, as `firstorder card`, lists its commands, each one entry, read from the list,** so that an agent that has never seen the program finds a command in a few calls, and meets nothing of a higher level before a lower one.
 
 - **A group is read from the commands' words,** and is no entry of the list: the commands whose words open with one word and go on with one that is no flag. A command of one word, or of one word and then a flag, as `doctor --replay`, stands beside the groups.
-- **A listing shows whole levels, the lowest first:** the lowest level always, and each level above it, whole, while the listing holds twelve entries at most. `more` counts what it leaves out, and `--detail full` lists every one.
-- **A new command owes its group nothing but its words:** they open with its group's word, or they are one word. Its level keeps the lowest level of its group, and of the program's listing, within twelve entries: a level that passes twelve is listed whole and refused by the census.
+- **A listing shows whole levels, the lowest first:** the lowest level always, and each level above it, whole, while the listing holds `wire::Listing::MOST` entries at most. `more` counts what it leaves out, and `--detail full` lists every one.
+- **A new command owes its group nothing but its words:** they open with its group's word, or they are one word. Its level keeps the lowest level of its group, and of the program's listing, within `Listing::MOST` entries: a level that passes them is listed whole and refused by the census.
 
 The listing is [`listing.rs`](../../../../crates/cli/cli/src/answers/listing.rs), and its shape `Listing`, in `crates/wire`. Held by the census: `each_listing_lists_whole_levels_lowest_first_in_twelve` and `each_command_is_listed`, with the plants `a_planted_listing_is_refused` and `a_command_that_no_listing_lists_is_refused`; and by CLI-004.
 

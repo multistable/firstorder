@@ -19,18 +19,35 @@ fn text(line: u32, column: u32) -> Location {
 
 /// The message of a refusal of one problem says where it is, its file first, and what is wrong; that of several says how many, and the first.
 ///
-/// Scenario: one problem of a value is refused at a time: in a file, as a whole and at a line; in no file, at a pointer, at a line and as a whole; then the third with the first two after it.
+/// Scenario: one problem of a value is refused at a time: in a file, as a whole, at a line and at the top of the file's value, whose pointer is empty; in no file, at a pointer, at a line, as a whole and at the top of the value; then the one at a pointer with the two in no file at a line and as a whole after it, and the one at the top of the value in no file with the one at a pointer after it.
 ///
 /// Expected behavior:
 /// - each message says the problem at its file in backquotes, then its line and its column, as `line 2, column 3`, or its pointer in backquotes, with a comma between them, and nothing of where for the whole of what is in no file;
-/// - the refusal of three says that the value has 3 problems, each in `details`, and the first as one alone is said.
+/// - a problem at the top of the value is said as the whole is: at its file alone, and with nothing of where in no file, never at an empty pointer in backquotes;
+/// - the refusal of three says that the value has 3 problems, each in `details`, and the first as one alone is said, and so does the refusal of two whose first is at the top of the value.
 #[test]
 fn a_refusal_says_where_its_first_problem_is_and_how_many_there_are() {
     let said = |first: &Problem, rest: &[Problem]| {
         Problems::refusal(Code::Invalid, "value", first, rest).to_string()
     };
     let pointed = Problem::at(Location::value(&["spec", "prefix"]), "It is too long.");
+    let top = Problem::at(Location::value(&[]), "It is not the newest.");
 
+    assert_eq!(
+        said(
+            &Problem::new("a.toml", Location::value(&[]), "It is not the newest."),
+            &[]
+        ),
+        "The value has a problem at `a.toml`: It is not the newest."
+    );
+    assert_eq!(
+        said(&top, &[]),
+        "The value has a problem: It is not the newest."
+    );
+    assert_eq!(
+        said(&top, std::slice::from_ref(&pointed)),
+        "The value has 2 problems, each in `details`; the first is: It is not the newest."
+    );
     assert_eq!(
         said(
             &Problem::new("a.toml", Location::Whole, "It is missing."),
