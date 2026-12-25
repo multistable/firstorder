@@ -3,7 +3,7 @@
 //!
 //! | Id | What it holds |
 //! |---|---|
-//! | `GUIDE-001` | every link of a guide, or of a Markdown file at the root, leads to a file or folder that git holds, inside the repository; every rule id that a guide names is a rule of `rules.toml`; every hub is reached from the root's by links ([`links`]) |
+//! | `GUIDE-001` | every link of a guide, or of a Markdown file at the root, leads to a file or folder that git holds, inside the repository; every rule id that a guide names is a rule of `rules.toml`, and every design rule's one that the design system's index lists; every hub is reached from the root's by links ([`links`]) |
 //! | `GUIDE-002` | each hub within its class's lines and tokens, a hub that the change grew `headroom` percent under them, and the hubs from the root down to each within `chain` tokens ([`budget`]) |
 //! | `GUIDE-003` | each folder that owes a hub has one; a hub's sections are those of the settings, in their order, under no title of the first level; a section once at most; `## Language` in each owed hub; no raw HTML but the map's marks; the first line and the map as `gen` writes them ([`shape`], [`hubs`]) |
 //! | `GUIDE-004` | a skill's front matter names its folder and says what it is for; the sizes of an index, a reference, a pattern and a card; each reference linked from its index; no raw HTML ([`skills`]) |
