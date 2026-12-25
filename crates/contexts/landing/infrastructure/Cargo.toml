@@ -29,6 +29,8 @@ octocrab = { version = "0.55.6", default-features = false, features = ["default-
 # GitHub's pull, read into the fields that the adapter reads.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true
+# The span of each call to GitHub, the forge's one call outward.
+tracing.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
@@ -37,6 +39,8 @@ landing-ports = { workspace = true, features = ["suite"] }
 # A test's runtime; and a server that answers a body shorter than it said, which the
 # stand-in cannot.
 tokio = { workspace = true, features = ["io-util", "net"] }
+# A layer that keeps the spans that a test's calls open, as the program's logger would see them.
+tracing-subscriber.workspace = true
 # A stand-in for GitHub that answers the recorded and the planted answers.
 wiremock = { version = "0.6.5", default-features = false }
 

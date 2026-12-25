@@ -15,3 +15,43 @@ image:
 front:
   replicas: 2
   port: 7171
+
+# The database: its address, the authority that its server's certificate is checked against,
+# and the three database roles of the cell, each with its name and how it logs in. The chart
+# makes no database role and no Secret: each is the deployment's. The host ends in `.invalid`, which never
+# resolves, and no Secret named here exists until a deployment makes it.
+database:
+  # With TLS that checks the server's name, and no user, password or other parameter: the
+  # chart writes each database role's name as the user, and the path of the authority's
+  # certificate.
+  address: "postgres://database.invalid:5432/firstorder?sslmode=verify-full"
+  # A ConfigMap that exists, and its key that holds the authority's certificate.
+  authority:
+    configMap: firstorder-database-authority
+    key: ca.pem
+  # A login is `password`, from a Secret that exists, or `token`, through the identity of the
+  # workload's own service account: one of the two.
+  roles:
+    # The migrations', which owns the tables: the job before a roll-out alone logs in as it.
+    migrations:
+      name: firstorder_migrations
+      login:
+        password:
+          secret: firstorder-database-migrations
+          key: password
+    front:
+      name: firstorder_front
+      login:
+        password:
+          secret: firstorder-database-front
+          key: password
+    engine:
+      name: firstorder_engine
+      login:
+        password:
+          secret: firstorder-database-engine
+          key: password
+
+# The organisations of the cell, each by its id and with the address of its first admin. The
+# job before a roll-out makes each that is missing.
+organisations: []

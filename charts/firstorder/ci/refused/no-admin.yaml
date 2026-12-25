@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An organisation with no first admin.
+# Helm says: at '/organisations/0': missing property 'admin'
+organisations:
+  - id: example
