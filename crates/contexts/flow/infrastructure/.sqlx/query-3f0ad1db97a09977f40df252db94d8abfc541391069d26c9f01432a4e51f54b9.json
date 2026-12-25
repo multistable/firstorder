@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO runs (org, card, due_at)\n        SELECT $1, card, timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond'\n        FROM (SELECT DISTINCT unnest($2::uuid[]) AS card) AS marked\n        ORDER BY card\n        ON CONFLICT (org, card) DO UPDATE SET due_at = LEAST(runs.due_at, EXCLUDED.due_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f0ad1db97a09977f40df252db94d8abfc541391069d26c9f01432a4e51f54b9"
+}
