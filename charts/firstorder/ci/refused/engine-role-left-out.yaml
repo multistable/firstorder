@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# The database's roles with the engine's left out: helm drops a key that a file of values sets to
+# The database roles with the engine's left out: helm drops a key that a file of values sets to
 # null, and then judges the values that it merged.
 # Helm says: at '/database/roles': missing property 'engine'
 database:

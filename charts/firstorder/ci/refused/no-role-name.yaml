@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# A role whose name is left out: the name that `values.yaml` gives is taken away.
+# A database role whose name is left out: the name that `values.yaml` gives is taken away.
 # Helm says: at '/database/roles/migrations': missing property 'name'
 database:
   roles:
