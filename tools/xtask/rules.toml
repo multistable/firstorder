@@ -78,9 +78,9 @@ case = "tools/xtask/tests/xtask/charts/mod.rs::a_manifest_that_its_kind_s_schema
 unseen = "What a cluster alone refuses: an admission rule, a name that is taken, and a reference to what is not there; and what a chart renders with values that no file under `ci/values/` sets, which no copy holds."
 
 [CHART-004]
-rule = "Each chart keeps, under `ci/rendered/`, what it renders with each file of its values, by that file's name: `values.yaml` alone, and each file under `ci/values/` laid over it; and keeps no other copy."
-because = "so that a change to a template shows in review what it changes in every manifest, and the rules that read the copies read what the chart renders now"
-fix = "Run `cargo xtask charts rendered --write`, read what it changed, and keep it."
+rule = "Each chart renders with each file of its values, and keeps, under `ci/rendered/`, what it renders with each, by that file's name: `values.yaml` alone, and each file under `ci/values/` laid over it; and keeps no other copy."
+because = "so that a change to a template shows in review what it changes in every manifest, the rules that read the copies read what the chart renders now, and a chart that does not render with its own values, by a value that it asks for by `required` or `fail`, which `helm lint` passes with a warning, is refused"
+fix = "Where helm does not render the chart with a file of values, mend the chart or the file as helm says. Then run `cargo xtask charts rendered --write`, read what it changed, and keep it."
 held = ["tools/xtask/src/checks/charts/rendered.rs"]
 case = "tools/xtask/tests/xtask/charts/mod.rs::a_kept_copy_that_the_chart_no_longer_renders_is_refused"
 

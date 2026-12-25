@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A chart's values, held to its schema: the schema closes every object (CHART-001), each file of its values passes it (CHART-001), and each file under `ci/refused/` is refused with the words that it gives (CHART-002).
 //!
-//! A file of values that helm refuses with the schema held, and renders with it passed, breaks the schema. One that helm refuses either way breaks a template, which `lint` names.
+//! A file of values that helm refuses with the schema held, and renders with it passed, breaks the schema. One that helm refuses either way is a finding of CHART-004, at that file, which `rendered` names.
 
 use std::path::Path;
 

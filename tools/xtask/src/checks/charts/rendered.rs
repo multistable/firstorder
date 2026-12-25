@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The kept copies of what each chart renders, one under `ci/rendered/` for each file of its values, by that file's name (CHART-004), which `cargo xtask charts rendered --write` writes. A copy is what helm renders with the schema passed, so that a value that the schema does not take is one finding, `values`'; a file of values that helm does not render breaks a template, which `lint` names.
+//! The kept copies of what each chart renders, one under `ci/rendered/` for each file of its values, by that file's name (CHART-004), which `cargo xtask charts rendered --write` writes. A copy is what helm renders with the schema passed, so that a value that the schema does not take is one finding, `values`'. A file of values that helm does not render with, by a value that a template asks for by `required` or `fail` or by a template that breaks, is a finding here, at that file, with helm's words: `helm lint` passes the first two with a warning.
 
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use crate::registry;
 /// The rule.
 const RULE: &str = "CHART-004";
 
-/// Returns a finding for each copy that is not what its chart renders now, for each file of values whose copy is not kept, and for each copy that no file of values renders.
+/// Returns a finding for each file of values that the chart does not render with, for each copy that is not what its chart renders now, for each file of values whose copy is not kept, and for each copy that no file of values renders.
 pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Finding>, Failure> {
     let fix = registry::fix(RULE)?;
     let finding = |path: String, line: u32, message: String| Finding {
@@ -26,8 +26,13 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
         let all = chart.values(root)?;
         let kept = format!("{}/ci/rendered", chart.folder);
         for values in &all {
-            let Some(now) = rendered(root, helm, chart, values.over.as_deref())? else {
-                continue;
+            let now = match rendered(root, helm, chart, values.over.as_deref())? {
+                Ok(now) => now,
+                Err(said) => {
+                    let what = format!("helm does not render the chart with it: {said}");
+                    found.push(finding(values.file(chart), 1, what));
+                    continue;
+                }
             };
             let copy = format!("{kept}/{}", values.name);
             let Ok(was) = std::fs::read_to_string(root.join(&copy)) else {
@@ -69,18 +74,18 @@ pub(crate) fn write(root: &Path) -> Result<String, Failure> {
     for chart in &charts {
         let kept = format!("{}/ci/rendered", chart.folder);
         for values in chart.values(root)? {
-            let Some(now) = rendered(root, &helm, chart, values.over.as_deref())? else {
+            let now = rendered(root, &helm, chart, values.over.as_deref())?.map_err(|said| {
                 let what = format!(
-                    "helm does not render `{}` with `{}`",
+                    "helm does not render `{}` with `{}`: {said}",
                     chart.folder,
                     values.file(chart)
                 );
-                return Err(Failure::new(
+                Failure::new(
                     "helm",
                     &what,
-                    "run `cargo xtask charts lint`, and mend what it names",
-                ));
-            };
+                    "mend the chart or the file of values as helm says, and write the rendered copies again",
+                )
+            })?;
             let copy = format!("{kept}/{}", values.name);
             let wrote = std::fs::create_dir_all(root.join(&kept))
                 .and_then(|()| std::fs::write(root.join(&copy), now));
@@ -96,15 +101,15 @@ pub(crate) fn write(root: &Path) -> Result<String, Failure> {
     Ok(written)
 }
 
-/// Returns what `chart` renders now with `over` laid over its values, with the schema passed, or none where helm does not render it.
+/// Returns what `chart` renders now with `over` laid over its values, with the schema passed, or helm's words where it does not render it.
 fn rendered(
     root: &Path,
     helm: &Helm,
     chart: &Chart,
     over: Option<&str>,
-) -> Result<Option<String>, Failure> {
+) -> Result<Result<String, String>, Failure> {
     let over: Vec<&str> = over.into_iter().collect();
-    Ok(helm.render(root, (chart, &over), Schema::Passed)?.ok())
+    helm.render(root, (chart, &over), Schema::Passed)
 }
 
 /// Returns the first line at which `now` differs from `was`, from 1, with what each holds there; or none where they are the same.
