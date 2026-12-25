@@ -174,7 +174,7 @@ spec:
           resources:
             requests:
               cpu: "100m"
-              memory: "128Mi"
+              memory: "256Mi"
             limits:
               memory: "256Mi"
           securityContext:
@@ -302,7 +302,7 @@ spec:
           resources:
             requests:
               cpu: "0.5"
-              memory: "512Mi"
+              memory: "1Gi"
             limits:
               memory: "1Gi"
           securityContext:
@@ -469,7 +469,7 @@ spec:
           resources:
             requests:
               cpu: "100m"
-              memory: "128Mi"
+              memory: "256Mi"
             limits:
               memory: "256Mi"
           securityContext:

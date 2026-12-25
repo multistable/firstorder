@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # A share of the processor given in a unit of memory: here the front's.
-# Helm says: at '/front/resources/requests/cpu': '500Mi' does not match pattern
+# Helm says: at '/front/resources/cpu': '500Mi' does not match pattern
 front:
   resources:
-    requests:
-      cpu: 500Mi
+    cpu: 500Mi

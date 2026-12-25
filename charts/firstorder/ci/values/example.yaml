@@ -10,11 +10,8 @@ front:
   port: 8080
   metricsPort: 9090
   resources:
-    requests:
-      cpu: "0.5"
-      memory: 512Mi
-    limits:
-      memory: 1Gi
+    cpu: "0.5"
+    memory: 1Gi
 ingress:
   className: example
   secret: cells-example-tls

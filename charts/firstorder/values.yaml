@@ -16,34 +16,26 @@ host: firstorder.invalid
 
 # The front, which answers requests: how many of it run, the port that it listens on, and the
 # port of its metrics, each on every IPv4 address of its pod. Neither its Service nor the
-# Ingress names the port of its metrics.
+# Ingress names the port of its metrics. Each part's `resources` is the share of the processor
+# and the memory that its pod asks for, and memory asked for is memory's limit.
 front:
   replicas: 2
   port: 7171
   metricsPort: 7172
   resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      memory: 256Mi
+    cpu: 100m
+    memory: 256Mi
 
 # The engine, which advances cards and acts outside, and the job before a roll-out: what each
 # pod asks for.
 engine:
   resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      memory: 256Mi
+    cpu: 100m
+    memory: 256Mi
 migrate:
   resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      memory: 256Mi
+    cpu: 100m
+    memory: 256Mi
 
 # The way in from outside the cluster: an Ingress for the host, over TLS, to the front's port.
 # A cluster that publishes hosts in its own way turns it off. No Secret named here exists until

@@ -163,29 +163,18 @@
       "maximum": 65535
     },
     "resources": {
-      "description": "What a pod's one container asks for: the processor and the memory that it is given at the least, and the memory that it may not pass. No limit is put on the processor, which would slow the program down whenever it passed it, where the node has room.",
+      "description": "What a pod's one container asks for, by which it is placed on a node. No limit is put on the processor, which would slow the program down whenever it passed it, where the node has room.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["requests", "limits"],
+      "required": ["cpu", "memory"],
       "properties": {
-        "requests": {
-          "description": "The processor and the memory that the container is given at the least, and by which it is placed on a node.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["cpu", "memory"],
-          "properties": {
-            "cpu": { "$ref": "#/definitions/cpu" },
-            "memory": { "$ref": "#/definitions/memory" }
-          }
+        "cpu": {
+          "description": "The share of the processor that the container is given at the least.",
+          "$ref": "#/definitions/cpu"
         },
-        "limits": {
-          "description": "The memory that the container may not pass: past it, it is stopped.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["memory"],
-          "properties": {
-            "memory": { "$ref": "#/definitions/memory" }
-          }
+        "memory": {
+          "description": "The memory that the container asks for, which is also its limit: past it, it is stopped. Memory asked for is memory's limit, so that no request can be above its limit.",
+          "$ref": "#/definitions/memory"
         }
       }
     },

@@ -59,15 +59,16 @@ topologySpreadConstraints:
       - pod-template-hash
 {{- end -}}
 
-{{- /* What a part's container asks for, from its `resources`: each quantity quoted, so that
-one such as `1` stays the string that Kubernetes reads. */ -}}
+{{- /* What a part's container asks for, from its `resources`: its memory is both what it
+asks for and its limit, and each quantity is quoted, so that one such as `1` stays the string
+that Kubernetes reads. */ -}}
 {{- define "firstorder.resources" -}}
 resources:
   requests:
-    cpu: {{ .requests.cpu | quote }}
-    memory: {{ .requests.memory | quote }}
+    cpu: {{ .cpu | quote }}
+    memory: {{ .memory | quote }}
   limits:
-    memory: {{ .limits.memory | quote }}
+    memory: {{ .memory | quote }}
 {{- end -}}
 
 {{- /* What a part's container has alike: no way to more rights than its user has, no
