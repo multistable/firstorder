@@ -54,6 +54,14 @@ held = ["crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers.rs"]
 case = "crates/cli/cli/src/answers/tests.rs::no_usage_refusal_holds_a_value_given_to_a_flag"
 unseen = "What a command's leaf writes of a value that its form took, which the leaf's own rules hold, as the rule of a database's address does; and a word that is no flag and that a caller meant as a secret, which is named as the flag that it opens like."
 
+[CLI-003]
+rule = "Every command declares what it does: its effect, whether it reaches outside the program's own, its level, and one to three examples, each a line of its own command that the program takes; whether it can be undone is said by its effect alone, and the sentence of what it takes names each word by place, each flag that a line must give and each flag of its pair, or that it takes nothing."
+because = "so that a caller knows before it runs a command what the command may change and reach, and copies a line that runs"
+fix = "Give the command's entry each declaration, and each example as a line of the command that the program takes; name in `given` what its form takes."
+held = ["crates/cli/cli/src/commands.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/commands/tests.rs"]
+case = "crates/cli/cli/tests/cli/census.rs::a_planted_example_is_refused"
+unseen = "Whether an effect, a reach or a level is true of what the command does, which review holds; and an example that the program takes and that its server, its forge or its folder would refuse."
+
 [GUIDE-001]
 rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`; each hub is reached from the root's, hub by hub."
 because = "so that an agent sent somewhere finds it"

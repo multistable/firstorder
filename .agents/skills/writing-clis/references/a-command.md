@@ -4,7 +4,7 @@ How a command enters the program, and what holds every command. Open this before
 
 ## One list of commands
 
-**Every command is an entry of one list, as data, and the program runs and offers a command only from that list,** so that what the program says of a command is what it runs. `describe` says what the program is, and a refusal offers `describe` to run next, last, after the line run again where `offered` says that may mend it, as step 4 says; the fix of a line that names no command lists each command and what it takes.
+**Every command is an entry of one list, as data, and the program runs and offers a command only from that list,** so that what the program says of a command is what it runs. `describe` says what the program is, and a refusal offers `describe` last, after the line run again where `offered` says that may mend it, but for a policy's problems, which offer `policy check` of its folder alone, as step 4 says; the fix of a line that names no command lists each command and what it takes.
 
 The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs). An entry is a `Command`, which is the whole of what the program knows of the command: what a caller reads of it, and its leaf, the code that answers from what the command's form read, kept in a file of its own.
 
@@ -13,7 +13,10 @@ The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates
 | `words` | what a caller types after the program's name, parted by a space |
 | `says` | what running the command does, in one sentence |
 | `effect` | what the command does to what it reaches |
-| `given` | what it takes after its words, as the refusal of a line that names no command says it: `and one folder` |
+| `external` | whether it reaches outside the program's own: a system that another runs, as the forge, or a person |
+| `level` | who meets it first, `Level::Zero` to `Level::Three` |
+| `examples` | one to three lines that run it, each the words after the program's name |
+| `given` | what it takes after its words, as the refusal of a line that names no command says it: `and one folder`; it names each word by place, each flag that a line must give and each flag of its pair |
 | `form` | what it takes after its words, as the one reader of words reads them: its words by place, and the closed list of its flags, each once, with a value or alone, in any order, `Flag::required` where a line must give it; the pair of flags of which a line gives one, `either`; a word by place or a value may be held to a declared choice, or to the way that it is written; the program takes a line that the form takes, and no other |
 | `run` | its leaf's answer, given the program's parts, what the form read of the words after its own, `Given`, the program's input and what writes a line that a command says before its answer, which `serve` alone uses |
 
@@ -23,9 +26,9 @@ The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates
 
 Held by the census, below, for a next action that names no command of the list and for a `says` that does not end as a sentence does; and by review, for a text that is typed a second time.
 
-## A command declares its effect
+## A command declares what it does
 
-**A command says what it does to what it reaches: it reads, it writes, or it destroys,** so that a caller knows before running it whether the command can be run to look, and whether it can be put back.
+**A command says what it does to what it reaches: it reads, it writes, or it destroys,** so that a caller knows before running it whether the command can be run to look, and whether it can be put back. Whether it can be undone is not declared beside it: `Effect::reversible` says it from the effect.
 
 | Effect | Means |
 |---|---|
@@ -37,32 +40,34 @@ The effect is a field of the entry, so no command is listed without one. It is s
 
 A command that destroys shows first what it would do, and acts only when its caller says so: [`look-before-you-act.md`](../../../patterns/look-before-you-act.md).
 
-Held by the type `Command`, for an effect that is there; and by review, for an effect that is true.
+**It also says whether it reaches outside the program's own, who meets it first, and one to three examples,** so that a caller knows what a run may touch beyond the program, the tree can be told lowest level first, and an agent copies a line that runs. A level is that of the program's levels where its first reader stands: 0, one person on one machine; 1, one person on a real repository; 2, a team; 3, those who run the program and study it. An example is the words after the program's name, as a caller types them; each is a line of its own command that the program takes.
+
+Held by the type `Command`, for each declaration that is there; by the census, for examples that are one to three and that each run their command and are taken; and by review, for an effect, a reach and a level that are true.
 
 ## The census holds every command
 
 A census is a test that reads every member of one list, and holds each to what every member owes. The census of commands is [`crates/cli/cli/tests/cli/census.rs`](../../../../crates/cli/cli/tests/cli/census.rs). A command is held by it from the change that lists it, and needs no line there.
 
-It runs each command of the list by its words alone, and then with a word that the command does not take, and then a word that is no command. What it holds of each answer is said there, a sentence to a rule: `faults` returns the sentence of each rule that an answer breaks.
+It runs each command of the list by its words alone, and then with a word that the command does not take, and then a word that is no command. What it holds of each answer is said there, a sentence to a rule: `faults` returns the sentence of each rule that an answer breaks, and `unexampled` each that a command's examples break. What a command's `given` must name of its form is held beside the list, by `unsaid`, in `src/commands/tests.rs`, since only the crate reads a form.
 
 **A rule that every command owes enters the census, with a planted answer that breaks it,** so that the rule holds for each command that is listed after it, and the census is seen to refuse what breaks it. `a_planted_answer_is_refused` plants one fault at a time, and holds that each is refused for its own fault alone: [`planted-faults.md`](../../writing-tests/references/planted-faults.md) of `writing-tests`.
 
 A rule that only one command owes is a test of that command, in a file beside the census.
 
-Held by the tests `each_command_answers_as_every_command_must` and `a_planted_answer_is_refused`, for the rules that the census has. That a rule enters with its planted answer is held by review.
+Held by the tests `each_command_answers_as_every_command_must`, `a_planted_answer_is_refused`, `each_command_gives_examples_that_the_program_takes`, `a_planted_example_is_refused`, `each_commands_sentence_names_what_its_form_takes` and `a_planted_sentence_of_what_a_command_takes_is_refused`, for the rules that the census has. That a rule enters with its planted answer is held by review.
 
 ## Adding a command
 
 1. **Name it in words that are stated.** A command's name is a word of the command line, and a field of its result a word of the published shapes: each is stated in its part's hub, [`crates/cli/cli/AGENTS.md`](../../../../crates/cli/cli/AGENTS.md) for the first and [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md) for the second, in this change, before the code says it. A word that a context owns keeps the sense of that context's page: [`a-word.md`](../../writing-the-specification/references/a-word.md) of `writing-the-specification`.
 2. **Give its result a type,** in `crates/wire`: [`the-answer.md`](the-answer.md#the-result-is-a-type-of-the-published-language).
-3. **List it:** one entry of `COMMANDS`, with its words, its sentence, its effect, what it takes and its leaf.
-4. **Answer it in its leaf's file, from what its form read:** the program reads the line by the entry's form before the leaf runs, and refuses a line that the form does not take, so the leaf reads its words by place and its flags' values from `Given` and writes no usage refusal; where it finds none of a flag that its form requires, it answers `misread` of it, the program's own. A command that takes nothing has the form `Form::NOTHING`. Return an envelope, with the result and what can be run next, or a refusal that is whole: [`refusals-and-exits.md`](refusals-and-exits.md). The envelope names the command by its line, `Command::line`, which opens every line that it offers to run next, and a refusal offers `describe` by the one `describe()`, in `describe.rs`, after the line run again where `offered` says that may mend it; a part's refusal is made by the makers of `Refused` and answered by `Refused::envelope`, and the client's by the makers of `Stop`.
-5. **Write the tests of what it alone does:** the exact line that it answers, and each refusal that it gives, as [`writing-tests`](../../writing-tests/SKILL.md) says; and its row of lines that it takes in `LINES`, in `tests/cli/words.rs`, in the list's order. The census holds the rest.
+3. **List it:** one entry of `COMMANDS`, with its words, its sentence, what it declares that it does, what it takes and its leaf.
+4. **Answer it in its leaf's file, from what its form read:** the program reads the line by the entry's form before the leaf runs, and refuses a line that the form does not take, so the leaf reads its words by place and its flags' values from `Given` and writes no usage refusal; where it finds none of a flag that its form requires, it answers `misread` of it, the program's own. A command that takes nothing has the form `Form::NOTHING`. Return an envelope, with the result and what can be run next, or a refusal that is whole: [`refusals-and-exits.md`](refusals-and-exits.md). The envelope names the command by its line, `Command::line`, which opens every line that it offers to run next, and a refusal offers `describe` by the one `describe()`, in `describe.rs`, after the line run again where `offered` says that may mend it, but for a policy's problems, which `policy check` and `serve` answer with `policy check` of its folder alone, the line that says each problem; a part's refusal is made by the makers of `Refused` and answered by `Refused::envelope`, and the client's by the makers of `Stop`.
+5. **Write the tests of what it alone does:** the exact line that it answers, and each refusal that it gives, as [`writing-tests`](../../writing-tests/SKILL.md) says. The census holds the rest, its examples among it.
 6. **Run `cargo xtask gen`, and then `cargo xtask verify`.**
 
 Exemplar: `POLICY_CHECK`, in the same file as the list, and its leaf, [`policy.rs`](../../../../crates/cli/cli/src/policy.rs).
 
-**A new command adds its entry, its leaf, the leaf's `mod` line in its parent module, its word in the hub's `## Language` and its lines in the table `LINES` of `tests/cli/words.rs`, which the reader's tests hold each command to, and changes nothing else in the commands' crate, in `examples/takes.rs` or in the host:** `run` and `takes` find a line's command in the list and read the words after its own by its form, the fix of a line that names no command is made of each entry's `words` and `given`, and `examples/takes.rs` reads the list. A command that needs a part of the host that none needed before adds it to `Program`, to the stand-ins that the crate hands up under its feature `testing` (`src/testing.rs`), whose `program` every test overrides with `..program()`, and to the host's `program` in its `main.rs`, which, where the program's environment fills the part, its two callers hand it: those are the other places, and only then.
+**A new command adds its entry, its leaf, the leaf's `mod` line in its parent module, and its word in the hub's `## Language`, and changes nothing else in the commands' crate, in `examples/takes.rs` or in the host:** `run` and `takes` find a line's command in the list and read the words after its own by its form, the fix of a line that names no command is made of each entry's `words` and `given`, and `examples/takes.rs` reads the list. A command that needs a part of the host that none needed before adds it to `Program`, to the stand-ins that the crate hands up under its feature `testing` (`src/testing.rs`), whose `program` every test overrides with `..program()`, and to the host's `program` in its `main.rs`, which, where the program's environment fills the part, its two callers hand it: those are the other places, and only then.
 
 Held by the test `a_command_is_run_taken_and_told_by_its_entry_alone`, which plants commands in a list of its own, naming none of the program's, and sees the planted one run, taken and told.
 
