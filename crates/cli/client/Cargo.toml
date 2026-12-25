@@ -13,8 +13,8 @@ publish.workspace = true
 workspace = true
 
 [features]
-# The server that stands in for the real one, written once, for this crate's tests and the
-# command line's.
+# The server that stands in for the real one where a test makes calls, answers them and keeps
+# them, written once, for this crate's tests and the command line's.
 testing = []
 
 [dependencies]

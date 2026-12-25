@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The typed client of the server: each call carried once, and its answer read as the envelope of the published language, whatever its status.
 //!
-//! A card is created, a command sent or a card read, each by one call that a [`Transport`] carries. A refusal that the server wrote is handed on whole, its sentence and its fix the server's. What answers no envelope, or nothing at all, is the transport's to say, since it alone knows its door. [`Http`] is the one transport; where the server is and who calls it, [`found`] says, from what the host read. Under the feature `testing`, `testing` holds the server that stands in for the real one, for this crate's tests and the command line's.
+//! A card is created, a command sent or a card read, each by one call that a [`Transport`] carries. A refusal that the server wrote is handed on whole, its sentence and its fix the server's. What answers no envelope, or nothing at all, is the transport's to say, since it alone knows its door. [`Http`] is the one transport; where the server is and who calls it, [`found`] says, from what the host read. Under the feature `testing`, `testing` holds the one server that stands in for the real one where a test makes calls, answers them and keeps them, for this crate's tests and the command line's.
 
 mod call;
 mod client;
