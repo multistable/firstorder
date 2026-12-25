@@ -17,12 +17,13 @@ front:
   port: 7171
 
 # The database: its address, the authority that its server's certificate is checked against,
-# and the three roles of the cell, each with its name and how it logs in. The chart makes no
-# role and no Secret: each is the deployment's. The host ends in `.invalid`, which never
+# and the three database roles of the cell, each with its name and how it logs in. The chart
+# makes no database role and no Secret: each is the deployment's. The host ends in `.invalid`, which never
 # resolves, and no Secret named here exists until a deployment makes it.
 database:
   # With TLS that checks the server's name, and no user, password or other parameter: the
-  # chart writes each role's user, and the path of the authority's certificate.
+  # chart writes each database role's name as the user, and the path of the authority's
+  # certificate.
   address: "postgres://database.invalid:5432/firstorder?sslmode=verify-full"
   # A ConfigMap that exists, and its key that holds the authority's certificate.
   authority:

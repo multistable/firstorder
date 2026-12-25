@@ -43,13 +43,13 @@
       }
     },
     "database": {
-      "description": "The cell's database: its address, the authority that its server's certificate is checked against, and its three roles. The chart makes no role and no Secret.",
+      "description": "The cell's database: its address, the authority that its server's certificate is checked against, and its three database roles. The chart makes no database role and no Secret.",
       "type": "object",
       "additionalProperties": false,
       "required": ["address", "authority", "roles"],
       "properties": {
         "address": {
-          "description": "The database's address, `postgres://<host>[:<port>]/<database>?sslmode=verify-full`: with TLS that checks the server's name against the authority, and with no user, no password and no other parameter, since the chart writes each role's user and the path of the authority's certificate.",
+          "description": "The database's address, `postgres://<host>[:<port>]/<database>?sslmode=verify-full`: with TLS that checks the server's name against the authority, and with no user, no password and no other parameter, since the chart writes each database role's name as the user and the path of the authority's certificate.",
           "type": "string",
           "pattern": "^postgres(ql)?://[A-Za-z0-9._-]+(:[0-9]{1,5})?/[A-Za-z0-9._-]+\\?sslmode=verify-full$"
         },
@@ -70,21 +70,21 @@
           }
         },
         "roles": {
-          "description": "The cell's three roles, each the cell's own, since two cells may share one server, whose roles are the whole server's.",
+          "description": "The cell's three database roles, each the cell's own, since two cells may share one server, whose database roles are the whole server's.",
           "type": "object",
           "additionalProperties": false,
           "required": ["migrations", "front", "engine"],
           "properties": {
             "migrations": {
-              "description": "The migrations' role, which owns the tables, and which the job before a roll-out alone logs in as.",
+              "description": "The migrations' database role, which owns the tables, and which the job before a roll-out alone logs in as.",
               "$ref": "#/definitions/role"
             },
             "front": {
-              "description": "The front's role, which owns no table, and which the front alone logs in as.",
+              "description": "The front's database role, which owns no table, and which the front alone logs in as.",
               "$ref": "#/definitions/role"
             },
             "engine": {
-              "description": "The engine's role, which owns no table, and which the engine alone logs in as.",
+              "description": "The engine's database role, which owns no table, and which the engine alone logs in as.",
               "$ref": "#/definitions/role"
             }
           }
@@ -113,29 +113,29 @@
       "pattern": "^[-._A-Za-z0-9]+$"
     },
     "role": {
-      "description": "A role of the database: its name, and how it logs in.",
+      "description": "A database role: its name, and how it logs in.",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "login"],
       "properties": {
         "name": {
-          "description": "The role's name, which the deployment made: lower-case letters, digits and `_`, beginning with a letter or `_`.",
+          "description": "The database role's name, which the deployment made: lower-case letters, digits and `_`, beginning with a letter or `_`.",
           "type": "string",
           "pattern": "^[a-z_][a-z0-9_]{0,62}$"
         },
         "login": {
-          "description": "How the role logs in.",
+          "description": "How the database role logs in.",
           "$ref": "#/definitions/login"
         }
       }
     },
     "login": {
-      "description": "How a role logs in, by one of two forms and never both: `password`, from a Secret that exists, or `token`, through the identity of the service account of the workload that logs in, which the deployment lets log in as the role.",
+      "description": "How a database role logs in, by one of two forms and never both: `password`, from a Secret that exists, or `token`, through the identity of the service account of the workload that logs in, which the deployment lets log in as the database role.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "password": {
-          "description": "A password, from a Secret that exists, given to the one workload that logs in as the role.",
+          "description": "A password, from a Secret that exists, given to the one workload that logs in as the database role.",
           "type": "object",
           "additionalProperties": false,
           "required": ["secret", "key"],

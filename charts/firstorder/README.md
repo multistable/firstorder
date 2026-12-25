@@ -17,15 +17,15 @@ Before them, at each install and upgrade, **the job before a roll-out**, `migrat
 
 Each pod runs under the `restricted` profile of the cluster's pod standards: as the image's own user, 65532, with a root that it cannot write, no capability, the runtime's default system calls, and no token of the cluster's API.
 
-**The names are fixed.** The objects of a release are named after it, as `<release>-front`, `<release>-engine` and `<release>-migrate`, and no value changes that. A role of the cloud is bound to a service account by its namespace and its name, so whoever gives each part its role names these three service accounts.
+**The names are fixed.** The objects of a release are named after it, as `<release>-front`, `<release>-engine` and `<release>-migrate`, and no value changes that. A role of the cloud is bound to a service account by its namespace and its name, so whoever gives each part its role of the cloud names these three service accounts.
 
 ## The database
 
-The chart takes the database's address, the certificate of the authority that signs its server's, and the cell's three roles, and makes no role, no database and no Secret: each is the deployment's.
+The chart takes the database's address, the certificate of the authority that signs its server's, and the cell's three database roles, and makes no database role, no database and no Secret: each is the deployment's.
 
-- **The address** asks for TLS that checks the server's name, `sslmode=verify-full`, and names no user and no password. Each workload logs in at it as its own role, with the authority's certificate, which is mounted from a ConfigMap that exists, as its `sslrootcert`.
-- **Each workload logs in as its own role, and is given no other's login:** the job before a roll-out as the migrations' role, which owns the tables, the front as the front's, and the engine as the engine's. The job names the front's role and the engine's to the migrations.
-- **A role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a file of values that switches a role's login to `token` also sets that role's `password` to null, as `ci/values/cell.yaml` does.
+- **The address** asks for TLS that checks the server's name, `sslmode=verify-full`, and names no user and no password. Each workload logs in at it as its own database role, with the authority's certificate, which is mounted from a ConfigMap that exists, as its `sslrootcert`.
+- **Each workload logs in as its own database role, and is given no other's login:** the job before a roll-out as the migrations' database role, which owns the tables, the front as the front's, and the engine as the engine's. The job names the front's database role and the engine's to the migrations.
+- **A database role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the database role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the database role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a file of values that switches a database role's login to `token` also sets that database role's `password` to null, as `ci/values/cell.yaml` does.
 
 ## The values
 
@@ -39,7 +39,7 @@ The chart takes the database's address, the certificate of the authority that si
 | `front.port` | The port that the front listens on and that its Service names: 1024 or more, since the program runs with no capability. | whoever deploys | 7171 |
 | `database.address` | `postgres://<host>[:<port>]/<database>?sslmode=verify-full`, and nothing more. | whoever deploys | a host in `.invalid` |
 | `database.authority` | The ConfigMap, `configMap`, and its key, `key`, that hold the authority's certificate in PEM. | whoever deploys | `firstorder-database-authority`, `ca.pem` |
-| `database.roles.<role>.name`, for `migrations`, `front` and `engine` | The role's name, which the deployment made. A cell's roles are its own, since two cells may share one server. | whoever deploys | `firstorder_<role>` |
+| `database.roles.<role>.name`, for `migrations`, `front` and `engine` | The database role's name, which the deployment made. A cell's database roles are its own, since two cells may share one server. | whoever deploys | `firstorder_<role>` |
 | `database.roles.<role>.login` | `password`, with its Secret's `secret` and `key`, or `token: {}`: one of the two. | whoever deploys | a password from the Secret `firstorder-database-<role>`, key `password` |
 | `organisations` | A list of the cell's organisations, each its `id`, as `example`, and its first admin's email address, `admin`. | whoever deploys | none |
 
@@ -55,15 +55,15 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | `--listen 0.0.0.0:<front.port>`, to the front | yes: the program listens on the loopback address where it is not told |
 | `--part front`, `--part engine` | no |
 | no `--policy` | no: `serve` asks for one today |
-| `--database <address>`, to each part and to `migrate`, with the role's name as its user | yes, to `serve` |
+| `--database <address>`, to each part and to `migrate`, with the database role's name as its user | yes, to `serve` |
 | `sslmode=verify-full` and `sslrootcert=<path>` in the address | no: the program refuses an address that asks for TLS |
-| the variable `PGPASSWORD`, to a workload whose role logs in by password | yes |
+| the variable `PGPASSWORD`, to a workload whose database role logs in by password | yes |
 | `--database-login password`, `--database-login token`, to each part and to `migrate` | no |
 | `migrate` | no |
 | `--front-role <name>`, `--engine-role <name>`, to `migrate` | no |
 | `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | no |
 
-What the program checks, and the schema cannot: `migrate` refuses two organisations of one id, and two roles of one name, when it reads them. That is not built either.
+What the program checks, and the schema cannot: `migrate` refuses two organisations of one id, and two database roles of one name, when it reads them. That is not built either.
 
 Today's `serve` therefore does not run under the chart. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts is proved only by a cluster.
 
