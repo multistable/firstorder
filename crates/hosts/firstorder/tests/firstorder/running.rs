@@ -9,12 +9,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-/// The variable of the program's logger, which its host names, and which the tests of its log lines set.
-pub(crate) const LOGGING: &str = "FIRSTORDER_LOG";
-
 /// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the folders where it looks for its credentials file, and the proxies that the client is built to take none of.
 pub(crate) const READ: [&str; 9] = [
-    LOGGING,
+    cli::LOG_VARIABLE,
     cli::DATABASE_VARIABLE,
     cli::FORGE_TOKEN_VARIABLE,
     client::URL_VARIABLE,

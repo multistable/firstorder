@@ -19,7 +19,7 @@ mod shell;
 pub mod testing;
 mod words;
 
-pub use answers::{Program, run, takes};
+pub use answers::{LOG_VARIABLE, Program, run, takes};
 pub use card::Keys;
 pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, DOCTOR_REPLAY, Effect, SERVE};

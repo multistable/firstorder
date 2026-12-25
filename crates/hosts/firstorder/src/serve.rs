@@ -163,7 +163,7 @@ async fn beside(
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
     let (halt, halted) = oneshot::channel::<()>();
-    let (standing, mut stands) = mpsc::unbounded_channel::<()>();
+    let (standing, mut stands) = mpsc::unbounded_channel::<Saying>();
     let beating = tokio::spawn(async move {
         // The one place that the loop's ticks are made: as its first beat begins, so that each is counted from when the beat before began.
         let mut ticks = Every::new(Duration::from_secs(RENEW_SECONDS.into()));
@@ -171,8 +171,8 @@ async fn beside(
             let _ = halted.await;
         };
         flow_processes::run(&engine, &mut ticks, halted, |told| {
-            if crate::logging::told(&told).is_some() {
-                let _ = standing.send(());
+            if let Some(said) = crate::logging::told(&told) {
+                let _ = standing.send(said);
             }
         })
         .await;
@@ -183,9 +183,9 @@ async fn beside(
         tokio::select! {
             ended = &mut server => break ended.map_err(|error| Refused::bug(&format!("The server stopped: {error}."))),
             () = &mut cut => break Ok(()),
-            Some(()) = stands.recv() => {
+            Some(said) = stands.recv() => {
                 // A line that did not go out is not said again: the next stand-by says it.
-                let _ = saying(&Saying::StandingBy);
+                let _ = saying(&said);
             }
         }
     };
@@ -193,8 +193,8 @@ async fn beside(
     // The loop ends after its beat in flight, and is ended where that beat runs past the bound.
     let _ = tokio::time::timeout(bound, beating).await;
     // What the last beat told is said too: a stand-by that began as the server ended.
-    while stands.try_recv().is_ok() {
-        let _ = saying(&Saying::StandingBy);
+    while let Ok(said) = stands.try_recv() {
+        let _ = saying(&said);
     }
     ended
 }
