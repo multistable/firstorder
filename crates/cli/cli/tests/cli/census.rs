@@ -86,10 +86,18 @@ fn misordered(short: &Value, full: &Value) -> Vec<&'static str> {
         entries(short).unwrap_or_default(),
         entries(full).unwrap_or_default(),
     );
+    let next = all.get(shown.len());
+    let left_out = all.get(shown.len()..).unwrap_or_default();
+    let first_left_out = left_out.iter().take_while(|level| Some(*level) == next);
+    let fits = shown.len() + first_left_out.count() <= MOST_LISTED;
     if every.get(..first.len()) != Some(first.as_slice()) {
         faults.push("the listing is not the first of what `--detail full` lists");
-    } else if shown.last().is_some() && shown.last() == all.get(shown.len()) {
+    } else if shown.is_empty() && !all.is_empty() {
+        faults.push("the listing leaves out the lowest level");
+    } else if shown.last().is_some() && shown.last() == next {
         faults.push("a level is listed in part");
+    } else if next.is_some() && fits {
+        faults.push("the listing leaves out a level that would fit");
     }
     let more = |said: &Value| said["result"]["more"].as_u64();
     let left = u64::try_from(all.len().saturating_sub(shown.len())).ok();
@@ -324,7 +332,7 @@ fn a_planted_answer_is_refused() {
     }
 }
 
-/// The program's listing and each group's list whole levels, the lowest first, in twelve entries at most, and count what `--detail full` adds, and each answers as every command must.
+/// The program's listing and each group's list whole levels, the lowest first: the lowest always, and each above it while they fit in twelve entries; and count what `--detail full` adds, and each answers as every command must.
 ///
 /// Scenario: the program is run with no word, and each group that a listing names with its words, each without `--detail full` and with it.
 ///
@@ -357,18 +365,24 @@ fn planted(entries: &[(&str, u64)], more: u64) -> Value {
 
 /// The census refuses a listing that breaks one of its rules.
 ///
-/// Scenario: a good pair of listings, `a` and `b` of level 0 and `c` of level 1 without `--detail full`, which adds `d` of level 2, is planted with one fault at a time: thirteen entries of level 0; `c` before the two; `a` alone, which lists level 0 in part; `b` before `a`; and `more` that says 2.
+/// Scenario: a good pair of listings, `a` and `b` of level 0 and `c` of level 1 without `--detail full`, which adds ten entries `d` of level 2 that would pass twelve, is planted with one fault at a time: thirteen entries of level 0; `c` before the two; no entry at all; `a` alone, which lists level 0 in part; `a` and `b` alone, which leave out the level 1 that would fit; `b` before `a`; and `more` that says 2.
 ///
 /// Expected behavior:
 /// - the good pair has no fault;
 /// - each plant is refused for its own fault alone.
 #[test]
 fn a_planted_listing_is_refused() {
-    let all = [("a", 0), ("b", 0), ("c", 1), ("d", 2)];
+    let all: Vec<(&str, u64)> = [("a", 0), ("b", 0), ("c", 1)]
+        .into_iter()
+        .chain([("d", 2); 10])
+        .collect();
     let full = planted(&all, 0);
-    assert_eq!(misordered(&planted(&all[..3], 1), &full), [""; 0]);
+    assert_eq!(misordered(&planted(&all[..3], 10), &full), [""; 0]);
     let thirteen = planted(&[("a", 0); 13], 0);
-    let backwards = [("c", 1), ("a", 0), ("b", 0), ("d", 2)];
+    let backwards: Vec<(&str, u64)> = [("c", 1), ("a", 0), ("b", 0)]
+        .into_iter()
+        .chain([("d", 2); 10])
+        .collect();
     let plants = [
         (
             thirteen.clone(),
@@ -376,17 +390,27 @@ fn a_planted_listing_is_refused() {
             "the listing holds more than twelve entries",
         ),
         (
-            planted(&backwards[..3], 1),
+            planted(&backwards[..3], 10),
             planted(&backwards, 0),
             "a level is listed before a lower one",
         ),
         (
-            planted(&all[..1], 3),
+            planted(&[], 13),
+            full.clone(),
+            "the listing leaves out the lowest level",
+        ),
+        (
+            planted(&all[..1], 12),
             full.clone(),
             "a level is listed in part",
         ),
         (
-            planted(&[("b", 0), ("a", 0), ("c", 1)], 1),
+            planted(&all[..2], 11),
+            full.clone(),
+            "the listing leaves out a level that would fit",
+        ),
+        (
+            planted(&[("b", 0), ("a", 0), ("c", 1)], 10),
             full.clone(),
             "the listing is not the first of what `--detail full` lists",
         ),
