@@ -16,7 +16,7 @@ use wire::board::ActorId;
 use wire::{Credentials, policy};
 
 use crate::running::{Running, WAIT};
-use crate::serve::{LOOPBACK, VARIABLE, asked, local, on, serve, started};
+use crate::serve::{LOCAL, LOOPBACK, VARIABLE, asked, local, on, serve, started};
 
 /// The schema of what `GET /v1/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
@@ -84,7 +84,7 @@ pub(crate) fn served(
 pub(crate) async fn ended_token(test: &TestDatabase) -> String {
     let store = access_infrastructure::PostgresStore::new(local(test));
     let address = Email::read(&policy::Email::from_str("alan@example.com").unwrap());
-    let token = Token::made(TokenType::Laptop, &"local".parse().unwrap(), &[9; 32]);
+    let token = Token::made(TokenType::Laptop, &LOCAL.parse().unwrap(), &[9; 32]);
     let unit = local(test).fixed(LONG_AGO).begin().await.unwrap();
     let (unit, _) = store.live(unit, slice::from_ref(&address)).await.unwrap();
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
