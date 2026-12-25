@@ -127,7 +127,10 @@ struct Made {
 fn created(rows: Vec<Row>) -> Result<BTreeMap<Uuid, Made>, Failure> {
     let mut made: BTreeMap<Uuid, Made> = BTreeMap::new();
     for row in rows {
-        let card = row.card;
+        // Each row is joined to its card's, so each names its card.
+        let Some(card) = row.card else {
+            continue;
+        };
         if let Readable::Entry(entry) = readable(row)? {
             let card = made.entry(card).or_default();
             if let Some(creation) = creation(&entry.event) {

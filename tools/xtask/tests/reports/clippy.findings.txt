@@ -1,4 +1,4 @@
 [rustc/E0599] crates/wire/src/lib.rs:3: No method named `write_str` found for struct `String` in the current scope. — fix: Trait `Write` which provides `write_str` is implemented but not in scope; perhaps you want to import it: `use std::fmt::Write;`.
 [rustc] crates/wire/src/lib.rs:34: This file contains an unclosed delimiter. — fix: See `rustc`.
 [rustc/unused_variables] crates/wire/src/lib.rs:41: Unused variable: `unused`. — fix: If this is intentional, prefix it with an underscore: `_unused`.
-[clippy/unwrap_used] crates/wire/src/lib.rs:42: Used `unwrap()` on an `Option` value. — fix: See `unwrap_used`.
+[clippy/unwrap_used] crates/wire/src/lib.rs:42: LOG-009, which `clippy/unwrap_used` holds: Used `unwrap()` on an `Option` value. — fix: Return the failure as a value, and keep the failure that it wraps as a field of its type. `clippy/unwrap_used` says: See `unwrap_used`.

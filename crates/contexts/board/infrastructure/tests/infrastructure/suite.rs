@@ -108,6 +108,19 @@ async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_passes_
     empty.remove().await.unwrap();
 }
 
+/// A line that names no card is kept and read: a follower is passed it with no card, it moves no card's revision, and a replay counts it and folds it into no card.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_line_that_names_no_card_is_fed_and_folds_into_no_card() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_line_that_names_no_card_is_fed_and_folds_into_no_card(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A board's next number moves on by the cards that a unit creates on it; a board and a number are one card's, and a card's id is one card's on every board.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.

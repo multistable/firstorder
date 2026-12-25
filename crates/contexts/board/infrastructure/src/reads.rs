@@ -119,14 +119,14 @@ fn fed(row: Row) -> Result<Fed, Failure> {
         Readable::Entry(entry) => Ok(Fed::Line(entry)),
         Readable::Newer { kind, v } => Ok(Fed::Newer {
             seq: seq(number)?,
-            card: Some(CardId::from_uuid(card)),
+            card: card.map(CardId::from_uuid),
             kind,
             v,
         }),
     }
 }
 
-/// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot.
+/// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot. A line that names no card is counted among the lines read, and folds into no card.
 ///
 /// # Errors
 ///
@@ -167,8 +167,15 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
         drifted: Vec::new(),
     };
     let mut lines: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
+    // A line that names no card is read and counted, and folds into no card: one that does
+    // not read is `Corrupt`, as the feed has it.
     for row in rows {
-        lines.entry(row.card).or_default().push(row);
+        match row.card {
+            Some(card) => lines.entry(card).or_default().push(row),
+            None => {
+                readable(row)?;
+            }
+        }
     }
     let mut kept_links: BTreeMap<Uuid, BTreeSet<KeptLink>> = BTreeMap::new();
     for row in linked {

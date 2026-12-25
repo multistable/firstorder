@@ -130,8 +130,8 @@
     },
     "nullable": [
       false,
-      false,
-      false,
+      true,
+      true,
       null,
       false,
       false,
