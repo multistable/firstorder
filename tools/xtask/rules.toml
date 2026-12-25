@@ -225,7 +225,7 @@ because = "so that a log line is found by its fields, and every line of one orga
 fix = "Give the value as a field and take it out of the message; name the organisation's key `org`."
 held = ["tools/xtask/rules/LOG-002.yml", "tools/xtask/rules/LOG-002.org.yml", "tools/xtask/patterns/logs.yml", "tools/xtask/patterns/fields.yml", "tools/xtask/patterns/instrument.yml"]
 case = "tools/xtask/planted/crates/utils/logged"
-unseen = "A message that a macro of the code builds, or a `format!` given as a field's value; a macro of `tracing` renamed in another file, or reached through a crate that names it again; and the organisation's key under a name that the rule does not list, as a middle part of a dotted name, or as a value of a field of another name, which review holds."
+unseen = "A message that a macro of the code builds, or a `format!` given as a field's value; a macro of `tracing` renamed in another file, or reached through a crate that names it again; the organisation's key under a name that the rule does not list, as a middle part of a dotted name, or as a value of a field of another name; and a span's field given later by `Span::record`, which review holds."
 
 [LOG-003]
 rule = "A log line at `info` or above carries a dotted `event`, a literal of words joined by dots that says what happened, as `event = \"engine.advance\"`."
@@ -238,10 +238,10 @@ unseen = "That a log line which ends something carries an `outcome`, and that it
 [LOG-005]
 rule = "A function that returns a failure does not also log it: the edge that handles the failure logs it once; so `#[instrument]` takes no `err`, which logs what its function returns."
 because = "so that one failure is one log line"
-fix = "Return the failure and log nothing where it is returned, and give `#[instrument]` no `err`; log the failure at the edge that handles it."
+fix = "Return the failure and log nothing where it is returned, and give `#[instrument]` no `err`; log the failure at the edge that handles it: a failure that becomes a refusal is logged once there, with its code, and the refusal is not logged again as a failure."
 held = ["tools/xtask/rules/LOG-005.yml", "tools/xtask/patterns/logs.yml", "tools/xtask/patterns/instrument.yml"]
 case = "tools/xtask/planted/crates/utils/logged"
-unseen = "A log line in a closure that a failure passes through other than `map_err`, `inspect_err` and `or_else`, or in a function that it calls; a log line before the failure is returned by `?`; and, before a failure that its block returns, a log line of a failure that says no `outcome = \"failed\"` and stands under no `Err` arm and no `if let Err`, which review holds. The rule reads a failure's log line and a returned failure by their place alone, so it also refuses a failure's log line that a different failure, returned later in its block, follows."
+unseen = "A log line in a closure that a failure passes through other than `map_err`, `inspect_err` and `or_else`, or in a function that it calls; a log line before the failure is returned by `?`; and a failure's log line that stands under no `Err` arm and no `if let Err` whose bound failure the `Err` after it carries, as a plain `if` that logs `outcome = \"failed\"` and then returns a failure made there, which review holds. Where a shape cannot tell a fault from the edge that handles a failure, the rule does not refuse."
 
 [LOG-006]
 rule = "No log line holds free text: never a card's words, a comment, a payload or a secret, and of a failure its type and its code, never a message that came from outside; so `#[instrument]` takes `skip_all` with the fields that it names and no `ret`, and no field of a log line, of a span or of `#[instrument]` is written by `Debug`."
@@ -249,7 +249,7 @@ because = "since a log line is kept and read where a person's words and a secret
 fix = "Give `#[instrument]` `skip_all`, name each field and give it no `ret`; write a field by `%` from a type that says only its id or its code."
 held = ["tools/xtask/rules/LOG-006.yml", "tools/xtask/patterns/logs.yml", "tools/xtask/patterns/fields.yml", "tools/xtask/patterns/instrument.yml"]
 case = "tools/xtask/planted/crates/utils/logged"
-unseen = "What a field written by `%`, or given with no sigil, writes, which is its type's own text and may be anything: a `&str` is written word for word, and a failure by its `Display`. Also a message given as a constant that holds words from outside, and a span's macro renamed by a `use` or reached through a crate that names it again, which review holds."
+unseen = "What a field written by `%`, or given with no sigil, writes, which is its type's own text and may be anything: a `&str` is written word for word, and a failure by its `Display`. Also a message given as a constant that holds words from outside, a span's macro renamed by a `use` or reached through a crate that names it again, and a span's field given later by `Span::record`, which review holds."
 
 [LOG-009]
 rule = "A cause is kept: a failure that wraps another keeps it as its typed value, and nothing outside a test unwraps, expects or panics; a test may, as `clippy.toml` admits."

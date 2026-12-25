@@ -112,20 +112,19 @@ pub fn read_in_arm(text: &str) -> Result<u32, std::num::ParseIntError> {
     }
 }
 
-/// Counts the bytes of `text`, and logs a failure that a block below returns.
+/// Reads a number, and logs its failure under an `if let` before it returns it.
 ///
 /// # Errors
 ///
-/// Where `text` is empty and `tries` past two.
-pub fn counted_or_failed(text: &str, tries: u8) -> Result<usize, std::fmt::Error> {
-    if text.is_empty() {
-        // The fault of LOG-005: the failure is logged, and a block below returns it.
-        tracing::warn!(event = "text.read", outcome = "failed");
-        if tries > 2 {
-            return Err(std::fmt::Error);
-        }
+/// The failure of the reading, where `text` is no number.
+pub fn read_in_condition(text: &str) -> Result<u32, std::num::ParseIntError> {
+    let read = text.parse::<u32>();
+    if let Err(failure) = &read {
+        // The fault of LOG-005: the failure is logged under its `if let`, and returned by a call on it.
+        tracing::warn!(event = "number.read", outcome = "failed");
+        return Err(failure.clone());
     }
-    Ok(text.len())
+    read
 }
 
 /// Reads a number in a span that logs the failure that it returns.
@@ -223,4 +222,82 @@ pub fn counted(text: &str) -> Result<(), std::num::ParseIntError> {
 /// Writes a log line whose dotted event is named by a string.
 pub fn literally() {
     tracing::warn!("event" = "card.moved", outcome = "failed");
+}
+
+/// A store's failure, which says only its code.
+#[derive(Debug)]
+pub struct Failure {
+    /// What failed, by its code.
+    code: &'static str,
+}
+
+impl Failure {
+    /// Returns what failed, by its code.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        self.code
+    }
+}
+
+/// What a caller is answered where the store failed.
+#[derive(Debug)]
+pub enum Refused {
+    /// The store did not answer.
+    Busy,
+}
+
+/// Answers the card, or a refusal where the store failed: the edge that handles the failure, which logs it once and answers a refusal of its own.
+///
+/// # Errors
+///
+/// A refusal, where the store failed.
+pub fn shown(read: Result<u32, Failure>) -> Result<u32, Refused> {
+    match read {
+        Ok(card) => Ok(card),
+        Err(failure) => {
+            tracing::warn!(
+                event = "card.read",
+                outcome = "failed",
+                code = failure.code()
+            );
+            Err(Refused::Busy)
+        }
+    }
+}
+
+/// Answers the card, or a refusal where the store failed, its failure looked at under an `if let`.
+///
+/// # Errors
+///
+/// A refusal, where the store failed.
+pub fn shown_or_refused(read: Result<u32, Failure>) -> Result<u32, Refused> {
+    if let Err(failure) = &read {
+        tracing::warn!(
+            event = "card.read",
+            outcome = "failed",
+            code = failure.code()
+        );
+        return Err(Refused::Busy);
+    }
+    read.map_err(|_| Refused::Busy)
+}
+
+/// Reads a number, or none: the failure is logged once where the chain drops it.
+#[must_use]
+pub fn read_or_none(text: &str) -> u32 {
+    text.parse::<u32>()
+        .inspect_err(|_| {
+            tracing::warn!(event = "number.read", outcome = "failed");
+        })
+        .unwrap_or_default()
+}
+
+/// Reads a number, or nothing: the failure is logged once where the chain drops it.
+#[must_use]
+pub fn read_or_nothing(text: &str) -> Option<u32> {
+    text.parse::<u32>()
+        .map_err(|_| {
+            tracing::warn!(event = "number.read", outcome = "failed");
+        })
+        .ok()
 }
