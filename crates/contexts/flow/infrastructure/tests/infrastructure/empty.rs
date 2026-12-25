@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::num::NonZeroU32;
 
-use firstorder_flow_infrastructure::{PostgresStore, migrate};
+use firstorder_flow_infrastructure::{HISTORY, PostgresStore, migrate};
 use flow_ports::suite::Stores;
 use jiff::Timestamp;
 use pg::{Database, TestDatabase, Transaction};
@@ -41,9 +41,9 @@ impl Empty {
         self.test.kept(statements).await.unwrap();
     }
 
-    /// Begins a transaction that holds the lock that a run of the flow's migrations takes first, as [`TestDatabase::hold`] does, until it ends.
+    /// Begins a transaction that holds the lock that a run of the flow's migrations takes first, named by their [`HISTORY`], as [`TestDatabase::hold`] does, until it ends.
     pub(crate) async fn hold_migrations(&self) -> Transaction {
-        self.test.hold("flow_migrations").await.unwrap()
+        self.test.hold(HISTORY).await.unwrap()
     }
 
     /// Returns the database, for what only Postgres shows.

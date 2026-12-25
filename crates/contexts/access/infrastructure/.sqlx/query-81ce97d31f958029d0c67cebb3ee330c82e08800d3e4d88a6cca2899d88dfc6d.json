@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO actors (org, id, kind, email) VALUES ($1::text, $2, 'person', $3)\n            ON CONFLICT (org, email) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "81ce97d31f958029d0c67cebb3ee330c82e08800d3e4d88a6cca2899d88dfc6d"
+}

@@ -52,7 +52,7 @@ pub fn check(
     }
     sees(asker, resource).map_err(|missing| refused(Step::Organisation, missing, Vec::new()))?;
     if ended(&asker.caller) {
-        return Err(refused(Step::Ceiling, Missing::LiveAttempt, Vec::new()));
+        return Err(refused(Step::Ceiling, Missing::NotLive, Vec::new()));
     }
     if !ceiling(asker, permission, resource) {
         return Err(refused(Step::Ceiling, Missing::Ceiling, Vec::new()));
