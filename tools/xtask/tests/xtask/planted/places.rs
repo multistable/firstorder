@@ -27,6 +27,11 @@ fn faulted(text: &str) -> usize {
         .unwrap_or(1)
 }
 
+/// The folders of planted faults that a copy puts beside code, each once: where a rule's planted fault is.
+pub(super) fn families() -> BTreeSet<&'static str> {
+    PLACES.iter().map(|(faults, _, _)| *faults).collect()
+}
+
 /// Puts each planted program beside the code of a crate, and each planted module beside the code of a package, and returns the place and rule of each of their faults.
 pub(super) fn programs(tree: &Tree) -> BTreeSet<String> {
     let mut planted = BTreeSet::new();
