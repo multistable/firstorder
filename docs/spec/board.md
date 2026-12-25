@@ -262,7 +262,7 @@ The agent's table, of law 2. A gated card is one whose type waits for a yes, and
 | working | done | ungated | |
 | needs a person | done | ungated | |
 
-The command table, of law 15. A person sends a command from a page, the command line or a connector, and counts as an engineer where they are an engineer or an owner, else as a reporter; their laptop's session has their rights, but where the table says so. A turn is a build's or an investigation's. A command that names a thing on the card, or an option of an ask, is refused where the card holds no such thing, and one that gives words, a title or a reason refuses them empty. Until board's commands are judged by access's check (of a permission), which no command calls yet, this table and the tables of moves of laws 2, 4 and 5 judge who may act on a card, and a new rule of who may act goes in them.
+The command table, of law 15. A person sends a command from a page, the command line or a connector, and counts as an engineer where they are an engineer or an owner, else as a reporter; their laptop's session has their rights, but where the table says so. A turn is a build's or an investigation's. A command that names a thing on the card, or an option of an ask, is refused where the card holds no such thing, and one that gives words, a title or a reason refuses them empty. Which judge decides who may act on a card today, this table and the tables of moves of laws 2, 4 and 5 or access's check (of a permission), is said once, on [access's page](access.md).
 
 | Command | Sent by | Its own rules |
 |---|---|---|
