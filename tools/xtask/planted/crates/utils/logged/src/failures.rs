@@ -318,6 +318,27 @@ pub fn shown_by_map(read: Result<u32, Failure>) -> Result<u32, Refused> {
     Ok(card)
 }
 
+/// Answers the card, or a refusal that `matches!` picks by the failure's case: the same edge, which reads the failure and hands on none of it.
+///
+/// # Errors
+///
+/// A refusal, where the store failed.
+pub fn shown_by_matches(read: Result<u32, Failure>) -> Result<u32, Refused> {
+    let card = read.map_err(|failure| {
+        tracing::warn!(
+            event = "card.read",
+            outcome = "failed",
+            code = failure.code()
+        );
+        if matches!(failure, Failure { code: "busy" }) {
+            Refused::Busy
+        } else {
+            Refused::Failed(failure.code())
+        }
+    })?;
+    Ok(card)
+}
+
 /// Reads a number, and falls back to none where it is none: the edge that handles the failure, which logs it once and gives no failure back.
 ///
 /// # Errors

@@ -4,8 +4,9 @@
 # whose value hands on the failure that it is given; a log line under an `Err` arm or an
 # `if let Err` before an `Err` that hands on the failure which that pattern binds; or `err` in
 # `#[instrument]`, which logs what its function returns. A failure is handed on whole as a value
-# or an argument of its own, as a field's value, or through `into`, `clone` or `to_owned`; a
-# value made from a part of it, as its code, is the edge's own answer.
+# or an argument of its own, an element of `vec!`, a field's value, a part of a tuple or an
+# array, or through `into`, `clone` or `to_owned`; what `drop` ends is handed on to nobody, and
+# a value made from a part of it, as its code, is the edge's own answer.
 id: LOG-005
 language: rust
 severity: error
@@ -39,8 +40,8 @@ utils:
         - kind: scoped_identifier
           has: { field: name, regex: '^(map_err|or_else)$' }
     not: { matches: dropped }
-  # `$FAILURE` handed on whole: an argument, of a function or of a macro, a field's value, a
-  # part of a tuple or an array, a block's value, or the receiver of `into`, `clone` or
+  # `$FAILURE` handed on whole: an argument of a function, an element of `vec!`, a field's
+  # value, a part of a tuple or an array, a block's value, or the receiver of `into`, `clone` or
   # `to_owned`; never the receiver of another method, nor a field of it, nor what `drop` ends,
   # nor a field of a log line.
   whole:
@@ -62,11 +63,15 @@ utils:
       - inside:
           kind: field_expression
           has: { field: field, regex: '^(into|clone|to_owned)$' }
-      # A macro's argument of its own, among its tokens: after an opening bracket, a comma or
-      # `&`, and before a closing bracket or a comma, or before `.` and `into`, `clone` or
-      # `to_owned`.
-      - inside: { kind: token_tree }
-        follows: { regex: '^[(\[{,&]$' }
+      # An element of its own of `vec!`, the one macro that takes what it is given, among its
+      # tokens: after its opening bracket or a comma, and before its closing bracket or a
+      # comma, or before `.` and `into`, `clone` or `to_owned`. A macro that only reads its
+      # arguments, as `matches!` or `assert!`, hands on nothing, and a reference is no
+      # failure whole.
+      - inside:
+          kind: token_tree
+          inside: { kind: macro_invocation, has: { field: macro, regex: '^((::)?(std|alloc)::)?vec$' } }
+        follows: { regex: '^[(\[{,]$' }
         any:
           - precedes: { regex: '^[)\]},]$' }
           - precedes: { regex: '^\.$', precedes: { regex: '^(into|clone|to_owned)$' } }
