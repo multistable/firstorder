@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What only Postgres shows of organisations kept apart: the platform's database role reaches an organisation's places and due times in that organisation's transactions alone, and reads every organisation's, and writes none, in a transaction bound to none; and the engine's place and the cards' due times that a release before this one kept are the organisation `local`'s, and that release keeps no due time on a database that this one migrated.
 
-use std::borrow::Cow;
-
 use firstorder_flow_infrastructure::HISTORY;
 use flow_ports::Store;
 use flow_ports::suite::{Stores, at, card};
@@ -11,16 +9,11 @@ use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 use wire::board::Seq;
 
-use crate::empty::{Empty, bound};
+use crate::empty::{Empty, bound, code};
 
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
     text.parse().unwrap()
-}
-
-/// Returns the code of the database's error `error`, where it has one.
-fn code(error: &sqlx::Error) -> Option<String> {
-    error.as_database_error()?.code().map(Cow::into_owned)
 }
 
 /// The engine's places and the cards' due times are reached, by the platform's database role, in their organisation's transactions alone; in a transaction bound to none, it reads every organisation's, and writes none.
@@ -160,8 +153,8 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
     .execute(writing.connection())
     .await
     .err()
-    .and_then(sqlx::Error::into_database_error)
-    .and_then(|error| error.code().map(Cow::into_owned));
+    .as_ref()
+    .and_then(code);
     drop(writing);
     empty.remove().await.unwrap();
 

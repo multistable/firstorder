@@ -11,7 +11,7 @@ use pg::{Across, Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed
 use sqlx::AssertSqlSafe;
 use wire::access::OrganisationId;
 
-use crate::empty::{Empty, bound};
+use crate::empty::{Empty, bound, code};
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 9] = [
@@ -136,33 +136,23 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     let due = store.due(at(0, 0), NonZeroU16::MIN).await.err();
     let mut refused = Vec::new();
     let mut removing = bound(empty.served(), &acme).begin().await.unwrap();
-    refused.push(code(
-        sqlx::query("DELETE FROM runs")
-            .execute(removing.connection())
-            .await,
-    ));
+    let removed = sqlx::query("DELETE FROM runs")
+        .execute(removing.connection())
+        .await;
+    refused.push(removed.err().as_ref().and_then(code));
     drop(removing);
     for role in [callers, empty.served().clone()] {
         let mut reading = role.begin().await.unwrap();
-        refused.push(code(
-            sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
-                .execute(reading.connection())
-                .await,
-        ));
+        let read = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
+            .execute(reading.connection())
+            .await;
+        refused.push(read.err().as_ref().and_then(code));
     }
     empty.remove().await.unwrap();
 
     let corrupt = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
     assert_eq!([claimed, due], [corrupt.clone(), corrupt]);
     assert_eq!(refused, vec![Some("42501".to_owned()); 3]);
-}
-
-/// Returns the code of the failure of `done`, where it failed with one, and what else it was where it did not.
-fn code<T>(done: Result<T, sqlx::Error>) -> Option<String> {
-    match done.err().map(|error| Postgres::of(&error)) {
-        Some(Postgres::Reported { code, words: _ }) => code,
-        other => Some(format!("{other:?}")),
-    }
 }
 
 /// A run of the flow's migrations that is not told both of its database roles' names is refused, with what to tell it, and keeps nothing, so that a later run told them grants to them.

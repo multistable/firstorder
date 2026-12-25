@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An empty database of the flow's shape, made by the test database of `firstorder-pg` with the flow's two database roles, and what the suite asks of a store's tests: the store and its units run as the platform's database role, as the engine runs.
 
+use std::borrow::Cow;
 use std::future::Future;
 use std::num::NonZeroU32;
 
@@ -109,6 +110,11 @@ impl Empty {
 /// Returns `database` bound to the organisation `id`, by its id as its key.
 pub(crate) fn bound(database: &Database, id: &OrganisationId) -> Bound {
     Bound::new(database.clone(), Key::read(id.as_str()).unwrap())
+}
+
+/// Returns the code of the database's error `error`, where it has one.
+pub(crate) fn code(error: &sqlx::Error) -> Option<String> {
+    error.as_database_error()?.code().map(Cow::into_owned)
 }
 
 /// Returns `database` bound to the suite's organisation, whose store and units [`Stores::store`] and [`Stores::begin`] give: for a unit on a handle of the test's own.
