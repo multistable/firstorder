@@ -3,7 +3,7 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::fmt;
+use std::future::Future;
 use std::num::NonZeroU32;
 use std::process::Command;
 use std::str::FromStr;
@@ -14,6 +14,10 @@ use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
 use uuid::Uuid;
 
 use crate::{Bound, Database, Failure, Key, Timeouts, Transaction, migrations};
+
+mod not_made;
+
+pub use not_made::{NotMade, Unmade};
 
 /// The variable that names the tests' server: its maintenance database, as a superuser.
 const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
@@ -301,6 +305,28 @@ impl TestDatabase {
         .map_err(|error| Failure::of(&error))
     }
 
+    /// Runs `first` and `second` at once, on the task that awaits it, until both end, and returns what each answered: so that a test has two units meet, as the suites of the stores ask of a store's tests.
+    pub async fn both<A: Future, B: Future>(first: A, second: B) -> (A::Output, B::Output) {
+        tokio::join!(first, second)
+    }
+
+    /// Returns once a session of this database waits for a lock, as [`TestDatabase::waiter`] asks it: what the suites of the stores ask of a store's tests, whose clause has no failure of its own to give.
+    ///
+    /// # Panics
+    ///
+    /// Where the server could not be asked, or no session came to wait within the waiter's asks, so that the test that asked fails where it stands.
+    #[expect(
+        clippy::expect_used,
+        reason = "a test that asks fails where the server under it fails"
+    )]
+    pub async fn waiting(&self) {
+        let waiter = self.waiter().await.expect("The server could not be asked.");
+        assert!(
+            waiter.is_some(),
+            "No session of the database came to wait for a lock within the waiter's asks."
+        );
+    }
+
     /// Asks the server `query` as the superuser, with `pid` as its one value where one is given, from a transaction of its own each time, until it answers a row, at most [`ASKS`] times; returns the first column of that row, or none.
     async fn asked(&self, query: &'static str, pid: Option<i32>) -> Result<Option<i32>, Failure> {
         let failed = |error: sqlx::Error| Failure::of(&error);
@@ -340,6 +366,23 @@ impl TestDatabase {
         .map_err(|error| Failure::of(&error))?;
         transaction.finish().await?;
         Ok(installed)
+    }
+
+    /// Returns the version of each migration that the history `history` holds, in order, as a new transaction of the migrations' role reads them: so that a test sees which migrations a run kept.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, as where the database holds no such history.
+    pub async fn versions(&self, history: &str) -> Result<Vec<i64>, Failure> {
+        let mut transaction = self.owner.begin().await?;
+        let versions = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT version FROM {history} ORDER BY version"
+        )))
+        .fetch_all(transaction.connection())
+        .await
+        .map_err(|error| Failure::of(&error))?;
+        transaction.finish().await?;
+        Ok(versions)
     }
 
     /// Gives `command` this database's whole address, as the migrations' role, with its password, as the variable `variable` of the program's environment, so that a program that a test starts opens it. The address reaches the program's environment alone: no text of this crate holds it.
@@ -420,38 +463,6 @@ fn identifier(role: &str) -> String {
 fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }
-
-/// Why a test database was not made: named so, and not a failure, since a failure is Postgres's, and this is the test's want of one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NotMade {
-    /// `FIRSTORDER_TEST_POSTGRES_URL` is not set, or is empty.
-    Unset,
-    /// `FIRSTORDER_TEST_POSTGRES_URL` holds no Postgres address.
-    Unreadable,
-    /// The server that it names failed.
-    Failed(Failure),
-}
-
-impl fmt::Display for NotMade {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unset => write!(
-                formatter,
-                "`{VARIABLE}` is not set. Run the tests through `cargo xtask verify`, which starts a Postgres for them, or set it to the address of a Postgres 17 whose user is a superuser."
-            ),
-            Self::Unreadable => write!(
-                formatter,
-                "`{VARIABLE}` holds no Postgres address. Set it to one, as `postgresql://<user>:<password>@<host>:<port>/<database>`."
-            ),
-            Self::Failed(failure) => write!(
-                formatter,
-                "The server that `{VARIABLE}` names failed. {failure}"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for NotMade {}
 
 /// Returns the tests' server, as `FIRSTORDER_TEST_POSTGRES_URL` names it: the one place that reads the variable.
 fn server() -> Result<PgConnectOptions, NotMade> {

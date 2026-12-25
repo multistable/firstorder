@@ -18,24 +18,26 @@ use crate::empty::Empty;
 /// - the last is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
 async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
 
     let again = migrate(empty.database()).await;
-    let versions = history(&empty).await;
+    let versions = empty.versions().await.unwrap();
     empty
         .kept(
             "CREATE TABLE later (one boolean);
             INSERT INTO flow_migrations (version, description, success, checksum, execution_time)
             VALUES (2, 'later', true, '\\x02', 1)",
         )
-        .await;
+        .await
+        .unwrap();
     let beside = migrate(empty.database()).await;
-    let with_later = history(&empty).await;
+    let with_later = empty.versions().await.unwrap();
     empty
         .kept("UPDATE flow_migrations SET checksum = '\\x00' WHERE version = 1")
-        .await;
+        .await
+        .unwrap();
     let changed = migrate(empty.database()).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(again, Ok(()));
     assert_eq!(versions, [1]);
@@ -58,8 +60,11 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
 /// - the database keeps no history of the flow's migrations.
 #[tokio::test]
 async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
-    let empty = Empty::unshaped().await;
-    empty.kept("CREATE TABLE fleet (one boolean)").await;
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty
+        .kept("CREATE TABLE fleet (one boolean)")
+        .await
+        .unwrap();
 
     let failed = migrate(empty.database()).await;
     let mut reading = empty.database().begin().await.unwrap();
@@ -68,7 +73,7 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
         .await
         .unwrap();
     drop(reading);
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(
         failed,
@@ -87,8 +92,8 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 /// - the history holds the first migration once.
 #[tokio::test]
 async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
-    let empty = Empty::unshaped().await;
-    let mut holding = empty.hold_migrations().await;
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    let mut holding = empty.hold_migrations().await.unwrap();
 
     let (first, second, ended) = tokio::join!(
         migrate(empty.database()),
@@ -99,8 +104,8 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
             (waited, holding.finish().await)
         },
     );
-    let versions = history(&empty).await;
-    empty.remove().await;
+    let versions = empty.versions().await.unwrap();
+    empty.remove().await.unwrap();
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
@@ -118,11 +123,14 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 /// - the second run ends well, and the history holds the first migration.
 #[tokio::test]
 async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
-    let empty = Empty::unshaped().await;
-    empty.kept("CREATE TABLE fleet (one boolean)").await;
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty
+        .kept("CREATE TABLE fleet (one boolean)")
+        .await
+        .unwrap();
 
     let failed = migrate(empty.database()).await;
-    let mut reading = empty.hold_migrations().await;
+    let mut reading = empty.hold_migrations().await.unwrap();
     let held: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid()
         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
@@ -130,14 +138,14 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .fetch_one(reading.connection())
     .await
     .unwrap();
-    empty.kept("DROP TABLE fleet").await;
+    empty.kept("DROP TABLE fleet").await.unwrap();
     let (again, waited) = tokio::join!(migrate(empty.database()), async {
         empty.waiting().await;
         let waited = TestDatabase::holds_a_waiter(&mut reading).await;
         (waited, reading.finish().await)
     },);
-    let versions = history(&empty).await;
-    empty.remove().await;
+    let versions = empty.versions().await.unwrap();
+    empty.remove().await.unwrap();
 
     assert_eq!(
         failed,
@@ -157,9 +165,9 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
 /// - each of the three is `Corrupt`, saying that the fleet's row is missing.
 #[tokio::test]
 async fn the_fleets_row_missing_is_corrupt() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    empty.kept("DELETE FROM fleet").await;
+    empty.kept("DELETE FROM fleet").await.unwrap();
 
     let unit = empty.begin(at(0, 0)).await;
     let claim = store.claim(unit).await.err();
@@ -167,7 +175,7 @@ async fn the_fleets_row_missing_is_corrupt() {
     let renew = store.renew(unit, lease(1)).await.err();
     let unit = empty.begin(at(0, 0)).await;
     let fence = store.fence(unit, lease(1)).await.err();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let missing = Some(Failure::Corrupt("The fleet's row is missing.".to_owned()));
     assert_eq!((&claim, &renew, &fence), (&missing, &missing, &missing));
@@ -183,16 +191,16 @@ async fn the_fleets_row_missing_is_corrupt() {
 /// - the claim is `Corrupt`, saying that −1 numbers no lease.
 #[tokio::test]
 async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let unit = empty.begin(at(0, 0)).await;
     let (unit, claimed) = store.claim(unit).await.unwrap();
     let number = claimed.unwrap().number;
     empty.finish(unit).await;
-    empty.kept("UPDATE fleet SET followed = -1").await;
+    empty.kept("UPDATE fleet SET followed = -1").await.unwrap();
     empty
         .kept("INSERT INTO runs (card, due_at) VALUES ('00000000-0000-0000-0000-000000000001', '20000-01-01 00:00:00+00')")
-        .await;
+        .await.unwrap();
 
     let unit = empty.begin(at(1, 0)).await;
     let unit = store.fence(unit, number).await.unwrap();
@@ -202,10 +210,11 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
     let due = store.due_at(unit, card(1)).await.err();
     empty
         .kept("ALTER SEQUENCE leases MINVALUE -1 RESTART WITH -1")
-        .await;
+        .await
+        .unwrap();
     let unit = empty.begin(at(100, 0)).await;
     let claim = store.claim(unit).await.err();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(
         place,
@@ -235,7 +244,7 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
 /// - the claim is `Lost`.
 #[tokio::test]
 async fn a_unit_whose_connection_went_is_lost() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let mut unit = empty.begin(at(0, 0)).await;
     let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
@@ -251,17 +260,8 @@ async fn a_unit_whose_connection_went_is_lost() {
     ending.finish().await.unwrap();
 
     let lost = store.claim(unit).await.err();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert!(ended);
     assert_eq!(lost, Some(Failure::Lost));
-}
-
-/// Returns the versions of the flow's migrations that `empty`'s history holds, in order.
-async fn history(empty: &Empty) -> Vec<i64> {
-    let mut reading = empty.database().begin().await.unwrap();
-    sqlx::query_scalar("SELECT version FROM flow_migrations ORDER BY version")
-        .fetch_all(reading.connection())
-        .await
-        .unwrap()
 }
