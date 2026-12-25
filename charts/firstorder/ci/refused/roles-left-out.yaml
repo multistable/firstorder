@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A database with its database roles left out: helm drops a key that a file of values sets to
+# null, and then judges the values that it merged.
+# Helm says: at '/database': missing property 'roles'
+database:
+  roles: null
