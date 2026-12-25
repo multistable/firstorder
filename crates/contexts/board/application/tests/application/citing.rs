@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Cited words, judged by who wrote them: the sort of actor that their door says, for each door.
 
-use std::str::FromStr;
-
 use board_domain::Author;
 use firstorder_board_application::{Read, commit, read_card};
 use serde_json::Value;
@@ -48,7 +46,7 @@ async fn a_turn_drops_a_card_on_its_reporters_words_through_the_page_and_not_the
     .await
     .unwrap();
     let turn = Caller::Turn(Turn {
-        actor: ActorId::from_str("00000000-0000-0000-0000-00000000d001").unwrap(),
+        actor: ActorId::numbered(0xd001),
         kind: Kind::Build,
         card: card(1),
         live: true,
@@ -98,7 +96,7 @@ async fn a_turn_drops_a_card_on_its_reporters_words_through_the_page_and_not_the
 #[test]
 fn each_door_says_the_sort_of_the_author_of_its_words() {
     let judging = judging(&["main"]);
-    let stranger = ActorId::from_str("00000000-0000-0000-0000-00000000e002").unwrap();
+    let stranger = ActorId::numbered(0xe002);
     let judged = |actor: ActorId, via: Open<Via>| judging.author(&actor, &via);
 
     let people = [Via::Page, Via::Cli, Via::Linear, Via::Slack].map(|via| {

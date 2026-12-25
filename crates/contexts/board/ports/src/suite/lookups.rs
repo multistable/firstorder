@@ -2,7 +2,6 @@
 //! The clauses of the lookups outside any unit: a card by its board and its number, and the cards that hold a link to an address, with what a replay finds of the links.
 
 use std::num::NonZeroU32;
-use std::str::FromStr;
 
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
 use wire::log::Event;
@@ -303,10 +302,7 @@ fn unlinked(card: CardId, link: u8) -> Line {
 
 /// Returns the link's id numbered `n`.
 fn link_id(n: u8) -> LinkId {
-    sure(
-        LinkId::from_str(&format!("00000000-0000-0000-0000-{n:012}")),
-        "a link's id",
-    )
+    LinkId::numbered(n.into())
 }
 
 /// Returns the cards that hold a link to `address`, as `linked` finds them.

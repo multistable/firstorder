@@ -6,13 +6,11 @@ mod beside;
 #[cfg(test)]
 mod hand_in;
 
-use std::num::NonZeroU32;
-
 use firstorder_board_domain::{PlanGiven, judge_hand_in};
 use serde_json::Value;
 use wire::Refusal;
 use wire::board::CardType;
-use wire::board::plan::Plan;
+use wire::board::plan::{Dollars, Plan};
 
 use crate::fixtures::{ada, id};
 
@@ -22,7 +20,7 @@ v = 2
 aim = "The log can be exported."
 behind = "nothing: it has no users yet"
 [[criterion]]
-id = 1
+number = 1
 says = "An exported log reads back."
 oracle = "cases"
 "#;
@@ -34,7 +32,7 @@ pub(crate) fn given() -> PlanGiven {
         people: [ada(), id(4)].into(),
         asks: 7,
         types: ["change".parse::<CardType>().unwrap()].into(),
-        ceiling: NonZeroU32::new(1000),
+        ceiling: Dollars::new(1000),
         ..PlanGiven::default()
     }
 }

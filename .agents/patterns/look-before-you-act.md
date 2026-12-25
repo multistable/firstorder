@@ -29,7 +29,7 @@ A command that destroys takes `--yes`. Without it, the command answers with what
 
 The repository's own tool keeps all three for the programs that its checks run.
 
-- **Asked again.** `cargo xtask doctor --install` looks at what the checkout holds, and fetches only a tool that is not there as it is pinned. Each archive's files stand in a folder that is named by the archive's hash, so two installs at once, and one after them, come to the same place: [`tools/xtask/src/doctor.rs`](../../tools/xtask/src/doctor.rs).
+- **Asked again.** `cargo xtask doctor --install` looks at what the checkout holds, and fetches only a tool that is not there as it is pinned. Each archive's program stands in a folder that is named by the archive's hash, and nothing else of the archive is written, so two installs at once, and one after them, come to the same place: [`tools/xtask/src/doctor.rs`](../../tools/xtask/src/doctor.rs).
 - **Pinned to what was judged.** [`tools/xtask/tools.toml`](../../tools/xtask/tools.toml) pins each tool by the hash of its archive and by the hash of the program in it. An archive of other bytes is not unpacked, and the program's bytes are read before each use, so that what runs is what was pinned.
 - **Said before it is done.** `cargo xtask doctor` alone says what is out of place, and changes nothing.
 

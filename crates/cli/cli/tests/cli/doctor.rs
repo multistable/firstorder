@@ -46,9 +46,9 @@ impl DoctorReplay for Finds {
     }
 }
 
-/// Returns the card whose id is `n`.
+/// Returns the card whose id is numbered `n`.
 fn card(n: u8) -> CardId {
-    serde_json::from_value(json!(format!("00000000-0000-0000-0000-{n:012}"))).unwrap()
+    CardId::numbered(n.into())
 }
 
 /// Runs the words of `line`, parted by a space, with `variable` as the value of `FIRSTORDER_DATABASE`, a reader that finds `reading` in every text and `replay` as the part that replays, and returns the exit status and the one line printed, read as JSON.

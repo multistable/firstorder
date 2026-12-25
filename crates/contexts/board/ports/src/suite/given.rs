@@ -42,10 +42,7 @@ pub(super) fn case(failure: Option<&Failure>) -> Option<&'static str> {
 /// Returns the card's id numbered `n`: ids rise as their numbers do. A store's own tests take it too.
 #[must_use]
 pub fn card(n: u8) -> CardId {
-    sure(
-        CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")),
-        "a card's id",
-    )
+    CardId::numbered(n.into())
 }
 
 /// Returns the board's id `name`. A store's own tests take it too.
@@ -157,12 +154,12 @@ pub(super) fn tag(name: &str) -> TagName {
     sure(TagName::from_str(name), "a tag's name")
 }
 
-/// Returns the comment's id numbered `n`.
+/// The number past which the comments' ids are numbered, so that a comment's id never meets a card's.
+const COMMENTS: u128 = 0xc000;
+
+/// Returns the comment's id numbered `n`, past [`COMMENTS`].
 pub(super) fn comment(n: u8) -> CommentId {
-    sure(
-        CommentId::from_str(&format!("00000000-0000-0000-0000-00000000c{n:03}")),
-        "a comment's id",
-    )
+    CommentId::numbered(COMMENTS + u128::from(n))
 }
 
 /// Returns the instant `seconds` whole seconds and `micros` microseconds after the Unix epoch.
@@ -188,10 +185,7 @@ pub(super) fn line(card: CardId, event: Event) -> Line {
     Line {
         card,
         event,
-        actor: sure(
-            ActorId::from_str("00000000-0000-0000-0000-00000000a110"),
-            "an actor's id",
-        ),
+        actor: ActorId::numbered(0xa110),
         via: Via::Laptop,
         policy: PolicyNumber::new(NonZeroU32::MIN),
         cause: None,

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The replay that `doctor --replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it, and one that cannot be reached.
 
-use board_infrastructure::testing::{Empty, TIMEOUTS};
+use board_infrastructure::testing::Empty;
 use board_ports::Store;
 use board_ports::suite::{board, card, created};
+use pg::TestDatabase;
 use serde_json::json;
 use wire::Code;
 use wire::board::{CardId, Replayed};
@@ -46,7 +47,7 @@ async fn two_cards() -> Empty {
 async fn a_log_that_folds_as_kept_answers_its_counts() {
     let empty = two_cards().await;
 
-    let found = replayed(&address(&empty), TIMEOUTS).await;
+    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -69,7 +70,7 @@ async fn a_card_changed_by_hand_is_named_by_its_id() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TIMEOUTS).await;
+    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -95,7 +96,7 @@ async fn a_card_whose_row_is_gone_and_whose_lines_remain_is_named_by_its_id() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TIMEOUTS).await;
+    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -122,7 +123,7 @@ async fn the_replay_answers_where_every_transaction_only_reads() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TIMEOUTS).await;
+    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -154,7 +155,7 @@ async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TIMEOUTS).await;
+    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -173,9 +174,9 @@ async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
 /// - the database holds no table after it.
 #[tokio::test]
 async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_is_made() {
-    let empty = Empty::unshaped(TIMEOUTS).await.unwrap();
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
 
-    let found = replayed(&address(&empty), TIMEOUTS).await;
+    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
     let untouched = empty
         .kept(
             "DO $$ BEGIN
@@ -221,7 +222,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TIMEOUTS).await;
+    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
     let untouched = empty
         .kept(
             "DO $$ BEGIN
@@ -259,7 +260,10 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
 /// - the refusal is `away`, whose fix names `doctor --replay`, and whose details name the database by its socket's folder and its name.
 #[tokio::test]
 async fn a_replay_whose_database_cannot_be_reached_is_away_and_offered_again() {
-    let refused = replayed(NOWHERE, TIMEOUTS).await.err().unwrap();
+    let refused = replayed(NOWHERE, TestDatabase::TIMEOUTS)
+        .await
+        .err()
+        .unwrap();
 
     let (code, _, fix, details) = parts(&refused);
     assert_eq!(code, Code::Away);
