@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# The organisations of the cell, as the job before a roll-out reads them: a list of JSON, each
+# with its id and its first admin. It is made before the job, at each install and upgrade, so
+# that the job reads the list of the release that it runs for.
+{{- $migrate := dict "root" . "part" "migrate" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "firstorder.name" (dict "root" . "part" "organisations") }}
+  labels:
+    {{- include "firstorder.labels" $migrate | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  organisations.json: |
+    {{- toJson .Values.organisations | nindent 4 }}
