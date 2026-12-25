@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 use firstorder_flow_infrastructure::{HISTORY, PostgresCell, PostgresStore, migrate};
-use flow_ports::suite::at;
+use flow_ports::suite::{at, lease};
 use flow_ports::{Cell, Failure, Store};
 use jiff::Timestamp;
 use pg::{Across, Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed_across};
@@ -124,10 +124,10 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
 
 /// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them; the platform's, a due time's removal, which no call makes; and either, the history of migrations, which the migrations' role alone writes.
 ///
-/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role claims the lease in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, reads every place and reads which organisations hold cards due; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`; then the callers' database role and the platform's each read the history.
+/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role claims the lease in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, renews the lease 1, reads every place and reads which organisations hold cards due; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`; then the callers' database role and the platform's each read the history.
 ///
 /// Expected behavior:
-/// - each of the callers' five calls is `Corrupt`, with the code of a right not held, `42501`;
+/// - each of the callers' six calls is `Corrupt`, with the code of a right not held, `42501`;
 /// - the removal, and each read of the history, is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
@@ -142,6 +142,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     let cell = PostgresCell::new(callers.fixed(micros));
     let cell_calls = [
         cell.claim().await.err(),
+        cell.renew(lease(1)).await.err(),
         cell.places().await.map(drop).err(),
         cell.organisations_due(at(0, 0)).await.map(drop).err(),
     ];
@@ -163,7 +164,10 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
 
     let corrupt = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
     assert_eq!([claimed, due], [corrupt.clone(), corrupt.clone()]);
-    assert_eq!(cell_calls, [corrupt.clone(), corrupt.clone(), corrupt]);
+    assert_eq!(
+        cell_calls,
+        [corrupt.clone(), corrupt.clone(), corrupt.clone(), corrupt]
+    );
     assert_eq!(refused, vec![Some("42501".to_owned()); 3]);
 }
 
