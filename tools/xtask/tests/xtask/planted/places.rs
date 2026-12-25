@@ -7,13 +7,15 @@ use super::PLANTED;
 use crate::tree::Tree;
 
 /// Where the files of each rule are put, by the folder of the faults of their language: each a program, or a module, of its own, so that no fault hides another. A language's faults stand beside the code of each member that is written in it, and the rules last named are those that the place's settings leave out, whose files are put there and refused by nothing.
-const PLACES: [(&str, &str, &[&str]); 5] = [
+const PLACES: [(&str, &str, &[&str]); 6] = [
     ("rust", "crates/wire/src/bin", &[]),
     ("typescript", "typescript/firstorder/src/planted", &[]),
     // Nothing reads the declarations of the tools, so their exports need not state their types.
     ("typescript", "ui/tools/src/planted", &["TS9010"]),
     // An import across the edge of a package of `ui/`, by its path and by its name.
     ("ui", "ui/packages/kit/src/planted", &[]),
+    // A sheet of the design system's parts, which the rules of ours that read CSS read.
+    ("css", "ui/design-system/components/planted", &[]),
     ("python", "python/planted", &[]),
 ];
 

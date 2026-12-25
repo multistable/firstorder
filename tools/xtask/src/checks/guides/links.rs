@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `GUIDE-001`: what a guide names is there. Every link leads to a file or folder that git holds, inside the repository; every rule id is one of `rules.toml`; every hub is reached from the root's by links.
+//! `GUIDE-001`: what a guide names is there. Every link leads to a file or folder that git holds, inside the repository; every rule id is one of `rules.toml`, and every design rule's one that the design system's index lists; every hub is reached from the root's by links.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::{Kind, Tree, finding, folder_of, hub_of, markdown};
+use crate::registry::design;
 use crate::finding::{Failure, Finding};
 
 /// The rule.
@@ -33,6 +34,7 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
         .keys()
         .filter_map(|key| Some(key.split_once('-')?.0))
         .collect();
+    let designs = design::rules(root);
     let mut found = Vec::new();
     let mut reached = BTreeSet::new();
     for guide in &tree.guides {
@@ -86,12 +88,38 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
                     "Name a rule that `cargo xtask explain` answers for.",
                 ));
             }
+            found.extend(unlisted(&guide.path, *line, text, &designs));
         }
     }
     if tree.has_hub(".") {
         found.extend(unreached(tree, &reached));
     }
     Ok(found)
+}
+
+/// Returns a finding for each design rule that `text`, the line `line` of the guide at `path`, names and the design system's index does not list, or that it names where the checkout holds no index.
+fn unlisted(
+    path: &str,
+    line: u32,
+    text: &str,
+    designs: &Result<Vec<design::Rule>, String>,
+) -> Vec<Finding> {
+    let mut found = Vec::new();
+    for id in words(text).filter(|word| design::is_id(word)) {
+        let (message, fix) = match designs {
+            Ok(rules) if rules.iter().any(|rule| rule.id == id) => continue,
+            Ok(_) => (
+                format!("`{id}` is no design rule of `{}`.", design::INDEX),
+                "Name a design rule that the index lists: `cargo xtask explain` lists them.",
+            ),
+            Err(why) => (
+                format!("`{id}` names a design rule, and {why}."),
+                design::FIX,
+            ),
+        };
+        found.push(finding(RULE, path, line, &message, fix));
+    }
+    found
 }
 
 /// Returns a finding for each hub that is not reached from the root's by links between hubs.
@@ -168,15 +196,19 @@ fn resolve(from: &str, path: &str) -> Option<String> {
     })
 }
 
+/// Returns each word of `text`: its letters, digits and dashes.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|letter: char| !(letter.is_ascii_alphanumeric() || letter == '-'))
+}
+
 /// Returns each word of `text` that has a rule id's form: two to eight capitals, a dash and three digits.
 fn ids(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|letter: char| !(letter.is_ascii_alphanumeric() || letter == '-'))
-        .filter(|word| {
-            word.split_once('-').is_some_and(|(family, number)| {
-                (2..=8).contains(&family.len())
-                    && family.chars().all(|letter| letter.is_ascii_uppercase())
-                    && number.len() == 3
-                    && number.chars().all(|digit| digit.is_ascii_digit())
-            })
+    words(text).filter(|word| {
+        word.split_once('-').is_some_and(|(family, number)| {
+            (2..=8).contains(&family.len())
+                && family.chars().all(|letter| letter.is_ascii_uppercase())
+                && number.len() == 3
+                && number.chars().all(|digit| digit.is_ascii_digit())
         })
+    })
 }
