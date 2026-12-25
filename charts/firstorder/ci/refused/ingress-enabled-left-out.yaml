@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# An Ingress with whether it is rendered left out, so that it would go unrendered with no word
+# said. Helm drops a key that a file of values sets to null, and then judges the values that it
+# merged.
+# Helm says: at '/ingress': missing property 'enabled'
+ingress:
+  enabled: null

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A host that is an IPv4 address, four numbers with dots: an Ingress takes a name of the DNS, and
+# never an address.
+# Helm says: at '/host': '10.0.0.1' does not match pattern
+host: "10.0.0.1"

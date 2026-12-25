@@ -1,9 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of two units on the fleet: the second waits for the first's lock, and a wait is given up in time.
+//! The clauses of two units on the fleet: the second waits for the first's lock, and a wait is given up in time; and of a place that stands at none, which holds no lock.
 
 use crate::suite::Stores;
-use crate::suite::given::{at, card, engine, fenced, seq, sure};
+use crate::suite::given::{
+    ORGANISATION, OTHER, at, card, case, engine, fenced, fenced_in, kept_in, organisation, seq,
+    sure,
+};
 use crate::{Failure, Store};
+
+/// A place that stands at none holds no lock: another writer may make it while a unit holds it read, and the unit's move then goes only past where that writer left it, or is misused and keeps nothing.
+///
+/// Scenario: a lease is claimed at 0 s. A unit of `acme` at 1 s, fenced for it, reads its place; meanwhile `acme`'s place is kept at the line 4 by another writer, and the unit then makes the card 1 due at 1 s through the line 2. A unit of `beta` at 2 s does the same, its place kept at the line 1 meanwhile, and makes the card 1 due at 2 s through the line 3. Last, each reads its place and when its card 1 is due.
+///
+/// Expected behavior:
+/// - each unit reads its place as none, and the other writer's place is kept while the unit holds it read, without waiting for it;
+/// - `acme`'s move through the line 2, behind the line 4, is `Misused`, and keeps nothing: its place is the line 4, and its card 1 due at no time;
+/// - `beta`'s move through the line 3, past the line 1, is kept: its place is the line 3, and its card 1 due at 2 s.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers<
+    S: Stores,
+>(
+    stores: &S,
+) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    let (ours, theirs) = (stores.store_of(&acme), stores.store_of(&beta));
+    let number = engine(stores, at(0, 0)).await;
+    let unit = fenced_in(stores, &acme, at(1, 0), number).await;
+    let (unit, acme_read) = sure(ours.place(unit).await, "place");
+    stores.keep_place(&acme, seq(4)).await;
+    let behind = ours
+        .mark_due(unit, &[card(1)], at(1, 0), seq(2))
+        .await
+        .err();
+    let unit = fenced_in(stores, &beta, at(2, 0), number).await;
+    let (unit, beta_read) = sure(theirs.place(unit).await, "place");
+    stores.keep_place(&beta, seq(1)).await;
+    let unit = sure(
+        theirs.mark_due(unit, &[card(1)], at(2, 0), seq(3)).await,
+        "mark_due",
+    );
+    stores.finish(unit).await;
+
+    let in_acme = kept_in(stores, &acme, at(3, 0), number, &[card(1)]).await;
+    let in_beta = kept_in(stores, &beta, at(3, 0), number, &[card(1)]).await;
+
+    assert_eq!((acme_read, beta_read), (None, None));
+    assert_eq!(case(behind.as_ref()), Some("Misused"));
+    assert_eq!(in_acme, (Some(seq(4)), vec![None]));
+    assert_eq!(in_beta, (Some(seq(3)), vec![Some(at(2, 0))]));
+}
 
 /// A unit fenced while another is fenced waits until the other ends, then reads what the other kept.
 ///
