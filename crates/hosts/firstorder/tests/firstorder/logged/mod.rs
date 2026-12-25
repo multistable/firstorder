@@ -134,7 +134,7 @@ fn a_value_that_is_not_read_is_one_log_line_and_the_answer_stands() {
     }
     let errors = String::from_utf8_lossy(&unread.stderr);
     let lines: Vec<Value> = errors.lines().map(logged).collect();
-    let told = json!({"level": "WARN", "event": "logging.unread", "outcome": "default", "variable": LOG_VARIABLE, "target": "firstorder::logging"});
+    let told = json!({"level": "WARN", "event": "logging.unread", "outcome": "default", "variable": "FIRSTORDER_LOG", "target": "firstorder::logging"});
     assert_eq!(lines, [told]);
     assert!(!errors.contains("loud"), "{errors}");
     for line in String::from_utf8_lossy(&loudest.stderr).lines() {
