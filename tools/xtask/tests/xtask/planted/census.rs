@@ -44,7 +44,7 @@ fn every_rule_of_ours_that_reads_typescript_has_a_planted_fault() {
 /// Scenario: the files of `tools/xtask/rules/` whose language is CSS are read beside the folders of the planted faults of CSS, each file by its id up to its first `.`, as a finding names it.
 ///
 /// Expected behavior:
-/// - each such rule has its folder, and the three of the design system's sheets are among them.
+/// - each such rule has its folder, and the three of the design system's stylesheets are among them.
 #[test]
 fn every_rule_of_ours_that_reads_css_has_a_planted_fault() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));

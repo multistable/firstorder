@@ -11,7 +11,7 @@ The tool began as a copy of two others, and is changed here. `REUSE.toml` names 
 | munus's `tools/xtask`, by way of kinegraph's | `5ab447bd31afb14566779abdb615758c324d802e` | The form of a finding, what a compiler's message becomes, and how a tool that failed is told from one that judged |
 | munus's `tools/xtask/src/stages/nextest/containers.rs` and `postgres.rs` | `360605d77cbefd7af2b0ad92eb6a412a4a1fc672` | The throwaway Postgres that `verify` starts for the tests that need one: its container's settings and name, the image's pull and its tries, the asking whether the server answers, the address the tests take, a caller's own server, and the words where none can be had |
 | kinegraph's chart, and the checks that hold it | `2fdf3e3c1b88459f20d4d8476f12de492f69b797` | The values that a chart must refuse, each file with the words that helm refuses it with, laid over `values.yaml` |
-| kinegraph's `tools/xtask/rules` and `tools/xtask/planted/css` | `bf926c90881c7c9d5a20e63e66336813ee27bfca` | The three rules that read the design system's sheets, and their planted faults |
+| kinegraph's `tools/xtask/rules` and `tools/xtask/planted/css` | `bf926c90881c7c9d5a20e63e66336813ee27bfca` | The three rules that read the design system's stylesheets, and their planted faults |
 | kinegraph's `tools/xtask/src/land.rs` | `5c02834e974e5facb296e7e423539c949ee75735` | The rule that a record of a read counts for a later head where git merges the read commit with `main`, with no conflict, into the head's tree, by `git merge-tree --write-tree`; the move that a refusal of it gives; and the order that judges no record on a head that is behind `main` |
 
 What differs, and why:

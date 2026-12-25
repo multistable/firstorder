@@ -14,7 +14,7 @@ const PLACES: [(&str, &str, &[&str]); 6] = [
     ("typescript", "ui/tools/src/planted", &["TS9010"]),
     // An import across the edge of a package of `ui/`, by its path and by its name.
     ("ui", "ui/packages/kit/src/planted", &[]),
-    // A sheet of the design system's parts, which the rules of ours that read CSS read.
+    // A stylesheet of the design system's parts, which the rules of ours that read CSS read.
     ("css", "ui/design-system/components/planted", &[]),
     ("python", "python/planted", &[]),
 ];

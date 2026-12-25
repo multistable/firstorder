@@ -71,7 +71,7 @@ fn a_rule_is_explained_by_what_the_list_says() {
 /// - with no index, the design rule exits 2, and says that the checkout holds no index and what writes it; the list exits 0, holds ours, and says on its error why it lists no design rule;
 /// - with the index, the rule held by a reader is said at its leaf's line, as held by a reader, with no planted fault; the one held by a test names the test, at the first line of a leaf that is not there;
 /// - the one that the index does not list exits 2, and says so; the list names each design rule after ours;
-/// - a lint of the sheets is a rule of ours, which names the design rules that it holds.
+/// - a lint of the stylesheets is a rule of ours, which names the design rules that it holds.
 #[test]
 fn a_design_rule_is_explained_from_the_design_systems_index() {
     let tree = Tree::new("explain-design", "");
@@ -129,7 +129,7 @@ fn a_design_rule_is_explained_from_the_design_systems_index() {
         .filter(|line| line.starts_with("cargo xtask explain DS-"));
     assert_eq!(rows.count(), 4, "{}", listed.out);
     assert_eq!(lint.exit, Some(0), "{}", lint.err);
-    let sheet = "[no-looping-animation] tools/xtask/rules/no-looping-animation.css.yml:1: No sheet moves by an animation, or for a time of its own";
+    let sheet = "[no-looping-animation] tools/xtask/rules/no-looping-animation.css.yml:1: No stylesheet moves by an animation, or for a time of its own";
     assert!(lint.out.starts_with(sheet), "{}", lint.out);
     assert!(
         lint.out.contains("(`DS-MOTION-001`, `DS-AGENT-002`)"),

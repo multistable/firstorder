@@ -382,18 +382,18 @@ held = [".config/nextest.toml", "members.toml", "tools/xtask/src/checks/programs
 case = "tools/xtask/tests/xtask/tests.rs::a_test_that_fails_or_waits_is_a_finding"
 unseen = "A test that waits on what the machine does beside it. A system that checks a newly built program on its first run makes that run slow, so `verify` runs each program that the tests start once before any test is timed (`cargo xtask programs`), in CI as on a laptop; the tests run by hand, without the door, on such a system, are not given that, and a test that starts a program can outlast its limit at the program's first run. Nextest runs one test for each logical core, whatever else the machine runs, so a machine at work can still make a test outlast its limit with no fault of the test's. A limit that a test sets itself, such as a wait for a lock, which a machine at work can make it outlast. A slow test of the program's own binary (`firstorder::firstorder`), but the engine's: the runner gives each of those tests 30 s, above the 15 s for which they wait on a program that they start, so such a test that becomes slower than 4 s, short of 30 s, is not found; and the test that kills the served program and starts it again has a bound of its own, five periods of 60 s, so such a test that becomes much slower, short of 300 s, is not found."
 
-# The lints of the design system's sheets, each by the name that its design rules give it.
+# The lints of the design system's stylesheets, each by the name that its design rules give it.
 
 [no-looping-animation]
-rule = "No sheet moves by an animation, or for a time of its own: no `@keyframes`, no `animation` but `none`, and no transition for a time written out, but zero."
+rule = "No stylesheet moves by an animation, or for a time of its own: no `@keyframes`, no `animation` but `none`, and no transition for a time written out, but zero."
 because = "since nothing on a screen loops, and a state changes for the time of a duration design token (`DS-MOTION-001`, `DS-AGENT-002`)"
 fix = "Change the state by a transition of a duration design token, `var(--motion-…)`, as `ui/design-system/foundations/motion.md` says."
 held = ["tools/xtask/rules/no-looping-animation.css.yml"]
 case = "tools/xtask/planted/css/no-looping-animation"
-unseen = "A time that a custom property of the sheet's own holds, read by `var()` as a design token is; and what moves by a script, or on a board, which is no sheet."
+unseen = "A time that a custom property of the stylesheet's own holds, read by `var()` as a design token is; and what moves by a script, or on a board, which is no stylesheet."
 
 [shadow-on-buttons-only]
-rule = "No sheet casts a shadow but a button's: no `box-shadow` or `text-shadow` but `none`, `initial` or one whose every shadow opens with `inset`, and no `drop-shadow()`, in a rule of which a selector does not hold the word `button`."
+rule = "No stylesheet casts a shadow but a button's: no `box-shadow` or `text-shadow` but `none`, `initial` or one whose every shadow opens with `inset`, and no `drop-shadow()`, in a rule of which a selector does not hold the word `button`."
 because = "since only a button stands proud (`DS-SHAPE-002`)"
 fix = "Draw it flat, or as a line that opens with `inset`, as `ui/design-system/foundations/shape.md` says."
 held = ["tools/xtask/rules/shadow-on-buttons-only.css.yml"]
@@ -401,12 +401,12 @@ case = "tools/xtask/planted/css/shadow-on-buttons-only"
 unseen = "A selector that holds the word `button` and names no button; a shadow that a custom property holds, which is seen only where a `box-shadow` or a `text-shadow` takes it, and never in a `filter`; and how far a button stands."
 
 [type-floor]
-rule = "No sheet sets text under 11 px: no size under 11 px written in px, in `font-size` or as the size of `font`."
+rule = "No stylesheet sets text under 11 px: no size under 11 px written in px, in `font-size` or as the size of `font`."
 because = "since 11 px is the floor of the type scale, for captions alone (`DS-TYPE-001`)"
 fix = "Take a size of the type scale, in `ui/design-system/foundations/tokens.json`."
 held = ["tools/xtask/rules/type-floor.css.yml"]
 case = "tools/xtask/planted/css/type-floor"
-unseen = "A size in another unit, such as `0.6rem`, or one that a custom property holds; and a size on a board, which is no sheet."
+unseen = "A size in another unit, such as `0.6rem`, or one that a custom property holds; and a size on a board, which is no stylesheet."
 
 # What follows is no rule of the house: each is what a check's finding is called where
 # the tool that it runs names none.
