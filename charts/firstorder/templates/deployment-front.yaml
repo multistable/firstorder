@@ -21,7 +21,7 @@ spec:
       containers:
         - name: front
           image: {{ include "firstorder.image" . }}
-          # The front alone, listening on every address of the pod: the program listens on the
+          # The front alone, listening on every IPv4 address of the pod: the program listens on the
           # loopback address where it is not told, which nothing outside the pod reaches.
           args:
             - serve

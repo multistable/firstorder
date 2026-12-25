@@ -11,7 +11,7 @@ image:
   digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
 # The front, which answers requests: how many of it run, and the port that it listens on, on
-# every address of its pod.
+# every IPv4 address of its pod.
 front:
   replicas: 2
   port: 7171

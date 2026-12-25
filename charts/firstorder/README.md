@@ -10,7 +10,7 @@ helm template firstorder charts/firstorder --values cell.yaml
 
 Two Deployments of one image, each with a service account of its own:
 
-- **The front**, `serve --part front`, which answers requests. It listens on `front.port`, on every address of its pod, and its Service, of the same name and port, reaches it inside the cluster. `front.replicas` of it run.
+- **The front**, `serve --part front`, which answers requests. It listens on `front.port`, on every IPv4 address of its pod and on no IPv6 one, and its Service, of the same name and port, reaches it inside the cluster. `front.replicas` of it run.
 - **The engine**, `serve --part engine`, which advances cards and acts outside. It listens on nothing, and has no Service and no port. Two of it run: one holds the engine's lease and acts, and the other waits to take it. Since no probe can ask it, a roll-out counts a new engine as available only once it has run for 60 seconds, longer than the 30 that the program waits for its database before it ends, and stops no engine before a new one is available.
 
 Each pod runs under the `restricted` profile of the cluster's pod standards: as the image's own user, 65532, with a root that it cannot write, no capability, the runtime's default system calls, and no token of the cluster's API.
