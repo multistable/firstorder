@@ -5,8 +5,8 @@ use std::borrow::Cow;
 
 use access_ports::suite::{Stores, actor, email};
 use access_ports::{Organisation, Store};
-use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
-use pg::{Bound, Key};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES, bound};
+use pg::Key;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
@@ -103,10 +103,10 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
     .unwrap();
     granting.finish().await.unwrap();
     let callers = empty.as_role(DatabaseRole::Callers);
-    let bound = |key: &str| Bound::new(callers.clone(), Key::read(key).unwrap());
+    let in_organisation = |key: &str| bound(callers.clone(), &key.parse().unwrap());
     let read = "SELECT org::text, actor FROM members ORDER BY org";
 
-    let mut in_acme = bound("acme").begin().await.unwrap();
+    let mut in_acme = in_organisation("acme").begin().await.unwrap();
     let acme: Vec<(String, uuid::Uuid)> = sqlx::query_as(read)
         .fetch_all(in_acme.connection())
         .await
@@ -117,7 +117,7 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
         .await
         .unwrap_err();
     drop(in_acme);
-    let mut in_beta = bound("beta").begin().await.unwrap();
+    let mut in_beta = in_organisation("beta").begin().await.unwrap();
     let beta: Vec<(String, uuid::Uuid)> = sqlx::query_as(read)
         .fetch_all(in_beta.connection())
         .await

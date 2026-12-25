@@ -42,11 +42,6 @@ pub struct Empty {
     served: Database,
 }
 
-/// The database roles and the organisations of an empty database. The test database makes each of access's two database roles that a store may run as, and every organisation's id is a key, so that neither is missing where it is asked.
-#[expect(
-    clippy::expect_used,
-    reason = "a database role that the test database was made with, and an organisation's id as a key, are given, and a test fails where one is not"
-)]
 impl Empty {
     /// Makes the database, runs access's migrations on it as the migrations' role, and runs the store as the callers' database role, which serves every caller but the platform.
     ///
@@ -96,15 +91,10 @@ impl Empty {
         &self.served
     }
 
-    /// Returns the database as the store's database role takes it, bound to the organisation `id`, by its id as its key.
-    ///
-    /// # Panics
-    ///
-    /// Never: every organisation's id is a key.
+    /// Returns the database as the store's database role takes it, bound to the organisation `id`, as [`bound`] binds it.
     #[must_use]
     pub fn bound(&self, id: &OrganisationId) -> Bound {
-        let key = Key::read(id.as_str()).expect("An organisation's id is a key.");
-        Bound::new(self.served.clone(), key)
+        bound(self.served.clone(), id)
     }
 
     /// Begins a unit bound to the organisation `id`, as the board's store of that organisation begins one, which reads the server's clock, so that a token kept in it is live by the database's clock as it is read.
@@ -172,6 +162,21 @@ impl Empty {
     pub async fn remove(self) -> Result<(), Postgres> {
         self.test.remove().await
     }
+}
+
+/// Returns `database` bound to the organisation `id`, by its id as its key, as the program binds a store's database: what a test that reads or writes by hand in one organisation begins its transactions on.
+///
+/// # Panics
+///
+/// Never: every organisation's id is a key.
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "an organisation's id is a key, and a test fails where one is not"
+)]
+pub fn bound(database: Database, id: &OrganisationId) -> Bound {
+    let key = Key::read(id.as_str()).expect("An organisation's id is a key.");
+    Bound::new(database, key)
 }
 
 /// Returns `test` as `role` takes it.

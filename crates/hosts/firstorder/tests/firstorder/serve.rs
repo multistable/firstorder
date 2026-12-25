@@ -46,8 +46,8 @@ pub(crate) async fn fresh() -> TestDatabase {
     .unwrap()
 }
 
-/// The id of the one organisation that the program serves.
-pub(crate) const LOCAL: &str = "local";
+/// The id of the one organisation that the program serves, as access names it.
+pub(crate) const LOCAL: &str = access_infrastructure::LOCAL;
 
 /// Returns `test` as its migrations' role takes it, bound to the one organisation that the program serves, [`LOCAL`]: what a test builds access's store, and the board's units that it hands that store, from.
 pub(crate) fn local(test: &TestDatabase) -> Bound {

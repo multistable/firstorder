@@ -7,9 +7,9 @@ use std::slice;
 use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Found, Store};
-use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
-use firstorder_access_infrastructure::{HISTORY, PostgresStore, migrate};
-use pg::{Bound, Key, TestDatabase};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES, bound};
+use firstorder_access_infrastructure::{HISTORY, LOCAL, PostgresStore, migrate};
+use pg::TestDatabase;
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 
@@ -55,10 +55,7 @@ async fn an_actors_and_a_tokens_rows_are_reached_in_their_organisations_transact
     let mut rows = Vec::new();
     for bound in [Some("acme"), Some("beta"), None] {
         let mut reading = match bound {
-            Some(key) => Bound::new(callers.clone(), Key::read(key).unwrap())
-                .begin()
-                .await
-                .unwrap(),
+            Some(key) => empty.bound(&id(key)).begin().await.unwrap(),
             None => callers.begin().await.unwrap(),
         };
         let found: Vec<(String, String)> = sqlx::query_as(read)
@@ -67,7 +64,7 @@ async fn an_actors_and_a_tokens_rows_are_reached_in_their_organisations_transact
             .unwrap();
         rows.push(found);
     }
-    let in_acme = Bound::new(callers.clone(), Key::read("acme").unwrap());
+    let in_acme = empty.bound(&id("acme"));
     let mut writing = in_acme.begin().await.unwrap();
     let actor_kept = sqlx::query(
         "INSERT INTO actors (org, id, kind, email)
@@ -107,7 +104,7 @@ async fn an_actors_and_a_tokens_rows_are_reached_in_their_organisations_transact
 
 /// The rows that a release before this one kept, which named no organisation, are the organisation `local`'s once this release's migration has run: the one organisation that every release before served.
 ///
-/// Scenario: access's migrations before this release's run on an empty database; Grace's actor 1, the platform's actor 2 and Grace's laptop token 1, made far ahead, are kept by hand as that release keeps them, naming no organisation; access's migrations then all run; the store of `local`, as the callers' database role, reads the token 1 and the actors of Grace's address; as the platform's, asks for its platform's actor with the id 3; and the store of `beta` reads the token 1.
+/// Scenario: access's migrations before this release's run on an empty database; Grace's actor 1, the platform's actor 2 and Grace's laptop token 1, made far ahead, are kept by hand as that release keeps them, naming no organisation; access's migrations then all run; the store of `local`, by the id that access names it by, `LOCAL`, as the callers' database role, reads the token 1 and the actors of Grace's address; as the platform's, asks for its platform's actor with the id 3; and the store of `beta` reads the token 1.
 ///
 /// Expected behavior:
 /// - in `local`, the token 1 is live, Grace's actor 1's, her actor is the actor 1, and the platform is the actor 2, kept before;
@@ -150,25 +147,19 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
     .unwrap();
     writing.finish().await.unwrap();
     migrate(test.database(), ROLES).await.unwrap();
-    let store = |role: &str, key: &str| {
-        let database = test.as_role(role).unwrap();
-        PostgresStore::new(Bound::new(database, Key::read(key).unwrap()))
-    };
+    let in_organisation = |role: &str, key: &str| bound(test.as_role(role).unwrap(), &id(key));
     let grace = email("grace@example.com");
 
-    let local = store(ROLES.callers, "local");
+    let local = PostgresStore::new(in_organisation(ROLES.callers, LOCAL));
     let found = local.token(&token(1).hash()).await.unwrap();
     let actors = local.actors(slice::from_ref(&grace)).await.unwrap();
-    let platform = store(ROLES.platform, "local");
-    let unit = Bound::new(
-        test.as_role(ROLES.platform).unwrap(),
-        Key::read("local").unwrap(),
-    )
-    .begin()
-    .await
-    .unwrap();
-    let (_, kept) = platform.platform(unit, actor(3)).await.unwrap();
-    let other = store(ROLES.callers, "beta")
+    let platform = in_organisation(ROLES.platform, LOCAL);
+    let unit = platform.begin().await.unwrap();
+    let (_, kept) = PostgresStore::new(platform)
+        .platform(unit, actor(3))
+        .await
+        .unwrap();
+    let other = PostgresStore::new(in_organisation(ROLES.callers, "beta"))
         .token(&token(1).hash())
         .await
         .unwrap();
