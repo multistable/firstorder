@@ -52,7 +52,11 @@ fn every_rule_of_ours_that_reads_typescript_has_a_planted_fault() {
 fn without_a_fault(here: &Path, rules: &[String]) -> Vec<String> {
     let planted = here.join("planted");
     let families = places::families();
-    let faulted = |rule: &&String| families.iter().any(|faults| planted.join(faults).join(rule).is_dir());
+    let faulted = |rule: &&String| {
+        families
+            .iter()
+            .any(|faults| planted.join(faults).join(rule).is_dir())
+    };
     let without = rules.iter().filter(|rule| !faulted(rule));
     without.cloned().collect()
 }
