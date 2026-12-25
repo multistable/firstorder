@@ -9,6 +9,7 @@ use wire::{Code, Open, Refusal};
 
 use crate::plan::{
     Found, MilestoneState, PieceState, PlanGiven, at, beside, milestone_state, passed, piece_state,
+    refused,
 };
 
 /// The card of a piece whose state is cut, its card in no role that closes it or in one that this program does not know, that a revision drops, which its acceptance closes.
@@ -61,13 +62,13 @@ pub enum Confirmation {
 ///
 /// # Errors
 ///
-/// Returns every problem at once: a revision that is not the project's newest, `stale`; then each piece of the revision that is cut already and that the revision changes from how it was cut, `piece_already_cut`, since it was cut after the revision was handed in.
+/// Returns the one refusal that says every problem at once, each of its own code, in its `details`, of the code of the first, and so of its class: a revision that is not the project's newest, `stale`; then each piece of the revision that is cut already and that the revision changes from how it was cut, `piece_already_cut`, since it was cut after the revision was handed in.
 pub fn judge_accept(
     revision: NonZeroU32,
     plan: &Plan,
     given: &PlanGiven,
     confirmation: Confirmation,
-) -> Result<Accepting, Vec<Refusal>> {
+) -> Result<Accepting, Box<Refusal>> {
     let mut found: Vec<Found> = newer(revision, given).into_iter().collect();
     found.extend(
         plan.piece
@@ -75,13 +76,8 @@ pub fn judge_accept(
             .enumerate()
             .filter_map(|(index, piece)| beside::changed(piece, index, given)),
     );
-    if !found.is_empty() {
-        return Err(found
-            .into_iter()
-            .map(|(code, problem)| {
-                Refusal::new(code, &problem.message).with_shape(&problem.location)
-            })
-            .collect());
+    if let Some(refusal) = refused(found) {
+        return Err(Box::new(refusal));
     }
     let closes: Vec<Closing> = given
         .cut
