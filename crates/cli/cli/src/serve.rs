@@ -12,9 +12,9 @@ use wire::policy::People;
 use wire::{Envelope, NextAction, Saying, Served};
 
 use crate::answers::misread;
-use crate::commands::{POLICY_CHECK, SERVE};
+use crate::commands::SERVE;
 use crate::database::{self, Addresses, database};
-use crate::policy::{self, Judgements, MEND};
+use crate::policy::{self, Judgements};
 use crate::refused::Refused;
 use crate::shell::quoted;
 use crate::words::{Given, Unread};
@@ -100,11 +100,7 @@ pub(crate) fn answer(
     };
     let (policy, read) = match policy::held(judgements, given.policy) {
         Ok(held) => held,
-        Err(refused) => {
-            let check = format!("{} {}", POLICY_CHECK.line(), quoted(given.policy));
-            let next = vec![NextAction::literal(&check, POLICY_CHECK.says)];
-            return Envelope::refused(&command, *refused, MEND, next).with_args(args);
-        }
+        Err(refused) => return policy::refused(&command, *refused, given.policy, args),
     };
     let serving = Serving {
         database,

@@ -15,7 +15,7 @@ use crate::log::Entry;
 use crate::object::{BoardSpec, Object};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
-use crate::{CaseAnswers, Description, Envelope, Problems, Saying, Served};
+use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Served};
 
 mod shared;
 
@@ -46,6 +46,10 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: "contracts/describe.json",
             text: written(said(schema::<Envelope<Description>>(), KEPT)),
+        },
+        Generated {
+            path: "contracts/listing.json",
+            text: written(answered::<Listing>()),
         },
         Generated {
             path: "contracts/dev-cases.json",
@@ -154,7 +158,7 @@ fn receipt() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what an endpoint of the cards answers, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as `checked` says.
+/// Returns the schema of what an endpoint of the cards answers, or a listing of the commands, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as `checked` says.
 fn answered<R: JsonSchema>() -> Map<String, Value> {
     let mut root = schema::<Envelope<R>>();
     open_within(&mut root, "Target", "form", "locator");

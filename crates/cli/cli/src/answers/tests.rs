@@ -4,10 +4,10 @@
 use std::io::{self, ErrorKind, Write};
 
 use serde_json::{Value, json};
-use wire::{Envelope, Saying};
+use wire::{Envelope, Level, Saying};
 
 use super::{Answer, after, answered, sayer, taken};
-use crate::commands::{COMMANDS, Command, Effect, Level};
+use crate::commands::{COMMANDS, Command, Effect};
 use crate::testing::{program, words};
 use crate::words::{Flag, Form, Need, Place, Places, Takes};
 
@@ -68,13 +68,13 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
 
 /// A command is run, taken and told by its entry in a list alone, so that a new command changes no code that reads the list.
 ///
-/// Scenario: `dev planted` is planted at the end of a list of the test's own, `planted first` and `planted second`, which take nothing; that list answers and takes a line of it, a line of it that gives no word, and a line of no command; the list of two alone is asked the same. No command here is the program's, so a command listed there changes nothing here.
+/// Scenario: `dev planted` is planted at the end of a list of the test's own, `planted first` and `planted second`, which take nothing; that list answers and takes a line of it, a line of it that gives no word, and the line of no word; the list of two alone is asked the same. No command here is the program's, so a command listed there changes nothing here.
 ///
 /// Expected behavior:
 /// - the list with the planted command answers `dev planted card --flag on` with what the planted command answers: the word and the flag's value, exit 0; and takes the line;
 /// - it does not take `dev planted --flag on`, which gives no word;
-/// - a line of no command is refused with a fix that names each command of the list, the two side by side that take the same together, and the planted one last, with what it takes;
-/// - the list of two neither takes `dev planted card --flag on` nor answers it but with that refusal, whose fix names its two commands.
+/// - the line of no word lists its groups, `planted` with its two commands and then `dev` with the planted one, each of level 3, and offers to list each;
+/// - the list of two neither takes `dev planted card --flag on` nor answers it but with the refusal of a line that names no command, whose fix points at the program's listing and which offers it, and then `describe`; its line of no word lists `planted` alone.
 #[test]
 fn a_command_is_run_taken_and_told_by_its_entry_alone() {
     let planted = [BARE, &[PLANTED]].concat();
@@ -88,8 +88,28 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
     assert_eq!(answer(&planted, line), (expected, 0));
     assert!(taken(&planted, &words(line)));
     assert!(!taken(&planted, &words("dev planted --flag on")));
-    let fix = "Give `planted first` or `planted second` and nothing after it, or `dev planted` and one word.";
-    assert_eq!(answer(&planted, "nosuch").0["fix"], fix);
+    let listed = json!({
+        "ok": true,
+        "command": "firstorder",
+        "result": {
+            "listed": [
+                {"words": "planted", "level": 3, "commands": 2},
+                {"words": "dev", "level": 3, "commands": 1},
+            ],
+            "more": 0,
+        },
+        "next_actions": [
+            {
+                "command": "firstorder planted",
+                "description": "List each command of `planted`, the lowest level first.",
+            },
+            {
+                "command": "firstorder dev",
+                "description": "List each command of `dev`, the lowest level first.",
+            },
+        ],
+    });
+    assert_eq!(answer(&planted, ""), (listed, 0));
     assert!(!taken(BARE, &words(line)));
     let refused = json!({
         "ok": false,
@@ -97,17 +117,28 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
         "error": {
             "code": "usage",
             "class": "usage",
-            "message": "This line names no command, or gives one more than it takes.",
+            "message": "This line names no command and no group of commands, or gives a command more than it takes.",
             "retryable": false,
             "details": {"closest": []},
         },
-        "fix": "Give `planted first` or `planted second` and nothing after it.",
-        "next_actions": [{
-            "command": "firstorder describe",
-            "description": "Say what the program is, and the parts that it is made of.",
-        }],
+        "fix": "Give the words of a command, as `firstorder` lists them group by group, and what it takes.",
+        "next_actions": [
+            {
+                "command": "firstorder",
+                "description": "List the program's groups and commands, the lowest level first.",
+            },
+            {
+                "command": "firstorder describe",
+                "description": "Say what the program is, and the parts that it is made of.",
+            },
+        ],
     });
     assert_eq!(answer(BARE, line), (refused, 2));
+    let entries = &answer(BARE, "").0["result"]["listed"];
+    assert_eq!(
+        entries,
+        &json!([{"words": "planted", "level": 3, "commands": 2}])
+    );
 }
 
 /// A line is read by the form of the command that it names before that command runs: a flag may stand before the word by place, and a line that the form does not take is refused with the closest flags as data, and the command never runs; a line that names no command gives the closest commands.
@@ -117,7 +148,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
 /// Expected behavior:
 /// - the flag before the word is read as after it: the planted command answers the word and the flag's value, exit 0;
 /// - the misspelt flag is refused `usage`, exit 2, for `dev planted`, saying that it takes no such flag, with the flag and the closest of its flags, `--flag`, in its details, a fix that names its one flag, and `describe` alone to run next: the planted command, which would answer, did not run;
-/// - the misspelt command is refused for no command, with `dev planted` as the closest under `closest`, and `describe` alone to run next.
+/// - the misspelt command is refused for no command, with `dev planted` as the closest under `closest`, and the program's listing and then `describe` to run next, never the closest.
 #[test]
 fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
     let planted = [BARE, &[PLANTED]].concat();
@@ -155,7 +186,16 @@ fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
         unnamed.0["error"]["details"],
         json!({"closest": ["dev planted"]})
     );
-    assert_eq!(unnamed.0["next_actions"], describe);
+    let offered: Vec<&Value> = unnamed.0["next_actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|action| &action["command"])
+        .collect();
+    assert_eq!(
+        offered,
+        [&json!("firstorder"), &json!("firstorder describe")]
+    );
     assert_eq!(unnamed.1, 2);
 }
 
@@ -180,34 +220,6 @@ fn no_two_commands_words_open_one_another() {
     }
 }
 
-/// What each command of the program's list takes reads as one item of the list that the refusal of a line of no command gives, which parts its items by commas.
-///
-/// Scenario: a line of no command is answered by the program's list, and what each command takes is read.
-///
-/// Expected behavior:
-/// - no command's `given` holds a comma;
-/// - the refusal's fix holds one comma fewer than the list holds groups of commands side by side that take the same, so that each item is one command's or one group's.
-#[test]
-fn what_each_command_takes_reads_as_one_item_of_the_list() {
-    let groups = 1 + COMMANDS
-        .windows(2)
-        .filter(|pair| pair.first().map(|first| first.given) != pair.last().map(|last| last.given))
-        .count();
-
-    let fix = answer(COMMANDS, "nosuch").0["fix"].clone();
-
-    for command in COMMANDS {
-        assert!(
-            !command.given.contains(','),
-            "{}: {}",
-            command.words,
-            command.given
-        );
-    }
-    let commas = fix.as_str().unwrap_or_default().matches(',').count();
-    assert_eq!(commas + 1, groups, "{fix}");
-}
-
 /// An output that refuses every write and every flush with `0`.
 struct Refusing(ErrorKind);
 
@@ -223,7 +235,7 @@ impl Write for Refusing {
 
 /// No usage refusal holds a value that a line gave a flag, so that a secret given as one, a database's address with its password among them, is printed nowhere: a flag is named, and never written with its value.
 ///
-/// Scenario: each flag of each command of the program's list is given a secret, `keeper_s3cret`, joined by `=`, and then as its value before the flag is given again; and each command is given a flag that it does not take, joined to the secret by `=`.
+/// Scenario: each flag of each command of the program's list is given a secret, `keeper_s3cret`, joined by `=`, and then as its value before the flag is given again; and each command is given a flag that it does not take, joined to the secret by `=`; then the program's listing is given `--detail` joined to the secret, and `card`'s the secret as the value of `--detail`, and a flag that it does not take joined to it.
 ///
 /// Expected behavior:
 /// - each line is refused `usage`, exit 2, before the command runs: for its command, with the flag under `details.flag`, where the command takes words after its own, and as naming no command where it takes none;
@@ -253,6 +265,20 @@ fn no_usage_refusal_holds_a_value_given_to_a_flag() {
                 assert_eq!(said["error"]["details"]["flag"], flag, "{line}");
             }
         }
+    }
+    for line in [
+        format!("--detail={SECRET}"),
+        format!("card --detail {SECRET}"),
+        format!("card --nosuch={SECRET}"),
+    ] {
+        let (said, exit) = answer(COMMANDS, &line);
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert!(!said.to_string().contains(SECRET), "{line}: {said}");
     }
 }
 

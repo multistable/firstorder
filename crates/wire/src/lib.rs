@@ -93,6 +93,15 @@ mod serve {
     pub use served::Served;
 }
 
+/// How the command line tells its commands: a command's level, and the listing that the bare program and a group (of commands) alone answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
+mod tree {
+    mod level;
+    mod listing;
+
+    pub use level::Level;
+    pub use listing::{Listed, Listing};
+}
+
 pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};
@@ -105,3 +114,4 @@ pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{Credentials, Saying, Served};
 pub use time::Time;
+pub use tree::{Level, Listed, Listing};
