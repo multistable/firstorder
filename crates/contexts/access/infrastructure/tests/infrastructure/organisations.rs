@@ -6,8 +6,8 @@ use std::borrow::Cow;
 use access_ports::suite::{Stores, actor, email};
 use access_ports::{Organisation, Store};
 use firstorder_access_infrastructure::bound;
-use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
-use pg::Key;
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
+use pg::{Key, TestDatabase};
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
@@ -97,7 +97,7 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
     let mut granting = empty.database().begin().await.unwrap();
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "GRANT SELECT, INSERT ON members TO {}",
-        ROLES.callers
+        TestDatabase::ROLES.callers
     )))
     .execute(granting.connection())
     .await
