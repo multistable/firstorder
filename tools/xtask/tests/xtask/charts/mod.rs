@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::tree::Tree;
 
 mod escapes;
+mod runs;
 
 /// The repository's root.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -73,7 +74,16 @@ fn copied(tree: &Tree, root: &Path, from: &str, to: &str) {
 
 /// Returns each finding of a run of the member's checks, as `<rule> <path>:<line>: <message>`, in order, once no tool has failed.
 fn found(tree: &Tree) -> Vec<String> {
-    let said = tree.xtask("verify --member charts --format json");
+    found_with(tree, &[])
+}
+
+/// Returns what [`found`] does, of a run with the variables `with` too.
+fn found_with(tree: &Tree, with: &[(&str, &str)]) -> Vec<String> {
+    let line = format!(
+        "{} verify --member charts --format json",
+        env!("CARGO_BIN_EXE_xtask")
+    );
+    let said = tree.run_with(&line, with);
     assert!(
         said.err.contains(" and no failed tool in 5 commands"),
         "{}",
