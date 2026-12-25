@@ -8,14 +8,14 @@ use crate::fixtures::bot;
 
 use super::{footing, found, judged, merged, persons, running, says};
 
-/// The program's pull from the card's branch, opened while no build turn of the card ran on that repository, is only the card's claim: so a session that holds the program's credentials, a laptop's own among them, or a turn of another card or of another repository, makes no pull a card's own by naming its branch.
+/// The program's pull from the card's branch, opened while no session of the kind `build` was at work on the card in that repository, is only the card's claim: so a session that holds the program's credentials, a laptop's own among them, or a session at work on another card or in another repository, makes no pull a card's own by naming its branch.
 ///
-/// Scenario: the program's pull from card `FO-12`'s branch, with no build turn of the card running on its repository at its opening, open with a card line that names the card, and merged.
+/// Scenario: the program's pull from card `FO-12`'s branch, with no session of the kind `build` at work on the card in its repository at its opening, open with a card line that names the card, and merged.
 ///
 /// Expected behavior:
 /// - each is the card's claim by its branch, and never its own.
 #[test]
-fn the_programs_pull_from_the_cards_branch_with_no_build_turn_running_is_a_claim() {
+fn the_programs_pull_from_the_cards_branch_with_no_build_session_at_work_is_a_claim() {
     let lined = says(found(), "Card: FO-12");
     let done = PullFound {
         state: merged(),
@@ -28,7 +28,7 @@ fn the_programs_pull_from_the_cards_branch_with_no_build_turn_running_is_a_claim
 
 /// Another account's pull from the card's branch is the card's claim, whatever runs, until an engineer links it: a person's pull opened there first, or another bot's, is never the program's own.
 ///
-/// Scenario: a person's pull from card `FO-12`'s branch, opened before the program's, with a build turn of the card running, before the card asked and while its claim stands open; the same once an engineer answered the claim by linking it; and another bot's pull from the branch, with a build turn running.
+/// Scenario: a person's pull from card `FO-12`'s branch, opened before the program's, with a session of the kind `build` at work on the card, before the card asked and while its claim stands open; the same once an engineer answered the claim by linking it; and another bot's pull from the branch, with a session of the kind `build` at work.
 ///
 /// Expected behavior:
 /// - the person's pull is the card's claim by its branch, asked or not;

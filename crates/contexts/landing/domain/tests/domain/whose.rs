@@ -56,7 +56,7 @@ fn says(pull: PullFound, text: &str) -> PullFound {
     }
 }
 
-/// Returns the footing of card `FO-12` for a pull: its branch is named for its id, the pull's author may write to the repository, no build turn of it ran there at the pull's opening, nothing tripped, no link of it ever held the pull, and it never asked about it.
+/// Returns the footing of card `FO-12` for a pull: its branch is named for its id, the pull's author may write to the repository, no session of the kind `build` was at work on it there at the pull's opening, nothing tripped, no link of it ever held the pull, and it never asked about it.
 fn footing() -> Footing {
     Footing {
         key: "FO-12".parse().unwrap(),
@@ -69,7 +69,7 @@ fn footing() -> Footing {
     }
 }
 
-/// Returns `footing` with a build turn of the card running on the pull's repository at the pull's opening.
+/// Returns `footing` with a session of the kind `build` at work on the card in the pull's repository at the pull's opening.
 fn running(footing: Footing) -> Footing {
     Footing {
         ran: true,
@@ -85,15 +85,15 @@ fn judged(pull: &PullFound, footing: &Footing) -> Whose {
     whose(pull, footing, &PROGRAM.parse().unwrap(), &table)
 }
 
-/// The program's pull from the card's branch, opened while a build turn of the card ran on that repository, is the card's own, whatever its state, and whatever its text names.
+/// The program's pull from the card's branch, opened while a session of the kind `build` was at work on the card in that repository, is the card's own, whatever its state, and whatever its text names.
 ///
-/// Scenario: the program's pull from card `FO-12`'s branch, with a build turn of the card running on its repository at its opening, open, merged, and closed without merging; then open, with a card line that names another card, `FO-30`.
+/// Scenario: the program's pull from card `FO-12`'s branch, with a session of the kind `build` at work on the card in its repository at its opening, open, merged, and closed without merging; then open, with a card line that names another card, `FO-30`.
 ///
 /// Expected behavior:
 /// - open, merged and closed, it is the card's own, by the program;
 /// - with a card line that names another card, it is still the card's own, by the program.
 #[test]
-fn the_programs_pull_from_the_cards_branch_opened_while_its_build_turn_ran_is_its_own() {
+fn the_programs_pull_from_the_cards_branch_opened_while_a_build_session_was_at_work_is_its_own() {
     let footing = running(footing());
 
     for state in [PullState::Open, merged(), PullState::Closed] {
@@ -109,7 +109,7 @@ fn the_programs_pull_from_the_cards_branch_opened_while_its_build_turn_ran_is_it
 
 /// A pull that a live link of the card holds is the card's own, by the way that it was linked, whoever opened it, wherever it comes from, and whatever its state.
 ///
-/// Scenario: a person's pull from a branch that is not the card's, closed without merging, held by a live link of the card made by hand; the same held by one made by an answer to the card's claim; a person's pull from a fork, and a pull that another bot opened, each held by hand; and the program's pull from another card's branch, held by hand, with nothing running.
+/// Scenario: a person's pull from a branch that is not the card's, closed without merging, held by a live link of the card made by hand; the same held by one made by an answer to the card's claim; a person's pull from a fork, and a pull that another bot opened, each held by hand; and the program's pull from another card's branch, held by hand, with no session of the kind `build` at work.
 ///
 /// Expected behavior:
 /// - the person's pull is the card's own by hand, and by an answer;

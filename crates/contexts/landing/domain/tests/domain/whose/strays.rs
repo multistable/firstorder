@@ -11,7 +11,7 @@ use super::{CARD, branch, footing, found, judged, persons, running, says};
 
 /// A pull is one card's own at most: a pull that another card's live link holds is none of this card's, whatever else points it here.
 ///
-/// Scenario: the program's pull from the card's branch, with a build turn of the card running at its opening, and a person's pull whose card line names the card, written by an author who may write, each held by a live link of card `00000000-0000-0000-0000-00000000001e`.
+/// Scenario: the program's pull from the card's branch, with a session of the kind `build` at work on the card at its opening, and a person's pull whose card line names the card, written by an author who may write, each held by a live link of card `00000000-0000-0000-0000-00000000001e`.
 ///
 /// Expected behavior:
 /// - each is none of this card's, being owned by that other card.
@@ -42,7 +42,7 @@ fn a_pull_that_another_cards_live_link_holds_is_none_of_this_cards() {
 
 /// A pull of a repository that the policy does not name is none, before anything else is judged, and a repository is compared as it is written.
 ///
-/// Scenario: the program's pull from the card's branch, with a build turn of the card running at its opening, of `multistable/other`, which the policy does not name; the same pull held by a live link of the card made by hand; and the same pull of `Multistable/Firstorder`, the named repository in other capitals.
+/// Scenario: the program's pull from the card's branch, with a session of the kind `build` at work on the card at its opening, of `multistable/other`, which the policy does not name; the same pull held by a live link of the card made by hand; and the same pull of `Multistable/Firstorder`, the named repository in other capitals.
 ///
 /// Expected behavior:
 /// - each is none, its repository not being named.
@@ -72,9 +72,9 @@ fn a_pull_of_a_repository_that_the_policy_does_not_name_is_none() {
     }
 }
 
-/// The program's pull from another branch than the card's, or from a fork, is none of the card's, whatever its card lines name, with a build turn running or not.
+/// The program's pull from another branch than the card's, or from a fork, is none of the card's, whatever its card lines name, with a session of the kind `build` at work or not.
 ///
-/// Scenario: the program's pull from the branch of another card, `00000000-0000-0000-0000-00000000001e`, whose card line names `FO-12`, with a build turn of `FO-12` running at its opening and with none; the program's pull from a branch that is no card's, `reminder`, with the same line; and the program's pull from a fork, from a branch of `FO-12`'s name.
+/// Scenario: the program's pull from the branch of another card, `00000000-0000-0000-0000-00000000001e`, whose card line names `FO-12`, with a session of the kind `build` at work on `FO-12` at its opening and with none; the program's pull from a branch that is no card's, `reminder`, with the same line; and the program's pull from a fork, from a branch of `FO-12`'s name.
 ///
 /// Expected behavior:
 /// - each is none, as the program's pull from another branch.
@@ -110,9 +110,9 @@ fn the_programs_pull_from_another_branch_is_none_whatever_its_card_lines_name() 
     }
 }
 
-/// The program's pull from the card's branch whose latest commit's push set off a tripwire is none of the card's, with a build turn running and with a card line that names it.
+/// The program's pull from the card's branch whose latest commit's push set off a tripwire is none of the card's, with a session of the kind `build` at work and with a card line that names it.
 ///
-/// Scenario: the program's pull from the card's branch, whose push tripped, with a build turn of the card running at its opening; and the same with none running and a card line that names `FO-12`.
+/// Scenario: the program's pull from the card's branch, whose push tripped, with a session of the kind `build` at work on the card at its opening; and the same with none at work and a card line that names `FO-12`.
 ///
 /// Expected behavior:
 /// - each is none, as tripped.
@@ -135,7 +135,7 @@ fn the_programs_pull_whose_push_tripped_is_none() {
 
 /// A branch named with another form of the card's id is not the card's branch: a branch is compared with the card's whole name, byte for byte.
 ///
-/// Scenario: the program's pull, and a person's, from a branch named for card `FO-12`'s id in capital letters, `fo/team/00000000-0000-0000-0000-00000000000C`, with a build turn of the card running at its opening.
+/// Scenario: the program's pull, and a person's, from a branch named for card `FO-12`'s id in capital letters, `fo/team/00000000-0000-0000-0000-00000000000C`, with a session of the kind `build` at work on the card at its opening.
 ///
 /// Expected behavior:
 /// - the program's pull is none, as from another branch;
@@ -159,7 +159,7 @@ fn a_branch_named_with_another_form_of_the_cards_id_is_not_its_branch() {
 
 /// A pull that a link of the card held, and that was unlinked, is neither its own nor its claim again, however it came to be linked and whatever points it here.
 ///
-/// Scenario: the program's pull from the card's branch, with a build turn of the card running at its opening, unlinked; a person's pull from the card's branch, unlinked after an engineer answered its claim by linking it; the same, unlinked with no claim; and a person's pull whose card line names the card, unlinked.
+/// Scenario: the program's pull from the card's branch, with a session of the kind `build` at work on the card at its opening, unlinked; a person's pull from the card's branch, unlinked after an engineer answered its claim by linking it; the same, unlinked with no claim; and a person's pull whose card line names the card, unlinked.
 ///
 /// Expected behavior:
 /// - each is none, as settled.
@@ -201,7 +201,7 @@ fn a_pull_unlinked_from_the_card_is_never_its_own_or_its_claim_again() {
 
 /// A pull whose claim an engineer answered is never asked about again, whoever opened it, while a claim that stands open or was withdrawn unanswered changes nothing.
 ///
-/// Scenario: a person's pull from the card's branch, and a person's pull whose card line names the card, each with its claim answered with no link written, so not this card's; the program's pull from the card's branch, with a build turn of the card running at its opening, whose claim was so answered; and the person's pull from the branch with its claim open, and withdrawn.
+/// Scenario: a person's pull from the card's branch, and a person's pull whose card line names the card, each with its claim answered with no link written, so not this card's; the program's pull from the card's branch, with a session of the kind `build` at work on the card at its opening, whose claim was so answered; and the person's pull from the branch with its claim open, and withdrawn.
 ///
 /// Expected behavior:
 /// - the answered pulls are none, as settled, the program's among them, which is not the card's own;
