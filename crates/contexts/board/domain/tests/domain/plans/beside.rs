@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The judging of a plan at hand-in beside its project's facts: the policy's ceiling, the card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags, and the people who may sign.
+//! The judging of a plan at hand-in beside its project's facts: the ceiling of a budget, the card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags, and the people who may sign.
 
 use std::num::NonZeroU32;
 
@@ -7,9 +7,9 @@ use firstorder_board_domain::{Declared, PlanGiven, Setter, judge_hand_in};
 use serde_json::json;
 use wire::access::Kind;
 use wire::board::plan::Id;
-use wire::board::{CardType, TagName};
+use wire::board::{Role, TagName};
 
-use super::{LEAST, given, plan, problems, said, written};
+use super::{LEAST, cut_as, given, plan, problems, said, taking, written};
 use crate::fixtures::declared;
 
 /// A piece that the tests add to the least plan: `one`, which proves criterion 1.
@@ -42,11 +42,7 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
         ..given()
     };
     let cut = PlanGiven {
-        cut: plan(&format!("{LEAST}{ONE}"))
-            .piece
-            .into_iter()
-            .map(|piece| (piece.id.clone(), piece))
-            .collect(),
+        cut: cut_as(&format!("{LEAST}{ONE}"), Role::Working),
         ..given()
     };
     let areas = PlanGiven {
@@ -157,11 +153,7 @@ fn a_plan_not_written_against_the_newest_revision_is_stale() {
 #[test]
 fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
     let beside = PlanGiven {
-        cut: plan(&format!("{LEAST}{ONE}"))
-            .piece
-            .into_iter()
-            .map(|piece| (piece.id.clone(), piece))
-            .collect(),
+        cut: cut_as(&format!("{LEAST}{ONE}"), Role::Working),
         dropped: ["gone".parse::<Id>().unwrap()].into(),
         tags: [of_area("area:log"), of_area("area:read")].into(),
         newest: NonZeroU32::new(4),
@@ -218,11 +210,7 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
 fn what_the_project_gives_lets_a_plan_that_holds_be_handed_in() {
     let tag: TagName = "area:log".parse().unwrap();
     let beside = PlanGiven {
-        cut: plan(&format!("{LEAST}{ONE}"))
-            .piece
-            .into_iter()
-            .map(|piece| (piece.id.clone(), piece))
-            .collect(),
+        cut: cut_as(&format!("{LEAST}{ONE}"), Role::Working),
         tags: [(
             tag,
             Declared {
@@ -260,16 +248,12 @@ fn what_the_project_gives_lets_a_plan_that_holds_be_handed_in() {
 fn a_cut_piece_carried_as_it_was_is_not_judged_by_its_cards_type_and_tags() {
     let text = format!("{LEAST}{ONE}tags = [\"area:log\", \"area:read\"]\n");
     let since = PlanGiven {
-        types: ["question".parse::<CardType>().unwrap()].into(),
+        board: taking(&["question"]),
         tags: [of_area("area:log"), of_area("area:read")].into(),
         ..given()
     };
     let cut = PlanGiven {
-        cut: plan(&text)
-            .piece
-            .into_iter()
-            .map(|piece| (piece.id.clone(), piece))
-            .collect(),
+        cut: cut_as(&text, Role::Working),
         ..since.clone()
     };
 
@@ -285,10 +269,10 @@ fn a_cut_piece_carried_as_it_was_is_not_judged_by_its_cards_type_and_tags() {
 
 /// The refusals beside a project's facts say what is wrong and how to mend it, and those of a revision against what its project already did are of the class `conflict`.
 ///
-/// Scenario: beside a project with no owner whose newest revision is the 4th, whose card holds no ask, whose earlier revision dropped `one` and whose board takes `change` alone, a plan is handed in written against the revision 3, with a decision on the ask 1, a piece `one` of the type `chore`, and a milestone `m` that its owner signs.
+/// Scenario: beside a project with no owner whose newest revision is the 4th, whose card holds no ask, whose earlier revision dropped `one`, whose board takes `change` alone and whose ceiling of a budget is 1000 US dollars, a plan is handed in written against the revision 3, with a budget of 1001, a decision on the ask 1, a piece `one` of the type `chore`, and a milestone `m` that its owner signs.
 ///
 /// Expected behavior:
-/// - it answers, in this order: `stale`, conflict, "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."; `decision_unknown`, invalid, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, conflict, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `type_unknown`, invalid, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, invalid, "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.".
+/// - it answers, in this order: `stale`, conflict, "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."; `budget_over_ceiling`, invalid, "The plan's budget is 1001 US dollars, above the ceiling of a budget, 1000 US dollars: give it 1000 at most."; `decision_unknown`, invalid, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, conflict, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `type_unknown`, invalid, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, invalid, "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.".
 #[test]
 fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
     let beside = PlanGiven {
@@ -300,7 +284,7 @@ fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
     };
     let text = format!(
         "{}\n[[decision]]\nask = 1\n{ONE}type = \"chore\"\n{M}",
-        LEAST.replace("v = 2\n", "v = 2\non = 3\n")
+        LEAST.replace("v = 2\n", "v = 2\non = 3\nbudget = 1001\n")
     );
 
     let found: Vec<_> = judge_hand_in(&plan(&text), &beside)
@@ -325,6 +309,11 @@ fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
                 "stale",
                 "conflict",
                 "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."
+            ),
+            row(
+                "budget_over_ceiling",
+                "invalid",
+                "The plan's budget is 1001 US dollars, above the ceiling of a budget, 1000 US dollars: give it 1000 at most."
             ),
             row(
                 "decision_unknown",

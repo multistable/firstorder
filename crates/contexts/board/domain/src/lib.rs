@@ -27,6 +27,8 @@ pub use moves::{
     PlatformRow, ROLES, accepted_work, agent_choices, awaits_yes, judge_agent_move,
     judge_person_move, judge_platform_move, platform_moves,
 };
-pub use plan::{PieceOrMilestone, PlanGiven, circles, judge_hand_in};
+pub use plan::{
+    CutPiece, PieceOrMilestone, PieceState, PlanGiven, circles, judge_hand_in, met, piece_state,
+};
 pub use round_robin::{Entering, engineer_for, pick, reassignee};
 pub use tags::{disagreement, in_effect};
