@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# In the kept copies of what each chart renders, which CHART-004 holds to what it renders now.
+id: CHART-005
+language: yaml
+severity: error
+message: The chart makes a Secret, whose data is a value of its release, which anyone who reads the release reads.
+note: Take the name of a Secret that the cluster holds as a value, and mount it.
+files: ["charts/*/ci/rendered/*.yaml"]
+rule:
+  kind: block_mapping_pair
+  all:
+    - has: { field: key, regex: '^kind$' }
+    - has: { field: value, regex: '^Secret$' }

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A chart that every check of the member takes, into which each test plants one fault.
+apiVersion: v2
+name: greeter
+description: A chart that renders a greeting.
+version: 0.1.0
+icon: https://example.com/icon.png

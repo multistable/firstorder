@@ -41,6 +41,11 @@ cargo xtask queries [--format text|json|github]
 cargo xtask programs [--format text|json|github]
     runs once each program that the tests start, before any test is timed: nextest's listing builds the tests as its run does and runs each test binary, and then each program of the workspace runs with no words and no input. A system that checks a newly built program on its first run makes that run slow, and each test that starts it would wait on it
     exit 0: each ran, or the build failed, which the tests' check says; 2: nextest cannot be run, or its listing cannot be read
+cargo xtask charts lint|values|rendered|cluster [--format text|json|github]
+cargo xtask charts rendered --write
+    holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the copy under `ci/rendered/` of what it renders with each file of its values; and `cluster` each copy to the strict schemas of the kinds that it renders, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
+    --write    writes each copy as the chart renders it now, and says which it wrote
+    exit 0: none, or written; 1: at least one; 2: helm or kubeconform failed, or a chart does not render
 cargo xtask gen [--check [--format text|json|github]]
     writes each generated file from its source, and each hub's first line and map
     --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
@@ -106,6 +111,10 @@ pub(crate) enum Asked {
     Queries(Form),
     /// The programs that the tests start, each run once.
     Programs(Form),
+    /// The charts, held to what this check of them asks.
+    Charts(Charts, Form),
+    /// The kept copies of what each chart renders, written again.
+    Rendered,
     /// The generated files.
     Gen(Gen),
     /// The files, scanned for secrets.
@@ -131,6 +140,19 @@ pub(crate) enum Doctor {
     Judge,
     /// Put it in place, and then say what is not.
     Install,
+}
+
+/// What a check of the charts holds them to.
+#[derive(Clone, Copy)]
+pub(crate) enum Charts {
+    /// `helm lint`.
+    Lint,
+    /// Each chart's schema of values, and the values that it must refuse.
+    Values,
+    /// The kept copy of what each renders.
+    Rendered,
+    /// Those copies, to the kept schemas of Kubernetes' kinds.
+    Cluster,
 }
 
 /// What to do about the generated files.
@@ -172,6 +194,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         Some("schemas") => return form("schemas", words).map(Asked::Schemas),
         Some("queries") => return form("queries", words).map(Asked::Queries),
         Some("programs") => return form("programs", words).map(Asked::Programs),
+        Some("charts") => return charts(words),
         Some("gen") => {
             return match words.next() {
                 None => Ok(Asked::Gen(Gen::Write)),
@@ -352,6 +375,30 @@ fn between(given: &[(&str, Vec<&str>)]) -> Result<Option<(String, String)>, Stri
         [base, head] if id(base) && id(head) => Ok(Some((base.to_owned(), head.to_owned()))),
         _ => Err("`--between` takes two commits by their ids".to_owned()),
     }
+}
+
+/// Returns what the words after `charts` ask for.
+fn charts<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Asked, String> {
+    let (named, check) = match words.next() {
+        Some("lint") => ("lint", Charts::Lint),
+        Some("values") => ("values", Charts::Values),
+        Some("rendered") => ("rendered", Charts::Rendered),
+        Some("cluster") => ("cluster", Charts::Cluster),
+        _ => return Err("`charts` takes `lint`, `values`, `rendered` or `cluster`".to_owned()),
+    };
+    let mut words = words.peekable();
+    if words.next_if_eq(&"--write").is_some() {
+        return match (check, words.next()) {
+            (Charts::Rendered, None) => Ok(Asked::Rendered),
+            (Charts::Rendered, Some(other)) => {
+                Err(format!("`charts rendered --write` takes no `{other}`"))
+            }
+            (Charts::Lint | Charts::Values | Charts::Cluster, _) => {
+                Err(format!("`charts {named}` takes no `--write`"))
+            }
+        };
+    }
+    form(&format!("charts {named}"), words).map(|form| Asked::Charts(check, form))
 }
 
 /// Returns what the words after `doctor` ask for.

@@ -5,6 +5,8 @@ mod ast_grep;
 mod cargo;
 mod deny;
 mod github;
+mod helm;
+mod kubeconform;
 mod zizmor;
 
 use std::path::Path;
@@ -29,6 +31,10 @@ pub(crate) enum Report {
     Files,
     /// GitHub's workflow commands of an error, as oxlint and vitest print them.
     Github,
+    /// What `helm lint` prints of each chart that it holds to its rules.
+    Helm,
+    /// Kubeconform's JSON, of the manifests that their schemas refuse.
+    Kubeconform,
     /// This tool's own: a finding on each line, as JSON.
     Own,
     /// pnpm's, of an install: a lock that does not hold what the package's manifest asks, a fault of the tree.
@@ -61,6 +67,8 @@ impl Report {
             Self::CargoDeny => deny::read(root, &printed.stderr),
             Self::Files => stdout.lines().filter_map(|line| file(root, line)).collect(),
             Self::Github => github::read(stdout),
+            Self::Helm => helm::read(stdout),
+            Self::Kubeconform => kubeconform::read(stdout),
             Self::Own => stdout.lines().filter_map(own).collect(),
             Self::Pnpm => pnpm(&printed.stderr).into_iter().collect(),
             Self::Tsc => stdout.lines().filter_map(tsc).collect(),

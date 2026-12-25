@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The kept copies of what each chart renders, one under `ci/rendered/` for each file of its values, by that file's name (CHART-004), which `cargo xtask charts rendered --write` writes. A copy is what helm renders with the schema passed, so that a value that the schema does not take is one finding, `values`'; a file of values that helm does not render breaks a template, which `lint` names.
+
+use std::path::Path;
+
+use super::{Chart, Helm, Schema, charts, yaml};
+use crate::finding::{Failure, Finding, sentence};
+use crate::pins;
+use crate::registry;
+
+/// The rule.
+const RULE: &str = "CHART-004";
+
+/// Returns a finding for each copy that is not what its chart renders now, for each file of values whose copy is not kept, and for each copy that no file of values renders.
+pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Finding>, Failure> {
+    let fix = registry::fix(RULE)?;
+    let finding = |path: String, line: u32, message: String| Finding {
+        path,
+        line,
+        rule: RULE.to_owned(),
+        message: sentence(&message),
+        fix: fix.clone(),
+    };
+    let mut found = Vec::new();
+    for chart in charts {
+        let all = chart.values(root)?;
+        let kept = format!("{}/ci/rendered", chart.folder);
+        for values in &all {
+            let Some(now) = rendered(root, helm, chart, values.over.as_deref())? else {
+                continue;
+            };
+            let copy = format!("{kept}/{}", values.name);
+            let Ok(was) = std::fs::read_to_string(root.join(&copy)) else {
+                let what = format!(
+                    "the chart keeps no copy of what it renders with `{}`",
+                    values.file(chart)
+                );
+                found.push(finding(copy, 1, what));
+                continue;
+            };
+            if let Some((line, what)) = differs(&was, &now) {
+                let what = format!(
+                    "what the chart renders with `{}` is not its kept copy here: {what}",
+                    values.file(chart)
+                );
+                found.push(finding(copy, line, what));
+            }
+        }
+        for name in yaml(root, &kept)? {
+            if !all.iter().any(|values| values.name == name) {
+                let what = format!(
+                    "no file of the chart's values is named `{name}`, so nothing renders this copy"
+                );
+                found.push(finding(format!("{kept}/{name}"), 1, what));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Writes the copy of what each chart renders with each file of its values, and returns a line for each that it wrote, or the failure of a file of values that helm does not render.
+pub(crate) fn write(root: &Path) -> Result<String, Failure> {
+    let charts = charts(root)?;
+    if charts.is_empty() {
+        return Ok(String::new());
+    }
+    let helm = Helm::new(root, pins::path(root)?)?;
+    let mut written = String::new();
+    for chart in &charts {
+        let kept = format!("{}/ci/rendered", chart.folder);
+        for values in chart.values(root)? {
+            let Some(now) = rendered(root, &helm, chart, values.over.as_deref())? else {
+                let what = format!(
+                    "helm does not render `{}` with `{}`",
+                    chart.folder,
+                    values.file(chart)
+                );
+                return Err(Failure::new(
+                    "helm",
+                    &what,
+                    "run `cargo xtask charts lint`, and mend what it names",
+                ));
+            };
+            let copy = format!("{kept}/{}", values.name);
+            let wrote = std::fs::create_dir_all(root.join(&kept))
+                .and_then(|()| std::fs::write(root.join(&copy), now));
+            wrote.map_err(|error| {
+                let what = format!("`{copy}` cannot be written: {error}");
+                Failure::new("xtask", &what, "see that the folder can be written to")
+            })?;
+            written.push_str("wrote ");
+            written.push_str(&copy);
+            written.push('\n');
+        }
+    }
+    Ok(written)
+}
+
+/// Returns what `chart` renders now with `over` laid over its values, with the schema passed, or none where helm does not render it.
+fn rendered(
+    root: &Path,
+    helm: &Helm,
+    chart: &Chart,
+    over: Option<&str>,
+) -> Result<Option<String>, Failure> {
+    let over: Vec<&str> = over.into_iter().collect();
+    Ok(helm.render(root, (chart, &over), Schema::Passed)?.ok())
+}
+
+/// Returns the first line at which `now` differs from `was`, from 1, with what each holds there; or none where they are the same.
+fn differs(was: &str, now: &str) -> Option<(u32, String)> {
+    if was == now {
+        return None;
+    }
+    let (mut was, mut now) = (was.split('\n'), now.split('\n'));
+    let mut line = 1;
+    loop {
+        match (was.next(), now.next()) {
+            (Some(kept), Some(made)) if kept == made => line += 1,
+            (kept, made) => {
+                let said = |text: Option<&str>| {
+                    text.map_or_else(|| "nothing".to_owned(), |text| format!("`{}`", text.trim()))
+                };
+                return Some((
+                    line,
+                    format!(
+                        "it keeps {}, and the chart renders {}",
+                        said(kept),
+                        said(made)
+                    ),
+                ));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Where a kept copy differs from what is rendered now.
+
+    use super::differs;
+
+    /// The first line that differs is named, with what each holds there, and a copy that ends sooner keeps nothing there.
+    ///
+    /// Scenario: a copy that is the same, one whose third line differs, and one that ends a line before what is rendered, with no line break at its end.
+    ///
+    /// Expected behavior:
+    /// - the first is no difference;
+    /// - the second differs at its third line, with both lines;
+    /// - the third differs at the line that it lacks, where it keeps nothing.
+    #[test]
+    fn the_first_line_that_differs_is_named() {
+        let now = "a\nb\nc";
+
+        let same = differs(now, now);
+        let third = differs("a\nb\nd", now);
+        let shorter = differs("a\nb", now);
+
+        assert_eq!(same, None);
+        assert_eq!(
+            third,
+            Some((3, "it keeps `d`, and the chart renders `c`".to_owned()))
+        );
+        assert_eq!(
+            shorter,
+            Some((3, "it keeps nothing, and the chart renders `c`".to_owned()))
+        );
+    }
+}

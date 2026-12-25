@@ -199,6 +199,38 @@ run = "uv run --directory python --locked ruff format --check --output-format gi
 report = "github"
 fix = "Run `uv run --directory python --locked ruff format`."
 
+[member.charts]
+holds = "The Helm charts that install the program in a cluster."
+
+# Each chart, as `helm lint` holds it, with each file of its values. Its schema is
+# `values`' to hold, so that a value that the schema does not take is one finding.
+[member.charts.check.lint]
+run = "xtask charts lint --format json"
+report = "own"
+fix = "Mend the chart as `cargo xtask explain {code}` says."
+
+[member.charts.check.values]
+run = "xtask charts values --format json"
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+[member.charts.check.rendered]
+run = "xtask charts rendered --format json"
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+[member.charts.check.cluster]
+run = "xtask charts cluster --format json"
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+# The rules of ours that read what a chart renders, in the copies that `rendered` holds
+# to what it renders now.
+[member.charts.check.rules]
+run = "ast-grep scan --json=stream charts"
+report = "ast-grep"
+fix = "Change the chart as `cargo xtask explain {code}` says."
+
 [member.docs]
 holds = "The public prose: what firstorder promises, decides and stands for."
 
