@@ -120,11 +120,27 @@ pub fn read_in_arm(text: &str) -> Result<u32, std::num::ParseIntError> {
 pub fn read_in_condition(text: &str) -> Result<u32, std::num::ParseIntError> {
     let read = text.parse::<u32>();
     if let Err(failure) = &read {
-        // The fault of LOG-005: the failure is logged under its `if let`, and returned by a call on it.
+        // The fault of LOG-005: the failure is logged under its `if let`, and handed on whole by `clone`.
         tracing::warn!(event = "number.read", outcome = "failed");
         return Err(failure.clone());
     }
     read
+}
+
+/// Answers the card, or a refusal that holds the whole failure, which it logs too.
+///
+/// # Errors
+///
+/// A refusal, where the store failed.
+pub fn refused_from(read: Result<u32, Failure>) -> Result<u32, Refused> {
+    match read {
+        Ok(card) => Ok(card),
+        Err(failure) => {
+            // The fault of LOG-005: the failure is logged in its arm, and handed on whole in the refusal.
+            tracing::warn!(event = "card.read", outcome = "failed");
+            Err(Refused::from(failure))
+        }
+    }
 }
 
 /// Reads a number in a span that logs the failure that it returns.
@@ -244,6 +260,14 @@ impl Failure {
 pub enum Refused {
     /// The store did not answer.
     Busy,
+    /// The store failed, by the code of its failure.
+    Failed(&'static str),
+}
+
+impl From<Failure> for Refused {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure.code)
+    }
 }
 
 /// Answers the card, or a refusal where the store failed: the edge that handles the failure, which logs it once and answers a refusal of its own.
@@ -300,4 +324,40 @@ pub fn read_or_nothing(text: &str) -> Option<u32> {
             tracing::warn!(event = "number.read", outcome = "failed");
         })
         .ok()
+}
+
+/// Answers the card, or a refusal made from the failure's code: the edge that logs the failure once, with its code, and answers the code alone.
+///
+/// # Errors
+///
+/// A refusal, where the store failed.
+pub fn shown_by_code(read: Result<u32, Failure>) -> Result<u32, Refused> {
+    match read {
+        Ok(card) => Ok(card),
+        Err(failure) => {
+            tracing::warn!(
+                event = "card.read",
+                outcome = "failed",
+                code = failure.code()
+            );
+            Err(Refused::Failed(failure.code()))
+        }
+    }
+}
+
+/// Answers the card, or a refusal made in `map_err` from the failure's code: the same edge, in the form of a chain.
+///
+/// # Errors
+///
+/// A refusal, where the store failed.
+pub fn shown_by_map(read: Result<u32, Failure>) -> Result<u32, Refused> {
+    let card = read.map_err(|failure| {
+        tracing::warn!(
+            event = "card.read",
+            outcome = "failed",
+            code = failure.code()
+        );
+        Refused::Failed(failure.code())
+    })?;
+    Ok(card)
 }

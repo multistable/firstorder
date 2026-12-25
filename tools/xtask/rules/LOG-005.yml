@@ -1,42 +1,54 @@
 # SPDX-License-Identifier: Apache-2.0
-# A failure that is logged where it is returned: a log line in a closure that maps or looks at a
-# failure on its way out, unless its chain drops the failure there, or that replaces it and
-# gives a failure back; a log line under an `Err` arm or an `if let Err` before an `Err` that carries
-# the failure which that pattern binds; or `err` in `#[instrument]`, which logs what its
-# function returns.
+# A failure that is logged where it is handed on whole: a log line in a closure of `inspect_err`,
+# unless its chain drops the failure there; a log line in a closure of `map_err` or `or_else`
+# whose value hands on the failure that it is given; a log line under an `Err` arm or an
+# `if let Err` before an `Err` that hands on the failure which that pattern binds; or `err` in
+# `#[instrument]`, which logs what its function returns. A failure is handed on whole as a value
+# or an argument of its own, as a field's value, or through `into`, `clone` or `to_owned`; a
+# value made from a part of it, as its code, is the edge's own answer.
 id: LOG-005
 language: rust
 severity: error
 message: The failure is logged and returned, so the edge that handles it logs it a second time.
 note: Return the failure and log nothing here; the edge that handles it logs it once.
 utils:
-  returned:
+  dropped:
+    inside:
+      kind: field_expression
+      has: { field: field, regex: '^(ok|unwrap_or|unwrap_or_default|unwrap_or_else|is_ok|is_err)$' }
+  inspected:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: field_expression
+          has: { field: field, regex: '^inspect_err$' }
+        - kind: scoped_identifier
+          has: { field: name, regex: '^inspect_err$' }
+    not: { matches: dropped }
+  mapped:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: field_expression
+          has: { field: field, regex: '^(map_err|or_else)$' }
+        - kind: scoped_identifier
+          has: { field: name, regex: '^(map_err|or_else)$' }
+    not: { matches: dropped }
+  # `$FAILURE` handed on whole: an argument, a field's value, a block's value, or the receiver
+  # of `into`, `clone` or `to_owned`; never the receiver of another method, nor a field of it.
+  whole:
+    kind: identifier
+    pattern: $FAILURE
     any:
-      - { kind: return_expression, regex: '^return\s+(Result::)?Err\b' }
-      - { kind: call_expression, regex: '^(Result::)?Err\s*\(' }
-  called:
-    kind: call_expression
-    has:
-      field: function
-      any:
-        - kind: field_expression
-          has: { field: field, regex: '^(map_err|inspect_err)$' }
-        - kind: scoped_identifier
-          has: { field: name, regex: '^(map_err|inspect_err)$' }
-    # A chain that drops the failure after it is logged handles it there.
-    not:
-      inside:
-        kind: field_expression
-        has: { field: field, regex: '^(ok|unwrap_or|unwrap_or_default|unwrap_or_else|is_ok|is_err)$' }
-  replaced:
-    kind: call_expression
-    has:
-      field: function
-      any:
-        - kind: field_expression
-          has: { field: field, regex: '^or_else$' }
-        - kind: scoped_identifier
-          has: { field: name, regex: '^or_else$' }
+      - inside: { kind: arguments }
+      - inside: { kind: field_initializer }
+      - inside: { kind: shorthand_field_initializer }
+      - inside: { kind: block }
+      - inside:
+          kind: field_expression
+          has: { field: field, regex: '^(into|clone|to_owned)$' }
   bound:
     kind: tuple_struct_pattern
     regex: '^(Result::)?Err\b'
@@ -44,22 +56,27 @@ utils:
   carried:
     kind: call_expression
     regex: '^(Result::)?Err\s*\('
-    has: { field: arguments, has: { stopBy: end, kind: identifier, pattern: $FAILURE } }
+    has: { field: arguments, has: { stopBy: end, matches: whole } }
+  given:
+    kind: closure_expression
+    has: { field: parameters, has: { stopBy: end, kind: identifier, pattern: $FAILURE } }
 rule:
   any:
     - matches: logs
       inside:
         kind: closure_expression
         stopBy: end
-        inside: { kind: arguments, inside: { matches: called } }
+        inside: { kind: arguments, inside: { matches: inspected } }
+    # The closure's parameter, `$FAILURE`, handed on whole from its body.
     - matches: logs
       inside:
-        kind: closure_expression
         stopBy: end
-        has: { stopBy: end, matches: returned }
-        inside: { kind: arguments, inside: { matches: replaced } }
-    # The failure that the pattern binds, `$FAILURE`, is the one that the `Err` after it carries,
-    # as itself or through a call on it; an `Err` of another value is the edge's own answer.
+        matches: given
+        has: { field: body, has: { stopBy: end, matches: whole } }
+        inside: { kind: arguments, inside: { matches: mapped } }
+    # The failure that the pattern binds, `$FAILURE`, is the one that the `Err` after it hands
+    # on whole; an `Err` of another value, or of a value made from a part of it, is the edge's
+    # own answer.
     - kind: expression_statement
       has: { matches: logs }
       inside:
