@@ -10,7 +10,9 @@ use firstorder_board_infrastructure::PostgresStore;
 use firstorder_board_infrastructure::testing::Empty;
 use pg::{Bound, Key};
 use wire::Sample;
-use wire::board::{ActorId, Command, CommandKey, LinkAdded, LinkId, LinkKind, Receipt, Target};
+use wire::board::{
+    ActorId, Command, CommandKey, LinkAdded, LinkId, LinkKind, LinkRemoved, Receipt, Target,
+};
 use wire::log::Event;
 use wire::policy::default_policy;
 
@@ -81,13 +83,14 @@ fn revision_and_links(read: Option<Read>) -> Option<(u32, usize)> {
 
 /// One card's id lives in two organisations, each with its own head, its own numbers of lines, cards and policies, and its own links.
 ///
-/// Scenario: on one database, the organisations `one` and `two` each follow their log before any line, and each keeps the default policy, whose board is `main`. `one` creates the card 1 on `main`; `two` creates the card 1 on `main` too, in one unit with a link of it to an address, and then the card 2. Each follows its log, reads the card 1, reads `main`'s cards numbered 1 and 2, finds the cards linked to the address, and replays its log.
+/// Scenario: on one database, the organisations `one` and `two` each follow their log before any line, and each keeps the default policy, whose board is `main`. `one` creates the card 1 on `main`; `two` creates the card 1 on `main` too, in one unit with a link of it to an address, and then the card 2. Each follows its log, reads the card 1, and `one` reads the card 2, which only `two` holds; each reads `main`'s cards numbered 1 and 2, finds the cards linked to the address, and replays its log.
 ///
 /// Expected behavior:
 /// - before any line, each follows no line and stands at no head;
 /// - each keeps its policy as its own number 1;
 /// - `one`'s log holds the line 1 alone, at the head 1; `two`'s the lines 1, 2 and 3, at the head 3;
 /// - `one` reads its card 1 at its revision 1 with no link, and `two` its own at revision 2 with one link;
+/// - `one` reads no card 2;
 /// - `main`'s number 1 is the card 1 in each, and its number 2 the card 2 in `two` and no card in `one`;
 /// - the address finds no card in `one` and the card 1 in `two`;
 /// - `one`'s replay folds 1 card from 1 line, and `two`'s 2 cards from 3 lines, and neither finds a card drifted.
@@ -111,6 +114,7 @@ async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbe
     let cards = (
         revision_and_links(one.read_card(card(1)).await.unwrap()),
         revision_and_links(two.read_card(card(1)).await.unwrap()),
+        one.read_card(card(2)).await,
     );
     let main = board("main");
     let mut numbered = Vec::new();
@@ -136,7 +140,7 @@ async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbe
     assert_eq!(before, ((Vec::new(), None), (Vec::new(), None)));
     assert_eq!(policies, (1, 1));
     assert_eq!(logs, ((vec![1], Some(1)), (vec![1, 2, 3], Some(3))));
-    assert_eq!(cards, (Some((1, 0)), Some((2, 1))));
+    assert_eq!(cards, (Some((1, 0)), Some((2, 1)), Ok(None)));
     assert_eq!(
         numbered,
         [Some(card(1)), None, Some(card(1)), Some(card(2))]
@@ -159,6 +163,53 @@ async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbe
             }
         )
     );
+}
+
+/// A link removed in one organisation stays in another that holds a link of the same id on a card of the same id.
+///
+/// Scenario: on one database, the organisations `one` and `two` each keep the default policy, and each creates the card 1 on `main` in one unit with the link 1 of it to one address. Then `one` removes the link 1 from its card 1. Each finds the cards linked to the address, and replays its log.
+///
+/// Expected behavior:
+/// - the address finds no card in `one`, and the card 1 in `two`;
+/// - neither replay finds a card drifted.
+#[tokio::test]
+async fn a_link_removed_in_one_organisation_stays_in_the_other() {
+    let empty = Empty::create().await.unwrap();
+    let (one, two) = (of(&empty, "one"), of(&empty, "two"));
+    let address = "https://example.com/both";
+    let link = LinkId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
+    let linked = Event::LinkAdded(LinkAdded {
+        link,
+        kind: LinkKind::try_from("related".to_owned()).unwrap(),
+        target: Target::Address(address.to_owned()).into(),
+    });
+    kept_policy(&one).await;
+    kept_policy(&two).await;
+    created_on_main(&one, card(1), 1, std::slice::from_ref(&linked)).await;
+    created_on_main(&two, card(1), 1, &[linked]).await;
+
+    let mut unlinked = created(card(1), &board("main"), 1);
+    unlinked.event = Event::LinkRemoved(LinkRemoved {
+        link,
+        reason: "It points elsewhere now.".to_owned(),
+    });
+    let unit = one.begin().await.unwrap();
+    let (unit, _) = one.lock(unit, card(1)).await.unwrap();
+    let (unit, _) = one.now(unit).await.unwrap();
+    let (unit, _) = one.append(unit, &[unlinked]).await.unwrap();
+    one.finish(unit).await.unwrap();
+    let found = (
+        one.linked(address).await.unwrap(),
+        two.linked(address).await.unwrap(),
+    );
+    let drifted = (
+        one.replay().await.unwrap().drifted,
+        two.replay().await.unwrap().drifted,
+    );
+    empty.remove().await.unwrap();
+
+    assert_eq!(found, (Vec::new(), vec![card(1)]));
+    assert_eq!(drifted, (Vec::new(), Vec::new()));
 }
 
 /// A command's key is its organisation's: one actor's key in one organisation holds nothing of the same actor's same key in another, and each keeps its own receipt under it.
