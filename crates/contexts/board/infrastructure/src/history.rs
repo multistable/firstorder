@@ -6,8 +6,8 @@ use pg::{Database, Fit};
 
 use crate::failures::unmigrated;
 
-/// The table that keeps which of the board's migrations a database has run: the board's own, so that it numbers its migrations from 1, and named so since its first migration.
-const HISTORY: &str = "board_migrations";
+/// The table that keeps which of the board's migrations a database has run: the board's own, so that it numbers its migrations from 1, and named so since its first migration. A run of the migrations takes the lock of this name first, which the tests' empty database holds by it.
+pub(crate) const HISTORY: &str = "board_migrations";
 
 /// Runs each migration of the board, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again.
 ///

@@ -4,6 +4,7 @@
 use firstorder_flow_infrastructure::migrate;
 use flow_ports::suite::{Stores, at, card, lease};
 use flow_ports::{Failure, Store};
+use pg::TestDatabase;
 
 use crate::empty::Empty;
 
@@ -81,37 +82,39 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 /// Scenario: on an empty database, a session holds the lock that a run of the flow's migrations takes first, named by the history's table; two runs start, and the session ends once one of them waits for the lock.
 ///
 /// Expected behavior:
-/// - a run waits for the lock, which the store's tests see;
+/// - a run waits for the lock that the session holds, which the server shows, so that lock is the run's own;
 /// - both runs end well;
 /// - the history holds the first migration once.
 #[tokio::test]
 async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
     let empty = Empty::unshaped().await;
-    let holding = empty.hold_migrations().await;
+    let mut holding = empty.hold_migrations().await;
 
     let (first, second, ended) = tokio::join!(
         migrate(empty.database()),
         migrate(empty.database()),
         async {
             empty.waiting().await;
-            holding.finish().await
+            let waited = TestDatabase::holds_a_waiter(&mut holding).await;
+            (waited, holding.finish().await)
         },
     );
     let versions = history(&empty).await;
     empty.remove().await;
 
-    assert_eq!(ended, Ok(()));
+    assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
     assert_eq!(versions, [1]);
 }
 
 /// A run of the flow's migrations that failed keeps no lock, so the next run is not kept waiting.
 ///
-/// Scenario: an empty database already holds a table of the name `fleet`, and the flow's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, and then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again.
+/// Scenario: an empty database already holds a table of the name `fleet`, and the flow's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, and then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again while the second session still holds the lock, which it lets go once the run waits for it.
 ///
 /// Expected behavior:
 /// - the first run is `Corrupt`, with the code of a table that already exists, `42P07`;
 /// - once the second session holds the run's lock, no other session holds a lock of the advisory kind on the database;
+/// - the second run waits for the lock that the second session holds, which the server shows, so that lock is the run's own;
 /// - the second run ends well, and the history holds the first migration.
 #[tokio::test]
 async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
@@ -127,9 +130,12 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .fetch_one(reading.connection())
     .await
     .unwrap();
-    drop(reading);
     empty.kept("DROP TABLE fleet").await;
-    let again = migrate(empty.database()).await;
+    let (again, waited) = tokio::join!(migrate(empty.database()), async {
+        empty.waiting().await;
+        let waited = TestDatabase::holds_a_waiter(&mut reading).await;
+        (waited, reading.finish().await)
+    },);
     let versions = history(&empty).await;
     empty.remove().await;
 
@@ -138,6 +144,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
         Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
     );
     assert_eq!(held, 0);
+    assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
     assert_eq!(versions, [1]);
 }

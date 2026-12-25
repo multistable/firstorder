@@ -1,6 +1,6 @@
 Closed languages and their readers, which know no word of the program.
 
-The row `mechanisms`: `diffs/`, the diffs of git, in the package `firstorder-diffs`; `sessions/`, a record of lines in segments and its seal, in the package `firstorder-sessions`; and `webhooks/`, webhooks as Standard Webhooks states them, in the package `firstorder-webhooks`; each with a hub of its own, which states its rules, its words and its commands, and joins the row's.
+The row `mechanisms`: `diffs/`, the diffs of git, in the package `firstorder-diffs`; `sessions/`, a session's lines in segments and its seal, in the package `firstorder-sessions`; and `webhooks/`, webhooks as Standard Webhooks states them, in the package `firstorder-webhooks`; each with a hub of its own, which states its rules, its words and its commands, and joins the row's.
 
 ## Rules
 
@@ -11,7 +11,7 @@ The row `mechanisms`: `diffs/`, the diffs of git, in the package `firstorder-dif
 
 <!-- begin generated map -->
 - [`diffs/`](diffs/AGENTS.md): the diffs of git, read as git reads them. Today, a diff's two patch ids.
-- [`sessions/`](sessions/AGENTS.md): A record of lines in segments, and its seal: the rules that redact a line, and a seal's transcript, index and manifest, which nothing overwrites.
+- [`sessions/`](sessions/AGENTS.md): A session's lines in segments, and its seal: the rules that redact a line, and a seal's transcript, index and manifest, which nothing overwrites.
 - [`webhooks/`](webhooks/AGENTS.md): webhooks as Standard Webhooks states them: a message signed and verified, when its next try is due, and a sender that connects only to an address that it judged.
 <!-- end generated map -->
 
