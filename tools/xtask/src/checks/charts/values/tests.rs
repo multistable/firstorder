@@ -224,12 +224,12 @@ fn under_an_older_draft_a_definition_that_a_ref_names_is_judged_on_its_own() {
 
 /// A definition is judged on its own where a reference that the walk does not follow may name it, or where a `$ref` names a part of it, from a place that nothing closes, beside a `$ref` that names it by its pointer from an object that `unevaluatedProperties` closes.
 ///
-/// Scenario: an object that `unevaluatedProperties` closes takes a definition by its pointer, whose `allOf` names its keys; and another object, which nothing closes, takes the same definition by its anchor, by its pointer after the root's `$id`, by its pointer percent-encoded, by `$dynamicRef` to its dynamic anchor, or names the root by `$recursiveRef`; or takes the part of the definition's `allOf` by its pointer. Each form stands in a schema of its own. Then a definition stands inside a definition that gives its own `$id`, which names it by a pointer that resolves against that resource: an object that `unevaluatedProperties` closes takes it by its pointer from the root, and an object that nothing closes takes the resource; and the same schema with no `$id` below the root.
+/// Scenario: an object that `unevaluatedProperties` closes takes a definition by its pointer, whose `allOf` names its keys; and another object, which nothing closes, takes the same definition by its anchor, by its pointer after the root's `$id`, by its pointer percent-encoded, by `$dynamicRef` to its dynamic anchor, or names the root by `$recursiveRef`; or takes the part of the definition's `allOf` by its pointer. Each form stands in a schema of its own. Then a definition stands inside a definition that gives its own `$id`, which names it by a pointer that resolves against that resource: an object that `unevaluatedProperties` closes takes it by its pointer from the root, and an object that nothing closes takes the resource; and the same schema with no `$id` below the root, once with none at the root either and once with the root's own.
 ///
 /// Expected behavior:
 /// - in each schema of the first forms, the definition and the part of its `allOf` are open, each by its pointer;
 /// - where the resource gives its own `$id`, the definition inside it is open, by its pointer from the root;
-/// - where it gives none, the pointer inside it names no definition of the root, so only the closed object takes the definition, and nothing is open.
+/// - where it gives none, the pointer inside it names no definition of the root, so only the closed object takes the definition, and nothing is open, whether or not the root gives its own `$id`, by which the walk still follows its pointers.
 #[test]
 fn a_definition_is_judged_on_its_own_where_a_reference_that_is_not_followed_may_name_it() {
     let forms = [
@@ -271,34 +271,45 @@ fn a_definition_is_judged_on_its_own_where_a_reference_that_is_not_followed_may_
     let open = vec!["/$defs/g".to_owned(), "/$defs/g/allOf/0".to_owned()];
     assert_eq!(found, vec![open; count]);
 
-    let embedded: Vec<Vec<String>> = [Some("urn:example:inner"), None]
-        .into_iter()
-        .map(|id| {
-            let mut resource = json!({
-                "type": "object",
-                "additionalProperties": false,
-                "properties": { "inner": { "$ref": "#/$defs/g" } },
-                "$defs": {
-                    "g": { "type": "object", "properties": { "text": { "type": "string" } } }
-                }
-            });
-            if let Some(id) = id {
-                resource["$id"] = json!(id);
+    // Which part gives a `$id`: the resource, none, or the root alone.
+    let embedded: Vec<Vec<String>> = [
+        (Some("urn:example:inner"), None),
+        (None, None),
+        (None, Some("urn:example:values")),
+    ]
+    .into_iter()
+    .map(|(id, root)| {
+        let mut resource = json!({
+            "type": "object",
+            "additionalProperties": false,
+            "properties": { "inner": { "$ref": "#/$defs/g" } },
+            "$defs": {
+                "g": { "type": "object", "properties": { "text": { "type": "string" } } }
             }
-            let schema = json!({
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                    "greeting": { "$ref": "#/$defs/e/$defs/g", "unevaluatedProperties": false },
-                    "other": { "$ref": "#/$defs/e" }
-                },
-                "$defs": { "e": resource }
-            });
-            let mut open = Vec::new();
-            opened(&schema, "", &mut open);
-            pointers(open)
-        })
-        .collect();
+        });
+        if let Some(id) = id {
+            resource["$id"] = json!(id);
+        }
+        let mut schema = json!({
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "greeting": { "$ref": "#/$defs/e/$defs/g", "unevaluatedProperties": false },
+                "other": { "$ref": "#/$defs/e" }
+            },
+            "$defs": { "e": resource }
+        });
+        if let Some(root) = root {
+            schema["$id"] = json!(root);
+        }
+        let mut open = Vec::new();
+        opened(&schema, "", &mut open);
+        pointers(open)
+    })
+    .collect();
 
-    assert_eq!(embedded, [vec!["/$defs/e/$defs/g".to_owned()], Vec::new()]);
+    assert_eq!(
+        embedded,
+        [vec!["/$defs/e/$defs/g".to_owned()], Vec::new(), Vec::new()]
+    );
 }
