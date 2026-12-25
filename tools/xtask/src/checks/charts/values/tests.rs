@@ -156,6 +156,33 @@ fn a_definition_is_closed_where_each_ref_to_it_stands_in_a_closed_object() {
     assert_eq!(open, ["/$defs/shared", "/$defs/unnamed"]);
 }
 
+/// A definition that only another definition reaches is judged on its own once that one is, though the first pass over the schema judged that one closed.
+///
+/// Scenario: a list's `items`, which nothing closes, takes a definition by `$ref`, which takes a second by `$ref` in its `allOf`; nothing else names either.
+///
+/// Expected behavior:
+/// - both definitions are open, each by its pointer: the first as the list's `items` names it, and the second as the first then stands where nothing closes it.
+#[test]
+fn a_definition_that_an_open_definition_reaches_is_open() {
+    let schema = json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "list": { "type": "array", "items": { "$ref": "#/$defs/outer" } }
+        },
+        "$defs": {
+            "outer": { "type": "object", "allOf": [{ "$ref": "#/$defs/inner" }] },
+            "inner": { "properties": { "text": { "type": "string" } } }
+        }
+    });
+    let mut open = Vec::new();
+
+    opened(&schema, "", &mut open);
+
+    let open = pointers(open);
+    assert_eq!(open, ["/$defs/inner", "/$defs/outer"]);
+}
+
 /// Under a draft before 2019-09, a `$ref` replaces the keywords beside it, so a definition that it names is judged on its own, though an `unevaluatedProperties` stands beside it.
 ///
 /// Scenario: an object gives a `$ref` to a definition under `definitions` and an `unevaluatedProperties` of `false`, in a schema that names the draft 7, in one that names the draft 4, and in one that names the draft 2019-09.
