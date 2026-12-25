@@ -39,10 +39,10 @@ case = "tools/xtask/tests/xtask/github.rs::the_rules_of_main_are_those_the_file_
 unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights. The file names the rules that are live: one that is to come arrives with the change that applies it."
 
 [CLI-001]
-rule = "A line that names no command, or that its command's form does not take, is refused `usage` before any command runs: its details give the commands or the flags closest to what was given under `closest`, or each value of a declared choice under `valid`, and the one command that it offers to run next is `describe`, never a guess."
+rule = "A line that names no command and no group of commands, or that its command's form or a listing's does not take, is refused `usage` before any command runs: its details give the commands or the flags closest to what was given under `closest`, or each value of a declared choice under `valid`. A line that names no command offers to run next the program's listing, `firstorder`, to which its fix points, and then `describe`; another offers `describe`; neither offers a guess."
 because = "since an agent takes a guess that it is offered for a confirmation, and a wrong line must change nothing"
 fix = "Declare what the command takes in its form, flags and choices among it, and let the program read the line by it before the command runs; offer no guess to run next."
-held = ["crates/cli/cli/src/answers.rs", "crates/cli/cli/src/words.rs"]
+held = ["crates/cli/cli/src/answers.rs", "crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers/listing.rs"]
 case = "crates/cli/cli/src/answers/tests.rs::a_line_is_read_by_its_commands_form_before_the_command_runs"
 unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; and how close a guess must be, which is a number of the reader's."
 
@@ -61,6 +61,14 @@ fix = "Give the command's entry each declaration, and each example as a line of 
 held = ["crates/cli/cli/src/commands.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/commands/tests.rs"]
 case = "crates/cli/cli/tests/cli/census.rs::a_planted_example_is_refused"
 unseen = "Whether an effect, a reach or a level is true of what the command does, which review holds; and an example that the program takes and that its server, its forge or its folder would refuse."
+
+[CLI-004]
+rule = "The program run with no word, and a group of commands run alone, list their groups and commands, read from the one list by their words, one entry each with its level: whole levels, the lowest first, the lowest always and each above it while the listing holds at most twelve entries, with `more`, the count of what it leaves out, which `--detail full` lists; and every command is listed by a listing."
+because = "so that an agent that has never seen the program finds a command in a few calls, and meets nothing of a higher level before a lower one"
+fix = "Give the command words that open with its group's word, or one word, and a level that keeps the lowest level of its group, and of the program's listing, within twelve entries."
+held = ["crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/tests/cli/census.rs"]
+case = "crates/cli/cli/tests/cli/census.rs::a_planted_listing_is_refused"
+unseen = "Whether a command's level is true of who meets it first, and whether the commands of a group belong together, which review holds."
 
 [CHART-001]
 rule = "Each chart of `charts/` has a schema of its values, `values.schema.json`, in which every object closes, by `false` or by a schema of the values that it does not name; and its `values.yaml`, and each file `<name>.yaml` under its `ci/values/` laid over it, passes the schema."
