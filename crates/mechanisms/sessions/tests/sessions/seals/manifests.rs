@@ -7,7 +7,7 @@ use super::given::{NAME, manifest, whole};
 
 /// A manifest is read as it was written, a field it does not know passed over, and bytes that are no manifest are none.
 ///
-/// Scenario: a whole session's manifest, as written, and with a field more; then no JSON, a manifest without its index, one whose digest is not hexadecimal, and one of an unknown extent.
+/// Scenario: a whole session's manifest, as written, and with a field more; then no JSON, a manifest without its index, one whose digest is not lower-case hexadecimal, one whose digest is a digit short, one whose digest is a digit long, and one of an unknown extent.
 ///
 /// Expected behavior:
 /// - the first two read as the manifest that was asked for;
@@ -26,6 +26,8 @@ fn a_manifest_is_read_as_it_was_written() {
         "not json".to_owned(),
         written.replace(&format!(",\"index\":\"{digest}\""), ""),
         written.replace(&digest, &digest.to_uppercase()),
+        written.replace(&digest, &digest.chars().skip(1).collect::<String>()),
+        written.replace(&digest, &format!("{digest}0")),
         written.replace("\"whole\"", "\"most\""),
     ] {
         assert_eq!(

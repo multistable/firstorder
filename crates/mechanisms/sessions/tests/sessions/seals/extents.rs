@@ -61,10 +61,10 @@ fn a_whole_session_is_sealed_whole() {
 
 /// A seal of a part of a session is partial.
 ///
-/// Scenario: sessions with a segment missing between two; with the first missing; with one number given twice; with no end; with its end before its last line; with two ends.
+/// Scenario: sessions with a segment missing between two; with the first missing; with one number given twice; with no end; with its end before its last line; with two ends; of one segment that does not open; of one segment of no line.
 ///
 /// Expected behavior:
-/// - each seal is partial.
+/// - each seal is partial: a session of which a segment was found is never empty, though no line of it was read.
 #[test]
 fn a_seal_of_a_part_is_partial() {
     let (item, end) = ("{\"item\":1}\n", "{\"end\":{\"why\":\"time\"}}\n");
@@ -75,6 +75,8 @@ fn a_seal_of_a_part_is_partial() {
         vec![segment(1, item)],
         vec![segment(1, end), segment(2, item)],
         vec![segment(1, end), segment(2, end)],
+        vec![Segment::numbered(1, b"no frame".to_vec())],
+        vec![segment(1, "")],
     ];
 
     for (place, session) in sessions.iter().enumerate() {
