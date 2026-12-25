@@ -86,40 +86,49 @@ fn named(text: &str) -> Id {
     text.parse().unwrap()
 }
 
-/// Returns each refusal of `found` as its code, its class, its message and the JSON pointer that it is said of.
-fn refusals(found: &[wire::Refusal]) -> Vec<(String, String, String, String)> {
-    found
+/// A problem of an acceptance's refusal, as its code, its message and the JSON pointer that it is said of.
+type Row = (String, String, String);
+
+/// The one refusal of an acceptance, as its code and its class, beside each of its problems.
+type Said = ((String, String), Vec<Row>);
+
+/// Returns `refused`, the one refusal of an acceptance, as its code and its class, beside each problem that its `details` hold, as [`Row`] says it.
+fn refusal(refused: &wire::Refusal) -> Said {
+    let written = written(refused);
+    let text = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+    let problems = written["details"]["problems"]
+        .as_array()
+        .unwrap()
         .iter()
-        .map(written)
-        .map(|written| {
+        .map(|problem| {
             (
-                written["code"].as_str().unwrap().to_owned(),
-                written["class"].as_str().unwrap().to_owned(),
-                written["message"].as_str().unwrap().to_owned(),
-                written["details"]["pointer"].as_str().unwrap().to_owned(),
+                text(&problem["code"]),
+                text(&problem["message"]),
+                text(&problem["pointer"]),
             )
         })
-        .collect()
+        .collect();
+    ((text(&written["code"]), text(&written["class"])), problems)
 }
 
-/// Returns a refusal's four parts, as [`refusals`] gives each.
-fn row(code: &str, class: &str, message: &str, pointer: &str) -> (String, String, String, String) {
-    (
-        code.to_owned(),
-        class.to_owned(),
-        message.to_owned(),
-        pointer.to_owned(),
-    )
+/// Returns a problem's three parts, as [`refusal`] gives each.
+fn row(code: &str, message: &str, pointer: &str) -> Row {
+    (code.to_owned(), message.to_owned(), pointer.to_owned())
 }
 
-/// A revision that a newer one follows is refused `stale`, and a piece that the revision changes and that was cut after it was handed in is refused `piece_already_cut`, both at once.
+/// Returns the code `code` and the class `class` of a refusal, as [`refusal`] gives them.
+fn of(code: &str, class: &str) -> (String, String) {
+    (code.to_owned(), class.to_owned())
+}
+
+/// A revision that a newer one follows is refused `stale`, and a piece that the revision changes and that was cut after it was handed in is refused `piece_already_cut`, both at once, in one refusal of the code and the class of the first.
 ///
 /// Scenario: the tests' revision, numbered 2, accepted beside a project whose newest revision is the 2nd and then the 3rd; with nothing cut, with `read` cut as the revision holds it, and with `read` cut under another title.
 ///
 /// Expected behavior:
 /// - accepted as the newest, with nothing cut or with `read` cut as it holds it, it answers no refusal;
-/// - beside the 3rd, it is `stale`, conflict, at the top of the plan: "The revision 2 of the plan is not its project's newest, which is the revision 3: read that revision, and accept it instead.";
-/// - with `read` cut under another title, it is `piece_already_cut`, conflict, at `/piece/0`, after the `stale` where a newer revision follows it.
+/// - beside the 3rd, it is refused `stale`, conflict, its one problem `stale` at the top of the plan: "The revision 2 of the plan is not its project's newest, which is the revision 3: read that revision, and accept it instead.";
+/// - with `read` cut under another title, it is refused `piece_already_cut`, conflict, its one problem `piece_already_cut` at `/piece/0`; and where a newer revision follows it too, it is refused `stale`, conflict, with that problem after the `stale`.
 #[test]
 fn a_newer_revision_and_a_piece_cut_since_the_hand_in_refuse_the_acceptance() {
     let newest = |newest: u32| PlanGiven {
@@ -137,13 +146,11 @@ fn a_newer_revision_and_a_piece_cut_since_the_hand_in_refuse_the_acceptance() {
     );
     let stale = row(
         "stale",
-        "conflict",
         "The revision 2 of the plan is not its project's newest, which is the revision 3: read that revision, and accept it instead.",
         "",
     );
     let changed = row(
         "piece_already_cut",
-        "conflict",
         "The piece `read` is cut already, and its card's brief speaks for it now: carry it as it was cut, or drop it.",
         "/piece/0",
     );
@@ -159,28 +166,70 @@ fn a_newer_revision_and_a_piece_cut_since_the_hand_in_refuse_the_acceptance() {
         .is_ok()
     );
     assert_eq!(
-        refusals(&judged(&newest(3)).unwrap_err()),
-        std::slice::from_ref(&stale)
+        refusal(&judged(&newest(3)).unwrap_err()),
+        (of("stale", "conflict"), vec![stale.clone()])
     );
     assert_eq!(
-        refusals(
+        refusal(
             &judged(&PlanGiven {
                 cut: retitled.clone(),
                 ..newest(2)
             })
             .unwrap_err()
         ),
-        std::slice::from_ref(&changed)
+        (of("piece_already_cut", "conflict"), vec![changed.clone()])
     );
     assert_eq!(
-        refusals(
+        refusal(
             &judged(&PlanGiven {
                 cut: retitled,
                 ..newest(3)
             })
             .unwrap_err()
         ),
-        [stale, changed]
+        (of("stale", "conflict"), vec![stale, changed])
+    );
+}
+
+/// An acceptance with two problems is refused once, of the code and the class of its first, with both in its `details`, each beside its own code.
+///
+/// Scenario: the tests' revision, numbered 2, accepted beside a project whose newest revision is the 3rd and of which `read` is cut under another title.
+///
+/// Expected behavior:
+/// - it is one refusal, `stale`, of the class `conflict`, not to be retried, its message the number of problems and the first, as "The plan has 2 problems, each in `details`; the first is …", where the first is at the top of the plan;
+/// - its details hold `stale` at the top of the plan, and then `piece_already_cut` at `/piece/0`, each in no file, with its own sentence.
+#[test]
+fn an_acceptance_with_two_problems_is_refused_once_with_each_beside_its_code() {
+    let beside = PlanGiven {
+        newest: NonZeroU32::new(3),
+        cut: cut_one(
+            &format!(
+                "{LEAST}{}",
+                REVISION.replace("title = \"Read\"", "title = \"Read it\"")
+            ),
+            "read",
+            Role::Working,
+        ),
+        ..given()
+    };
+    let stale = "The revision 2 of the plan is not its project's newest, which is the revision 3: read that revision, and accept it instead.";
+    let changed = "The piece `read` is cut already, and its card's brief speaks for it now: carry it as it was cut, or drop it.";
+
+    let refused =
+        judge_accept(number(2), &revision(), &beside, Confirmation::Unconfirmed).unwrap_err();
+
+    assert_eq!(
+        serde_json::to_value(refused).unwrap(),
+        json!({
+            "code": "stale",
+            "class": "conflict",
+            "message": format!("The plan has 2 problems, each in `details`; the first is at ``: {stale}"),
+            "retryable": false,
+            "details": {"problems": [
+                {"location": "value", "pointer": "", "message": stale, "code": "stale"},
+                {"location": "value", "pointer": "/piece/0", "message": changed, "code": "piece_already_cut"},
+            ]},
+        })
     );
 }
 

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO policies (org, number, files)\n        SELECT $1, coalesce(max(number), 0) + 1, $2 FROM policies WHERE org = $1\n        RETURNING number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "policies",
+            "name": "number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "98ad46196bd55ef6f60e50897361901f041e6145d3241cb4dc98aaeb0ac1ead4"
+}

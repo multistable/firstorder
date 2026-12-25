@@ -71,7 +71,7 @@ pub mod object {
     pub(crate) use shape::{Ending, slug};
 }
 
-/// What is wrong with what a judge refused, said one way by every judge that finds every problem before it answers: a problem, where it is, and the one refusal that says them all, whose `details` are the problems. Its files stand in `src/problem/`, and it has no file of its own, as the log has none.
+/// What is wrong with what a judge refused, said one way by every judge that finds every problem before it answers: a problem, where it is, the one refusal that says them all, whose `details` are the problems, and the capital that opens a problem's sentence. Its files stand in `src/problem/`, and it has no file of its own, as the log has none.
 mod problem {
     mod location;
     mod problems;
@@ -79,6 +79,7 @@ mod problem {
 
     pub use location::Location;
     pub use problems::{Problem, Problems};
+    pub use sentence::capital;
 }
 
 /// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
@@ -92,6 +93,15 @@ mod serve {
     pub use served::Served;
 }
 
+/// How the command line tells its commands: a command's level, and the listing that the bare program and a group (of commands) alone answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
+mod tree {
+    mod level;
+    mod listing;
+
+    pub use level::Level;
+    pub use listing::{Listed, Listing};
+}
+
 pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};
@@ -99,8 +109,9 @@ pub use generated::{Generated, generated};
 pub use map::{Context, Layer, Row};
 pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};
-pub use problem::{Location, Problem, Problems};
+pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{Credentials, Saying, Served};
 pub use time::Time;
+pub use tree::{Level, Listed, Listing};

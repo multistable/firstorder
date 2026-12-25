@@ -208,7 +208,7 @@ pub(crate) fn halted(
 async fn serve_migrates_answers_and_stops_on_a_signal() {
     let test = fresh().await;
     let policy = folder("served", "OPS", "grace@example.com");
-    let store = PostgresStore::new(test.bound());
+    let store = PostgresStore::new(local(&test));
 
     for signal in ["TERM", "INT"] {
         let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A project's plan, judged by the board: at hand-in, every problem at once, of the plan alone and beside its project's facts; at its acceptance; at each cut; and what is derived of its pieces and milestones.
+//! A project's plan, judged by the board: at hand-in, every problem at once in one refusal, of the plan alone and beside its project's facts; at its acceptance; at each cut; and what is derived of its pieces and milestones.
 
 #[cfg(test)]
 mod accept;
@@ -106,18 +106,33 @@ pub(crate) fn plan(text: &str) -> Plan {
     Plan::from_toml(text).unwrap()
 }
 
-/// Returns each problem of the plan `text`, handed in beside `given`, as its code and the JSON pointer that it is said of.
+/// Returns the one refusal of the plan `text`, handed in beside `given`, as it is written; null where the plan may be handed in.
+pub(crate) fn refused(text: &str, given: &PlanGiven) -> Value {
+    serde_json::to_value(judge_hand_in(&plan(text), given)).unwrap()
+}
+
+/// Returns each problem of the plan `text`, handed in beside `given`, as its refusal's `details` hold it: its code and the JSON pointer that it is said of; none where the plan may be handed in.
 pub(crate) fn problems(text: &str, given: &PlanGiven) -> Vec<(String, String)> {
-    judge_hand_in(&plan(text), given)
-        .iter()
-        .map(written)
-        .map(|written| {
-            (
-                written["code"].as_str().unwrap().to_owned(),
-                written["details"]["pointer"].as_str().unwrap().to_owned(),
-            )
+    each(&refused(text, given), |problem| {
+        problem["pointer"].as_str().unwrap().to_owned()
+    })
+}
+
+/// Returns each problem that `refused`, a refusal as it is written, holds in its `details`, as its code beside what `beside` reads of it; none where it is null.
+pub(crate) fn each<T>(refused: &Value, beside: impl Fn(&Value) -> T) -> Vec<(String, T)> {
+    refused["details"]["problems"]
+        .as_array()
+        .map_or_else(Vec::new, |problems| {
+            problems
+                .iter()
+                .map(|problem| {
+                    (
+                        problem["code"].as_str().unwrap().to_owned(),
+                        beside(problem),
+                    )
+                })
+                .collect()
         })
-        .collect()
 }
 
 /// Returns `refusal` as it is written.
