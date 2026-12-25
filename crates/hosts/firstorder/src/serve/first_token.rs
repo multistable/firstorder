@@ -17,13 +17,14 @@ use wire::board::ActorId;
 use wire::policy::People;
 use wire::{Code, Credentials};
 
+use crate::database::local_id;
 use crate::machine::random;
 use crate::refusals::unstored;
 
 #[cfg(test)]
 mod tests;
 
-/// Writes a first token to `file`, a new file readable by the user that it belongs to alone, with the server's address, `listened`; then keeps it for the first owner of `people` in `board`'s unit and `access`'s store, where no owner holds a live one. The file stays where the token was kept, and is removed where an owner holds one, which is no refusal. The database is named by `address` in what it says.
+/// Writes a first token of the one organisation that the program serves to `file`, a new file readable by the user that it belongs to alone, with the server's address, `listened`; then keeps it for the first owner of `people` in `board`'s unit and `access`'s store, where no owner holds a live one. The file stays where the token was kept, and is removed where an owner holds one, which is no refusal. The database is named by `address` in what it says.
 ///
 /// # Errors
 ///
@@ -40,7 +41,7 @@ where
     S: Store,
     A: access_application::Store<Unit = S::Unit>,
 {
-    let token = Token::made(TokenType::Laptop, &random()?);
+    let token = Token::made(TokenType::Laptop, &local_id()?, &random()?);
     let id = drawn()?;
     let credentials = Credentials {
         url: format!("http://{listened}"),
