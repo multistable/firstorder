@@ -127,6 +127,12 @@ impl DoctorReplay for NoReplay {
     }
 }
 
+/// Returns the words of `line`, parted by spaces, as a caller's shell would hand them to the program: the one way that a test makes a line's words.
+#[must_use]
+pub fn words(line: &str) -> Vec<OsString> {
+    line.split_whitespace().map(OsString::from).collect()
+}
+
 /// Answers `line`, the words after the program's name parted by spaces, as `program` would, with `input` as its standard input: the status to exit with, and all that it printed, as each test of the commands runs a line.
 ///
 /// # Errors
@@ -137,9 +143,8 @@ pub fn answered(
     line: &str,
     input: impl BufRead,
 ) -> std::io::Result<(u8, String)> {
-    let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
     let mut output = Vec::new();
-    let exit = run(program, &words, input, &mut output)?;
+    let exit = run(program, &words(line), input, &mut output)?;
     let printed = String::from_utf8(output)
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
     Ok((exit, printed))
