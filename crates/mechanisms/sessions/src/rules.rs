@@ -11,7 +11,7 @@ use crate::Digest;
 /// What a match becomes, with the rule's name in place of `<rule>`. The rules' digest covers it, since a change of it changes what a redaction writes.
 const BECOMES: &str = "[redacted:<rule>]";
 
-/// A rule (of redaction): a name and a pattern, in the syntax of the `regex` crate, that matches one kind of credential.
+/// A rule (of redaction): a name and a pattern, in the syntax of the `regex` crate, that matches one form of credential.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rule {
     /// What a match says it was: lower-case letters, digits and `-`.
@@ -59,7 +59,7 @@ impl Rules {
 
     /// The rules that the binary carries, each written from the form in which its maker publishes the credential, so that a match is that credential and seldom anything else. A credential that one of them knows is blanked whole wherever it lies, beside another with nothing between them or inside one ([`Rules::redact`]). What none of them finds: a credential that no rule knows, such as a cloud's secret key or a password, which has no form of its own; a credential cut across two lines, or across two strings of one line; one inside an address; and one that begins more than [`Rules::REACH`] bytes inside a match of its own rule.
     pub const BINARY: [Rule; 16] = [
-        // This program's own token: `fo_`, its kind's word, `_`, and 43 characters of the URL-safe alphabet.
+        // This program's own token: `fo_`, a word of lower-case letters, `_`, and 43 characters of the URL-safe alphabet.
         Rule::new("firstorder-token", "fo_[a-z]+_[A-Za-z0-9_-]{43}"),
         // GitHub's tokens: `ghp_`, `gho_`, `ghu_`, `ghs_` or `ghr_`, then at least 36 letters and digits, 255 characters in all at most.
         Rule::new("github-token", "gh[oprsu]_[A-Za-z0-9]{36,251}"),
