@@ -185,7 +185,7 @@ struct Walk<'a> {
     open: Vec<String>,
 }
 
-/// Puts in `open` the pointer of each object of `schema`, which stands at `at` of the document that its `$ref`s name, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
+/// Puts in `open` the pointer of each object of `schema`, which stands at `at` of the document that its `$ref`s name, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself, whatever its `type`: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
 ///
 /// A definition, under `$defs` or `definitions`, applies where a `$ref` names it, in the place of the object that holds the `$ref`. So it is judged closed where every `$ref` that names it, or a part of it, stands in the place of an object that `unevaluatedProperties` closes, and on its own where one does not, or none names it. A reference that the walk does not follow may name any definition from any place, so where the schema holds one, every definition is judged on its own.
 fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
@@ -242,14 +242,15 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), walk: &mut Walk<'_
         (Evaluated::Closed, _) | (Evaluated::Open, true) => Evaluated::Closed,
         (Evaluated::Open, false) => Evaluated::Open,
     };
-    // It counts every key as evaluated, so `unevaluatedProperties` closes none: neither its own nor that of an object that it stands in the place of.
+    // It counts every key as evaluated, so `unevaluatedProperties` closes none: neither its own nor that of an object that it stands in the place of, whatever its `type`.
     let takes_every_key = keys.get("additionalProperties") == Some(&Value::Bool(true));
     let opens = match evaluated {
         Evaluated::Closed => takes_every_key,
         Evaluated::Open => {
-            is_object
-                && (takes_every_key
-                    || !closes("additionalProperties") && !closes("unevaluatedProperties"))
+            (takes_every_key && closes("unevaluatedProperties"))
+                || (is_object
+                    && !closes("additionalProperties")
+                    && !closes("unevaluatedProperties"))
         }
     };
     if opens {

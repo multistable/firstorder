@@ -58,10 +58,10 @@ fn an_object_is_open_where_nothing_closes_it() {
 
 /// A part that gives an `additionalProperties` of `true` is open where `unevaluatedProperties` closes the object that it stands in the place of, and so is an object that gives both.
 ///
-/// Scenario: an object that `unevaluatedProperties` closes holds in its `anyOf` a part that gives an `additionalProperties` of `true`, one that gives `false` and one that gives a schema of its other values; and another object gives an `additionalProperties` of `true` beside an `unevaluatedProperties` of `false`.
+/// Scenario: an object that `unevaluatedProperties` closes holds in its `anyOf` a part that gives an `additionalProperties` of `true`, one that gives `false` and one that gives a schema of its other values; another object gives an `additionalProperties` of `true` beside an `unevaluatedProperties` of `false`; and a last one gives both beside a `$ref` to a definition that names its keys, and no `type`.
 ///
 /// Expected behavior:
-/// - the open ones are the part that gives `true` and the object that gives both, each by its pointer; the parts that give `false` or a schema are not.
+/// - the open ones are the part that gives `true`, the object that gives both, and the one that gives both beside its `$ref`, each by its pointer; the parts that give `false` or a schema are not, and nor is the definition, which an object that `unevaluatedProperties` closes takes.
 #[test]
 fn a_part_that_takes_every_key_is_open_where_unevaluated_properties_closes_its_object() {
     let schema = json!({
@@ -81,7 +81,15 @@ fn a_part_that_takes_every_key_is_open_where_unevaluated_properties_closes_its_o
                 "type": "object",
                 "additionalProperties": true,
                 "unevaluatedProperties": false
+            },
+            "referred": {
+                "$ref": "#/$defs/g",
+                "unevaluatedProperties": false,
+                "additionalProperties": true
             }
+        },
+        "$defs": {
+            "g": { "type": "object", "properties": { "text": { "type": "string" } } }
         }
     });
     let mut open = Vec::new();
@@ -89,7 +97,14 @@ fn a_part_that_takes_every_key_is_open_where_unevaluated_properties_closes_its_o
     opened(&schema, "", &mut open);
 
     open.sort();
-    assert_eq!(open, ["/properties/both", "/properties/evaluated/anyOf/0"]);
+    assert_eq!(
+        open,
+        [
+            "/properties/both",
+            "/properties/evaluated/anyOf/0",
+            "/properties/referred"
+        ]
+    );
 }
 
 /// A definition is closed where each `$ref` that names it stands in the place of an object that `unevaluatedProperties` closes, and open where one does not, or none names it.
