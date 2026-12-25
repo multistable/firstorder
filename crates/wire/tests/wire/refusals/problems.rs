@@ -9,15 +9,6 @@ use serde_json::json;
 
 use crate::contracts::{POLICY_CHECK, admits, schema};
 
-/// Returns the problem that `message` says, at `location`, in no file.
-fn in_none(location: Location, message: &str) -> Problem {
-    Problem {
-        file: None,
-        location,
-        message: message.to_owned(),
-    }
-}
-
 /// Returns the place of line `line`, column `column`.
 fn text(line: u32, column: u32) -> Location {
     Location::Text {
@@ -38,7 +29,7 @@ fn a_refusal_says_where_its_first_problem_is_and_how_many_there_are() {
     let said = |first: &Problem, rest: &[Problem]| {
         Problems::refusal(Code::Invalid, "value", first, rest).to_string()
     };
-    let pointed = in_none(Location::value(&["spec", "prefix"]), "It is too long.");
+    let pointed = Problem::at(Location::value(&["spec", "prefix"]), "It is too long.");
 
     assert_eq!(
         said(
@@ -59,19 +50,19 @@ fn a_refusal_says_where_its_first_problem_is_and_how_many_there_are() {
         "The value has a problem at `/spec/prefix`: It is too long."
     );
     assert_eq!(
-        said(&in_none(text(2, 3), "A key is unknown."), &[]),
+        said(&Problem::at(text(2, 3), "A key is unknown."), &[]),
         "The value has a problem at line 2, column 3: A key is unknown."
     );
     assert_eq!(
-        said(&in_none(Location::Whole, "It is no object."), &[]),
+        said(&Problem::at(Location::Whole, "It is no object."), &[]),
         "The value has a problem: It is no object."
     );
     assert_eq!(
         said(
             &pointed,
             &[
-                in_none(Location::Whole, "It is no object."),
-                in_none(text(2, 3), "A key is unknown."),
+                Problem::at(Location::Whole, "It is no object."),
+                Problem::at(text(2, 3), "A key is unknown."),
             ]
         ),
         "The value has 3 problems, each in `details`; the first is at `/spec/prefix`: It is too long."
@@ -90,7 +81,7 @@ fn a_refusal_says_where_its_first_problem_is_and_how_many_there_are() {
 fn a_problem_in_no_file_is_written_without_one() {
     let contract = schema(POLICY_CHECK);
     let problems = [
-        in_none(Location::value(&["board"]), "There is no board."),
+        Problem::at(Location::value(&["board"]), "There is no board."),
         Problem::new("tags.toml", Location::Whole, "It is missing."),
     ];
     let refused = serde_json::to_value(Envelope::<Checked>::refused(
