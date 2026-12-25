@@ -202,12 +202,25 @@ async fn of_two_units_that_make_one_organisation_at_once_the_second_finds_it_kep
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, and keeps nothing.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role, which no row rule binds, as `serve` runs it today, so that the store's own refusal is what the clause sees.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn a_unit_of_another_organisation_or_of_none_is_misused() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await;
+    suite::a_unit_of_another_organisation_or_of_none_is_misused(&empty).await;
+    empty.remove().await;
+}
+
+/// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, and keeps nothing, by the store's own statements, as the migrations' role reads them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_of_another_organisation_or_of_none_is_misused_by_the_owner() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await;
     suite::a_unit_of_another_organisation_or_of_none_is_misused(&empty).await;
     empty.remove().await;
@@ -262,6 +275,19 @@ async fn each_organisation_keeps_a_platform_of_its_own() {
 async fn each_organisation_keeps_a_platform_of_its_own_by_the_owner() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await;
     suite::each_organisation_keeps_a_platform_of_its_own(&empty).await;
+    empty.remove().await;
+}
+
+/// A token is refused for an organisation's platform by that organisation's own actor alone.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_token_is_refused_for_the_platform_of_its_own_organisation() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await;
+    suite::a_token_is_refused_for_the_platform_of_its_own_organisation(&empty).await;
     empty.remove().await;
 }
 
