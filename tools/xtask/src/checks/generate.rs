@@ -41,7 +41,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
             path: path.to_owned(),
             line: 1,
             rule: "gen".to_owned(),
-            message: "The file is not what its source writes now.".to_owned(),
+            message: "It is not what its source writes now: a file that differs, a link, or a file or a folder that no type writes.".to_owned(),
             fix: fix.clone(),
         }));
     }
