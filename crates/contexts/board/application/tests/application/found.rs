@@ -164,14 +164,17 @@ async fn linked(store: &board_infrastructure::PostgresStore, n: u8, kind: LinkKi
         .unwrap();
 }
 
-/// Returns the link's id numbered `n`.
+/// The number past which the links' ids are numbered, so that a link's id never meets a card's.
+const LINKS: u128 = 0xa_0000;
+
+/// Returns the link's id numbered `n`, past [`LINKS`].
 fn link(n: u8) -> LinkId {
-    LinkId::from_str(&format!("00000000-0000-0000-0000-0000000a{n:04}")).unwrap()
+    LinkId::numbered(LINKS + u128::from(n))
 }
 
 /// Returns the platform's actor.
 fn platform() -> ActorId {
-    ActorId::from_str("00000000-0000-0000-0000-00000000f001").unwrap()
+    ActorId::numbered(0xf001)
 }
 
 /// Returns what the platform found of `card`'s pulls, `pulls`.

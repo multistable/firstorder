@@ -14,8 +14,8 @@ use crate::landing::ForgeAnswers;
 use crate::log::Entry;
 use crate::object::{BoardSpec, Object};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
-use crate::policy::{Checked, Problems};
-use crate::{CaseAnswers, Description, Envelope, Saying, Served};
+use crate::policy::Checked;
+use crate::{CaseAnswers, Description, Envelope, Problems, Saying, Served};
 
 mod shared;
 

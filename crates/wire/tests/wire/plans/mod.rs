@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The plan, read from TOML as a person writes one and from JSON as the program keeps one, against its published schema; and refused as `plan_shape` where its text is no plan.
+//! The plan, read from TOML as a person writes one and from JSON, against its published schema; refused as `plan_shape` where its text is no plan; and its budget, in whole US dollars.
 
 use firstorder_wire::Sample;
 use firstorder_wire::board::CardType;
-use firstorder_wire::board::plan::{PieceHolder, Plan, Signer};
+use firstorder_wire::board::plan::{Dollars, PieceHolder, Plan, Signer};
 use serde_json::{Value, json};
 
 use crate::contracts::{PLAN, admits, schema};
@@ -21,13 +21,13 @@ not_doing  = ["exporting to a database"]
 stops_when = ["an export would need a line that the log does not keep"]
 
 [[criterion]]
-id     = 1
+number = 1
 says   = "An exported log reads back to the same cards."
 oracle = "trial"
 by     = "an engineer, on three boards of a test cell"
 
 [[criterion]]
-id     = 2
+number = 2
 says   = "A log of ten thousand lines exports inside a second."
 oracle = "cases"
 
@@ -123,7 +123,7 @@ fn the_schema_takes_what_the_reader_takes() {
         "v": 2,
         "aim": "a",
         "behind": "b",
-        "criterion": [{"id": 1, "says": "s", "oracle": "cases"}],
+        "criterion": [{"number": 1, "says": "s", "oracle": "cases"}],
         "piece": [{"id": "p", "title": "t", "done_when": "d"}],
         "milestone": [{"id": "m", "title": "M", "after": ["p"]}],
     });
@@ -151,7 +151,7 @@ fn a_signer_is_the_owner_or_a_persons_id_in_the_schema_as_in_the_reader() {
             "v": 2,
             "aim": "a",
             "behind": "b",
-            "criterion": [{"id": 1, "says": "s", "oracle": "cases"}],
+            "criterion": [{"number": 1, "says": "s", "oracle": "cases"}],
             "milestone": [{"id": "m", "title": "M", "signs": signs}],
         })
     };
@@ -203,17 +203,20 @@ title = "Two"
 
 /// A text that is no plan is refused `plan_shape`, at the line and the column where its reading stopped.
 ///
-/// Scenario: three TOML texts are read: one that carries a card's `acceptance` block on its fifth line, one of a shape before this one, `v = 1`, and one whose piece's `needs` is a text and not a list; then a JSON text whose `on` is 0.
+/// Scenario: four TOML texts are read: one that carries a card's `acceptance` block on its fifth line, one of a shape before this one, `v = 1`, one whose piece's `needs` is a text and not a list, and one whose criterion is written with the key `id` on its sixth line, where a criterion's key is `number`; then two JSON texts, one whose `on` is 0 and one whose criterion is written with `id`.
 ///
 /// Expected behavior:
-/// - each is refused `plan_shape`, of the class `invalid`, not to be retried, with its line and its column as its details, where the key or the value that it refuses begins: line 5, column 2; line 2, column 5; line 8, column 9; line 1, column 16;
-/// - each message opens with "The text does not read as a plan: ", and the first names the key `acceptance`.
+/// - each is refused `plan_shape`, of the class `invalid`, not to be retried, with its line and its column as its details: for a TOML text where the key or the value that it refuses begins, and for a JSON text where that key or value ends: line 5, column 2; line 2, column 5; line 8, column 9; line 6, column 1; line 1, column 16; line 1, column 55;
+/// - each message opens with "The text does not read as a plan: ", the first names the key `acceptance`, and each criterion written with `id` names the key `id`;
+/// - `contracts/plan.json` refuses the JSON criterion written with `id` too.
 #[test]
 fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
     let acceptance = "\nv = 2\naim = \"a\"\nbehind = \"b\"\n[acceptance]\ncriteria = []\n";
     let first = "\nv = 1\naim = \"a\"\nbehind = \"b\"\n";
     let needs = "\nv = 2\naim = \"a\"\nbehind = \"b\"\n[[piece]]\nid = \"one\"\ntitle = \"One\"\nneeds = \"two\"\n";
+    let id = "\nv = 2\naim = \"a\"\nbehind = \"b\"\n[[criterion]]\nid = 1\nsays = \"s\"\noracle = \"cases\"\n";
     let zero = r#"{"v": 2, "on": 0, "aim": "a", "behind": "b"}"#;
+    let id_json = r#"{"v": 2, "aim": "a", "behind": "b", "criterion": [{"id": 1, "says": "s", "oracle": "cases"}]}"#;
     let at = |line: u32, column: u32| {
         json!({
             "code": "plan_shape",
@@ -227,14 +230,16 @@ fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
         refused(Plan::from_toml(acceptance)),
         refused(Plan::from_toml(first)),
         refused(Plan::from_toml(needs)),
+        refused(Plan::from_toml(id)),
         refused(Plan::from_json(zero)),
+        refused(Plan::from_json(id_json)),
     ];
 
     assert_eq!(
         read.iter()
             .map(|(written, _)| written.clone())
             .collect::<Vec<_>>(),
-        [at(5, 2), at(2, 5), at(8, 9), at(1, 16)]
+        [at(5, 2), at(2, 5), at(8, 9), at(6, 1), at(1, 16), at(1, 55)]
     );
     for (_, message) in &read {
         assert!(
@@ -243,4 +248,45 @@ fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
         );
     }
     assert!(read[0].1.contains("`acceptance`"), "{}", read[0].1);
+    for (_, message) in [&read[3], &read[5]] {
+        assert!(message.contains("`id`"), "{message}");
+    }
+    let id_json: Value = serde_json::from_str(id_json).unwrap();
+    assert!(!admits(&schema(PLAN), &id_json));
+}
+
+/// A plan's budget is a whole number of US dollars from 1.
+///
+/// Scenario: a plan written as JSON with a budget of 1, the same plan with the greatest budget, 4 294 967 295 dollars, and the same plan with a budget of 0; then the amount of 0 dollars.
+///
+/// Expected behavior:
+/// - the reader takes the budgets of 1 and of 4 294 967 295 dollars, and `contracts/plan.json` admits both;
+/// - the reader refuses the budget of 0 with `plan_shape`, and the schema refuses it too;
+/// - there is no amount of 0 dollars.
+#[test]
+fn a_budget_is_whole_dollars_from_one() {
+    let budgeted = |budget: u32| {
+        json!({
+            "v": 2,
+            "aim": "a",
+            "behind": "b",
+            "budget": budget,
+            "criterion": [{"number": 1, "says": "s", "oracle": "cases"}],
+        })
+    };
+
+    for budget in [1, 4_294_967_295] {
+        assert_eq!(
+            Plan::from_json(&budgeted(budget).to_string())
+                .unwrap()
+                .budget,
+            Dollars::new(budget),
+            "{budget}"
+        );
+        assert!(admits(&schema(PLAN), &budgeted(budget)), "{budget}");
+    }
+    let (written, _) = refused(Plan::from_json(&budgeted(0).to_string()));
+    assert_eq!(written["code"], "plan_shape");
+    assert!(!admits(&schema(PLAN), &budgeted(0)));
+    assert_eq!(Dollars::new(0), None);
 }

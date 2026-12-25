@@ -5,9 +5,9 @@ use std::fmt::{self, Display, Formatter};
 
 use object_store::path::Path;
 
-/// The name under which a store keeps one object: segments joined by `/`, each of lower-case letters, digits, `-`, `_` and `.`, and never `.` or `..` alone, 255 bytes at most, and 1024 bytes in all.
+/// The name under which a store keeps one object: segments joined by `/`, each of lower-case letters, digits, `-`, `_` and `.`, and never `.` or `..` alone, 240 bytes at most, and 1024 bytes in all.
 ///
-/// A key is read as it is written and never encoded, so that it is the same text in memory, in a folder and in a bucket, and keys sort alike in each. So it holds no character that a store would encode or read in its own way: no capital, which a folder of a file system that ignores case would take for its lower case; no `#`, by which a folder marks the files of a write in flight; no space, `%` or control. And no segment of it climbs out of where a store keeps its objects. The bounds are a file name's, and a bucket's longest key.
+/// A key is read as it is written and never encoded, so that it is the same text in memory, in a folder and in a bucket, and keys sort alike in each. So it holds no character that a store would encode or read in its own way: no capital, which a folder of a file system that ignores case would take for its lower case; no `#`, by which a folder marks the files of a write in flight; no space, `%` or control. And no segment of it climbs out of where a store keeps its objects. The bounds are a file name's, with room for the mark of a write in flight, and a bucket's longest key.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key(String);
 
@@ -15,14 +15,14 @@ impl Key {
     /// The longest key, in bytes.
     pub const LONGEST: usize = 1024;
 
-    /// The longest segment of a key, in bytes.
-    pub const LONGEST_SEGMENT: usize = 255;
+    /// The longest segment of a key, in bytes: a file name's 255, less what a folder adds to a file's name while it writes it, before it moves it into place.
+    pub const LONGEST_SEGMENT: usize = 240;
 
     /// Reads a key from `text`.
     ///
     /// # Errors
     ///
-    /// [`NoKey`] where `text` is not segments joined by `/`, each of lower-case letters, digits, `-`, `_` and `.`, neither `.` nor `..`, and 255 bytes at most, 1024 bytes in all.
+    /// [`NoKey`] where `text` is not segments joined by `/`, each of lower-case letters, digits, `-`, `_` and `.`, neither `.` nor `..`, and 240 bytes at most, 1024 bytes in all.
     pub fn read(text: &str) -> Result<Self, NoKey> {
         let segments = text.split('/').all(|segment| {
             let allowed = segment.bytes().all(|byte| {
@@ -67,7 +67,7 @@ pub struct NoKey;
 impl Display for NoKey {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str(
-            "A key is segments joined by `/`, each of lower-case letters, digits, `-`, `_` and `.`, neither `.` nor `..`, and 255 bytes at most, 1024 bytes in all.",
+            "A key is segments joined by `/`, each of lower-case letters, digits, `-`, `_` and `.`, neither `.` nor `..`, and 240 bytes at most, 1024 bytes in all.",
         )
     }
 }
