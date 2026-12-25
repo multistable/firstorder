@@ -11,6 +11,7 @@ use super::{
     Choice, Chosen, Either, Flag, Form, Given, Need, Place, Places, Takes, Unread, Values, Written,
     closest, reading,
 };
+use crate::testing::words;
 
 /// A form that takes one word by place and then `--key` and `--expect`, each with its value.
 const ONE_AND_TWO_NAMES: Form = Form {
@@ -93,11 +94,6 @@ const SIZED: Form = Form {
     }],
     either: None,
 };
-
-/// Returns the words of `line`, parted by a space.
-fn words(line: &str) -> Vec<OsString> {
-    line.split_whitespace().map(OsString::from).collect()
-}
 
 /// Returns why `form` does not take `line`; none where it takes it.
 fn why(form: &Form, line: &[OsString]) -> Option<Unread> {

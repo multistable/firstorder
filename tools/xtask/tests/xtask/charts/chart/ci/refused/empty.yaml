@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# Helm says: at '/greeting/text': minLength: got 0, want 1
+greeting:
+  text: ""
