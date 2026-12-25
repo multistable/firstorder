@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use pg::{Database, Transaction};
 use wire::Time;
 
-use crate::empty::Empty;
+use crate::empty::{Empty, ours};
 
 /// A lease claimed later has a greater number than every lease claimed before it, through whichever of the database's sessions it is claimed.
 ///
@@ -49,10 +49,10 @@ async fn claimed(store: &PostgresStore, unit: Transaction) -> LeaseNumber {
     lease.unwrap().number
 }
 
-/// Begins a unit of `database` whose time is `at`.
+/// Begins a unit of `database`, of the suite's organisation, whose time is `at`.
 async fn on(database: &Database, at: Time) -> Transaction {
     let micros = Timestamp::from(at).as_microsecond();
-    database.fixed(micros).begin().await.unwrap()
+    ours(database).fixed(micros).begin().await.unwrap()
 }
 
 /// Returns the database session that `unit` runs on.

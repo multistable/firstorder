@@ -9,4 +9,4 @@ mod store;
 pub mod suite;
 
 pub use failure::Failure;
-pub use store::Store;
+pub use store::{NOT_ITS_ORGANISATIONS, Store};
