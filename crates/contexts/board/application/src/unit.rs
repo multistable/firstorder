@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU16;
 
-use board_ports::{Failure, Followed, Read, Replay, Store};
+use board_ports::{Failure, Followed, Locking, Read, Replay, Store};
 use wire::Time;
 use wire::board::{CardId, Seq};
 use wire::log::Entry;
@@ -37,6 +37,19 @@ pub async fn lock<S: Store>(
     card: CardId,
 ) -> Result<(S::Unit, Option<Read>), Failure> {
     store.lock(unit, card).await
+}
+
+/// Locks `card` where no other unit holds its lock, and else answers at once, as [`Store::lock_if_free`] says: what it found, a [`Locking`].
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::lock_if_free`] says: never one for a lock that another unit holds.
+pub async fn lock_if_free<S: Store>(
+    store: &S,
+    unit: S::Unit,
+    card: CardId,
+) -> Result<Locking<S::Unit>, Failure> {
+    store.lock_if_free(unit, card).await
 }
 
 /// Returns the unit's time, as [`Store::now`] says.
