@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 {{- $front := dict "root" . "part" "front" }}
+{{- if eq (int .Values.front.port) (int .Values.front.metricsPort) }}
+{{- fail (printf "`front.port` and `front.metricsPort` are one port, %d: the front serves its metrics on a port that neither its Service nor the Ingress names" (int .Values.front.port)) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -18,22 +21,55 @@ spec:
     spec:
       serviceAccountName: {{ include "firstorder.name" $front }}
       {{- include "firstorder.pod" . | nindent 6 }}
+      {{- include "firstorder.spread" $front | nindent 6 }}
       containers:
         - name: front
           image: {{ include "firstorder.image" . }}
           # The front alone, listening on every IPv4 address of the pod: the program listens on the
-          # loopback address where it is not told, which nothing outside the pod reaches.
+          # loopback address where it is not told, which nothing outside the pod reaches. Its
+          # metrics are on a port of their own.
           args:
             - serve
             - --part
             - front
             - --listen
             - {{ printf "0.0.0.0:%d" (int .Values.front.port) | quote }}
+            - --metrics
+            - {{ printf "0.0.0.0:%d" (int .Values.front.metricsPort) | quote }}
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.front) | nindent 12 }}
           ports:
             - name: http
               containerPort: {{ .Values.front.port }}
               protocol: TCP
+            - name: metrics
+              containerPort: {{ .Values.front.metricsPort }}
+              protocol: TCP
+          # The program binds its port before it opens its database, and answers a request that
+          # comes meanwhile once it serves: a start may take the 30 seconds that it waits for its
+          # database, and the start's probe waits 60. Whether it lives asks nothing of the
+          # database, so a database that is away restarts no front; whether it is ready does, so
+          # a front that cannot reach it is given no request.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          {{- include "firstorder.resources" .Values.front.resources | nindent 10 }}
           {{- include "firstorder.container" . | nindent 10 }}
           {{- with include "firstorder.database.env" .Values.database.roles.front }}
           {{- . | nindent 10 }}
