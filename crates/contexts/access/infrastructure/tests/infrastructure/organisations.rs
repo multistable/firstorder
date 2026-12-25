@@ -33,7 +33,7 @@ async fn made(empty: &Empty, id: &str, address: &str, n: u8) -> ActorId {
     let id: OrganisationId = id.parse().unwrap();
     let store = empty.store_of(&id);
     let unit = empty.unbound().await;
-    let (unit, kept) = store.organisation(unit, &id).await.unwrap();
+    let (unit, kept) = store.organisation(unit).await.unwrap();
     let (unit, member) = store.actor(unit, &email(address), actor(n)).await.unwrap();
     let unit = store.member(unit, member).await.unwrap();
     store.finish(unit).await.unwrap();
