@@ -75,8 +75,8 @@ pub struct PlanGiven {
     pub cut: BTreeMap<Id, CutPiece>,
     /// The state of each of the project's milestones' checks, by the milestone's id: a milestone whose check is absent was named by no accepted revision.
     pub milestones: BTreeMap<Id, Open<CheckState>>,
-    /// The ids of pieces and milestones that an earlier revision of the plan held and a later one dropped.
-    pub dropped: BTreeSet<Id>,
+    /// The dropped ids (of an id): those of pieces and milestones that an earlier revision of the plan held and a later one dropped, which no piece or milestone takes again. A landed piece's id is among them once a revision no longer lists it, while the piece's state stays landed, never the state dropped.
+    pub dropped_ids: BTreeSet<Id>,
     /// The numbers of criteria that an earlier revision of the plan held and a later one dropped, which no criterion takes again.
     pub dropped_criteria: BTreeSet<NonZeroU32>,
     /// The project's owner; none where the project has none.

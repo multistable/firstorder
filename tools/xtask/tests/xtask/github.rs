@@ -175,13 +175,16 @@ fn the_file_names_the_rules_of_main_as_they_were() {
 
 /// `.github/CODEOWNERS` gives each held path to the maintainer, and nothing else: the same list as `tools/xtask/door.toml`.
 ///
-/// Scenario: both files of this repository are read.
+/// Scenario: both files of this repository are read, beside the files that git lists.
 ///
 /// Expected behavior:
 /// - the paths of the one are those of the other, each once, a file written as a file and a folder as a folder;
-/// - every line names the one owner, the maintainer.
+/// - every line names the one owner, the maintainer;
+/// - every held path is a file that git lists, or a folder that holds one, but `UNCOMMITTED`'s.
 #[test]
 fn the_code_owners_are_the_held_paths() {
+    /// The held paths that no checkout commits: a session's own leave, held so that no session writes it.
+    const UNCOMMITTED: [&str; 1] = [".claude/settings.local.json"];
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let door: toml::Table =
         toml::from_str(&std::fs::read_to_string(root.join("tools/xtask/door.toml")).unwrap())
@@ -209,9 +212,27 @@ fn the_code_owners_are_the_held_paths() {
         })
         .collect();
     let paths: Vec<&str> = lines.iter().map(|words| words[0]).collect();
+    let listed = std::process::Command::new("git")
+        .arg("ls-files")
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    let listed = String::from_utf8(listed.stdout).unwrap();
+    let absent: Vec<&&str> = held
+        .iter()
+        .filter(|path| !UNCOMMITTED.contains(path))
+        .filter(|path| {
+            !listed.lines().any(|file| {
+                file.strip_prefix(**path)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
+        })
+        .collect();
+
     assert_eq!(paths, written);
     assert!(
         lines.iter().all(|words| words[1..] == ["@raufer"]),
         "{owners}"
     );
+    assert!(absent.is_empty(), "held, and not in the tree: {absent:?}");
 }
