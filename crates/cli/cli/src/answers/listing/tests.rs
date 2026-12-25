@@ -106,6 +106,34 @@ fn whole_levels_are_listed_lowest_first_while_they_fit_in_twelve() {
     assert_eq!(full["next_actions"], json!([]));
 }
 
+/// Returns a list of the test's own: `zero` commands of level 0, `one` of level 1 and `two` of level 2, in that order.
+fn counted(zero: usize, one: usize, two: usize) -> Vec<Command> {
+    let of = |count, level, words| (0..count).map(move |_| at(words, level));
+    of(zero, Level::Zero, "zero")
+        .chain(of(one, Level::One, "one"))
+        .chain(of(two, Level::Two, "two"))
+        .collect()
+}
+
+/// A level that brings the listing to twelve entries exactly is listed, and one that would bring it to thirteen is not.
+///
+/// Scenario: two lists of the test's own, each run with no word: six commands of level 0, six of level 1 and one of level 2; then seven of level 0 and six of level 1.
+///
+/// Expected behavior:
+/// - the first lists the six of level 0 and the six of level 1, twelve entries, and leaves out the one of level 2: `more` is 1;
+/// - the second lists the seven of level 0 alone, since its six of level 1 would bring it to thirteen: `more` is 6.
+#[test]
+fn a_level_is_listed_where_it_brings_the_listing_to_twelve_and_not_to_thirteen() {
+    let (twelve, _) = answer(&counted(6, 6, 1), "");
+    let (thirteen, _) = answer(&counted(7, 6, 0), "");
+
+    let expected: Vec<&str> = ["zero"; 6].into_iter().chain(["one"; 6]).collect();
+    assert_eq!(listed(&twelve), expected);
+    assert_eq!(twelve["result"]["more"], 1);
+    assert_eq!(listed(&thirteen), ["zero"; 7]);
+    assert_eq!(thirteen["result"]["more"], 6);
+}
+
 /// The lowest level is listed whole, however many it holds, so that nothing that a newcomer meets first is left out; the census refuses a listing past twelve.
 ///
 /// Scenario: a list of the test's own holds thirteen commands of level 0 and one of level 1; it is run with no word.
