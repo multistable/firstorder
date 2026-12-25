@@ -86,8 +86,14 @@ fn named(text: &str) -> Id {
     text.parse().unwrap()
 }
 
-/// Returns `refused`, the one refusal of an acceptance, as its code and its class, beside each problem that its `details` hold, as its code, its message and the JSON pointer that it is said of.
-fn refusal(refused: &wire::Refusal) -> ((String, String), Vec<(String, String, String)>) {
+/// A problem of an acceptance's refusal, as its code, its message and the JSON pointer that it is said of.
+type Row = (String, String, String);
+
+/// The one refusal of an acceptance, as its code and its class, beside each of its problems.
+type Said = ((String, String), Vec<Row>);
+
+/// Returns `refused`, the one refusal of an acceptance, as its code and its class, beside each problem that its `details` hold, as [`Row`] says it.
+fn refusal(refused: &wire::Refusal) -> Said {
     let written = written(refused);
     let text = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
     let problems = written["details"]["problems"]
@@ -106,7 +112,7 @@ fn refusal(refused: &wire::Refusal) -> ((String, String), Vec<(String, String, S
 }
 
 /// Returns a problem's three parts, as [`refusal`] gives each.
-fn row(code: &str, message: &str, pointer: &str) -> (String, String, String) {
+fn row(code: &str, message: &str, pointer: &str) -> Row {
     (code.to_owned(), message.to_owned(), pointer.to_owned())
 }
 
@@ -190,7 +196,7 @@ fn a_newer_revision_and_a_piece_cut_since_the_hand_in_refuse_the_acceptance() {
 /// Scenario: the tests' revision, numbered 2, accepted beside a project whose newest revision is the 3rd and of which `read` is cut under another title.
 ///
 /// Expected behavior:
-/// - it is one refusal, `stale`, of the class `conflict`, not to be retried, its message the number of problems and the first, as "The plan has 2 problems, each in `details`; the first is at ``: …";
+/// - it is one refusal, `stale`, of the class `conflict`, not to be retried, its message the number of problems and the first, as "The plan has 2 problems, each in `details`; the first is …", where the first is at the top of the plan;
 /// - its details hold `stale` at the top of the plan, and then `piece_already_cut` at `/piece/0`, each in no file, with its own sentence.
 #[test]
 fn an_acceptance_with_two_problems_is_refused_once_with_each_beside_its_code() {
