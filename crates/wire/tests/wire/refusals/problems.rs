@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use firstorder_wire::policy::{Checked, refusal};
-use firstorder_wire::{Code, Envelope, Location, Problem, Problems};
+use firstorder_wire::{Code, Envelope, Location, Problem, Problems, Refusal};
 use serde_json::json;
 
 use crate::contracts::{POLICY_CHECK, admits, schema};
@@ -66,6 +66,47 @@ fn a_refusal_says_where_its_first_problem_is_and_how_many_there_are() {
             ]
         ),
         "The value has 3 problems, each in `details`; the first is at `/spec/prefix`: It is too long."
+    );
+}
+
+/// A refusal of problems that each have a code of their own is of its first problem's code, which each problem holds, so that the refusal's code and its first problem's are one value.
+///
+/// Scenario: three problems of a plan, each beside its code, `plan_without_aim`, `budget_over_ceiling` and `piece_cycle`, are refused at once; then the third alone.
+///
+/// Expected behavior:
+/// - the refusal of three is `plan_without_aim`, and its `details` hold the three in their order, each with its own code;
+/// - the refusal of the third alone is `piece_cycle`, its one problem of that code.
+#[test]
+fn a_refusal_of_coded_problems_is_of_its_first_problems_code() {
+    let found = |code: Code, pointer: &str, message: &str| {
+        (code, Problem::at(Location::value(&[pointer]), message))
+    };
+    let aim = found(Code::PlanWithoutAim, "aim", "No aim.");
+    let budget = found(Code::BudgetOverCeiling, "budget", "Too much.");
+    let cycle = found(Code::PieceCycle, "piece", "A circle.");
+    let written = |refusal: Refusal| serde_json::to_value(refusal).unwrap();
+    let three = written(Problems::coded("plan", aim, [budget, cycle.clone()]));
+    let one = written(Problems::coded("plan", cycle, []));
+
+    assert_eq!(
+        (&three["code"], &three["details"]),
+        (
+            &json!("plan_without_aim"),
+            &json!({"problems": [
+                {"location": "value", "pointer": "/aim", "message": "No aim.", "code": "plan_without_aim"},
+                {"location": "value", "pointer": "/budget", "message": "Too much.", "code": "budget_over_ceiling"},
+                {"location": "value", "pointer": "/piece", "message": "A circle.", "code": "piece_cycle"},
+            ]})
+        )
+    );
+    assert_eq!(
+        (&one["code"], &one["details"]),
+        (
+            &json!("piece_cycle"),
+            &json!({"problems": [
+                {"location": "value", "pointer": "/piece", "message": "A circle.", "code": "piece_cycle"},
+            ]})
+        )
     );
 }
 

@@ -159,6 +159,33 @@ impl Problems {
         };
         Refusal::new(code, &message).with_shape(&problems)
     }
+
+    /// Returns the refusal that says `first` and then each of `rest`, problems of `what`, each beside the code of the refusal that it is, as a judge that has a code for each problem gives them: each problem coded with its own, and the refusal of the code of `first`, so that the refusal's code and its first problem's are one value; its message and its `details` as [`Problems::refusal`] says them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use firstorder_wire::{Code, Location, Open, Problem, Problems};
+    ///
+    /// let aim = (Code::PlanWithoutAim, Problem::at(Location::value(&["aim"]), "The plan says no aim."));
+    /// let budget = (Code::BudgetOverCeiling, Problem::at(Location::value(&["budget"]), "The budget is above the ceiling."));
+    ///
+    /// let refusal = Problems::coded("plan", aim, [budget]);
+    ///
+    /// assert_eq!(refusal.code(), Open::Known(Code::PlanWithoutAim));
+    /// assert_eq!(refusal.to_string(), "The plan has 2 problems, each in `details`; the first is at `/aim`: The plan says no aim.");
+    /// ```
+    #[must_use]
+    pub fn coded(
+        what: &str,
+        first: (Code, Problem),
+        rest: impl IntoIterator<Item = (Code, Problem)>,
+    ) -> Refusal {
+        let code = first.0;
+        let coded = |(code, problem): (Code, Problem)| problem.coded(code);
+        let rest: Vec<Problem> = rest.into_iter().map(coded).collect();
+        Self::refusal(code, what, &coded(first), &rest)
+    }
 }
 
 impl Sample for Problems {
