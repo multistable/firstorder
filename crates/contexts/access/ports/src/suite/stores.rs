@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a store's tests hand the suite: the store over a fresh database, the units that the board's store would begin, and the few things that only they can do.
+//! What a store's tests hand the suite: the store of an organisation over an empty database, the units that the board's store of that organisation would begin, one bound to none, and the few things that only they can do.
 
 use std::future::Future;
 
@@ -7,17 +7,35 @@ use wire::Time;
 use wire::access::OrganisationId;
 
 use crate::Store;
+use crate::suite::given::{ORGANISATION, organisation};
 
-/// What a store's tests hand each clause: a fresh database with access's shape, which keeps no organisation, no actor and no token, and units of the board's store over it.
+/// What a store's tests hand each clause: an empty database with access's shape, which keeps no organisation, no actor and no token, the store of each organisation over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
 pub trait Stores {
-    /// The store under test, over the fresh database.
+    /// The store under test, over the empty database.
     type Store: Store;
 
-    /// Returns a handle on the store: each call another handle, over the same database, whose reads outside a unit read the database's clock.
-    fn store(&self) -> Self::Store;
+    /// Returns a handle on the store of the organisation `id`: each call another handle, over the same database, whose reads outside a unit are in that organisation and read the database's clock.
+    fn store_of(&self, id: &OrganisationId) -> Self::Store;
 
-    /// Begins a unit, as the board's store begins one, whose time is `at`, to the microsecond, as a unit of a store whose clock a test fixed reads it.
-    fn begin(&self, at: Time) -> impl Future<Output = <Self::Store as Store>::Unit>;
+    /// Returns a handle on the store of the suite's organisation, as [`Stores::store_of`] does.
+    fn store(&self) -> Self::Store {
+        self.store_of(&organisation(ORGANISATION))
+    }
+
+    /// Begins a unit bound to the organisation `id`, as the board's store of that organisation begins one, whose time is `at`, to the microsecond, as a unit of a store whose clock a test fixed reads it.
+    fn begin_in(
+        &self,
+        id: OrganisationId,
+        at: Time,
+    ) -> impl Future<Output = <Self::Store as Store>::Unit>;
+
+    /// Begins a unit bound to the suite's organisation, as [`Stores::begin_in`] does.
+    fn begin(&self, at: Time) -> impl Future<Output = <Self::Store as Store>::Unit> {
+        self.begin_in(organisation(ORGANISATION), at)
+    }
+
+    /// Begins a unit bound to no organisation, on a database bound to none, as the program begins the unit in which it makes an organisation, which reads the database's clock.
+    fn unbound(&self) -> impl Future<Output = <Self::Store as Store>::Unit>;
 
     /// Keeps all that `unit` wrote, as the board's store finishes a unit. It fails the clause where the unit is not kept.
     fn finish(&self, unit: <Self::Store as Store>::Unit) -> impl Future<Output = ()>;

@@ -1,43 +1,70 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres: its own units, in which an organisation and its members are made; the tokens' lock, the actors, each a person or the platform, and the tokens.
+//! The store on Postgres, of one organisation: the unit in which it is made, and its members; the tokens' lock, the actors, each a person or the platform, and the tokens, each kept and read in its organisation.
 
 use std::collections::BTreeMap;
 
 use access_domain::{Email, Hash, TokenType};
 use access_ports::{Failure, Found, Organisation, Store};
-use pg::{Database, Key, Transaction};
+use pg::{Bound, Database, Transaction};
 use uuid::Uuid;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
 use crate::failures::{of, read};
 
-/// The rank of the tokens' lock among a unit's steps: after the board's cards, at 200, and before the unit's time, at 900, as the board's store leaves room for. It has no key.
+/// The rank of the tokens' lock among a unit's steps: after the board's cards, at 200, and before the unit's time, at 900, as the board's store leaves room for. It has no key: the unit's organisation names it.
 const TOKENS: u16 = 700;
 
-/// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database, which the board's store begins and finishes. A clone is the same store: it takes its connections from the same database.
+/// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction bound to that organisation, which the board's store begins and finishes, and each read outside a unit one of its own, bound to it too. Every statement names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. A clone is the same store: it takes its connections from the same database.
 #[derive(Clone)]
 pub struct PostgresStore {
-    /// The database, bound to none, whose connections the reads outside a unit and the store's own units take, and whose clock says whether a token has ended.
-    database: Database,
+    /// The database, bound to the store's organisation by its id as its key, whose connections the reads outside a unit take, and whose clock says whether a token has ended.
+    database: Bound,
 }
 
 impl PostgresStore {
-    /// Returns the store on `database`.
+    /// Returns the store of the organisation that `database` is bound to, by its id as its key. It is built from a bound database alone: one bound to none is refused as it is built.
+    ///
+    /// ```compile_fail,E0308
+    /// fn built(database: pg::Database) -> firstorder_access_infrastructure::PostgresStore {
+    ///     firstorder_access_infrastructure::PostgresStore::new(database)
+    /// }
+    /// ```
     #[must_use]
-    pub const fn new(database: Database) -> Self {
+    pub const fn new(database: Bound) -> Self {
         Self { database }
     }
+
+    /// Returns the store's organisation's id, as its key, where `unit` is bound to it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another.
+    fn ours(&self, unit: &Transaction) -> Result<String, Failure> {
+        let key = self.database.key();
+        if unit.key() != Some(key) {
+            return Err(Failure::Misused(
+                "A unit came that is not bound to the store's organisation: a unit writes and reads the actors and the tokens of its own organisation alone.",
+            ));
+        }
+        Ok(key.as_str().to_owned())
+    }
+}
+
+/// Begins, on `database`, which is bound to no organisation, the unit in which [`Store::organisation`] makes one, as the program makes the organisation that it serves; [`Store::finish`] keeps it, once [`Store::organisation`] has bound it to the organisation that it made.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] where no connection was given in time; [`Failure::Lost`] where the database is not reached.
+pub async fn begin(database: &Database) -> Result<Transaction, Failure> {
+    database.begin().await.map_err(read)
 }
 
 impl Store for PostgresStore {
     type Unit = Transaction;
 
-    async fn begin(&self) -> Result<Transaction, Failure> {
-        self.database.begin().await.map_err(read)
-    }
-
     async fn finish(&self, unit: Transaction) -> Result<(), Failure> {
+        self.ours(&unit)?;
         unit.finish().await.map_err(read)
     }
 
@@ -51,12 +78,13 @@ impl Store for PostgresStore {
                 "`organisation` came in a unit bound to an organisation already: a unit makes one.",
             ));
         }
-        // Every organisation's id is a key, which a test of the crate holds.
-        let key = Key::read(id.as_str()).map_err(|_| {
-            Failure::Corrupt(format!(
-                "The organisation's id `{id}` is no key of a database."
-            ))
-        })?;
+        let key = self.database.key();
+        if key.as_str() != id.as_str() {
+            return Err(Failure::Misused(
+                "`organisation` was asked to make another organisation than the store's: a store makes its own alone.",
+            ));
+        }
+        let key = key.clone();
         let made = unit.time().await.map_err(read)?;
         let new = sqlx::query_scalar!(
             r#"INSERT INTO organisations (id, made)
@@ -96,11 +124,7 @@ impl Store for PostgresStore {
     }
 
     async fn member(&self, mut unit: Transaction, actor: ActorId) -> Result<Transaction, Failure> {
-        let Some(key) = unit.key().map(|key| key.as_str().to_owned()) else {
-            return Err(Failure::Misused(
-                "`member` came in a unit bound to no organisation: a member is kept in their organisation's.",
-            ));
-        };
+        let key = self.ours(&unit)?;
         sqlx::query!(
             "INSERT INTO members (org, actor) VALUES ($1::text, $2) ON CONFLICT DO NOTHING",
             key,
@@ -117,13 +141,19 @@ impl Store for PostgresStore {
         mut unit: Transaction,
         owners: &[Email],
     ) -> Result<(Transaction, bool), Failure> {
+        let key = self.ours(&unit)?;
         unit.take(TOKENS, &[]).map_err(|_| {
             Failure::Misused("`live` came after a lock that comes after the tokens'.")
         })?;
-        sqlx::query!("SELECT FROM pg_advisory_xact_lock(hashtextextended('access tokens', 0))")
-            .execute(unit.connection())
-            .await
-            .map_err(|error| of(&error))?;
+        // The lock is the organisation's, so that one organisation's first token waits for
+        // no other's.
+        sqlx::query!(
+            "SELECT FROM pg_advisory_xact_lock(hashtextextended('access tokens ' || $1::text, 0))",
+            key
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
         // The time is read after the lock, so that a unit that waited for it reads its time
         // after the unit before it ended.
         let now = unit.time().await.map_err(read)?;
@@ -133,10 +163,12 @@ impl Store for PostgresStore {
             .collect();
         let live = sqlx::query_scalar!(
             r#"SELECT EXISTS (
-                SELECT FROM tokens JOIN actors ON actors.id = tokens.actor
-                WHERE actors.email = ANY($1)
-                AND tokens.ends > timestamptz 'epoch' + $2::bigint * interval '1 microsecond'
+                SELECT FROM tokens
+                JOIN actors ON actors.org = tokens.org AND actors.id = tokens.actor
+                WHERE tokens.org = $1::text AND actors.email = ANY($2)
+                AND tokens.ends > timestamptz 'epoch' + $3::bigint * interval '1 microsecond'
             ) AS "live!""#,
+            key,
             &owners,
             now
         )
@@ -152,9 +184,11 @@ impl Store for PostgresStore {
         address: &Email,
         id: ActorId,
     ) -> Result<(Transaction, ActorId), Failure> {
+        let key = self.ours(&unit)?;
         sqlx::query!(
-            "INSERT INTO actors (id, kind, email) VALUES ($1, 'person', $2)
-            ON CONFLICT (email) DO NOTHING",
+            "INSERT INTO actors (org, id, kind, email) VALUES ($1::text, $2, 'person', $3)
+            ON CONFLICT (org, email) DO NOTHING",
+            key,
             id.as_uuid(),
             address.as_str()
         )
@@ -164,7 +198,8 @@ impl Store for PostgresStore {
         // A second statement, so that a unit that waited for another's row of the same
         // address reads it once the other is kept.
         let kept = sqlx::query!(
-            "SELECT id, kind, email FROM actors WHERE email = $1",
+            "SELECT id, kind, email FROM actors WHERE org = $1::text AND email = $2",
+            key,
             address.as_str()
         )
         .fetch_optional(unit.connection())
@@ -190,9 +225,11 @@ impl Store for PostgresStore {
         mut unit: Transaction,
         id: ActorId,
     ) -> Result<(Transaction, ActorId), Failure> {
+        let key = self.ours(&unit)?;
         sqlx::query!(
-            "INSERT INTO actors (id, kind) VALUES ($1, 'platform')
-            ON CONFLICT (kind) WHERE kind = 'platform' DO NOTHING",
+            "INSERT INTO actors (org, id, kind) VALUES ($1::text, $2, 'platform')
+            ON CONFLICT (org) WHERE kind = 'platform' DO NOTHING",
+            key,
             id.as_uuid()
         )
         .execute(unit.connection())
@@ -200,15 +237,18 @@ impl Store for PostgresStore {
         .map_err(|error| of(&error))?;
         // A second statement, as for a person's, so that a unit that waited for another's
         // platform reads it once the other is kept.
-        let kept = sqlx::query!("SELECT id, kind, email FROM actors WHERE kind = 'platform'")
-            .fetch_optional(unit.connection())
-            .await
-            .map_err(|error| of(&error))?
-            .ok_or_else(|| {
-                Failure::Corrupt(
-                    "The store keeps no platform's actor, which it was just given.".to_owned(),
-                )
-            })?;
+        let kept = sqlx::query!(
+            "SELECT id, kind, email FROM actors WHERE org = $1::text AND kind = 'platform'",
+            key
+        )
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?
+        .ok_or_else(|| {
+            Failure::Corrupt(
+                "The store keeps no platform's actor, which it was just given.".to_owned(),
+            )
+        })?;
         match row(kept.id, &kept.kind, kept.email.as_deref())? {
             Row::Platform(id) => Ok((unit, id)),
             Row::Person { id, address: _ } => Err(Failure::Corrupt(format!(
@@ -224,6 +264,7 @@ impl Store for PostgresStore {
         actor: ActorId,
         r#type: TokenType,
     ) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
         if !unit.taken(TOKENS, &[]) {
             return Err(Failure::Misused(
                 "`keep_token` came in a unit that has not locked the tokens by `live`.",
@@ -232,7 +273,8 @@ impl Store for PostgresStore {
         // The token's actor is read first, so that the platform's, which holds no token, is
         // refused; an actor that the store does not keep is left to the reference to refuse.
         let platform = sqlx::query_scalar!(
-            r#"SELECT kind = 'platform' AS "platform!" FROM actors WHERE id = $1"#,
+            r#"SELECT kind = 'platform' AS "platform!" FROM actors WHERE org = $1::text AND id = $2"#,
+            key,
             actor.as_uuid()
         )
         .fetch_optional(unit.connection())
@@ -245,12 +287,13 @@ impl Store for PostgresStore {
         }
         let made = unit.time().await.map_err(read)?;
         sqlx::query!(
-            "INSERT INTO tokens (hash, actor, kind, made, ends) VALUES (
-                $1, $2, $3,
-                timestamptz 'epoch' + $4::bigint * interval '1 microsecond',
-                timestamptz 'epoch' + $4::bigint * interval '1 microsecond'
-                    + $5::bigint * interval '1 second'
+            "INSERT INTO tokens (org, hash, actor, kind, made, ends) VALUES (
+                $1::text, $2, $3, $4,
+                timestamptz 'epoch' + $5::bigint * interval '1 microsecond',
+                timestamptz 'epoch' + $5::bigint * interval '1 microsecond'
+                    + $6::bigint * interval '1 second'
             )",
+            key,
             &hash.bytes()[..],
             actor.as_uuid(),
             r#type.word(),
@@ -266,7 +309,9 @@ impl Store for PostgresStore {
     async fn token(&self, hash: &Hash) -> Result<Found, Failure> {
         let mut reading = self.database.begin().await.map_err(read)?;
         let row = sqlx::query!(
-            r#"SELECT actor, kind, ends > clock_timestamp() AS "live!" FROM tokens WHERE hash = $1"#,
+            r#"SELECT actor, kind, ends > clock_timestamp() AS "live!"
+            FROM tokens WHERE org = $1::text AND hash = $2"#,
+            self.database.key().as_str(),
             &hash.bytes()[..]
         )
         .fetch_optional(reading.connection())
@@ -299,7 +344,8 @@ impl Store for PostgresStore {
             .map(|address| address.as_str().to_owned())
             .collect();
         let rows = sqlx::query!(
-            "SELECT id, kind, email FROM actors WHERE email = ANY($1)",
+            "SELECT id, kind, email FROM actors WHERE org = $1::text AND email = ANY($2)",
+            self.database.key().as_str(),
             &asked
         )
         .fetch_all(reading.connection())

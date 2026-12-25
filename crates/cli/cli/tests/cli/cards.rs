@@ -1,54 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The four card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
 
-use std::cell::RefCell;
-
-use client::{Call, Filed, Response, Stop, Transport, found};
-use firstorder_cli::{Program, run, takes};
+use client::testing::Answering;
+use client::{Filed, Response, Stop, found};
+use firstorder_cli::{Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
-use wire::{Code, Envelope, Refusal, Sample};
+use wire::{Code, Envelope, Sample};
 
-use firstorder_cli::testing::program;
+use firstorder_cli::testing::{self, program};
 
-/// A server that answers each call with the next of its answers, and keeps each call that it was given, written as JSON.
-struct Recording {
-    /// What it answers, in order.
-    answers: RefCell<Vec<Result<Vec<u8>, Box<Stop>>>>,
-    /// Each call, as JSON.
-    calls: RefCell<Vec<Value>>,
+/// Returns the server that answers `answers`, in their order, each body with `usage` as what the client says where it is no envelope.
+fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Answering {
+    let unread = Stop::new(Code::Usage, "No envelope.", "Mend the address.");
+    let answers = answers.into_iter().map(|answer| {
+        answer.map(|body| Response {
+            body,
+            unread: unread.clone(),
+        })
+    });
+    Answering::new(answers.collect())
 }
 
-impl Transport for Recording {
-    fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
-        let written = match *call {
-            Call::Create { create, key } => json!({"create": create, "key": key.as_str()}),
-            Call::Send {
-                card,
-                command,
-                key,
-                expect,
-            } => {
-                json!({"card": card, "command": command, "key": key.as_str(), "expect": expect})
-            }
-            Call::Read { card } => json!({"read": card}),
-        };
-        self.calls.borrow_mut().push(written);
-        let unread = Stop {
-            refusal: Box::new(Refusal::new(Code::Usage, "No envelope.")),
-            fix: Some("Mend the address.".to_owned()),
-        };
-        let body = self.answers.borrow_mut().remove(0)?;
-        Ok(Response { body, unread })
-    }
-}
-
-/// Returns the server that answers `answers`, in their order.
-fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Recording {
-    Recording {
-        answers: RefCell::new(answers),
-        calls: RefCell::new(Vec::new()),
-    }
+/// Returns what the transport says of a call that nothing answered: `away`, with its fix.
+fn nothing_answered() -> Stop {
+    Stop::new(
+        Code::Away,
+        "Nothing answered.",
+        "Send it again under the same key.",
+    )
 }
 
 /// Returns the first of the samples of `T`.
@@ -62,15 +42,13 @@ fn answering<R: serde::Serialize>(result: R) -> Vec<u8> {
 }
 
 /// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON.
-fn answered(line: &str, server: &Recording) -> (u8, Value) {
-    let words: Vec<_> = line.split_whitespace().map(Into::into).collect();
-    let mut output = Vec::new();
+fn answered(line: &str, server: &Answering) -> (u8, Value) {
     let program = Program {
         transport: server,
         ..program()
     };
-    let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
-    (exit, serde_json::from_slice(&output).unwrap())
+    let (exit, text) = testing::answered(&program, line, std::io::empty()).unwrap();
+    (exit, serde_json::from_str(&text).unwrap())
 }
 
 /// `card create` creates the card whose id its key makes, under that key, by one call, and prints what the create wrote, whole, as the server wrote it, with its id and its key.
@@ -90,7 +68,7 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
     let (exit, said) = answered("card create --title Flaky", &server);
 
     let created = json!({"create": {"id": card, "title": "Flaky", "tags": []}, "key": "k1"});
-    assert_eq!(*server.calls.borrow(), [created]);
+    assert_eq!(server.calls(), [created]);
     assert_eq!(exit, 0);
     assert_eq!(said["ok"], true);
     assert_eq!(said["command"], "firstorder card create");
@@ -139,7 +117,7 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
         answered(line, &server);
     }
 
-    let calls = server.calls.borrow();
+    let calls = server.calls();
     let creates: Vec<&Value> = calls
         .iter()
         .filter(|call| call.get("create").is_some())
@@ -213,7 +191,7 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
             assert_eq!(next, ["firstorder describe"], "{line}");
         }
     }
-    assert!(server.calls.borrow().is_empty());
+    assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
 /// A refusal is printed whole, a field that a newer server wrote inside it too, with the same line under its key to run first where trying again may help.
@@ -225,10 +203,6 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
 /// - the second is the server's refusal, its sentence, `since` and its fix, exit 4, with `describe` alone to run next.
 #[test]
 fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
-    let away = Stop {
-        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
-        fix: Some("Send it again under the same key.".to_owned()),
-    };
     let refused = json!({
         "ok": false,
         "command": "move",
@@ -237,7 +211,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "next_actions": [],
     });
     let server = recording(vec![
-        Err(Box::new(away)),
+        Err(Box::new(nothing_answered())),
         Ok(serde_json::to_vec(&refused).unwrap()),
     ]);
     let describe = json!({
@@ -284,12 +258,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
 /// - each is `away`, exit 7, and its first next action is the same line: the move's with `--expect 3 --key k5`, the link's with `--expect 3 --key k1`.
 #[test]
 fn move_and_link_send_the_revision_that_they_expect() {
-    let away = || {
-        Box::new(Stop {
-            refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
-            fix: Some("Send it again under the same key.".to_owned()),
-        })
-    };
+    let away = || Box::new(nothing_answered());
     let server = recording(vec![Err(away()), Err(away())]);
 
     let moved = answered("card move ABC-1 working --expect 3 --key k5", &server);
@@ -298,9 +267,9 @@ fn move_and_link_send_the_revision_that_they_expect() {
         &server,
     );
 
-    let calls = server.calls.borrow();
+    let calls = server.calls();
     assert_eq!(calls.len(), 2);
-    for call in calls.iter() {
+    for call in &calls {
         assert_eq!(call["expect"], 3, "{call}");
     }
     assert_eq!(moved.0, 7);
@@ -363,11 +332,7 @@ fn first(said: &Value) -> &str {
 #[test]
 fn a_create_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
     let board = "6f9619ff-8b86-4011-b42d-00c04fc964ff";
-    let away = Stop {
-        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
-        fix: Some("Send it again under the same key.".to_owned()),
-    };
-    let server = recording(vec![Err(Box::new(away))]);
+    let server = recording(vec![Err(Box::new(nothing_answered()))]);
 
     let (exit, said) = answered(
         &format!("card create --title Flaky --body Words --board {board}"),
@@ -391,11 +356,7 @@ fn a_create_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
 /// - its first next action is `card link ABC-1 --kind pull --address multistable/firstorder#12 --key k1`.
 #[test]
 fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
-    let away = Stop {
-        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
-        fix: Some("Send it again under the same key.".to_owned()),
-    };
-    let server = recording(vec![Err(Box::new(away))]);
+    let server = recording(vec![Err(Box::new(nothing_answered()))]);
 
     let (exit, said) = answered(
         "card link ABC-1 --kind pull --address multistable/firstorder#12",

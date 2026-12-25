@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, run};
+use firstorder_cli::COMMANDS;
 use serde_json::Value;
 
-use firstorder_cli::testing::program;
+use firstorder_cli::testing::{self, program};
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
-    let words: Vec<_> = line.split_whitespace().map(Into::into).collect();
-    let mut output = Vec::new();
-    let program = program();
-    let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
-    (exit, String::from_utf8(output).unwrap())
+    testing::answered(&program(), line, std::io::empty()).unwrap()
 }
 
 /// Returns what is wrong with the answer `output` to a line that was run, which ended with `exit`.

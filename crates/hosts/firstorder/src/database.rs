@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-use cli::{Reading, Refused};
+use cli::{AddressRead, Addresses, Refused};
 use pg::{Address, Bound, Database, Key};
 use wire::access::OrganisationId;
 
@@ -57,16 +57,16 @@ pub(crate) struct Reader {
     pub(crate) variable: Option<OsString>,
 }
 
-impl cli::Database for Reader {
+impl Addresses for Reader {
     fn variable(&self) -> Option<OsString> {
         self.variable.clone()
     }
 
-    fn read(&self, text: &str) -> Reading {
+    fn read(&self, text: &str) -> AddressRead {
         match Address::read(text) {
-            Ok(address) if address.holds_password() => Reading::Password,
-            Ok(_) => Reading::Address,
-            Err(unread) => Reading::Unread {
+            Ok(address) if address.holds_password() => AddressRead::Password,
+            Ok(_) => AddressRead::Address,
+            Err(unread) => AddressRead::Unread {
                 why: unread.to_string(),
                 fix: unread.fix().map(str::to_owned),
             },

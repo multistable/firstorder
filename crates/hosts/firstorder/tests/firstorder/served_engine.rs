@@ -17,7 +17,7 @@ use wire::board::{ActorId, CardId};
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::serve::{
-    LOOPBACK, VARIABLE, asked, fresh, halted, on, serve, stands_by, started, stopped,
+    LOOPBACK, VARIABLE, asked, fresh, halted, local, on, serve, stands_by, started, stopped,
     stopped_with_errors,
 };
 
@@ -173,8 +173,8 @@ async fn the_platforms_actor_keeps_the_first_id_that_the_engines_use_case_is_ask
     reason = "the engine is waited for within one `WAIT` from the start, as every other wait on a program is bounded by `WAIT`"
 )]
 async fn held(test: &TestDatabase) {
-    let board = PostgresStore::new(test.bound());
-    let flow = flow_infrastructure::PostgresStore::new(test.bound());
+    let board = PostgresStore::new(local(test));
+    let flow = flow_infrastructure::PostgresStore::new(local(test));
     let start = Instant::now();
     // A channel that nobody sends on paces the looks.
     let (_tell, pace) = mpsc::channel::<()>();
@@ -196,10 +196,10 @@ async fn held(test: &TestDatabase) {
     }
 }
 
-/// Returns the platform's actor that the board's use case answers, asked with `id`.
+/// Returns the platform's actor that the board's use case answers, asked with `id`, on the board's store and access's bound to the one organisation that the program serves, as `serve` binds them.
 async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
-    let board = PostgresStore::new(test.bound());
-    let access = access_infrastructure::PostgresStore::new(test.database().clone());
+    let board = PostgresStore::new(local(test));
+    let access = access_infrastructure::PostgresStore::new(local(test));
     board_application::platform(&board, &access, id)
         .await
         .unwrap()
@@ -208,8 +208,8 @@ async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
 /// Brings the test database to the program's tables, access's, the board's and the flow's, then claims the first lease at [`LONG_AGO`], which has long run out, and keeps `card` due then, fenced for that lease.
 async fn due_long_ago(test: &TestDatabase, card: CardId) {
     migrated(test).await;
-    let board = PostgresStore::new(test.bound().fixed(LONG_AGO));
-    let flow = flow_infrastructure::PostgresStore::new(test.bound());
+    let board = PostgresStore::new(local(test).fixed(LONG_AGO));
+    let flow = flow_infrastructure::PostgresStore::new(local(test));
     let lease = hold_lease(&board, &flow, None).await.unwrap().unwrap();
     let then: Time = serde_json::from_value(json!("2026-01-01T00:00:00Z")).unwrap();
     let unit = board.begin().await.unwrap();
