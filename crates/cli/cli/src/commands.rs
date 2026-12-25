@@ -16,21 +16,10 @@ use crate::{cases, describe, doctor, policy, read, serve};
 pub enum Effect {
     /// It changes nothing.
     Reads,
-    /// It changes something, and a later command can put it back.
+    /// It makes or changes something, and removes nothing.
     Writes,
-    /// It changes something that no command can put back.
+    /// It removes something that was there.
     Destroys,
-}
-
-impl Effect {
-    /// Returns whether what a command of this effect does can be undone: one that reads changes nothing, one that writes is put back by a later command, and one that destroys by none. It is said by the effect alone, so that no command declares it apart from its effect.
-    #[must_use]
-    pub const fn reversible(self) -> bool {
-        match self {
-            Self::Reads | Self::Writes => true,
-            Self::Destroys => false,
-        }
-    }
 }
 
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only `serve` says before it answers; the sayer answers whether the line went out.
@@ -48,8 +37,10 @@ pub struct Command {
     pub words: &'static str,
     /// What running it does, in one sentence.
     pub says: &'static str,
-    /// What it does to what it reaches; whether that can be undone follows from it, [`Effect::reversible`].
+    /// What it does to what it reaches.
     pub effect: Effect,
+    /// Whether what it does can be undone: true of a command that changes nothing, and of one whose change a later command of the list puts back whole.
+    pub reversible: bool,
     /// Whether it reaches outside the program's own: a system that another runs, as the forge, or a person. The program's own server, database and files are not outside.
     pub external: bool,
     /// Who meets it first: the program and each group (of commands) list it among those of its level, the lowest level first.
@@ -90,6 +81,7 @@ pub(crate) const DESCRIBE: Command = Command {
     words: "describe",
     says: "Say what the program is, and the parts that it is made of.",
     effect: Effect::Reads,
+    reversible: true,
     external: false,
     level: Level::Zero,
     examples: &["describe"],
@@ -103,6 +95,7 @@ pub(crate) const DEV_CASES: Command = Command {
     words: "dev cases",
     says: "Answer each recorded case of standard input, one a line, by the rule that it names, and give the answers in their order; refuse all where one line cannot be answered.",
     effect: Effect::Reads,
+    reversible: true,
     external: false,
     level: Level::Three,
     examples: &["dev cases"],
@@ -122,6 +115,7 @@ pub(crate) const DEV_READ: Command = Command {
     words: "dev read",
     says: "Ask the forge once for each pull named after these words, as `owner/name#number`, and for none after it refuses the token, says that it is limited, does not answer or answers in a form that cannot be read, and give each as found, or why it was not found, in the order named; the token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks.",
     effect: Effect::Reads,
+    reversible: true,
     external: true,
     level: Level::Three,
     examples: &[
@@ -142,6 +136,7 @@ pub const DOCTOR_REPLAY: Command = Command {
     words: "doctor --replay",
     says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs.",
     effect: Effect::Reads,
+    reversible: true,
     external: false,
     level: Level::Three,
     examples: &[
@@ -163,13 +158,14 @@ pub const DOCTOR_REPLAY: Command = Command {
     },
 };
 
-/// The policy in a folder, read and judged.
+/// The policy in a folder, read and judged. Its level is `serve`'s, which offers it where the policy that it is given does not hold.
 pub(crate) const POLICY_CHECK: Command = Command {
     words: "policy check",
     says: "Read the policy in the folder named after these words, and refuse it with each problem that keeps it from holding, or say the files that it read; it is given no card, so it lists none.",
     effect: Effect::Reads,
+    reversible: true,
     external: false,
-    level: Level::Three,
+    level: Level::Zero,
     examples: &["policy check policy"],
     given: "and one folder",
     form: Form {
@@ -180,13 +176,14 @@ pub(crate) const POLICY_CHECK: Command = Command {
     run: |program, given, _, _| Answer::of(&policy::answer(program.judgements, given)),
 };
 
-/// The API, served until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`.
+/// The API, served until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`. Its level is the card commands', which need the server that it runs.
 pub const SERVE: Command = Command {
     words: "serve",
     says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
+    reversible: false,
     external: true,
-    level: Level::Three,
+    level: Level::Zero,
     examples: &[
         "serve --policy policy",
         "serve --listen 127.0.0.1:0 --policy policy",
@@ -219,6 +216,7 @@ pub(crate) const CARD_CREATE: Command = Command {
     words: "card create",
     says: "Create a card titled as `--title` says, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give what the create wrote.",
     effect: Effect::Writes,
+    reversible: false,
     external: false,
     level: Level::Zero,
     examples: &[
@@ -244,6 +242,7 @@ pub(crate) const CARD_SHOW: Command = Command {
     words: "card show",
     says: "Give the card named after these words, by its id or its key, as the server answers it.",
     effect: Effect::Reads,
+    reversible: true,
     external: false,
     level: Level::Zero,
     examples: &["card show ABC-1"],
@@ -267,6 +266,7 @@ pub(crate) const CARD_MOVE: Command = Command {
     words: "card move",
     says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
     effect: Effect::Writes,
+    reversible: false,
     external: false,
     level: Level::Zero,
     examples: &[
@@ -297,6 +297,7 @@ pub(crate) const CARD_LINK: Command = Command {
     words: "card link",
     says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
     effect: Effect::Writes,
+    reversible: false,
     external: false,
     level: Level::Zero,
     examples: &[

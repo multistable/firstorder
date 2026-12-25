@@ -15,6 +15,7 @@ const fn at(words: &'static str, level: Level) -> Command {
         words,
         says: "Answer nothing.",
         effect: Effect::Reads,
+        reversible: true,
         external: false,
         level,
         examples: &[],

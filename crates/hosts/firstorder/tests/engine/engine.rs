@@ -42,7 +42,7 @@ impl Both {
         let role = empty.database().role();
         access_infrastructure::migrate(
             empty.database(),
-            access_infrastructure::DatabaseRoles {
+            pg::DatabaseRoles {
                 callers: &role,
                 platform: &role,
             },

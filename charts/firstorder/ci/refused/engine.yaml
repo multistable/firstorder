@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A number of engines: the engine takes no value, and its two replicas are the chart's.
+# Helm says: at '': additional properties 'engine' not allowed
+engine:
+  replicas: 3
