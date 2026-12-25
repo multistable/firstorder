@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the board's store, of the contexts above and of the host take of it, under the feature `testing`: an empty database of the board's shape, or of none, made by the test database of `firstorder-pg` and held to the port's suite, and the means to end a process of the tests in the middle of a unit.
+//! What the tests of the board's store, of the contexts above and of the host take of it, under the feature `testing`: an empty database of the board's shape, or of none, made by the test database of `firstorder-pg` with the board's two database roles and held to the port's suite, whose store runs as the migrations' role, and which either database role takes too; and the means to end a process of the tests in the middle of a unit.
 //!
 //! A test that ends a process inside a unit runs twice: once as the test runner starts it, the parent, and once as the parent starts it again, its child, the same test binary running the same test alone with the database's name in its environment. The test asks [`run`] first. In the child it answers the store on the parent's database, and the test commits there until it is ended. The parent holds one of the store's locks ([`Lock`]), starts the child ([`Empty::spawn`]), waits until a session waits for that lock ([`Empty::waiter`]), ends the child by a signal that it cannot catch ([`Child::kill`]), lets the lock go, and waits until the server has ended the child's session ([`Empty::ended`]), which ends the child's unit with nothing kept. The instant between a unit's last statement and the server's answer to its `COMMIT` is not reached so, and a killed server is not held here.
 //!
@@ -86,7 +86,7 @@ pub struct Child {
 }
 
 impl Empty {
-    /// Makes an empty database on the tests' server, and runs the board's migrations on it.
+    /// Makes an empty database on the tests' server, and runs the board's migrations on it as the migrations' role, told the board's two database roles.
     ///
     /// # Errors
     ///
@@ -95,17 +95,20 @@ impl Empty {
         let empty = Self::unshaped(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
-        migrate(empty.database()).await.map_err(Unmade::Shape)?;
+        migrate(empty.database(), TestDatabase::ROLES)
+            .await
+            .map_err(Unmade::Shape)?;
         Ok(empty)
     }
 
-    /// Makes an empty database on the tests' server, whose units wait for a lock and sit idle as `timeouts` say, and runs none of the board's migrations on it.
+    /// Makes an empty database on the tests' server, with the board's two database roles, whose units wait for a lock and sit idle as `timeouts` say, and runs none of the board's migrations on it. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
     ///
     /// # Errors
     ///
     /// Where the tests' server is not named or fails, as the sentence of `firstorder-pg` says.
     pub async fn unshaped(timeouts: Timeouts) -> Result<Self, NotMade> {
-        let test = TestDatabase::create(timeouts).await?;
+        let roles = TestDatabase::ROLES;
+        let test = TestDatabase::create_with(timeouts, &[roles.callers, roles.platform]).await?;
         Ok(Self { test })
     }
 
@@ -125,6 +128,12 @@ impl Empty {
     #[must_use]
     pub fn store(&self) -> PostgresStore {
         PostgresStore::new(self.test.bound())
+    }
+
+    /// Returns the database as the database role `role` takes it, bound to no organisation, as [`TestDatabase::as_role`] does: none where the database was not made with that role, as one of the board's two, which `TestDatabase::ROLES` names.
+    #[must_use]
+    pub fn as_role(&self, role: &str) -> Option<pg::Database> {
+        self.test.as_role(role)
     }
 
     /// Gives `command` the database's whole address as the variable `variable` of the program's environment, as [`TestDatabase::hand_to`] does, so that a program that a test starts opens it.
@@ -354,8 +363,7 @@ impl Stores for Empty {
 
     /// Returns the store of the organisation `id` on the database, as the migrations' role takes it, bound to `id` by its id as its key, as `store_on` binds it.
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
-        let key = Key::read(id.as_str()).expect("An organisation's id is a key.");
-        store_on(self.test.database().clone(), key)
+        store_on(self.test.database().clone(), key_of(id))
     }
 
     /// Begins a unit on the database, as the migrations' role takes it, bound to no organisation.
@@ -435,9 +443,29 @@ pub async fn run() -> Run {
     }
 }
 
-/// Returns the store on `database`, bound to `key`: the one place where the board's tests bind a database themselves. The test database of `firstorder-pg` binds the database that it made, to its own key alone, which [`Empty::store`] takes; and the map lets no crate of the board name access's, whose `bound` binds an organisation's database for the program. So the store of another organisation, and a child's store on the database that its parent made, are bound here.
+/// Returns the store on `database`, bound to `key`, as [`bound_on`] binds it.
 fn store_on(database: pg::Database, key: Key) -> PostgresStore {
-    PostgresStore::new(Bound::new(database, key))
+    PostgresStore::new(bound_on(database, key))
+}
+
+/// Returns `database` bound to `key`: the one place where the board's tests bind a database themselves. The test database of `firstorder-pg` binds the database that it made, to its own key alone, which [`Empty::store`] takes; and the map lets no crate of the board name access's, whose `bound` binds an organisation's database for the program. So the store of another organisation, a child's store on the database that its parent made, and the database as a database role takes it, bound to an organisation, are bound here.
+fn bound_on(database: pg::Database, key: Key) -> Bound {
+    Bound::new(database, key)
+}
+
+/// Returns `database` bound to the organisation `id`, as the store of that organisation is built from it: for the database as a database role takes it, which [`Empty::as_role`] returns.
+#[must_use]
+pub fn bound_to(database: pg::Database, id: &OrganisationId) -> Bound {
+    bound_on(database, key_of(id))
+}
+
+/// Returns the key of the organisation `id`, as the store of that organisation is bound to it.
+#[expect(
+    clippy::expect_used,
+    reason = "every organisation's id is a key, and a test fails where one is not"
+)]
+fn key_of(id: &OrganisationId) -> Key {
+    Key::read(id.as_str()).expect("An organisation's id is a key.")
 }
 
 /// Returns `number` as a column of Postgres's `bigint` holds it: a number that a clause writes by hand and that no such column holds fails the clause where it stands.

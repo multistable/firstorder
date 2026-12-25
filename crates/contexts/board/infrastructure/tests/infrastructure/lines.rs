@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board that each line of the log says: the lines kept before it was said take their card's, each line that a unit appends on a card takes its card's, and a line about the organisation names none.
+//! The organisation and the board that each line of the log says: the rows kept before either was said are the organisation `local`'s and their lines take their card's board, each line that a unit appends on a card takes its card's, and a line about the organisation names none.
 
 use std::num::NonZeroU16;
 
 use board_ports::suite::{ByHand, Stores, board, card, created, created_on};
 use board_ports::{Failure, Store};
 use firstorder_board_infrastructure::testing::Empty;
+use firstorder_board_infrastructure::{HISTORY, migrate};
 use pg::TestDatabase;
+use sqlx::migrate::Migrator;
 use wire::board::NoteAdded;
 use wire::log::Event;
 
@@ -17,24 +19,30 @@ fn noted() -> Event {
     })
 }
 
-/// The lines that the log held before its lines said their board each take the board of their card, as its row says it.
+/// The rows that a release before the board's tables carried the organisation kept, which name none, are the organisation `local`'s, the one that each such release served, and each line that it kept on a card takes the board of its card, as its row says it.
 ///
-/// Scenario: on an empty database, the board's migrations up to the one before lines say their board are run by hand; the boards `main` and `side` are kept, a card on each, and a line on each card; then the migration that makes lines say their board is run, and the lines' boards are compared with their cards'.
+/// Scenario: on an empty database, the board's migrations before the one that gives its tables the organisation are run under their history; the boards `main` and `side` are kept by hand, a card on each, a line on each card and the head, naming no organisation, as such a release keeps them; then the board's migrations all run, and every row's organisation, the head's number and the lines' boards are read.
 ///
 /// Expected behavior:
-/// - the migration runs;
+/// - the migrations run;
+/// - every row of the boards, the cards, the lines and the head is `local`'s, and its head stands at 2;
 /// - the line on the card of `main` says `main`, and the line on the card of `side` says `side`.
 #[tokio::test]
-async fn the_lines_kept_before_take_their_cards_board() {
+async fn the_rows_kept_before_are_the_local_organisations_and_their_lines_take_their_cards_board() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
-    for migration in [
-        include_str!("../../migrations/0001_the_log.sql"),
-        include_str!("../../migrations/0002_keys.sql"),
-        include_str!("../../migrations/0003_links.sql"),
-        include_str!("../../migrations/0004_the_log_by_organisation.sql"),
-    ] {
-        empty.kept(migration).await.unwrap();
-    }
+    let before: Vec<_> = sqlx::migrate!()
+        .iter()
+        .filter(|migration| migration.version < 4)
+        .cloned()
+        .collect();
+    pg::migrate(
+        empty.database(),
+        HISTORY,
+        Migrator::with_migrations(before),
+        &TestDatabase::ROLES.told(),
+    )
+    .await
+    .unwrap();
     empty
         .kept(
             "INSERT INTO boards (id, next_number) VALUES ('main', 2), ('side', 2);
@@ -50,24 +58,31 @@ async fn the_lines_kept_before_take_their_cards_board() {
         .await
         .unwrap();
 
-    let migrated = empty
-        .kept(include_str!(
-            "../../migrations/0005_lines_that_name_no_card.sql"
-        ))
-        .await;
-    let boards = empty
-        .kept(
-            "DO $$ BEGIN
-            IF (SELECT array_agg(board ORDER BY seq) FROM events) IS DISTINCT FROM ARRAY['main', 'side'] THEN
-                RAISE 'the lines say the boards %', (SELECT array_agg(board ORDER BY seq) FROM events);
-            END IF;
-            END $$",
-        )
-        .await;
+    let migrated = migrate(empty.database(), TestDatabase::ROLES).await;
+    let mut reading = empty.database().begin().await.unwrap();
+    let organisations: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT org, count(*) FROM (SELECT org FROM boards UNION ALL SELECT org FROM cards
+            UNION ALL SELECT org FROM events UNION ALL SELECT org FROM head) AS kept (org)
+        GROUP BY org",
+    )
+    .fetch_all(reading.connection())
+    .await
+    .unwrap();
+    let head: i64 = sqlx::query_scalar("SELECT seq FROM head WHERE org = 'local'")
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
+    let boards: Vec<Option<String>> = sqlx::query_scalar("SELECT board FROM events ORDER BY seq")
+        .fetch_all(reading.connection())
+        .await
+        .unwrap();
+    drop(reading);
     empty.remove().await.unwrap();
 
-    assert_eq!(migrated.err(), None);
-    assert_eq!(boards.err(), None);
+    assert_eq!(migrated, Ok(()));
+    assert_eq!(organisations, [("local".to_owned(), 7)]);
+    assert_eq!(head, 2);
+    assert_eq!(boards, [Some("main".to_owned()), Some("side".to_owned())]);
 }
 
 /// A line that names no card, of a kind and a shape that this program knows, that does not read is `Corrupt` in a replay as in a follow, in the same words.

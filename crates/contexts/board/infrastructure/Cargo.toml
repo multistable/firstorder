@@ -12,6 +12,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# The keys of the settings that the board's migrations are told, as `migrate` tells
+# them: the names of the callers' database role and of the platform's. The check of
+# the queries' descriptions reads them here, and tells each the role that it runs as.
+[package.metadata.migrations]
+told = ["callers", "platform"]
+
 [features]
 # An empty database of the board's shape, held to the port's suite, and the means to
 # end a process of the tests inside a unit, for the store's own tests and those of the
