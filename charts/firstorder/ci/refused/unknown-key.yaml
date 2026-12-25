@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A value that the chart does not have: how many run is the front's own value.
+# Helm says: at '': additional properties 'replicas' not allowed
+replicas: 3

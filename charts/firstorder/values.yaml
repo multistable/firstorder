@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# A cell: the program serving, as the front and the engine. `values.schema.json` refuses a
+# key that it does not name. `README.md` says who sets each value, and what stops a
+# placeholder from being deployed.
+
+# The image, by its digest alone. The digest is a placeholder that names no image: whoever
+# packages the chart for a release writes over it the digest of the image that the same
+# release built.
+image:
+  repository: ghcr.io/multistable/firstorder
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+# The front, which answers requests: how many of it run, and the port that it listens on, on
+# every IPv4 address of its pod.
+front:
+  replicas: 2
+  port: 7171

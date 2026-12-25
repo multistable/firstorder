@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of a unit's whole: what one that is dropped or fails leaves, and how the store reads a line that a newer program wrote.
+//! The clauses of a unit's whole: what one that is dropped or fails leaves, how the store reads a line that a newer program wrote, and how it reads a line that names no card.
 
 use std::num::NonZeroU16;
 
@@ -116,14 +116,14 @@ pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_pas
     let second = NonZeroU16::MIN.saturating_add(1);
     stores
         .write_by_hand(ByHand::Line {
-            card: card(1),
+            card: Some(card(1)),
             kind: "card.unknown".to_owned(),
             v: NonZeroU16::MIN,
         })
         .await;
     stores
         .write_by_hand(ByHand::Line {
-            card: card(2),
+            card: Some(card(2)),
             kind: "note.added".to_owned(),
             v: second,
         })
@@ -169,6 +169,76 @@ pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_pas
             cards: 1,
             newer: 2,
             lines: 8,
+            drifted: Vec::new()
+        }
+    );
+}
+
+/// A line that names no card, as a line about the organisation does, is kept and read: a follower is passed it in its place, with no card; it moves no card's revision; and a replay counts it among the lines that it read and folds it into no card.
+///
+/// Scenario: a card is created on `main` and noted in one unit; a line about the organisation, of a kind that this program does not know, is written by hand; the card is noted again. A follower reads the whole log, the card is locked and read, and the log is replayed.
+///
+/// Expected behavior:
+/// - the follower reads the two first lines as `append` returned them, then the 3rd, passed as `Newer` with no card, then the last;
+/// - the last line is the card's 3rd revision, the 4th line of the log, and the card reads at its revision 3;
+/// - the replay reads 4 lines, folds the one card, counts none newer, and finds no drift.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_line_that_names_no_card_is_fed_and_folds_into_no_card<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let main = board("main");
+    kept_policy(&store, &policy(&["main"])).await;
+    let first = written(
+        &store,
+        Some(&main),
+        &[card(1)],
+        &[created(card(1), &main, 1), note(card(1), "noted")],
+    )
+    .await;
+    stores
+        .write_by_hand(ByHand::Line {
+            card: None,
+            kind: "org.unknown".to_owned(),
+            v: NonZeroU16::MIN,
+        })
+        .await;
+    let last = written(&store, None, &[card(1)], &[note(card(1), "again")]).await;
+    let mut passed = fed(&first);
+    passed.push(Fed::Newer {
+        seq: sure(Seq::new(3).ok_or("zero"), "a seq"),
+        card: None,
+        kind: "org.unknown".to_owned(),
+        v: NonZeroU16::MIN,
+    });
+    passed.extend(fed(&last));
+    let spots: Vec<_> = last
+        .iter()
+        .map(|entry| {
+            (
+                entry.seq.get().get(),
+                entry.spot.map(|spot| spot.revision.get()),
+            )
+        })
+        .collect();
+
+    assert_eq!(followed(&store).await, passed);
+    assert_eq!(spots, [(4, Some(3))]);
+    assert_eq!(
+        super::given::revision(locked(&store, card(1)).await.as_ref()),
+        Some(3)
+    );
+    assert_eq!(
+        super::given::revision(read(&store, card(1)).await.as_ref()),
+        Some(3)
+    );
+    assert_eq!(
+        sure(store.replay().await, "replay"),
+        Replay {
+            cards: 1,
+            newer: 0,
+            lines: 4,
             drifted: Vec::new()
         }
     );
