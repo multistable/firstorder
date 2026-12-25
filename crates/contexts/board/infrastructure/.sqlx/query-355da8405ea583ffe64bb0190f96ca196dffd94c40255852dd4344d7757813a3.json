@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE boards SET next_number = next_number + $2 WHERE id = $1 RETURNING next_number",
+  "query": "SELECT next_number FROM boards WHERE org = $1 AND id = $2 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -18,12 +18,12 @@
     "parameters": {
       "Left": [
         "Text",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "a8fddbaea11e88ed97a7fb17279101dd032ddf556825bb0bb6b43be75f5d94ab"
+  "hash": "355da8405ea583ffe64bb0190f96ca196dffd94c40255852dd4344d7757813a3"
 }

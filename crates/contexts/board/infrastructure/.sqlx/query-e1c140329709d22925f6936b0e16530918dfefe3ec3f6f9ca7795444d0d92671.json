@@ -1,15 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE cards SET revision = $2 WHERE id = $1",
+  "query": "UPDATE cards SET revision = $3 WHERE org = $1 AND id = $2",
   "describe": {
     "columns": [],
     "parameters": {
       "Left": [
+        "Text",
         "Uuid",
         "Int8"
       ]
     },
     "nullable": []
   },
-  "hash": "26610b47e585b7bce7ee57cc49e46fe78574122cf45eb34c15175a1e2ba7bd61"
+  "hash": "e1c140329709d22925f6936b0e16530918dfefe3ec3f6f9ca7795444d0d92671"
 }

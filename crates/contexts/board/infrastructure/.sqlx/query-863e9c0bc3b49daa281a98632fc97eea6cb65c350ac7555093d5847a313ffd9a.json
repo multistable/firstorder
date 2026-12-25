@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM cards WHERE board = $1 AND number = $2",
+  "query": "SELECT card FROM links WHERE org = $1 AND form = $2 AND locator = $3",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "card",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "cards",
-            "name": "id"
+            "table": "links",
+            "name": "card"
           }
         }
       }
@@ -18,12 +18,13 @@
     "parameters": {
       "Left": [
         "Text",
-        "Int8"
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "41dbbaef93ca2513fdcc9a71d69fc3106ebc50ee8243c66f92a946c946bd843b"
+  "hash": "863e9c0bc3b49daa281a98632fc97eea6cb65c350ac7555093d5847a313ffd9a"
 }

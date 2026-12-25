@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT card, command, receipt, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\"\n        FROM keys WHERE actor = $1 AND key = $2",
+  "query": "SELECT card, command, receipt, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\"\n        FROM keys WHERE org = $1 AND actor = $2 AND key = $3",
   "describe": {
     "columns": [
       {
@@ -45,6 +45,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Uuid",
         "Text"
       ]
@@ -56,5 +57,5 @@
       null
     ]
   },
-  "hash": "0aa638e67c4f57d4a1bf8320e1d59a38f0fba26b292084c10af2c6e29d469402"
+  "hash": "9cb7e209ec803c6c78dff5a4d77e0bdf6377b128687a05d78d4d872c41f8d3a0"
 }

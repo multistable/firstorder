@@ -16,18 +16,20 @@ use crate::failures::{of, read};
 /// A link as the table keeps it: its id, its target's form and its target's locator.
 pub(crate) type KeptLink = (Uuid, String, String);
 
-/// Keeps what `line` changes of its card's links, in the unit that writes it: the row of the link that a `link.added` adds, written over a row of the same id as the fold writes over it, and no row of the link that a `link.removed` removes.
+/// Keeps what `line` changes of its card's links, in the unit that writes it, in the organisation `org`: the row of the link that a `link.added` adds, written over a row of the same id as the fold writes over it, and no row of the link that a `link.removed` removes.
 ///
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where the link's target would be written with no form or no locator; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-pub(crate) async fn keep(unit: &mut Transaction, line: &Line) -> Result<(), Failure> {
+pub(crate) async fn keep(unit: &mut Transaction, org: &str, line: &Line) -> Result<(), Failure> {
     let card = line.card.as_uuid();
     if let Event::LinkAdded(added) = &line.event {
         let (id, form, locator) = row(added)?;
         sqlx::query!(
-            "INSERT INTO links (card, link, form, locator) VALUES ($1, $2, $3, $4)
-            ON CONFLICT (card, link) DO UPDATE SET form = EXCLUDED.form, locator = EXCLUDED.locator",
+            "INSERT INTO links (org, card, link, form, locator) VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (org, card, link)
+            DO UPDATE SET form = EXCLUDED.form, locator = EXCLUDED.locator",
+            org,
             card,
             id,
             form,
@@ -39,7 +41,8 @@ pub(crate) async fn keep(unit: &mut Transaction, line: &Line) -> Result<(), Fail
     }
     if let Event::LinkRemoved(removed) = &line.event {
         sqlx::query!(
-            "DELETE FROM links WHERE card = $1 AND link = $2",
+            "DELETE FROM links WHERE org = $1 AND card = $2 AND link = $3",
+            org,
             card,
             removed.link.as_uuid()
         )
@@ -50,7 +53,7 @@ pub(crate) async fn keep(unit: &mut Transaction, line: &Line) -> Result<(), Fail
     Ok(())
 }
 
-/// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, as the port's `linked` says: the statement reads the rows of the links, and the cards are ordered here, where no plan of the server's can change it.
+/// Returns the cards of the organisation that `database` is bound to that hold a link to the address `address`, each once, in the order of their ids, as the port's `linked` says: the statement reads the organisation's rows of the links, and the cards are ordered here, where no plan of the server's can change it.
 ///
 /// # Errors
 ///
@@ -59,7 +62,8 @@ pub(crate) async fn linked(database: &Bound, address: &str) -> Result<Vec<CardId
     let (form, locator) = target(&Open::Known(Target::Address(address.to_owned())))?;
     let mut reading = database.begin().await.map_err(read)?;
     let rows = sqlx::query_scalar!(
-        "SELECT card FROM links WHERE form = $1 AND locator = $2",
+        "SELECT card FROM links WHERE org = $1 AND form = $2 AND locator = $3",
+        database.key().as_str(),
         form,
         locator
     )

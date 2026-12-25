@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE head SET seq = seq + $1 RETURNING seq",
+  "query": "INSERT INTO head AS kept (org, seq) VALUES ($1, $2)\n        ON CONFLICT (org) DO UPDATE SET seq = kept.seq + EXCLUDED.seq\n        RETURNING seq",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Int8"
       ]
     },
@@ -24,5 +25,5 @@
       false
     ]
   },
-  "hash": "8284559f5adff4f2b92015c9f4de33cb6be8c6c346ebc2f557ea5a6c52fc5f22"
+  "hash": "af03f32544db656adbd16c1890995d5df79ed763cf316e0d7f6b4a1f7bb4924f"
 }

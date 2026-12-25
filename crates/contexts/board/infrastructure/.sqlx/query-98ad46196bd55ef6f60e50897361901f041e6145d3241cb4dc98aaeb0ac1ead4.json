@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO policies (number, files)\n        SELECT coalesce(max(number), 0) + 1, $1 FROM policies\n        RETURNING number",
+  "query": "INSERT INTO policies (org, number, files)\n        SELECT $1, coalesce(max(number), 0) + 1, $2 FROM policies WHERE org = $1\n        RETURNING number",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Text"
       ]
     },
@@ -24,5 +25,5 @@
       false
     ]
   },
-  "hash": "a6a99f7373e1a20d7f280cdd86931e5360beb563541d5acae40dc122ceaaf6e1"
+  "hash": "98ad46196bd55ef6f60e50897361901f041e6145d3241cb4dc98aaeb0ac1ead4"
 }
