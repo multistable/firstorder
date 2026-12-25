@@ -220,12 +220,49 @@ async fn a_database_whose_tables_keep_each_key_apart_has_no_gap() {
     assert_eq!(gaps, Ok(vec![]));
 }
 
-/// Each way that a row of one key reaches a transaction of another through the database's own objects is a gap: a table with no key, a keyed table with no row rule, a policy that lets every row through or widens the rule, a unique index or a foreign key that does not start with the key or crosses it, a view that reads as its owner, and a function that runs as it.
+/// What [`each_way_that_a_row_reaches_another_key_is_a_gap`] plants as the migrations' role, as its scenario says.
+const PLANTED: &str = concat!(
+    "CREATE TABLE loose (n integer);
+    CREATE TABLE bare (org text NOT NULL);
+    CREATE TABLE checked (org text NOT NULL);
+    ALTER TABLE checked ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY one_organisation ON checked USING (",
+    rule!(),
+    ") WITH CHECK (true);
+    CREATE TABLE idle (org text NOT NULL);
+    CREATE POLICY one_organisation ON idle USING (",
+    rule!(),
+    ");
+    CREATE TABLE open (org text NOT NULL);
+    ALTER TABLE open ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY everything ON open USING (true);
+    CREATE TABLE pair (org text NOT NULL, t text NOT NULL, PRIMARY KEY (org, t));
+    ALTER TABLE pair ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY one_organisation ON pair USING (",
+    rule!(),
+    ");
+    CREATE POLICY more ON pair FOR SELECT USING (t <> '');
+    CREATE POLICY written ON pair FOR INSERT WITH CHECK (true);
+    CREATE TABLE led (org text NOT NULL, t text NOT NULL, UNIQUE (t));
+    ALTER TABLE led ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY one_organisation ON led USING (",
+    rule!(),
+    ");
+    CREATE UNIQUE INDEX led_second ON led (t, org);
+    ALTER TABLE led ADD CONSTRAINT led_after FOREIGN KEY (t, org) REFERENCES pair (org, t);
+    ALTER TABLE led ADD CONSTRAINT led_crossed FOREIGN KEY (org, t) REFERENCES pair (t, org);
+    CREATE VIEW seen AS SELECT org FROM pair;
+    CREATE MATERIALIZED VIEW kept AS SELECT org FROM pair;
+    CREATE FUNCTION owned(integer) RETURNS integer LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';"
+);
+
+/// Each way that a row of one key reaches a transaction of another through the database's own objects is a gap: a table with no key, a keyed table with no row rule, a policy that lets every row through or widens the rule by its expression or its check, a unique index or a foreign key that does not start with the key or crosses it, a view that reads as its owner, and a function that runs as it.
 ///
-/// Scenario: on an empty database, the migrations' role makes `loose`, with no column `org`, not named; `bare`, keyed, with no row rule; `idle`, keyed, with the row rule's policy and the rule not enabled; `open`, keyed, whose row rule is enabled with a policy that lets every row through; `pair`, keyed first in its primary key, under the row rule and a second permissive policy for reads; `led`, keyed and under the row rule, with a unique key on its column `t` alone, a unique index on `t` then `org`, a foreign key by `t` then `org` to `pair`'s `org` then `t`, so that it starts with another column than the key and references the key first, and one by `org` then `t` to `pair`'s `t` then `org`, so that it starts with the key and references another column first; a view of `pair` and a materialized view of it, neither with its caller's rights; and a function that takes an integer and runs with its owner's rights. The catalogue is read for the key `org`, no table named.
+/// Scenario: on an empty database, the migrations' role makes `loose`, with no column `org`, not named; `bare`, keyed, with no row rule; `checked`, keyed, whose one policy holds the row rule's expression and lets every row be written; `idle`, keyed, with the row rule's policy and the rule not enabled; `open`, keyed, whose row rule is enabled with a policy that lets every row through; `pair`, keyed first in its primary key, under the row rule, a second permissive policy for reads and a third for inserts that lets every row be written; `led`, keyed and under the row rule, with a unique key on its column `t` alone, a unique index on `t` then `org`, a foreign key by `t` then `org` to `pair`'s `org` then `t`, so that it starts with another column than the key and references the key first, and one by `org` then `t` to `pair`'s `t` then `org`, so that it starts with the key and references another column first; a view of `pair` and a materialized view of it, none with its caller's rights; and a function that takes an integer and runs with its owner's rights. The catalogue is read for the key `org`, no table named.
 ///
 /// Expected behavior:
-/// - `loose` is unkeyed; `bare`, `idle` and `open` are unruled; `open`'s policy and `pair`'s second one widen the rule;
+/// - `loose` is unkeyed; `bare`, `checked`, `idle` and `open` are unruled;
+/// - `checked`'s policy, `open`'s, and `pair`'s second and third widen the rule;
 /// - each of `led`'s two foreign keys, its unique index and its unique key does not start with the key;
 /// - the materialized view and the view read as their owner, and the function runs as it.
 #[tokio::test]
@@ -233,59 +270,39 @@ async fn each_way_that_a_row_reaches_another_key_is_a_gap() {
     let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[BOUND])
         .await
         .unwrap();
-    test.kept(concat!(
-        "CREATE TABLE loose (n integer);
-        CREATE TABLE bare (org text NOT NULL);
-        CREATE TABLE idle (org text NOT NULL);
-        CREATE POLICY one_organisation ON idle USING (",
-        rule!(),
-        ");
-        CREATE TABLE open (org text NOT NULL);
-        ALTER TABLE open ENABLE ROW LEVEL SECURITY;
-        CREATE POLICY everything ON open USING (true);
-        CREATE TABLE pair (org text NOT NULL, t text NOT NULL, PRIMARY KEY (org, t));
-        ALTER TABLE pair ENABLE ROW LEVEL SECURITY;
-        CREATE POLICY one_organisation ON pair USING (",
-        rule!(),
-        ");
-        CREATE POLICY more ON pair FOR SELECT USING (t <> '');
-        CREATE TABLE led (org text NOT NULL, t text NOT NULL, UNIQUE (t));
-        ALTER TABLE led ENABLE ROW LEVEL SECURITY;
-        CREATE POLICY one_organisation ON led USING (",
-        rule!(),
-        ");
-        CREATE UNIQUE INDEX led_second ON led (t, org);
-        ALTER TABLE led ADD CONSTRAINT led_after FOREIGN KEY (t, org) REFERENCES pair (org, t);
-        ALTER TABLE led ADD CONSTRAINT led_crossed FOREIGN KEY (org, t) REFERENCES pair (t, org);
-        CREATE VIEW seen AS SELECT org FROM pair;
-        CREATE MATERIALIZED VIEW kept AS SELECT org FROM pair;
-        CREATE FUNCTION owned(integer) RETURNS integer LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';"
-    ))
-    .await
-    .unwrap();
+    test.kept(PLANTED).await.unwrap();
 
     let gaps = keyed(test.database(), "org", &[]).await;
     test.remove().await.unwrap();
 
+    assert_eq!(gaps, Ok(planted_gaps()));
+}
+
+/// Returns the gaps of what [`each_way_that_a_row_reaches_another_key_is_a_gap`] plants, in the order that [`keyed`] gives them.
+fn planted_gaps() -> Vec<Gap> {
     let named = |table: &str, name: &str| (table.to_owned(), name.to_owned());
     let not_first = |(table, name)| Gap::KeyNotFirst { table, name };
     let widened = |(table, policy)| Gap::Widened { table, policy };
-    let mut expected = vec![
-        Gap::Unkeyed {
-            table: "loose".to_owned(),
-        },
-        Gap::Unruled {
-            table: "bare".to_owned(),
-        },
-        Gap::Unruled {
-            table: "idle".to_owned(),
-        },
-        Gap::Unruled {
-            table: "open".to_owned(),
-        },
-    ];
-    expected.extend([named("open", "everything"), named("pair", "more")].map(widened));
-    expected.extend(
+    let mut gaps: Vec<Gap> = ["loose"]
+        .map(|table| Gap::Unkeyed {
+            table: table.to_owned(),
+        })
+        .into();
+    gaps.extend(
+        ["bare", "checked", "idle", "open"].map(|table| Gap::Unruled {
+            table: table.to_owned(),
+        }),
+    );
+    gaps.extend(
+        [
+            named("checked", "one_organisation"),
+            named("open", "everything"),
+            named("pair", "more"),
+            named("pair", "written"),
+        ]
+        .map(widened),
+    );
+    gaps.extend(
         [
             named("led", "led_after"),
             named("led", "led_crossed"),
@@ -294,18 +311,13 @@ async fn each_way_that_a_row_reaches_another_key_is_a_gap() {
         ]
         .map(not_first),
     );
-    expected.extend([
-        Gap::ViewAsOwner {
-            view: "kept".to_owned(),
-        },
-        Gap::ViewAsOwner {
-            view: "seen".to_owned(),
-        },
-        Gap::FunctionAsOwner {
-            function: "owned(integer)".to_owned(),
-        },
-    ]);
-    assert_eq!(gaps, Ok(expected));
+    gaps.extend(["kept", "seen"].map(|view| Gap::ViewAsOwner {
+        view: view.to_owned(),
+    }));
+    gaps.push(Gap::FunctionAsOwner {
+        function: "owned(integer)".to_owned(),
+    });
+    gaps
 }
 
 /// Runs `statements` in one transaction of the tests' superuser, and keeps it.
