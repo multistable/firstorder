@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The census of what each command declares of its level and its reach, held against what the command answers when it is run: no answer names a command of a higher level, and no command reaches outside the program's own where it declares that it does not.
+//! The census of what each command declares of its level, its reach and its undoing: no answer names a command of a higher level, no command reaches outside the program's own where it declares that it does not, and no command that reads declares that it cannot be undone.
 
 use std::cell::Cell;
 
 use client::{Call, Filed, Response, Stop, Transport, found};
-use firstorder_cli::{COMMANDS, Command, DevRead, Program, Refused, Serve, Serving};
+use firstorder_cli::{COMMANDS, Command, DevRead, Effect, Program, Refused, Serve, Serving};
 use serde_json::{Value, json};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Code, Saying, Served};
@@ -159,4 +159,72 @@ fn a_planted_declaration_is_refused() {
     for (said, outside, why) in plants {
         assert_eq!(misdeclared(show, &said, outside), [why], "{said}");
     }
+}
+
+/// What a command's entry declares of what it does to what it reaches.
+struct Undoing {
+    /// Its effect.
+    effect: Effect,
+    /// Whether what it does can be undone.
+    reversible: bool,
+}
+
+impl Undoing {
+    /// Returns what `command` declares.
+    const fn of(command: &Command) -> Self {
+        Self {
+            effect: command.effect,
+            reversible: command.reversible,
+        }
+    }
+}
+
+/// Returns what is wrong with `declared`, what a command declares of whether it can be undone: a command that reads changes nothing, so there is nothing that cannot be put back.
+fn unreversible(declared: &Undoing) -> Vec<&'static str> {
+    let mut faults = Vec::new();
+    if declared.effect == Effect::Reads && !declared.reversible {
+        faults.push("the command reads, and declares that what it does cannot be undone");
+    }
+    faults
+}
+
+/// Each command of the list that reads declares that what it does can be undone, since it changes nothing.
+///
+/// Scenario: each command of the list is read for its effect and whether it declares that it can be undone.
+///
+/// Expected behavior:
+/// - no command's declaration has a fault.
+#[test]
+fn each_command_that_reads_declares_that_it_can_be_undone() {
+    for command in COMMANDS {
+        assert_eq!(
+            unreversible(&Undoing::of(command)),
+            [""; 0],
+            "{}: a command that reads changes nothing, so give its entry `reversible: true`",
+            command.words
+        );
+    }
+}
+
+/// The census refuses a command that reads and declares that it cannot be undone.
+///
+/// Scenario: a command that reads is declared once able to be undone and once not; one that writes, and one that destroys, are each declared not.
+///
+/// Expected behavior:
+/// - the one that reads able to be undone, and the ones that write and destroy unable, have no fault;
+/// - the one that reads declared unable to be undone is refused for that fault alone.
+#[test]
+fn a_planted_undoing_is_refused() {
+    let declared = |effect, reversible| Undoing { effect, reversible };
+    for good in [
+        declared(Effect::Reads, true),
+        declared(Effect::Writes, false),
+        declared(Effect::Destroys, false),
+    ] {
+        assert_eq!(unreversible(&good), [""; 0], "{:?}", good.effect);
+    }
+    assert_eq!(
+        unreversible(&declared(Effect::Reads, false)),
+        ["the command reads, and declares that what it does cannot be undone"]
+    );
 }

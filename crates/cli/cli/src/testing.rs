@@ -75,7 +75,7 @@ impl Serve for NoServer {
     }
 }
 
-/// A forge that no test of the command line asks but those of `dev read`, which give their own. Reached, it refuses with `bug`.
+/// A forge that refuses every ask with `bug`: no test of the command line asks a forge. The tests of `dev read`, and the census, which runs its examples, give forges of their own.
 pub struct NoDevRead;
 
 impl DevRead for NoDevRead {
@@ -88,7 +88,7 @@ impl DevRead for NoDevRead {
     }
 }
 
-/// A server that no test of the command line calls but those of the card commands, which give their own. Called, it refuses with `bug`.
+/// A server that refuses every call with `bug`: no test of the command line calls a server. The tests of the card commands, and the census, which runs their examples, give servers of their own.
 pub struct NoCalls;
 
 impl Transport for NoCalls {

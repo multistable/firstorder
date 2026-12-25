@@ -60,7 +60,7 @@ because = "so that a caller knows before it runs a command what the command may 
 fix = "Give the command's entry each declaration, and each example as a line of the command that the program takes; name in `given` what its form takes."
 held = ["crates/cli/cli/src/commands.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/commands/tests.rs", "crates/cli/cli/tests/cli/census/declarations.rs"]
 case = "crates/cli/cli/tests/cli/census.rs::a_planted_example_is_refused"
-unseen = "Whether an effect, and whether it can be undone, are true of what the command does, which review and the command's own tests hold; a reach or a level that a line shows only against a real server, forge or folder; and an example that the program takes and that its server, its forge or its folder would refuse."
+unseen = "Whether an effect is true of what the command does, and whether a command that writes or destroys can be undone, which review and the command's own tests hold; a reach or a level that a line shows only against a real server, forge or folder; and an example that the program takes and that its server, its forge or its folder would refuse."
 
 [CLI-004]
 rule = "The program run with no word, and a group of commands run alone, list their groups and commands, read from the one list by their words, one entry each with its level: whole levels, the lowest first, the lowest always and each above it while the listing holds at most twelve entries, with `more`, the count of what it leaves out, which `--detail full` lists; and every command is listed by a listing."

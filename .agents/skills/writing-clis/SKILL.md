@@ -64,7 +64,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 | Rule | Held by |
 |---|---|
 | Every command is an entry of one list, and the program runs and offers a command only from that list | the census, for a next action; review |
-| A command declares what it does: its effect, whether it can be undone, whether it reaches outside, its level, and one to three examples that the program takes; it needs nothing of a higher level | CLI-003: the type `Command`; the census, for the examples, a reach that its examples show and the levels that its answers name; review, for the rest |
+| A command declares what it does: its effect, whether it can be undone, whether it reaches outside, its level, and one to three examples that the program takes; it needs nothing of a higher level | CLI-003: the type `Command`; the census, for the examples, a reach that its examples show, the levels that its answers name and the undoing of a command that reads; review, for the rest |
 | The program with no word, and a group alone, list their groups and commands from the one list: whole levels, the lowest first, in twelve entries at most, and what `--detail full` adds | the census; CLI-004 |
 | A rule that every command owes enters the census, with a planted answer that breaks it | the test `a_planted_answer_is_refused`, for the rules that the census has; review |
 | A command never prints, never ends the process, and never tries again by itself | OUT-001; `clippy/exit`; review |
