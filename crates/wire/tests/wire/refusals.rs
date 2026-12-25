@@ -75,6 +75,11 @@ const CODES: &[(Code, &str, &str)] = &[
     ),
     (Code::SignerUnknown, "signer_unknown", "invalid"),
     (Code::PieceIdReused, "piece_id_reused", "conflict"),
+    (
+        Code::CriterionNumberReused,
+        "criterion_number_reused",
+        "conflict",
+    ),
     (Code::TypeUnknown, "type_unknown", "invalid"),
     (Code::DecisionUnknown, "decision_unknown", "invalid"),
     (Code::BudgetOverCeiling, "budget_over_ceiling", "invalid"),

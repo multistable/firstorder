@@ -12,7 +12,7 @@ use crate::problem::sentence::sentence;
 use crate::sample::Sample;
 use crate::{Code, Location, Refusal};
 
-/// One thing wrong with what a judge refused: the file that it is in, where there is one, where in it it is, and what is wrong.
+/// One thing wrong with what a judge refused: the file that it is in, where there is one, where in it it is, what is wrong, and the code of the refusal that it is, where its judge has a code for each problem.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Problem {
     /// The file that the problem is in, by its name: a policy file, or a name beside them that is none. Absent where what was judged is no file.
@@ -23,9 +23,12 @@ pub struct Problem {
     pub location: Location,
     /// What is wrong, in a sentence.
     pub message: String,
+    /// The code of the refusal that the problem is, where its judge has a code for each problem, as a plan's has: the refusal that says them all takes the code of its first. Absent where its judge has one code for every problem, as a policy's and a write's have.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<Code>,
 }
 
-/// The `details` of a refusal that says every problem at once, as `bad_policy` and `invalid` do.
+/// The `details` of a refusal that says every problem at once, as `bad_policy`, `invalid` and a plan's refusals do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Problems {
     /// The problems, at least one, in the order that the refusal's judge gives them.
@@ -41,6 +44,7 @@ impl Problem {
             file: Some(file.to_owned()),
             location,
             message: message.to_owned(),
+            code: None,
         }
     }
 
@@ -62,6 +66,26 @@ impl Problem {
             file: None,
             location,
             message: message.to_owned(),
+            code: None,
+        }
+    }
+
+    /// Returns the problem as the refusal of `code`, which its judge has for it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use firstorder_wire::{Code, Location, Problem};
+    ///
+    /// let aim = Problem::at(Location::value(&["aim"]), "The plan says no aim.").coded(Code::PlanWithoutAim);
+    ///
+    /// assert_eq!(aim.code, Some(Code::PlanWithoutAim));
+    /// ```
+    #[must_use]
+    pub fn coded(self, code: Code) -> Self {
+        Self {
+            code: Some(code),
+            ..self
         }
     }
 
@@ -72,6 +96,20 @@ impl Problem {
             .and_then(|span| Location::in_text(text, span.start))
             .unwrap_or(Location::Whole);
         Self::at(location, &sentence(error.message()))
+    }
+
+    /// Returns the problem of a text whose reading as JSON stopped as `error` says, in no file: at the line and the column where it stopped, where the reading says both, else the text as a whole; and what the reading said, as a sentence, without where it stopped, which the location says.
+    pub(crate) fn of_json(error: &serde_json::Error) -> Self {
+        let at = |n: usize| u32::try_from(n).ok().and_then(NonZeroU32::new);
+        let location = match (at(error.line()), at(error.column())) {
+            (Some(line), Some(column)) => Location::Text { line, column },
+            (None, _) | (_, None) => Location::Whole,
+        };
+        let said = error.to_string();
+        let said = said
+            .rsplit_once(" at line ")
+            .map_or(said.as_str(), |(said, _)| said);
+        Self::at(location, &sentence(said))
     }
 
     /// Returns the problem for a person, as the rest of a sentence: ` at `, where it is, its file in backquotes first and then its line and its column or its pointer in backquotes, with a comma between them, which is nothing for the whole of what is in no file; then a colon and what is wrong.
@@ -124,7 +162,7 @@ impl Problems {
 }
 
 impl Sample for Problems {
-    /// Returns problems in each case of location: three of a policy, each in its file, and one of a write, in no file.
+    /// Returns problems in each case of location: three of a policy, each in its file; one of a write, in no file; and one of a plan, in no file, with its code.
     fn samples() -> Vec<Self> {
         let problem = |file: &str, location, message: &str| Problem::new(file, location, message);
         vec![Self {
@@ -151,6 +189,11 @@ impl Sample for Problems {
                     Location::value(&["spec", "prefix"]),
                     "A board's prefix is one or more capitals from A to Z.",
                 ),
+                Problem::at(
+                    Location::value(&["piece", "0", "needs", "0"]),
+                    "The piece `read` needs `ghost`, which is no piece and no milestone of the plan, nor a piece already cut or a milestone already passed: name one of those.",
+                )
+                .coded(Code::PieceNeedsUnknown),
             ],
         }]
     }
