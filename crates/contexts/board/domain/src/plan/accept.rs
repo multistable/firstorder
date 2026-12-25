@@ -11,7 +11,7 @@ use crate::plan::{
     MilestoneState, PieceState, PlanGiven, at, beside, milestone_state, passed, piece_state,
 };
 
-/// The card of a cut piece that a revision drops before it has landed, which its acceptance closes.
+/// The card of a piece whose state is cut, its card in no role that closes it or in one that this program does not know, that a revision drops, which its acceptance closes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Closing {
     /// The piece.
@@ -40,7 +40,7 @@ pub struct Accepted {
 /// What a person's acceptance of a revision answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Accepting {
-    /// The revision drops a cut piece that has not landed, and the person did not confirm: the cards that would close, and nothing is written.
+    /// The revision drops a piece whose state is cut, and the person did not confirm: the cards that would close, and nothing is written.
     Preview(Vec<Closing>),
     /// The revision is accepted, and what to write.
     Accepted(Accepted),
@@ -57,7 +57,7 @@ pub enum Confirmation {
 
 /// Judges the acceptance of `plan`, the revision numbered `revision` of a project's plan, which the project holds, beside what `given` says of the project, and `confirmation`, whether the person confirmed that the cards that it would close may close.
 ///
-/// A revision that drops a cut piece that has not landed is answered as a preview of the cards that would close, and which of them are working, unless it is confirmed; one that drops none is accepted without it.
+/// A revision that drops a piece whose state is cut is answered as a preview of the cards that would close, and which of them are working, unless it is confirmed; one that drops none is accepted without it.
 ///
 /// # Errors
 ///
