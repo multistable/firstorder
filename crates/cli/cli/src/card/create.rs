@@ -9,7 +9,7 @@ use wire::board::{BoardId, Committed, Create};
 use wire::{Envelope, NextAction, Param};
 
 use crate::answers::{Program, misread};
-use crate::card::{answered, key, moving, refusing, show, unmade};
+use crate::card::{called, key, moving, refusing, show};
 use crate::commands::CARD_CREATE;
 use crate::shell::quoted;
 use crate::words::{Given, Unread};
@@ -28,7 +28,6 @@ struct Words<'a> {
 
 /// Answers `card create` with what its form read of the words after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
 pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let command = CARD_CREATE.line();
     let Some(title) = given.value("--title") else {
         return misread(&CARD_CREATE, &Unread::Missing("--title"));
     };
@@ -47,7 +46,7 @@ pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<
     });
     let (key, board) = match made {
         Ok(made) => made,
-        Err(refused) => return unmade(&command, refused, Map::new()),
+        Err(refused) => return refused.envelope(&CARD_CREATE, Map::new(), None),
     };
     let card = client::card(&key);
     let create = Create {
@@ -68,7 +67,13 @@ pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<
     let id = card.to_string();
     let created = Client::new(program.transport).create(&create, &key);
     let again = again(&given, key.as_str());
-    answered(&command, created, args, vec![show(&id), moving(&id)], again)
+    called(
+        &CARD_CREATE,
+        created,
+        args,
+        vec![show(&id), moving(&id)],
+        again,
+    )
 }
 
 /// Returns `card create` as `given` ran it, under `key`, to be run again: its title and its body as placeholders that the caller fills with what it gave, since no line that the program writes holds a card's words.

@@ -8,15 +8,13 @@ use std::time::Duration;
 
 use board_ports::suite::{Stores, board, card, created, incompressible};
 use board_ports::{Failure, Line, Replay, Store};
-use firstorder_board_infrastructure::migrate;
-use firstorder_board_infrastructure::testing::TIMEOUTS;
-use pg::Timeouts;
+use firstorder_board_infrastructure::testing::Empty;
+use firstorder_board_infrastructure::{PostgresStore, migrate};
+use pg::{TestDatabase, Timeouts};
 use serde_json::json;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Seq, Target};
 use wire::log::Event;
-
-use crate::fresh::Fresh;
 
 /// The board's migrations run once on a database, and a history that does not fit them is `Corrupt`.
 ///
@@ -27,14 +25,15 @@ use crate::fresh::Fresh;
 /// - the third is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
 async fn the_migrations_run_once_and_a_history_that_does_not_fit_them_is_corrupt() {
-    let fresh = Fresh::create().await;
+    let empty = Empty::create().await.unwrap();
 
-    let again = migrate(fresh.database()).await;
-    fresh
+    let again = migrate(empty.database()).await;
+    empty
         .kept("UPDATE board_migrations SET checksum = '\\x00' WHERE version = 1")
-        .await;
-    let changed = migrate(fresh.database()).await;
-    fresh.remove().await;
+        .await
+        .unwrap();
+    let changed = migrate(empty.database()).await;
+    empty.remove().await.unwrap();
 
     assert_eq!(again, Ok(()));
     assert_eq!(
@@ -54,18 +53,18 @@ async fn the_migrations_run_once_and_a_history_that_does_not_fit_them_is_corrupt
 /// - the database keeps no history of the board's migrations.
 #[tokio::test]
 async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
-    let fresh = Fresh::unshaped().await;
-    fresh.kept("CREATE TABLE boards (id text)").await;
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty.kept("CREATE TABLE boards (id text)").await.unwrap();
 
-    let failed = migrate(fresh.database()).await;
-    let mut reading = fresh.database().begin().await.unwrap();
+    let failed = migrate(empty.database()).await;
+    let mut reading = empty.database().begin().await.unwrap();
     let history: Option<String> =
         sqlx::query_scalar("SELECT to_regclass('board_migrations')::text")
             .fetch_one(reading.connection())
             .await
             .unwrap();
     drop(reading);
-    fresh.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(
         failed,
@@ -87,27 +86,24 @@ const TURN: Duration = Duration::from_secs(3);
 /// - the history holds each migration once, in order.
 #[tokio::test]
 async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_once() {
-    let fresh = Fresh::unshaped_with(Timeouts {
+    let empty = Empty::unshaped(Timeouts {
         lock: TURN,
-        idle: TIMEOUTS.idle,
+        idle: TestDatabase::TIMEOUTS.idle,
     })
-    .await;
-    let mut holding = fresh.database().begin().await.unwrap();
-    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('board_migrations'))")
-        .execute(holding.connection())
-        .await
-        .unwrap();
+    .await
+    .unwrap();
+    let holding = empty.hold_migrations().await.unwrap();
 
     let (first, second, ended) = tokio::join!(
-        migrate(fresh.database()),
-        migrate(fresh.database()),
+        migrate(empty.database()),
+        migrate(empty.database()),
         async {
-            fresh.waiting().await;
+            empty.waiting().await;
             holding.finish().await
         },
     );
-    let versions = history(&fresh).await;
-    fresh.remove().await;
+    let versions = history(&empty).await;
+    empty.remove().await.unwrap();
 
     assert_eq!(ended, Ok(()));
     assert_eq!((first, second), (Ok(()), Ok(())));
@@ -124,15 +120,11 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 /// - the second run ends well, and the history holds each migration, in order.
 #[tokio::test]
 async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
-    let fresh = Fresh::unshaped().await;
-    fresh.kept("CREATE TABLE boards (id text)").await;
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty.kept("CREATE TABLE boards (id text)").await.unwrap();
 
-    let failed = migrate(fresh.database()).await;
-    let mut reading = fresh.database().begin().await.unwrap();
-    sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtext('board_migrations'))")
-        .execute(reading.connection())
-        .await
-        .unwrap();
+    let failed = migrate(empty.database()).await;
+    let mut reading = empty.hold_migrations().await.unwrap();
     let held: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid()
         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
@@ -147,11 +139,11 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     );
     assert_eq!(held, 0);
 
-    fresh.kept("DROP TABLE boards").await;
-    let again = migrate(fresh.database()).await;
+    empty.kept("DROP TABLE boards").await.unwrap();
+    let again = migrate(empty.database()).await;
     assert_eq!(again, Ok(()));
-    let versions = history(&fresh).await;
-    fresh.remove().await;
+    let versions = history(&empty).await;
+    empty.remove().await.unwrap();
 
     assert_eq!(versions, [1, 2, 3]);
 }
@@ -166,22 +158,19 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
 /// - the second card's append, and the follower, are `Corrupt`, saying that the head is missing.
 #[tokio::test]
 async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    fresh
-        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
-        .await;
-    appended(&store, card(1), 1).await.unwrap();
-    fresh.kept("DELETE FROM events").await;
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    seeded(&empty, &store).await;
+    empty.kept("DELETE FROM events").await.unwrap();
 
     let unit = store.begin().await.unwrap();
     let lineless = store.lock(unit, card(1)).await.err();
     let unread = store.read_card(card(1)).await.err();
     let replayed = store.replay().await;
-    fresh.kept("DELETE FROM head").await;
+    empty.kept("DELETE FROM head").await.unwrap();
     let headless = appended(&store, card(2), 2).await.err();
     let unfollowed = store.follow(None, NonZeroU16::MAX).await.err();
-    fresh.remove().await;
+    empty.remove().await.unwrap();
 
     let no_line = Failure::Corrupt(
         "The card `00000000-0000-0000-0000-000000000001` is kept, and no line of the log creates it.".to_owned()
@@ -212,25 +201,23 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
 /// - the board's lock is `Corrupt`, saying that the driver failed and Postgres gave no code.
 #[tokio::test]
 async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    fresh
-        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
-        .await;
-    appended(&store, card(1), 1).await.unwrap();
-    fresh.kept("UPDATE events SET body = '{}'").await;
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    seeded(&empty, &store).await;
+    empty.kept("UPDATE events SET body = '{}'").await.unwrap();
 
     let unit = store.begin().await.unwrap();
     let body = store.lock(unit, card(1)).await.err();
-    fresh
+    empty
         .kept(
             "ALTER TABLE boards ALTER COLUMN next_number DROP NOT NULL;
             UPDATE boards SET next_number = NULL",
         )
-        .await;
+        .await
+        .unwrap();
     let unit = store.begin().await.unwrap();
     let column = store.lock_board(unit, &board("main")).await.err();
-    fresh.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(
         body,
@@ -254,14 +241,14 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
 /// - the lock is `Lost`.
 #[tokio::test]
 async fn a_unit_whose_connection_went_is_lost() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
     let mut unit = store.begin().await.unwrap();
     let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
         .fetch_one(unit.connection())
         .await
         .unwrap();
-    let mut ending = fresh.database().begin().await.unwrap();
+    let mut ending = empty.database().begin().await.unwrap();
     let ended: bool = sqlx::query_scalar("SELECT pg_terminate_backend($1)")
         .bind(pid)
         .fetch_one(ending.connection())
@@ -270,7 +257,7 @@ async fn a_unit_whose_connection_went_is_lost() {
     ending.finish().await.unwrap();
 
     let lost = store.lock_board(unit, &board("main")).await.err();
-    fresh.remove().await;
+    empty.remove().await.unwrap();
 
     assert!(ended);
     assert_eq!(lost, Some(Failure::Lost));
@@ -284,17 +271,14 @@ async fn a_unit_whose_connection_went_is_lost() {
 /// - the follower is given the one line and the head 1, as they stood when it began to read.
 #[tokio::test]
 async fn a_follower_reads_the_head_and_its_lines_in_one_snapshot() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    fresh
-        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
-        .await;
-    appended(&store, card(1), 1).await.unwrap();
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    seeded(&empty, &store).await;
 
-    let followed = beside_a_kept_line(&fresh, store.follow(None, NonZeroU16::MAX))
+    let followed = beside_a_kept_line(&empty, store.follow(None, NonZeroU16::MAX))
         .await
         .unwrap();
-    fresh.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!((followed.lines.len(), followed.head), (1, Seq::new(1)));
 }
@@ -307,15 +291,12 @@ async fn a_follower_reads_the_head_and_its_lines_in_one_snapshot() {
 /// - the replay folds the one card from its one line, as they stood when it began to read, and finds no drift.
 #[tokio::test]
 async fn a_replay_reads_the_cards_and_their_lines_in_one_snapshot() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    fresh
-        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
-        .await;
-    appended(&store, card(1), 1).await.unwrap();
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    seeded(&empty, &store).await;
 
-    let replayed = beside_a_kept_line(&fresh, store.replay()).await;
-    fresh.remove().await;
+    let replayed = beside_a_kept_line(&empty, store.replay()).await;
+    empty.remove().await.unwrap();
 
     assert_eq!(
         replayed,
@@ -329,14 +310,14 @@ async fn a_replay_reads_the_cards_and_their_lines_in_one_snapshot() {
 }
 
 /// Runs `read` while a second session holds the table of lines whole and, once `read` waits for it, keeps a second line of the card 1 as a unit would: a copy of its first line, the card's revision and the head.
-async fn beside_a_kept_line<F: Future>(fresh: &Fresh, read: F) -> F::Output {
-    let mut holding = fresh.database().begin().await.unwrap();
+async fn beside_a_kept_line<F: Future>(empty: &Empty, read: F) -> F::Output {
+    let mut holding = empty.database().begin().await.unwrap();
     sqlx::raw_sql("LOCK TABLE events IN ACCESS EXCLUSIVE MODE")
         .execute(holding.connection())
         .await
         .unwrap();
     let keep = async move {
-        fresh.waiting().await;
+        empty.waiting().await;
         sqlx::raw_sql(
             "INSERT INTO events (seq, card, revision, at, actor, via, kind, v, body, policy, cause)
             SELECT 2, card, 2, at, actor, via, kind, v, body, policy, cause FROM events WHERE seq = 1;
@@ -363,12 +344,9 @@ async fn beside_a_kept_line<F: Future>(fresh: &Fresh, read: F) -> F::Output {
 /// - no card is linked to that address, since the link is of another form.
 #[tokio::test]
 async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    fresh
-        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
-        .await;
-    appended(&store, card(1), 1).await.unwrap();
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    seeded(&empty, &store).await;
     let written = json!({ "form": "page", "locator": { "path": "/notes" } });
     let target: Open<Target> = serde_json::from_value(written.clone()).unwrap();
     let mut linking = created(card(1), &board("main"), 1);
@@ -382,7 +360,7 @@ async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
     let (unit, _) = store.now(unit).await.unwrap();
     let (unit, _) = store.append(unit, &[linking]).await.unwrap();
     store.finish(unit).await.unwrap();
-    let mut reading = fresh.database().begin().await.unwrap();
+    let mut reading = empty.database().begin().await.unwrap();
     let kept: Vec<(String, String)> = sqlx::query_as("SELECT form, locator FROM links")
         .fetch_all(reading.connection())
         .await
@@ -390,7 +368,7 @@ async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
     drop(reading);
     let replayed = store.replay().await;
     let found = store.linked(r#"{"path":"/notes"}"#).await;
-    fresh.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(target, Open::Unknown(written));
     assert_eq!(
@@ -418,12 +396,9 @@ async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
 /// - the long address finds the card 1.
 #[tokio::test]
 async fn an_address_is_kept_as_the_text_of_its_json_whatever_its_length() {
-    let fresh = Fresh::create().await;
-    let store = fresh.store();
-    fresh
-        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
-        .await;
-    appended(&store, card(1), 1).await.unwrap();
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    seeded(&empty, &store).await;
     let long = incompressible(1 << 20);
     let links: Vec<Line> = [(1, "a\u{0}b".to_owned()), (2, long.clone())]
         .into_iter()
@@ -442,7 +417,7 @@ async fn an_address_is_kept_as_the_text_of_its_json_whatever_its_length() {
     let (unit, _) = store.now(unit).await.unwrap();
     let (unit, _) = store.append(unit, &links).await.unwrap();
     store.finish(unit).await.unwrap();
-    let mut reading = fresh.database().begin().await.unwrap();
+    let mut reading = empty.database().begin().await.unwrap();
     let kept: Vec<(String, i32)> =
         sqlx::query_as("SELECT left(locator, 10), length(locator) FROM links ORDER BY link")
             .fetch_all(reading.connection())
@@ -450,7 +425,7 @@ async fn an_address_is_kept_as_the_text_of_its_json_whatever_its_length() {
             .unwrap();
     drop(reading);
     let found = store.linked(&long).await;
-    fresh.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(
         kept,
@@ -465,6 +440,15 @@ async fn an_address_is_kept_as_the_text_of_its_json_whatever_its_length() {
     assert_eq!(found, Ok(vec![card(1)]));
 }
 
+/// Keeps the board `main` by hand, and creates the card 1 on it through `store`, numbered 1, in a unit of its own.
+async fn seeded(empty: &Empty, store: &PostgresStore) {
+    empty
+        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
+        .await
+        .unwrap();
+    appended(store, card(1), 1).await.unwrap();
+}
+
 /// Creates `card` on `main`, numbered `number`, in a unit of its own, and keeps it.
 async fn appended<S: Store>(store: &S, card: CardId, number: u32) -> Result<(), Failure> {
     let main = board("main");
@@ -476,9 +460,9 @@ async fn appended<S: Store>(store: &S, card: CardId, number: u32) -> Result<(), 
     store.finish(unit).await
 }
 
-/// Returns the versions of the board's migrations that `fresh`'s history holds, in order.
-async fn history(fresh: &Fresh) -> Vec<i64> {
-    let mut reading = fresh.database().begin().await.unwrap();
+/// Returns the versions of the board's migrations that `empty`'s history holds, in order.
+async fn history(empty: &Empty) -> Vec<i64> {
+    let mut reading = empty.database().begin().await.unwrap();
     sqlx::query_scalar("SELECT version FROM board_migrations ORDER BY version")
         .fetch_all(reading.connection())
         .await

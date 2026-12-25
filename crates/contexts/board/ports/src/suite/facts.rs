@@ -2,7 +2,6 @@
 //! The clauses of the given facts: a capped tag's count for the day, the reporter of the card that a new card grows out of, and the line that wrote the cited words.
 
 use std::collections::BTreeMap;
-use std::str::FromStr;
 
 use wire::board::{ActorId, BoardId, CardId, Seq};
 use wire::log::Event;
@@ -132,10 +131,7 @@ pub async fn the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_
 ) {
     let store = stores.store();
     let main = board("main");
-    let reporter = sure(
-        ActorId::from_str("00000000-0000-0000-0000-00000000e001"),
-        "an actor's id",
-    );
+    let reporter = ActorId::numbered(0xe001);
     kept_policy(&store, &policy(&["main"])).await;
     let mut made = created(card(1), &main, 1);
     if let Event::CardCreated(creation) = &mut made.event {

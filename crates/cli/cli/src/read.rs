@@ -9,7 +9,6 @@ use wire::{Envelope, NextAction};
 
 use crate::answers::misread;
 use crate::commands::{DEV_READ, PULL};
-use crate::describe::describe;
 use crate::refused::Refused;
 use crate::shell::quoted;
 use crate::words::{Given, Unread};
@@ -31,7 +30,6 @@ pub trait DevRead {
 /// Answers `dev read` with what its form read of the words after its own, each a pull written `owner/name#number`: each pull, as found or not found, in their order, with what to run again for each failure (of the forge) that asking again may mend; or the refusal that says why the forge was not asked.
 pub(crate) fn answer(dev_read: &dyn DevRead, given: &Given<'_>) -> Envelope<ForgeAnswers> {
     let command = DEV_READ.line();
-    let describe = vec![describe()];
     let read: Option<Vec<PullRef>> = given.places.iter().map(|word| word.parse().ok()).collect();
     let Some(pulls) = read else {
         let unread = Unread::NotWritten {
@@ -57,9 +55,7 @@ pub(crate) fn answer(dev_read: &dyn DevRead, given: &Given<'_>) -> Envelope<Forg
             let next = again(&answers);
             Envelope::answered(&command, ForgeAnswers(answers), next).with_args(args)
         }
-        Err(refused) => {
-            Envelope::refused(&command, refused.refusal, &refused.fix, describe).with_args(args)
-        }
+        Err(refused) => refused.envelope(&DEV_READ, args, None),
     }
 }
 

@@ -8,7 +8,7 @@ use wire::{Envelope, NextAction};
 
 use crate::Refused;
 use crate::answers::{Program, misread};
-use crate::card::{answered, expect, key, refusing, show, unmade};
+use crate::card::{called, expect, key, refusing, show};
 use crate::commands::{CARD_LINK, LINK_TARGET};
 use crate::shell::quoted;
 use crate::words::{Chosen, Given, Unread};
@@ -37,7 +37,6 @@ struct Words<'a> {
 
 /// Answers `card link` with what its form read of the words after its own: the card, `--kind`, one of `--card` and `--address`, and `--expect` and `--key` where they are given. It answers what the link wrote, or the refusal whole. The link's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
 pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let command = CARD_LINK.line();
     let &[card] = given.places.as_slice() else {
         return misread(&CARD_LINK, &Unread::Places(given.places.len()));
     };
@@ -64,7 +63,7 @@ pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<
         .and_then(|key| Ok((key, link(&given)?, expect(given.expect)?)));
     let (key, (kind, target), expect) = match made {
         Ok(made) => made,
-        Err(refused) => return unmade(&command, refused, args),
+        Err(refused) => return refused.envelope(&CARD_LINK, args, None),
     };
     let id = client::link(&key);
     args.insert("link".to_owned(), Value::from(id.to_string()));
@@ -79,7 +78,7 @@ pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<
     });
     let sent = Client::new(program.transport).send(given.card, &linked, &key, expect);
     let again = again(&given, key.as_str());
-    answered(&command, sent, args, vec![show(given.card)], again)
+    called(&CARD_LINK, sent, args, vec![show(given.card)], again)
 }
 
 /// Returns the kind and the target that `given` names.

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Who a token's bearer is under the policy in force.
 
-use std::str::FromStr;
-
 use firstorder_board_application::access::{Bearer, TokenType};
 use firstorder_board_application::caller;
 use wire::access::{Caller, Role};
@@ -20,7 +18,7 @@ use crate::given::{judging, person};
 #[test]
 fn a_laptops_token_is_its_person_with_the_policys_role() {
     let judging = judging(&["main"]);
-    let stranger = ActorId::from_str("00000000-0000-0000-0000-00000000e0ff").unwrap();
+    let stranger = ActorId::numbered(0xe0ff);
     let laptop = |actor| Bearer {
         actor,
         r#type: TokenType::Laptop,
