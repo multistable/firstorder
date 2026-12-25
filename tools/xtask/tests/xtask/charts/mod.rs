@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::tree::Tree;
 
 mod escapes;
+mod runs;
 
 /// The repository's root.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -30,10 +31,11 @@ const CHART: &str = "charts/greeter";
 /// The versions of Kubernetes whose schemas are kept, as a finding of CHART-003 names them.
 const VERSIONS: &str = "v1.33.0, v1.36.0, v1.37.0";
 
-/// Returns a repository of the test `name` with the repository's own members, and the files that their checks read, and with no chart.
+/// Returns a repository of the test `name`, a checkout of git, with the repository's own members, and the files that their checks read, and with no chart.
 fn bare(name: &str) -> Tree {
     let members = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
     let tree = Tree::new(name, &members);
+    tree.run("git init --quiet");
     for path in READ {
         copied(&tree, Path::new(ROOT), path, path);
     }
@@ -72,7 +74,16 @@ fn copied(tree: &Tree, root: &Path, from: &str, to: &str) {
 
 /// Returns each finding of a run of the member's checks, as `<rule> <path>:<line>: <message>`, in order, once no tool has failed.
 fn found(tree: &Tree) -> Vec<String> {
-    let said = tree.xtask("verify --member charts --format json");
+    found_with(tree, &[])
+}
+
+/// Returns what [`found`] does, of a run with the variables `with` too.
+fn found_with(tree: &Tree, with: &[(&str, &str)]) -> Vec<String> {
+    let line = format!(
+        "{} verify --member charts --format json",
+        env!("CARGO_BIN_EXE_xtask")
+    );
+    let said = tree.run_with(&line, with);
     assert!(
         said.err.contains(" and no failed tool in 5 commands"),
         "{}",
@@ -255,7 +266,7 @@ fn values_that_the_chart_takes_and_must_refuse_are_refused() {
 
 /// A manifest that its kind's schema refuses is refused at every kept version, and so is a kind whose schema is not kept.
 ///
-/// Scenario: the `ConfigMap` is given an `immutable` that is text, where its schema asks for a boolean, and a `ServiceAccount` is rendered beside it, of which no schema is kept.
+/// Scenario: the `ConfigMap` is given an `immutable` that is text, where its schema asks for a boolean, and a `ReplicationController` is rendered beside it: a kind of Kubernetes' own, which Deployments replace, so that no chart renders it and no schema of it is kept.
 ///
 /// Expected behavior:
 /// - each rendered copy holds two findings of CHART-003, one for each manifest, each naming the three kept versions; and no other check's.
@@ -267,9 +278,12 @@ fn a_manifest_that_its_kind_s_schema_refuses_is_refused() {
             &format!("{CHART}/templates/configmap.yaml"),
             &format!("{template}immutable: \"yes\"\n"),
         );
-        let account =
-            "apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: {{ .Release.Name }}\n";
-        tree.write(&format!("{CHART}/templates/serviceaccount.yaml"), account);
+        let unkept =
+            "apiVersion: v1\nkind: ReplicationController\nmetadata:\n  name: {{ .Release.Name }}\n";
+        tree.write(
+            &format!("{CHART}/templates/replicationcontroller.yaml"),
+            unkept,
+        );
     });
 
     let found = found(&tree);
@@ -298,7 +312,7 @@ fn a_manifest_that_its_kind_s_schema_refuses_is_refused() {
     );
     assert_eq!(
         said(
-            "The ServiceAccount `greeter` of `v1` is not judged: could not find schema for ServiceAccount"
+            "The ReplicationController `greeter` of `v1` is not judged: could not find schema for ReplicationController"
         ),
         2,
         "{found:?}"
