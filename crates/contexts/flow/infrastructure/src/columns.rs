@@ -7,6 +7,7 @@ use flow_domain::LeaseNumber;
 use flow_ports::Failure;
 use jiff::Timestamp;
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::Seq;
 
 /// The least time that the store keeps, 24 November 4714 BC, 00:00:00 UTC, Postgres's least, in microseconds since the Unix epoch. The greatest that it keeps is past every time that a time holds.
@@ -75,6 +76,19 @@ pub(crate) fn place(followed: i64) -> Result<Option<Seq>, Failure> {
                 "The engine's place, {followed}, is no line's number."
             ))
         })
+}
+
+/// Returns the organisation's id that a row's key holds.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no organisation's id.
+pub(crate) fn organisation(org: &str) -> Result<OrganisationId, Failure> {
+    org.parse().map_err(|_| {
+        Failure::Corrupt(format!(
+            "A row's organisation, {org:?}, is no organisation's id."
+        ))
+    })
 }
 
 /// Returns `seq` as a column holds it. A `seq` is at most 2^53 − 1, so every one fits.

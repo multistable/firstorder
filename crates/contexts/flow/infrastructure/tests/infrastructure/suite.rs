@@ -57,6 +57,32 @@ async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing() {
     empty.remove().await.unwrap();
 }
 
+/// An organisation's store claims and renews the one lease that the cell's side claims and renews, alike: each renews and finds standing what the other claimed and renewed.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_organisations_store_claims_and_renews_the_cells_lease_alike() {
+    let empty = Empty::create().await.unwrap();
+    suite::an_organisations_store_claims_and_renews_the_cells_lease_alike(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The cell's side reads the engine's place in every organisation where it has followed a line, and each organisation that holds a card due by a time, once and by id, of what units kept alone.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_cells_side_reads_every_organisations_place_and_which_hold_cards_due() {
+    let empty = Empty::create().await.unwrap();
+    suite::the_cells_side_reads_every_organisations_place_and_which_hold_cards_due(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A card made due keeps its earliest due time, so that one due later is made due earlier, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.

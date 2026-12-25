@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cards' due times, each in its organisation: made due as the engine follows the organisation's feed, kept as a step decides, and read by a time.
+//! The cards' due times, each in its organisation: made due as the engine follows the organisation's feed, kept as a step decides, and read by a time; and which organisations hold cards due, read bound to none.
 
 use std::num::NonZeroU16;
 
@@ -7,9 +7,10 @@ use flow_ports::Failure;
 use pg::{Bound, Transaction};
 use uuid::Uuid;
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 
-use crate::columns::{time, written};
+use crate::columns::{organisation, time, written};
 use crate::failures::{of, read};
 use crate::places::follow_to;
 use crate::steps::fenced;
@@ -100,6 +101,29 @@ pub(crate) async fn keep(
     .await
     .map_err(|error| of(&error))?;
     Ok(unit)
+}
+
+/// Returns each organisation that holds a card due by `at`, once, by ascending id, as the cell's `organisations_due` says, in `reading`, which is bound to no organisation, so that the row rule's read across organisations gives it every organisation's due times.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where a row's organisation is no organisation's id; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn organisations_due(
+    reading: &mut Transaction,
+    at: Time,
+) -> Result<Vec<OrganisationId>, Failure> {
+    let at = written(at)?;
+    let orgs = sqlx::query_scalar!(
+        "SELECT DISTINCT org FROM runs
+        WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'
+        ORDER BY org",
+        at.seconds,
+        at.micros
+    )
+    .fetch_all(reading.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    orgs.iter().map(|org| organisation(org)).collect()
 }
 
 /// Returns the cards of the organisation that `database` is bound to that are due by `at`, at most `limit` of them, as the port's `due` says, in a transaction of its own, bound to that organisation.

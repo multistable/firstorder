@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The cell's side of the store on Postgres: the port's calls of the cell, each in a transaction of its own on a database bound to no organisation.
+
+use flow_domain::{Lease, LeaseNumber};
+use flow_ports::{Cell, Failure};
+use pg::{Database, Transaction};
+use wire::Time;
+use wire::access::OrganisationId;
+use wire::board::Seq;
+
+use crate::failures::read;
+use crate::{fleet, places, runs};
+
+/// The cell's side of the flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call a transaction of its own on the database, which is bound to no organisation, so that, as the platform's database role, its reads reach every organisation's places and due times by the row rule's read across organisations, and its claim and renewal reach the fleet's row, which no organisation owns. Its reads are transactions that write nothing.
+pub struct PostgresCell {
+    /// The database, bound to no organisation, whose connections and clock its transactions take.
+    database: Database,
+}
+
+impl PostgresCell {
+    /// Returns the cell's side of the store on `database`, which is bound to no organisation. It is built from such a database alone: a bound one is refused as it is built.
+    ///
+    /// ```compile_fail,E0308
+    /// fn built(database: pg::Bound) -> firstorder_flow_infrastructure::PostgresCell {
+    ///     firstorder_flow_infrastructure::PostgresCell::new(database)
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn new(database: Database) -> Self {
+        Self { database }
+    }
+
+    /// Begins a transaction of its own, bound to no organisation.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    async fn begin(&self) -> Result<Transaction, Failure> {
+        self.database.begin().await.map_err(read)
+    }
+
+    /// Begins a transaction of its own, bound to no organisation, that writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    async fn reading(&self) -> Result<Transaction, Failure> {
+        let mut reading = self.begin().await?;
+        reading.read_only().await.map_err(read)?;
+        Ok(reading)
+    }
+}
+
+impl Cell for PostgresCell {
+    async fn claim(&self) -> Result<Option<Lease>, Failure> {
+        let (unit, lease) = fleet::claim(self.begin().await?).await?;
+        unit.finish().await.map_err(read)?;
+        Ok(lease)
+    }
+
+    async fn renew(&self, number: LeaseNumber) -> Result<Option<Time>, Failure> {
+        let (unit, until) = fleet::renew(self.begin().await?, number).await?;
+        unit.finish().await.map_err(read)?;
+        Ok(until)
+    }
+
+    async fn places(&self) -> Result<Vec<(OrganisationId, Seq)>, Failure> {
+        let mut reading = self.reading().await?;
+        let every = places::every(&mut reading).await?;
+        reading.finish().await.map_err(read)?;
+        Ok(every)
+    }
+
+    async fn organisations_due(&self, at: Time) -> Result<Vec<OrganisationId>, Failure> {
+        let mut reading = self.reading().await?;
+        let due = runs::organisations_due(&mut reading, at).await?;
+        reading.finish().await.map_err(read)?;
+        Ok(due)
+    }
+}
