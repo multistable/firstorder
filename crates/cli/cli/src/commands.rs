@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, what it takes and the census of its tests read. A command is one entry here and its leaf's file, which answers it from what its form read.
+//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry here and its leaf's file, which answers it from what its form read; its group (of commands) is read from its words.
 
 use std::io::{self, BufRead};
 
-use wire::Saying;
 use wire::landing::PullRef;
+use wire::{Level, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program};
 use crate::card::{create, link, moves, roles, show};
@@ -33,19 +33,6 @@ impl Effect {
     }
 }
 
-/// Who meets a command first, from one person on one machine to those who run the program: nothing of a higher level is needed at a lower one, nor shown before it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Level {
-    /// Level 0: one person on one machine, who needs nothing but a request, and meets a card and what is done to it.
-    Zero,
-    /// Level 1: one person who works on a real repository, and meets the repository and its checks.
-    One,
-    /// Level 2: a team, which meets its members and how their work is shared.
-    Two,
-    /// Level 3: those who run the program and study it, who meet the policy and the program's own tools, and write everything as code.
-    Three,
-}
-
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only `serve` says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
     &Program<'_>,
@@ -65,11 +52,11 @@ pub struct Command {
     pub effect: Effect,
     /// Whether it reaches outside the program's own: a system that another runs, as the forge, or a person. The program's own server, database and files are not outside.
     pub external: bool,
-    /// Who meets it first.
+    /// Who meets it first: the program and each group (of commands) list it among those of its level, the lowest level first.
     pub level: Level,
     /// One to three lines that run it, each the words that a caller types after the program's name, as a caller would type them: the census holds each to be a line of this command that the program takes.
     pub examples: &'static [&'static str],
-    /// What it takes after its words, as the refusal of a line that names no command says it, after the command's words: each word by place by what it names, each flag that a line must give and each flag of its pair, or that it takes nothing, which the tests of this file hold to its form.
+    /// What it takes after its words, as the fix of a line that its form does not take says it, after the command's words: each word by place by what it names, each flag that a line must give and each flag of its pair, or that it takes nothing, which the tests of this file hold to its form.
     pub(crate) given: &'static str,
     /// What it takes after its words, as the one reader of words reads them: the program takes a line that the form takes, and refuses any other before the command runs.
     pub(crate) form: Form,

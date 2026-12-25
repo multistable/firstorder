@@ -183,6 +183,50 @@ limit = 300
 report = "github"
 fix = "Do as `cargo xtask explain test` says. `pnpm --dir typescript/firstorder run test` shows the whole report."
 
+[member.ui]
+holds = "The design system, its kit and its tools."
+
+# First, as the others need: an install that takes the lock as it is, and changes it never.
+[member.ui.check.install]
+run = "pnpm --dir ui install --frozen-lockfile"
+at = "ui"
+report = "pnpm"
+fix = "Run `pnpm --dir ui install`, and commit the lock that it writes."
+
+[member.ui.check.layout]
+run = "ui/node_modules/.bin/prettier --list-different ui"
+report = "files"
+fix = "Run `ui/node_modules/.bin/prettier --write ui`, which lays the files out as `cargo xtask explain layout` says."
+
+[member.ui.check.rules]
+run = "ast-grep scan --json=stream ui"
+report = "ast-grep"
+fix = "Change the code as `cargo xtask explain {code}` says."
+
+[member.ui.check.lint]
+run = "pnpm --dir ui exec oxlint --format github ."
+at = "ui"
+report = "github"
+fix = "Change the code as `cargo xtask explain oxlint/{code}` says, where the rule's page shows an example. What the rules are, and why, is in `.oxlintrc.jsonc`."
+
+# A check for each package, so that each is judged by its own settings of the compiler.
+[member.ui.check.tsc-tools]
+run = "ui/tools/node_modules/.bin/tsc --project ui/tools"
+report = "tsc"
+fix = "Change the code so that its types agree. `ui/tools/node_modules/.bin/tsc --project ui/tools` shows the whole report."
+
+[member.ui.check.tsc-kit]
+run = "ui/packages/kit/node_modules/.bin/tsc --project ui/packages/kit"
+report = "tsc"
+fix = "Change the code so that its types agree. `ui/packages/kit/node_modules/.bin/tsc --project ui/packages/kit` shows the whole report."
+
+[member.ui.check.test]
+run = "pnpm --dir ui --recursive run test --reporter=default --reporter=github-actions"
+kind = "test"
+limit = 300
+report = "github"
+fix = "Do as `cargo xtask explain test` says. `pnpm --dir ui --recursive run test` shows the whole report."
+
 [member.python]
 holds = "The Python tools, and the packages to come."
 

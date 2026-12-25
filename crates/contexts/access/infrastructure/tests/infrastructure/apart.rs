@@ -7,12 +7,11 @@ use std::slice;
 use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Found, Store};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
 use firstorder_access_infrastructure::{PostgresStore, migrate};
 use pg::{Bound, Key, TestDatabase};
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
-
-use crate::empty::{DatabaseRole, Empty, ROLES};
 
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
@@ -47,7 +46,7 @@ fn code(error: &sqlx::Error) -> Option<String> {
 /// - each keeping is refused by the row rule, with the code of a right not held, `42501`.
 #[tokio::test]
 async fn an_actors_and_a_tokens_rows_are_reached_in_their_organisations_transactions_alone() {
-    let empty = Empty::create_as(DatabaseRole::Callers).await;
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
     kept(&empty, "acme", "grace@example.com", 1).await;
     kept(&empty, "beta", "ada@example.com", 2).await;
     let callers = empty.as_role(DatabaseRole::Callers);
@@ -87,7 +86,7 @@ async fn an_actors_and_a_tokens_rows_are_reached_in_their_organisations_transact
     .await
     .unwrap_err();
     drop(writing);
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let grace = "00000000-0000-0000-0000-000000000001".to_owned();
     let ada = "00000000-0000-0000-0000-000000000002".to_owned();

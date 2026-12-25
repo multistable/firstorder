@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO head AS kept (org, seq) VALUES ($1, $2)\n        ON CONFLICT (org) DO UPDATE SET seq = kept.seq + EXCLUDED.seq\n        RETURNING seq",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "head",
+            "name": "seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "af03f32544db656adbd16c1890995d5df79ed763cf316e0d7f6b4a1f7bb4924f"
+}

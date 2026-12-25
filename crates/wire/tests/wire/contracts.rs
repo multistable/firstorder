@@ -6,6 +6,9 @@ use serde_json::{Map, Value, json};
 /// The schema of `describe`, as the repository holds it.
 pub(crate) const DESCRIBE: &str = include_str!("../../../../contracts/describe.json");
 
+/// The schema of what the bare program and a group (of commands) alone answer, as the repository holds it.
+pub(crate) const LISTING: &str = include_str!("../../../../contracts/listing.json");
+
 /// The schema of `dev cases`, as the repository holds it.
 pub(crate) const DEV_CASES: &str = include_str!("../../../../contracts/dev-cases.json");
 
