@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# A log line at `info` or above carries `event = "<a>.<b>"`: a literal of dotted words, so that
+# a line is counted by what happened. `event!` names its level as a value, and is not read.
+id: LOG-003
+language: rust
+severity: error
+message: The log line at `info` or above carries no dotted `event`, so it cannot be counted.
+note: 'Give it `event = "<part>.<what happened>"`, as `event = "engine.advance"`, and an `outcome` where it ends something.'
+rule:
+  matches: logs
+  has: { field: macro, regex: '(^|::)(info|warn|error)$' }
+  not:
+    has:
+      kind: token_tree
+      has:
+        kind: identifier
+        regex: '^event$'
+        precedes:
+          regex: '^=$'
+          precedes: { kind: string_literal, regex: '^"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+"$' }

@@ -9,18 +9,15 @@ mod policy;
 use std::cell::Cell;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::str::FromStr;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use board_application::Failure;
 use cli::Serving;
-use flow_processes::Told;
-use landing_application::{Failed, Landing};
+use landing_application::Landing;
 use landing_infrastructure::GitHub;
 use pg::{Address, TestDatabase, Timeouts};
 use tokio::sync::oneshot;
-use wire::board::CardId;
 use wire::{Code, Saying};
 
 use super::{SETTINGS, Settings, served};
@@ -167,7 +164,6 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
                 tell.send(heard(saying)).unwrap();
                 true
             },
-            |_| {},
         ),
     )
     .await;
@@ -217,7 +213,6 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
             said.push(saying.clone());
             true
         },
-        |_| {},
     )
     .await;
     holding.finish().await.unwrap();
@@ -301,7 +296,6 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
             said.push(heard(saying));
             true
         },
-        |_| {},
     )
     .await;
     test.remove().await.unwrap();
@@ -310,75 +304,6 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     assert_eq!(said, [listened]);
     assert_eq!(listened.ip(), listen.ip());
     assert_ne!(listened.port(), 0);
-}
-
-/// The engine's line of standard error names a failure by its code, and a card by its id, and nothing of the install; standing by is no line of it.
-///
-/// Scenario: the engine's loop tells that its beat met the board's store lost, that the advance of a card met the flow's store busy, and that it stands by.
-///
-/// Expected behavior:
-/// - the first two are a line each, of the failure's code, and of the card's id;
-/// - standing by is no line.
-#[test]
-fn the_engines_line_names_the_failures_code_alone() {
-    let card = CardId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
-    let told = [
-        Told::Failed(flow_application::Failure::Board(Failure::Lost)),
-        Told::NotAdvanced {
-            card,
-            failure: flow_application::Failure::Flow(flow_ports::Failure::Busy),
-        },
-        Told::StandsBy,
-    ];
-
-    let lines = told.each_ref().map(super::engine::line);
-
-    assert_eq!(
-        lines,
-        [
-            Some("The engine's beat failed: board_lost.".to_owned()),
-            Some(
-                "The engine did not advance card 00000000-0000-0000-0000-000000000001: flow_busy."
-                    .to_owned()
-            ),
-            None,
-        ]
-    );
-}
-
-/// The line of a reading that the forge itself failed follows a failed beat's: it names the card by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
-///
-/// Scenario: the engine's loop tells that the forge failed the reading of a card's pulls, refused, limited until a time, unreachable and unreadable.
-///
-/// Expected behavior:
-/// - a line each, of the card's id and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`.
-#[test]
-fn a_failed_readings_line_names_the_card_and_the_code_alone() {
-    let card = CardId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
-    let until = serde_json::from_value(serde_json::json!("2027-01-01T00:00:00Z")).unwrap();
-    let failed = [
-        Failed::Refused,
-        Failed::Limited { until },
-        Failed::Unreachable,
-        Failed::Unreadable,
-    ];
-
-    let lines = failed.map(|failed| super::engine::line(&Told::NotRead { card, failed }));
-
-    let said = |code: &str| {
-        Some(format!(
-            "The engine did not read the pulls of card 00000000-0000-0000-0000-000000000001: {code}."
-        ))
-    };
-    assert_eq!(
-        lines,
-        [
-            said("forge_refused"),
-            said("forge_limited"),
-            said("forge_unreachable"),
-            said("forge_unreadable"),
-        ]
-    );
 }
 
 /// The server says where it listens only once it has taken its signals, so that a stop sent on seeing the line is taken.
@@ -406,7 +331,6 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
             said.push(taken.get());
             true
         },
-        |_| {},
     )
     .await;
     test.remove().await.unwrap();
@@ -438,7 +362,6 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
                 said.push(heard(saying));
                 false
             },
-            |_| {},
         ),
     )
     .await;

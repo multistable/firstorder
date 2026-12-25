@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# A failure that is logged where it is returned: a log line in a closure that maps, looks at or
+# replaces a failure on its way out, or before a `return Err` or an `Err` that ends its block.
+id: LOG-005
+language: rust
+severity: error
+message: The failure is logged and returned, so the edge that handles it logs it a second time.
+note: Return the failure and log nothing here; the edge that handles it logs it once.
+rule:
+  any:
+    - matches: logs
+      inside:
+        kind: closure_expression
+        stopBy: end
+        inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              kind: field_expression
+              has: { field: field, regex: '^(map_err|inspect_err|or_else)$' }
+    - kind: expression_statement
+      has: { matches: logs }
+      precedes:
+        stopBy: end
+        any:
+          - { kind: expression_statement, has: { kind: return_expression, regex: '^return\s+Err\b' } }
+          - { kind: call_expression, regex: '^Err\b' }

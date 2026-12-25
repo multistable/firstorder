@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# `LOG-002` of a field's name: the organisation's key is `org`, and no other spelling. A name
+# is the identifier before a field's `=`, or one given alone, bare or after `%` or `?`.
+id: LOG-002.org
+language: rust
+severity: error
+message: The log line names the organisation's key otherwise than `org`.
+note: 'Name the field `org`, as `org = %org`.'
+rule:
+  kind: identifier
+  regex: '^(organisation|organization|org_id|organisation_id|organization_id|tenant|tenant_id)$'
+  inside: { kind: token_tree, inside: { matches: logs } }
+  any:
+    - precedes: { regex: '^=$' }
+    - all:
+        - precedes: { regex: '^[,)]$' }
+        - any:
+            - follows: { regex: '^[(,]$' }
+            - follows: { regex: '^[%?]$', follows: { regex: '^[(,]$' } }

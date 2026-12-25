@@ -12,10 +12,11 @@ use crate::calls::{
     CARD, CARD_VIEW, COMMITTED, First, OTHER, answer, answer_unread, by, create, http, pairs, read,
     request, served,
 };
+use crate::logged::lost;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::schema::admitted;
-use crate::serve::{LOST, fresh, stopped_with_errors};
+use crate::serve::{fresh, stopped_with_errors};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///
@@ -345,7 +346,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 /// - both are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
 /// - the read's fix says to send it again, and the create's to send it again under the same key;
 /// - the program stops on a request to end, with exit 0, and its one line;
-/// - each line of its standard error is the engine's for a beat that met the store lost, which names its failure by its code alone, and nothing of the install.
+/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed with the code that a store lost gives, which names its failure by its code alone, and nothing of the install.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
     let test = fresh().await;
@@ -382,8 +383,5 @@ async fn a_store_that_went_away_answers_busy() {
         ]
     );
     assert_eq!(exit, Some(0), "{line}");
-    assert!(
-        errors.iter().all(|error| LOST.contains(&error.as_str())),
-        "{errors:?}"
-    );
+    assert!(errors.iter().all(|error| lost(error)), "{errors:?}");
 }

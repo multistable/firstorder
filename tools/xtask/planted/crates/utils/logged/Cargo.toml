@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# A planted crate: what only a crate that writes log lines can do wrong.
+[package]
+name = "firstorder-logged"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tracing.workspace = true

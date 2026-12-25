@@ -87,6 +87,7 @@ The families that are one rule each:
 | Rule | In Rust | Exemplar | Held by |
 |---|---|---|---|
 | **Nothing prints but the program's one output,** so that what it prints can be parsed | a function returns what it has to say, and `main` alone writes it | [`crates/hosts/firstorder/src/main.rs`](../../../crates/hosts/firstorder/src/main.rs) | OUT-001; `disallowed_methods`, for the two standard streams |
+| **A log line says what happened in fields, through the one logger,** so that it can be searched and counted, and holds no free text | a macro of `tracing`, with a dotted `event`, ids and codes as fields, and a failure logged once, where it is handled | [`crates/hosts/firstorder/src/logging/engine.rs`](../../../crates/hosts/firstorder/src/logging/engine.rs) | the family LOG, each rule as `cargo xtask explain` says |
 | **The clock is a value that the code is handed, and nothing sleeps,** so that a test ends the same way on every machine | take the time as a parameter; wait on an event | the list of [`clippy.toml`](../../../clippy.toml) | `disallowed_methods` |
 | **Policy and settings are values that a caller passes,** never a global and never a default that the code reads for itself | a parameter, from the host down | | review |
 | **A generated file is never edited by hand,** so that its source stays the one place to change | change the types of `crates/wire`, run `cargo xtask gen`, and commit what it writes | [`contracts/describe.json`](../../../contracts/describe.json) | the check `gen`, which runs `cargo xtask gen --check` |

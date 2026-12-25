@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A macro of `tracing` that writes a log line: one of a level, or `event!`, by its bare name
+# or under `tracing::`.
+id: logs
+language: rust
+rule:
+  kind: macro_invocation
+  has: { field: macro, regex: '^(tracing::)?(trace|debug|info|warn|error|event)$' }

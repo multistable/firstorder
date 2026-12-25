@@ -14,6 +14,7 @@ use serde_json::json;
 use wire::Time;
 use wire::board::{ActorId, CardId};
 
+use crate::logged::{engine, logged};
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::serve::{
@@ -120,12 +121,12 @@ async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
     assert_eq!(first_exit, Some(0), "{first_answer}");
 }
 
-/// A card that the engine fails to advance is told on standard error, in one line that names the card and the failure's code, and nowhere else.
+/// A card that the engine fails to advance is told on standard error, in one log line that names the card and the failure's code, and nowhere else.
 ///
 /// Scenario: a test database is brought to the program's tables, and an engine's lease that ran out long ago kept a due time, long past, for a card that the board does not hold; then a program serves a made-up policy on it, and is sent a request to end once it listens.
 ///
 /// Expected behavior:
-/// - its standard error holds one line: that the engine did not advance the card, by its id, with the code `no_such_card`, since its first beat claims the lease and advances the card due, which its stop waits for;
+/// - its standard error holds one log line, at `warn`, of the program's own target: `engine.advance` that `failed`, of the card by its id, with the code `no_such_card`, and its time, since its first beat claims the lease and advances the card due, which its stop waits for;
 /// - it exits 0 with its answer, with no line before it but sayings that the committed schema of what `serve` says admits.
 #[tokio::test]
 async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error() {
@@ -140,10 +141,8 @@ async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error()
     test.remove().await.unwrap();
 
     assert_eq!(
-        errors,
-        [format!(
-            "The engine did not advance card {card}: no_such_card."
-        )]
+        errors.iter().map(|line| logged(line)).collect::<Vec<_>>(),
+        [engine("engine.advance", Some(card), "no_such_card")]
     );
     assert_eq!(exit, Some(0), "{answer}");
 }
@@ -206,7 +205,7 @@ async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
 }
 
 /// Brings the test database to the program's tables, access's, the board's and the flow's, then claims the first lease at [`LONG_AGO`], which has long run out, and keeps `card` due then, fenced for that lease.
-async fn due_long_ago(test: &TestDatabase, card: CardId) {
+pub(crate) async fn due_long_ago(test: &TestDatabase, card: CardId) {
     migrated(test).await;
     let board = PostgresStore::new(local(test).fixed(LONG_AGO));
     let flow = flow_infrastructure::PostgresStore::new(local(test));
