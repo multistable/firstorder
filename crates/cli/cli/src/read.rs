@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev read`: each pull named, as the forge holds it now, or why the forge did not find it.
 //!
-//! This crate reads the pulls that the command's words name, and refuses a word that names none before the forge is asked. It knows no forge: the [`DevRead`] that it is handed asks it, once for each pull.
-
-use std::ffi::OsString;
+//! This crate reads the pulls that the command's words name, each held by its form to the way that a pull is written, so that a word that names none is refused before the forge is asked. It knows no forge: the [`DevRead`] that it is handed asks it, once for each pull.
 
 use serde_json::{Map, Value};
 use wire::landing::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullRef};
-use wire::{Code, Envelope, NextAction, Refusal};
+use wire::{Envelope, NextAction};
 
-use crate::commands::DEV_READ;
-use crate::describe::describe;
+use crate::answers::misread;
+use crate::commands::{DEV_READ, PULL};
 use crate::refused::Refused;
 use crate::shell::quoted;
+use crate::words::{Given, Unread};
 
 /// The variable of the program's environment that holds the token that says who asks the forge; with none, the forge is asked by no account.
 pub const FORGE_TOKEN_VARIABLE: &str = "FIRSTORDER_FORGE_TOKEN";
@@ -28,26 +27,16 @@ pub trait DevRead {
     -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>>;
 }
 
-/// Returns the pulls that `words`, those after `dev read`'s own, name, each as `owner/name#number`; none where they name none, or where a word names no pull.
-pub(crate) fn pulls(words: &[OsString]) -> Option<Vec<PullRef>> {
-    let given = crate::words::read(&DEV_READ.form, words)?;
-    given.places.iter().map(|word| word.parse().ok()).collect()
-}
-
-/// Answers `dev read` with `words` after its own: each pull that they name, as found or not found, in their order, with what to run again for each failure (of the forge) that asking again may mend; or the refusal that says why the forge was not asked.
-pub(crate) fn answer(dev_read: &dyn DevRead, words: &[OsString]) -> Envelope<ForgeAnswers> {
+/// Answers `dev read` with what its form read of the words after its own, each a pull written `owner/name#number`: each pull, as found or not found, in their order, with what to run again for each failure (of the forge) that asking again may mend; or the refusal that says why the forge was not asked.
+pub(crate) fn answer(dev_read: &dyn DevRead, given: &Given<'_>) -> Envelope<ForgeAnswers> {
     let command = DEV_READ.line();
-    let describe = vec![describe()];
-    let Some(pulls) = pulls(words) else {
-        return Envelope::refused(
-            &command,
-            Refusal::new(
-                Code::Usage,
-                "`dev read` takes one or more pulls, each as `owner/name#number`, and this line gives it none, or a word that names no pull.",
-            ),
-            "Give `dev read` each pull to read as `owner/name#number`, as `multistable/firstorder#12`.",
-            describe,
-        );
+    let read: Option<Vec<PullRef>> = given.places.iter().map(|word| word.parse().ok()).collect();
+    let Some(pulls) = read else {
+        let unread = Unread::NotWritten {
+            what: "pull",
+            written: PULL.as_written,
+        };
+        return misread(&DEV_READ, &unread);
     };
     let args = Map::from_iter([(
         "pulls".to_owned(),
@@ -66,9 +55,7 @@ pub(crate) fn answer(dev_read: &dyn DevRead, words: &[OsString]) -> Envelope<For
             let next = again(&answers);
             Envelope::answered(&command, ForgeAnswers(answers), next).with_args(args)
         }
-        Err(refused) => {
-            Envelope::refused(&command, refused.refusal, &refused.fix, describe).with_args(args)
-        }
+        Err(refused) => refused.envelope(&DEV_READ, args, None),
     }
 }
 

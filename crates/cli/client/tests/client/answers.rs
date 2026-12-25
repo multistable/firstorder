@@ -1,48 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the client reads of what answered a call: an envelope, whole whatever its code; or, where nothing answered or the answer is no envelope, what the transport says.
 
-use std::cell::RefCell;
-
-use firstorder_client::{Call, Client, Response, Stop, Transport};
+use firstorder_client::testing::Answering;
+use firstorder_client::{Client, Response, Stop};
 use serde_json::{Value, json};
 use wire::board::{CardView, Committed};
 use wire::{Code, Envelope, Open, Refusal, Sample};
 
-/// A transport that answers each call with what it was given, and keeps how many calls it carried.
-struct Answering {
-    /// What it answers.
-    answer: Result<Response, Box<Stop>>,
-    /// How many calls it carried.
-    calls: RefCell<usize>,
-}
-
-impl Transport for Answering {
-    fn call(&self, _: &Call<'_>) -> Result<Response, Box<Stop>> {
-        *self.calls.borrow_mut() += 1;
-        self.answer.clone()
-    }
-}
-
-/// Returns the transport that answers `body`, with `unread` as what the client says where it is no envelope.
+/// Returns the transport that answers one call with `body`, with `unread` as what the client says where it is no envelope.
 fn answering(body: &[u8], unread: &Stop) -> Answering {
-    Answering {
-        answer: Ok(Response {
-            body: body.to_vec(),
-            unread: unread.clone(),
-        }),
-        calls: RefCell::new(0),
-    }
+    Answering::new(vec![Ok(Response {
+        body: body.to_vec(),
+        unread: unread.clone(),
+    })])
 }
 
 /// Returns the stop that a transport says of an answer that is no envelope, in these tests.
 fn unread() -> Stop {
-    Stop {
-        refusal: Box::new(Refusal::new(
-            Code::Usage,
-            "What answered is not the server.",
-        )),
-        fix: Some("Name the server's address.".to_owned()),
-    }
+    Stop::new(
+        Code::Usage,
+        "What answered is not the server.",
+        "Name the server's address.",
+    )
 }
 
 /// Returns the first of the samples of `T`.
@@ -53,7 +32,7 @@ fn sample<T: Sample>() -> T {
 /// Returns the codes that the published language knows, as its contract lists them.
 fn codes() -> Vec<Code> {
     let contract: Value =
-        serde_json::from_str(include_str!("../../../../../contracts/card-view.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../../contracts/refusal.json")).unwrap();
     let names = contract["$defs"]["Code"]["examples"].as_array().unwrap();
     assert_ne!(names.len(), 0);
     names
@@ -79,13 +58,10 @@ fn every_code_crosses_the_client_whole() {
 
         let stop = Client::new(&transport).card("ABC-1").unwrap_err();
 
-        let expected = Stop {
-            refusal: Box::new(refusal),
-            fix: Some("The server's own fix.".to_owned()),
-        };
+        let expected = Stop::of(refusal, "The server's own fix.");
         assert_eq!(*stop, expected, "{code:?}");
         assert_eq!(stop.refusal.exit(), code.class().exit(), "{code:?}");
-        assert_eq!(*transport.calls.borrow(), 1, "{code:?}");
+        assert_eq!(transport.calls().len(), 1, "{code:?}");
     }
 }
 
@@ -163,14 +139,8 @@ fn what_is_no_envelope_is_what_the_transport_says() {
         assert_eq!(*stop, unread(), "{}", String::from_utf8_lossy(&page));
     }
 
-    let away = Stop {
-        refusal: Box::new(Refusal::new(Code::Away, "Nothing answered.")),
-        fix: Some("Send it again.".to_owned()),
-    };
-    let transport = Answering {
-        answer: Err(Box::new(away.clone())),
-        calls: RefCell::new(0),
-    };
+    let away = Stop::new(Code::Away, "Nothing answered.", "Send it again.");
+    let transport = Answering::new(vec![Err(Box::new(away.clone()))]);
 
     assert_eq!(*Client::new(&transport).card("ABC-1").unwrap_err(), away);
 }

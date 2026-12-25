@@ -1,6 +1,6 @@
 What the work is, and what people decided about it.
 
-The context `board`, in five crates, `firstorder-board-<folder>`, which the map lists. This hub speaks for each. Its port, `Store`, is earned by reason 3 of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): its callers' tests [stand on `Twisted`](../../../docs/decisions/2026-12-23-postgres-is-the-one-store-on-every-machine.md). Its words and laws are its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
+The context `board`, in five crates, `firstorder-board-<folder>`, which the map lists. This hub speaks for each. Its port, `Store`, is its store's, which the map earns: [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md); it [meets reason 3 too](../../../docs/decisions/2026-12-23-postgres-is-the-one-store-on-every-machine.md). Its words and laws are its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
 
 ## Rules
 
@@ -19,12 +19,20 @@ The context `board`, in five crates, `firstorder-board-<folder>`, which the map 
 - [`ports/`](ports/): the traits that the layers above call and infrastructure implements.
 <!-- end generated map -->
 
+## Language
+
+Owns: no word.
+
+Reads from board's page: every word that board uses, card, move, role (of a column) and event among them, as [`docs/spec/board.md`](../../../docs/spec/board.md) states it; each keeps the page's sense.
+
+Never says: what board's page never says, as its `Never says` lists it.
+
 ## Commands
 
 ```sh
 cargo test -p firstorder-board-domain  # its tests
 cargo xtask verify --member crates  # the store's too, on a Postgres it starts
-# The Postgres tests alone (server: `../../utils/AGENTS.md`):
+# The Postgres tests alone (server: `../../utils/pg/AGENTS.md`):
 FIRSTORDER_TEST_POSTGRES_URL=<its address> cargo nextest run -p firstorder-board-infrastructure -p firstorder-board-application
 # The descriptions, as `cargo xtask explain queries` says:
 cargo clean --package firstorder-board-infrastructure

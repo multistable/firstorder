@@ -21,7 +21,7 @@ How a refusal is made as a value, and how its texts are worded, is [`failure.md`
 - **A caller branches on the code, and never on the message.** So what a caller must tell apart is a code or a reason of its own, and the words of a message may change.
 - **What varies goes in `details`.** A value that the caller gave, a number that was met, a name that was expected: each is a key, so that no caller reads it out of a sentence.
 - **A refusal is not a result.** No command answers `ok: true` where nothing happened: either it did what was asked, and its result says what, or it refuses, with a code.
-- **A field is set by a maker of `crates/wire`, and one has none today.** `Refusal::new` takes the code and the message, and sets no `reason`; `Refusal::with_details` sets `details`. `Envelope::answered` and `Envelope::refused` set no `args`, and `Envelope::with_args` sets those that the command ran with, where it ran. `reason` gains its maker, with its test, in the change that first needs it, as the [hub of `wire`](../../../../crates/wire/AGENTS.md) says of every maker.
+- **A field is set by a maker of `crates/wire`, and one has none today.** `Refusal::new` takes the code and the message, and sets no `reason`; `Refusal::with_details` sets `details`, and `Refusal::with_shape` sets them from a shape of `crates/wire`, as a judge that finds every problem at once does by `Problems::refusal`. `Envelope::answered` and `Envelope::refused` set no `args`, and `Envelope::with_args` sets those that the command ran with, where it ran. `reason` gains its maker, with its test, in the change that first needs it, as the [hub of `wire`](../../../../crates/wire/AGENTS.md) says of every maker.
 
 Exemplar: `Refusal`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the refusals that `unnamed` and `misread` make, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 
@@ -33,7 +33,7 @@ Held by the types of `crates/wire`; by [the census of commands](a-command.md#the
 
 A command adds no code of its own. Where no code says what happened, one is added to the set: [`failure.md`](../../coding-style/references/failure.md#a-refusal-is-whole-where-it-is-made) of `coding-style` says where, and with what. The set is closed in the code and open where it is published, so that an older reader takes a code that a newer program wrote: [`types.md`](../../coding-style/references/types.md#a-set-that-may-grow-says-so). A code that was published stays.
 
-[`contracts/describe.json`](../../../../contracts/describe.json) lists each code under `x-known-values`, with its sentence.
+[`contracts/refusal.json`](../../../../contracts/refusal.json) lists each code under `x-known-values`, with its sentence; each contract that holds a refusal refers to it.
 
 Held by the types of `crates/wire`; by OUT-003, for a code that a change takes away; and by the test `the_schema_admits_what_a_newer_program_may_say`, for a code that a reader does not know.
 

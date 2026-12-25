@@ -34,7 +34,7 @@ pub trait Stores {
         self.begin_in(organisation(ORGANISATION), at)
     }
 
-    /// Begins a unit bound to no organisation, as a cell's database begins the unit in which an organisation is made, which reads the database's clock.
+    /// Begins a unit bound to no organisation, on a database bound to none, as the program begins the unit in which it makes an organisation, which reads the database's clock.
     fn unbound(&self) -> impl Future<Output = <Self::Store as Store>::Unit>;
 
     /// Keeps all that `unit` wrote, as the board's store finishes a unit. It fails the clause where the unit is not kept.

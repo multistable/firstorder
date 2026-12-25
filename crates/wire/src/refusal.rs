@@ -147,7 +147,7 @@ pub enum Code {
     PieceAlreadyCut,
     /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
-    /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each by its path.
+    /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
     /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password.
     Away,
@@ -374,6 +374,24 @@ impl Refusal {
             details: Some(details),
             ..self
         }
+    }
+
+    /// Returns the refusal with `shape`, a shape of the published language, as its `details`, each of its fields under its key, in place of any that it had.
+    #[must_use]
+    pub fn with_shape<T: Serialize>(self, shape: &T) -> Self {
+        // A shape that a refusal holds as its details has named fields, so it is always written as an object, and the empty one is never taken.
+        let details = match serde_json::to_value(shape) {
+            Ok(Value::Object(details)) => details,
+            Ok(
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_),
+            )
+            | Err(_) => Map::new(),
+        };
+        self.with_details(details)
     }
 
     /// Returns what kind of failure it was: a code that this program knows, which a caller branches on, or one that a newer program wrote, which equals no code that this program knows, so that its caller acts on the refusal's class.

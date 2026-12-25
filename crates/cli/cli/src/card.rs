@@ -17,8 +17,8 @@ use wire::board::{CommandKey, Role};
 use wire::{Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
-use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW};
-use crate::describe::describe;
+use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW, Command};
+use crate::describe::offered;
 use crate::shell::quoted;
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
@@ -74,46 +74,23 @@ pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Refu
         })
 }
 
-/// Returns the envelope of `command`, which ran with `args`, as the server answered it: `result`, with `next`; or the refusal whole, with `again`, the same line, first where running it again may mend it, and then `describe`.
-pub(crate) fn answered<R>(
-    command: &str,
+/// Returns the envelope of `command`, which ran with `args` and called the server, as the server answered it: `result`, with `next`; or the refusal whole, as the server wrote it, with what [`offered`] offers after it, `again`, the same line, among it. A refusal made before any call is a part's, which [`Refused::envelope`](crate::Refused::envelope) answers.
+pub(crate) fn called<R>(
+    command: &Command,
     result: Result<R, Box<Stop>>,
     args: Map<String, Value>,
     next: Vec<NextAction>,
     again: NextAction,
 ) -> Envelope<R> {
+    let line = command.line();
     match result {
-        Ok(result) => Envelope::answered(command, result, next).with_args(args),
+        Ok(result) => Envelope::answered(&line, result, next).with_args(args),
         Err(stop) => {
             let Stop { refusal, fix } = *stop;
-            let next = if refusal.retryable() {
-                vec![again, describe()]
-            } else {
-                vec![describe()]
-            };
-            Envelope::passed(command, refusal, fix, next).with_args(args)
+            let next = offered(&refusal, Some(again));
+            Envelope::passed(&line, refusal, fix, next).with_args(args)
         }
     }
-}
-
-/// Returns the envelope of `command`, which ran with `args`, refused before any call by what the command line read of its words or what a part answered, `refused`: as a refusal of the server's is, with `describe` to run next. The same line is not offered: no refusal made before a call is of the class that a repeat may mend. It is the one place where the command line's refusal becomes the stop that the card commands answer with.
-pub(crate) fn unmade<R>(
-    command: &str,
-    refused: Box<Refused>,
-    args: Map<String, Value>,
-) -> Envelope<R> {
-    let Stop { refusal, fix } = Stop::from(*refused);
-    Envelope::passed(command, refusal, fix, vec![describe()]).with_args(args)
-}
-
-/// Returns the refusal of `command` whose words do not read, `usage`, with `message` and `fix`, and `describe` to run next.
-pub(crate) fn unread<R>(command: &str, message: &str, fix: &str) -> Envelope<R> {
-    Envelope::refused(
-        command,
-        Refusal::new(wire::Code::Usage, message),
-        fix,
-        vec![describe()],
-    )
 }
 
 /// Returns `card show` of `card`, as a next action.
@@ -161,13 +138,8 @@ pub(crate) fn linking(card: &str) -> NextAction {
 
 /// Returns each role's name, as the published language writes it, in the order of the board's columns.
 pub(crate) fn roles() -> Vec<String> {
-    Role::ALL.iter().copied().map(role).collect()
-}
-
-/// Returns the name of `role`, as the published language writes it.
-pub(crate) fn role(role: Role) -> String {
-    match serde_json::to_value(role) {
-        Ok(Value::String(name)) => name,
-        Ok(_) | Err(_) => format!("{role:?}"),
-    }
+    Role::ALL
+        .iter()
+        .map(|role| role.name().to_owned())
+        .collect()
 }

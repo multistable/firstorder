@@ -12,13 +12,13 @@ use crate::suite::given::{
 };
 use crate::{Found, Store};
 
-/// A unit bound to another organisation than the store's, or to none, is misused by each call that writes or reads in a unit, and keeps nothing.
+/// A unit bound to another organisation than the store's, or to none, is misused by each call that writes or reads in a unit, and by its finishing, and keeps nothing.
 ///
-/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call: it asks for the platform's actor, for Grace's actor, to keep the actor 1 as a member, to lock the tokens, and to keep the token 1 for the actor 1, in a unit whose tokens `beta`'s store has locked; it is then handed units bound to none, and asks in one for Grace's actor and in another for the platform's; the actors of Grace's address are then read in `acme` and in `beta`.
+/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call: it asks for the platform's actor, for Grace's actor, to keep the actor 1 as a member, to lock the tokens, and to keep the token 1 for the actor 1, in a unit whose tokens `beta`'s store has locked; it is then handed units bound to none, one for each call: it asks for Grace's actor, for the platform's, to keep the actor 1 as a member, to lock the tokens and to keep the token 1 for the actor 1; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
 ///
 /// Expected behavior:
-/// - each of the seven calls is `Misused`;
-/// - no actor of Grace's address is kept in either.
+/// - each of the twelve calls is `Misused`;
+/// - no actor of Grace's address is kept in either: the unit of `beta` that `acme`'s store was asked to finish keeps nothing.
 ///
 /// # Panics
 ///
@@ -52,6 +52,24 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
         .await
         .err();
     let unbound_platform = store.platform(stores.unbound().await, actor(1)).await.err();
+    let unbound_member = store.member(stores.unbound().await, actor(1)).await.err();
+    let unbound_live = store
+        .live(stores.unbound().await, slice::from_ref(&grace))
+        .await
+        .err();
+    let unbound_kept = store
+        .keep_token(stores.unbound().await, &hash, actor(1), TokenType::Laptop)
+        .await
+        .err();
+    let (written, _) = sure(
+        stores
+            .store_of(&organisation(OTHER))
+            .actor(beta().await, &grace, actor(2))
+            .await,
+        "actor",
+    );
+    let finished = store.finish(written).await.err();
+    let unbound_finished = store.finish(stores.unbound().await).await.err();
     let in_acme = sure(store.actors(slice::from_ref(&grace)).await, "actors");
     let in_beta = sure(
         stores
@@ -69,9 +87,14 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
         &kept,
         &unbound,
         &unbound_platform,
+        &unbound_member,
+        &unbound_live,
+        &unbound_kept,
+        &finished,
+        &unbound_finished,
     ]
     .map(|failure| case(failure.as_ref()));
-    assert_eq!(cases, [Some("Misused"); 7]);
+    assert_eq!(cases, [Some("Misused"); 12]);
     assert!(in_acme.is_empty(), "{in_acme:?}");
     assert!(in_beta.is_empty(), "{in_beta:?}");
 }
@@ -140,6 +163,51 @@ pub async fn each_organisation_keeps_a_platform_of_its_own<S: Stores>(stores: &S
 
     assert_eq!([first, again], [actor(1); 2]);
     assert_eq!([other, other_again], [actor(2); 2]);
+}
+
+/// A token is refused for an organisation's platform's actor by that organisation's own actor alone: an id that names a person in another organisation does not let it through.
+///
+/// Scenario: in `acme`, Grace's actor 1 keeps the laptop's token 1; in `beta`, the platform's actor is kept with the same id, 1; a later unit of `beta` locks its tokens, and keeps the laptop's token 2 for the actor 1; the token 2 is then read in `beta`, and the token 1 in `acme`.
+///
+/// Expected behavior:
+/// - the keeping in `beta` is `Corrupt`, since the actor 1 is `beta`'s platform, and the token 2 is not kept;
+/// - in `acme`, the token 1 is live, Grace's actor 1's.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_token_is_refused_for_the_platform_of_its_own_organisation<S: Stores>(stores: &S) {
+    let beta = stores.store_of(&organisation(OTHER));
+    let grace = email("grace@example.com");
+    let made = kept(stores, at(0, 0), "grace@example.com", 1, 1).await;
+    let platform = platform(
+        stores,
+        &beta,
+        stores.begin_in(organisation(OTHER), at(0, 0)).await,
+        1,
+    )
+    .await;
+
+    let unit = stores.begin_in(organisation(OTHER), at(1, 0)).await;
+    let (unit, _) = sure(beta.live(unit, slice::from_ref(&grace)).await, "live");
+    let refused = beta
+        .keep_token(unit, &token(2).hash(), platform, TokenType::Laptop)
+        .await
+        .err();
+    let theirs = sure(beta.token(&token(2).hash()).await, "token");
+    let ours = sure(stores.store().token(&token(1).hash()).await, "token");
+
+    assert!(made);
+    assert_eq!(platform, actor(1));
+    assert_eq!(case(refused.as_ref()), Some("Corrupt"));
+    assert_eq!(theirs, Found::NotKept);
+    assert_eq!(
+        ours,
+        Found::Live {
+            actor: actor(1),
+            r#type: TokenType::Laptop
+        }
+    );
 }
 
 /// A store is the one organisation's whose store it is, and no other's.

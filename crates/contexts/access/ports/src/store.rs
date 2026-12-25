@@ -15,7 +15,7 @@ use crate::Failure;
 ///
 /// What a caller writes, it writes in a unit of the board's store, bound to the store's organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but the organisation itself, which is made in a unit that its caller begins bound to no organisation, and finishes by [`Store::finish`]. The tokens' lock, which [`Store::live`] takes, is the organisation's, comes after the board's cards and before the unit's time, and a token is kept only under it.
 ///
-/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A call of a unit that is not bound to the store's organisation, but [`Store::organisation`]'s, is [`Failure::Misused`].
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A call of a unit that is not bound to the store's organisation, [`Store::finish`] among them, but [`Store::organisation`]'s, is [`Failure::Misused`].
 ///
 /// [`Store::token`] and [`Store::actors`], which need no unit, each take a connection of their own, in the store's organisation.
 pub trait Store: Send + Sync {
@@ -25,11 +25,11 @@ pub trait Store: Send + Sync {
     /// Returns whether the store is `organisation`'s, the one organisation whose actors and tokens it keeps and reads. It asks nothing of the database.
     fn is_of(&self, organisation: &OrganisationId) -> bool;
 
-    /// Keeps all that `unit` wrote, in which the organisation was made.
+    /// Keeps all that `unit` wrote, in which the organisation was made, and which [`Store::organisation`] bound to it.
     ///
     /// # Errors
     ///
-    /// [`Failure::Lost`] where the connection went, which leaves it unknown whether the unit was kept where it went as the unit was kept; [`Failure::Corrupt`] where a statement of the unit failed before; [`Failure::Busy`] as anywhere.
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, and nothing is kept; [`Failure::Lost`] where the connection went, which leaves it unknown whether the unit was kept where it went as the unit was kept; [`Failure::Corrupt`] where a statement of the unit failed before; [`Failure::Busy`] as anywhere.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
 
     /// Makes the organisation `id` where the store keeps none of that id, at the unit's time, and binds `unit` to it, so that every later call of the unit is in that organisation: a store keeps each id once, and never gives again the id of one that was removed. Where it keeps one of `id` already, it writes nothing, and says whether it was removed. A second unit that makes `id` while the first has made it and not ended waits until the first ends, then finds what it kept.

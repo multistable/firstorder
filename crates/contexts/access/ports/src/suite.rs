@@ -13,7 +13,9 @@ pub use actors::{
     an_address_keeps_the_first_id_given_for_it, the_actors_asked_are_those_that_a_unit_kept,
 };
 pub use apart::{
-    a_store_is_its_own_organisations_alone, a_unit_of_another_organisation_or_of_none_is_misused,
+    a_store_is_its_own_organisations_alone,
+    a_token_is_refused_for_the_platform_of_its_own_organisation,
+    a_unit_of_another_organisation_or_of_none_is_misused,
     an_organisations_actors_and_tokens_are_not_found_under_another,
     each_organisation_keeps_a_platform_of_its_own,
     one_organisations_tokens_lock_keeps_no_other_waiting,

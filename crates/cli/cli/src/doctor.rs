@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `doctor --replay`: every card of the board folded from its lines, on one database, and compared with the card as kept.
 //!
-//! This crate reads the command's words and the database's address, as `serve` reads them, and refuses what they get wrong before anything connects. It knows no database: the [`DoctorReplay`] that it is handed replays the log and hands back what it found, and this leaf answers it, or refuses it `drifted` where a card as kept differs from the fold of its lines.
+//! This crate reads the database's address, as `serve` reads it, and refuses what it gets wrong before anything connects. It knows no database: the [`DoctorReplay`] that it is handed replays the log and hands back what it found, and this leaf answers it, or refuses it `drifted` where a card as kept differs from the fold of its lines.
 
-use std::ffi::OsString;
-
+use serde_json::Map;
+use wire::Envelope;
 use wire::board::{CardId, Replayed, drifted};
-use wire::{Code, Envelope, Refusal};
 
 use crate::commands::DOCTOR_REPLAY;
-use crate::database::{self, Database, database};
+use crate::database::{self, Addresses, database};
 use crate::describe::describe;
 use crate::refused::Refused;
+use crate::words::Given;
 
 /// What to do first about a replay that found a card that drifted. No command mends one.
 const DRIFTED: &str = "Stop acting on the cards that `details.drifted` names, and report this refusal whole, with the line that ran it.";
@@ -26,60 +26,23 @@ pub trait DoctorReplay {
     fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>>;
 }
 
-/// The words of `doctor --replay` after its own: the database, where it is given.
-pub(crate) struct Words<'a> {
-    /// The address of `--database`, where it is given.
-    database: Option<&'a str>,
-}
-
-/// Returns the words of `doctor --replay` that `words`, those after its own, give: `--database` and its address, where it is given, once, as UTF-8 text; none where they give anything else.
-pub(crate) fn words(words: &[OsString]) -> Option<Words<'_>> {
-    let given = crate::words::read(&DOCTOR_REPLAY.form, words)?.named;
-    Some(Words {
-        database: given.get("--database").copied(),
-    })
-}
-
-/// Answers `doctor --replay` with `words` after its own: what the replay found, where no card drifted; the refusal `drifted`, which names each card that did; or the refusal that says why it did not replay. A line whose words or address are wrong is refused before anything connects.
+/// Answers `doctor --replay` with what its form read of the words after its own: what the replay found, where no card drifted; the refusal `drifted`, which names each card that did; or the refusal that says why it did not replay. A line whose address is wrong is refused before anything connects.
 pub(crate) fn answer(
     doctor: &dyn DoctorReplay,
-    named: &dyn Database,
-    words: &[OsString],
+    named: &dyn Addresses,
+    given: &Given<'_>,
 ) -> Envelope<Replayed> {
     let command = DOCTOR_REPLAY.line();
-    let describe = vec![describe()];
-    let Some(given) = self::words(words) else {
-        return Envelope::refused(
-            &command,
-            Refusal::new(
-                Code::Usage,
-                "`doctor --replay` takes `--database` at most once with its value, and nothing else, and this line gives it something else.",
-            ),
-            "Give `doctor --replay` nothing after it, or `--database <address>` with the address of the database that `serve` serves on.",
-            describe,
-        );
-    };
-    let replayed = database(given.database, named).and_then(|database| doctor.replay(&database));
+    let address = given.value("--database");
+    let replayed = database(address, named).and_then(|database| doctor.replay(&database));
     match replayed {
         Ok((replayed, cards)) => match drifted(replayed, &cards) {
             None => Envelope::answered(&command, replayed, Vec::new()),
-            Some(refusal) => Envelope::refused(&command, refusal, DRIFTED, describe),
+            Some(refusal) => Envelope::refused(&command, refusal, DRIFTED, vec![describe()]),
         },
         Err(refused) => {
-            let next = if refused.refusal.retryable() {
-                [
-                    vec![database::again(
-                        &command,
-                        DOCTOR_REPLAY.says,
-                        given.database,
-                    )],
-                    describe,
-                ]
-                .concat()
-            } else {
-                describe
-            };
-            Envelope::refused(&command, refused.refusal, &refused.fix, next)
+            let again = database::again(&command, DOCTOR_REPLAY.says, address);
+            refused.envelope(&DOCTOR_REPLAY, Map::new(), Some(again))
         }
     }
 }
