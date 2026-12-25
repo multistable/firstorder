@@ -26,8 +26,7 @@ impl Plan {
     }
 }
 
-/// Returns the refusal `plan_shape` of a text that does not read as a plan, which says `problem`, its one problem, of that code.
+/// Returns the refusal `plan_shape` of a text that does not read as a plan, which says `problem`, its one problem, of that code, as [`Problems::coded`] makes it.
 fn shape(problem: Problem) -> Box<Refusal> {
-    let problem = problem.coded(Code::PlanShape);
-    Box::new(Problems::refusal(Code::PlanShape, "plan", &problem, &[]))
+    Box::new(Problems::coded("plan", (Code::PlanShape, problem), []))
 }

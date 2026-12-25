@@ -38,7 +38,7 @@ fn of_area(name: &str) -> (TagName, Declared) {
 #[test]
 fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it() {
     let dropped = PlanGiven {
-        dropped: ["one".parse::<Id>().unwrap(), "m".parse().unwrap()].into(),
+        dropped_ids: ["one".parse::<Id>().unwrap(), "m".parse().unwrap()].into(),
         ..given()
     };
     let cut = PlanGiven {
@@ -156,7 +156,7 @@ fn a_plan_not_written_against_the_newest_revision_is_stale() {
 fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
     let beside = PlanGiven {
         cut: cut_as(&format!("{LEAST}{ONE}"), Role::Working),
-        dropped: ["gone".parse::<Id>().unwrap()].into(),
+        dropped_ids: ["gone".parse::<Id>().unwrap()].into(),
         tags: [of_area("area:log"), of_area("area:read")].into(),
         newest: NonZeroU32::new(4),
         ..given()
@@ -213,7 +213,7 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
 #[test]
 fn a_criterions_number_that_an_earlier_revision_dropped_is_not_given_again() {
     let beside = PlanGiven {
-        dropped: ["gone".parse::<Id>().unwrap()].into(),
+        dropped_ids: ["gone".parse::<Id>().unwrap()].into(),
         dropped_criteria: [NonZeroU32::new(2).unwrap()].into(),
         ..given()
     };
@@ -317,7 +317,7 @@ fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
     let beside = PlanGiven {
         owner: None,
         asks: 0,
-        dropped: ["one".parse::<Id>().unwrap()].into(),
+        dropped_ids: ["one".parse::<Id>().unwrap()].into(),
         dropped_criteria: [NonZeroU32::new(1).unwrap()].into(),
         newest: NonZeroU32::new(4),
         ..given()
@@ -386,7 +386,7 @@ fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
 #[test]
 fn a_plan_is_refused_of_the_class_of_its_first_problem() {
     let dropped = PlanGiven {
-        dropped: ["one".parse::<Id>().unwrap()].into(),
+        dropped_ids: ["one".parse::<Id>().unwrap()].into(),
         ..given()
     };
     let renumbered = PlanGiven {

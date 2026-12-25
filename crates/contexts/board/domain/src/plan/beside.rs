@@ -79,7 +79,7 @@ pub(super) fn decisions(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
 /// Returns a `piece_id_reused` for each piece and each milestone, in that order, whose id an earlier revision dropped, at its id.
 pub(super) fn reused(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
     listed(plan)
-        .filter(|(_, id)| given.dropped.contains(*id))
+        .filter(|(_, id)| given.dropped_ids.contains(*id))
         .map(|(node, id)| {
             let (list, index) = node.in_plan();
             at(

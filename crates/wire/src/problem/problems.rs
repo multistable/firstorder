@@ -112,7 +112,7 @@ impl Problem {
         Self::at(location, &sentence(said))
     }
 
-    /// Returns the problem for a person, as the rest of a sentence: ` at `, where it is, its file in backquotes first and then its line and its column or its pointer in backquotes, with a comma between them, which is nothing for the whole of what is in no file; then a colon and what is wrong.
+    /// Returns the problem for a person, as the rest of a sentence: ` at `, where it is, its file in backquotes first and then its line and its column or its pointer in backquotes, with a comma between them, which is nothing for the whole of what is in no file, nor for the value at its top; then a colon and what is wrong.
     fn said(&self) -> String {
         let file = self.file.as_ref().map(|file| format!("`{file}`"));
         let place: Vec<String> = file.into_iter().chain(self.location.said()).collect();
