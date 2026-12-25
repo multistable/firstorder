@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The front's metrics on the port that its Service and the Ingress name, which would make them
+# reached by the way in.
+# Helm says: `front.port` and `front.metricsPort` are one port, 7171: the front serves its metrics on a port that neither its Service nor the Ingress names
+front:
+  metricsPort: 7171

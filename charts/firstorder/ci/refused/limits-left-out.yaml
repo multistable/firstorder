@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# What a pod asks for, with its limits left out, so that nothing would stop its memory: here the
+# engine's. Helm drops a key that a file of values sets to null, and then judges the values that
+# it merged.
+# Helm says: at '/engine/resources': missing property 'limits'
+engine:
+  resources:
+    limits: null

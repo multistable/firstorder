@@ -29,6 +29,7 @@ spec:
     spec:
       serviceAccountName: {{ include "firstorder.name" $engine }}
       {{- include "firstorder.pod" . | nindent 6 }}
+      {{- include "firstorder.spread" $engine | nindent 6 }}
       containers:
         - name: engine
           image: {{ include "firstorder.image" . }}
@@ -37,6 +38,7 @@ spec:
             - --part
             - engine
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.engine) | nindent 12 }}
+          {{- include "firstorder.resources" .Values.engine.resources | nindent 10 }}
           {{- include "firstorder.container" . | nindent 10 }}
           {{- with include "firstorder.database.env" .Values.database.roles.engine }}
           {{- . | nindent 10 }}

@@ -43,6 +43,33 @@ securityContext:
     type: RuntimeDefault
 {{- end -}}
 
+{{- /* What a part's pods keep apart: no two of the same roll-out on one node, where the
+cluster has a node for each, so that a node taken away takes one pod of the part at most. A
+node whose taints the pods do not tolerate is not counted. */ -}}
+{{- define "firstorder.spread" -}}
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    nodeTaintsPolicy: Honor
+    labelSelector:
+      matchLabels:
+        {{- include "firstorder.selector" . | nindent 8 }}
+    matchLabelKeys:
+      - pod-template-hash
+{{- end -}}
+
+{{- /* What a part's container asks for, from its `resources`: each quantity quoted, so that
+one such as `1` stays the string that Kubernetes reads. */ -}}
+{{- define "firstorder.resources" -}}
+resources:
+  requests:
+    cpu: {{ .requests.cpu | quote }}
+    memory: {{ .requests.memory | quote }}
+  limits:
+    memory: {{ .limits.memory | quote }}
+{{- end -}}
+
 {{- /* What a part's container has alike: no way to more rights than its user has, no
 capability, and a root that it cannot write, since the program writes no file. */ -}}
 {{- define "firstorder.container" -}}

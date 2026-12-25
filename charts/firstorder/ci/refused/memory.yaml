@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A size of memory in a unit that Kubernetes does not read: here the limit of the engine's.
+# Helm says: at '/engine/resources/limits/memory': '256MB' does not match pattern
+engine:
+  resources:
+    limits:
+      memory: 256MB

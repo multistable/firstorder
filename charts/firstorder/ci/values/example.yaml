@@ -1,8 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-# An image of another registry, three fronts, and another port. Every name is an example.
+# An image of another registry, three fronts, other ports, another host, an IngressClass of its
+# own and more of the processor and the memory. Every name is an example.
 image:
   repository: registry.example/firstorder
   digest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+host: cells.example
 front:
   replicas: 3
   port: 8080
+  metricsPort: 9090
+  resources:
+    requests:
+      cpu: "0.5"
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+ingress:
+  className: example
+  secret: cells-example-tls

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# A disruption budget for each part, so that a drain of the cluster's nodes takes one front and
+# one engine at a time, and never the last of either where two run. A pod that is not ready may
+# be taken all the same, so that one that never starts holds up no drain.
+{{- range $index, $part := list "front" "engine" }}
+{{- $named := dict "root" $ "part" $part }}
+{{- if $index }}
+---
+{{- end }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "firstorder.name" $named }}
+  labels:
+    {{- include "firstorder.labels" $named | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      {{- include "firstorder.selector" $named | nindent 6 }}
+{{- end }}
