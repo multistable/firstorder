@@ -12,7 +12,7 @@ pub struct Manifest {
     rules: Digest,
     /// How much of its session it holds.
     extent: Extent,
-    /// Each segment that it was made from, in the order of their numbers.
+    /// Each segment that it was made from, in the order of their numbers and then of their digests.
     inputs: Vec<Input>,
     /// The digest of its transcript's bytes, as written.
     transcript: Digest,
@@ -135,7 +135,7 @@ impl Manifest {
         self.extent
     }
 
-    /// Returns each segment that it was made from, in the order of their numbers.
+    /// Returns each segment that it was made from, in the order of their numbers and then of their digests.
     #[must_use]
     pub fn inputs(&self) -> &[Input] {
         &self.inputs

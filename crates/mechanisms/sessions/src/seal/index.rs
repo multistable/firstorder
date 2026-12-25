@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The index (of a seal): for each segment, in the order of their numbers, where its lines stand in the transcript, or why it was not read.
+//! The index (of a seal): for each segment, in the order of their numbers and then of their digests, where its lines stand in the transcript, or why it was not read.
 
 use serde_json::{Value, json};
 

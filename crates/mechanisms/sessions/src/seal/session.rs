@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A session (of lines) read for its seal: its segments in the order of their numbers, each redacted line written once, what the index says of each segment, and how much of the session there is.
+//! A session (of lines) read for its seal: its segments in the order of their numbers and then of their digests, each redacted line written once, what the index says of each segment, and how much of the session there is.
 
 use crate::seal::index::Entry;
 use crate::{Digest, Extent, Input, Line, Rules, Segment};
@@ -16,16 +16,20 @@ pub(crate) struct Session {
     pub(crate) extent: Extent,
 }
 
-/// Returns the session of `segments`, in any order, redacted by `rules`.
+/// Returns the session of `segments`, in any order, redacted by `rules`: they are read in the order of their numbers, and those of one number in the order of their digests, so that the order in which they are given changes nothing.
 pub(crate) fn read(segments: &[Segment], rules: &Rules) -> Session {
-    let mut ordered: Vec<&Segment> = segments.iter().collect();
-    ordered.sort_by_key(|segment| segment.number());
+    let mut ordered: Vec<(&Segment, Digest)> = segments
+        .iter()
+        .map(|segment| (segment, Digest::of(segment.bytes())))
+        .collect();
+    ordered
+        .sort_by(|(one, its), (other, theirs)| (one.number(), its).cmp(&(other.number(), theirs)));
     // From 1 with no gap and none twice: a missing first segment, or two writers of one session, make a part.
-    let numbers = ordered.iter().map(|segment| segment.number());
+    let numbers = ordered.iter().map(|(segment, _)| segment.number());
     let numbered = numbers.eq(1..=ordered.len() as u64);
     let (mut text, mut entries, mut lines) = (String::new(), Vec::new(), 0_u64);
     let (mut all_read, mut ends, mut ends_last) = (true, 0_u64, false);
-    for segment in &ordered {
+    for (segment, _) in &ordered {
         let number = segment.number();
         match segment.lines() {
             Ok(read) => {
@@ -59,9 +63,9 @@ pub(crate) fn read(segments: &[Segment], rules: &Rules) -> Session {
     } else {
         Extent::Partial
     };
-    let inputs = ordered.iter().map(|segment| Input {
+    let inputs = ordered.into_iter().map(|(segment, digest)| Input {
         number: segment.number(),
-        digest: Digest::of(segment.bytes()),
+        digest,
     });
     Session {
         text,

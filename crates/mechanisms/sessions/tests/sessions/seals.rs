@@ -220,6 +220,37 @@ fn a_seal_of_a_part_is_partial() {
     }
 }
 
+/// A number given twice is sealed alike in either order: the segments are put in order by their numbers, then by their digests.
+///
+/// Scenario: two segments of one number, each with another item, given in one order and then in the other.
+///
+/// Expected behavior:
+/// - the two sealings are the same, byte for byte;
+/// - the seal is partial, and its inputs are in the order of their digests.
+#[test]
+fn a_number_given_twice_is_sealed_alike_in_either_order() {
+    let (a, b) = (
+        segment(1, "{\"item\":\"a\"}\n"),
+        segment(1, "{\"item\":\"b\"}\n"),
+    );
+    let rules = Rules::binary();
+
+    let one = sealing(NAME, &[a.clone(), b.clone()], &rules, &Found::default());
+    let two = sealing(NAME, &[b.clone(), a.clone()], &rules, &Found::default());
+
+    let mut digests = [Digest::of(a.bytes()), Digest::of(b.bytes())];
+    digests.sort();
+    let read = manifest(&one);
+    let inputs: Vec<Digest> = read
+        .inputs()
+        .iter()
+        .map(|input| input.digest.clone())
+        .collect();
+    assert_eq!(one, two);
+    assert_eq!(read.extent(), Extent::Partial);
+    assert_eq!(inputs, digests);
+}
+
 /// A segment that does not parse makes the seal partial, never a failure, and the index says which and why.
 ///
 /// Scenario: a session whose first segment holds an item and whose second holds a line of no kind, then a third with the end.
