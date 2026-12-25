@@ -65,6 +65,8 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 
 What the program checks, and the schema cannot: `migrate` refuses two organisations of one id, and two database roles of one name, when it reads them. That is not built either.
 
+A login by `token` needs the region in which the program signs its token, and the chart passes none: it is assumed that the program finds it in the workload's own environment, or that `token` takes it as a value, which it can grow to since it is closed and empty now, as the program's reader of the login decides. That is not built either.
+
 Today's `serve` therefore does not run under the chart. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts is proved only by a cluster.
 
 ## What it does not render
