@@ -24,7 +24,7 @@ const LEAST: i64 = -210_866_803_200_000_000;
 /// - the card 2 is due at no time, and the engine's place is none.
 #[tokio::test]
 async fn a_time_before_the_least_that_postgres_keeps_is_refused_where_it_is_given() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let (least, before) = (time(LEAST), time(LEAST - 1));
     let unit = empty.begin(at(0, 0)).await;
@@ -59,7 +59,7 @@ async fn a_time_before_the_least_that_postgres_keeps_is_refused_where_it_is_give
         .unwrap();
     let (unit, after) = store.due_at(unit, card(2)).await.unwrap();
     let (_, place) = store.place(unit).await.unwrap();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(kept, Some(least));
     for each in [as_kept, as_marked, read, read_by_the_least] {
@@ -82,7 +82,7 @@ fn time(micros: i64) -> Time {
 /// - the lease still lasts until 45 s: the renewal at 1 s makes it last until 46 s.
 #[tokio::test]
 async fn a_claim_and_a_renewal_in_a_unit_before_the_least_are_misused() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let unit = empty.begin(at(0, 0)).await;
     let (unit, claimed) = store.claim(unit).await.unwrap();
@@ -96,7 +96,7 @@ async fn a_claim_and_a_renewal_in_a_unit_before_the_least_are_misused() {
     let unit = empty.begin(at(1, 0)).await;
     let (unit, until) = store.renew(unit, number).await.unwrap();
     empty.finish(unit).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     for each in [claim, renewal] {
         assert!(matches!(each, Some(Failure::Misused(_))), "{each:?}");
