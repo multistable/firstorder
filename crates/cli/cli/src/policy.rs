@@ -8,8 +8,8 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::{Map, Value};
-use wire::policy::{Checked, Location, Policy, PolicyFile, Problem, refusal};
-use wire::{Envelope, NextAction, Refusal};
+use wire::policy::{Checked, Policy, PolicyFile, refusal};
+use wire::{Envelope, Location, NextAction, Problem, Refusal};
 
 use crate::answers::misread;
 use crate::commands::POLICY_CHECK;
@@ -34,12 +34,20 @@ pub(crate) fn answer(judgements: &dyn Judgements, given: &Given<'_>) -> Envelope
     let args = Map::from_iter([("folder".to_owned(), Value::from(folder))]);
     match checked(judgements, folder) {
         Ok(checked) => Envelope::answered(&command, checked, Vec::new()).with_args(args),
-        Err(refused) => {
-            let again = format!("{command} {}", quoted(folder));
-            let next = vec![NextAction::literal(&again, POLICY_CHECK.says)];
-            Envelope::refused(&command, *refused, MEND, next).with_args(args)
-        }
+        Err(refused) => self::refused(&command, *refused, folder, args),
     }
+}
+
+/// Returns the refusal of `command`, run with `args`, whose policy in `folder` does not hold, as `refusal` says each of its problems: its fix is to mend each, and the one command that it offers is `policy check` of the folder, the line that says each problem. `policy check` and `serve` each refuse so.
+pub(crate) fn refused<R>(
+    command: &str,
+    refusal: Refusal,
+    folder: &str,
+    args: Map<String, Value>,
+) -> Envelope<R> {
+    let check = format!("{} {}", POLICY_CHECK.line(), quoted(folder));
+    let next = vec![NextAction::literal(&check, POLICY_CHECK.says)];
+    Envelope::refused(command, refusal, MEND, next).with_args(args)
 }
 
 /// Returns what `policy check` answers of the policy in `folder`, or the refusal `bad_policy` that says each of its problems, as [`held`] does.

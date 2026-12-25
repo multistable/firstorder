@@ -71,12 +71,13 @@ fn answered(
     (exit, serde_json::from_str(&text).unwrap(), text)
 }
 
-/// `doctor` alone, and `doctor --replay` with what it does not take, are a wrong line, whose fix names the command, and nothing is replayed.
+/// `doctor` alone, and `doctor --replay` with what it does not take, are a wrong line, and nothing is replayed: the fix of the second names the command, and the first, which names no command and no group, offers the program's listing first, which lists `doctor --replay`.
 ///
-/// Scenario: the program is given `doctor`; then `doctor --replay` with a word after it, with `--database` twice, and with a flag that it does not take.
+/// Scenario: the program is given `doctor`; then `doctor --replay` with a word after it, with `--database` twice, and with a flag that it does not take; then the first command that `doctor` offers.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, and its fix names `doctor --replay`;
+/// - each is refused `usage`, exit 2, and the fix of each but `doctor` names `doctor --replay`;
+/// - `doctor` offers `firstorder` first, which lists `doctor --replay`;
 /// - the part is never asked to replay.
 #[test]
 fn doctor_alone_and_doctor_replay_with_what_it_does_not_take_are_a_wrong_line() {
@@ -97,8 +98,21 @@ fn doctor_alone_and_doctor_replay_with_what_it_does_not_take_are_a_wrong_line() 
             "{line}"
         );
         let fix = said["fix"].as_str().unwrap();
-        assert!(fix.contains("`doctor --replay`"), "{line}: {fix}");
+        assert!(
+            line == "doctor" || fix.contains("`doctor --replay`"),
+            "{line}: {fix}"
+        );
     }
+    let (_, alone, _) = answered("doctor", Some(ADDRESS), AddressRead::Address, &replay);
+    assert_eq!(alone["next_actions"][0]["command"], json!("firstorder"));
+    let (_, listed, _) = answered("", Some(ADDRESS), AddressRead::Address, &replay);
+    let entries = listed["result"]["listed"].as_array().unwrap();
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry["words"] == "doctor --replay"),
+        "{listed}"
+    );
     assert!(replay.asked.borrow().is_empty());
 }
 
