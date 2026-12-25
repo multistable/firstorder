@@ -277,7 +277,7 @@ fix = "Return the failure as a value, and keep the failure that it wraps as a fi
 held = ["Cargo.toml", "clippy.toml"]
 case = "tools/xtask/planted/rust/unwrap_used"
 shown = ["clippy/unwrap_used", "clippy/expect_used", "clippy/panic"]
-unseen = "That a wrapped failure is kept as its typed value and not as its text, an `assert!` outside a test, which panics where it does not hold, and whether a suppression's reason is true, which review holds."
+unseen = "That a wrapped failure is kept as its typed value and not as its text; outside a test, a panic in a form that no lint names, such as an `assert!` or a call that panics out of range, since the lints refuse only the forms that they name; and whether a suppression's reason is true; which review holds, as the reference on failure says."
 
 [MAP-001]
 rule = "A crate's tests may import the crate itself, to turn on a feature of its own for them, which crosses no place; beyond that, a crate imports only what `crates/map.toml` lets its row, its context and its layer import."
