@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-aws"
-description = "What the program asks of AWS, through its SDK, which decides nothing and knows no part of the program: a database's login token, signed for a login with the credentials and at the time that its caller gives; a key's signature of a digest by the key service, as the service gives it and in the fixed form that a token carries, and the key's public key; and the chain that finds a workload's credentials."
+description = "What the program asks of AWS, through its SDK, which decides nothing and knows no part of the program: a database's login token, signed for a login with the credentials and at the time that its caller gives; a key's signature of a digest by the key service, as the service gives it and in the fixed form that a JSON web token signed with ES256 carries, and the key's public key; and the chain that finds a workload's credentials."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -67,7 +67,7 @@ aws-smithy-types = { version = "1.10.0", default-features = false }
 base64.workspace = true
 # Tests only: the requests and the answers that the replay client is given.
 http = { version = "1.4.0", default-features = false }
-# Tests only: a signature turned to its fixed form is checked as a verifier of a token checks one.
+# Tests only: a signature turned to its fixed form is checked as a verifier of a JSON web token signed with ES256 checks one.
 ring = { version = "0.17.14", default-features = false }
 # Tests only: the JSON that the key service is sent and answers.
 serde_json.workspace = true

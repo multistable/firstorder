@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The credentials of AWS that a token is signed with.
+//! The credentials of AWS that a database's login token and a call to the key service are signed with.
 
 use std::fmt::{self, Debug, Formatter};
 
-/// The credentials of AWS that a token is signed with: an access key's id and its secret, and, where they are temporary, their session token. Each is a secret: no `Display`, and a `Debug` that writes none of them.
+/// The credentials of AWS that a database's login token and a call to the key service are signed with: an access key's id and its secret, and, where they are temporary, their session token. Each is a secret: no `Display`, and a `Debug` that writes none of them.
 #[derive(Clone)]
 pub struct Credentials {
     /// The access key's id.

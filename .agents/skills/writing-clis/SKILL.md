@@ -1,6 +1,6 @@
 ---
 name: writing-clis
-description: "How a command of the program is written for its first reader, an agent that runs it and parses what it prints: one envelope of JSON on the last line, standard output as what a command answers and nothing else, a refusal that is whole, the exit status from the refusal's code, what to run next, one list of commands that each declare their effect, a stream as lines, and the census that holds every command. Use when you add or change a command, its answer or a refusal that a caller reads, or when the census fails."
+description: "How a command of the program is written for its first reader, an agent that runs it and parses what it prints: one envelope of JSON on the last line, standard output as what a command answers and nothing else, a refusal that is whole, the exit status from the refusal's code, what to run next, one list of commands that each declare what they do, a stream as lines, and the census that holds every command. Use when you add or change a command, its answer or a refusal that a caller reads, or when the census fails."
 ---
 
 # Writing commands
@@ -63,7 +63,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 | Rule | Held by |
 |---|---|
 | Every command is an entry of one list, and the program runs and offers a command only from that list | the census, for a next action; review |
-| A command declares its effect: it reads, it writes, or it destroys | the type `Command`; review, for an effect that is true |
+| A command declares what it does: its effect, which says whether it can be undone, whether it reaches outside, its level, and one to three examples that the program takes | the type `Command`; the census, for the examples; review, for an effect, a reach and a level that are true |
 | A rule that every command owes enters the census, with a planted answer that breaks it | the test `a_planted_answer_is_refused`, for the rules that the census has; review |
 | A command never prints, never ends the process, and never tries again by itself | OUT-001; `clippy/exit`; review |
 

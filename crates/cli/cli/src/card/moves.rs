@@ -8,7 +8,7 @@ use wire::{Envelope, NextAction};
 
 use crate::answers::{Program, misread};
 use crate::card::{called, expect, key, refusing, roles, show};
-use crate::commands::CARD_MOVE;
+use crate::commands::{CARD_MOVE, MOVED_TO};
 use crate::shell::quoted;
 use crate::words::{Given, Unread};
 
@@ -33,7 +33,7 @@ pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<
     };
     let Ok(to) = to.parse::<Role>() else {
         let unread = Unread::NotOneOf {
-            what: "role",
+            what: MOVED_TO.what,
             valid: roles(),
         };
         return misread(&CARD_MOVE, &unread);

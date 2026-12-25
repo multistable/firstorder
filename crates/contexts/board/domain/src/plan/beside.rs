@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a plan handed in is judged by beside its project's facts, which the plan does not hold: the newest revision of its plan, the policy's ceiling, the project's card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags and the organisation's people.
+//! What a plan handed in is judged by beside its project's facts, which the plan does not hold: the newest revision of its plan, the ceiling of a budget, the project's card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags and the organisation's people.
 
 use wire::board::TagName;
 use wire::board::plan::{Milestone, Piece, Plan, Signer};
 use wire::{Code, Refusal};
 
 use crate::decide::{Who, may_set_by, new_tags};
-use crate::plan::{PlanGiven, at};
+use crate::plan::{PlanGiven, at, listed};
 
 /// Returns the `stale` of a plan that was not written against its project's newest revision, at its `on`: one written against another revision, one that names none where the project holds a plan already, or one that names one where the project holds none.
 pub(super) fn stale(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {
@@ -25,14 +25,14 @@ pub(super) fn stale(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {
     Some(at(Code::Stale, &message, &["on"]))
 }
 
-/// Returns the `budget_over_ceiling` of a plan whose budget is above the policy's ceiling, at its budget.
+/// Returns the `budget_over_ceiling` of a plan whose budget is above the ceiling of a budget, at its budget.
 pub(super) fn budget(plan: &Plan, given: &PlanGiven) -> Option<Refusal> {
     let (budget, ceiling) = plan.budget.zip(given.ceiling)?;
     (budget > ceiling).then(|| {
         at(
             Code::BudgetOverCeiling,
             &format!(
-                "The plan's budget is {budget} US dollars, above the policy's ceiling of {ceiling}: give it {ceiling} at most, or have the ceiling raised first."
+                "The plan's budget is {budget} US dollars, above the ceiling of a budget, {ceiling} US dollars: give it {ceiling} at most."
             ),
             &["budget"],
         )
@@ -78,20 +78,10 @@ pub(super) fn decisions(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
 
 /// Returns a `piece_id_reused` for each piece and each milestone, in that order, whose id an earlier revision dropped, at its id.
 pub(super) fn reused(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
-    let pieces = plan
-        .piece
-        .iter()
-        .enumerate()
-        .map(|(index, piece)| ("piece", index, &piece.id));
-    let milestones = plan
-        .milestone
-        .iter()
-        .enumerate()
-        .map(|(index, milestone)| ("milestone", index, &milestone.id));
-    pieces
-        .chain(milestones)
-        .filter(|(_, _, id)| given.dropped.contains(*id))
-        .map(|(list, index, id)| {
+    listed(plan)
+        .filter(|(_, id)| given.dropped.contains(*id))
+        .map(|(node, id)| {
+            let (list, index) = node.in_plan();
             at(
                 Code::PieceIdReused,
                 &format!(
@@ -106,7 +96,7 @@ pub(super) fn reused(plan: &Plan, given: &PlanGiven) -> Vec<Refusal> {
 /// Returns the `piece_already_cut` of a piece, at `index` of the plan, that is cut already and that the plan changes from how it was cut.
 pub(super) fn changed(piece: &Piece, index: usize, given: &PlanGiven) -> Option<Refusal> {
     let cut = given.cut.get(&piece.id)?;
-    (cut != piece).then(|| {
+    (cut.piece != *piece).then(|| {
         at(
             Code::PieceAlreadyCut,
             &format!(
@@ -125,10 +115,11 @@ pub(super) fn card_of(piece: &Piece, index: usize, given: &PlanGiven) -> Vec<Ref
     }
     let place = index.to_string();
     let mut found = Vec::new();
-    if !given.types.contains(&piece.r#type) {
+    if !given.board.types.contains_key(&piece.r#type) {
         let taken: Vec<String> = given
+            .board
             .types
-            .iter()
+            .keys()
             .map(|card_type| format!("`{card_type}`"))
             .collect();
         let fix = if taken.is_empty() {
