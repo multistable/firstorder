@@ -208,7 +208,6 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
             token: Some(OsString::from_vec(vec![0xff])),
         },
         settings: crate::serve::SETTINGS,
-        errors: |_| {},
     };
     let transport = client::Http::new(
         client::found(None, None, || client::Filed::Missing(None)),

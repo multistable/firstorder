@@ -7,8 +7,8 @@ use cli::{AddressRead, Addresses, Refused};
 use pg::{Address, Bound, Database, Key};
 use wire::access::OrganisationId;
 
-/// The id of the one organisation that the program serves, until each of its endpoints names one.
-const LOCAL: &str = "local";
+/// The id of the one organisation that the program serves, until each of its endpoints names one: the one whose rows a release before this one kept, as access names it.
+const LOCAL: &str = access_infrastructure::LOCAL;
 
 /// Returns the id of the one organisation that the program serves, [`LOCAL`]: the organisation that `serve` makes as it starts.
 ///

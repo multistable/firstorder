@@ -39,7 +39,10 @@ fn a_rule_is_explained_by_what_the_list_says() {
             ours.to_owned() + &page("fn_params_excessive_bools")
         )
     );
-    assert_eq!(said("clippy/unwrap_used"), (Some(0), page("unwrap_used")));
+    assert_eq!(
+        said("clippy/indexing_slicing"),
+        (Some(0), page("indexing_slicing"))
+    );
     let layout = "\nruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file that the check reads as the settings of `python/pyproject.toml` ask\n";
     let formatter = said("ruff/unformatted");
     assert_eq!(formatter.0, Some(0));

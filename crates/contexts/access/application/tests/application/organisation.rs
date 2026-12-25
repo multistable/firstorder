@@ -12,9 +12,9 @@ use wire::policy;
 
 use crate::given::{actor, address, ours};
 
-/// Returns the tests' organisation, with the person at `first` named first in it.
+/// Returns an organisation with the person at `first` named first in it, which the store of the tests' organisation makes.
 fn new(first: &str) -> NewOrganisation {
-    NewOrganisation::new(ours(), &policy::Email::from_str(first).unwrap())
+    NewOrganisation::new(&policy::Email::from_str(first).unwrap())
 }
 
 /// Returns the platform's actor and Grace's, as the store keeps them, each asked with an id that it keeps already or with one that no test gives, in a unit that is dropped.

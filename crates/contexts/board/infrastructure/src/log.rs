@@ -174,7 +174,7 @@ async fn next_revision(
     })
 }
 
-/// Writes the row of `line` in the log of the organisation `org`, numbered `seq`, its card at `revision` after it, at the unit's time, `micros` since the Unix epoch.
+/// Writes the row of `line` in the log of the organisation `org`, numbered `seq`, its card at `revision` after it, at the unit's time, `micros` since the Unix epoch, with the board that its card's row says: the card's row is kept before its first line, and a card never moves to another board.
 async fn write(
     unit: &mut Transaction,
     org: &str,
@@ -184,8 +184,9 @@ async fn write(
     micros: i64,
 ) -> Result<(), Failure> {
     sqlx::query!(
-        "INSERT INTO events (org, seq, card, revision, at, actor, via, kind, v, body, policy, cause)
-        VALUES ($1, $2, $3, $4, timestamptz 'epoch' + $5::bigint * interval '1 microsecond',
+        "INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
+        VALUES ($1, $2, $3, $4, (SELECT board FROM cards WHERE org = $1 AND id = $3),
+            timestamptz 'epoch' + $5::bigint * interval '1 microsecond',
             $6, $7, $8, $9, $10, $11, $12)",
         org,
         seq_column(seq),
