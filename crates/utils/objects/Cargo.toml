@@ -16,6 +16,8 @@ workspace = true
 # `alloc`: a listing, which the library answers as a stream, collected.
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 object_store.workspace = true
+# `v4`: a test folder's name, new for each test.
+uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 
 [dev-dependencies]
 tokio.workspace = true
