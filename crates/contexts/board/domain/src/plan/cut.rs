@@ -23,8 +23,8 @@ pub struct Project {
     pub engineer: ActorId,
     /// The newest revision of its plan that was accepted; none where none was.
     pub accepted: Option<NonZeroU32>,
-    /// Whether the project is paused, so that none of its pieces is cut. No line of the log says so yet, so it is given.
-    pub paused: bool,
+    /// Whether a hold of turns stands on the project, by whichever tag in effect on its card holds its turns, so that none of its pieces is cut. No line of the log says so of a project yet, so it is given.
+    pub turns_held: bool,
 }
 
 /// The card that a cut makes, in the role that waits to start, accepted in the cut's own commit, `from` the project, and with none of the project's tags.
@@ -83,7 +83,7 @@ pub fn ready(plan: &Plan, given: &PlanGiven) -> Vec<Id> {
 ///
 /// # Errors
 ///
-/// Returns the first refusal that holds, in this order: a revision that is not the newest accepted, `stale`; a project that is paused, `held`; a piece that is cut already, `duplicate`; a piece that the revision does not hold, `no_such_move`; one that has no brief, `no_brief`; and one that needs a piece that has not landed or a milestone that has not passed, `no_such_move`.
+/// Returns the first refusal that holds, in this order: a revision that is not the newest accepted, `stale`; a project on which a hold of turns stands, `held`; a piece that is cut already, `duplicate`; a piece that the revision does not hold, `no_such_move`; one that has no brief, `no_brief`; and one that needs a piece that has not landed or a milestone that has not passed, `no_such_move`.
 pub fn decide_cut(
     id: &Id,
     revision: NonZeroU32,
@@ -95,11 +95,11 @@ pub fn decide_cut(
     if project.accepted != Some(revision) {
         return Err(refused(Code::Stale, stale(id, revision, project.accepted)));
     }
-    if project.paused {
+    if project.turns_held {
         return Err(refused(
             Code::Held,
             format!(
-                "The piece `{id}` is not cut while its project is paused: resume the project first."
+                "The piece `{id}` is not cut while a hold of turns stands on its project: lift the hold first."
             ),
         ));
     }

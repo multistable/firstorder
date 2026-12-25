@@ -57,7 +57,7 @@ fn number(number: u32) -> NonZeroU32 {
     NonZeroU32::new(number).unwrap()
 }
 
-/// Returns the tests' project: its card is the 50th, on the board `fo`, its reporter the tests' reporter, its engineer the person numbered 5, its newest accepted revision the 2nd, and it is not paused.
+/// Returns the tests' project: its card is the 50th, on the board `fo`, its reporter the tests' reporter, its engineer the person numbered 5, its newest accepted revision the 2nd, and no hold of turns stands on it.
 fn project() -> Project {
     Project {
         card: id(50),
@@ -65,7 +65,7 @@ fn project() -> Project {
         reporter: reporter(),
         engineer: id(5),
         accepted: NonZeroU32::new(2),
-        paused: false,
+        turns_held: false,
     }
 }
 
@@ -175,16 +175,17 @@ fn row(code: Code, message: &str) -> (String, String) {
     )
 }
 
-/// A cut is judged again under the project's lock, and refused, in this order, from a revision that is not the newest accepted, of a paused project, and of a piece cut already.
+/// A cut is judged again under the project's lock, and refused, in this order, from a revision that is not the newest accepted, of a project on which a hold of turns stands, and of a piece cut already.
 ///
-/// Scenario: cuts of `read` from the tests' revision beside its project: from the revision 1, and from the 2nd of a project with no accepted revision; while the project is paused, and from the revision 1 while it is paused; and where `read` is cut already, as the 100th card, paused and not.
+/// Scenario: cuts of `read` from the tests' revision beside its project: from the revision 1, and from the 2nd of a project with no accepted revision; while a hold of turns stands on the project, and from the revision 1 while it stands; and where `read` is cut already, as the 100th card, held and not.
 ///
 /// Expected behavior:
 /// - each answers the refusal of its code, with its sentence: `stale` twice, `held`, `stale` before `held`, `held` before `duplicate`, and `duplicate`.
 #[test]
-fn a_cut_is_refused_from_an_older_revision_of_a_paused_project_and_of_a_piece_cut_already() {
-    let paused = Project {
-        paused: true,
+fn a_cut_is_refused_from_an_older_revision_of_a_project_whose_turns_are_held_and_of_a_piece_cut_already()
+ {
+    let held_turns = Project {
+        turns_held: true,
         ..project()
     };
     let never = Project {
@@ -201,7 +202,7 @@ fn a_cut_is_refused_from_an_older_revision_of_a_paused_project_and_of_a_piece_cu
     );
     let held = row(
         Code::Held,
-        "The piece `read` is not cut while its project is paused: resume the project first.",
+        "The piece `read` is not cut while a hold of turns stands on its project: lift the hold first.",
     );
 
     assert_eq!(refused("read", 1, &project(), &given()), stale);
@@ -212,9 +213,9 @@ fn a_cut_is_refused_from_an_older_revision_of_a_paused_project_and_of_a_piece_cu
             "The piece `read` is cut from the revision 2, and its project's plan has no accepted revision: accept one first."
         )
     );
-    assert_eq!(refused("read", 2, &paused, &given()), held);
-    assert_eq!(refused("read", 1, &paused, &given()), stale);
-    assert_eq!(refused("read", 2, &paused, &cut), held);
+    assert_eq!(refused("read", 2, &held_turns, &given()), held);
+    assert_eq!(refused("read", 1, &held_turns, &given()), stale);
+    assert_eq!(refused("read", 2, &held_turns, &cut), held);
     assert_eq!(
         refused("read", 2, &project(), &cut),
         row(
