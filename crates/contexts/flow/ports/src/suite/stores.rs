@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a store's tests hand the suite: the store of an organisation over a fresh database, the units that the board's store of that organisation would begin, one bound to none, and the few things that only they can do.
+//! What a store's tests hand the suite: the store of an organisation over a fresh database, the units that the board's store of that organisation would begin, one bound to none, a place kept by another writer, and the few things that only they can do.
 
 use std::future::Future;
 
 use wire::Time;
 use wire::access::OrganisationId;
+use wire::board::Seq;
 
 use crate::Store;
 use crate::suite::given::{ORGANISATION, organisation};
@@ -36,6 +37,9 @@ pub trait Stores {
 
     /// Begins a unit bound to no organisation, on a database bound to none, which reads the database's clock.
     fn unbound(&self) -> impl Future<Output = <Self::Store as Store>::Unit>;
+
+    /// Keeps `through` as the engine's place in the organisation `id`, whatever it was, by a transaction of the test's own outside every unit of the store, as a writer that is not the engine would, and returns once it is kept. It fails the clause where it is not kept.
+    fn keep_place(&self, id: &OrganisationId, through: Seq) -> impl Future<Output = ()>;
 
     /// Keeps all that `unit` wrote, as the board's store finishes a unit. It fails the clause where the unit is not kept.
     fn finish(&self, unit: <Self::Store as Store>::Unit) -> impl Future<Output = ()>;

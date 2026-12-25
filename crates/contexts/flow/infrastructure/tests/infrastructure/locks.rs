@@ -101,7 +101,7 @@ async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
     );
 }
 
-/// An organisation's place that a unit reads stays locked until the unit ends: no other transaction moves it meanwhile.
+/// An organisation's place that the engine has moved stays locked from a unit's read until the unit ends: no other transaction moves it meanwhile. (One that stands at none holds no lock: the suite's `a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers`.)
 ///
 /// Scenario: a lease is claimed at 0 s, and a unit of the suite's organisation at 1 s makes the card 1 due through the line 1, which makes its place. A unit at 2 s, fenced for the lease, reads the place, and holds it; a transaction of the test's own moves that organisation's place by hand, and waits; while it waits, the reading unit is kept.
 ///
@@ -143,6 +143,56 @@ async fn a_place_that_a_unit_reads_stays_locked_until_the_unit_ends() {
 
     assert_eq!(place, Seq::new(1));
     assert_eq!(moved, 1);
+}
+
+/// A move of a place that stands at none, while another transaction makes it and is not yet kept, waits for that one, and then moves the place only past where it left it.
+///
+/// Scenario: a lease is claimed at 0 s. A unit at 1 s, fenced for it, reads the suite's organisation's place; a transaction of the test's own then makes that place at the line 4, and is not yet kept; the unit makes the card 1 due at 1 s through the line 3, and waits; while it waits, the test's transaction is kept. A unit at 2 s, fenced for the lease, reads the place and when the card 1 is due.
+///
+/// Expected behavior:
+/// - the place read first is none;
+/// - the move waits, which the store's tests see, and is then `Misused`, the line 3 being behind the line 4;
+/// - the place is the line 4, and the card 1 due at no time.
+#[tokio::test]
+async fn a_move_of_a_place_at_none_waits_for_another_that_makes_it() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    let number = claimed(&store, empty.begin(at(0, 0)).await).await;
+    let unit = store
+        .fence(empty.begin(at(1, 0)).await, number)
+        .await
+        .unwrap();
+    let (unit, read) = store.place(unit).await.unwrap();
+    let mut making = empty.database().begin().await.unwrap();
+    sqlx::query("INSERT INTO places (org, followed) VALUES ('acme', 4)")
+        .execute(making.connection())
+        .await
+        .unwrap();
+    let cards = [card(1)];
+    let (behind, ()) = tokio::join!(
+        store.mark_due(unit, &cards, at(1, 0), Seq::new(3).unwrap()),
+        async {
+            empty.waiting().await;
+            empty.finish(making).await;
+        }
+    );
+    let behind = behind.err();
+    let unit = store
+        .fence(empty.begin(at(2, 0)).await, number)
+        .await
+        .unwrap();
+    let (unit, place) = store.place(unit).await.unwrap();
+    let (_, due) = store.due_at(unit, card(1)).await.unwrap();
+    empty.remove().await.unwrap();
+
+    assert_eq!(read, None);
+    assert_eq!(
+        behind,
+        Some(Failure::Misused(
+            "`mark_due` would leave the engine's place where it is, or move it back."
+        ))
+    );
+    assert_eq!((place, due), (Seq::new(4), None));
 }
 
 /// Claims the lease in `unit`, keeps it, and returns the lease's number.

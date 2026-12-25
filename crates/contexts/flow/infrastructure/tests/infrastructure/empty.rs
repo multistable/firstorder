@@ -13,6 +13,7 @@ use pg::{
 };
 use wire::Time;
 use wire::access::OrganisationId;
+use wire::board::Seq;
 
 /// An empty database of its own on the tests' server, brought to the flow's shape or, made [`Empty::unshaped`], to none, with the store on it.
 pub(crate) struct Empty {
@@ -97,6 +98,20 @@ impl Stores for Empty {
 
     async fn unbound(&self) -> Transaction {
         self.database().begin().await.unwrap()
+    }
+
+    async fn keep_place(&self, id: &OrganisationId, through: Seq) {
+        let mut writing = self.database().begin().await.unwrap();
+        sqlx::query(
+            "INSERT INTO places (org, followed) VALUES ($1, $2)
+            ON CONFLICT (org) DO UPDATE SET followed = EXCLUDED.followed",
+        )
+        .bind(id.as_str())
+        .bind(i64::try_from(through.get().get()).unwrap())
+        .execute(writing.connection())
+        .await
+        .unwrap();
+        writing.finish().await.unwrap();
     }
 
     async fn finish(&self, unit: Transaction) {

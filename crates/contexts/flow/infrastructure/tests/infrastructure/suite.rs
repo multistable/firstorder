@@ -122,6 +122,20 @@ async fn a_second_fence_waits_for_the_first_and_reads_what_it_kept() {
     empty.remove().await.unwrap();
 }
 
+/// A place that stands at none holds no lock: another writer may make it while a unit holds it read, and the unit's move then goes only past where that writer left it, or is misused and keeps nothing.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers(&empty)
+        .await;
+    empty.remove().await.unwrap();
+}
+
 /// One card's id is due in each of two organisations at its own time: each organisation's store keeps, reads and reads by a time its own due times alone, and a due time kept in one leaves the other's as it was.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.

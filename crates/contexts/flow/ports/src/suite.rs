@@ -29,6 +29,7 @@ pub use lease::{
 pub use order::a_call_out_of_the_units_order_is_misused;
 pub use stores::Stores;
 pub use waits::{
+    a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers,
     a_second_fence_waits_for_the_first_and_reads_what_it_kept,
     a_wait_for_the_fleet_past_its_time_is_busy,
 };

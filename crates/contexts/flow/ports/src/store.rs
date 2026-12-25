@@ -62,7 +62,7 @@ pub trait Store: Send + Sync {
         number: LeaseNumber,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Returns the engine's place in the organisation's feed: the `seq` of the last line (of the log) that it followed there. None where it has followed none. A place that is read stays locked until the unit ends, so that no other unit moves it meanwhile.
+    /// Returns the engine's place in the organisation's feed: the `seq` of the last line (of the log) that it followed there. None where it has followed none. A place that the engine has moved stays locked from its read until the unit ends, so that no other unit moves it meanwhile. A place that still stands at none holds no lock: another may make it meanwhile, and [`Store::mark_due`] then moves it only past where that one left it, or is [`Failure::Misused`]; of two units that make it at once, the second waits for the first.
     ///
     /// # Errors
     ///
