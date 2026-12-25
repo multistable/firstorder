@@ -143,6 +143,70 @@ pub fn refused_from(read: Result<u32, Failure>) -> Result<u32, Refused> {
     }
 }
 
+/// Answers the card, or the failure in a tuple beside the card's number, which it logs too.
+///
+/// # Errors
+///
+/// The failure, beside the number, where the store failed.
+pub fn tupled(read: Result<u32, Failure>) -> Result<u32, (u32, Failure)> {
+    match read {
+        Ok(card) => Ok(card),
+        Err(failure) => {
+            // The fault of LOG-005: the failure is logged in its arm, and handed on whole in a tuple.
+            tracing::warn!(event = "card.read", outcome = "failed");
+            Err((7, failure))
+        }
+    }
+}
+
+/// Answers the card, or the failure in an array, which it logs too.
+///
+/// # Errors
+///
+/// The failure, in an array, where the store failed.
+pub fn arrayed(read: Result<u32, Failure>) -> Result<u32, [Failure; 1]> {
+    match read {
+        Ok(card) => Ok(card),
+        Err(failure) => {
+            // The fault of LOG-005: the failure is logged in its arm, and handed on whole in an array.
+            tracing::warn!(event = "card.read", outcome = "failed");
+            Err([failure])
+        }
+    }
+}
+
+/// Answers the card, or the failure in a list that a macro makes, which it logs too.
+///
+/// # Errors
+///
+/// The failure, in a list, where the store failed.
+pub fn listed(read: Result<u32, Failure>) -> Result<u32, Vec<Failure>> {
+    match read {
+        Ok(card) => Ok(card),
+        Err(failure) => {
+            // The fault of LOG-005: the failure is logged in its arm, and handed on whole as a macro's argument.
+            tracing::warn!(event = "card.read", outcome = "failed");
+            Err(vec![failure])
+        }
+    }
+}
+
+/// Answers the card, or a copy of the failure that its arm binds by `ref`, which it logs too.
+///
+/// # Errors
+///
+/// The failure, where the store failed.
+pub fn read_by_ref(read: &Result<u32, Failure>) -> Result<u32, Failure> {
+    match *read {
+        Ok(card) => Ok(card),
+        Err(ref failure) => {
+            // The fault of LOG-005: the failure bound by `ref` is logged in its arm, and handed on whole by `clone`.
+            tracing::warn!(event = "card.read", outcome = "failed");
+            Err(failure.clone())
+        }
+    }
+}
+
 /// Reads a number in a span that logs the failure that it returns.
 ///
 /// # Errors
@@ -241,7 +305,7 @@ pub fn literally() {
 }
 
 /// A store's failure, which says only its code.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Failure {
     /// What failed, by its code.
     code: &'static str,
@@ -324,6 +388,53 @@ pub fn read_or_nothing(text: &str) -> Option<u32> {
             tracing::warn!(event = "number.read", outcome = "failed");
         })
         .ok()
+}
+
+/// Reads a number, plus one, or nothing: the failure is logged once, and the chain drops it after another call.
+#[must_use]
+pub fn read_or_nothing_after(text: &str) -> Option<u32> {
+    text.parse::<u32>()
+        .inspect_err(|_| {
+            tracing::warn!(event = "number.read", outcome = "failed");
+        })
+        .map(|number| number.saturating_add(1))
+        .ok()
+}
+
+/// Answers the bytes read, or a refusal where the reading failed: the edge that logs the failure once, by its kind, and ends it by `drop`.
+///
+/// # Errors
+///
+/// A refusal, where the reading failed.
+pub fn ended(read: Result<usize, std::io::Error>) -> Result<usize, Refused> {
+    read.map_err(|failure| {
+        tracing::warn!(
+            event = "file.read",
+            outcome = "failed",
+            code = %failure.kind()
+        );
+        drop(failure);
+        Refused::Busy
+    })
+}
+
+/// Answers the card, or a list that a macro makes of the failure's code: the edge that logs the failure once, and answers its code alone.
+///
+/// # Errors
+///
+/// The failure's code, in a list, where the store failed.
+pub fn listed_by_code(read: Result<u32, Failure>) -> Result<u32, Vec<&'static str>> {
+    match read {
+        Ok(card) => Ok(card),
+        Err(failure) => {
+            tracing::warn!(
+                event = "card.read",
+                outcome = "failed",
+                code = failure.code()
+            );
+            Err(vec![failure.code()])
+        }
+    }
 }
 
 /// Answers the card, or a refusal made from the failure's code: the edge that logs the failure once, with its code, and answers the code alone.

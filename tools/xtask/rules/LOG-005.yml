@@ -12,8 +12,11 @@ severity: error
 message: The failure is logged and returned, so the edge that handles it logs it a second time.
 note: Return the failure and log nothing here; the edge that handles it logs it once.
 utils:
+  # A chain that drops the failure: a method of it, after any calls of the same chain, that
+  # gives no failure back.
   dropped:
     inside:
+      stopBy: { not: { any: [{ kind: field_expression }, { kind: call_expression }] } }
       kind: field_expression
       has: { field: field, regex: '^(ok|unwrap_or|unwrap_or_default|unwrap_or_else|is_ok|is_err)$' }
   inspected:
@@ -36,23 +39,50 @@ utils:
         - kind: scoped_identifier
           has: { field: name, regex: '^(map_err|or_else)$' }
     not: { matches: dropped }
-  # `$FAILURE` handed on whole: an argument, a field's value, a block's value, or the receiver
-  # of `into`, `clone` or `to_owned`; never the receiver of another method, nor a field of it.
+  # `$FAILURE` handed on whole: an argument, of a function or of a macro, a field's value, a
+  # part of a tuple or an array, a block's value, or the receiver of `into`, `clone` or
+  # `to_owned`; never the receiver of another method, nor a field of it, nor what `drop` ends,
+  # nor a field of a log line.
   whole:
     kind: identifier
     pattern: $FAILURE
+    not:
+      any:
+        - inside:
+            kind: arguments
+            inside: { kind: call_expression, has: { field: function, regex: '^((std|core)::mem::)?drop$' } }
+        - inside: { stopBy: end, matches: logs }
     any:
       - inside: { kind: arguments }
       - inside: { kind: field_initializer }
       - inside: { kind: shorthand_field_initializer }
+      - inside: { kind: tuple_expression }
+      - inside: { kind: array_expression }
       - inside: { kind: block }
       - inside:
           kind: field_expression
           has: { field: field, regex: '^(into|clone|to_owned)$' }
+      # A macro's argument of its own, among its tokens: after an opening bracket, a comma or
+      # `&`, and before a closing bracket or a comma, or before `.` and `into`, `clone` or
+      # `to_owned`.
+      - inside: { kind: token_tree }
+        follows: { regex: '^[(\[{,&]$' }
+        any:
+          - precedes: { regex: '^[)\]},]$' }
+          - precedes: { regex: '^\.$', precedes: { regex: '^(into|clone|to_owned)$' } }
+  # The failure that an `Err` pattern binds, bare, by `ref` or by `mut`.
   bound:
     kind: tuple_struct_pattern
     regex: '^(Result::)?Err\b'
-    has: { kind: identifier, pattern: $FAILURE, not: { regex: '^Err$' } }
+    has:
+      any:
+        - { kind: identifier, pattern: $FAILURE, not: { regex: '^Err$' } }
+        - kind: ref_pattern
+          has:
+            any:
+              - { kind: identifier, pattern: $FAILURE }
+              - { kind: mut_pattern, has: { kind: identifier, pattern: $FAILURE } }
+        - { kind: mut_pattern, has: { kind: identifier, pattern: $FAILURE } }
   carried:
     kind: call_expression
     regex: '^(Result::)?Err\s*\('
