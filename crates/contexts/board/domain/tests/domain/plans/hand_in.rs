@@ -6,9 +6,10 @@ use std::num::NonZeroU32;
 use firstorder_board_domain::{PlanGiven, judge_hand_in};
 use serde_json::json;
 use wire::Sample;
+use wire::board::Role;
 use wire::board::plan::{Id, Plan};
 
-use super::{LEAST, given, plan, problems, said, written};
+use super::{LEAST, cut_as, given, plan, problems, said, written};
 
 /// A plan that says what a plan must, and whose every id names something, answers no problem.
 ///
@@ -162,15 +163,12 @@ fn a_piece_may_need_what_is_cut_or_has_passed() {
     let text = format!(
         "{LEAST}\n[[piece]]\nid = \"read\"\ntitle = \"Read\"\nproves = [1]\nneeds = [\"written\", \"pilot\"]\n\n[[milestone]]\nid = \"done\"\ntitle = \"Done\"\nafter = [\"written\"]\n"
     );
-    let cut = plan(&format!(
-        "{LEAST}\n[[piece]]\nid = \"written\"\ntitle = \"Write\"\nproves = [1]\n"
-    ))
-    .piece;
+    let cut = cut_as(
+        &format!("{LEAST}\n[[piece]]\nid = \"written\"\ntitle = \"Write\"\nproves = [1]\n"),
+        Role::Working,
+    );
     let beside = PlanGiven {
-        cut: cut
-            .into_iter()
-            .map(|piece| (piece.id.clone(), piece))
-            .collect(),
+        cut,
         passed: ["pilot".parse::<Id>().unwrap()].into(),
         ..given()
     };

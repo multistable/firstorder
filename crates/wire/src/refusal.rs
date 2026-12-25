@@ -141,7 +141,7 @@ pub enum Code {
     TypeUnknown,
     /// A decision of the plan names, or reverses, an ask that its project's card does not hold.
     DecisionUnknown,
-    /// The plan's budget is above the ceiling that the policy sets.
+    /// The plan's budget is above the ceiling of a budget that is given beside it.
     BudgetOverCeiling,
     /// The plan changes a piece that is already cut, whose card's brief speaks for it now.
     PieceAlreadyCut,

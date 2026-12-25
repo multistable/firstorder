@@ -287,6 +287,20 @@ impl TestDatabase {
         Ok(gone.is_some())
     }
 
+    /// Returns whether a session waits for a lock that `holding` holds, as the server shows it to `holding` itself: so a test sees that a run waits for the lock that [`TestDatabase::hold`] took, and not for another, as two runs of one history's migrations wait for each other. It asks once, so a caller asks once a session has come to wait, as [`TestDatabase::waiter`] says.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, where it could not be asked.
+    pub async fn holds_a_waiter(holding: &mut Transaction) -> Result<bool, Failure> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))",
+        )
+        .fetch_one(holding.connection())
+        .await
+        .map_err(|error| Failure::of(&error))
+    }
+
     /// Asks the server `query` as the superuser, with `pid` as its one value where one is given, from a transaction of its own each time, until it answers a row, at most [`ASKS`] times; returns the first column of that row, or none.
     async fn asked(&self, query: &'static str, pid: Option<i32>) -> Result<Option<i32>, Failure> {
         let failed = |error: sqlx::Error| Failure::of(&error);
