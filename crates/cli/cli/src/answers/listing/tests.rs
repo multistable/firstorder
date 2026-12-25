@@ -161,7 +161,7 @@ fn the_lowest_level_is_listed_whole() {
 /// - with no word, it lists the group `card`, of level 0 and three commands, and then `doctor --replay`, with its sentence, and offers to list `card`;
 /// - `card` lists `card create` and `card show`, and then the group `card deep`, of level 2 and one command;
 /// - `doctor` names no command and no group, and is refused `usage`, exit 2;
-/// - `card --detail more` is refused `usage`, exit 2, for `card`, with `full` as the one value under `valid`.
+/// - `card --detail more` is refused `usage`, exit 2, for `card`, with `full` as the one value under `valid`, and offers `describe` alone, as a line that a form does not take does.
 #[test]
 fn a_group_is_read_from_its_commands_words_and_lists_them() {
     let list = [
@@ -203,4 +203,11 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
         unread["error"]["details"],
         json!({"argument": "--detail", "valid": ["full"]})
     );
+    let offered: Vec<&Value> = unread["next_actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|next| &next["command"])
+        .collect();
+    assert_eq!(offered, [&json!("firstorder describe")]);
 }
