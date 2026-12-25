@@ -150,3 +150,33 @@ fn members_whose_names_redact_alike_are_each_kept() {
     assert_eq!(redacted, Line::Item(numbered));
     assert_eq!(redacted.redacted(&rules), redacted);
 }
+
+/// Ten thousand members whose names redact alike are each numbered once, in time that grows with them and not with their square.
+///
+/// Scenario: an item whose first member is named by what a made-up credential redacts to and ` 2`, then ten thousand members named by made-up credentials of one rule, each its own, put together while the test runs.
+///
+/// Expected behavior:
+/// - the first member keeps its name; the first credential's takes the blank, and each later one takes the blank and the next number that no member took, from ` 3` on, in their order, each with its value;
+/// - the whole is done well inside the runner's limit of a test's time, which a search for a free number from ` 2` for each member does not end within.
+#[test]
+fn ten_thousand_names_that_redact_alike_are_each_numbered_once() {
+    let rules = Rules::binary();
+    let opening = "gh".to_owned() + "p_";
+    let blank = "[redacted:github-token]";
+    let count = 10_000;
+    let mut members = serde_json::Map::new();
+    members.insert(format!("{blank} 2"), json!("taken"));
+    for place in 0..count {
+        members.insert(format!("{opening}{}{place:08}", made_up(28)), json!(place));
+    }
+
+    let redacted = Line::Item(members.into()).redacted(&rules);
+
+    let mut numbered = serde_json::Map::new();
+    numbered.insert(format!("{blank} 2"), json!("taken"));
+    numbered.insert(blank.to_owned(), json!(0));
+    for place in 1..count {
+        numbered.insert(format!("{blank} {}", place + 2), json!(place));
+    }
+    assert_eq!(redacted, Line::Item(numbered.into()));
+}

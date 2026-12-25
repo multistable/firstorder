@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A line (of a segment): one JSON object of one member, `item`, `heartbeat` or `end`, read as this crate's own closed language.
 
+use std::collections::HashMap;
 use std::fmt::{self, Formatter};
 
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
@@ -134,17 +135,24 @@ fn redacted(value: &Value, rules: &Rules) -> Value {
     }
 }
 
-/// Returns `members` with each name and each value redacted by `rules`, in their order. A name that an earlier member's took already, as two names that redact alike do, is followed by a space and the first number from 2 that no earlier member's is, so that no member is lost.
+/// Returns `members` with each name and each value redacted by `rules`, in their order. A name that an earlier member's took already, as two names that redact alike do, is followed by a space and the first number from 2 that no earlier member's is, so that no member is lost. Each such name keeps the number from which its next free one is looked for, and a number once passed is never tried again, so the time grows with the members and not with their square.
 fn redacted_members(members: &Map<String, Value>, rules: &Rules) -> Map<String, Value> {
     let mut redacted_members = Map::new();
+    let mut next_numbers: HashMap<String, u64> = HashMap::new();
     for (name, value) in members {
-        let name = rules.redact(name);
-        let mut numbered = name.clone().into_owned();
-        let mut number = 1_u64;
-        while redacted_members.contains_key(&numbered) {
-            number += 1;
-            numbered = format!("{name} {number}");
-        }
+        let name = rules.redact(name).into_owned();
+        let numbered = if redacted_members.contains_key(&name) {
+            let number = next_numbers.entry(name.clone()).or_insert(2);
+            loop {
+                let numbered = format!("{name} {number}");
+                *number += 1;
+                if !redacted_members.contains_key(&numbered) {
+                    break numbered;
+                }
+            }
+        } else {
+            name
+        };
         redacted_members.insert(numbered, redacted(value, rules));
     }
     redacted_members
