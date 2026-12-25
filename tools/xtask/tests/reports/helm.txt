@@ -1,0 +1,10 @@
+==> Linting charts/greeter
+[INFO] Chart.yaml: icon is recommended
+[ERROR] templates/: parse error at (greeter/templates/configmap.yaml:5): function "nope" not defined
+[WARNING] templates/configmap.yaml: object name does not conform to Kubernetes naming requirements: "greeter_": metadata.name: Invalid value: "greeter_": a lowercase RFC 1123 subdomain must consist of lower case alphanumeric characters
+[ERROR] values.yaml: unable to parse YAML: error converting YAML to JSON: yaml: line 6: did not find expected key
+==> Linting charts/other
+[ERROR] : chart metadata is missing these dependencies: store
+	and these: cache
+
+1 chart(s) linted, 1 chart(s) failed
