@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of a get, a head and a delete: what a put wrote, and a key that holds no object.
 
-use firstorder_objects::{Mode, Objects, Put, Size};
+use firstorder_objects::{Key, Mode, Objects, Put, Size};
 
 use super::given::key;
 
@@ -84,4 +84,38 @@ pub(crate) async fn a_delete_leaves_no_object_and_a_second_is_no_failure<O: Obje
 
     let again = objects.put(&at, b"y".to_vec(), Mode::Create).await.unwrap();
     assert_eq!(again, Put::Written);
+}
+
+/// A key whose last segment is of the longest length is put, read, listed and deleted, as any other.
+///
+/// Scenario: an empty store creates `seals/` and a segment of `Key::LONGEST_SEGMENT` bytes, overwrites it, reads it, lists `seals/` and deletes it.
+///
+/// Expected behavior:
+/// - the create and the overwrite are written;
+/// - a get reads the overwrite's bytes, and a head their size;
+/// - a listing of `seals/` answers the key alone;
+/// - after the delete, a get answers `None`.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub(crate) async fn a_key_whose_last_segment_is_the_longest_is_put_read_listed_and_deleted<
+    O: Objects,
+>(
+    objects: &O,
+) {
+    let at = key(&format!("seals/{}", "s".repeat(Key::LONGEST_SEGMENT)));
+    let created = objects.put(&at, b"x".to_vec(), Mode::Create).await.unwrap();
+    let overwritten = objects
+        .put(&at, b"yz".to_vec(), Mode::Overwrite)
+        .await
+        .unwrap();
+    assert_eq!([created, overwritten], [Put::Written; 2]);
+
+    assert_eq!(objects.get(&at).await.unwrap(), Some(b"yz".to_vec()));
+    assert_eq!(objects.head(&at).await.unwrap(), Some(Size::of(2)));
+    assert_eq!(objects.list("seals/").await.unwrap(), vec![at.clone()]);
+
+    objects.delete(&at).await.unwrap();
+    assert_eq!(objects.get(&at).await.unwrap(), None);
 }

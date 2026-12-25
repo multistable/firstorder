@@ -79,7 +79,7 @@ fn a_person_the_policy_does_not_list_is_a_guest() {
         person("ada@example.com", Role::Engineer),
         person("hopper@example.com", Role::Reporter),
     ];
-    let actor = |n: u128| -> ActorId { uuid(n).parse().unwrap() };
+    let actor = ActorId::numbered;
     let actors = BTreeMap::from([
         (Email::read(&address("grace@example.com")), actor(1)),
         (Email::read(&address("ada@example.com")), actor(2)),
@@ -100,9 +100,4 @@ fn a_person_the_policy_does_not_list_is_a_guest() {
         ],
         [Role::Guest, Role::Guest, Role::Owner]
     );
-}
-
-/// Returns the UUID whose number is `n`, as text.
-fn uuid(n: u128) -> String {
-    format!("00000000-0000-0000-0000-{n:012x}")
 }
