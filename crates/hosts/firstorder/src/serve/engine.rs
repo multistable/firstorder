@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine that `serve` runs beside its endpoints: its value, which holds the program's stores and the platform's actor, and the lines that it tells. It takes no policy: each advance reads the one in force.
+//! The engine that `serve` runs beside its endpoints: its value, which holds the program's stores and the platform's actor. It takes no policy: each advance reads the one in force.
 
 use board_infrastructure::PostgresStore;
 use cli::Refused;
-use flow_application::{EngineParts, read_code};
-use flow_processes::Told;
+use flow_application::EngineParts;
 use landing_application::Landing;
 use pg::{Address, Bound};
 
@@ -47,20 +46,4 @@ pub(super) async fn engine(
         landing,
         actor,
     })
-}
-
-/// Returns the line that the program writes to its standard error of what the engine's loop told, where it writes one there: a failure, with its card where it has one, and its code, and nothing that the forge said. That the engine stands by is no line of standard error.
-pub(super) fn line(told: &Told) -> Option<String> {
-    match told {
-        Told::StandsBy => None,
-        Told::NotAdvanced { card, failure } => Some(format!(
-            "The engine did not advance card {card}: {}.",
-            failure.code()
-        )),
-        Told::Failed(failure) => Some(format!("The engine's beat failed: {}.", failure.code())),
-        Told::NotRead { card, failed } => Some(format!(
-            "The engine did not read the pulls of card {card}: {}.",
-            read_code(*failed)
-        )),
-    }
 }

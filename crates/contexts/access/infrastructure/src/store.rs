@@ -63,6 +63,10 @@ pub async fn begin(database: &Database) -> Result<Transaction, Failure> {
 impl Store for PostgresStore {
     type Unit = Transaction;
 
+    fn is_of(&self, organisation: &OrganisationId) -> bool {
+        self.database.key().as_str() == organisation.as_str()
+    }
+
     async fn finish(&self, unit: Transaction) -> Result<(), Failure> {
         self.ours(&unit)?;
         unit.finish().await.map_err(read)
@@ -71,41 +75,37 @@ impl Store for PostgresStore {
     async fn organisation(
         &self,
         mut unit: Transaction,
-        id: &OrganisationId,
     ) -> Result<(Transaction, Organisation), Failure> {
         if unit.key().is_some() {
             return Err(Failure::Misused(
                 "`organisation` came in a unit bound to an organisation already: a unit makes one.",
             ));
         }
-        let key = self.database.key();
-        if key.as_str() != id.as_str() {
-            return Err(Failure::Misused(
-                "`organisation` was asked to make another organisation than the store's: a store makes its own alone.",
-            ));
-        }
-        let key = key.clone();
+        let id = self.database.key().as_str();
         let made = unit.time().await.map_err(read)?;
         let new = sqlx::query_scalar!(
             r#"INSERT INTO organisations (id, made)
             VALUES ($1::text, timestamptz 'epoch' + $2::bigint * interval '1 microsecond')
             ON CONFLICT (id) DO NOTHING
             RETURNING true AS "new!""#,
-            id.as_str(),
+            id,
             made
         )
         .fetch_optional(unit.connection())
         .await
         .map_err(|error| of(&error))?;
         if new.is_some() {
-            let unit = unit.bind_to(key).await.map_err(read)?;
+            let unit = unit
+                .bind_to(self.database.key().clone())
+                .await
+                .map_err(read)?;
             return Ok((unit, Organisation::New));
         }
         // A second statement, so that a unit that waited for another's row of the same id
         // reads it once the other is kept.
         let removed = sqlx::query_scalar!(
             r#"SELECT removed IS NOT NULL AS "removed!" FROM organisations WHERE id = $1::text"#,
-            id.as_str()
+            id
         )
         .fetch_optional(unit.connection())
         .await

@@ -16,13 +16,14 @@ use crate::steps::{self, BOARD, CARD, TIME};
 /// A UTC day in microseconds. Unix time counts no leap second, so each day is as long.
 const DAY: i64 = 86_400_000_000;
 
-/// Returns the given facts that `wanted` names, as the port's `facts` says.
+/// Returns the given facts that `wanted` names, of the organisation `org`, as the port's `facts` says.
 ///
 /// # Errors
 ///
 /// [`Failure::Misused`] before the time was read, for a count of a board that the unit has not locked, or for a comment on a card that it has not locked; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn facts(
     mut unit: Transaction,
+    org: &str,
     wanted: &Wanted,
 ) -> Result<(Transaction, Facts), Failure> {
     if !unit.taken(TIME, &[]) {
@@ -35,12 +36,12 @@ pub(crate) async fn facts(
                     "`facts` counted the cards of a board that the unit has not locked.",
                 ));
             }
-            today(&mut unit, board, tags).await?
+            today(&mut unit, org, board, tags).await?
         }
         None => BTreeMap::new(),
     };
     let from_reporter = match wanted.from {
-        Some(card) => reporter(&mut unit, card).await?,
+        Some(card) => reporter(&mut unit, org, card).await?,
         None => None,
     };
     let cause = match &wanted.cites {
@@ -50,7 +51,7 @@ pub(crate) async fn facts(
                     "`facts` read a comment on a card that the unit has not locked.",
                 ));
             }
-            cited(&mut unit, *card, comment).await?
+            cited(&mut unit, org, *card, comment).await?
         }
         None => None,
     };
@@ -67,6 +68,7 @@ pub(crate) async fn facts(
 /// A card counts where a create made it that day with the tag among the lines of its creating unit: the lines on it that carry its creation's time, since a later unit on the card reads its time after this one ended. A tag removed since still counts, and a split's pieces, which their card's split names, never do.
 async fn today(
     unit: &mut Transaction,
+    org: &str,
     board: &BoardId,
     tags: &[TagName],
 ) -> Result<BTreeMap<TagName, u32>, Failure> {
@@ -78,12 +80,13 @@ async fn today(
             (extract(epoch FROM line.at) * 1000000)::bigint AS "at!",
             line.actor, line.via, line.kind, line.v, line.body, line.policy, line.cause
         FROM cards
-        JOIN events made ON made.card = cards.id AND made.revision = 1
-        JOIN events line ON line.card = made.card AND line.at = made.at
-        WHERE cards.board = $1
-            AND made.at >= timestamptz 'epoch' + $2::bigint * interval '1 microsecond'
-            AND made.at < timestamptz 'epoch' + $3::bigint * interval '1 microsecond'
+        JOIN events made ON made.org = cards.org AND made.card = cards.id AND made.revision = 1
+        JOIN events line ON line.org = made.org AND line.card = made.card AND line.at = made.at
+        WHERE cards.org = $1 AND cards.board = $2
+            AND made.at >= timestamptz 'epoch' + $3::bigint * interval '1 microsecond'
+            AND made.at < timestamptz 'epoch' + $4::bigint * interval '1 microsecond'
         ORDER BY line.card, line.revision"#,
+        org,
         board.as_str(),
         start,
         start.saturating_add(DAY)
@@ -96,7 +99,7 @@ async fn today(
         .values()
         .filter_map(|made| made.from.map(CardId::as_uuid))
         .collect();
-    let pieces = pieces(of_cards(unit, &parents).await?)?;
+    let pieces = pieces(of_cards(unit, org, &parents).await?)?;
     let mut counts: BTreeMap<TagName, u32> = tags.iter().map(|tag| (tag.clone(), 0)).collect();
     for (card, made) in made {
         if pieces.contains(&card) {
@@ -124,7 +127,10 @@ struct Made {
 fn created(rows: Vec<Row>) -> Result<BTreeMap<Uuid, Made>, Failure> {
     let mut made: BTreeMap<Uuid, Made> = BTreeMap::new();
     for row in rows {
-        let card = row.card;
+        // Each row is joined to its card's, so each names its card.
+        let Some(card) = row.card else {
+            continue;
+        };
         if let Readable::Entry(entry) = readable(row)? {
             let card = made.entry(card).or_default();
             if let Some(creation) = creation(&entry.event) {
@@ -154,12 +160,17 @@ fn pieces(rows: Vec<Row>) -> Result<BTreeSet<Uuid>, Failure> {
 }
 
 /// Returns the reporter of `card`, from the line that creates it. None where the store holds no such card, or where its creation is of a shape that this program does not know.
-async fn reporter(unit: &mut Transaction, card: CardId) -> Result<Option<ActorId>, Failure> {
+async fn reporter(
+    unit: &mut Transaction,
+    org: &str,
+    card: CardId,
+) -> Result<Option<ActorId>, Failure> {
     let row = sqlx::query_as!(
         Row,
         r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE card = $1 AND revision = 1"#,
+        FROM events WHERE org = $1 AND card = $2 AND revision = 1"#,
+        org,
         card.as_uuid()
     )
     .fetch_optional(unit.connection())
@@ -184,11 +195,12 @@ async fn reporter(unit: &mut Transaction, card: CardId) -> Result<Option<ActorId
 /// Returns the `seq` of the line of `card` that last wrote the words of `comment`: its comment, or its last edit. None where no line of the card writes them.
 async fn cited(
     unit: &mut Transaction,
+    org: &str,
     card: CardId,
     comment: &CommentId,
 ) -> Result<Option<Seq>, Failure> {
     let mut cause = None;
-    for row in of_card(unit, card.as_uuid()).await? {
+    for row in of_card(unit, org, card.as_uuid()).await? {
         if let Readable::Entry(entry) = readable(row)?
             && words(&entry.event) == Some(comment)
         {

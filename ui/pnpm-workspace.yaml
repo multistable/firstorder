@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# The workspace of the design system: `tools`, the programs that write and check it, and
+# `packages/kit`, its kit of parts in React. It follows kinegraph's at bf926c90.
+packages:
+  - tools
+  - packages/kit
+
+# No release younger than 14 days is taken, in minutes: a bad one is most often
+# found, and withdrawn, in its first days.
+minimumReleaseAge: 20160
+
+# A command that `pnpm run` or `pnpm exec` starts refuses where the lock does not hold
+# what the manifests ask, and never installs: a check would otherwise write the lock.
+verifyDepsBeforeRun: error
+
+# The workspace's packages are not linked into pnpm's own folder, so that no package reaches
+# another's sources by a path through it.
+hoistWorkspacePackages: false

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod card;
 mod cases;
 mod database;
 mod doctor;
+mod logging;
 mod machine;
 mod policy;
 mod read;
@@ -31,6 +32,7 @@ use std::process::ExitCode;
     reason = "this is the one place that opens the program's input and output"
 )]
 fn main() -> std::io::Result<ExitCode> {
+    logging::set_up(std::env::var_os(logging::VARIABLE), std::io::stderr);
     let words: Vec<_> = std::env::args_os().skip(1).collect();
     let database = database::Reader {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
@@ -41,7 +43,6 @@ fn main() -> std::io::Result<ExitCode> {
             token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
         },
         settings: serve::SETTINGS,
-        errors: said,
     };
     let credentials = card::place(
         std::env::var_os("XDG_CONFIG_HOME"),
@@ -86,14 +87,4 @@ pub(crate) fn program<'a>(
         transport,
         keys: &card::Fresh,
     }
-}
-
-/// Writes `line` to the program's standard error, as one line; a line that cannot be written is lost, since nothing else would read why.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "this is the one place that opens the program's input and output"
-)]
-fn said(line: &str) {
-    use std::io::Write;
-    let _ = writeln!(std::io::stderr().lock(), "{line}");
 }

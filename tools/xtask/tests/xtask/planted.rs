@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The planted faults: the real tools, with the repository's own settings and the commands of its `members.toml`, over files that each hold one fault.
 //!
-//! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on, `planted/typescript/<rule>/` those of a module of the TypeScript client, and `planted/python/<rule>/` those of a file of Python. `planted/crates/` holds whole crates, for the rules that a program cannot break, each put at its path. No check of a member reads either, so no fault in them is one of the repository's.
+//! `planted/rust/<rule>/` holds the files of a program with one fault, for a rule that a tool's settings switch on, `planted/typescript/<rule>/` those of a module of the TypeScript client and of the tools of `ui/`, `planted/ui/kit/<rule>/` and `planted/ui/tools/<rule>/` those of a module of the kit and of the tools of `ui/`, and `planted/python/<rule>/` those of a file of Python. `planted/crates/` holds whole crates, for the rules that a program cannot break, each put at its path. No check of a member reads either, so no fault in them is one of the repository's.
 //!
 //! The fault is on the line after the comment that opens with `The fault: `, which says `(with `<lint>` beside)` where another tool's lint meets it too, two lines below one that opens with `The fault, two lines down: `, and on the first line where no comment does. In a crate, such a comment opens with `The fault of <rule>: `, or with `The fault of <rule> and <rule>: `, or with `The fault of <rule>, shown at <place>: ` where the tool names another place. A line that ends with `// <n> times` is put there so often, without these words. A file that says `No fault: ` holds none: it stands at its rule's limit.
 
@@ -16,17 +16,12 @@ use crate::tree::{Said, Tree};
 mod built;
 #[cfg(test)]
 mod census;
+mod places;
 mod stores;
 
 use built::{made_again, seeded};
+use places::programs;
 use stores::{cached, fetched};
-
-/// Where the files of each rule are put, by the folder of the faults of their language: each a program, or a module, of its own, so that no fault hides another.
-const PLACES: [(&str, &str); 3] = [
-    ("rust", "crates/wire/src/bin"),
-    ("typescript", "typescript/firstorder/src/planted"),
-    ("python", "python/planted"),
-];
 
 /// The folder of the planted faults.
 const PLANTED: &str = "tools/xtask/planted";
@@ -64,14 +59,6 @@ const UNPLANTED: [(&str, &str); 4] = [
     ),
 ];
 
-/// Returns the line of a planted file's fault: after its marker, two lines below the other marker, or the first.
-fn faulted(text: &str) -> usize {
-    let at = |marker: &str| text.lines().position(|line| line.contains(marker));
-    let line = at("The fault: ").map(|above| above + 2);
-    line.or(at("The fault, two lines down: ").map(|above| above + 3))
-        .unwrap_or(1)
-}
-
 /// Checks that a session's stop, answered by a program built from another folder, judges the copy with the copy's own tool: its findings block the turn, those of the tool's own checks among them.
 fn stopped_by_its_own_tool(tree: &Tree) {
     tree.write("target/given", "{}");
@@ -90,49 +77,13 @@ fn stopped_by_its_own_tool(tree: &Tree) {
     );
 }
 
-/// Puts each planted program beside the code of a crate, and each planted module beside the code of a package, and returns the place and rule of each of their faults.
-fn programs(tree: &Tree) -> BTreeSet<String> {
-    let mut planted = BTreeSet::new();
-    for (faults, place) in PLACES {
-        planted.extend(placed(tree, faults, place));
-    }
-    planted
-}
-
-/// Puts the planted files of the folder `faults` at `place`, each under the folder of its rule, and returns the place and rule of each of their faults.
-fn placed(tree: &Tree, faults: &str, place: &str) -> BTreeSet<String> {
-    let mut planted = BTreeSet::new();
-    for path in tree.listed(&format!("{PLANTED}/{faults}")) {
-        let (rule, file) = path
-            .strip_prefix(&format!("{PLANTED}/{faults}/"))
-            .unwrap()
-            .split_once('/')
-            .unwrap();
-        let text = repeated(&tree.read(&path));
-        let put = format!("{place}/{rule}/{file}");
-        tree.write(&put, &text);
-        let line = faulted(&text);
-        if !text.contains("No fault: ") {
-            planted.insert(format!("{put}:{line}: {rule}"));
-        }
-        // Another tool's lint that meets the same fault, which the rule's finding stands beside.
-        let beside = text
-            .split_once("(with `")
-            .and_then(|(_, rest)| rest.split_once("` beside)"));
-        if let Some((other, _)) = beside {
-            planted.insert(format!("{put}:{line}: {other}"));
-        }
-    }
-    planted
-}
-
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
-/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The client's packages come from the store that the checkout's install filled, and the tools of Python from uv's cache, and no registry is asked. The copy starts with what the checkout built of the crates that the workspace takes from outside it, each file with the time that it has in the checkout, which cargo takes as it takes any build that it judges made, so that the copy builds its own crates and no other again. The test hands the run the pinned tools' folder first on its `PATH`, and then a Node of the machine's own, which refuses, before the caller's.
+/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The faults of TypeScript stand beside the code of the client and of the tools of `ui/`, an import across the edge of a package beside the code of each package of `ui/`, and an export that does not state its type beside the kit's. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The packages of the client and of `ui/` come from the store that the checkout's install filled, and the tools of Python from uv's cache, and no registry is asked. The copy starts with what the checkout built of the crates that the workspace takes from outside it, each file with the time that it has in the checkout, which cargo takes as it takes any build that it judges made, so that the copy builds its own crates and no other again. The test hands the run the pinned tools' folder first on its `PATH`, and then a Node of the machine's own, which refuses, before the caller's.
 ///
 /// Expected behavior:
 /// - the copy's build of its own tool makes nothing again of a crate from outside the workspace, or the test names each that it made;
-/// - the client and the tools of Python install offline, the client on the pinned Node from any shell, or the test says which store or cache lacks what;
+/// - the client, the workspace of `ui/` and the tools of Python install offline, the packages on the pinned Node from any shell, or the test says which store or cache lacks what;
 /// - the run exits 1, and no tool fails;
 /// - its findings are the planted ones, each with its rule, its file and its line, and nothing else. So a setting that is loosened, a check that is dropped and a fault in the copied code each fail here;
 /// - a session's stop there, answered by a program built elsewhere, blocks the turn with the findings of the copy's own tool.
@@ -341,7 +292,7 @@ fn a_linker_reaches_a_check_and_flags_do_not() {
     assert_eq!(said.exit, Some(0), "{}", said.err);
 }
 
-/// Runs the checks that are no test, by the copy's own `tool`, where all else tells them something other than the repository does, and prints what they find as JSON. The client's packages, and the tools of Python, are installed first, offline, from what the checkout fetched.
+/// Runs the checks that are no test, by the copy's own `tool`, where all else tells them something other than the repository does, and prints what they find as JSON. The packages of the client and of `ui/`, and the tools of Python, are installed first, offline, from what the checkout fetched.
 fn told_otherwise(tree: &Tree, tool: &str) -> Said {
     let verify = format!("{tool} verify --fast --format json");
     // A person's own settings lay code out in another way. Where cargo and Rust live is said, since they are looked for in the same folder.
@@ -376,17 +327,19 @@ fn told_otherwise(tree: &Tree, tool: &str) -> Said {
         .each_ref()
         .map(|(name, place)| (*name, place.as_str()));
     let set = [&OUTSIDE[..], &places, &fetched, &cached].concat();
-    // The client's packages come from the store that the checkout's install filled, and from no registry.
-    let install = "target/tools/bin/pnpm --dir typescript/firstorder install --frozen-lockfile";
-    let installed = tree.run_with(install, &set);
-    assert_eq!(
-        installed.exit,
-        Some(0),
-        "pnpm's store at `{}` does not hold every package of the client's lock, and this test asks no registry: run `cargo xtask doctor --install` in the checkout, which fills it, and run the test again. pnpm said: {}{}",
-        fetched[0].1,
-        installed.out,
-        installed.err
-    );
+    // The packages of the client and of `ui/` come from the store that the checkout's install filled, and from no registry.
+    for package in ["typescript/firstorder", "ui"] {
+        let install = format!("target/tools/bin/pnpm --dir {package} install --frozen-lockfile");
+        let installed = tree.run_with(&install, &set);
+        assert_eq!(
+            installed.exit,
+            Some(0),
+            "pnpm's store at `{}` does not hold every package of the lock of `{package}`, and this test asks no registry: run `cargo xtask doctor --install` in the checkout, which fills it, and run the test again. pnpm said: {}{}",
+            fetched[0].1,
+            installed.out,
+            installed.err
+        );
+    }
     // The tools of Python come from the cache that the checkout's install filled, and from no index.
     let sync = "target/tools/bin/uv sync --directory python --locked";
     let synced = tree.run_with(sync, &set);
@@ -413,19 +366,6 @@ fn begin(tree: &Tree) {
         "git update-ref refs/remotes/origin/main {}",
         base.trim()
     ));
-}
-
-/// Returns the text with each line that ends with `// <n> times` put there so often.
-fn repeated(text: &str) -> String {
-    let lines = text.lines().map(|line| {
-        let words: Vec<&str> = line.rsplitn(4, ' ').collect();
-        let (code, times) = match words[..] {
-            ["times", times, "//", code] => (code.trim_end(), times.parse().unwrap()),
-            _ => (line, 1),
-        };
-        format!("{code}\n").repeat(times)
-    });
-    lines.collect()
 }
 
 /// Every lint that the root manifest switches on has a planted fault, or a reason why it has none.

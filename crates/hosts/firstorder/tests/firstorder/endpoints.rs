@@ -5,21 +5,24 @@ use std::io::Write;
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::thread;
 
+use access_application::{Token, TokenType};
 use serde_json::{Value, json};
+use wire::access::OrganisationId;
 use wire::endpoints::LIMIT;
 
 use crate::calls::{
     CARD, CARD_VIEW, COMMITTED, First, OTHER, answer, answer_unread, by, create, http, pairs, read,
     request, served,
 };
+use crate::logged::lost;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::schema::admitted;
-use crate::serve::{LOST, fresh, stopped_with_errors};
+use crate::serve::{fresh, stopped_with_errors};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created by it; then the card 1 is read with no token, and with a text that is no token of ours; the card 2 is created with no token; a command that the program does not know is sent to the card 1 with no token, no key and a body that is no JSON; last, the cards 1 and 2 are read by the first token.
+/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created by it; then the card 1 is read with no token, with a text that is no token of ours, with the first token's text whose checksum's last character is changed, and with a laptop's token of the organisation `beta`, which the program does not serve; the card 2 is created with no token; a command that the program does not know is sent to the card 1 with no token, no key and a body that is no JSON; last, the cards 1 and 2 are read by the first token.
 ///
 /// Expected behavior:
 /// - each call without a live token is answered 401 `not_signed_in`, in an envelope that the contract admits, with no card in it;
@@ -32,6 +35,11 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
     let token = server.token.clone().unwrap();
     let (listen, path) = (server.listen, format!("/v1/cards/{CARD}"));
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
+    let mut summed = token.clone();
+    let last = summed.pop().unwrap();
+    summed.push(if last == 'A' { 'B' } else { 'A' });
+    let beta: OrganisationId = "beta".parse().unwrap();
+    let elsewhere = Token::made(TokenType::Laptop, &beta, &[9; 32]);
 
     let unsigned = [
         http(listen, "GET", &path, &[], ""),
@@ -40,6 +48,20 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
             "GET",
             &path,
             &[("Authorization", "Bearer fo_laptop_not-a-token")],
+            "",
+        ),
+        http(
+            listen,
+            "GET",
+            &path,
+            &[("Authorization", &format!("Bearer {summed}"))],
+            "",
+        ),
+        http(
+            listen,
+            "GET",
+            &path,
+            &[("Authorization", &format!("Bearer {}", elsewhere.written()))],
             "",
         ),
         http(
@@ -345,7 +367,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 /// - both are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
 /// - the read's fix says to send it again, and the create's to send it again under the same key;
 /// - the program stops on a request to end, with exit 0, and its one line;
-/// - each line of its standard error is the engine's for a beat that met the store lost, which names its failure by its code alone, and nothing of the install.
+/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed with the code that a store lost gives, which names its failure by its code alone, and nothing of the install.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
     let test = fresh().await;
@@ -382,8 +404,5 @@ async fn a_store_that_went_away_answers_busy() {
         ]
     );
     assert_eq!(exit, Some(0), "{line}");
-    assert!(
-        errors.iter().all(|error| LOST.contains(&error.as_str())),
-        "{errors:?}"
-    );
+    assert!(errors.iter().all(|error| lost(error)), "{errors:?}");
 }

@@ -5,18 +5,14 @@ use std::slice;
 use std::str::FromStr;
 
 use access_infrastructure::testing::Empty;
-use access_ports::Found;
-use firstorder_access_application::{First, Store, Token, TokenType, first_token};
+use access_ports::suite::Stores;
+use access_ports::{Failure, Found};
+use firstorder_access_application::{First, Store, TokenType, first_token};
 use wire::Sample;
 use wire::access::Role;
 use wire::policy::{self, People, Person};
 
-use crate::given::{actor, address};
-
-/// Returns the laptop's token whose 32 bytes are each `n`.
-fn token(n: u8) -> Token {
-    Token::made(TokenType::Laptop, &[n; 32])
-}
+use crate::given::{actor, address, elsewhere, ours, token};
 
 /// Returns the sample people, whose owner is `grace@example.com`, with a second owner, `Hopper@Example.com`, listed last.
 fn people() -> People {
@@ -34,12 +30,12 @@ fn people() -> People {
 
 /// Keeps the first token `n` with the id `id` in a unit of its own, and returns what it did.
 async fn kept(empty: &Empty, people: &People, id: u8, n: u8) -> First {
-    let store = empty.store();
-    let unit = empty.begin().await.unwrap();
+    let store = empty.store_of(&ours());
+    let unit = empty.begin_now(&ours()).await.unwrap();
     let (unit, first) = first_token(&store, unit, people, actor(id), &token(n))
         .await
         .unwrap();
-    empty.finish(unit).await.unwrap();
+    empty.finish(unit).await;
     first
 }
 
@@ -57,11 +53,19 @@ async fn the_first_token_is_kept_for_the_first_owner_once() {
 
     let first = kept(&empty, &people, 1, 1).await;
     let second = kept(&empty, &people, 2, 2).await;
-    let one = empty.store().token(&token(1).hash()).await.unwrap();
-    let two = empty.store().token(&token(2).hash()).await.unwrap();
-    let unit = empty.begin().await.unwrap();
+    let one = empty
+        .store_of(&ours())
+        .token(&token(1).hash())
+        .await
+        .unwrap();
+    let two = empty
+        .store_of(&ours())
+        .token(&token(2).hash())
+        .await
+        .unwrap();
+    let unit = empty.begin_now(&ours()).await.unwrap();
     let (_, grace) = empty
-        .store()
+        .store_of(&ours())
         .actor(unit, &address("grace@example.com"), actor(5))
         .await
         .unwrap();
@@ -89,16 +93,16 @@ async fn the_first_token_is_kept_for_the_first_owner_once() {
 #[tokio::test]
 async fn no_first_token_is_kept_where_another_owner_holds_a_live_one() {
     let empty = Empty::create().await.unwrap();
-    let store = empty.store();
+    let store = empty.store_of(&ours());
     let hopper = address("hopper@example.com");
-    let unit = empty.begin().await.unwrap();
+    let unit = empty.begin_now(&ours()).await.unwrap();
     let (unit, _) = store.live(unit, slice::from_ref(&hopper)).await.unwrap();
     let (unit, holder) = store.actor(unit, &hopper, actor(9)).await.unwrap();
     let unit = store
         .keep_token(unit, &token(9).hash(), holder, TokenType::Laptop)
         .await
         .unwrap();
-    empty.finish(unit).await.unwrap();
+    empty.finish(unit).await;
 
     let first = kept(&empty, &people(), 1, 1).await;
     let one = store.token(&token(1).hash()).await.unwrap();
@@ -106,6 +110,36 @@ async fn no_first_token_is_kept_where_another_owner_holds_a_live_one() {
 
     assert_eq!(first, First::Held);
     assert_eq!(one, Found::NotKept);
+}
+
+/// A first token whose text names another organisation than the store's is misused, and keeps nothing: a token is kept in the organisation that its text names, where alone it is looked up.
+///
+/// Scenario: with the sample people, whose owner is Grace, the token 1 of `beta` is kept as the first token in a unit of the store of `test`; then that token is read by its hash, and Grace's actor is asked for with the id 5 in a later unit.
+///
+/// Expected behavior:
+/// - the keeping is `Misused`;
+/// - the token is not kept, and Grace's actor is the actor 5, which no earlier unit kept.
+#[tokio::test]
+async fn a_first_token_of_another_organisation_is_misused_and_keeps_nothing() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store_of(&ours());
+    let people = People::samples().remove(0);
+    let unit = empty.begin_now(&ours()).await.unwrap();
+
+    let refused = first_token(&store, unit, &people, actor(1), &elsewhere(1))
+        .await
+        .err();
+    let found = store.token(&elsewhere(1).hash()).await.unwrap();
+    let unit = empty.begin_now(&ours()).await.unwrap();
+    let (_, grace) = store
+        .actor(unit, &address("grace@example.com"), actor(5))
+        .await
+        .unwrap();
+    empty.remove().await.unwrap();
+
+    assert!(matches!(refused, Some(Failure::Misused(_))), "{refused:?}");
+    assert_eq!(found, Found::NotKept);
+    assert_eq!(grace, actor(5));
 }
 
 /// A policy that names no owner keeps no first token.
@@ -121,7 +155,11 @@ async fn a_policy_that_names_no_owner_keeps_no_first_token() {
     people.person.retain(|person| person.role != Role::Owner);
 
     let first = kept(&empty, &people, 1, 1).await;
-    let one = empty.store().token(&token(1).hash()).await.unwrap();
+    let one = empty
+        .store_of(&ours())
+        .token(&token(1).hash())
+        .await
+        .unwrap();
     empty.remove().await.unwrap();
 
     assert_eq!(first, First::NoOwner);

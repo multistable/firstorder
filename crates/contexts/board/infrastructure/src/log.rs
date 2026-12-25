@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a unit writes its lines: under the head, each with the next `seq`, its card's next revision and the unit's time, and with each card's row, each board's next number and each card's links moved on.
+//! How a unit writes its lines: under its organisation's head, each with the organisation's next `seq`, its card's next revision and the unit's time, and with each card's row, each board's next number and each card's links moved on, all in the unit's organisation.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -14,13 +14,14 @@ use crate::lines::{body, creation, number, seq_column, time, via};
 use crate::links;
 use crate::steps::{self, BOARD, CARD, HEAD, TIME};
 
-/// Writes `lines`, in their order, as the port's `append` says, and returns them as the log holds them.
+/// Writes `lines`, in their order, in the log of the organisation `org`, as the port's `append` says, and returns them as the log holds them.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the time was read, for a line on a card that the unit did not name by its lock, for a card created without its board's lock, or for a line other than a card's creation on a card that the store does not hold; [`Failure::Raced`] where another unit kept a card of the same id first; [`Failure::Corrupt`] for a number past its bound, or where the head is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the time was read, for a line on a card that the unit did not name by its lock, for a card created without its board's lock, or for a line other than a card's creation on a card that the store does not hold; [`Failure::Raced`] where another unit kept a card of the same id first; [`Failure::Corrupt`] for a number past its bound; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn append(
     mut unit: Transaction,
+    org: &str,
     lines: &[Line],
 ) -> Result<(Transaction, Vec<Entry>), Failure> {
     named(&unit, lines)?;
@@ -28,24 +29,24 @@ pub(crate) async fn append(
         .map_err(|_| Failure::Misused("The head was locked out of order."))?;
     let micros = unit.time().await.map_err(read)?;
     let at = time(micros)?;
-    let first = head(&mut unit, lines.len()).await?;
+    let first = head(&mut unit, org, lines.len()).await?;
     let mut revisions: BTreeMap<CardId, NonZeroU32> = BTreeMap::new();
     let mut created: BTreeMap<BoardId, u32> = BTreeMap::new();
     let mut entries = Vec::with_capacity(lines.len());
     for (line, seq) in lines.iter().zip(first..) {
         let revision = if let Some(card) = creation(&line.event) {
-            keep_card(&mut unit, line.card, &card.board, card.number).await?;
+            keep_card(&mut unit, org, line.card, &card.board, card.number).await?;
             let count = created.entry(card.board.clone()).or_default();
             *count = count.saturating_add(1);
             NonZeroU32::MIN
         } else {
             let last = revisions.get(&line.card).copied();
-            next_revision(&mut unit, line, last).await?
+            next_revision(&mut unit, org, line, last).await?
         };
         revisions.insert(line.card, revision);
         let seq = Seq::new(seq.unsigned_abs()).ok_or_else(|| past_seq(seq))?;
-        write(&mut unit, line, seq, revision, micros).await?;
-        links::keep(&mut unit, line).await?;
+        write(&mut unit, org, line, seq, revision, micros).await?;
+        links::keep(&mut unit, org, line).await?;
         entries.push(Entry {
             seq,
             spot: Some(Spot {
@@ -62,7 +63,8 @@ pub(crate) async fn append(
     }
     for (card, revision) in revisions {
         sqlx::query!(
-            "UPDATE cards SET revision = $2 WHERE id = $1",
+            "UPDATE cards SET revision = $3 WHERE org = $1 AND id = $2",
+            org,
             card.as_uuid(),
             i64::from(revision.get())
         )
@@ -71,7 +73,7 @@ pub(crate) async fn append(
         .map_err(|error| of(&error))?;
     }
     for (board, count) in created {
-        move_number(&mut unit, &board, count).await?;
+        move_number(&mut unit, org, &board, count).await?;
     }
     Ok((unit, entries))
 }
@@ -98,14 +100,19 @@ fn named(unit: &Transaction, lines: &[Line]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Moves the head on by `count` lines, and returns the `seq` of the first of them. The head's row stays locked until the unit ends, so that no other unit numbers a line meanwhile. A `seq` past its bound is refused as its line is numbered.
-async fn head(unit: &mut Transaction, count: usize) -> Result<i64, Failure> {
+/// Moves the head of the organisation `org` on by `count` lines, and returns the `seq` of the first of them. An organisation that has no row of the head stands at 0, and the statement that moves its head makes its row, under the row's lock, as it moves one that is there. The row stays locked until the unit ends, so that no other unit of the organisation numbers a line meanwhile, and a unit of another organisation waits for its own row alone; of two units that make an organisation's row at once, the second waits for the first and then moves the row that the first kept. A `seq` past its bound is refused as its line is numbered.
+async fn head(unit: &mut Transaction, org: &str, count: usize) -> Result<i64, Failure> {
     let count = i64::try_from(count).unwrap_or(i64::MAX);
-    let last = sqlx::query_scalar!("UPDATE head SET seq = seq + $1 RETURNING seq", count)
-        .fetch_optional(unit.connection())
-        .await
-        .map_err(|error| of(&error))?
-        .ok_or_else(|| Failure::Corrupt("The log's head is missing.".to_owned()))?;
+    let last = sqlx::query_scalar!(
+        "INSERT INTO head AS kept (org, seq) VALUES ($1, $2)
+        ON CONFLICT (org) DO UPDATE SET seq = kept.seq + EXCLUDED.seq
+        RETURNING seq",
+        org,
+        count
+    )
+    .fetch_one(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
     Ok(last.saturating_sub(count).saturating_add(1))
 }
 
@@ -116,15 +123,17 @@ fn past_seq(seq: i64) -> Failure {
     ))
 }
 
-/// Keeps the row of `card`, created on `board` with `number`, at its first revision.
+/// Keeps the row of `card`, created on `board` with `number`, at its first revision, in the organisation `org`.
 async fn keep_card(
     unit: &mut Transaction,
+    org: &str,
     card: CardId,
     board: &BoardId,
     number: NonZeroU32,
 ) -> Result<(), Failure> {
     sqlx::query!(
-        "INSERT INTO cards (id, board, number, revision) VALUES ($1, $2, $3, 1)",
+        "INSERT INTO cards (org, id, board, number, revision) VALUES ($1, $2, $3, $4, 1)",
+        org,
         card.as_uuid(),
         board.as_str(),
         i64::from(number.get())
@@ -135,16 +144,18 @@ async fn keep_card(
     .map_err(|error| raced_on(pg::Failure::of(&error), Some(CARD_ID)))
 }
 
-/// Returns the revision of `line`'s card after it: one past `last`, its revision after the unit's last line on it, or else past the revision that its row keeps.
+/// Returns the revision of `line`'s card after it: one past `last`, its revision after the unit's last line on it, or else past the revision that its row in the organisation `org` keeps.
 async fn next_revision(
     unit: &mut Transaction,
+    org: &str,
     line: &Line,
     last: Option<NonZeroU32>,
 ) -> Result<NonZeroU32, Failure> {
     let last = match last {
         Some(last) => i64::from(last.get()),
         None => sqlx::query_scalar!(
-            "SELECT revision FROM cards WHERE id = $1",
+            "SELECT revision FROM cards WHERE org = $1 AND id = $2",
+            org,
             line.card.as_uuid()
         )
         .fetch_optional(unit.connection())
@@ -163,18 +174,21 @@ async fn next_revision(
     })
 }
 
-/// Writes the row of `line`, numbered `seq`, its card at `revision` after it, at the unit's time, `micros` since the Unix epoch.
+/// Writes the row of `line` in the log of the organisation `org`, numbered `seq`, its card at `revision` after it, at the unit's time, `micros` since the Unix epoch, with the board that its card's row says: the card's row is kept before its first line, and a card never moves to another board.
 async fn write(
     unit: &mut Transaction,
+    org: &str,
     line: &Line,
     seq: Seq,
     revision: NonZeroU32,
     micros: i64,
 ) -> Result<(), Failure> {
     sqlx::query!(
-        "INSERT INTO events (seq, card, revision, at, actor, via, kind, v, body, policy, cause)
-        VALUES ($1, $2, $3, timestamptz 'epoch' + $4::bigint * interval '1 microsecond',
-            $5, $6, $7, $8, $9, $10, $11)",
+        "INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
+        VALUES ($1, $2, $3, $4, (SELECT board FROM cards WHERE org = $1 AND id = $3),
+            timestamptz 'epoch' + $5::bigint * interval '1 microsecond',
+            $6, $7, $8, $9, $10, $11, $12)",
+        org,
         seq_column(seq),
         line.card.as_uuid(),
         i64::from(revision.get()),
@@ -193,10 +207,17 @@ async fn write(
     .map_err(|error| of(&error))
 }
 
-/// Moves `board`'s next number on by `count`, the cards that the unit created on it.
-async fn move_number(unit: &mut Transaction, board: &BoardId, count: u32) -> Result<(), Failure> {
+/// Moves `board`'s next number on by `count`, the cards that the unit created on it, in the organisation `org`.
+async fn move_number(
+    unit: &mut Transaction,
+    org: &str,
+    board: &BoardId,
+    count: u32,
+) -> Result<(), Failure> {
     let next = sqlx::query_scalar!(
-        "UPDATE boards SET next_number = next_number + $2 WHERE id = $1 RETURNING next_number",
+        "UPDATE boards SET next_number = next_number + $3 WHERE org = $1 AND id = $2
+        RETURNING next_number",
+        org,
         board.as_str(),
         i64::from(count)
     )

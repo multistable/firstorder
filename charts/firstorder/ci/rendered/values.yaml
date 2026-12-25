@@ -176,7 +176,7 @@ spec:
       containers:
         - name: front
           image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          # The front alone, listening on every address of the pod: the program listens on the
+          # The front alone, listening on every IPv4 address of the pod: the program listens on the
           # loopback address where it is not told, which nothing outside the pod reaches.
           args:
             - serve

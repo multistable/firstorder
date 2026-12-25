@@ -11,7 +11,6 @@ use std::net::SocketAddr;
 use std::pin::pin;
 use std::time::Duration;
 
-use access_infrastructure::DatabaseRoles;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -21,7 +20,7 @@ use cli::{Refused, Serve, Serving};
 use flow_application::RENEW_SECONDS;
 use flow_processes::Every;
 use landing_application::Landing;
-use pg::{Address, Database, Timeouts};
+use pg::{Address, Database, DatabaseRoles, Timeouts};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -59,8 +58,6 @@ pub(crate) struct Server<'a> {
     pub(crate) forge: OnGitHub<'a>,
     /// What the program sets of `serve`.
     pub(crate) settings: Settings,
-    /// Writes a line to the program's standard error: a failure that the engine tells.
-    pub(crate) errors: fn(&str),
 }
 
 impl Serve for Server<'_> {
@@ -72,20 +69,12 @@ impl Serve for Server<'_> {
         runtime(tokio::runtime::Builder::new_multi_thread())?.block_on(async {
             let forge = self.forge.forge()?;
             let landing = Landing::new(forge);
-            served(
-                serving,
-                self.settings,
-                landing,
-                signals,
-                saying,
-                self.errors,
-            )
-            .await
+            served(serving, self.settings, landing, signals, saying).await
         })
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's and the flow's stores on it bound to the one organisation that it serves, makes that organisation where its policy names an owner and it is not kept already, and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and `errors` writes each failure that it tells to standard error. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
+/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's and the flow's stores on it bound to the one organisation that it serves, makes that organisation where its policy names an owner and it is not kept already, and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
 ///
 /// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says that it listens only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where. The policy was read and judged before it is handed here.
 async fn served<S, F>(
@@ -94,7 +83,6 @@ async fn served<S, F>(
     landing: Landing,
     stops: S,
     saying: &mut dyn FnMut(&Saying) -> bool,
-    errors: fn(&str),
 ) -> Result<Served, Box<Refused>>
 where
     S: FnOnce() -> Result<F, Box<Refused>>,
@@ -153,7 +141,6 @@ where
         cut(begun, settings.stop),
         engine,
         saying,
-        errors,
         settings.stop,
     )
     .await?;
@@ -163,7 +150,7 @@ where
     })
 }
 
-/// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells with `errors`; then ends the loop after its beat in flight, which it waits for `bound` at most, and says a stand-by that this last beat told. Taking the lease is not said.
+/// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells as a log line; then ends the loop after its beat in flight, which it waits for `bound` at most, and says a stand-by that this last beat told. Taking the lease is not said.
 ///
 /// # Errors
 ///
@@ -173,7 +160,6 @@ async fn beside(
     cut: impl Future<Output = ()>,
     engine: engine::Engine,
     saying: &mut dyn FnMut(&Saying) -> bool,
-    errors: fn(&str),
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
     let (halt, halted) = oneshot::channel::<()>();
@@ -185,11 +171,8 @@ async fn beside(
             let _ = halted.await;
         };
         flow_processes::run(&engine, &mut ticks, halted, |told| {
-            match engine::line(&told) {
-                Some(line) => errors(&line),
-                None => {
-                    let _ = standing.send(());
-                }
+            if crate::logging::told(&told).is_some() {
+                let _ = standing.send(());
             }
         })
         .await;

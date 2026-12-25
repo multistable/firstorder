@@ -11,6 +11,23 @@ use crate::{Database, Failure, Reading, Transaction};
 /// The start of each setting under which a run of migrations tells them a role's name: the caller's key follows it.
 pub const TOLD: &str = "firstorder.";
 
+/// Two roles' names that a run of migrations is told together, under the keys `callers` and `platform`, each as [`TOLD`] and its key, by [`DatabaseRoles::told`]. What each role may do is its caller's to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DatabaseRoles<'a> {
+    /// The name told under the key `callers`.
+    pub callers: &'a str,
+    /// The name told under the key `platform`.
+    pub platform: &'a str,
+}
+
+impl<'a> DatabaseRoles<'a> {
+    /// Returns each name under its key, `callers` and `platform`, as [`migrate`] tells them: the keys that a crate whose migrations grant to both declares as `told` under `[package.metadata.migrations]`.
+    #[must_use]
+    pub const fn told(self) -> [(&'static str, &'a str); 2] {
+        [("callers", self.callers), ("platform", self.platform)]
+    }
+}
+
 /// Why a context's migrations did not run, or why [`fits`] could not say whether they fit, from a closed set. A run that did not end well kept nothing: no migration, and no history of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unmigrated {
@@ -75,7 +92,7 @@ impl From<Unmigrated> for Reading {
 ///
 /// Two runs at once take turns: each first takes a lock of the transaction's own, named by `history`, which it holds until the transaction ends, whether it ends well or not. The second then finds the first's history, and runs nothing again.
 ///
-/// A history may hold migrations that `migrations` does not: later ones, which a newer release ran, as a release rolled back finds them. The run leaves them as they are, and runs those of `migrations` that the history lacks. Each migration leaves the schema readable by the release before it, so that such a release still reads it.
+/// A history may hold migrations that `migrations` does not: later ones, which a newer release ran, as a release rolled back finds them. The run leaves them as they are, so that a release rolled back still starts, and runs those of `migrations` that the history lacks. Each migration leaves the schema readable by the release before it, so that such a release still reads it.
 ///
 /// `history` is the context's own, and it names it from its first migration on. Called with another name for a history that a database keeps already, a run reads no history, and runs each migration again.
 ///

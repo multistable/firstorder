@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT card, command, receipt, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\"\n        FROM keys WHERE org = $1 AND actor = $2 AND key = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "card",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "keys",
+            "name": "card"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "command",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "keys",
+            "name": "command"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "receipt",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "keys",
+            "name": "receipt"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "9cb7e209ec803c6c78dff5a4d77e0bdf6377b128687a05d78d4d872c41f8d3a0"
+}

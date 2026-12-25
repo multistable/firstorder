@@ -176,7 +176,7 @@ spec:
       containers:
         - name: front
           image: registry.example/firstorder@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-          # The front alone, listening on every address of the pod: the program listens on the
+          # The front alone, listening on every IPv4 address of the pod: the program listens on the
           # loopback address where it is not told, which nothing outside the pod reaches.
           args:
             - serve

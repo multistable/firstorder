@@ -35,7 +35,7 @@
           "minimum": 1
         },
         "port": {
-          "description": "The port that the front listens on, on every address of its pod, and that its Service names. It is 1024 or more, since the program runs as a user that is not root, with no capability.",
+          "description": "The port that the front listens on, on every IPv4 address of its pod, and that its Service names. It is 1024 or more, since the program runs as a user that is not root, with no capability.",
           "type": "integer",
           "minimum": 1024,
           "maximum": 65535

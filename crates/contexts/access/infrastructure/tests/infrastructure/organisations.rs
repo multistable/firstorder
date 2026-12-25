@@ -5,11 +5,10 @@ use std::borrow::Cow;
 
 use access_ports::suite::{Stores, actor, email};
 use access_ports::{Organisation, Store};
-use pg::{Bound, Key};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES, bound};
+use pg::Key;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
-
-use crate::empty::{DatabaseRole, Empty, ROLES};
 
 /// Texts at each edge of an organisation's id: its length, its first character, and the characters that follow.
 const EDGES: [&str; 14] = [
@@ -34,7 +33,7 @@ async fn made(empty: &Empty, id: &str, address: &str, n: u8) -> ActorId {
     let id: OrganisationId = id.parse().unwrap();
     let store = empty.store_of(&id);
     let unit = empty.unbound().await;
-    let (unit, kept) = store.organisation(unit, &id).await.unwrap();
+    let (unit, kept) = store.organisation(unit).await.unwrap();
     let (unit, member) = store.actor(unit, &email(address), actor(n)).await.unwrap();
     let unit = store.member(unit, member).await.unwrap();
     store.finish(unit).await.unwrap();
@@ -51,7 +50,7 @@ async fn made(empty: &Empty, id: &str, address: &str, n: u8) -> ActorId {
 /// - each text that the type takes is a key.
 #[tokio::test]
 async fn the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key() {
-    let empty = Empty::create_as(DatabaseRole::Migrations).await;
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     let mut domain = Vec::new();
     for text in EDGES {
         let mut reading = empty.database().begin().await.unwrap();
@@ -63,7 +62,7 @@ async fn the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key() {
         drop(reading);
         domain.push(cast.and_then(|error| error.as_database_error()?.code().map(Cow::into_owned)));
     }
-    empty.remove().await;
+    empty.remove().await.unwrap();
     let typed: Vec<Option<String>> = EDGES
         .iter()
         .map(|text| {
@@ -91,7 +90,7 @@ async fn the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key() {
 /// - the keeping is refused by the row rule, with the code of a right not held, `42501`.
 #[tokio::test]
 async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
-    let empty = Empty::create_as(DatabaseRole::Migrations).await;
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     let grace = made(&empty, "acme", "grace@example.com", 1).await;
     let ada = made(&empty, "beta", "ada@example.com", 2).await;
     let mut granting = empty.database().begin().await.unwrap();
@@ -104,10 +103,10 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
     .unwrap();
     granting.finish().await.unwrap();
     let callers = empty.as_role(DatabaseRole::Callers);
-    let bound = |key: &str| Bound::new(callers.clone(), Key::read(key).unwrap());
+    let in_organisation = |key: &str| bound(callers.clone(), &key.parse().unwrap());
     let read = "SELECT org::text, actor FROM members ORDER BY org";
 
-    let mut in_acme = bound("acme").begin().await.unwrap();
+    let mut in_acme = in_organisation("acme").begin().await.unwrap();
     let acme: Vec<(String, uuid::Uuid)> = sqlx::query_as(read)
         .fetch_all(in_acme.connection())
         .await
@@ -118,7 +117,7 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
         .await
         .unwrap_err();
     drop(in_acme);
-    let mut in_beta = bound("beta").begin().await.unwrap();
+    let mut in_beta = in_organisation("beta").begin().await.unwrap();
     let beta: Vec<(String, uuid::Uuid)> = sqlx::query_as(read)
         .fetch_all(in_beta.connection())
         .await
@@ -130,7 +129,7 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
         .await
         .unwrap();
     drop(in_none);
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(acme, [("acme".to_owned(), grace.as_uuid())]);
     assert_eq!(beta, [("beta".to_owned(), ada.as_uuid())]);

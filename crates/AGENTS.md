@@ -19,7 +19,7 @@ The crates of the program: the program itself, its commands and the published la
 - [`contexts/flow/`](contexts/flow/AGENTS.md): what happens next to a piece of work.
 - [`contexts/landing/`](contexts/landing/AGENTS.md): whether a change may merge, and merging it.
 - [`hosts/`](hosts/): the program: it puts the parts together, and decides nothing.
-- [`hosts/firstorder/`](hosts/firstorder/): the program `firstorder`. It makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+- [`hosts/firstorder/`](hosts/firstorder/): the program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
 - [`mechanisms/`](mechanisms/AGENTS.md): closed languages and their readers, which know no word of the program.
 - [`utils/`](utils/AGENTS.md): helpers that decide nothing and know no part of the program. Each crate does one thing.
 - [`wire/`](wire/AGENTS.md): the published language: every shape that leaves the program.
@@ -38,6 +38,10 @@ Owns:
 - **provider**: an outside system where a board's people are met, which the program hears and tells. Each has one crate of the row `desks`.
 - **desk**: a place outside the program where a board's people are met, such as a channel of a chat tool or a team of a tracker, reached through its provider. The row `desks` is named for what its crates serve.
 - **driver (of an outside system)**: a library from outside the workspace that speaks to one. Only the crates that its line of [`deny.toml`](../deny.toml) lists may name it: MAP-006. The map and `deny.toml` say driver alone for it; flow owns **driver (of the engine)**.
+- **log line**: one JSON object that the program writes to its standard error through its one logger, of what the program did: read by whoever runs it, and never by a board's people. It is never a board's line of the log, which is a fact of the work, and nothing is written as both.
+- **event (of a log line)**: the field of a log line that says what happened, in words joined by dots, as `engine.advance`; never board's event.
+- **span**: one stretch of the program's work, such as a call outward, with fields of its own, under which its log lines stand.
+- **trace (of a request)**: the spans and the log lines of one request, and of what the program does of it, joined by one id; never the lake's trace.
 
 Reads from the specification: context, one of the five parts of the program that decide, as [`docs/spec/contexts.md`](../docs/spec/contexts.md) states it, with their order and the words that change meaning from one context to the next. Its code stands in its folder of the row `contexts`.
 

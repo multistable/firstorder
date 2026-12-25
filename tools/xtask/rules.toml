@@ -39,12 +39,12 @@ case = "tools/xtask/tests/xtask/github.rs::the_rules_of_main_are_those_the_file_
 unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights. The file names the rules that are live: one that is to come arrives with the change that applies it."
 
 [CLI-001]
-rule = "A line that names no command, or that its command's form does not take, is refused `usage` before any command runs: its details give the commands or the flags closest to what was given under `closest`, or each value of a declared choice under `valid`, and the one command that it offers to run next is `describe`, never a guess."
+rule = "A line that names no command and no group of commands, or that its command's form or a listing's does not take, is refused `usage` before any command runs: its details give the commands or the flags closest to what was given under `closest`, or each value of a declared choice under `valid`. A line that names no command and no group offers to run next the program's listing, `firstorder`, to which its fix points, and then `describe`; a line that a command's form or a listing's does not take offers `describe`; neither offers a guess."
 because = "since an agent takes a guess that it is offered for a confirmation, and a wrong line must change nothing"
 fix = "Declare what the command takes in its form, flags and choices among it, and let the program read the line by it before the command runs; offer no guess to run next."
-held = ["crates/cli/cli/src/answers.rs", "crates/cli/cli/src/words.rs"]
+held = ["crates/cli/cli/src/answers.rs", "crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers/listing.rs"]
 case = "crates/cli/cli/src/answers/tests.rs::a_line_is_read_by_its_commands_form_before_the_command_runs"
-unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; and how close a guess must be, which is a number of the reader's."
+unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; a group's words misspelt, which `closest` weighs against the commands' whole words alone, and so may answer with none; and how close a guess must be, which is a number of the reader's."
 
 [CLI-002]
 rule = "No usage refusal writes back a value that a word of its line gave: its message, its details and its fix name a flag up to any `=`, refuse a flag joined to its value by `=` as such, and say that a value is outside its choice without writing it."
@@ -62,10 +62,18 @@ held = ["crates/cli/cli/src/commands.rs", "crates/cli/cli/tests/cli/census.rs", 
 case = "crates/cli/cli/tests/cli/census.rs::a_planted_example_is_refused"
 unseen = "Whether an effect, a reach or a level is true of what the command does, which review holds; and an example that the program takes and that its server, its forge or its folder would refuse."
 
+[CLI-004]
+rule = "The program run with no word, and a group of commands run alone, list their groups and commands, read from the one list by their words, one entry each with its level: whole levels, the lowest first, the lowest always and each above it while the listing holds at most twelve entries, with `more`, the count of what it leaves out, which `--detail full` lists; and every command is listed by a listing."
+because = "so that an agent that has never seen the program finds a command in a few calls, and meets nothing of a higher level before a lower one"
+fix = "Give the command words that open with its group's word, or one word, and a level that keeps the lowest level of its group, and of the program's listing, within twelve entries."
+held = ["crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/tests/cli/census.rs"]
+case = "crates/cli/cli/tests/cli/census.rs::a_planted_listing_is_refused"
+unseen = "Whether a command's level is true of who meets it first, and whether the commands of a group belong together, which review holds."
+
 [CHART-001]
 rule = "Each chart of `charts/` has a schema of its values, `values.schema.json`, in which every object closes, by `false` or by a schema of the values that it does not name; and its `values.yaml`, and each file `<name>.yaml` under its `ci/values/` laid over it, passes the schema."
 because = "so that a value that is misspelt, or that the chart does not take, is refused before an install, and not passed over"
-fix = "Give each object of the schema an `additionalProperties` of `false`, or of a schema of the values that it does not name, and change the values, or the schema, so that helm takes them."
+fix = "Give each object of the schema an `additionalProperties` of `false`, or of a schema of the values that it does not name; where one gives an `additionalProperties` of `true` where `unevaluatedProperties` closes it, take the `true` away, since a `false` would refuse the keys that are named beside it; and change the values, or the schema, so that helm takes them."
 held = ["tools/xtask/src/checks/charts/values.rs", "tools/xtask/src/checks/charts.rs"]
 case = "tools/xtask/tests/xtask/charts/mod.rs::a_value_that_the_schema_does_not_take_is_refused"
 unseen = "A value that the schema takes and that no template reads; and a schema that takes a value of any form, as `{}` does, which closes nothing below it."
@@ -210,6 +218,55 @@ held = ["Cargo.toml", "tools/xtask/rules/LINTS-002.yml", ".oxlintrc.jsonc", "too
 case = "tools/xtask/planted/rust/LINTS-002"
 shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "rustc/unfulfilled_lint_expectations", "oxlint/typescript/ban-ts-comment", "oxlint/unicorn/no-abusive-eslint-disable"]
 unseen = "An `allow` that a macro writes, and a comment that turns ast-grep off and that a macro writes. It cannot itself be suppressed."
+
+[LOG-001]
+rule = "The program writes its log lines through one logger, which its host sets up once on the writer that `main` hands it: each log line one JSON object on standard error, of the targets and at the levels that `FIRSTORDER_LOG` names in the syntax of `tracing-subscriber`'s filter of targets, its bare level the program's own targets' alone, and of a dependency only where it names the dependency's target; by default, and where the value is empty, of the program's own targets at `warn` and above, and of no dependency; a value with a bare word that is no level, or that the filter does not read, leaves the default and is told by one log line that never holds it; standard output stays the answer alone."
+because = "so that what an operator reads of the program can be searched, and what a caller parses is never mixed with it"
+fix = "Write a log line with a macro of `tracing`, which the host's logger writes; set up no other logger, and print nothing."
+held = ["crates/hosts/firstorder/src/logging.rs", "Cargo.toml", "clippy.toml"]
+case = "crates/hosts/firstorder/tests/firstorder/logged/mod.rs::a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone"
+unseen = "A second logger, or a writer that a crate hands a logger of its own, which review holds. A print beside the logger is OUT-001's, whose lints refuse it."
+
+[LOG-002]
+rule = "What a log line's reader can search for is a field: an id, a count or a code is given as one, as `card = %card`, and never formatted into the message; and the organisation's key is the field `org`, under no other name."
+because = "so that a log line is found by its fields, and every line of one organisation by one name"
+fix = "Give the value as a field and take it out of the message; name the organisation's key `org`."
+held = ["tools/xtask/rules/LOG-002.yml", "tools/xtask/rules/LOG-002.org.yml", "tools/xtask/patterns/logs.yml", "tools/xtask/patterns/fields.yml", "tools/xtask/patterns/instrument.yml"]
+case = "tools/xtask/planted/crates/utils/logged"
+unseen = "A message that a macro of the code builds, or a `format!` given as a field's value; a macro of `tracing` renamed in another file, or reached through a crate that names it again; the organisation's key under a name that the rule does not list, as a middle part of a dotted name, or as a value of a field of another name; and a span's field given later by `Span::record`, which review holds."
+
+[LOG-003]
+rule = "A log line at `info` or above carries a dotted `event`, a literal of words joined by dots that says what happened, as `event = \"engine.advance\"`."
+because = "so that a log line is counted by what happened"
+fix = "Give the log line `event = \"<part>.<what happened>\"`, and an `outcome` where it ends something."
+held = ["tools/xtask/rules/LOG-003.yml"]
+case = "tools/xtask/planted/crates/utils/logged"
+unseen = "That a log line which ends something carries an `outcome`, and that its `event` names what happened, which review holds; `event!`, which names its level as a value; a macro of `tracing` renamed in another file, or reached through a crate that names it again; and the log lines that `err` and `ret` of `#[instrument]` write, which LOG-005 and LOG-006 refuse."
+
+[LOG-005]
+rule = "A function that hands a failure on does not also log it: the edge that handles the failure logs it once; so `#[instrument]` takes no `err`, which logs what its function returns. A failure is handed on where what is returned holds it whole: itself, an argument or a field's value of its own, or its `into`, `clone` or `to_owned`, in an `Err`, a closure of `map_err` or `or_else`, or past `inspect_err`; a value made from a part of it, as its code, is the edge's own answer."
+because = "so that one failure is one log line"
+fix = "Return the failure and log nothing where it is handed on, and give `#[instrument]` no `err`; log the failure at the edge that handles it: a failure that becomes a refusal is logged once there, with its code, and the refusal, made from that code and never holding the failure whole, is not logged again as a failure."
+held = ["tools/xtask/rules/LOG-005.yml", "tools/xtask/patterns/logs.yml", "tools/xtask/patterns/instrument.yml"]
+case = "tools/xtask/planted/crates/utils/logged"
+unseen = "A log line in a closure that a failure passes through other than `map_err`, `inspect_err` and `or_else`, or in a function that it calls; a log line before the failure is returned by `?`; a failure's log line that stands under no `Err` arm and no `if let Err` whose bound failure the `Err` after it hands on whole, as a plain `if` that logs `outcome = \"failed\"` and then returns a failure made there; a failure bound by `ref`; and a method of the failure other than `into`, `clone` and `to_owned` that gives it back whole, which review holds. Where a shape cannot tell a fault from the edge that handles a failure, the rule does not refuse. A chain that logs in `inspect_err` and drops the failure only after another call, as `map`, is refused."
+
+[LOG-006]
+rule = "No log line holds free text: never a card's words, a comment, a payload or a secret, and of a failure its type and its code, never a message that came from outside; so `#[instrument]` takes `skip_all` with the fields that it names and no `ret`, and no field of a log line, of a span or of `#[instrument]` is written by `Debug`."
+because = "since a log line is kept and read where a person's words and a secret must never be"
+fix = "Give `#[instrument]` `skip_all`, name each field and give it no `ret`; write a field by `%` from a type that says only its id or its code."
+held = ["tools/xtask/rules/LOG-006.yml", "tools/xtask/patterns/logs.yml", "tools/xtask/patterns/fields.yml", "tools/xtask/patterns/instrument.yml"]
+case = "tools/xtask/planted/crates/utils/logged"
+unseen = "What a field written by `%`, or given with no sigil, writes, which is its type's own text and may be anything: a `&str` is written word for word, and a failure by its `Display`. Also a message given as a constant that holds words from outside, a span's macro renamed by a `use` or reached through a crate that names it again, and a span's field given later by `Span::record`, which review holds."
+
+[LOG-009]
+rule = "A cause is kept: a failure that wraps another keeps it as its typed value, and nothing outside a test unwraps, expects or panics; a test may, as `clippy.toml` admits."
+because = "so that a log line at the edge says a failure's cause by its type and its code"
+fix = "Return the failure as a value, and keep the failure that it wraps as a field of its type."
+held = ["Cargo.toml", "clippy.toml"]
+case = "tools/xtask/planted/rust/unwrap_used"
+shown = ["clippy/unwrap_used", "clippy/expect_used", "clippy/panic"]
+unseen = "That a wrapped failure is kept as its typed value and not as its text, and an `assert!` outside a test, which panics where it does not hold, which review holds."
 
 [MAP-001]
 rule = "A crate's tests may import the crate itself, to turn on a feature of its own for them, which crosses no place; beyond that, a crate imports only what `crates/map.toml` lets its row, its context and its layer import."

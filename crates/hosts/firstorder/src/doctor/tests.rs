@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The replay that `doctor --replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it, and one that cannot be reached.
 
+use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::Empty;
 use board_ports::Store;
 use board_ports::suite::{board, card, created};
@@ -14,14 +15,14 @@ use crate::handed::address;
 use crate::refused::parts;
 use crate::unreached::NOWHERE;
 
-/// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each.
+/// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each, in the one organisation that the program serves, whose rows `doctor --replay` reads.
 async fn two_cards() -> Empty {
     let empty = Empty::create().await.unwrap();
     empty
         .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
         .await
         .unwrap();
-    let store = empty.store();
+    let store = PostgresStore::new(crate::database::local(empty.database()).unwrap());
     let main = board("main");
     for (number, id) in [(1, card(1)), (2, card(2))] {
         let unit = store.begin().await.unwrap();
@@ -134,7 +135,7 @@ async fn the_replay_answers_where_every_transaction_only_reads() {
 
 /// A newer program's history fits, and a card that holds its line is counted newer and refuses nothing.
 ///
-/// Scenario: two cards are created, one line each; a later migration, 4, is written by hand into the board's history, as a newer release would run it, and a line of a kind that this program does not know is written by hand on the second card; the database is replayed.
+/// Scenario: two cards are created, one line each; a later migration, 6, is written by hand into the board's history, as a newer release would run it, and a line of a kind that this program does not know is written by hand on the second card; the database is replayed.
 ///
 /// Expected behavior:
 /// - it answers 1 card folded, the 3 lines read, 1 card newer, and no card that drifted.
@@ -144,12 +145,12 @@ async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
     empty
         .kept(
             "INSERT INTO board_migrations (version, description, success, checksum, execution_time)
-            VALUES (4, 'a newer one', true, '\\x00', 0);
+            VALUES (6, 'a newer one', true, '\\x00', 0);
             WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
             card AS (UPDATE cards SET revision = revision + 1
-                WHERE id = '00000000-0000-0000-0000-000000000002' RETURNING id, revision)
-            INSERT INTO events (seq, card, revision, at, actor, via, kind, v, body, policy, cause)
-            SELECT head.seq, card.id, card.revision, now(), card.id, 'engine', 'card.weighed', 1, '{}', 1, NULL
+                WHERE id = '00000000-0000-0000-0000-000000000002' RETURNING id, revision, board)
+            INSERT INTO events (seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
+            SELECT head.seq, card.id, card.revision, card.board, now(), card.id, 'engine', 'card.weighed', 1, '{}', 1, NULL
             FROM head, card",
         )
         .await
@@ -169,7 +170,7 @@ async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
 /// Scenario: a database of no shape is replayed; then whether it holds any table is asked.
 ///
 /// Expected behavior:
-/// - the refusal is `usage`, whose message says that the database keeps none of the board's history and that its migrations 1, 2 and 3 have not run, and whose details name the database and the migrations `[1, 2, 3]`;
+/// - the refusal is `usage`, whose message says that the database keeps none of the board's history and that its migrations 1, 2, 3, 4 and 5 have not run, and whose details name the database and the migrations `[1, 2, 3, 4, 5]`;
 /// - its fix says to name the database that `serve` serves on, that `serve` brings a database to the program's tables as it starts, and that `doctor --replay` writes nothing;
 /// - the database holds no table after it.
 #[tokio::test]
@@ -193,11 +194,11 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
     assert_eq!(code, Code::Usage);
     assert!(
         message.ends_with(
-            "keeps none of the board's history, so it is not of this program's tables: the board's migrations 1, 2 and 3 have not run on it."
+            "keeps none of the board's history, so it is not of this program's tables: the board's migrations 1, 2, 3, 4 and 5 have not run on it."
         ),
         "{message}"
     );
-    assert_eq!(details["migrations"], json!([1, 2, 3]));
+    assert_eq!(details["migrations"], json!([1, 2, 3, 4, 5]));
     assert!(details["database"].is_string(), "{details}");
     assert_eq!(
         fix,
@@ -213,7 +214,7 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
 /// Expected behavior:
 /// - the refusal is `usage`, whose message says that the database is behind this program's tables and that the board's migration 3 has not run, and whose details name the database and the migrations `[3]`;
 /// - its fix says that this program's `serve` brings the database to the program's tables as it starts, and that `doctor --replay` writes nothing, and names no other database;
-/// - the history still holds the two migrations that it held.
+/// - the history still holds the four migrations that it held.
 #[tokio::test]
 async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refused() {
     let empty = two_cards().await;
@@ -226,7 +227,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
     let untouched = empty
         .kept(
             "DO $$ BEGIN
-            IF (SELECT count(*) FROM board_migrations) <> 2 THEN
+            IF (SELECT count(*) FROM board_migrations) <> 4 THEN
                 RAISE 'the history was changed';
             END IF;
             END $$",

@@ -98,6 +98,12 @@ object_store = { version = "0.14.2", default-features = false, features = ["fs"]
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # The runtime that the server and a test of a database run on, and a test's attribute.
 tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt"] }
+# The program's log lines, and the one logger that the program sets up: `attributes`, a span
+# made by `#[instrument]`; `fmt` and `json`, each log line a JSON object; `std`, the filter of
+# targets and levels. Left out: `ansi`, `env-filter` and `tracing-log`, with their colours,
+# expressions and the `log` crate.
+tracing = { version = "0.1.44", default-features = false, features = ["attributes", "std"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "std"] }
 
 # The lints, set once. A crate takes them with `[lints] workspace = true`. Each
 # is denied, so that `cargo clippy` alone refuses what CI refuses, but for the
