@@ -164,10 +164,10 @@ fn the_keys_stand_once_each_in_the_order_of_the_file() {
 
 /// A problem says its case of location by `location`, and the contract of `policy check` states the details of `bad_policy` as the problems that the type writes.
 ///
-/// Scenario: the refusal of the sample problems, one in each case of location, is written in an envelope of `policy check`; then planted without a problem's message, without its location, with no problem, and without its details; then given a location that no program knows, and a refusal of another code with details of any shape.
+/// Scenario: the refusal of the sample problems, in each case of location and one in no file, is written in an envelope of `policy check`; then planted without a problem's message, without its location, with no problem, and without its details; then given a location that no program knows, and a refusal of another code with details of any shape.
 ///
 /// Expected behavior:
-/// - the refusal is admitted, and its details are the three problems, each with its case as `location` beside what the case says;
+/// - the refusal is admitted, and its details are the four problems, each with its case as `location` beside what the case says, and the last without `file`;
 /// - each planting is refused;
 /// - the newer location and the other code's details are admitted.
 #[test]
@@ -202,6 +202,7 @@ fn a_problem_says_its_location_and_the_contract_states_it() {
             {"file": "kinds.toml", "location": "whole", "message": "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml` and `repositories.toml`."},
             {"file": "board.toml", "location": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
             {"file": "tags.toml", "location": "value", "pointer": "/tag/channel:night/route/lead", "message": "No person has this email address."},
+            {"location": "value", "pointer": "/spec/prefix", "message": "A board's prefix is one or more capitals from A to Z."},
         ]})
     );
     for planting in [

@@ -18,7 +18,7 @@ use wire::policy;
 use crate::policy::folder;
 use crate::running::ended;
 use crate::schema::admitted;
-use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, on, serve, started, stopped};
+use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, local, on, serve, started, stopped};
 
 /// Returns where the files of the test `name` go, emptied or not.
 fn spot(name: &str) -> PathBuf {
@@ -77,9 +77,9 @@ async fn serve_writes_the_first_token_once() {
     let mode = fs::metadata(&first).unwrap().permissions().mode() & 0o777;
     let credentials: Credentials = toml::from_str(&fs::read_to_string(&first).unwrap()).unwrap();
     let token = Token::read(&credentials.token).unwrap();
-    let store = access_infrastructure::PostgresStore::new(test.database().clone());
+    let store = access_infrastructure::PostgresStore::new(local(&test));
     let found = store.token(&token.hash()).await.unwrap();
-    let unit = test.database().begin().await.unwrap();
+    let unit = local(&test).begin().await.unwrap();
     let unknown = ActorId::from_str("00000000-0000-0000-0000-000000000009").unwrap();
     let (_, owner) = store.actor(unit, &grace(), unknown).await.unwrap();
     test.remove().await.unwrap();
@@ -127,8 +127,8 @@ async fn a_first_tokens_file_that_exists_is_refused_and_no_token_is_kept() {
 
     let (exit, answer) = ended(&mut command);
     let held = fs::read_to_string(&file).unwrap();
-    let store = access_infrastructure::PostgresStore::new(test.database().clone());
-    let unit = test.database().begin().await.unwrap();
+    let store = access_infrastructure::PostgresStore::new(local(&test));
+    let unit = local(&test).begin().await.unwrap();
     let (_, live) = store.live(unit, slice::from_ref(&grace())).await.unwrap();
     test.remove().await.unwrap();
 
@@ -181,8 +181,8 @@ async fn a_first_tokens_folder_that_cannot_be_read_is_refused_and_no_token_is_ke
     let (exit, answer) = ended(&mut command);
     drop(reopened);
     let left = fs::read_dir(&shut).unwrap().count();
-    let store = access_infrastructure::PostgresStore::new(test.database().clone());
-    let unit = test.database().begin().await.unwrap();
+    let store = access_infrastructure::PostgresStore::new(local(&test));
+    let unit = local(&test).begin().await.unwrap();
     let (_, live) = store.live(unit, slice::from_ref(&grace())).await.unwrap();
     test.remove().await.unwrap();
 

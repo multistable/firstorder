@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A client's write of an object: its body as it is read, and how it is judged against the object as held.
 //!
-//! A body may be what a read answered, edited: the fields that are the server's own are taken and dropped, so that a read, an edit and a write work for any client. Any other field that the write does not know is refused `invalid`, at its path, so that a misspelt field never passes as no field. Whether the write may go ahead is judged before anything is written: `already_exists` where it would make an object that is there, `managed_elsewhere` where another manager manages it, and `stale` where it was read at another etag.
+//! A body may be what a read answered, edited: the fields that are the server's own are taken and dropped, so that a read, an edit and a write work for any client. Any other field that the write does not know is refused `invalid`, at its pointer, so that a misspelt field never passes as no field. Whether the write may go ahead is judged before anything is written: `already_exists` where it would make an object that is there, `managed_elsewhere` where another manager manages it, and `stale` where it was read at another etag.
 
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, Schema};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::object::{Etag, Id, ManagedBy, Object};
-use crate::policy::Location;
-use crate::{Code, Refusal};
+use crate::{Code, Location, Problem, Problems, Refusal};
 
 /// The fields of an object that are the server's own: a write may carry them, and they are dropped.
 const SERVERS: [&str; 4] = ["etag", "generation", "defaults", "status"];
@@ -34,35 +32,18 @@ pub enum Expect {
     At(Etag),
 }
 
-/// One thing wrong with a write: where, and what.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct Problem {
-    /// Where it is, as a JSON pointer from the top of the body, as RFC 6901 writes one: `/spec/prefix` is the spec's prefix, and the empty pointer the body as a whole.
-    pub path: String,
-    /// What is wrong, in a sentence.
-    pub message: String,
-}
-
-/// The `details` of a refusal whose code is `invalid`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct Problems {
-    /// The write's problems, at least one: those of the body's top in the order of its fields, then those of its spec in the order of the spec's.
-    #[schemars(length(min = 1))]
-    pub problems: Vec<Problem>,
-}
-
 impl<S: DeserializeOwned + JsonSchema> Write<S> {
     /// Reads the body of a write to the object whose address names `address`. A body with no spec writes an empty one, so that an object is made from its id alone.
     ///
     /// # Errors
     ///
-    /// Refuses the body `invalid`, with each of its problems in `details`: a body that is not an object; an `id` that is not the address's; a `managed_by` that does not read; a field at the top, or of the spec, that the write does not know; and a value of the spec that does not read.
+    /// Refuses the body `invalid`, with each of its problems in `details`, as [`Problems::refusal`] says them, each in no file: a body that is not an object, as a whole; and each at its pointer from the top of the body, an `id` that is not the address's, a `managed_by` that does not read, a field at the top, or of the spec, that the write does not know, and a value of the spec that does not read. Those of the body's top come in the order of its fields, then those of its spec in the order of the spec's.
     pub fn read(address: &Id, body: &Value) -> Result<Self, Box<Refusal>> {
         let Some(fields) = body.as_object() else {
-            return Err(Box::new(invalid(&[problem(
+            return Err(invalid(
+                &Problem::at(Location::Whole, "A write is a JSON object."),
                 &[],
-                "A write is a JSON object.",
-            )])));
+            ));
         };
         let mut problems = Vec::new();
         let mut managed_by = None;
@@ -90,9 +71,11 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
                 )),
             }
         }
-        match spec_of::<S>(spec, &mut problems) {
-            Some(spec) if problems.is_empty() => Ok(Self { spec, managed_by }),
-            Some(_) | None => Err(Box::new(invalid(&problems))),
+        match (spec_of::<S>(spec, &mut problems), problems.split_first()) {
+            (Some(spec), None) => Ok(Self { spec, managed_by }),
+            (Some(_) | None, Some((first, rest))) => Err(invalid(first, rest)),
+            // A spec that does not read adds its problem, so none with no problem is not met; were it met, it would be the spec as a whole that does not read.
+            (None, None) => Err(invalid(&problem(&["spec"], "The spec does not read."), &[])),
         }
     }
 }
@@ -154,41 +137,12 @@ fn unread(error: &serde_json::Error) -> String {
 
 /// Returns the problem that `message` says at the value that `steps` lead to from the top of the body.
 fn problem(steps: &[&str], message: &str) -> Problem {
-    let path = match Location::value(steps) {
-        Location::Value { pointer } => pointer,
-        Location::Whole | Location::Text { line: _, column: _ } => String::new(),
-    };
-    Problem {
-        path,
-        message: message.to_owned(),
-    }
+    Problem::at(Location::value(steps), message)
 }
 
-/// Returns the refusal `invalid` that says each of `problems`: its message the first, for a person, and its `details` all of them, for a program.
-fn invalid(problems: &[Problem]) -> Refusal {
-    let message = match problems.split_first() {
-        None => "The write does not hold.".to_owned(),
-        Some((first, [])) => format!("The write has a problem{}: {}", at(first), first.message),
-        Some((first, _)) => format!(
-            "The write has {} problems, each in `details`; the first is{}: {}",
-            problems.len(),
-            at(first),
-            first.message
-        ),
-    };
-    let details = Problems {
-        problems: problems.to_vec(),
-    };
-    Refusal::new(Code::Invalid, &message).with_details(object(&details))
-}
-
-/// Returns where `problem` is, for a sentence: nothing for the body as a whole.
-fn at(problem: &Problem) -> String {
-    if problem.path.is_empty() {
-        String::new()
-    } else {
-        format!(" at `{}`", problem.path)
-    }
+/// Returns the refusal `invalid` of a write that says `first` and then each of `rest`.
+fn invalid(first: &Problem, rest: &[Problem]) -> Box<Refusal> {
+    Box::new(Problems::refusal(Code::Invalid, "write", first, rest))
 }
 
 /// Judges a write against the object as held under its id, `held`, or none: what the write expects of it, `expect`; who writes, `writer`, a manager or none for a person; and the manager that the write hands it to, `handed`. Returns who manages the object once the write is made: the manager that the write names; else whoever managed it; else the writer, where a manager writes an object that nobody manages.
@@ -230,7 +184,7 @@ pub fn judged<S>(
                     Code::ManagedElsewhere,
                 "Another manager manages the object, as `details` names it: only that manager writes it, or hands it over.",
                 )
-                .with_details(object(manager)),
+                .with_shape(manager),
             ));
         }
         Some(_) | None => held.managed_by.clone().or_else(|| writer.cloned()),
@@ -239,13 +193,4 @@ pub fn judged<S>(
         return Err(stale());
     }
     Ok(handed.or(manager))
-}
-
-/// Returns `shape` as the object of fields that it is written as.
-fn object<T: Serialize>(shape: &T) -> Map<String, Value> {
-    // A shape of texts and lists is always written as an object, so the default is never taken.
-    serde_json::to_value(shape)
-        .ok()
-        .and_then(|written| written.as_object().cloned())
-        .unwrap_or_default()
 }

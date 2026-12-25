@@ -25,7 +25,7 @@ pub struct Problem {
     pub message: String,
 }
 
-/// The `details` of a refusal that says every problem at once, as `bad_policy` does.
+/// The `details` of a refusal that says every problem at once, as `bad_policy` and `invalid` do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Problems {
     /// The problems, at least one, in the order that the refusal's judge gives them.
@@ -44,17 +44,34 @@ impl Problem {
         }
     }
 
+    /// Returns the problem that `message` says at `location`, in what is no file.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use firstorder_wire::{Location, Problem};
+    ///
+    /// let prefix = Problem::at(Location::value(&["spec", "prefix"]), "A board's prefix is one or more capitals from A to Z.");
+    ///
+    /// assert_eq!(prefix.file, None);
+    /// assert_eq!(prefix.location, Location::Value { pointer: "/spec/prefix".to_owned() });
+    /// ```
+    #[must_use]
+    pub fn at(location: Location, message: &str) -> Self {
+        Self {
+            file: None,
+            location,
+            message: message.to_owned(),
+        }
+    }
+
     /// Returns the problem of `text`, whose reading as TOML stopped as `error` says, in no file: at the line and the column where it stopped, where the reading says one, else the text as a whole; and what the reading said, as a sentence.
     pub(crate) fn of_toml(text: &str, error: &toml::de::Error) -> Self {
         let location = error
             .span()
             .and_then(|span| Location::in_text(text, span.start))
             .unwrap_or(Location::Whole);
-        Self {
-            file: None,
-            location,
-            message: sentence(error.message()),
-        }
+        Self::at(location, &sentence(error.message()))
     }
 
     /// Returns the problem for a person, as the rest of a sentence: ` at `, where it is, its file in backquotes first and then its line and its column or its pointer in backquotes, with a comma between them, which is nothing for the whole of what is in no file; then a colon and what is wrong.
@@ -107,7 +124,7 @@ impl Problems {
 }
 
 impl Sample for Problems {
-    /// Returns the problems of one policy, one in each case of location.
+    /// Returns problems in each case of location: three of a policy, each in its file, and one of a write, in no file.
     fn samples() -> Vec<Self> {
         let problem = |file: &str, location, message: &str| Problem::new(file, location, message);
         vec![Self {
@@ -129,6 +146,10 @@ impl Sample for Problems {
                     "tags.toml",
                     Location::value(&["tag", "channel:night", "route", "lead"]),
                     "No person has this email address.",
+                ),
+                Problem::at(
+                    Location::value(&["spec", "prefix"]),
+                    "A board's prefix is one or more capitals from A to Z.",
                 ),
             ],
         }]

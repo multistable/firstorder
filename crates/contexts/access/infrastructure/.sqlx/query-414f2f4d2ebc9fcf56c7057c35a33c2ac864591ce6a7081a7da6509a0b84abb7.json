@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT actor, kind, ends > clock_timestamp() AS \"live!\" FROM tokens WHERE hash = $1",
+  "query": "SELECT id, kind, email FROM actors WHERE org = $1::text AND kind = 'platform'",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "actor",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "tokens",
-            "name": "actor"
+            "table": "actors",
+            "name": "id"
           }
         }
       },
@@ -20,28 +20,33 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "tokens",
+            "table": "actors",
             "name": "kind"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "live!",
-        "type_info": "Bool",
-        "origin": "Expression"
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "actors",
+            "name": "email"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Bytea"
+        "Text"
       ]
     },
     "nullable": [
       false,
       false,
-      null
+      true
     ]
   },
-  "hash": "e9353e5e01fe65b424a5c48bd6d09a01f701a5d2d5f3b28a9039910c59e08523"
+  "hash": "414f2f4d2ebc9fcf56c7057c35a33c2ac864591ce6a7081a7da6509a0b84abb7"
 }
