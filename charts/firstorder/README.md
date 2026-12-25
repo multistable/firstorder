@@ -43,7 +43,7 @@ The chart takes the database's address, the certificate of the authority that si
 |---|---|---|---|
 | `image.repository` | The registry and path that the cluster pulls the image from, with no tag. | whoever deploys from another registry | where the program's image is published |
 | `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | whoever packages the chart for a release | 64 zeros, which name no image |
-| `host` | The host that the cell is reached at from outside the cluster, which the Ingress names. | whoever deploys | a host in `.invalid` |
+| `host` | The host that the cell is reached at from outside the cluster, which the Ingress names: a name of the DNS, and never an address. | whoever deploys | a host in `.invalid` |
 | `front.replicas` | How many fronts run: one at least. | whoever deploys | 2 |
 | `front.port` | The port that the front listens on and that its Service names: 1024 or more, since the program runs with no capability. | whoever deploys | 7171 |
 | `front.metricsPort` | The port of the front's metrics, which neither its Service nor the Ingress names: 1024 or more, and not `front.port`. | whoever deploys | 7172 |

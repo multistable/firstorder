@@ -24,10 +24,10 @@
       }
     },
     "host": {
-      "description": "The host that the cell is reached at from outside the cluster, which the Ingress names: a name of the DNS, in lower case.",
+      "description": "The host that the cell is reached at from outside the cluster, which the Ingress names: a name of the DNS, in lower case, whose last label begins with a letter, so that no address is taken for one.",
       "type": "string",
       "maxLength": 253,
-      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?\\.)*[a-z]([-a-z0-9]*[a-z0-9])?$"
     },
     "front": {
       "description": "The front, which answers requests.",
