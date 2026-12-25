@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of two units on one card or one board: the second waits for the first's lock, and a wait is given up in time.
+//! The clauses of two units on one card or one board: the second waits for the first's lock, and a wait is given up in time; and, in `if_free`, the lock that waits for no other unit.
+
+mod if_free;
 
 use crate::suite::Stores;
 use crate::suite::given::{
     board, card, created, kept_policy, note, policy, revision, sure, written,
 };
 use crate::{Failure, Store};
+
+pub(super) use if_free::answered;
+pub use if_free::{
+    a_card_that_another_unit_holds_is_skipped_at_once_and_its_unit_goes_on,
+    a_card_that_the_store_does_not_hold_is_no_card_and_its_unit_may_create_it,
+    a_free_card_is_locked_at_once_and_held_until_its_unit_ends,
+};
 
 /// A second unit that locks a card that a first unit holds waits until the first ends, then reads the lines that the first kept.
 ///

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM cards WHERE org = $1 AND id = $2) AS \"kept!\",\n                      (SELECT id FROM cards WHERE org = $1 AND id = $2 FOR UPDATE SKIP LOCKED) AS mine",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kept!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "mine",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "4b7eac4478eaa066e9c439ceae487405be56c0fedef618028c6e950561888b38"
+}
