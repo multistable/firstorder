@@ -82,7 +82,7 @@ A rule states its principle once, in words that hold for any language, and its m
 | A comment says why, and never what | review |
 | Text that follows another project's names the project and the commit | review |
 
-The families that are one rule each:
+The families that one row each states here, every one a single rule but LOG, whose several rules `tools/xtask/rules.toml` lists:
 
 | Rule | In Rust | Exemplar | Held by |
 |---|---|---|---|
