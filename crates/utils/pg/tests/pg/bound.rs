@@ -208,6 +208,53 @@ async fn a_bound_database_binds_a_transaction_of_its_own_key_alone() {
     assert_eq!(by_beta, [false, false, false]);
 }
 
+/// A bound database binds no transaction of a key that its own key begins, or that begins its own: a key is the whole of it, and never a part.
+///
+/// Scenario: a test database is bound to `acme` and to `acme-x`, whose key begins with `acme`. A transaction of each is begun, and each database is asked whether it binds each of the two.
+///
+/// Expected behavior:
+/// - `acme` binds its own transaction and not `acme-x`'s;
+/// - `acme-x` binds its own transaction and not `acme`'s.
+#[tokio::test]
+async fn a_bound_database_binds_no_transaction_of_a_key_that_its_own_begins_or_that_begins_its_own()
+{
+    let (by_acme, by_longer) = bound_each("acme", "acme-x").await;
+
+    assert_eq!(by_acme, [true, false]);
+    assert_eq!(by_longer, [true, false]);
+}
+
+/// A bound database binds no transaction of a key that its own key ends, or that ends its own: a key is the whole of it, and never a part.
+///
+/// Scenario: a test database is bound to `acme` and to `x-acme`, whose key ends with `acme`. A transaction of each is begun, and each database is asked whether it binds each of the two.
+///
+/// Expected behavior:
+/// - `acme` binds its own transaction and not `x-acme`'s;
+/// - `x-acme` binds its own transaction and not `acme`'s.
+#[tokio::test]
+async fn a_bound_database_binds_no_transaction_of_a_key_that_its_own_ends_or_that_ends_its_own() {
+    let (by_acme, by_longer) = bound_each("acme", "x-acme").await;
+
+    assert_eq!(by_acme, [true, false]);
+    assert_eq!(by_longer, [true, false]);
+}
+
+/// Binds a test database to `first` and to `longer`, begins a transaction of each, and returns whether the first binds its own and the other's, and whether the second binds its own and the other's.
+async fn bound_each(first: &str, longer: &str) -> ([bool; 2], [bool; 2]) {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let first = Bound::new(test.database().clone(), Key::read(first).unwrap());
+    let longer = Bound::new(test.database().clone(), Key::read(longer).unwrap());
+
+    let of_first = first.begin().await.unwrap();
+    let of_longer = longer.begin().await.unwrap();
+    let by_first = [first.binds(&of_first), first.binds(&of_longer)];
+    let by_longer = [longer.binds(&of_longer), longer.binds(&of_first)];
+    drop((of_first, of_longer, first, longer));
+    test.remove().await.unwrap();
+    (by_first, by_longer)
+}
+
 /// A transaction bound to a key already is refused a second key, its own or another, before the server is asked anything.
 ///
 /// Scenario: a test database is bound to `acme`. A transaction of it is asked to be bound to `beta`; another, to `acme` again; a transaction of the database bound to none, bound to `acme` after its first statement, is asked to be bound to `beta`; and a transaction bound to `acme` whose statement Postgres failed is asked to be bound to `beta`.
