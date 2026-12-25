@@ -76,7 +76,7 @@ export interface Listed {
 }
 
 /**
- * Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person who works on a real repository; 2, a team; 3, those who run the program and study it. A listing shows the lowest level first, and no level before a lower one.
+ * Who meets a command first, from 0 to 3: 0, one person on one machine, who needs nothing but a request, and meets a card and what is done to it; 1, one person who works on a real repository, and meets the repository and its checks; 2, a team, which meets its members and how their work is shared; 3, those who run the program and study it, who meet the policy and the program's own tools, and write everything as code. A listing shows the lowest level first, and no level before a lower one.
  */
 export type Level = number;
 
