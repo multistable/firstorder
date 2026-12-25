@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Values with the list of organisations left out, where a cell with none to make gives an empty
+# list: helm drops a key that a file of values sets to null, and then judges the values that it
+# merged.
+# Helm says: at '': missing property 'organisations'
+organisations: null

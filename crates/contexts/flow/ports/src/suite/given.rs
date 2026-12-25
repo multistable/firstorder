@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the clauses are given: ids, numbers and instants, and the units that claim, renew, fence and read.
+//! What the clauses are given: organisations, ids, numbers and instants, and the units that claim, renew, fence and read.
 
 use std::fmt::Debug;
 use std::num::NonZeroU64;
@@ -7,6 +7,7 @@ use std::num::NonZeroU64;
 use flow_domain::{Lease, LeaseNumber};
 use jiff::Timestamp;
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 
 use crate::suite::Stores;
@@ -14,6 +15,17 @@ use crate::{Failure, Store};
 
 /// The instant from which the clauses count their times: 20 December 2026, 10:00:00 UTC, in seconds since the Unix epoch.
 const START: i64 = 1_797_760_800;
+
+/// The id of the suite's organisation, whose store and units a clause takes unless it names another. A store's own tests take it too.
+pub const ORGANISATION: &str = "acme";
+
+/// The id of an organisation beside the suite's, which a clause names to show that the two are kept apart.
+pub(super) const OTHER: &str = "beta";
+
+/// Returns the organisation's id `text`.
+pub(super) fn organisation(text: &str) -> OrganisationId {
+    sure(text.parse(), "an organisation's id")
+}
 
 /// Returns the value of `result`, and fails the clause, saying that `what` failed, where it is a failure.
 #[expect(
@@ -101,25 +113,46 @@ pub(super) async fn renewed<S: Stores>(stores: &S, at: Time, number: LeaseNumber
     until
 }
 
-/// Begins a unit whose time is `at`, and fences it for the lease numbered `number`.
+/// Begins a unit of the suite's organisation whose time is `at`, and fences it for the lease numbered `number`.
 pub(super) async fn fenced<S: Stores>(
     stores: &S,
     at: Time,
     number: LeaseNumber,
 ) -> <S::Store as Store>::Unit {
-    let unit = stores.begin(at).await;
-    sure(stores.store().fence(unit, number).await, "fence")
+    fenced_in(stores, &organisation(ORGANISATION), at, number).await
 }
 
-/// Returns the engine's place and when each of `cards` is due, as a unit fenced for the lease numbered `number`, at `at`, reads them; the unit writes nothing.
+/// Begins a unit of the organisation `id` whose time is `at`, and fences it for the lease numbered `number`, by that organisation's store.
+pub(super) async fn fenced_in<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    at: Time,
+    number: LeaseNumber,
+) -> <S::Store as Store>::Unit {
+    let unit = stores.begin_in(id.clone(), at).await;
+    sure(stores.store_of(id).fence(unit, number).await, "fence")
+}
+
+/// Returns the engine's place in the suite's organisation and when each of `cards` is due there, as [`kept_in`] reads them.
 pub(super) async fn kept<S: Stores>(
     stores: &S,
     at: Time,
     number: LeaseNumber,
     cards: &[CardId],
 ) -> (Option<Seq>, Vec<Option<Time>>) {
-    let store = stores.store();
-    let unit = fenced(stores, at, number).await;
+    kept_in(stores, &organisation(ORGANISATION), at, number, cards).await
+}
+
+/// Returns the engine's place in the organisation `id` and when each of `cards` is due there, as a unit of that organisation fenced for the lease numbered `number`, at `at`, reads them; the unit writes nothing.
+pub(super) async fn kept_in<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    at: Time,
+    number: LeaseNumber,
+    cards: &[CardId],
+) -> (Option<Seq>, Vec<Option<Time>>) {
+    let store = stores.store_of(id);
+    let unit = fenced_in(stores, id, at, number).await;
     let (mut unit, place) = sure(store.place(unit).await, "place");
     let mut due = Vec::new();
     for each in cards {
