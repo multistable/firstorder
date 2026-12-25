@@ -11,7 +11,7 @@ use wire::Open;
 use wire::board::plan::{Id, Piece, Plan};
 use wire::board::{CheckState, Role};
 
-use super::{LEAST, checks, cut_as, plan};
+use super::{LEAST, checks, closes, cut_as, plan};
 
 /// What the tests add to the least plan: the piece `read`, with a brief, which needs nothing and proves criterion 1; the piece `export`, with a brief, which needs `read` and the milestone `pilot`; the piece `later`, with no brief; and the milestone `pilot`, which follows `read` and asks for criterion 1.
 const PIECES: &str = r#"
@@ -50,12 +50,13 @@ fn id(text: &str) -> Id {
     text.parse().unwrap()
 }
 
-/// Returns the piece `read` of the tests' plan, cut, with its card in `role`.
+/// Returns the piece `read` of the tests' plan, cut, with its card in `role`, closed where that role is done or dropped.
 fn read_in(role: Open<Role>) -> BTreeMap<Id, CutPiece> {
     let (read, mut piece) = cut_as(&format!("{LEAST}{PIECES}"), Role::Working)
         .into_iter()
         .find(|(piece, _)| *piece == id("read"))
         .unwrap();
+    piece.closed = closes(&role);
     piece.role = role;
     [(read, piece)].into()
 }
@@ -206,6 +207,40 @@ fn a_cut_pieces_state_is_its_cards() {
     );
 }
 
+/// A cut piece whose card closed in a way that this program does not know, and so kept the role that it stood in, is closed where the plan holds it and dropped where it does not, and never cut or landed.
+///
+/// Scenario: the piece `read`, cut, beside the tests' plan and beside a later revision that does not hold it, with its card closed and in working, and closed and in a role that a newer program wrote.
+///
+/// Expected behavior:
+/// - beside the plan that holds it, it is closed in both roles;
+/// - beside the revision that does not, it is dropped in both.
+#[test]
+fn a_cut_piece_whose_card_closed_in_an_unknown_way_is_closed_or_dropped() {
+    let none = BTreeMap::new();
+    let later_revision = plan(&format!(
+        "{LEAST}{}",
+        PIECES.replace("id = \"read\"", "id = \"gone\"")
+    ));
+    let read = id("read");
+
+    for role in [Open::Known(Role::Working), Open::Unknown(json!("archived"))] {
+        let mut closed = read_in(role.clone());
+        for piece in closed.values_mut() {
+            piece.closed = true;
+        }
+        assert_eq!(
+            piece_state(&read, &whole(), &closed, &none),
+            PieceState::Closed,
+            "in {role:?}"
+        );
+        assert_eq!(
+            piece_state(&read, &later_revision, &closed, &none),
+            PieceState::Dropped,
+            "in {role:?}"
+        );
+    }
+}
+
 /// A piece that the plan no longer holds, and that was never cut, is dropped.
 ///
 /// Scenario: the piece `gone`, which an earlier revision held, beside the tests' plan, of which nothing is cut.
@@ -286,14 +321,14 @@ fn roles() -> impl Strategy<Value = Open<Role>> {
     ]
 }
 
-/// Returns a project of four pieces and two milestones: whether the plan holds each piece, whether it has a brief, what it needs among the six ids, and where its card stands if it is cut; and which milestones have passed.
+/// Returns a project of four pieces and two milestones: whether the plan holds each piece, whether it has a brief, what it needs among the six ids, and where its card stands if it is cut, and whether it is closed, as it is in done or dropped and may be in any role; and which milestones have passed.
 fn projects()
 -> impl Strategy<Value = (Plan, BTreeMap<Id, CutPiece>, BTreeMap<Id, Open<CheckState>>)> {
     let piece = (
         any::<bool>(),
         any::<bool>(),
         proptest::sample::subsequence(IDS.to_vec(), 0..=3),
-        proptest::option::of(roles()),
+        proptest::option::of((roles(), any::<bool>())),
     );
     (
         proptest::collection::vec(piece, 4),
@@ -310,12 +345,13 @@ fn projects()
                     written["brief"] = json!("Do it.");
                 }
                 let piece: Piece = serde_json::from_value(written).unwrap();
-                if let Some(role) = role {
+                if let Some((role, closed)) = role {
                     cut.insert(
                         id(&name),
                         CutPiece {
                             piece: piece.clone(),
                             card: crate::fixtures::id(100 + u128::try_from(index).unwrap()),
+                            closed: closed || closes(&role),
                             role,
                         },
                     );
@@ -331,7 +367,7 @@ fn projects()
 proptest! {
     /// A landed piece is never dropped, and a piece is ready exactly where the plan holds it with a brief, it is not cut, every piece that it needs has landed and every milestone that it needs has passed.
     ///
-    /// Scenario: a project of four pieces and two milestones, each piece held by the plan or not, with a brief or not, needing up to three of the six ids, and cut with its card in any role or not; some of the milestones passed.
+    /// Scenario: a project of four pieces and two milestones, each piece held by the plan or not, with a brief or not, needing up to three of the six ids, and cut with its card in any role, closed or not, or not cut; some of the milestones passed.
     ///
     /// Expected behavior:
     /// - a piece whose card is in done is landed, and so never dropped;

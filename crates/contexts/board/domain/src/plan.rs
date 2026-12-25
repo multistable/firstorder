@@ -19,14 +19,14 @@ use wire::{Code, Location, Open, Problem, Problems, Refusal};
 
 use crate::given::Declared;
 
-pub use accept::{Accepted, Accepting, Closing, Confirmation, judge_accept};
+pub use accept::{Accepted, Accepting, CardToClose, Confirmation, judge_accept};
 pub use cut::{Cut, CutCard, Project, decide_cut, ready};
 pub use graph::{PieceOrMilestone, circles};
 pub use hand_in::judge_hand_in;
 pub use milestones::{MilestoneState, milestone_state, passed};
 pub use state::{PieceState, met, piece_state};
 
-/// A problem of a plan, beside the code of the refusal that it is.
+/// A problem of a plan, beside the code of the refusal that it is, which is its code's one home until the refusal codes it.
 type Found = (Code, Problem);
 
 /// Returns the problem of `code` that `message` words, said of the value that `steps` lead to from the top of the plan.
@@ -34,14 +34,11 @@ fn at(code: Code, message: &str, steps: &[&str]) -> Found {
     (code, Problem::at(Location::value(steps), message))
 }
 
-/// Returns the one refusal that says each problem of `found`, in its order, each with its code, and is of the code of the first; none where there is none.
+/// Returns the one refusal that says each problem of `found`, in its order, each with its code, and is of the code of the first, as [`Problems::coded`] makes it; none where there is none.
 fn refused(found: Vec<Found>) -> Option<Refusal> {
-    let mut coded = found
-        .into_iter()
-        .map(|(code, problem)| (code, problem.coded(code)));
-    let (code, first) = coded.next()?;
-    let rest: Vec<Problem> = coded.map(|(_, problem)| problem).collect();
-    Some(Problems::refusal(code, "plan", &first, &rest))
+    let mut found = found.into_iter();
+    let first = found.next()?;
+    Some(Problems::coded("plan", first, found))
 }
 
 /// Returns each piece of `plan` and then each milestone, in the plan's order, with its id.
@@ -56,7 +53,7 @@ fn listed(plan: &Plan) -> impl Iterator<Item = (PieceOrMilestone, &Id)> {
         )
 }
 
-/// A piece of a project that is cut already, its card made from the plan, whatever has become of that card since, in any role: the piece as it was cut, its card, and the role (of a column) of its card now. Its state is the state cut only while that role closes nothing, or is one that this program does not know.
+/// A piece of a project that is cut already, its card made from the plan, whatever has become of that card since, in any role: the piece as it was cut, its card, the role (of a column) of its card now, and whether its card is closed. Its state is the state cut only while its card is open, in a role that closes nothing or in one that this program does not know.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CutPiece {
     /// The piece as it was cut, whose card's brief speaks for it since.
@@ -65,6 +62,8 @@ pub struct CutPiece {
     pub card: CardId,
     /// The role of its card's column, as the card's lines fold it.
     pub role: Open<Role>,
+    /// Whether its card is closed, as the card's lines fold it: by a close or a move into done or dropped, and not reopened since. A card closed in a way that this program does not know keeps the role that it stood in, so its role alone does not say that it closed.
+    pub closed: bool,
 }
 
 /// What is given beside a plan that the board judges: what its project's log says, which the plan does not hold.
