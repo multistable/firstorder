@@ -8,7 +8,7 @@ use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
-use firstorder_access_infrastructure::{PostgresStore, migrate};
+use firstorder_access_infrastructure::{HISTORY, PostgresStore, migrate};
 use pg::{Bound, Key, TestDatabase};
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
@@ -124,9 +124,9 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
         .collect();
     pg::migrate(
         test.database(),
-        "access_migrations",
+        HISTORY,
         Migrator::with_migrations(before),
-        &[("callers", ROLES.callers), ("platform", ROLES.platform)],
+        &ROLES.told(),
     )
     .await
     .unwrap();

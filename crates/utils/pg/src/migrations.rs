@@ -11,6 +11,23 @@ use crate::{Database, Failure, Reading, Transaction};
 /// The start of each setting under which a run of migrations tells them a role's name: the caller's key follows it.
 pub const TOLD: &str = "firstorder.";
 
+/// The names of the two database roles that a server runs as, as the contexts' pages state them: the callers', as which a store serves every caller but the platform, and the platform's. A context's migrations that grant to them are told both, each under its key, by [`DatabaseRoles::told`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DatabaseRoles<'a> {
+    /// The callers' database role.
+    pub callers: &'a str,
+    /// The platform's database role.
+    pub platform: &'a str,
+}
+
+impl<'a> DatabaseRoles<'a> {
+    /// Returns each name under its key, `callers` and `platform`, as [`migrate`] tells them: the keys that a crate whose migrations grant to both declares as `told` under `[package.metadata.migrations]`.
+    #[must_use]
+    pub const fn told(self) -> [(&'static str, &'a str); 2] {
+        [("callers", self.callers), ("platform", self.platform)]
+    }
+}
+
 /// Why a context's migrations did not run, or why [`fits`] could not say whether they fit, from a closed set. A run that did not end well kept nothing: no migration, and no history of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unmigrated {

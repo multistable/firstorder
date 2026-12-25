@@ -11,7 +11,6 @@ use std::net::SocketAddr;
 use std::pin::pin;
 use std::time::Duration;
 
-use access_infrastructure::DatabaseRoles;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -21,7 +20,7 @@ use cli::{Refused, Serve, Serving};
 use flow_application::RENEW_SECONDS;
 use flow_processes::Every;
 use landing_application::Landing;
-use pg::{Address, Database, Timeouts};
+use pg::{Address, Database, DatabaseRoles, Timeouts};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};

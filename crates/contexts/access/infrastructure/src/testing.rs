@@ -7,13 +7,15 @@ use std::future::Future;
 
 use access_ports::suite::Stores;
 use jiff::Timestamp;
-use pg::{Bound, Database, Failure as Postgres, Key, NotMade, TestDatabase, Transaction};
+use pg::{
+    Bound, Database, DatabaseRoles, Failure as Postgres, Key, TestDatabase, Transaction, Unmade,
+};
 use uuid::Uuid;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
-use crate::{DatabaseRoles, PostgresStore, migrate};
+use crate::{PostgresStore, migrate};
 
 /// The names of the tests' callers' database role and platform's, which the test database makes for each name once for the tests' server.
 pub const ROLES: DatabaseRoles<'static> = DatabaseRoles {
@@ -40,15 +42,6 @@ pub struct Empty {
     served: Database,
 }
 
-/// Why an empty database was not given: the tests' server was not reached, or access's migrations did not run on it.
-#[derive(Debug)]
-pub enum Unmade {
-    /// The tests' server was not reached, as the sentence of `firstorder-pg` says.
-    Server(NotMade),
-    /// Access's migrations did not run on it.
-    Shape(access_ports::Failure),
-}
-
 /// The database roles and the organisations of an empty database. The test database makes each of access's two database roles that a store may run as, and every organisation's id is a key, so that neither is missing where it is asked.
 #[expect(
     clippy::expect_used,
@@ -60,7 +53,7 @@ impl Empty {
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
-    pub async fn create() -> Result<Self, Unmade> {
+    pub async fn create() -> Result<Self, Unmade<access_ports::Failure>> {
         Self::create_as(DatabaseRole::Callers).await
     }
 
@@ -69,7 +62,7 @@ impl Empty {
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
-    pub async fn create_as(role: DatabaseRole) -> Result<Self, Unmade> {
+    pub async fn create_as(role: DatabaseRole) -> Result<Self, Unmade<access_ports::Failure>> {
         let test =
             TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.callers, ROLES.platform])
                 .await
@@ -229,21 +222,16 @@ impl Stores for Empty {
             .expect("The server did not keep the unit.");
     }
 
-    async fn both<A: Future, B: Future>(&self, first: A, second: B) -> (A::Output, B::Output) {
-        tokio::join!(first, second)
+    fn both<A: Future, B: Future>(
+        &self,
+        first: A,
+        second: B,
+    ) -> impl Future<Output = (A::Output, B::Output)> {
+        TestDatabase::both(first, second)
     }
 
-    /// Asks Postgres, as the test database's waiter does, whether a session of the database waits for a lock: Postgres tells nobody when one starts to.
-    async fn waiting(&self) {
-        let waiter = self
-            .test
-            .waiter()
-            .await
-            .expect("The server could not be asked.");
-        assert!(
-            waiter.is_some(),
-            "No unit of the store came to wait for a lock within the waiter's asks."
-        );
+    fn waiting(&self) -> impl Future<Output = ()> {
+        self.test.waiting()
     }
 
     /// Marks the organisation removed as [`Empty::mark_removed`] marks it, by the database's clock.
