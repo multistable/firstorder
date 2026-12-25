@@ -83,7 +83,7 @@ pub fn ready(plan: &Plan, given: &PlanGiven) -> Vec<Id> {
 ///
 /// # Errors
 ///
-/// Returns the first refusal that holds, in this order: a revision that is not the newest accepted, `stale`; a project on which a hold of turns stands, `held`; a piece that is cut already, `duplicate`; a piece that the revision does not hold, `no_such_move`; one that has no brief, `no_brief`; and one that needs a piece that has not landed or a milestone that has not passed, `no_such_move`.
+/// Returns the first refusal that holds, in this order: a revision that is not the newest accepted, `stale`; a project on which a hold of turns stands, `held`; a piece that is cut already, `piece_already_cut`, as a plan that changes one is; a piece that the revision does not hold, `no_such_move`; one that has no brief, `no_brief`; and one that needs a piece that has not landed or a milestone that has not passed, `no_such_move`.
 pub fn decide_cut(
     id: &Id,
     revision: NonZeroU32,
@@ -105,7 +105,7 @@ pub fn decide_cut(
     }
     if let Some(cut) = given.cut.get(id) {
         return Err(refused(
-            Code::Duplicate,
+            Code::PieceAlreadyCut,
             format!(
                 "The piece `{id}` is cut already, as the card {}: a piece is cut once.",
                 cut.card
@@ -135,7 +135,7 @@ pub fn decide_cut(
         }
         PieceState::Cut | PieceState::Landed | PieceState::Closed | PieceState::Dropped => {
             return Err(refused(
-                Code::Duplicate,
+                Code::PieceAlreadyCut,
                 format!("The piece `{id}` is cut already: a piece is cut once."),
             ));
         }

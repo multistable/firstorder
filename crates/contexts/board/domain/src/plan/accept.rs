@@ -12,9 +12,9 @@ use crate::plan::{
     refused,
 };
 
-/// The card of a piece whose state is cut, its card in no role that closes it or in one that this program does not know, that a revision drops, which its acceptance closes.
+/// The card of a piece whose state is cut, its card open, that a revision drops, which its acceptance closes.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Closing {
+pub struct CardToClose {
     /// The piece.
     pub piece: Id,
     /// Its card.
@@ -31,8 +31,8 @@ pub struct Accepted {
     /// The revision accepted.
     pub revision: NonZeroU32,
     /// The cards that it closes, by their pieces' ids.
-    pub closes: Vec<Closing>,
-    /// The milestones whose checks it sets pending, in the revision's order: each that no accepted revision named before, and each that the revision holds and whose signer said no, which is then asked again.
+    pub closes: Vec<CardToClose>,
+    /// The milestones whose checks it sets pending, in the revision's order: each that no accepted revision named before, and each that the revision holds and that is rejected, its check rejected, as its signer said no, or failed, which is then asked again.
     pub pending: Vec<Id>,
     /// The milestones whose checks it sets not needed, with the revision as the reason, by their ids: each that an accepted revision named, that this one does not hold, and that has neither passed nor been set not needed already.
     pub not_needed: Vec<Id>,
@@ -42,7 +42,7 @@ pub struct Accepted {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Accepting {
     /// The revision drops a piece whose state is cut, and the person did not confirm: the cards that would close, and nothing is written.
-    Preview(Vec<Closing>),
+    Preview(Vec<CardToClose>),
     /// The revision is accepted, and what to write.
     Accepted(Accepted),
 }
@@ -79,12 +79,12 @@ pub fn judge_accept(
     if let Some(refusal) = refused(found) {
         return Err(Box::new(refusal));
     }
-    let closes: Vec<Closing> = given
+    let closes: Vec<CardToClose> = given
         .cut
         .iter()
         .filter(|(id, _)| piece_state(id, plan, &given.cut, &given.milestones) == PieceState::Cut)
         .filter(|(id, _)| plan.piece.iter().all(|piece| piece.id != **id))
-        .map(|(id, cut)| Closing {
+        .map(|(id, cut)| CardToClose {
             piece: id.clone(),
             card: cut.card,
             working: cut.role == Open::Known(Role::Working),

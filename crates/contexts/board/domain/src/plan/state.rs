@@ -19,19 +19,19 @@ pub enum PieceState {
     Waiting,
     /// The plan holds it with a brief, it is not cut, every piece that it needs has landed, and every milestone that it needs has passed: it may be cut.
     Ready,
-    /// It is cut, and its card stands in no role (of a column) that closes it, or in one that this program does not know, so that it is not known to have closed.
+    /// It is cut, and its card is open, in no role (of a column) that closes it, or in one that this program does not know.
     Cut,
     /// Its card closed in done: its work merged, was done to data, or was answered. A landed piece is never dropped, though a later revision no longer lists it.
     Landed,
-    /// Its card closed in dropped, without landing, and the plan still holds it.
+    /// Its card closed in dropped, without landing, or in a way that this program does not know, which is not known to be a landing; and the plan still holds it.
     Closed,
-    /// The plan does not hold it, and it was never cut, or its card closed in dropped, without landing.
+    /// The plan does not hold it, and it was never cut, or its card closed in dropped, without landing, or in a way that this program does not know.
     Dropped,
 }
 
 /// Returns the state of the piece `id`, which a revision of a project's plan held, beside `plan`, the newest revision that was accepted; `cut`, the project's pieces cut already; and `milestones`, the state of its milestones' checks.
 ///
-/// A cut piece, whose card is made, whatever has become of the card since, takes its state from its card: landed where the card is in done, closed where it is in dropped and the plan holds the piece, dropped where it is in dropped and the plan does not, and else the state cut. A piece that is not cut is dropped where the plan does not hold it, coarse where it has no brief, waiting where a piece that it needs has not landed or a milestone that it needs has not passed, and else ready.
+/// A cut piece, whose card is made, whatever has become of the card since, takes its state from its card: landed where the card is in done; closed where it is in dropped, or closed in another role, as a way of closing that this program does not know leaves it, and the plan holds the piece; dropped where it is so and the plan does not; and else, its card open, the state cut. A piece that is not cut is dropped where the plan does not hold it, coarse where it has no brief, waiting where a piece that it needs has not landed or a milestone that it needs has not passed, and else ready.
 #[must_use]
 pub fn piece_state(
     id: &Id,
@@ -41,10 +41,14 @@ pub fn piece_state(
 ) -> PieceState {
     let held = plan.piece.iter().find(|piece| piece.id == *id);
     if let Some(card) = cut.get(id) {
+        let ended = if held.is_some() {
+            PieceState::Closed
+        } else {
+            PieceState::Dropped
+        };
         return match &card.role {
             Open::Known(Role::Done) => PieceState::Landed,
-            Open::Known(Role::Dropped) if held.is_some() => PieceState::Closed,
-            Open::Known(Role::Dropped) => PieceState::Dropped,
+            Open::Known(Role::Dropped) => ended,
             Open::Known(
                 Role::Intake
                 | Role::WaitingForYes
@@ -54,7 +58,13 @@ pub fn piece_state(
                 | Role::AwaitingSignoff
                 | Role::Landing,
             )
-            | Open::Unknown(_) => PieceState::Cut,
+            | Open::Unknown(_) => {
+                if card.closed {
+                    ended
+                } else {
+                    PieceState::Cut
+                }
+            }
         };
     }
     let Some(piece) = held else {
