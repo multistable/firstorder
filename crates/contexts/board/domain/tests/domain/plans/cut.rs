@@ -226,11 +226,11 @@ fn a_cut_is_refused_from_an_older_revision_of_a_paused_project_and_of_a_piece_cu
 
 /// A piece is cut only when it is ready: one that the revision does not hold, one with no brief, and one that needs a piece that has not landed or a milestone that has not passed are refused.
 ///
-/// Scenario: cuts from the tests' revision beside its project: of `ghost`; of `later`; and of `export` with nothing cut, and where `read` landed and `pilot` has no check.
+/// Scenario: cuts from the tests' revision beside its project: of `ghost`; of `later`; and of `export` with nothing cut, where `read` landed and `pilot` has no check, and where `pilot` passed and nothing is cut.
 ///
 /// Expected behavior:
 /// - `ghost` is `no_such_move`, and `later` `no_brief`, each with its sentence;
-/// - `export` is `no_such_move`, naming what it waits for: `read` and `pilot`, and then `pilot` alone.
+/// - `export` is `no_such_move`, naming what it waits for: `read` and `pilot`, then `pilot` alone, then `read` alone.
 #[test]
 fn a_piece_is_cut_only_when_it_is_ready() {
     assert_eq!(
@@ -267,6 +267,21 @@ fn a_piece_is_cut_only_when_it_is_ready() {
         row(
             Code::NoSuchMove,
             "The piece `export` is cut once what it needs has landed or passed, and this has not: `pilot`."
+        )
+    );
+    assert_eq!(
+        refused(
+            "export",
+            2,
+            &project(),
+            &PlanGiven {
+                cut: BTreeMap::new(),
+                ..read_landed()
+            }
+        ),
+        row(
+            Code::NoSuchMove,
+            "The piece `export` is cut once what it needs has landed or passed, and this has not: `read`."
         )
     );
 }
