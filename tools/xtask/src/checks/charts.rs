@@ -29,6 +29,9 @@ const CHARTS: &str = "charts";
 /// The folder of the kept schemas, from the root: one folder for each version of Kubernetes, and in it a file for each kind, by the name that kubeconform gives it.
 const SCHEMAS: &str = "tools/xtask/kubernetes";
 
+/// The name of a chart's own file of values.
+const OWN: &str = "values.yaml";
+
 /// What kubeconform reads each kind's schema from, below a version's folder.
 const KIND: &str = "{{.ResourceKind}}{{.KindSuffix}}.json";
 
@@ -102,18 +105,33 @@ fn folders(root: &Path, folder: &str) -> Result<Vec<String>, Failure> {
     Ok(names)
 }
 
-/// Returns the name of each file of `folder`, from the root, that ends in `.yaml`, in order; none where it is not there.
+/// Returns the name of each file of `folder`, from the root, that the checks read: those named `<name>.yaml`, in lower case, as the rules of ast-grep read the rendered copies; in order, and none where it is not there.
 fn yaml(root: &Path, folder: &str) -> Result<Vec<String>, Failure> {
+    let (read, _) = files(root, folder)?;
+    Ok(read)
+}
+
+/// Returns a finding's place and words for each file of `folder`, from the root, that the checks do not read, since it is not named `<name>.yaml`.
+fn misnamed(root: &Path, folder: &str) -> Result<Vec<(String, String)>, Failure> {
+    let (_, unread) = files(root, folder)?;
+    let said = |name: String| {
+        let what =
+            format!("`{name}` is not named `<name>.yaml`, in lower case, so no check reads it");
+        (format!("{folder}/{name}"), what)
+    };
+    Ok(unread.into_iter().map(said).collect())
+}
+
+/// Returns the names of the files of `folder`, from the root, in order: those named `<name>.yaml`, and the others.
+fn files(root: &Path, folder: &str) -> Result<(Vec<String>, Vec<String>), Failure> {
     let mut names: Vec<String> = listed(root, folder)?
         .into_iter()
-        .filter(|name| {
-            let extension = Path::new(name).extension();
-            let is_yaml = extension.is_some_and(|extension| extension.eq_ignore_ascii_case("yaml"));
-            is_yaml && root.join(folder).join(name).is_file()
-        })
+        .filter(|name| root.join(folder).join(name).is_file())
         .collect();
     names.sort();
-    Ok(names)
+    Ok(names
+        .into_iter()
+        .partition(|name| Path::new(name).extension() == Some(std::ffi::OsStr::new("yaml"))))
 }
 
 /// Returns the name of each entry of `folder`, from the root; none where it is not there.
@@ -138,18 +156,33 @@ fn unread(folder: &str, error: &std::io::Error) -> Failure {
 }
 
 impl Chart {
-    /// Returns each file of its values, `values.yaml` first.
+    /// Returns each file of its values, `values.yaml` first. A file under `ci/values/` named `values.yaml` is none, since its rendered copy would be that of the chart's own, and `named` refuses it.
     fn values(&self, root: &Path) -> Result<Vec<Values>, Failure> {
         let laid = format!("{}/ci/values", self.folder);
-        let over = yaml(root, &laid)?.into_iter().map(|name| Values {
+        let over = yaml(root, &laid)?.into_iter().filter(|name| name != OWN);
+        let over = over.map(|name| Values {
             over: Some(format!("{laid}/{name}")),
             name,
         });
         let own = Values {
-            name: "values.yaml".to_owned(),
+            name: OWN.to_owned(),
             over: None,
         };
         Ok(std::iter::once(own).chain(over).collect())
+    }
+
+    /// Returns a finding's place and words for each file under its `ci/values/` and `ci/rendered/` that the checks do not read: one not named `<name>.yaml`, and one under `ci/values/` named `values.yaml`.
+    fn named(&self, root: &Path) -> Result<Vec<(String, String)>, Failure> {
+        let laid = format!("{}/ci/values", self.folder);
+        let mut found = misnamed(root, &laid)?;
+        if yaml(root, &laid)?.iter().any(|name| name == OWN) {
+            let what = format!(
+                "it takes the name of the chart's own `{OWN}`, whose rendered copy is `ci/rendered/{OWN}`, so no check reads it"
+            );
+            found.push((format!("{laid}/{OWN}"), what));
+        }
+        found.extend(misnamed(root, &format!("{}/ci/rendered", self.folder))?);
+        Ok(found)
     }
 }
 
@@ -158,7 +191,7 @@ impl Values {
     fn file(&self, chart: &Chart) -> String {
         self.over
             .clone()
-            .unwrap_or_else(|| format!("{}/values.yaml", chart.folder))
+            .unwrap_or_else(|| format!("{}/{OWN}", chart.folder))
     }
 }
 

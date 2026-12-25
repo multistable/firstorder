@@ -21,8 +21,8 @@ Each folder here that holds a `Chart.yaml` is a chart. No check of this member r
 Owns:
 
 - **chart**: a folder here that holds a `Chart.yaml`, with its templates, its `values.yaml` and its schema of values, `values.schema.json`.
-- **file of values**: `values.yaml`, or a file under a chart's `ci/values/`, which is laid over `values.yaml`, by whose name a copy is kept.
-- **refused values**: a file under a chart's `ci/refused/`, laid over `values.yaml`, that the chart must refuse, with a line `# Helm says: <words>`, the words that helm refuses it with.
+- **file of values**: `values.yaml`, or a file `<name>.yaml` under a chart's `ci/values/`, other than `values.yaml`, which is laid over `values.yaml`, by whose name a rendered copy is kept.
+- **refused values**: a file `<name>.yaml` under a chart's `ci/refused/`, laid over `values.yaml`, that the chart must refuse, with a line `# Helm says: <words>`, the words that helm refuses it with.
 - **rendered copy**: the file under a chart's `ci/rendered/`, by the name of a file of values, that holds what the chart renders with it.
 - **kept schema**: the strict JSON schema of one kind of manifest at one version of Kubernetes, under `tools/xtask/kubernetes/`.
 

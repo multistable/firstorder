@@ -25,6 +25,9 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
     for chart in charts {
         let all = chart.values(root)?;
         let kept = format!("{}/ci/rendered", chart.folder);
+        for (path, what) in chart.named(root)? {
+            found.push(finding(path, 1, what));
+        }
         for values in &all {
             let now = match rendered(root, helm, chart, values.over.as_deref())? {
                 Ok(now) => now,

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Chart, Helm, Schema, yaml};
+use super::{Chart, Helm, Schema, misnamed, yaml};
 use crate::finding::{Failure, Finding, sentence};
 use crate::registry;
 
@@ -69,6 +69,9 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
             }
         }
         let folder = format!("{}/ci/refused", chart.folder);
+        for (path, what) in misnamed(root, &folder)? {
+            found.push(finding(path, 1, what, refused)?);
+        }
         let files = yaml(root, &folder)?;
         if files.is_empty() {
             let what = format!("`{folder}` holds no file of values that the chart must refuse");
