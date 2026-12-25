@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The forms by which a fault could pass the member's checks unseen, each planted in the chart that every check takes: a file of values that helm does not render with, files that are not named as the checks read them, and manifests and schemas written in another of their forms.
 
-use super::{CHART, charted, found, placed};
+use super::{CHART, charted, found, line_of, placed, stands_in};
 
 /// A file of values that the chart does not render with is refused at that file, with helm's words, though `helm lint` takes it.
 ///
@@ -72,4 +72,41 @@ fn a_file_that_is_not_named_as_the_checks_read_it_is_refused() {
         tree.run(&format!("ls {CHART}/ci/rendered")).out,
         "other.yaml\nstray.yml\nvalues.yaml\n"
     );
+}
+
+/// A Secret whose kind is quoted, and an image named by its tag in a mapping of flow style, are refused; an image named by its digest in single quotes is not.
+///
+/// Scenario: the templates render three Secrets, one whose kind is in double quotes, one in single quotes, and one written as JSON, and a Pod with two containers: one written in flow style, whose image is named by its tag in double quotes, and one whose image is named by its digest in single quotes. The two kinds' schemas stand in the kept ones for the test.
+///
+/// Expected behavior:
+/// - in each rendered copy, CHART-005 refuses each Secret at the line of its kind, and CHART-006 the flow-style container at its line; and no other finding.
+#[test]
+fn a_secret_and_an_image_in_another_form_of_yaml_are_refused() {
+    let digest = "0".repeat(64);
+    let tree = charted("charts-forms", |tree| {
+        stands_in(tree, "secret-v1.json");
+        stands_in(tree, "pod-v1.json");
+        let secrets = "apiVersion: v1\nkind: \"Secret\"\nmetadata:\n  name: double\n---\napiVersion: v1\nkind: 'Secret'\nmetadata:\n  name: single\n---\n{\"apiVersion\": \"v1\", \"kind\": \"Secret\", \"metadata\": {\"name\": \"json\"}}\n";
+        tree.write(&format!("{CHART}/templates/secrets.yaml"), secrets);
+        let pod = format!(
+            "apiVersion: v1\nkind: Pod\nmetadata:\n  name: greeter\nspec:\n  containers:\n    - {{name: tagged, image: \"registry.example/greeter:1.0\"}}\n    - name: pinned\n      image: 'registry.example/greeter@sha256:{digest}'\n"
+        );
+        tree.write(&format!("{CHART}/templates/pod.yaml"), &pod);
+    });
+
+    let found = found(&tree);
+
+    let at = |rule: &str, name: &str, opening: &str| {
+        let line = line_of(&tree, name, opening);
+        format!("{rule} {CHART}/ci/rendered/{name}:{line}")
+    };
+    let mut expected = Vec::new();
+    for name in ["other.yaml", "values.yaml"] {
+        expected.push(at("CHART-005", name, "kind: \"Secret\""));
+        expected.push(at("CHART-005", name, "kind: 'Secret'"));
+        expected.push(at("CHART-005", name, "{\"apiVersion\": \"v1\", \"kind\""));
+        expected.push(at("CHART-006", name, "- {name: tagged"));
+    }
+    expected.sort();
+    assert_eq!(placed(&found), expected, "{found:?}");
 }

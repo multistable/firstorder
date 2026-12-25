@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # In the kept copies of what each chart renders, which CHART-004 holds to what it renders now.
+# A pair of block or flow style, as JSON is too, its key and its value bare or in either quote.
 id: CHART-005
 language: yaml
 severity: error
@@ -7,7 +8,9 @@ message: The chart makes a Secret, whose data is a value of its release, which a
 note: Take the name of a Secret that the cluster holds as a value, and mount it.
 files: ["charts/*/ci/rendered/*.yaml"]
 rule:
-  kind: block_mapping_pair
+  any:
+    - kind: block_mapping_pair
+    - kind: flow_pair
   all:
-    - has: { field: key, regex: '^kind$' }
-    - has: { field: value, regex: '^Secret$' }
+    - has: { field: key, regex: '^["'']?kind["'']?$' }
+    - has: { field: value, regex: '^["'']?Secret["'']?$' }

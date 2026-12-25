@@ -90,7 +90,7 @@ because = "since a Secret that a chart makes holds a value of its release, which
 fix = "Take the name of a Secret that the cluster holds as a value, and mount it."
 held = ["tools/xtask/rules/CHART-005.yml"]
 case = "tools/xtask/tests/xtask/charts/mod.rs::a_chart_that_makes_a_secret_is_refused"
-unseen = "A secret in a manifest of another kind, such as a ConfigMap; and a Secret that the chart renders only with values that no file under `ci/values/` sets, which no copy holds."
+unseen = "A secret in a manifest of another kind, such as a ConfigMap; a Secret that the chart renders only with values that no file under `ci/values/` sets, which no copy holds; and a kind that YAML gives by an alias, a tag or a block scalar, where the rule reads a pair of block or flow style, bare or in either quote."
 
 [CHART-006]
 rule = "Every image that a chart renders is named by its digest: `@sha256:` and 64 hex digits."
@@ -98,7 +98,7 @@ because = "since a tag can be moved to another image, and a digest names one"
 fix = "Name the image as `<repository>@sha256:<digest>`, and take the digest as a value."
 held = ["tools/xtask/rules/CHART-006.yml"]
 case = "tools/xtask/tests/xtask/charts/mod.rs::an_image_named_by_its_tag_is_refused"
-unseen = "An image that the chart renders only with values that no file under `ci/values/` sets; whether the digest names an index of two architectures, with their attestations, which only the registry says; and a key `image` that names no image, which is refused all the same."
+unseen = "An image that the chart renders only with values that no file under `ci/values/` sets; whether the digest names an index of two architectures, with their attestations, which only the registry says; a key `image` that names no image, which is refused all the same; and an image that YAML gives by an alias, a tag or a block scalar, which the rule reads as named by no digest, and so refuses."
 
 [GUIDE-001]
 rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`; each hub is reached from the root's, hub by hub."
