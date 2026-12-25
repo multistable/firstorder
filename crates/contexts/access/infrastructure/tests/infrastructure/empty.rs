@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A fresh database of access's shape, and what the suite asks of a store's tests, whose store runs as one of access's two database roles, or as the migrations' role.
+//! An empty database of access's shape, and what the suite asks of a store's tests, whose store runs as one of access's two database roles, or as the migrations' role.
 
 use std::future::Future;
 
 use access_ports::suite::Stores;
 use firstorder_access_infrastructure::{DatabaseRoles, PostgresStore, migrate};
 use jiff::Timestamp;
-use pg::{Database, TestDatabase, Transaction};
+use pg::{Bound, Database, Key, TestDatabase, Transaction};
 use wire::Time;
 use wire::access::OrganisationId;
 
@@ -37,14 +37,14 @@ fn taken(test: &TestDatabase, role: DatabaseRole) -> Database {
 }
 
 /// An empty database of its own on the tests' server, brought to access's shape, whose store runs as one of access's two database roles, or as the migrations' role.
-pub(crate) struct Fresh {
+pub(crate) struct Empty {
     /// The database.
     test: TestDatabase,
     /// The database as the database role that the store runs as takes it.
     served: Database,
 }
 
-impl Fresh {
+impl Empty {
     /// Makes the database, runs access's migrations on it as the migrations' role, and runs the store as the callers' database role.
     pub(crate) async fn create() -> Self {
         Self::create_as(DatabaseRole::Callers).await
@@ -80,18 +80,29 @@ impl Fresh {
     pub(crate) const fn served(&self) -> &Database {
         &self.served
     }
+
+    /// Returns the database as the store's database role takes it, bound to the organisation `id`, by its id as its key.
+    pub(crate) fn bound(&self, id: &OrganisationId) -> Bound {
+        Bound::new(self.served.clone(), Key::read(id.as_str()).unwrap())
+    }
 }
 
-impl Stores for Fresh {
+impl Stores for Empty {
     type Store = PostgresStore;
 
-    fn store(&self) -> PostgresStore {
-        PostgresStore::new(self.served().clone())
+    fn store_of(&self, id: &OrganisationId) -> PostgresStore {
+        PostgresStore::new(self.bound(id))
     }
 
-    async fn begin(&self, at: Time) -> Transaction {
+    async fn begin_in(&self, id: OrganisationId, at: Time) -> Transaction {
         let micros = Timestamp::from(at).as_microsecond();
-        self.served().fixed(micros).begin().await.unwrap()
+        self.bound(&id).fixed(micros).begin().await.unwrap()
+    }
+
+    async fn unbound(&self) -> Transaction {
+        firstorder_access_infrastructure::begin(self.served())
+            .await
+            .unwrap()
     }
 
     async fn finish(&self, unit: Transaction) {

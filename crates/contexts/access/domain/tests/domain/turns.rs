@@ -222,7 +222,7 @@ fn a_turn_whose_attempt_has_ended_is_refused_at_its_ceiling() {
         let denied = check(&gone, permission, &on).unwrap_err();
         assert_eq!(
             (denied.step, denied.missing, denied.ask),
-            (Step::Ceiling, Missing::LiveAttempt, Vec::new()),
+            (Step::Ceiling, Missing::NotLive, Vec::new()),
             "{permission:?}"
         );
     }
