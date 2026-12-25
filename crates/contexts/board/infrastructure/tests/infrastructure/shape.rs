@@ -10,7 +10,7 @@ use board_ports::suite::{Stores, board, card, created, incompressible};
 use board_ports::{Failure, Line, Replay, Store};
 use firstorder_board_infrastructure::testing::Empty;
 use firstorder_board_infrastructure::{PostgresStore, migrate};
-use pg::{TestDatabase, Timeouts};
+use pg::{TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Seq, Target};
@@ -81,7 +81,7 @@ const TURN: Duration = Duration::from_secs(3);
 /// Scenario: on an empty database whose units wait for a lock as long as the test's time allows, so that the run that waits for the other's migrations on a loaded machine still takes its turn, a session holds the lock that a run of the board's migrations takes first, named by the history's table; two runs start, and the session ends once one of them waits for the lock.
 ///
 /// Expected behavior:
-/// - a run waits for the lock, which the store's tests see;
+/// - a run waits for the lock that the session holds, which the server shows, so that lock is the run's own;
 /// - both runs end well;
 /// - the history holds each migration once, in order.
 #[tokio::test]
@@ -97,26 +97,24 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
     let (first, second, ended) = tokio::join!(
         migrate(empty.database()),
         migrate(empty.database()),
-        async {
-            empty.waiting().await;
-            holding.finish().await
-        },
+        let_go_once_waited_for(&empty, holding),
     );
     let versions = history(&empty).await;
     empty.remove().await.unwrap();
 
-    assert_eq!(ended, Ok(()));
+    assert_eq!(ended, (true, Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
     assert_eq!(versions, [1, 2, 3]);
 }
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
 ///
-/// Scenario: an empty database already holds a table of the name `boards`, and the board's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, in a task of the driver's, and so let it go; it then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again. Each outcome is asserted as soon as it is read, so that a lock kept by the failed run fails the test at its count, and not at a later read that the lock left without its table.
+/// Scenario: an empty database already holds a table of the name `boards`, and the board's migrations run on it. A second session takes the run's own lock, which waits until the failed run's transaction has rolled back, in a task of the driver's, and so let it go; it then counts the locks of the advisory kind that other sessions hold. The table is dropped, and the migrations run again while the second session still holds the lock, which it lets go once the run waits for it. Each outcome is asserted as soon as it is read, so that a lock kept by the failed run fails the test at its count, and not at a later read that the lock left without its table.
 ///
 /// Expected behavior:
 /// - the first run is `Corrupt`, with the code of a table that already exists, `42P07`;
 /// - once the second session holds the run's lock, no other session holds a lock of the advisory kind on the database;
+/// - the second run waits for the lock that the second session holds, which the server shows, so that lock is the run's own;
 /// - the second run ends well, and the history holds each migration, in order.
 #[tokio::test]
 async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
@@ -132,7 +130,6 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .fetch_one(reading.connection())
     .await
     .unwrap();
-    drop(reading);
     assert_eq!(
         failed,
         Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
@@ -140,7 +137,11 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(held, 0);
 
     empty.kept("DROP TABLE boards").await.unwrap();
-    let again = migrate(empty.database()).await;
+    let (again, waited) = tokio::join!(
+        migrate(empty.database()),
+        let_go_once_waited_for(&empty, reading),
+    );
+    assert_eq!(waited, (true, Ok(())));
     assert_eq!(again, Ok(()));
     let versions = history(&empty).await;
     empty.remove().await.unwrap();
@@ -467,4 +468,19 @@ async fn history(empty: &Empty) -> Vec<i64> {
         .fetch_all(reading.connection())
         .await
         .unwrap()
+}
+
+/// Lets `holding` go once a session of `empty`'s database waits for a lock, and returns whether a session waited for a lock that `holding` holds, as the server shows it before the lock is let go, with how it was let go: a run of the migrations waits so only where `holding` holds the lock that the run takes first.
+async fn let_go_once_waited_for(
+    empty: &Empty,
+    mut holding: Transaction,
+) -> (bool, Result<(), pg::Failure>) {
+    empty.waiting().await;
+    let waited = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid)))",
+    )
+    .fetch_one(holding.connection())
+    .await
+    .unwrap();
+    (waited, holding.finish().await)
 }
