@@ -4,9 +4,11 @@
 mod digest;
 mod line;
 mod rules;
+mod seal;
 mod segment;
 
 pub use digest::Digest;
 pub use line::{Line, NotALine, Why};
 pub use rules::{Rule, Rules, Unreadable};
+pub use seal::{Extent, Found, Input, Manifest, Names, NotAManifest, Sealed, Sealing, sealing};
 pub use segment::{Segment, Unread};
