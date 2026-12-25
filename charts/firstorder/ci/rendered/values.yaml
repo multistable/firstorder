@@ -1,0 +1,175 @@
+---
+# Source: firstorder/templates/serviceaccount.yaml
+# SPDX-License-Identifier: Apache-2.0
+# A service account for each part, so that each is given its own role of the cloud, and its own
+# login to the database, and no other. Neither mounts a token of the cluster's API.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+automountServiceAccountToken: false
+
+---
+# Source: firstorder/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: firstorder-engine
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: engine
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+automountServiceAccountToken: false
+
+---
+# Source: firstorder/templates/service.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The front's Service, inside the cluster. The engine has none, since nothing reaches it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+  ports:
+    - name: http
+      port: 7171
+      targetPort: http
+      protocol: TCP
+
+---
+# Source: firstorder/templates/deployment-engine.yaml
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: firstorder-engine
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: engine
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  # Two engines, of which one holds the lease and acts, and the other waits to take it.
+  replicas: 2
+  # The engine listens on nothing, so no probe asks it, and a pod is ready once its program
+  # runs. A program that cannot start ends within the 30 seconds that it waits for its
+  # database, so a new pod counts only once it has run for 60, and a roll-out stops no engine
+  # before a new one has.
+  minReadySeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: engine
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: firstorder
+        app.kubernetes.io/instance: firstorder
+        app.kubernetes.io/component: engine
+    spec:
+      serviceAccountName: firstorder-engine
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: engine
+          image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          args:
+            - serve
+            - --part
+            - engine
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+---
+# Source: firstorder/templates/deployment-front.yaml
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: front
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: firstorder
+        app.kubernetes.io/instance: firstorder
+        app.kubernetes.io/component: front
+    spec:
+      serviceAccountName: firstorder-front
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: front
+          image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          # The front alone, listening on every address of the pod: the program listens on the
+          # loopback address where it is not told, which nothing outside the pod reaches.
+          args:
+            - serve
+            - --part
+            - front
+            - --listen
+            - "0.0.0.0:7171"
+          ports:
+            - name: http
+              containerPort: 7171
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

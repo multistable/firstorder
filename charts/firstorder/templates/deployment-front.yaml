@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+{{- $front := dict "root" . "part" "front" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "firstorder.name" $front }}
+  labels:
+    {{- include "firstorder.labels" $front | nindent 4 }}
+spec:
+  replicas: {{ .Values.front.replicas }}
+  selector:
+    matchLabels:
+      {{- include "firstorder.selector" $front | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "firstorder.selector" $front | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "firstorder.name" $front }}
+      {{- include "firstorder.pod" . | nindent 6 }}
+      containers:
+        - name: front
+          image: {{ include "firstorder.image" . }}
+          # The front alone, listening on every address of the pod: the program listens on the
+          # loopback address where it is not told, which nothing outside the pod reaches.
+          args:
+            - serve
+            - --part
+            - front
+            - --listen
+            - {{ printf "0.0.0.0:%d" (int .Values.front.port) | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.front.port }}
+              protocol: TCP
+          {{- include "firstorder.container" . | nindent 10 }}

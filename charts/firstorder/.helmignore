@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# What no install reads: the chart's files of values, the values that it refuses, and what it
+# renders with each.
+ci/

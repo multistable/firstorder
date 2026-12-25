@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The values of firstorder's chart",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "front"],
+  "properties": {
+    "image": {
+      "description": "The image of the program, by its digest alone: a tag can be pushed over, a digest cannot. The front and the engine run the same image.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest"],
+      "properties": {
+        "repository": {
+          "description": "The image's registry and path, with no tag and no digest, as `registry.example/firstorder`.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*)+$"
+        },
+        "digest": {
+          "description": "The digest of the image's index, `sha256:<64 hex>`.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "front": {
+      "description": "The front, which answers requests.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replicas", "port"],
+      "properties": {
+        "replicas": {
+          "description": "How many fronts run: one at least, since a cell with none answers nothing.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "port": {
+          "description": "The port that the front listens on, on every address of its pod, and that its Service names. It is 1024 or more, since the program runs as a user that is not root, with no capability.",
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        }
+      }
+    }
+  }
+}
