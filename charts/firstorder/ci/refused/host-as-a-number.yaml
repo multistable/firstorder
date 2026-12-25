@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A host written as a bare number, which no pattern of a name reads, since a pattern judges a
+# string alone.
+# Helm says: at '/host': got number, want string
+host: 10

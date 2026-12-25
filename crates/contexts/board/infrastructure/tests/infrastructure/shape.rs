@@ -9,7 +9,7 @@ use std::time::Duration;
 use board_ports::suite::{Stores, board, card, created, incompressible};
 use board_ports::{Failure, Line, Replay, Store};
 use firstorder_board_infrastructure::testing::Empty;
-use firstorder_board_infrastructure::{PostgresStore, migrate};
+use firstorder_board_infrastructure::{HISTORY, PostgresStore, migrate};
 use pg::{TestDatabase, Timeouts};
 use serde_json::json;
 use wire::Open;
@@ -58,11 +58,11 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 
     let failed = migrate(empty.database()).await;
     let mut reading = empty.database().begin().await.unwrap();
-    let history: Option<String> =
-        sqlx::query_scalar("SELECT to_regclass('board_migrations')::text")
-            .fetch_one(reading.connection())
-            .await
-            .unwrap();
+    let history: Option<String> = sqlx::query_scalar("SELECT to_regclass($1)::text")
+        .bind(HISTORY)
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
     drop(reading);
     empty.remove().await.unwrap();
 
