@@ -5,12 +5,17 @@
 mod beside;
 #[cfg(test)]
 mod hand_in;
+#[cfg(test)]
+mod states;
 
-use firstorder_board_domain::{PlanGiven, judge_hand_in};
-use serde_json::Value;
-use wire::Refusal;
-use wire::board::CardType;
-use wire::board::plan::{Dollars, Plan};
+use std::collections::{BTreeMap, BTreeSet};
+
+use firstorder_board_domain::{CutPiece, PlanGiven, judge_hand_in};
+use serde_json::{Value, json};
+use wire::board::Role;
+use wire::board::plan::{Dollars, Id, Plan};
+use wire::policy::Board;
+use wire::{Open, Refusal};
 
 use crate::fixtures::{ada, id};
 
@@ -25,16 +30,51 @@ says = "An exported log reads back."
 oracle = "cases"
 "#;
 
-/// Returns what the tests' project gives beside its plan: its board takes the type `change`; Ada is its owner and a person of the organisation, as is the person numbered 4; its card holds seven asks; the policy's ceiling is 1000 US dollars; it holds no plan yet; nothing is cut, nothing has passed, no revision dropped an id, and no tag is declared.
+/// Returns what the tests' project gives beside its plan: its board takes the type `change`; Ada is its owner and a person of the organisation, as is the person numbered 4; its card holds seven asks; the ceiling of a budget is 1000 US dollars; it holds no plan yet; nothing is cut, nothing has passed, no revision dropped an id, and no tag is declared.
 pub(crate) fn given() -> PlanGiven {
     PlanGiven {
+        newest: None,
+        cut: BTreeMap::new(),
+        passed: BTreeSet::new(),
+        dropped: BTreeSet::new(),
         owner: Some(ada()),
         people: [ada(), id(4)].into(),
         asks: 7,
-        types: ["change".parse::<CardType>().unwrap()].into(),
+        board: taking(&["change"]),
         ceiling: Dollars::new(1000),
-        ..PlanGiven::default()
+        tags: BTreeMap::new(),
     }
+}
+
+/// Returns a board of one column that takes the types `types`, each waiting for a yes.
+pub(crate) fn taking(types: &[&str]) -> Board {
+    let types: BTreeMap<&str, Value> = types
+        .iter()
+        .map(|name| (*name, json!({"gated": true})))
+        .collect();
+    serde_json::from_value(json!({
+        "id": "fo",
+        "prefix": "FO",
+        "columns": [{"name": "Inbox", "role": "intake"}],
+        "types": types,
+        "reopen_within_days": 14
+    }))
+    .unwrap()
+}
+
+/// Returns every piece of the plan `text`, cut, with its card in the role `role`, by its id.
+pub(crate) fn cut_as(text: &str, role: Role) -> BTreeMap<Id, CutPiece> {
+    plan(text)
+        .piece
+        .into_iter()
+        .map(|piece| {
+            let cut = CutPiece {
+                piece,
+                role: Open::Known(role),
+            };
+            (cut.piece.id.clone(), cut)
+        })
+        .collect()
 }
 
 /// Returns the plan that `text` writes in TOML.

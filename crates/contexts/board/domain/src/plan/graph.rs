@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 
 use wire::board::plan::{Id, Plan};
 
+use crate::plan::listed;
+
 /// A piece or a milestone of a plan, by its index in the plan's pieces or in its milestones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PieceOrMilestone {
@@ -16,19 +18,21 @@ pub enum PieceOrMilestone {
     Milestone(usize),
 }
 
+impl PieceOrMilestone {
+    /// Returns the key of the plan's list that holds it, `piece` or `milestone`, and its index there.
+    pub(crate) const fn in_plan(self) -> (&'static str, usize) {
+        match self {
+            Self::Piece(index) => ("piece", index),
+            Self::Milestone(index) => ("milestone", index),
+        }
+    }
+}
+
 /// Returns each circle of `plan`: the pieces and the milestones that need one another, each in the order of the plan, its pieces before its milestones; the circles in the order of their first members. A piece or a milestone that needs itself is a circle of one. Where one id names two of them, its first alone is in the graph.
 #[must_use]
 pub fn circles(plan: &Plan) -> Vec<Vec<PieceOrMilestone>> {
     let mut nodes: Vec<(PieceOrMilestone, &Id)> = Vec::new();
-    let pieces = plan.piece.iter().enumerate();
-    let milestones = plan.milestone.iter().enumerate();
-    let all = pieces
-        .map(|(index, piece)| (PieceOrMilestone::Piece(index), &piece.id))
-        .chain(
-            milestones
-                .map(|(index, milestone)| (PieceOrMilestone::Milestone(index), &milestone.id)),
-        );
-    for (node, id) in all {
+    for (node, id) in listed(plan) {
         if nodes.iter().all(|(_, seen)| *seen != id) {
             nodes.push((node, id));
         }

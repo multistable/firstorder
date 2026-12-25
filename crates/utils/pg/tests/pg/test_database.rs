@@ -233,3 +233,38 @@ async fn a_session_reads_as_ended_once_the_server_ended_it_and_not_while_it_live
     assert!(gone);
     assert_eq!(never, Ok(true));
 }
+
+/// A transaction holds a waiter where a session waits for a lock that it holds, and not where the session waits for another transaction's.
+///
+/// Scenario: on a test database, two transactions each hold the lock of a history of their own, `first` and `second`; a third asks for the lock of `second`, and waits. Once the server shows a session waiting, each holder asks whether it holds a waiter, and then the holder of `second` lets its lock go.
+///
+/// Expected behavior:
+/// - a session waits, which the server shows;
+/// - the holder of `first` holds no waiter, and the holder of `second` holds one;
+/// - the third transaction then takes the lock.
+#[tokio::test]
+async fn a_transaction_holds_a_waiter_only_where_the_session_waits_for_its_own_lock() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let mut first = test.hold("first").await.unwrap();
+    let mut second = test.hold("second").await.unwrap();
+
+    let (taken, (waited, answers)) = tokio::join!(test.hold("second"), async {
+        let waited = test.waiter().await.map(|waiter| waiter.is_some());
+        let answers = (
+            TestDatabase::holds_a_waiter(&mut first).await,
+            TestDatabase::holds_a_waiter(&mut second).await,
+        );
+        second.finish().await.unwrap();
+        (waited, answers)
+    });
+    let took = taken.is_ok();
+    drop(taken);
+    drop(first);
+    test.remove().await.unwrap();
+
+    assert_eq!(waited, Ok(true));
+    assert_eq!(answers, (Ok(false), Ok(true)));
+    assert!(took);
+}

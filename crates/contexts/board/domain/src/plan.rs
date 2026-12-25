@@ -4,32 +4,55 @@
 mod beside;
 mod graph;
 mod hand_in;
+mod state;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use wire::board::plan::{Dollars, Id, Piece, problem};
-use wire::board::{ActorId, CardType, TagName};
-use wire::policy::Location;
-use wire::{Code, Refusal};
+use wire::board::plan::{Dollars, Id, Piece, Plan, problem};
+use wire::board::{ActorId, Role, TagName};
+use wire::policy::{Board, Location};
+use wire::{Code, Open, Refusal};
 
 use crate::given::Declared;
 
 pub use graph::{PieceOrMilestone, circles};
 pub use hand_in::judge_hand_in;
+pub use state::{PieceState, met, piece_state};
 
 /// Returns a refusal of `code` that `message` words, said of the value that `steps` lead to from the top of the plan.
 fn at(code: Code, message: &str, steps: &[&str]) -> Refusal {
     problem(code, message, &Location::value(steps))
 }
 
+/// Returns each piece of `plan` and then each milestone, in the plan's order, with its id.
+fn listed(plan: &Plan) -> impl Iterator<Item = (PieceOrMilestone, &Id)> {
+    let pieces = plan.piece.iter().enumerate();
+    let milestones = plan.milestone.iter().enumerate();
+    pieces
+        .map(|(index, piece)| (PieceOrMilestone::Piece(index), &piece.id))
+        .chain(
+            milestones
+                .map(|(index, milestone)| (PieceOrMilestone::Milestone(index), &milestone.id)),
+        )
+}
+
+/// A piece of a project that is cut already, its card made from the plan, whatever has become of that card since, in any role: the piece as it was cut, and the role (of a column) of its card now. Its state is the state cut only while that role closes nothing, or is one that this program does not know.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CutPiece {
+    /// The piece as it was cut, whose card's brief speaks for it since.
+    pub piece: Piece,
+    /// The role of its card's column, as the card's lines fold it.
+    pub role: Open<Role>,
+}
+
 /// What is given beside a plan that the board judges: what its project's log says, which the plan does not hold.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlanGiven {
     /// The newest revision of the project's plan, against which a plan handed in must be written; none where the project holds no plan yet.
     pub newest: Option<NonZeroU32>,
-    /// The project's pieces that are cut already, each as it was cut, by its id.
-    pub cut: BTreeMap<Id, Piece>,
+    /// The project's pieces that are cut already, by their ids: every piece whose card was made, its card open or closed.
+    pub cut: BTreeMap<Id, CutPiece>,
     /// The project's milestones that have passed, by their ids.
     pub passed: BTreeSet<Id>,
     /// The ids of pieces and milestones that an earlier revision of the plan held and a later one dropped.
@@ -40,9 +63,9 @@ pub struct PlanGiven {
     pub people: BTreeSet<ActorId>,
     /// How many asks the project's card holds, which a decision (of a plan) names by their numbers, from 1.
     pub asks: u32,
-    /// The types of card that the project's board takes.
-    pub types: BTreeSet<CardType>,
-    /// The highest budget that the policy lets a plan give its project; none where the policy sets none.
+    /// The project's board, as the policy states it, whose types of card a piece's card takes one of.
+    pub board: Board,
+    /// The ceiling of a budget: the most that a plan may let its project spend; none where none is given, and no policy states one yet.
     pub ceiling: Option<Dollars>,
     /// The declared tags, each with the effects that the board judges.
     pub tags: BTreeMap<TagName, Declared>,
