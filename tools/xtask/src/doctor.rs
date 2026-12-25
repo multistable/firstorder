@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Judges what a checkout needs beside its files, and puts it in place: the pinned tools, git's hook, and the packages that each member's lock names. It names the pinned images, and asks nothing of Docker.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
@@ -243,14 +243,7 @@ fn put(root: &Path, tool: &Tool) -> Result<(), Failure> {
         let program = kept.join(&tool.program);
         program.is_file() && pins::sum(&program).is_ok_and(|sum| sum == tool.program_sha256)
     };
-    let unwritten = |error: io::Error| {
-        let fix = format!("delete `{FOLDER}`, and {INSTALL}");
-        Failure::new(
-            name,
-            &format!("`{FOLDER}` cannot be written: {error}"),
-            &fix,
-        )
-    };
+    let unwritten = |error| unwritable(name, &error);
     let steps = || {
         let made = fs::create_dir_all(&files).and_then(|()| fs::create_dir_all(&bin));
         made.map_err(unwritten)?;
@@ -277,7 +270,17 @@ fn put(root: &Path, tool: &Tool) -> Result<(), Failure> {
     ended
 }
 
-/// Fetches a tool's archive, and unpacks it in `files` where its bytes are the pinned ones.
+/// Returns the failure of the tool `name`, whose files [`FOLDER`] cannot take.
+fn unwritable(name: &str, error: &io::Error) -> Failure {
+    let fix = format!("delete `{FOLDER}`, and {INSTALL}");
+    Failure::new(
+        name,
+        &format!("`{FOLDER}` cannot be written: {error}"),
+        &fix,
+    )
+}
+
+/// Fetches a tool's archive, and takes its program out into `files` where its bytes are the pinned ones.
 fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
     let Tool {
         name,
@@ -316,20 +319,69 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
         let fix = "use nothing from that address before you know what changed there";
         return Err(Failure::new(name, &what, fix));
     }
-    let mut tar = Command::new("tar");
-    said(
-        name,
-        tar.arg("-xzf").arg(archive).arg("-C").arg(files),
-        &again,
-    )?;
-    let what = if !files.join(program).is_file() {
-        format!("its archive holds no `{program}`")
-    } else if sum(&files.join(program))? != *program_sha256 {
+    // The program alone is taken out, as `tools.toml` says, to the path that `program` names in
+    // `files`: no other entry of the archive is written, whatever path the archive gives it.
+    let placed = files.join(program);
+    let unwritten = |error| unwritable(name, &error);
+    let made = placed.parent().map_or(Ok(()), fs::create_dir_all);
+    let out = made
+        .and_then(|()| File::create(&placed))
+        .map_err(unwritten)?;
+    let unpacker = unpack(tool, archive, out)?;
+    // An unpacker that ran and gave nothing (as `tar` gives of a link) was asked for what the
+    // archive, the pinned one, does not hold.
+    let gave = fs::metadata(&placed).map_err(unwritten)?.len();
+    let what = if gave == 0 {
+        format!("its archive holds no `{program}` that `{unpacker}` can take out")
+    } else if sum(&placed)? != *program_sha256 {
         format!("the `{program}` of its archive is not the one that `program_sha256` pins")
     } else {
-        return Ok(());
+        let runs = fs::Permissions::from_mode(0o755);
+        return fs::set_permissions(&placed, runs).map_err(unwritten);
     };
     Err(Failure::new(name, &what, &format!("correct `{FILE}`")))
+}
+
+/// Writes the program of a tool's archive to `out`, and returns the name of the unpacker that read it: `unzip` for an address that ends in `.zip`, and `tar` for any other.
+fn unpack(tool: &Tool, archive: &Path, out: File) -> Result<&'static str, Failure> {
+    let Tool {
+        name, url, program, ..
+    } = tool;
+    let zipped = Path::new(url)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
+    // `unzip` takes no `--` after its archive: the table's reader refuses a program that it could
+    // read as an option or a pattern.
+    let (unpacker, words) = if zipped {
+        ("unzip", ["-p"].as_slice())
+    } else {
+        ("tar", ["-xzOf"].as_slice())
+    };
+    let mut taken = Command::new(unpacker);
+    taken.args(words).arg(archive);
+    if !zipped {
+        taken.arg("--");
+    }
+    taken.arg(program).stdout(out);
+    let started = taken.output().map_err(|error| {
+        let what = format!("`{unpacker}` did not start: {error}");
+        let fix = format!("install `{unpacker}`, and {INSTALL} again");
+        Failure::new(name, &what, &fix)
+    })?;
+    if started.status.success() {
+        return Ok(unpacker);
+    }
+    // It says why in its own words, which may be of the row or of the machine.
+    let why = String::from_utf8_lossy(&started.stderr);
+    let last = why.lines().last().unwrap_or_default();
+    let what = format!(
+        "`{unpacker}` ended with {}, taking `{program}` out of its archive: {last}",
+        started.status
+    );
+    let fix = format!(
+        "see that its archive holds `{program}`, as `{FILE}` names it, and mend what `{unpacker}` says; then {INSTALL} again"
+    );
+    Err(Failure::new(name, &what, &fix))
 }
 
 /// Runs a command for the tool `name`, and returns what it printed, or its failure with the last line of its standard error.

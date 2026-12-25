@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The cards that a door finds outside any unit.
 
-use std::str::FromStr;
-
 use firstorder_board_application::{Read, card, linked};
 use wire::Code;
 use wire::board::{CardId, CardKey, Command, Link, LinkId, LinkKind, Target, Unlink};
@@ -123,5 +121,5 @@ fn unlink(n: u8) -> Command {
 
 /// Returns the link's id numbered `n`.
 fn link_id(n: u8) -> LinkId {
-    LinkId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    LinkId::numbered(n.into())
 }

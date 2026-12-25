@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A token's bearer: the actor and the type of a live token, why an ended one has none, and none for any other text.
 
-use std::str::FromStr;
-
 use access_infrastructure::testing::Empty;
 use firstorder_access_application::{Bearer, NoBearer, Token, TokenType, bearer, first_token};
 use wire::Sample;
@@ -25,7 +23,7 @@ async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let people = People::samples().remove(0);
-    let actor = ActorId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
+    let actor = ActorId::numbered(1);
     let ended = Token::made(TokenType::Laptop, &[6; 32]);
     let kept = Token::made(TokenType::Laptop, &[7; 32]);
     let stranger = Token::made(TokenType::Laptop, &[8; 32]);

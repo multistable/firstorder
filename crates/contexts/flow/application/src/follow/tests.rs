@@ -2,7 +2,6 @@
 //! What the lines that the engine follows make due, held here since no store keeps a line about the install yet: the board's store keeps each line on a card, so a test through it cannot show one.
 
 use std::num::{NonZeroU16, NonZeroU32};
-use std::str::FromStr;
 
 use board_application::Fed;
 use wire::Sample;
@@ -11,9 +10,9 @@ use wire::log::Entry;
 
 use super::owed;
 
-/// Returns the card whose id ends in `n`.
+/// Returns the card whose id is numbered `n`.
 fn card(n: u8) -> CardId {
-    CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    CardId::numbered(n.into())
 }
 
 /// Returns the line numbered `seq`, about `card` where one is given, and about the install where none is.

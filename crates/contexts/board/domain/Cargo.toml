@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-board-domain"
-description = "The board's rules: what a command to a card writes, or why it is refused, and how the log folds into the card."
+description = "The board's rules: what a command to a card writes, or why it is refused; how the log folds into the card; its judgement of a policy; and its judgement of a project's plan handed in."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
