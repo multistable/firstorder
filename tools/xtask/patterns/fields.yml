@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# The fields that a log line writes: the arguments of a macro of `logs`, of a span's macro,
+# whose fields each log line beneath the span writes too, or of `fields(…)` in `#[instrument]`.
+id: fields
+language: rust
+rule:
+  kind: token_tree
+  any:
+    - inside: { matches: logs }
+    - inside:
+        kind: macro_invocation
+        has:
+          field: macro
+          regex: '^(::)?(tracing::)?(trace_span|debug_span|info_span|warn_span|error_span|span)$'
+    - follows: { kind: identifier, regex: '^fields$' }
+      inside: { kind: token_tree, inside: { matches: instrument } }

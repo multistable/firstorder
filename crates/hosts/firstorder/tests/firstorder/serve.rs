@@ -18,6 +18,7 @@ use board_infrastructure::PostgresStore;
 use pg::{Bound, Key, TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
+use crate::logged::lost;
 use crate::policy::folder;
 use crate::running::{Running, WAIT, ended, program};
 use crate::schema::admitted;
@@ -136,12 +137,6 @@ pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
     assert!(errors.is_empty(), "{errors:?}");
     (exit, answer)
 }
-
-/// The lines that the engine writes to standard error of a beat that met its store lost: the board's store's, or the flow's.
-pub(crate) const LOST: [&str; 2] = [
-    "The engine's beat failed: board_lost.",
-    "The engine's beat failed: flow_lost.",
-];
 
 /// Takes the program's next line, within [`WAIT`], and fails the test where it is not the saying that its engine stands by, which the committed schema of what `serve` says admits.
 pub(crate) fn stands_by(running: &mut Running) {
@@ -317,7 +312,7 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
 /// Expected behavior:
 /// - `/readyz` answers 200, then 503; `/healthz` answers 200;
 /// - it still stops on a request to end, with exit 0;
-/// - each line of its standard error is the engine's for a beat that met the store lost.
+/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed with the code that a store lost gives, the board's or the flow's.
 #[tokio::test]
 async fn serve_is_not_ready_once_its_database_is_gone() {
     let test = fresh().await;
@@ -334,10 +329,7 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
 
     assert_eq!((before, after, health), (200, 503, 200));
     assert_eq!(exit, Some(0), "{answer}");
-    assert!(
-        errors.iter().all(|error| LOST.contains(&error.as_str())),
-        "{errors:?}"
-    );
+    assert!(errors.iter().all(|error| lost(error)), "{errors:?}");
 }
 
 /// A signal that comes while the program starts ends it at once, as the system ends a program, whatever it waits on.
