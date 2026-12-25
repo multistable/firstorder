@@ -145,13 +145,13 @@ fn a_piece_that_is_not_cut_is_coarse_waiting_or_ready_by_its_brief_and_its_needs
     );
 }
 
-/// A cut piece's state is its card's: landed where its card is in done, whether the plan still holds it or not; closed where its card is in dropped and the plan holds it; dropped where it is in dropped and the plan does not; and cut in any other role, or in one that this program does not know.
+/// A cut piece's state is its card's: landed where its card is in done, whether the plan still holds it or not; the state closed where its card is in the role dropped and the plan holds it; the state dropped where it is in the role dropped and the plan does not; and the state cut in any other role, or in one that this program does not know.
 ///
 /// Scenario: the piece `read`, cut, beside the tests' plan and beside a later revision that holds `export` and `later` alone, with its card in each role of a column and in a role that a newer program wrote; and the piece `later`, which has no brief, cut with its card in working.
 ///
 /// Expected behavior:
 /// - in done, `read` is landed beside both revisions;
-/// - in dropped, it is closed beside the plan that holds it, and dropped beside the one that does not;
+/// - in the role dropped, it is in the state closed beside the plan that holds it, and in the state dropped beside the one that does not;
 /// - in each of intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off and landing, and in the role that this program does not know, it is cut beside both;
 /// - `later` is cut, though it has no brief.
 #[test]
@@ -207,13 +207,13 @@ fn a_cut_pieces_state_is_its_cards() {
     );
 }
 
-/// A cut piece whose card closed in a way that this program does not know, and so kept the role that it stood in, is closed where the plan holds it and dropped where it does not, and never cut or landed.
+/// A cut piece whose card closed in a way that this program does not know, and so kept the role that it stood in, is in the state closed where the plan holds it and in the state dropped where it does not, and never cut or landed.
 ///
 /// Scenario: the piece `read`, cut, beside the tests' plan and beside a later revision that does not hold it, with its card closed and in working, and closed and in a role that a newer program wrote.
 ///
 /// Expected behavior:
-/// - beside the plan that holds it, it is closed in both roles;
-/// - beside the revision that does not, it is dropped in both.
+/// - beside the plan that holds it, it is in the state closed in both roles;
+/// - beside the revision that does not, it is in the state dropped in both.
 #[test]
 fn a_cut_piece_whose_card_closed_in_an_unknown_way_is_closed_or_dropped() {
     let none = BTreeMap::new();
@@ -241,12 +241,12 @@ fn a_cut_piece_whose_card_closed_in_an_unknown_way_is_closed_or_dropped() {
     }
 }
 
-/// A piece that the plan no longer holds, and that was never cut, is dropped.
+/// A piece that the plan no longer holds, and that was never cut, is in the state dropped.
 ///
 /// Scenario: the piece `gone`, which an earlier revision held, beside the tests' plan, of which nothing is cut.
 ///
 /// Expected behavior:
-/// - it is dropped.
+/// - it is in the state dropped.
 #[test]
 fn a_piece_that_the_plan_no_longer_holds_and_was_never_cut_is_dropped() {
     assert_eq!(
@@ -255,7 +255,7 @@ fn a_piece_that_the_plan_no_longer_holds_and_was_never_cut_is_dropped() {
     );
 }
 
-/// A criterion is met once a piece proves it or a milestone asks for it, every piece that proves it has landed, and every milestone that asks for it has passed; a landed piece that a later revision no longer lists still proves it, and one that the plan dropped proves nothing.
+/// A criterion is met once a piece proves it or a milestone asks for it, every piece that proves it has landed, and every milestone that asks for it has passed; a landed piece that a later revision no longer lists still proves it, and one that the plan no longer holds and that has not landed proves nothing.
 ///
 /// Scenario: criterion 1 of the tests' plan, which `read` proves and `pilot` asks for: with nothing cut and `pilot` passed; with `read`'s card working, in done and in dropped, with and without `pilot` passed; criterion 2, which a plan holds and nothing proves or asks for; criterion 1 beside a later revision that holds neither `read` nor `pilot`'s ask, with `read` cut as it was, in done, in dropped and working; beside one whose `read` proves it and whose `pilot` asks for nothing; and beside a later revision that no longer holds `read` and whose `pilot` still asks for it.
 ///
@@ -263,9 +263,9 @@ fn a_piece_that_the_plan_no_longer_holds_and_was_never_cut_is_dropped() {
 /// - criterion 1 is not met while `read` is not cut, while its card works, while it closed in dropped, or while `pilot` has not passed;
 /// - it is met once `read` is in done and `pilot` has passed;
 /// - criterion 2 is not met;
-/// - beside the later revision, it is met where `read` landed, and is not where `read` was dropped or works, since then nothing proves or asks for it;
+/// - beside the later revision, it is met where `read` landed, and is not where `read`'s card closed in dropped or works, since then nothing proves or asks for it;
 /// - beside the revision whose milestone asks for nothing, it is met once `read` is in done, `pilot` not passed;
-/// - beside the later revision whose `pilot` asks for it, it is met once `pilot` has passed, whether `read` was dropped or works, since `read` proves nothing there; and not while `pilot` has not passed, though `read` landed.
+/// - beside the later revision whose `pilot` asks for it, it is met once `pilot` has passed, whether `read`'s card closed in dropped or works, since `read` proves nothing there; and not while `pilot` has not passed, though `read` landed.
 #[test]
 fn a_criterion_is_met_once_its_pieces_have_landed_and_its_milestones_have_passed() {
     let one = NonZeroU32::new(1).unwrap();
@@ -365,12 +365,12 @@ fn projects()
 }
 
 proptest! {
-    /// A landed piece is never dropped, and a piece is ready exactly where the plan holds it with a brief, it is not cut, every piece that it needs has landed and every milestone that it needs has passed.
+    /// A landed piece is never in the state dropped, and a piece is ready exactly where the plan holds it with a brief, it is not cut, every piece that it needs has landed and every milestone that it needs has passed.
     ///
     /// Scenario: a project of four pieces and two milestones, each piece held by the plan or not, with a brief or not, needing up to three of the six ids, and cut with its card in any role, closed or not, or not cut; some of the milestones passed.
     ///
     /// Expected behavior:
-    /// - a piece whose card is in done is landed, and so never dropped;
+    /// - a piece whose card is in done is landed, and so never in the state dropped;
     /// - a piece is ready exactly where the plan holds it with a brief, it is not cut, and each id that it needs is a piece whose card is in done or a milestone that has passed.
     #[test]
     fn a_landed_piece_is_never_dropped_and_a_ready_piece_has_what_it_needs(
