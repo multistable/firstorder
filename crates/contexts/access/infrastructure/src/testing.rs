@@ -7,9 +7,7 @@ use std::future::Future;
 
 use access_ports::suite::Stores;
 use jiff::Timestamp;
-use pg::{
-    Bound, Database, DatabaseRoles, Failure as Postgres, Key, TestDatabase, Transaction, Unmade,
-};
+use pg::{Bound, Database, DatabaseRoles, Failure as Postgres, TestDatabase, Transaction, Unmade};
 use uuid::Uuid;
 use wire::Time;
 use wire::access::OrganisationId;
@@ -91,10 +89,10 @@ impl Empty {
         &self.served
     }
 
-    /// Returns the database as the store's database role takes it, bound to the organisation `id`, as [`bound`] binds it.
+    /// Returns the database as the store's database role takes it, bound to the organisation `id`, as [`crate::bound`] binds it.
     #[must_use]
     pub fn bound(&self, id: &OrganisationId) -> Bound {
-        bound(self.served.clone(), id)
+        crate::bound(self.served.clone(), id)
     }
 
     /// Begins a unit bound to the organisation `id`, as the board's store of that organisation begins one, which reads the server's clock, so that a token kept in it is live by the database's clock as it is read.
@@ -162,21 +160,6 @@ impl Empty {
     pub async fn remove(self) -> Result<(), Postgres> {
         self.test.remove().await
     }
-}
-
-/// Returns `database` bound to the organisation `id`, by its id as its key, as the program binds a store's database: what a test that reads or writes by hand in one organisation begins its transactions on.
-///
-/// # Panics
-///
-/// Never: every organisation's id is a key.
-#[must_use]
-#[expect(
-    clippy::expect_used,
-    reason = "an organisation's id is a key, and a test fails where one is not"
-)]
-pub fn bound(database: Database, id: &OrganisationId) -> Bound {
-    let key = Key::read(id.as_str()).expect("An organisation's id is a key.");
-    Bound::new(database, key)
 }
 
 /// Returns `test` as `role` takes it.

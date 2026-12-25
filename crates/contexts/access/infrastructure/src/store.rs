@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use access_domain::{Email, Hash, TokenType};
 use access_ports::{Failure, Found, Organisation, Store};
-use pg::{Bound, Database, Transaction};
+use pg::{Bound, Database, Key, Transaction};
 use uuid::Uuid;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
@@ -41,13 +41,12 @@ impl PostgresStore {
     ///
     /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another.
     fn ours(&self, unit: &Transaction) -> Result<String, Failure> {
-        let key = self.database.key();
-        if unit.key() != Some(key) {
+        if !self.database.binds(unit) {
             return Err(Failure::Misused(
                 "A unit came that is not bound to the store's organisation: a unit writes and reads the actors and the tokens of its own organisation alone.",
             ));
         }
-        Ok(key.as_str().to_owned())
+        Ok(self.database.key().as_str().to_owned())
     }
 }
 
@@ -58,6 +57,21 @@ impl PostgresStore {
 /// [`Failure::Busy`] where no connection was given in time; [`Failure::Lost`] where the database is not reached.
 pub async fn begin(database: &Database) -> Result<Transaction, Failure> {
     database.begin().await.map_err(read)
+}
+
+/// Returns `database` bound to the organisation `id`, by its id as its key: what the stores of that organisation are built from.
+///
+/// # Panics
+///
+/// Never: an organisation's id is a lower-case letter, then lower-case letters, digits and hyphens, 39 characters at most, which a key admits.
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "every organisation's id reads as a key, which `the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key` holds"
+)]
+pub fn bound(database: Database, id: &OrganisationId) -> Bound {
+    let key = Key::read(id.as_str()).expect("An organisation's id is a key.");
+    Bound::new(database, key)
 }
 
 impl Store for PostgresStore {

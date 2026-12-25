@@ -5,7 +5,8 @@ use std::borrow::Cow;
 
 use access_ports::suite::{Stores, actor, email};
 use access_ports::{Organisation, Store};
-use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES, bound};
+use firstorder_access_infrastructure::bound;
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
 use pg::Key;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
