@@ -141,6 +141,50 @@ fn a_design_rule_is_explained_from_the_design_systems_index() {
     );
 }
 
+/// A design rule's heading is the line that opens with `### ` and its id, outside a fence of code, as the design system's generator reads its leaves.
+///
+/// Scenario: with the index, three leaves each cite a rule on a line that starts with `#` above the rule's own heading: an earlier rule's heading whose title cites it; a comment of a shell inside a fence of code; a heading of a deeper level that cites it, and a heading whose first word holds the id after other letters.
+///
+/// Expected behavior:
+/// - each rule is said at the line of its own heading, and at none of the lines that cite it.
+#[test]
+fn a_design_rule_is_said_at_its_own_heading_alone() {
+    let tree = Tree::new("explain-heading", "");
+    tree.write(
+        "ui/design-system/design-rules.md",
+        include_str!("design-rules.md"),
+    );
+    tree.write(
+        "ui/design-system/foundations/range.md",
+        "# Range\n\n### DS-RANGE-002 A trend is drawn as DS-RANGE-001 draws a value\n\n### DS-RANGE-001 A value is drawn against where it should be\n",
+    );
+    tree.write(
+        "ui/design-system/foundations/motion.md",
+        "# Motion\n\n```sh\n# DS-MOTION-001 is held by its lint\ncargo xtask explain no-looping-animation\n```\n\n### DS-MOTION-001 Nothing loops\n",
+    );
+    tree.write(
+        "ui/design-system/patterns/agent.md",
+        "# Agent\n\n#### A lamp, as DS-AGENT-002 has it\n\n### XDS-AGENT-002 is no id\n\n### DS-AGENT-002 An agent at work shows five things\n",
+    );
+    let at = |rule: &str| {
+        let said = tree.xtask(&format!("explain {rule}"));
+        let place = said.out.split(": ").next().unwrap_or_default().to_owned();
+        (said.exit, place)
+    };
+
+    let said = [at("DS-RANGE-001"), at("DS-MOTION-001"), at("DS-AGENT-002")];
+
+    let heading = |place: &str| (Some(0), place.to_owned());
+    assert_eq!(
+        said,
+        [
+            heading("[DS-RANGE-001] ui/design-system/foundations/range.md:5"),
+            heading("[DS-MOTION-001] ui/design-system/foundations/motion.md:8"),
+            heading("[DS-AGENT-002] ui/design-system/patterns/agent.md:7"),
+        ]
+    );
+}
+
 /// A number that a tool's settings must repeat is the one that the rule gives.
 ///
 /// Scenario: `most` of the two rules that another tool holds is read beside that tool's settings.
