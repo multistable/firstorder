@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-# A placeholder in the message of a log line: a pair of braces that is no escaped brace. The
-# rule's other half, `LOG-002.org`, reads the names of its fields.
+# A placeholder in the message of a log line: a pair of braces that no escaped brace opens, in
+# a string or a raw string that is no field's value. The rule's other half, `LOG-002.org`,
+# reads the names of the fields.
 id: LOG-002
 language: rust
 severity: error
 message: The log line formats a value into its message, where it cannot be searched.
 note: 'Give the value as a field, as `card = %card`, and take it out of the message.'
 rule:
-  kind: string_literal
-  regex: '(^|[^{])\{[^{}]*\}'
+  any:
+    - kind: string_literal
+    - kind: raw_string_literal
+  regex: '(^|[^{])(\{\{)*\{[^{}]*\}'
   inside: { kind: token_tree, inside: { matches: logs } }
+  not: { follows: { regex: '^=$' } }

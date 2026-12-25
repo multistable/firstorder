@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The attribute `#[instrument]` of `tracing`, by its bare name, under `tracing::` or under
+# `::tracing::`: it opens a span over its function, and its arguments say what the span writes.
+id: instrument
+language: rust
+rule:
+  kind: attribute
+  regex: '^(::)?(tracing::)?instrument\b'

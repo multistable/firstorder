@@ -1,29 +1,72 @@
 # SPDX-License-Identifier: Apache-2.0
-# A failure that is logged where it is returned: a log line in a closure that maps, looks at or
-# replaces a failure on its way out, or before a `return Err` or an `Err` that ends its block.
+# A failure that is logged where it is returned: a log line in a closure that maps or looks at a
+# failure on its way out, or that replaces it and gives a failure back; a failure's log line
+# before a failure that its block returns, the line written of a failure where it says
+# `outcome = "failed"` or stands under an `Err` arm or an `if let Err`; or `err` in
+# `#[instrument]`, which logs what its function returns.
 id: LOG-005
 language: rust
 severity: error
 message: The failure is logged and returned, so the edge that handles it logs it a second time.
 note: Return the failure and log nothing here; the edge that handles it logs it once.
+utils:
+  returned:
+    any:
+      - { kind: return_expression, regex: '^return\s+(Result::)?Err\b' }
+      - { kind: call_expression, regex: '^(Result::)?Err\s*\(' }
+  called:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: field_expression
+          has: { field: field, regex: '^(map_err|inspect_err)$' }
+        - kind: scoped_identifier
+          has: { field: name, regex: '^(map_err|inspect_err)$' }
+  replaced:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: field_expression
+          has: { field: field, regex: '^or_else$' }
+        - kind: scoped_identifier
+          has: { field: name, regex: '^or_else$' }
+  failed:
+    kind: token_tree
+    has:
+      kind: identifier
+      regex: '^outcome$'
+      precedes: { regex: '^=$', precedes: { regex: '^"failed"$' } }
 rule:
   any:
     - matches: logs
       inside:
         kind: closure_expression
         stopBy: end
-        inside:
-          kind: arguments
-          inside:
-            kind: call_expression
-            has:
-              field: function
-              kind: field_expression
-              has: { field: field, regex: '^(map_err|inspect_err|or_else)$' }
+        inside: { kind: arguments, inside: { matches: called } }
+    - matches: logs
+      inside:
+        kind: closure_expression
+        stopBy: end
+        has: { stopBy: end, matches: returned }
+        inside: { kind: arguments, inside: { matches: replaced } }
     - kind: expression_statement
       has: { matches: logs }
+      any:
+        - has: { matches: logs, has: { matches: failed } }
+        - inside:
+            stopBy: end
+            any:
+              - kind: match_arm
+                has: { field: pattern, regex: '^(Result::)?Err\b' }
+              - kind: if_expression
+                has: { field: condition, kind: let_condition, has: { field: pattern, regex: '^(Result::)?Err\b' } }
       precedes:
         stopBy: end
         any:
-          - { kind: expression_statement, has: { kind: return_expression, regex: '^return\s+Err\b' } }
-          - { kind: call_expression, regex: '^Err\b' }
+          - matches: returned
+          - has: { stopBy: end, matches: returned }
+    - kind: identifier
+      regex: '^err$'
+      inside: { kind: token_tree, inside: { matches: instrument } }
