@@ -12,7 +12,7 @@ The row `wire`: this one crate, the package `firstorder-wire`, with the schemas 
 - **A whole number is published with the bounds of what its type reads, never past 2^53 − 1,** so that the schema admits no whole number the code refuses, and a reader that holds numbers as doubles holds each exactly. It still admits one written with a fraction, as `14400.0`, which JSON Schema counts whole and the code refuses; an envelope's scalar stays unbounded. Held by the test `each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it`.
 - **A field that a shape may leave out is absent, never null,** in what the program writes and in its schema. Held by the tests `each_optional_field_is_left_out_by_a_sample_and_none_writes_null`, `each_shape_with_its_optional_fields_left_out_writes_none_of_them` and `a_field_that_may_be_left_out_is_never_null`.
 - **This crate imports nothing of the workspace,** so that whatever speaks the language needs nothing else of the program. Held by MAP-001.
-- **The rows, contexts and layers that the program answers are the map's, with the map's sentences,** so that the program never answers a part the map lacks. Held by the test `the_answer_and_the_map_agree`, which also holds the schema's known values to the answer's and to those its list `KEPT` names.
+- **The rows, contexts and layers that the program answers are the map's, with the map's sentences,** so that the program never answers a part the map lacks. Held by the test `the_answer_and_the_map_agree`, which also holds the schema's known values, as its `answered` says.
 - **A shape's name and each of its fields enter `## Language` below, and the object's [in its hub](src/object/AGENTS.md), before the code says them,** so that a word has one definition. Held by review.
 
 ## Map
@@ -46,7 +46,7 @@ Owns:
 - **next action**: a command to run next: its `command`, a one-sentence `description`, and its `params` where it has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. The type is `Description`; a `description` in small letters is a next action's or a placeholder's sentence.
-- **listing (of commands)**: what the program with no word, and a group (of commands) alone, answer, `Listing`: its `listed`, each a `Listed`, with its `words`, its `level` and a command's `says` or a group's count of `commands`; and `more`, what `--detail full` adds.
+- **listing (of commands)**: `Listing`, as its type says: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`.
 - **served**: what `serve` answers last, `Served`: `listened` and `policy`. A **saying** is a line before it, `Saying`, sorted under `said`: where it listens, then each stand-by.
 - **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.
 
