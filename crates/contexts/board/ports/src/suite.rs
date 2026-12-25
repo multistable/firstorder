@@ -20,6 +20,7 @@ mod waits;
 pub use apart::{
     a_commands_key_is_its_organisations_alone,
     a_link_removed_in_one_organisation_stays_in_the_other,
+    a_lock_that_does_not_wait_finds_its_organisations_card_alone,
     a_unit_of_another_organisation_is_misused, an_organisations_lines_wait_for_its_own_head_alone,
     one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbers,
 };
@@ -75,6 +76,9 @@ pub use units::{
     a_unit_dropped_or_failed_writes_nothing,
 };
 pub use waits::{
+    a_card_that_another_unit_holds_is_skipped_at_once_and_its_unit_goes_on,
+    a_card_that_the_store_does_not_hold_is_no_card_and_its_unit_may_create_it,
+    a_free_card_is_locked_at_once_and_held_until_its_unit_ends,
     a_second_unit_on_a_board_waits_for_its_lock_and_reads_its_next_number_anew,
     a_second_unit_on_a_card_waits_for_its_lock_and_reads_the_first_units_lines,
     a_wait_for_a_lock_past_its_time_is_busy,

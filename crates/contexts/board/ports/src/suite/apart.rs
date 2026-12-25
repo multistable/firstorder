@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; and an organisation's lines wait for its own head alone.
+//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; an organisation's lines wait for its own head alone; and the lock that waits for no other unit finds its own organisation's card alone.
 
 use std::num::{NonZeroU16, NonZeroU32};
 use std::slice;
@@ -12,6 +12,7 @@ use crate::suite::given::{
     policy, read, sure, unlinked, written,
 };
 use crate::suite::receipts::{actor, kept, key, sent, under};
+use crate::suite::waits::answered;
 use crate::{Failure, Fed, Read, Replay, Store, Wanted};
 
 /// One card's id lives in two organisations, each with its own head, its own numbers of lines, cards and policies, and its own links.
@@ -185,7 +186,7 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
 
     let mut refused = Vec::new();
     for bound in [true, false] {
-        for call in 0_u8..11 {
+        for call in 0_u8..12 {
             let unit = if bound {
                 brought(&ours, call, &main, &same).await
             } else {
@@ -205,6 +206,7 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
                     .await
                     .err(),
                 9 => theirs.keep_policy(unit, &policy(&["main"])).await.err(),
+                10 => theirs.lock_if_free(unit, card(1)).await.err(),
                 _ => theirs.policy(unit).await.err(),
             };
             refused.push(case(failure.as_ref()));
@@ -212,7 +214,7 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
     }
     let logs = (logged(&ours).await, logged(&theirs).await);
 
-    assert_eq!(refused, [Some("Misused"); 22]);
+    assert_eq!(refused, [Some("Misused"); 24]);
     assert_eq!(logs, ((Vec::new(), None), (Vec::new(), None)));
 }
 
@@ -275,6 +277,47 @@ pub async fn an_organisations_lines_wait_for_its_own_head_alone<S: Stores>(store
     assert_eq!(other, Ok::<(), Failure>(()));
     assert_eq!(held, Ok(()));
     assert_eq!(logs, ((vec![1], Some(1)), (vec![1], Some(1))));
+}
+
+/// The lock that waits for no other unit finds its own organisation's card alone: another organisation's lock of a card of the same id neither has it skipped nor makes it free, and another organisation's card is no card.
+///
+/// Scenario: on one database, the store's organisation and `beta` each keep a policy of the board `main`. `beta` creates the cards 1 and 2 on `main`, and the store's own the card 1. A unit of `beta` locks its cards 1 and 2 and holds them, while a unit of the store's own locks the card 1 if it is free, then the card 2 if it is free. Then the store's own holds its card 1 in a unit, while another unit of its own locks the card 1 if it is free.
+///
+/// Expected behavior:
+/// - the store's own unit locks its card 1, where `beta` holds its card of the same id;
+/// - it finds no card 2, which `beta` alone holds, and holds locked;
+/// - its other unit skips its card 1, which its first holds, where `beta`'s card of the same id is free.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_lock_that_does_not_wait_finds_its_organisations_card_alone<S: Stores>(stores: &S) {
+    let (ours, theirs) = (stores.store(), stores.store_of(&organisation(OTHER)));
+    let main = board("main");
+    kept_policy(&ours, &policy(&["main"])).await;
+    kept_policy(&theirs, &policy(&["main"])).await;
+    created_on(&theirs, &main, card(1), 1, &[]).await;
+    created_on(&theirs, &main, card(2), 2, &[]).await;
+    created_on(&ours, &main, card(1), 1, &[]).await;
+
+    let unit = sure(theirs.begin().await, "begin");
+    let (unit, _) = sure(theirs.lock(unit, card(1)).await, "lock");
+    let (held, _) = sure(theirs.lock(unit, card(2)).await, "lock");
+    let unit = sure(ours.begin().await, "begin");
+    let (beside, _, unit) = answered(ours.lock_if_free(unit, card(1)).await);
+    let unit = sure(unit.ok_or("no unit"), "lock_if_free");
+    let (only_theirs, _, unit) = answered(ours.lock_if_free(unit, card(2)).await);
+    drop((unit, held));
+
+    let unit = sure(ours.begin().await, "begin");
+    let (holding, _) = sure(ours.lock(unit, card(1)).await, "lock");
+    let unit = sure(ours.begin().await, "begin");
+    let (skipped, _, _) = answered(ours.lock_if_free(unit, card(1)).await);
+    drop(holding);
+
+    assert_eq!(beside, "Locked");
+    assert_eq!(only_theirs, "NoCard");
+    assert_eq!(skipped, "Elsewhere");
 }
 
 /// Returns the `seq` of each line that `store` follows from its log's start, and its head.
