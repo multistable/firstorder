@@ -3,6 +3,7 @@
 
 use firstorder_cli::{COMMANDS, Command, takes};
 use serde_json::{Value, json};
+use wire::Listing;
 
 use firstorder_cli::testing::{self, program, words};
 
@@ -10,9 +11,6 @@ mod declarations;
 
 /// The most examples that a command gives: a pattern to copy, never a manual.
 const MOST_EXAMPLES: usize = 3;
-
-/// The most entries that a listing holds without `--detail full`: what a newcomer meets first, and nothing more.
-const MOST_LISTED: usize = 12;
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
@@ -80,8 +78,8 @@ fn levels(said: &Value) -> Vec<u64> {
 fn misordered(short: &Value, full: &Value) -> Vec<&'static str> {
     let mut faults = Vec::new();
     let (shown, all) = (levels(short), levels(full));
-    if shown.len() > MOST_LISTED {
-        faults.push("the listing holds more than twelve entries");
+    if shown.len() > Listing::MOST {
+        faults.push("the listing holds more entries than its most");
     }
     if !shown.is_sorted() || !all.is_sorted() {
         faults.push("a level is listed before a lower one");
@@ -94,7 +92,7 @@ fn misordered(short: &Value, full: &Value) -> Vec<&'static str> {
     let next = all.get(shown.len());
     let left_out = all.get(shown.len()..).unwrap_or_default();
     let first_left_out = left_out.iter().take_while(|level| Some(*level) == next);
-    let fits = shown.len() + first_left_out.count() <= MOST_LISTED;
+    let fits = shown.len() + first_left_out.count() <= Listing::MOST;
     if every.get(..first.len()) != Some(first.as_slice()) {
         faults.push("the listing is not the first of what `--detail full` lists");
     } else if shown.is_empty() && !all.is_empty() {
@@ -319,7 +317,7 @@ fn a_planted_answer_is_refused() {
     }
 }
 
-/// The program's listing and each group's list whole levels, the lowest first: the lowest always, and each above it while they fit in twelve entries; and count what `--detail full` adds, and each answers as every command must.
+/// The program's listing and each group's list whole levels, the lowest first: the lowest always, and each above it while they fit in `Listing::MOST` entries; and count what `--detail full` adds, and each answers as every command must.
 ///
 /// Scenario: the program is run with no word, and each group that a listing names with its words, each without `--detail full` and with it.
 ///
@@ -374,7 +372,7 @@ fn a_planted_listing_is_refused() {
         (
             thirteen.clone(),
             thirteen,
-            "the listing holds more than twelve entries",
+            "the listing holds more entries than its most",
         ),
         (
             planted(&backwards[..3], 10),
