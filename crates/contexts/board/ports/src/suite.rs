@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. Beside it, [`Twisted`] wraps a store and twists one of its calls, for the tests of a store's callers. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
 
+mod apart;
 mod facts;
 mod follow;
 mod given;
@@ -16,6 +17,12 @@ mod time;
 mod units;
 mod waits;
 
+pub use apart::{
+    a_commands_key_is_its_organisations_alone,
+    a_link_removed_in_one_organisation_stays_in_the_other,
+    a_unit_of_another_organisation_is_misused, an_organisations_lines_wait_for_its_own_head_alone,
+    one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbers,
+};
 pub use facts::{
     a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_with_it,
     the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words,
@@ -24,7 +31,7 @@ pub use follow::{
     a_follower_beside_writers_reads_every_line_once_in_seq_order,
     a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
 };
-pub use given::{board, card, created, incompressible};
+pub use given::{board, card, created, created_on, incompressible};
 pub use kept::{
     a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
     a_kept_command_of_a_newer_name_reads_as_unknown,

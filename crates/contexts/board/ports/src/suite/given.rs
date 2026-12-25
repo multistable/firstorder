@@ -7,6 +7,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 
 use jiff::Timestamp;
+use wire::access::OrganisationId;
 use wire::board::{
     ActorId, Addressee, BoardId, CardCreated, CardId, CardSplit, CommentAdded, CommentEdited,
     CommentId, NoteAdded, Piece, PolicyNumber, TagAdded, TagName, TagRemoved, Via,
@@ -37,6 +38,14 @@ pub(super) fn case(failure: Option<&Failure>) -> Option<&'static str> {
         Failure::Misused(_) => "Misused",
         Failure::Corrupt(_) => "Corrupt",
     })
+}
+
+/// The organisation that a clause names beside the store's own, which the store of [`Stores::store`](crate::suite::Stores::store) is not.
+pub(super) const OTHER: &str = "beta";
+
+/// Returns the organisation's id `id`.
+pub(super) fn organisation(id: &str) -> OrganisationId {
+    sure(OrganisationId::from_str(id), "an organisation's id")
 }
 
 /// Returns the card's id numbered `n`: ids rise as their numbers do. A store's own tests take it too.
@@ -238,6 +247,19 @@ pub(super) async fn written<S: Store>(
     let (unit, entries) = sure(store.append(unit, lines).await, "append");
     sure(store.finish(unit).await, "finish");
     entries
+}
+
+/// Creates `card` on `on`, numbered `number`, with a line of each of `after` on it beside its creation, in a unit of `store`'s own that locks the board and the card, reads the time and appends, and keeps it. A store's own tests take it too.
+pub async fn created_on<S: Store>(
+    store: &S,
+    on: &BoardId,
+    card: CardId,
+    number: u32,
+    after: &[Event],
+) {
+    let mut lines = vec![created(card, on, number)];
+    lines.extend(after.iter().map(|event| line(card, event.clone())));
+    written(store, Some(on), &[card], &lines).await;
 }
 
 /// Returns the number that `board`'s next card takes, read in a unit that is then dropped.

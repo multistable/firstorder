@@ -13,8 +13,9 @@ use std::time::Duration;
 
 use board_ports::suite::{ByHand, Stores};
 use jiff::Timestamp;
-use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts, Unmade};
+use pg::{Bound, Failure as Postgres, Key, NotMade, TestDatabase, Timeouts, Transaction, Unmade};
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
 use crate::history::HISTORY;
@@ -350,6 +351,21 @@ impl Stores for Empty {
 
     fn store(&self) -> PostgresStore {
         PostgresStore::new(self.test.bound())
+    }
+
+    /// Returns the store of the organisation `id` on the database, as the migrations' role takes it, bound to `id` by its id as its key.
+    fn store_of(&self, id: &OrganisationId) -> PostgresStore {
+        let key = Key::read(id.as_str()).expect("An organisation's id is a key.");
+        PostgresStore::new(Bound::new(self.test.database().clone(), key))
+    }
+
+    /// Begins a unit on the database, as the migrations' role takes it, bound to no organisation.
+    async fn unbound(&self) -> Transaction {
+        self.test
+            .database()
+            .begin()
+            .await
+            .expect("The server did not begin a unit bound to none.")
     }
 
     fn fixed(&self, at: Time) -> PostgresStore {
