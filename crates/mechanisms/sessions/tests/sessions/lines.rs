@@ -43,7 +43,7 @@ fn each_kind_of_line_is_read() {
 
 /// A text that is not one of the three kinds is no line.
 ///
-/// Scenario: no JSON; JSON that is no object; an empty object; an object of two members; a member of another name; an end that is no object, that has no reason, and whose reason is none of the four.
+/// Scenario: no JSON; JSON that is no object; an empty object; an object of two members; a member of another name; an end that is no object, that has no reason, and whose reason is none of the four; an item, an end and a heartbeat whose member is written twice; and an item and a heartbeat that write one name twice inside their member, at its top and deeper down.
 ///
 /// Expected behavior:
 /// - each is no line.
@@ -58,6 +58,11 @@ fn a_text_of_no_kind_is_no_line() {
         r#"{"end":"closed"}"#,
         r#"{"end":{}}"#,
         r#"{"end":{"why":"bored"}}"#,
+        r#"{"item":{"text":"first"},"item":{"text":"second"}}"#,
+        r#"{"end":{"why":"closed"},"end":{"why":"failed"}}"#,
+        r#"{"heartbeat":1,"heartbeat":1}"#,
+        r#"{"item":{"text":"first","text":"second"}}"#,
+        r#"{"heartbeat":{"list":[{"a":1,"b":2,"a":3}]}}"#,
     ];
 
     for text in texts {
@@ -82,7 +87,7 @@ fn a_line_is_written_as_it_was_read() {
 
 /// Every text of a line is redacted, a member's name among them, and nothing else changes.
 ///
-/// Scenario: an item that holds a made-up credential in a text, in a text inside a list, and as a member's name, beside a number and a text that holds none; and an end that holds one.
+/// Scenario: an item that holds a made-up credential in a text, in a text inside a list, and as a member's name, beside a number and a text that holds none; a heartbeat that holds one; and an end that holds one.
 ///
 /// Expected behavior:
 /// - each credential is blanked;
@@ -92,6 +97,7 @@ fn every_text_of_a_line_is_redacted() {
     let rules = Rules::binary();
     let token = format!("{}{}", "gh".to_owned() + "p_", made_up(36));
     let item = Line::Item(json!({ "text": token, "list": [1, token], (token.clone()): "plain" }));
+    let heartbeat = Line::Heartbeat(json!({ "note": token }));
     let end = json!({ "why": "failed", "said": format!("with {token}") });
     let end = Line::End {
         why: Why::Failed,
@@ -103,10 +109,44 @@ fn every_text_of_a_line_is_redacted() {
     let end_redacted = json!({ "why": "failed", "said": format!("with {blank}") });
     assert_eq!(item.redacted(&rules), Line::Item(item_redacted));
     assert_eq!(
+        heartbeat.redacted(&rules),
+        Line::Heartbeat(json!({ "note": blank }))
+    );
+    assert_eq!(
         end.redacted(&rules),
         Line::End {
             why: Why::Failed,
             value: end_redacted.as_object().cloned().unwrap()
         }
     );
+}
+
+/// Members whose names redact alike are each kept, the later ones numbered.
+///
+/// Scenario: an item of four members: two named by two made-up credentials of one rule, one named by what those redact to, and one named plainly; then the redacted line, redacted again.
+///
+/// Expected behavior:
+/// - the first keeps the blank as its name, the second and the third take it followed by ` 2` and ` 3`, in their order, and each keeps its value;
+/// - the plain member stays as it was;
+/// - a second redaction changes nothing.
+#[test]
+fn members_whose_names_redact_alike_are_each_kept() {
+    let rules = Rules::binary();
+    let opening = "gh".to_owned() + "p_";
+    let one = format!("{opening}{}", made_up(36));
+    let other = format!("{opening}{}", made_up(37));
+    let blank = "[redacted:github-token]";
+    let item =
+        Line::Item(json!({ (one): "first", (other): "second", (blank): "third", "kept": 1 }));
+
+    let redacted = item.redacted(&rules);
+
+    let numbered = json!({
+        (blank): "first",
+        (format!("{blank} 2")): "second",
+        (format!("{blank} 3")): "third",
+        "kept": 1,
+    });
+    assert_eq!(redacted, Line::Item(numbered));
+    assert_eq!(redacted.redacted(&rules), redacted);
 }

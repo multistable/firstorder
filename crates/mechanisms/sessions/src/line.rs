@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A line (of a segment): one JSON object of one member, `item`, `heartbeat` or `end`, read as this crate's own closed language.
 
-use serde_json::{Map, Value};
+use std::fmt::{self, Formatter};
+
+use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
+use serde_json::{Map, Number, Value};
 
 use crate::Rules;
 
@@ -55,16 +58,16 @@ impl Why {
 pub struct NotALine;
 
 impl Line {
-    /// The most bytes that one line holds, its newline not counted: a mebibyte, as a line between an agent and its host does at most.
+    /// The most bytes that one line holds, its newline not counted: a mebibyte, the most that one line of a stream holds.
     pub const LONGEST: usize = 1 << 20;
 
-    /// Reads a line from `text`. Its members' names are the closed language: a member of another name is no line, so a shape that grew a kind of line is seen, never passed over. Inside a member, what this crate does not know is kept.
+    /// Reads a line from `text`. Its members' names are the closed language: a member of another name is no line, so a shape that grew a kind of line is seen, never passed over. Inside a member, what this crate does not know is kept. A name written twice in one object, the line's own or one inside it, makes no line, since one of its two values would be lost.
     ///
     /// # Errors
     ///
     /// [`NotALine`] where `text` is no line.
     pub fn read(text: &str) -> Result<Self, NotALine> {
-        let members = match serde_json::from_str(text) {
+        let members = match serde_json::from_str(text).map(|Unique(value)| value) {
             Ok(Value::Object(members)) => members,
             Ok(
                 Value::Null
@@ -131,10 +134,86 @@ fn redacted(value: &Value, rules: &Rules) -> Value {
     }
 }
 
-/// Returns `members` with each name and each value redacted by `rules`.
+/// Returns `members` with each name and each value redacted by `rules`, in their order. A name that an earlier member's took already, as two names that redact alike do, is followed by a space and the first number from 2 that no earlier member's is, so that no member is lost.
 fn redacted_members(members: &Map<String, Value>, rules: &Rules) -> Map<String, Value> {
-    let redact = |(name, value): (&String, &Value)| {
-        (rules.redact(name).into_owned(), redacted(value, rules))
-    };
-    members.iter().map(redact).collect()
+    let mut redacted_members = Map::new();
+    for (name, value) in members {
+        let name = rules.redact(name);
+        let mut numbered = name.clone().into_owned();
+        let mut number = 1_u64;
+        while redacted_members.contains_key(&numbered) {
+            number += 1;
+            numbered = format!("{name} {number}");
+        }
+        redacted_members.insert(numbered, redacted(value, rules));
+    }
+    redacted_members
+}
+
+/// A JSON value read so that no object in it writes a name twice.
+struct Unique(Value);
+
+impl<'de> Deserialize<'de> for Unique {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(UniqueValue).map(Unique)
+    }
+}
+
+/// Reads a JSON value as `serde_json` does, refusing an object that writes a name twice.
+struct UniqueValue;
+
+impl<'de> Visitor<'de> for UniqueValue {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a JSON value whose objects write each name once")
+    }
+
+    fn visit_bool<E: de::Error>(self, value: bool) -> Result<Value, E> {
+        Ok(Value::Bool(value))
+    }
+
+    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+
+    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+
+    fn visit_f64<E: de::Error>(self, value: f64) -> Result<Value, E> {
+        Ok(Number::from_f64(value).map_or(Value::Null, Value::Number))
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<Value, E> {
+        Ok(Value::String(value.to_owned()))
+    }
+
+    fn visit_string<E: de::Error>(self, value: String) -> Result<Value, E> {
+        Ok(Value::String(value))
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Value, A::Error> {
+        let mut read = Vec::new();
+        while let Some(Unique(item)) = items.next_element()? {
+            read.push(item);
+        }
+        Ok(Value::Array(read))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut members: A) -> Result<Value, A::Error> {
+        let mut read = Map::new();
+        while let Some(name) = members.next_key::<String>()? {
+            let Unique(value) = members.next_value()?;
+            if read.contains_key(&name) {
+                return Err(de::Error::custom("a name written twice in one object"));
+            }
+            read.insert(name, value);
+        }
+        Ok(Value::Object(read))
+    }
 }
