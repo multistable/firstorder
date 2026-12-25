@@ -38,7 +38,7 @@ Owns:
 - **hub**: the `AGENTS.md` of a folder, which an agent reads before it changes a file there.
 - **record (of a review)**: the comment by which a reader accepts a change at one commit, as [`REVIEW.md`](REVIEW.md) states it.
 
-Never says: ledger.
+Never says: lane; ledger.
 
 ## Commands
 
