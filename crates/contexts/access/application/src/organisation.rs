@@ -20,7 +20,7 @@ pub enum Made {
     Removed,
 }
 
-/// Makes the organisation `new`, whose store `store` is, in `unit`, which its caller began bound to no organisation, and which `store` finishes: its row, and then, bound to its id, the platform's actor, kept with `platform` where the store keeps none, the actor of the person named first in it, kept with `first` where the store keeps none of their address, and that person's membership. All of it is kept, or none. Where an organisation of the id is kept already, removed or not, it writes nothing.
+/// Makes the organisation `new` of `store`, the organisation that the store was built for, in `unit`, which its caller began bound to no organisation, and which `store` finishes: its row, and then, bound to its id, the platform's actor, kept with `platform` where the store keeps none, the actor of the person named first in it, kept with `first` where the store keeps none of their address, and that person's membership. All of it is kept, or none. Where an organisation of the id is kept already, removed or not, it writes nothing.
 ///
 /// # Errors
 ///
@@ -32,7 +32,7 @@ pub async fn make_organisation<S: Store>(
     platform: ActorId,
     first: ActorId,
 ) -> Result<Made, Failure> {
-    let (unit, kept) = store.organisation(unit, &new.id).await?;
+    let (unit, kept) = store.organisation(unit).await?;
     match kept {
         Organisation::New => {}
         Organisation::Kept => return Ok(Made::Kept),

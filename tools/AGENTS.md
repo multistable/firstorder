@@ -20,7 +20,7 @@ No part of the program: `xtask` is a crate of the Cargo workspace that stands ou
 - [`xtask/`](xtask/): the repository's own tool, run by `cargo xtask` and the name of one of its commands; `cargo xtask` alone lists them.
 <!-- end generated map -->
 - [`xtask/ORIGIN.md`](xtask/ORIGIN.md): where the tool comes from.
-- [`xtask/rules.toml`](xtask/rules.toml): each rule of ours, by its id. `xtask/rules/` and `xtask/patterns/` hold what ast-grep reads for those that read code, and `xtask/planted/` the planted faults.
+- [`xtask/rules.toml`](xtask/rules.toml): each rule of ours, by its id. `xtask/rules/` and `xtask/patterns/` hold what ast-grep reads for those that read code, and `xtask/planted/` the planted faults. A design rule, `DS-<AREA>-<NNN>`, is the design system's: `explain` reads it from the index that the design system writes, `ui/design-system/design-rules.md`.
 - [`xtask/src/reports.rs`](xtask/src/reports.rs): how the report of each tool is read, Rust's, TypeScript's, Python's and the charts', the `report` of a check.
 - [`hooks/`](hooks/pre-push): `pre-push`, which git runs before a push, and `session`, which answers the hooks that `.claude/settings.json` names.
 

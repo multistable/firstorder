@@ -32,15 +32,14 @@ pub trait Store: Send + Sync {
     /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, and nothing is kept; [`Failure::Lost`] where the connection went, which leaves it unknown whether the unit was kept where it went as the unit was kept; [`Failure::Corrupt`] where a statement of the unit failed before; [`Failure::Busy`] as anywhere.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
 
-    /// Makes the organisation `id` where the store keeps none of that id, at the unit's time, and binds `unit` to it, so that every later call of the unit is in that organisation: a store keeps each id once, and never gives again the id of one that was removed. Where it keeps one of `id` already, it writes nothing, and says whether it was removed. A second unit that makes `id` while the first has made it and not ended waits until the first ends, then finds what it kept.
+    /// Makes the store's own organisation, by the id that the store was built for, where it keeps none of that id, at the unit's time, and binds `unit` to it, so that every later call of the unit is in that organisation: a store makes its own organisation alone, keeps each id once, and never gives again the id of one that was removed. Where it keeps one of the id already, it writes nothing, and says whether it was removed. A second unit that makes the id while the first has made it and not ended waits until the first ends, then finds what it kept.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to an organisation already: a unit makes one organisation; or where `id` is not the store's organisation's: a store makes its own alone; [`Failure::Corrupt`] where the clock reads past what a time holds, or a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where `unit` is bound to an organisation already: a unit makes one organisation; [`Failure::Corrupt`] where the clock reads past what a time holds, or a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn organisation(
         &self,
         unit: Self::Unit,
-        id: &OrganisationId,
     ) -> impl Future<Output = Result<(Self::Unit, Organisation), Failure>> + Send;
 
     /// Keeps `actor` as a member of the organisation that `unit` is bound to, where it is none already.
@@ -146,21 +145,18 @@ pub enum Organisation {
     Removed,
 }
 
-/// What an organisation is made from: its id, and the address of the person named first in it, as access keeps an address.
+/// What an organisation is made from, beside its id, which is its store's: the address of the person named first in it, as access keeps an address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewOrganisation {
-    /// The organisation's id.
-    pub id: OrganisationId,
     /// The address of the person named first in it.
     pub first: Email,
 }
 
 impl NewOrganisation {
-    /// Returns the organisation `id`, with the person at `first`, as the policy writes an address, named first in it.
+    /// Returns an organisation with the person at `first`, as the policy writes an address, named first in it.
     #[must_use]
-    pub fn new(id: OrganisationId, first: &policy::Email) -> Self {
+    pub fn new(first: &policy::Email) -> Self {
         Self {
-            id,
             first: Email::read(first),
         }
     }

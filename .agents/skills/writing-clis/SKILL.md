@@ -13,7 +13,7 @@ The program's first reader is another program: an agent that runs a command in a
 
 1. **Run the program, and read what it answers:** with no word, a command, and a line that is no command. The first lists the groups and commands, and the last shows a refusal.
 2. **Say what the command answers, and each way in which it refuses,** before you write it, in words that their owner states: [`a-command.md`](references/a-command.md#adding-a-command). Its result is a type of `crates/wire`, the published language: [`the-answer.md`](references/the-answer.md).
-3. **List it,** with its words, a sentence that says what it does, and what it declares: its effect, whether it reaches outside, its level and its examples. Its words open with its group's word, or are one word, and its level keeps its group's lowest within twelve entries: [`a-command.md`](references/a-command.md).
+3. **List it,** with its words, a sentence that says what it does, and what it declares: its effect, whether it can be undone, whether it reaches outside, its level and its examples. Its words open with its group's word, or are one word, and its level keeps its group's lowest within twelve entries: [`a-command.md`](references/a-command.md).
 4. **Refuse whole:** a code, a message, a fix, and a command to run next. Add no code where one of the published language says what happened: [`refusals-and-exits.md`](references/refusals-and-exits.md).
 5. **Print nothing, and choose no exit status.** The command returns its answer, the program's `main` writes it, and the code gives the status.
 6. **Write the tests of what the command alone does,** as [`writing-tests`](../writing-tests/SKILL.md) says. The census, a test that reads the list of commands, holds what every command owes.
@@ -57,14 +57,14 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 | A caller branches on the code, never on the message, and what varies goes in `details` | review |
 | The codes are one set, in `crates/wire`, and a command adds none of its own | the types of `crates/wire`; OUT-003, for a code that is taken away |
 | The exit status follows from the refusal's code alone, and agrees with `ok` | the types of `crates/wire`; the census |
-| A wrong command line is refused with `usage` and the exit status 2, before any command runs | the tests `another_line_is_refused_with_what_to_run` and `each_command_answers_as_every_command_must` |
+| A wrong command line is refused with `usage` and the exit status 2, before any command runs | CLI-001: the tests `another_line_is_refused_with_what_to_run` and `each_command_answers_as_every_command_must` |
 
 [`a-command.md`](references/a-command.md):
 
 | Rule | Held by |
 |---|---|
 | Every command is an entry of one list, and the program runs and offers a command only from that list | the census, for a next action; review |
-| A command declares what it does: its effect, which says whether it can be undone, whether it reaches outside, its level, and one to three examples that the program takes | the type `Command`; the census, for the examples; review, for an effect, a reach and a level that are true |
+| A command declares what it does: its effect, whether it can be undone, whether it reaches outside, its level, and one to three examples that the program takes; it needs nothing of a higher level | CLI-003: the type `Command`; the census, for the examples, a reach that its examples show, the levels that its answers name and the undoing of a command that reads; review, for the rest |
 | The program with no word, and a group alone, list their groups and commands from the one list: whole levels, the lowest first, in twelve entries at most, and what `--detail full` adds | the census; CLI-004 |
 | A rule that every command owes enters the census, with a planted answer that breaks it | the test `a_planted_answer_is_refused`, for the rules that the census has; review |
 | A command never prints, never ends the process, and never tries again by itself | OUT-001; `clippy/exit`; review |

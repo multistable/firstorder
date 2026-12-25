@@ -13,6 +13,7 @@ The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates
 | `words` | what a caller types after the program's name, parted by a space |
 | `says` | what running the command does, in one sentence |
 | `effect` | what the command does to what it reaches |
+| `reversible` | whether what it does can be undone |
 | `external` | whether it reaches outside the program's own: a system that another runs, as the forge, or a person |
 | `level` | who meets it first, `Level::Zero` to `Level::Three` |
 | `examples` | one to three lines that run it, each the words after the program's name |
@@ -28,21 +29,21 @@ Held by the census, below, for a next action that names no command of the list a
 
 ## A command declares what it does
 
-**A command says what it does to what it reaches: it reads, it writes, or it destroys,** so that a caller knows before running it whether the command can be run to look, and whether it can be put back. Whether it can be undone is not declared beside it: `Effect::reversible` says it from the effect.
+**A command says what it does to what it reaches: it reads, it writes, or it destroys,** so that a caller knows before running it whether the command can be run to look. **It says apart whether what it does can be undone,** `reversible`: true of a command that reads, and of one whose change a later command of the list puts back whole, so that a caller knows whether it can be put back.
 
 | Effect | Means |
 |---|---|
 | `Reads` | it changes nothing |
-| `Writes` | it changes something, and a later command can put it back |
-| `Destroys` | it changes something that no command can put back |
+| `Writes` | it makes or changes something, and removes nothing |
+| `Destroys` | it removes something that was there |
 
 The effect is a field of the entry, so no command is listed without one. It is said of the worst that the command can do: a command that most often reads and sometimes writes is one that writes.
 
 A command that destroys shows first what it would do, and acts only when its caller says so: [`look-before-you-act.md`](../../../patterns/look-before-you-act.md).
 
-**It also says whether it reaches outside the program's own, who meets it first, and one to three examples,** so that a caller knows what a run may touch beyond the program, the tree can be told lowest level first, and an agent copies a line that runs. A level is that of the program's levels where its first reader stands: 0, one person on one machine; 1, one person on a real repository; 2, a team; 3, those who run the program and study it. An example is the words after the program's name, as a caller types them; each is a line of its own command that the program takes.
+**It also says whether it reaches outside the program's own, who meets it first, and one to three examples,** so that a caller knows what a run may touch beyond the program, the tree can be told lowest level first, and an agent copies a line that runs. A level is that of the program's levels where its first reader stands: 0, one person on one machine; 1, one person on a real repository; 2, a team; 3, those who run the program and study it. A command needs nothing of a higher level than its own: no answer of it names one, to run next or in its fix. An example is the words after the program's name, as a caller types them; each is a line of its own command that the program takes.
 
-Held by the type `Command`, for each declaration that is there; by the census, for examples that are one to three and that each run their command and are taken; and by review, for an effect, a reach and a level that are true.
+Held by CLI-003: by the type `Command`, for each declaration that is there; by the census, for examples that are one to three and that each run their command and are taken, and, in `each_command_needs_nothing_above_its_level_and_reaches_outside_only_as_it_says` with its plant `a_planted_declaration_is_refused`, for a command that its examples or its words show reaching outside and that declares that it does not, and for an answer of them that names a command of a higher level; for whether it can be undone, by the census, in `each_command_that_reads_declares_that_it_can_be_undone` with its plant `a_planted_undoing_is_refused`, for a command that reads, and by its own tests for one that writes or destroys; and by review, for an effect, and for a reach and a level past what those lines show.
 
 ## The program lists its groups
 
@@ -58,7 +59,7 @@ The listing is [`listing.rs`](../../../../crates/cli/cli/src/answers/listing.rs)
 
 A census is a test that reads every member of one list, and holds each to what every member owes. The census of commands is [`crates/cli/cli/tests/cli/census.rs`](../../../../crates/cli/cli/tests/cli/census.rs). A command is held by it from the change that lists it, and needs no line there.
 
-It runs each command of the list by its words alone, and then with a word that the command does not take, and then a word that is no command. What it holds of each answer is said there, a sentence to a rule: `faults` returns the sentence of each rule that an answer breaks, and `unexampled` each that a command's examples break. What a command's `given` must name of its form is held beside the list, by `unsaid`, in `src/commands/tests.rs`, since only the crate reads a form.
+It runs each command of the list by its words alone, by each of its examples, and then with a word that the command does not take, and then a word that is no command. What it holds of each answer is said there, a sentence to a rule: `faults` returns the sentence of each rule that an answer breaks, `unexampled` each that a command's examples break, `misdeclared` each that an answer breaks of its command's level and reach, and `unreversible` each that a command's entry breaks of its undoing. What a command's `given` must name of its form is held beside the list, by `unsaid`, in `src/commands/tests.rs`, since only the crate reads a form.
 
 **A rule that every command owes enters the census, with a planted answer that breaks it,** so that the rule holds for each command that is listed after it, and the census is seen to refuse what breaks it. `a_planted_answer_is_refused` plants one fault at a time, and holds that each is refused for its own fault alone: [`planted-faults.md`](../../writing-tests/references/planted-faults.md) of `writing-tests`.
 
