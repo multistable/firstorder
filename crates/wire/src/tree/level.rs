@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Serialize;
 
-/// Who meets a command first, from one person on one machine to those who run the program: nothing of a higher level is needed at a lower one, nor shown before it. It is published as its number, from 0 to 3, so that a reader orders levels as it orders numbers.
+/// Who meets a command first, from one person on one machine to those who run the program: a listing shows the lowest level first, and no level before a lower one. It is published as its number, from 0 to 3, so that a reader orders levels as it orders numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(into = "u8")]
 pub enum Level {
@@ -39,7 +39,7 @@ impl JsonSchema for Level {
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({
-            "description": "Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person who works on a real repository; 2, a team; 3, those who run the program and study it. Nothing of a higher level is needed at a lower one, nor shown before it.",
+            "description": "Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person who works on a real repository; 2, a team; 3, those who run the program and study it. A listing shows the lowest level first, and no level before a lower one.",
             "type": "integer",
             "minimum": 0,
             "maximum": 3,
