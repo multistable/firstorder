@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// What oxlint holds the TypeScript of `typescript/` to: four of its groups whole, a few
-// rules of the others by name, and a short list of exceptions, each with its reason. Every
-// fault is an error. A suppression stands above its line, and says why:
+// What oxlint holds the TypeScript of `typescript/` and `ui/` to: four of its groups whole,
+// a few rules of the others by name, and a short list of exceptions, each with its reason.
+// Every fault is an error. A suppression stands above its line, and says why:
 // `// oxlint-disable-next-line <plugin>/<rule> -- <reason>`. It follows kinegraph's at
 // d1a5293.
 {
