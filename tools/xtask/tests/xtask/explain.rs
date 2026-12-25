@@ -66,6 +66,81 @@ fn a_rule_is_explained_by_what_the_list_says() {
     assert!(refused.err.contains(why), "{}", refused.err);
 }
 
+/// A design rule is explained from the design system's index, as the checkout holds it, and the tool's list of rules holds none.
+///
+/// Scenario: in a checkout with no index, a design rule is asked for, and the list of rules; then an index in the generator's shape, with four of its rows, is written, with the leaf of one, which cites it in a paragraph above its heading, and a rule held by a reader, one held by a test, one that the index does not list, the list, and one of the design system's lints are asked for.
+///
+/// Expected behavior:
+/// - with no index, the design rule exits 2, and says that the checkout holds no index and what writes it; the list exits 0, holds ours, and says on its error why it lists no design rule;
+/// - with the index, the rule held by a reader is said at the line of its heading in its leaf, below a paragraph that cites it, as held by a reader, with no planted fault; the one held by a test names the test, at the first line of a leaf that is not there;
+/// - the one that the index does not list exits 2, and says so; the list names each design rule after ours;
+/// - a lint of the stylesheets is a rule of ours, which names the design rules that it holds.
+#[test]
+fn a_design_rule_is_explained_from_the_design_systems_index() {
+    let tree = Tree::new("explain-design", "");
+    let fix = " — fix: Do as its leaf says, which says why; a design rule is changed in its leaf, and `pnpm --dir ui run gen` writes the index from it.\n";
+    let absent = "`ui/design-system/design-rules.md`, the index of the design rules, is not in this checkout";
+    let writes = "`pnpm --dir ui run gen` writes the index from them";
+
+    let alone = tree.xtask("explain DS-RANGE-001");
+    let unlisted = tree.xtask("explain");
+    tree.write(
+        "ui/design-system/design-rules.md",
+        include_str!("design-rules.md"),
+    );
+    tree.write(
+        "ui/design-system/foundations/range.md",
+        "# Range\n\nA bar is drawn as DS-RANGE-001 says.\n\n### DS-RANGE-001 A value is drawn against where it should be\n",
+    );
+    let reader = tree.xtask("explain DS-RANGE-001");
+    let test = tree.xtask("explain DS-COLOUR-001");
+    let stray = tree.xtask("explain DS-RANGE-099");
+    let listed = tree.xtask("explain");
+    let lint = tree.xtask("explain no-looping-animation");
+
+    assert_eq!((alone.exit, alone.out.as_str()), (Some(2), ""));
+    assert!(
+        alone.err.contains(absent) && alone.err.contains(writes),
+        "{}",
+        alone.err
+    );
+    assert_eq!(unlisted.exit, Some(0), "{}", unlisted.err);
+    assert!(unlisted.out.contains("\ncargo xtask explain NAME-005  # "));
+    let designs = "\ncargo xtask explain DS-";
+    assert!(!unlisted.out.contains(designs), "{}", unlisted.out);
+    let note = format!("note: no design rule is listed: {absent}; ");
+    assert!(unlisted.err.starts_with(&note), "{}", unlisted.err);
+    let read = format!(
+        "[DS-RANGE-001] ui/design-system/foundations/range.md:5: A value is drawn against where it should be. It is held by a reader.{fix}"
+    );
+    assert_eq!((reader.exit, reader.out), (Some(0), read));
+    let held = "[DS-COLOUR-001] ui/design-system/foundations/colour.md:1: Amber means a person is needed. It is held by the test \"the signal fills the kit's parts for a person alone\" in `ui/tools/tests/signal.test.ts`, over every design token";
+    assert!(test.out.starts_with(held), "{}", test.out);
+    assert!(test.out.ends_with(fix), "{}", test.out);
+    assert_eq!((stray.exit, stray.out.as_str()), (Some(2), ""));
+    let unknown = "`ui/design-system/design-rules.md` lists no design rule `DS-RANGE-099`. — fix: ";
+    assert!(stray.err.contains(unknown), "{}", stray.err);
+    assert_eq!((listed.exit, listed.err.as_str()), (Some(0), ""));
+    let ours = listed.out.find("\ncargo xtask explain NAME-005  # ");
+    let design = listed.out.find(
+        "\ncargo xtask explain DS-RANGE-001  # A value is drawn against where it should be.\n",
+    );
+    assert!(ours.is_some() && design > ours, "{}", listed.out);
+    let rows = listed
+        .out
+        .lines()
+        .filter(|line| line.starts_with("cargo xtask explain DS-"));
+    assert_eq!(rows.count(), 4, "{}", listed.out);
+    assert_eq!(lint.exit, Some(0), "{}", lint.err);
+    let sheet = "[no-looping-animation] tools/xtask/rules/no-looping-animation.css.yml:1: No stylesheet under `ui/` moves by an animation, or for a time of its own";
+    assert!(lint.out.starts_with(sheet), "{}", lint.out);
+    assert!(
+        lint.out.contains("(`DS-MOTION-001`, `DS-AGENT-002`)"),
+        "{}",
+        lint.out
+    );
+}
+
 /// A number that a tool's settings must repeat is the one that the rule gives.
 ///
 /// Scenario: `most` of the two rules that another tool holds is read beside that tool's settings.
@@ -144,7 +219,7 @@ fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
                 named && !text.contains("No fault: ")
             })
         };
-        let program = ["rust", "typescript"]
+        let program = ["rust", "typescript", "css"]
             .iter()
             .find_map(|faults| case.strip_prefix(&format!("tools/xtask/planted/{faults}/")));
         if let Some(rule) = program {

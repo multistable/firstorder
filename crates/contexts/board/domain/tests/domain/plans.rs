@@ -69,7 +69,7 @@ pub(crate) fn taking(types: &[&str]) -> Board {
     .unwrap()
 }
 
-/// Returns every piece of the plan `text`, cut, with its card in the role `role`, by its id: the card of the piece at the place `n` of the plan, from 0, is the card numbered 100 + `n`.
+/// Returns every piece of the plan `text`, cut, with its card in the role `role`, by its id, closed where that role is done or dropped: the card of the piece at the place `n` of the plan, from 0, is the card numbered 100 + `n`.
 pub(crate) fn cut_as(text: &str, role: Role) -> BTreeMap<Id, CutPiece> {
     plan(text)
         .piece
@@ -80,10 +80,28 @@ pub(crate) fn cut_as(text: &str, role: Role) -> BTreeMap<Id, CutPiece> {
                 piece,
                 card: id(100 + u128::try_from(place).unwrap()),
                 role: Open::Known(role),
+                closed: closes(&Open::Known(role)),
             };
             (cut.piece.id.clone(), cut)
         })
         .collect()
+}
+
+/// Returns whether a card in `role` is closed, as this program closes one: in done or dropped; and not in any other role, nor in one that it does not know.
+pub(crate) const fn closes(role: &Open<Role>) -> bool {
+    match role {
+        Open::Known(Role::Done | Role::Dropped) => true,
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing,
+        )
+        | Open::Unknown(_) => false,
+    }
 }
 
 /// Returns the piece `piece` of the plan `text`, cut, with its card in the role `role`, as [`cut_as`] cuts it, by its id.

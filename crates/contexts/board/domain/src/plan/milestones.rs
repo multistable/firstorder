@@ -19,9 +19,9 @@ pub enum MilestoneState {
     Due,
     /// Its check passed, or a person let it go: the pieces that name it may be cut.
     Passed,
-    /// Its signer said no, or its check does not hold: the pieces that name it go on waiting, and it is asked again once a newer revision is accepted.
+    /// Its check was rejected, as its signer said no, or failed: the pieces that name it go on waiting, and it is asked again once a newer revision is accepted.
     Rejected,
-    /// A revision dropped it.
+    /// Its check is not needed, as the acceptance of a revision that no longer holds it sets it.
     NotNeeded,
 }
 

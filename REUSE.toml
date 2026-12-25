@@ -163,7 +163,8 @@ SPDX-License-Identifier = "Apache-2.0"
 # their reports, the rules of ours that read TypeScript and `tools/xtask/planted/typescript/`,
 # at d1a52937264487fa8b878aa7bfc4850872d1b854, and, for the values that a chart must refuse
 # in `tools/xtask/src/checks/charts.rs` and its folder, at
-# 2fdf3e3c1b88459f20d4d8476f12de492f69b797.
+# 2fdf3e3c1b88459f20d4d8476f12de492f69b797, and, for the rules of ours that read CSS and
+# `tools/xtask/planted/css/`, at bf926c90881c7c9d5a20e63e66336813ee27bfca.
 [[annotations]]
 path = [".cargo/config.toml", ".config/nextest.toml", ".claude/settings.json", "known.toml", "sgconfig.yml", "tools/xtask/**"]
 precedence = "aggregate"
