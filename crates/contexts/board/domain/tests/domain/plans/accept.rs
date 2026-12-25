@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Accepted, Accepting, Closing, Confirmation, PlanGiven, judge_accept,
+    Accepted, Accepting, CardToClose, Confirmation, PlanGiven, judge_accept,
 };
 use serde_json::json;
 use wire::Open;
@@ -262,7 +262,7 @@ fn a_revision_that_drops_cut_pieces_that_have_not_landed_closes_their_cards_once
         cut,
         ..given()
     };
-    let closing = |piece: &str, card: u128, working: bool| Closing {
+    let closing = |piece: &str, card: u128, working: bool| CardToClose {
         piece: named(piece),
         card: id(card),
         working,

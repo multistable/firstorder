@@ -19,7 +19,7 @@ use wire::{Code, Location, Open, Problem, Problems, Refusal};
 
 use crate::given::Declared;
 
-pub use accept::{Accepted, Accepting, Closing, Confirmation, judge_accept};
+pub use accept::{Accepted, Accepting, CardToClose, Confirmation, judge_accept};
 pub use cut::{Cut, CutCard, Project, decide_cut, ready};
 pub use graph::{PieceOrMilestone, circles};
 pub use hand_in::judge_hand_in;
