@@ -98,6 +98,42 @@ fn a_file_that_git_ignores_is_no_finding() {
     assert!(!status.contains(".DS_Store"), "{status}");
 }
 
+/// A rendered copy that git ignores is no kept copy, to the check of the rendered copies as to the check of their manifests, as in a clone, which lacks it.
+///
+/// Scenario: the repository's own exclude file ignores the rendered copy of the other file of values, and the `ConfigMap` is given an `immutable` that is text, which its schema refuses; then the rendered copies are written, the ignored one among them.
+///
+/// Expected behavior:
+/// - the findings are CHART-003's at the rendered copy of `values.yaml`, and CHART-004's at the ignored copy, that the chart keeps no rendered copy of what it renders with the other file of values; and no other.
+#[test]
+fn a_rendered_copy_that_git_ignores_is_not_kept() {
+    let tree = charted("charts-ignored-copy", |tree| {
+        tree.write(
+            ".git/info/exclude",
+            &format!("/{CHART}/ci/rendered/other.yaml\n"),
+        );
+        let template = tree.read(&format!("{CHART}/templates/configmap.yaml"));
+        tree.write(
+            &format!("{CHART}/templates/configmap.yaml"),
+            &format!("{template}immutable: \"yes\"\n"),
+        );
+    });
+
+    let found = found(&tree);
+
+    assert_eq!(
+        placed(&found),
+        [
+            format!("CHART-003 {CHART}/ci/rendered/values.yaml:1"),
+            format!("CHART-004 {CHART}/ci/rendered/other.yaml:1"),
+        ],
+        "{found:?}"
+    );
+    assert!(
+        found[1].contains("keeps no rendered copy of what it renders with"),
+        "{found:?}"
+    );
+}
+
 /// A Secret whose kind is quoted, and an image named by its tag in a mapping of flow style, are refused; an image named by its digest in single quotes is not.
 ///
 /// Scenario: the templates render three Secrets, one whose kind is in double quotes, one in single quotes, and one written as JSON, and a Pod with two containers: one written in flow style, whose image is named by its tag in double quotes, and one whose image is named by its digest in single quotes. The two kinds' schemas stand in the kept ones for the test.
