@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wire::landing::{Account, Login, OpenPull, PullNumber, PullRead, PullRef, RepositoryName};
 use wire::policy::Repositories;
 
+use crate::account::ours;
 use crate::pulls::{Pulled, Pulls};
 use crate::who_acts::WhoActs;
 
@@ -141,8 +142,8 @@ fn marks(open: &OpenPull, program: &Login) -> Vec<Flaw> {
         (open.base != open.main).then(|| Flaw::OtherBase(pull.clone())),
         open.fork.then(|| Flaw::Fork(pull.clone())),
         match &open.author {
-            Account::Bot(login) if login != program => Some(Flaw::OtherBot(pull.clone())),
-            Account::Bot(_) | Account::Person(_) => None,
+            Account::Bot(_) => (!ours(&open.author, program)).then(|| Flaw::OtherBot(pull.clone())),
+            Account::Person(_) => None,
         },
     ]
     .into_iter()

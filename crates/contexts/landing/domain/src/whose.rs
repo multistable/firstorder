@@ -4,8 +4,10 @@
 //! A pull is one card's own at most, and becomes own in three ways: the program's pull from the card's branch, opened while a session of the kind `build` was at work on the card in that repository, with nothing tripped by the push of its latest commit; a pull linked to the card by hand; and a pull whose claim an engineer answered by linking it. Anything else that points an open or merged pull at a card, its branch or a card line of its text, is at most a claim, which only asks, so that no text and no branch name makes a pull a card's by itself. A pull that the program opened from any other branch is none of the card's, whatever its text says, since the program's pulls are judged by their branch alone. The pull as found and what the card's log gives of it come as values: nothing is read here.
 
 use wire::board::{CardId, CardKey};
-use wire::landing::{Account, BranchName, Login, PullFound, PullState};
+use wire::landing::{BranchName, Login, PullFound, PullState};
 use wire::policy::Repositories;
+
+use crate::account::ours;
 
 /// What one card's log and the forge give of a pull, beside the pull as found, so that whose it is of that card can be judged.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,7 +133,7 @@ pub fn whose(pull: &PullFound, footing: &Footing, program: &Login, table: &Repos
     }
     let from_branch = !pull.fork && pull.branch == footing.branch;
     let settled = settled(footing);
-    if opened_by(&pull.author, program) {
+    if ours(&pull.author, program) {
         if !from_branch {
             return Whose::None(Stray::OtherBranch);
         }
@@ -173,12 +175,4 @@ fn settled(footing: &Footing) -> bool {
         ClaimState::Never | ClaimState::Open | ClaimState::Withdrawn => false,
     };
     unlinked || answered
-}
-
-/// Returns whether `author` is the program's own account, `program`.
-fn opened_by(author: &Account, program: &Login) -> bool {
-    match author {
-        Account::Bot(login) => login == program,
-        Account::Person(_) => false,
-    }
 }
