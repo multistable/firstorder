@@ -167,10 +167,14 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
         drifted: Vec::new(),
     };
     let mut lines: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
-    // A line that names no card is read and counted, and folds into no card.
+    // A line that names no card is read and counted, and folds into no card: one that does
+    // not read is `Corrupt`, as the feed has it.
     for row in rows {
-        if let Some(card) = row.card {
-            lines.entry(card).or_default().push(row);
+        match row.card {
+            Some(card) => lines.entry(card).or_default().push(row),
+            None => {
+                readable(row)?;
+            }
         }
     }
     let mut kept_links: BTreeMap<Uuid, BTreeSet<KeptLink>> = BTreeMap::new();

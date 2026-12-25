@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 
 use board_ports::suite::{ByHand, Stores, board, card, created};
-use board_ports::{Line, Store};
+use board_ports::{Failure, Line, Store};
 use firstorder_board_infrastructure::PostgresStore;
 use firstorder_board_infrastructure::testing::Empty;
 use pg::TestDatabase;
@@ -89,6 +89,34 @@ async fn the_lines_kept_before_take_their_cards_board() {
 
     assert_eq!(migrated.err(), None);
     assert_eq!(boards.err(), None);
+}
+
+/// A line that names no card, of a kind and a shape that this program knows, that does not read is `Corrupt` in a replay as in a follow, in the same words.
+///
+/// Scenario: a line about the organisation of the kind `note.added`, in its shape 1, is written by hand with an empty body, which is not that kind's shape; the log is followed, and replayed.
+///
+/// Expected behavior:
+/// - the follow and the replay are each `Corrupt`, naming the line 1 and its kind `note.added`.
+#[tokio::test]
+async fn a_line_that_names_no_card_and_does_not_read_is_corrupt_in_a_replay_as_in_a_follow() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    empty
+        .write_by_hand(ByHand::Line {
+            card: None,
+            kind: "note.added".to_owned(),
+            v: NonZeroU16::MIN,
+        })
+        .await;
+
+    let followed = store.follow(None, NonZeroU16::MAX).await.err();
+    let replayed = store.replay().await.err();
+    empty.remove().await.unwrap();
+
+    let unread = Failure::Corrupt(
+        "The line 1 of the log does not read as a line of `note.added`.".to_owned(),
+    );
+    assert_eq!((followed, replayed), (Some(unread.clone()), Some(unread)));
 }
 
 /// Each line that a unit appends on a card says the board of its card, its creation and the lines after it alike, and a line about the organisation says none.
