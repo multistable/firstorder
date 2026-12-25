@@ -25,6 +25,7 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
     for chart in charts {
         let all = chart.values(root)?;
         let kept = format!("{}/ci/rendered", chart.folder);
+        let copies = yaml(root, &kept)?;
         for (path, what) in chart.named(root)? {
             found.push(finding(path, 1, what));
         }
@@ -38,7 +39,10 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
                 }
             };
             let copy = format!("{kept}/{}", values.name);
-            let Ok(was) = std::fs::read_to_string(root.join(&copy)) else {
+            // A copy is kept where git lists it, so that one that git ignores is none, as in a clone.
+            let listed = copies.contains(&values.name);
+            let was = listed.then(|| std::fs::read_to_string(root.join(&copy)).ok());
+            let Some(was) = was.flatten() else {
                 let what = format!(
                     "the chart keeps no rendered copy of what it renders with `{}`",
                     values.file(chart)
@@ -54,7 +58,7 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
                 found.push(finding(copy, line, what));
             }
         }
-        for name in yaml(root, &kept)? {
+        for name in copies {
             if !all.iter().any(|values| values.name == name) {
                 let what = format!(
                     "no file of the chart's values is named `{name}`, so no render keeps this rendered copy true"
