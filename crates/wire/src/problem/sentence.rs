@@ -11,8 +11,16 @@ pub(crate) fn sentence(said: &str) -> String {
     }
 }
 
-/// Returns `text` with its first letter a capital.
-fn capital(text: &str) -> String {
+/// Returns `text` with its first letter a capital, as a sentence that opens with a name of a part begins.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(firstorder_wire::capital("the piece `a` needs itself"), "The piece `a` needs itself");
+/// assert_eq!(firstorder_wire::capital(""), "");
+/// ```
+#[must_use]
+pub fn capital(text: &str) -> String {
     let mut letters = text.chars();
     letters.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(letters).collect()

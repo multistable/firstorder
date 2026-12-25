@@ -178,7 +178,7 @@ export interface Refused {
 export type Refusal = refusal.Refusal;
 
 /**
- * One thing wrong with what a judge refused: the file that it is in, where there is one, where in it it is, and what is wrong.
+ * One thing wrong with what a judge refused: the file that it is in, where there is one, where in it it is, what is wrong, and the code of the refusal that it is, where its judge has a code for each problem.
  */
 export interface Problem {
   /**
@@ -193,10 +193,14 @@ export interface Problem {
    * What is wrong, in a sentence.
    */
   message: string;
+  /**
+   * The code of the refusal that the problem is, where its judge has a code for each problem, as a plan's has: the refusal that says them all takes the code of its first. Absent where its judge has one code for every problem, as a policy's and a write's have.
+   */
+  code?: Code;
 }
 
 /**
- * The `details` of a refusal that says every problem at once, as `bad_policy` and `invalid` do.
+ * The `details` of a refusal that says every problem at once, as `bad_policy`, `invalid` and a plan's refusals do.
  */
 export interface Problems {
   /**
