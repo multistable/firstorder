@@ -9,10 +9,11 @@ use crate::{Failure, Locking, Store};
 
 /// A card that no other unit holds is locked at once, read as a lock that waits reads it, and held by its unit until it ends.
 ///
-/// Scenario: a policy names the board `main`, on which the card 1 is created. A unit locks the card 1 if it is free, reads its lines, reads the time, appends a note on it and finishes. Last, a unit locks the card 2, then the card 1 if it is free.
+/// Scenario: a policy names the board `main`, on which the card 1 is created. A unit locks the card 1 if it is free; while it holds it, a second unit locks the card 1 if it is free; then the first reads its lines, reads the time, appends a note on it and finishes. Last, a unit locks the card 2, then the card 1 if it is free.
 ///
 /// Expected behavior:
 /// - the lock answers that the unit locked the card, at revision 1;
+/// - the second unit's lock of the card 1, while the first holds it, answers that another unit holds it;
 /// - the unit reads the card's one line, and is kept, so that the card reads at revision 2;
 /// - the card 1's lock after the card 2's is `Misused`.
 ///
@@ -34,6 +35,8 @@ pub async fn a_free_card_is_locked_at_once_and_held_until_its_unit_ends<S: Store
     let unit = sure(store.begin().await, "begin");
     let (found, read, unit) = answered(store.lock_if_free(unit, card(1)).await);
     let unit = sure(unit.ok_or(found), "lock_if_free");
+    let second = sure(store.begin().await, "begin");
+    let (beside, _, _) = answered(store.lock_if_free(second, card(1)).await);
     let (unit, lines) = sure(store.lines(unit, card(1)).await, "lines");
     let (unit, _) = sure(store.now(unit).await, "now");
     let (unit, _) = sure(
@@ -47,6 +50,7 @@ pub async fn a_free_card_is_locked_at_once_and_held_until_its_unit_ends<S: Store
     let (late, _, _) = answered(store.lock_if_free(unit, card(1)).await);
 
     assert_eq!((found, read), ("Locked", Some(1)));
+    assert_eq!(beside, "Elsewhere");
     assert_eq!(lines.len(), 1);
     assert_eq!(after, Some(2));
     assert_eq!(late, "Misused");
