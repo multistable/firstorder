@@ -22,7 +22,7 @@ use self::writers::{Call, Heard, sent, writer};
 use crate::calls::{First, Served, served};
 use crate::policy::folder;
 use crate::running::{Running, WAIT, ended, program};
-use crate::serve::{VARIABLE, fresh};
+use crate::serve::{VARIABLE, fresh, local};
 
 mod writers;
 
@@ -269,7 +269,7 @@ fn serve_killed_while_it_writes_loses_nothing() {
         } = served(&test, &policy, "killed", First::Token, &[]);
         (test, policy, token.unwrap(), running, listen)
     });
-    let store = PostgresStore::new(test.bound());
+    let store = PostgresStore::new(local(&test));
     let (told, heard) = mpsc::channel();
     let orders: Vec<Sender<Option<Server>>> = (0..WRITERS)
         .map(|n| {

@@ -164,10 +164,10 @@ fn the_keys_stand_once_each_in_the_order_of_the_file() {
 
 /// A problem says its case of location by `location`, and the contract of `policy check` states the details of `bad_policy` as the problems that the type writes.
 ///
-/// Scenario: the refusal of the sample problems, in each case of location and one in no file, is written in an envelope of `policy check`; then planted without a problem's message, without its location, with no problem, and without its details; then given a location that no program knows, and a refusal of another code with details of any shape.
+/// Scenario: the refusal of the sample problems, in each case of location, two in no file and the last with its code, is written in an envelope of `policy check`; then planted without a problem's message, without its location, with no problem, without its details, and with a code of null; then given a location that no program knows, a code that no program knows, and a refusal of another code with details of any shape.
 ///
 /// Expected behavior:
-/// - the refusal is admitted, and its details are the four problems, each with its case as `location` beside what the case says, and the last without `file`;
+/// - the refusal is admitted, and its details are the five problems, each with its case as `location` beside what the case says, the last two without `file`, and only the last with `code`;
 /// - each planting is refused;
 /// - the newer location and the other code's details are admitted.
 #[test]
@@ -203,6 +203,7 @@ fn a_problem_says_its_location_and_the_contract_states_it() {
             {"file": "board.toml", "location": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
             {"file": "tags.toml", "location": "value", "pointer": "/tag/channel:night/route/lead", "message": "No person has this email address."},
             {"location": "value", "pointer": "/spec/prefix", "message": "A board's prefix is one or more capitals from A to Z."},
+            {"code": "piece_needs_unknown", "location": "value", "pointer": "/piece/0/needs/0", "message": "The piece `read` needs `ghost`, which is no piece and no milestone of the plan, nor a piece already cut or a milestone already passed: name one of those."},
         ]})
     );
     for planting in [
@@ -222,11 +223,13 @@ fn a_problem_says_its_location_and_the_contract_states_it() {
         planted(&|value| {
             value["error"].as_object_mut().unwrap().remove("details");
         }),
+        planted(&|value| value["error"]["details"]["problems"][4]["code"] = json!(null)),
     ] {
         assert!(!admits(&contract, &planting), "{planting}");
     }
     for newer in [
         planted(&|value| value["error"]["details"]["problems"][0]["location"] = json!("span")),
+        planted(&|value| value["error"]["details"]["problems"][4]["code"] = json!("newer_code")),
         envelope(other),
     ] {
         assert!(admits(&contract, &newer), "{newer}");

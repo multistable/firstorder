@@ -11,17 +11,18 @@ use crate::failures::{of, read};
 use crate::lines::time;
 use crate::steps::{self, KEY, RECEIPT, TIME};
 
-/// Locks `actor`'s `key`, as the port's `receipt` says, by a lock of the unit's own named by the pair's hash, and returns what an earlier unit kept under it. Two pairs of one hash take turns as one key would, and neither reads the other's row.
+/// Locks `actor`'s `key` in the organisation `org`, as the port's `receipt` says, by a lock of the unit's own named by the hash of the three, and returns what an earlier unit of the organisation kept under it. Two triples of one hash take turns as one key would, and neither reads the other's row.
 ///
 /// # Errors
 ///
 /// [`Failure::Misused`] after a board's or a card's lock, after the time was read, or for a second key; [`Failure::Busy`] where the lock was not given in time; [`Failure::Corrupt`] where what the key holds does not read; [`Failure::Lost`] as anywhere.
 pub(crate) async fn receipt(
     mut unit: Transaction,
+    org: &str,
     actor: ActorId,
     key: &CommandKey,
 ) -> Result<(Transaction, Option<KeptReceipt>), Failure> {
-    let step = steps::key(actor, key);
+    let step = steps::key(org, actor, key);
     unit.take(KEY, &[])
         .and_then(|()| unit.take(KEY, step.as_bytes()))
         .map_err(|_| {
@@ -41,7 +42,8 @@ pub(crate) async fn receipt(
     // lock reads what the unit before it kept.
     let kept = sqlx::query!(
         r#"SELECT card, command, receipt, (extract(epoch FROM at) * 1000000)::bigint AS "at!"
-        FROM keys WHERE actor = $1 AND key = $2"#,
+        FROM keys WHERE org = $1 AND actor = $2 AND key = $3"#,
+        org,
         actor,
         key.as_str()
     )
@@ -70,20 +72,21 @@ pub(crate) async fn receipt(
     ))
 }
 
-/// Keeps `receipt` under `actor`'s `key`, with `card`, `command` and the unit's time, as the port's `keep_receipt` says.
+/// Keeps `receipt` under `actor`'s `key` in the organisation `org`, with `card`, `command` and the unit's time, as the port's `keep_receipt` says.
 ///
 /// # Errors
 ///
 /// [`Failure::Misused`] where the unit has not locked the key, before the time was read, a second time, or where the key holds a receipt already; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep(
     mut unit: Transaction,
+    org: &str,
     actor: ActorId,
     key: &CommandKey,
     card: CardId,
     command: &Command,
     receipt: &Receipt,
 ) -> Result<Transaction, Failure> {
-    if !unit.taken(KEY, steps::key(actor, key).as_bytes()) {
+    if !unit.taken(KEY, steps::key(org, actor, key).as_bytes()) {
         return Err(Failure::Misused(
             "`keep_receipt` came for a key that the unit has not locked by `receipt`.",
         ));
@@ -106,10 +109,11 @@ pub(crate) async fn keep(
     let actor: Uuid = actor.as_uuid();
     let card: Uuid = card.as_uuid();
     let kept = sqlx::query_scalar!(
-        r#"INSERT INTO keys (actor, key, card, command, receipt, at)
-        VALUES ($1, $2, $3, $4, $5, timestamptz 'epoch' + $6::bigint * interval '1 microsecond')
-        ON CONFLICT (actor, key) DO NOTHING
+        r#"INSERT INTO keys (org, actor, key, card, command, receipt, at)
+        VALUES ($1, $2, $3, $4, $5, $6, timestamptz 'epoch' + $7::bigint * interval '1 microsecond')
+        ON CONFLICT (org, actor, key) DO NOTHING
         RETURNING true AS "kept!""#,
+        org,
         actor,
         key.as_str(),
         card,

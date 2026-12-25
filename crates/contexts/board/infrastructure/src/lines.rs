@@ -63,17 +63,22 @@ pub(crate) fn body(event: &Event) -> Result<String, Failure> {
         .to_string())
 }
 
-/// Returns the lines of the card `id`, in the order of its revisions, as `unit` reads them.
+/// Returns the lines of the card `id` of the organisation `org`, in the order of its revisions, as `unit` reads them.
 ///
 /// # Errors
 ///
 /// The failure that the database answered, as the store reads it.
-pub(crate) async fn of_card(unit: &mut Transaction, id: Uuid) -> Result<Vec<Row>, Failure> {
+pub(crate) async fn of_card(
+    unit: &mut Transaction,
+    org: &str,
+    id: Uuid,
+) -> Result<Vec<Row>, Failure> {
     sqlx::query_as!(
         Row,
         r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE card = $1 ORDER BY revision"#,
+        FROM events WHERE org = $1 AND card = $2 ORDER BY revision"#,
+        org,
         id
     )
     .fetch_all(unit.connection())
@@ -81,12 +86,16 @@ pub(crate) async fn of_card(unit: &mut Transaction, id: Uuid) -> Result<Vec<Row>
     .map_err(|error| of(&error))
 }
 
-/// Returns the lines of the cards `ids`, each card's in the order of its revisions, the cards by id, as `unit` reads them.
+/// Returns the lines of the cards `ids` of the organisation `org`, each card's in the order of its revisions, the cards by id, as `unit` reads them.
 ///
 /// # Errors
 ///
 /// The failure that the database answered, as the store reads it.
-pub(crate) async fn of_cards(unit: &mut Transaction, ids: &[Uuid]) -> Result<Vec<Row>, Failure> {
+pub(crate) async fn of_cards(
+    unit: &mut Transaction,
+    org: &str,
+    ids: &[Uuid],
+) -> Result<Vec<Row>, Failure> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -94,7 +103,8 @@ pub(crate) async fn of_cards(unit: &mut Transaction, ids: &[Uuid]) -> Result<Vec
         Row,
         r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE card = ANY($1) ORDER BY card, revision"#,
+        FROM events WHERE org = $1 AND card = ANY($2) ORDER BY card, revision"#,
+        org,
         ids
     )
     .fetch_all(unit.connection())

@@ -17,7 +17,7 @@ fn answered(line: &str, transport: &Answering) -> (Value, u8) {
     (serde_json::from_str(&text).unwrap(), exit)
 }
 
-/// Returns `describe`, as the one command that a usage refusal offers to run next.
+/// Returns `describe`, as the one command that the refusal of a line that its command's form does not take offers to run next.
 fn describe() -> Value {
     json!([{
         "command": "firstorder describe",
@@ -25,13 +25,27 @@ fn describe() -> Value {
     }])
 }
 
-/// A line whose words name no command is refused with the closest built commands as data, and nothing is run or offered but `describe`.
+/// Returns the program's listing and `describe`, as the commands that the refusal of a line that names no command offers to run next.
+fn listed_then_describe() -> Value {
+    json!([
+        {
+            "command": "firstorder",
+            "description": "List the program's groups and commands, the lowest level first.",
+        },
+        {
+            "command": "firstorder describe",
+            "description": "Say what the program is, and the parts that it is made of.",
+        },
+    ])
+}
+
+/// A line whose words name no command is refused with the closest built commands as data, and nothing is run or offered but the program's listing and `describe`.
 ///
 /// Scenario: `card shwo ABC-1`, whose command is misspelt, is answered by a program whose server keeps each call that it is given.
 ///
 /// Expected behavior:
 /// - it is refused `usage`, exit 2, with `card show`, the one command alike enough, under `closest` in its details;
-/// - the one command offered to run next is `describe`, never the guess, and the server is never called.
+/// - the commands offered to run next are the program's listing and `describe`, never the guess, and the server is never called.
 #[test]
 fn a_wrong_commands_words_give_the_closest_built_commands() {
     let server = Answering::new(Vec::new());
@@ -40,7 +54,7 @@ fn a_wrong_commands_words_give_the_closest_built_commands() {
 
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(said["error"]["details"], json!({"closest": ["card show"]}));
-    assert_eq!(said["next_actions"], describe());
+    assert_eq!(said["next_actions"], listed_then_describe());
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 

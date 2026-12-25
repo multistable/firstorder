@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+// It follows kinegraph's at bf926c90.
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "jsx": "react-jsx",
+    // Every exported name states its type, so that a file's declarations can be
+    // written from that file alone.
+    "declaration": true,
+    "isolatedDeclarations": true,
+    // A file outside the package is refused, so that the kit imports no source of the
+    // TypeScript client's, nor of any other package's, by its path.
+    "rootDir": "."
+  },
+  "include": ["src"]
+}

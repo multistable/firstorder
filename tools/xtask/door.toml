@@ -49,5 +49,20 @@ held = [
     "typescript/firstorder/pnpm-workspace.yaml",
     # The client's settings of the compiler, which can loosen what `tsconfig.base.json` asks.
     "typescript/firstorder/tsconfig.json",
+    # The workspace of `ui/`: its tools at their versions and the scripts that its checks run,
+    # each package's settings of the compiler, and the programs that write and check the
+    # design system, which a check of the member runs.
+    "ui/package.json",
+    "ui/packages/kit/package.json",
+    "ui/packages/kit/tsconfig.json",
+    "ui/pnpm-workspace.yaml",
+    "ui/tools/artifact.ts",
+    "ui/tools/boards.ts",
+    "ui/tools/draw.ts",
+    "ui/tools/generate.ts",
+    "ui/tools/package.json",
+    "ui/tools/render.ts",
+    "ui/tools/src",
+    "ui/tools/tsconfig.json",
     "zizmor.yml",
 ]

@@ -22,6 +22,9 @@ pub trait Store: Send + Sync {
     /// A unit of the store: the board's store's own, or one that its caller began bound to no organisation, in which the organisation is made. Dropped before it is finished, it writes nothing.
     type Unit: Send;
 
+    /// Returns whether the store is `organisation`'s, the one organisation whose actors and tokens it keeps and reads. It asks nothing of the database.
+    fn is_of(&self, organisation: &OrganisationId) -> bool;
+
     /// Keeps all that `unit` wrote, in which the organisation was made, and which [`Store::organisation`] bound to it.
     ///
     /// # Errors
