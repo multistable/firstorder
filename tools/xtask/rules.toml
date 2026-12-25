@@ -119,6 +119,37 @@ held = ["tools/xtask/rules/CHART-006.yml"]
 case = "tools/xtask/tests/xtask/charts/mod.rs::an_image_named_by_its_tag_is_refused"
 unseen = "An image that the chart renders only with values that no file under `ci/values/` sets; whether the digest names an index of two architectures, with their attestations, which only the registry says; a key `image` that names no image, which is refused all the same; and an image that YAML gives by an alias, a tag or a block scalar, which the rule reads as named by no digest, and so refuses."
 
+[TF-001]
+rule = "Each Terraform provider that a module of `terraform/` requires, but Terraform's own, is required with a lower bound, `>=` or `~>`, and no exact version; and the module's lock, `.terraform.lock.hcl`, pins it by a version and its hashes. The checks initialise a module from its lock as it stands, with its providers from `target/tools/terraform/providers` alone."
+because = "so that a module takes the providers that its lock names and no other, its callers choose their own version above the bound, and no check asks a registry"
+fix = "Require the provider as `version = \">= <version>\"`, lock it with `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` in the module's folder, and commit the lock."
+held = ["tools/xtask/src/checks/modules/rules.rs", "tools/xtask/src/checks/modules.rs"]
+case = "tools/xtask/tests/xtask/modules/mod.rs::a_provider_that_its_lock_does_not_pin_is_refused"
+unseen = "Whether the lock holds a hash for each machine that the checks run on, which `terraform init` alone says, as a finding of `terraform/init`; and what Terraform cannot list, for a module that it cannot read, which `validate` names."
+
+[TF-002]
+rule = "A module calls no module outside its own folder: the `source` of each of its `module` blocks is a folder `./<path>` within it that climbs out of it nowhere."
+because = "so that a module reaches into no other module, and takes no code that no lock pins"
+fix = "Move what the module calls into a folder of its own, or call it from the module that holds both."
+held = ["tools/xtask/src/checks/modules/rules.rs"]
+case = "tools/xtask/tests/xtask/modules/mod.rs::a_module_that_calls_another_outside_its_folder_is_refused"
+unseen = "A `source` that a file not laid out as `terraform fmt` lays it out gives, which `layout` refuses; and a module that its folder reaches by a link of the file system."
+
+[TF-003]
+rule = "Every `run` of a module's tests plans, by `command = plan`."
+because = "since a `run` applies by default, and a test of the door makes nothing"
+fix = "Give the `run` the attribute `command = plan`."
+held = ["tools/xtask/src/checks/modules/rules.rs"]
+case = "tools/xtask/tests/xtask/modules/mod.rs::a_test_that_applies_is_refused"
+unseen = "A `run` in a file not laid out as `terraform fmt` lays it out, which `layout` refuses; and a Terraform provider that a test configures and does not mock, which the checks give no credential."
+
+[TF-004]
+rule = "Every module holds a test: a file `<name>.tftest.hcl` in its folder or in its `tests/`."
+because = "so that a module's tests are never passed for want of one"
+fix = "Add a file of tests that plans the module and asserts what it makes."
+held = ["tools/xtask/src/checks/modules/rules.rs"]
+case = "tools/xtask/tests/xtask/modules/mod.rs::a_module_with_no_test_is_refused"
+
 [GUIDE-001]
 rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`, and each design rule's, `DS-<AREA>-<NNN>`, one that the design system's index lists; each hub is reached from the root's, hub by hub."
 because = "so that an agent sent somewhere finds it"
@@ -492,10 +523,10 @@ held = ["members.toml", "tools/xtask/src/reports.rs"]
 case = "tools/xtask/tests/xtask/reports.rs::what_a_tool_prints_of_a_fault_becomes_a_finding"
 
 [layout]
-rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out, and every file of Python under `python/` as ruff lays it out."
+rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out, every file of Python under `python/` as ruff lays it out, and every file of Terraform under `terraform/` as `terraform fmt` lays it out."
 because = "so that a change shows what changed, and nothing else"
-fix = "Lay the file out with the tool of its language: Prettier's for TypeScript, as `typescript/firstorder/node_modules/.bin/prettier --write typescript` does, and ruff's for Python, as `uv run --directory python --locked ruff format` does."
-held = [".prettierrc.yaml", "members.toml", "python/pyproject.toml"]
+fix = "Lay the file out with the tool of its language: Prettier's for TypeScript, as `typescript/firstorder/node_modules/.bin/prettier --write typescript` does, ruff's for Python, as `uv run --directory python --locked ruff format` does, and Terraform's, as `target/tools/bin/terraform fmt -recursive terraform` does."
+held = [".prettierrc.yaml", "members.toml", "python/pyproject.toml", "tools/xtask/src/checks/modules.rs"]
 case = "tools/xtask/planted/typescript/layout"
 shown = ["ruff/unformatted"]
 

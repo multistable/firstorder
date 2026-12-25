@@ -24,7 +24,7 @@ use std::process::ExitCode;
 
 use crate::asked::{Asked, COMMANDS, Gen};
 use crate::checks::{
-    charts, generate, grown, guides, map, programs, queries, secrets, shape, weakened,
+    charts, generate, grown, guides, map, modules, programs, queries, secrets, shape, weakened,
 };
 use crate::finding::{Failure, Finding, Form};
 
@@ -73,6 +73,9 @@ fn run(words: &[String], out: &mut impl Write, err: &mut impl Write) -> io::Resu
             judged(|root: &Path| charts::check(root, asked), form, out, err)
         }
         Ok(Asked::Rendered) => written(charts::write, out, err),
+        Ok(Asked::Modules(asked, form)) => {
+            judged(|root: &Path| modules::check(root, asked), form, out, err)
+        }
         Ok(Asked::Gen(Gen::Check(form))) => judged(generate::check, form, out, err),
         Ok(Asked::Gen(Gen::Write)) => written(generate::write, out, err),
         Ok(Asked::Secrets(form)) => judged(secrets::check, form, out, err),

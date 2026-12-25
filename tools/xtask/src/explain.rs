@@ -13,7 +13,7 @@ use crate::registry::design::{self, INDEX};
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
-const TOOLS: [(&str, &str); 16] = [
+const TOOLS: [(&str, &str); 19] = [
     (
         "betterleaks/",
         "`{rule}` is a rule of https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml",
@@ -33,6 +33,18 @@ const TOOLS: [(&str, &str); 16] = [
     (
         "helm/",
         "https://helm.sh/docs/helm/helm_lint/, which says what `helm lint --strict` holds a chart to: the message names what it refused, and where",
+    ),
+    (
+        "terraform/",
+        "https://developer.hashicorp.com/terraform/cli/commands/{rule}, which says what `terraform {rule}` holds a module to: the message names what it refused, and where",
+    ),
+    (
+        "tflint/",
+        "https://github.com/terraform-linters/tflint-ruleset-terraform/blob/v0.17.0/docs/rules/{rule}.md, which shows an example; `tools/xtask/tflint.hcl` says which rules hold",
+    ),
+    (
+        "tflint",
+        "https://github.com/terraform-linters/tflint/blob/v0.66.0/docs/user-guide/config.md: tflint could not read the module or its settings, and the message names what, and where",
     ),
     (
         "oxlint/",
