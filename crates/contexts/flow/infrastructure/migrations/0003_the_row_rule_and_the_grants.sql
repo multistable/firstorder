@@ -11,12 +11,13 @@
 ALTER TABLE places ENABLE ROW LEVEL SECURITY;
 ALTER TABLE runs ENABLE ROW LEVEL SECURITY;
 
--- The platform's database role, which the engine runs as, also reads every organisation's
--- places and due times in a transaction bound to none, so that it can read which
--- organisations have work, and writes none there: the policy is for reading alone. In a
--- transaction bound to an organisation it is false, so that the platform reads that
--- organisation's rows alone, as either role does. The two tables hold an organisation, numbers, ids and
--- times alone.
+-- The platform's database role, as which the engine is designed to run, also reads every
+-- organisation's places and due times in a transaction bound to none, so that it can read
+-- which organisations have work, and writes none there: the policy is for reading alone.
+-- In a transaction bound to an organisation it is false, so that the platform reads that
+-- organisation's rows alone, as either role does. The two tables hold an organisation,
+-- numbers, ids and times alone. `serve` runs the store as the migrations' role today,
+-- which no row rule binds, so the store's own filters keep the organisations apart there.
 --
 -- The platform's database role claims, renews and is fenced for the lease, and keeps and
 -- reads the engine's places and the cards' due times; it deletes no row. The callers'
