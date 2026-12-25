@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, takes};
+use firstorder_cli::{COMMANDS, Command, takes};
 use serde_json::{Value, json};
 
 use firstorder_cli::testing::{self, program, words};
@@ -17,6 +17,13 @@ const MOST_LISTED: usize = 12;
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
     testing::answered(&program(), line, std::io::empty()).unwrap()
+}
+
+/// Returns the command of the list that `asked`, the words after the program's name, runs: the one whose words it is, or opens with before a space.
+fn command_of(asked: &str) -> Option<&'static Command> {
+    COMMANDS
+        .iter()
+        .find(|command| asked == command.words || asked.starts_with(&format!("{} ", command.words)))
 }
 
 /// Returns what is wrong with the answer `output` to a line that was run, which ended with `exit`.
@@ -54,11 +61,7 @@ fn faults(exit: u8, output: &str) -> Vec<&'static str> {
         } else {
             line.strip_prefix("firstorder ")
         };
-        let listed = |asked: &str| {
-            let mut all = COMMANDS.iter().map(|command| command.words);
-            all.any(|of| asked == of || asked.starts_with(&format!("{of} ")))
-        };
-        if !asked.is_some_and(|asked| listed(asked) || takes(&words(asked))) {
+        if !asked.is_some_and(|asked| command_of(asked).is_some() || takes(&words(asked))) {
             faults.push("what can be run next is no command");
         }
     }

@@ -11,6 +11,8 @@ use wire::{Code, Saying, Served};
 
 use firstorder_cli::testing::{self, program};
 
+use super::command_of;
+
 /// The parts of the program that reach outside its own, the forge that `dev read` asks and the server, whose engine acts on the forge, standing in for both: each notes that a command reached it, and refuses it with `bug`.
 #[derive(Default)]
 struct Outside {
@@ -76,11 +78,7 @@ fn named(said: &Value) -> Vec<&'static Command> {
     offered
         .chain(quoted)
         .map(|line| line.strip_prefix("firstorder ").unwrap_or(line))
-        .filter_map(|line| {
-            COMMANDS.iter().find(|command| {
-                line == command.words || line.starts_with(&format!("{} ", command.words))
-            })
-        })
+        .filter_map(command_of)
         .collect()
 }
 
