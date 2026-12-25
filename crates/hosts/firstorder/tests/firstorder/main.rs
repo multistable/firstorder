@@ -105,7 +105,7 @@ fn the_program_with_no_word_lists_its_groups() {
     assert_eq!(output.status.code(), Some(0));
     assert!(admitted(LISTING, &answer));
     assert_eq!(answer["command"], json!("firstorder"));
-    let entries = answer["result"]["entries"].as_array().unwrap();
+    let entries = answer["result"]["listed"].as_array().unwrap();
     let first: Vec<(&Value, &Value)> = entries
         .iter()
         .take(2)
@@ -117,8 +117,8 @@ fn the_program_with_no_word_lists_its_groups() {
     );
     let card = line(&run(&["card"])).unwrap();
     assert!(admitted(LISTING, &card));
-    assert_eq!(card["result"]["entries"][0]["words"], json!("card create"));
-    assert!(card["result"]["entries"][0]["says"].is_string());
+    assert_eq!(card["result"]["listed"][0]["words"], json!("card create"));
+    assert!(card["result"]["listed"][0]["says"].is_string());
 }
 
 /// A line that is no command is refused, and the refusal holds the command to run.

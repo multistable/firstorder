@@ -106,7 +106,7 @@ fn doctor_alone_and_doctor_replay_with_what_it_does_not_take_are_a_wrong_line() 
     let (_, alone, _) = answered("doctor", Some(ADDRESS), AddressRead::Address, &replay);
     assert_eq!(alone["next_actions"][0]["command"], json!("firstorder"));
     let (_, listed, _) = answered("", Some(ADDRESS), AddressRead::Address, &replay);
-    let entries = listed["result"]["entries"].as_array().unwrap();
+    let entries = listed["result"]["listed"].as_array().unwrap();
     assert!(
         entries
             .iter()

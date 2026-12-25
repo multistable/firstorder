@@ -65,7 +65,7 @@ fn faults(exit: u8, output: &str) -> Vec<&'static str> {
 
 /// Returns the levels of the entries of the listing `said`, in their order.
 fn levels(said: &Value) -> Vec<u64> {
-    let entries = said["result"]["entries"].as_array().into_iter().flatten();
+    let entries = said["result"]["listed"].as_array().into_iter().flatten();
     entries
         .map(|entry| entry["level"].as_u64().unwrap_or(u64::MAX))
         .collect()
@@ -81,7 +81,7 @@ fn misordered(short: &Value, full: &Value) -> Vec<&'static str> {
     if !shown.is_sorted() || !all.is_sorted() {
         faults.push("a level is listed before a lower one");
     }
-    let entries = |said: &Value| said["result"]["entries"].as_array().cloned();
+    let entries = |said: &Value| said["result"]["listed"].as_array().cloned();
     let (first, every) = (
         entries(short).unwrap_or_default(),
         entries(full).unwrap_or_default(),
@@ -125,7 +125,7 @@ fn listings() -> Vec<Run> {
         let short = answered(&line);
         let full = answered(&format!("{line} --detail full"));
         let said: Value = serde_json::from_str(&full.1).unwrap_or_default();
-        let entries = said["result"]["entries"].as_array().into_iter().flatten();
+        let entries = said["result"]["listed"].as_array().into_iter().flatten();
         let groups = entries.filter(|entry| entry.get("commands").is_some());
         asked.extend(groups.filter_map(|entry| entry["words"].as_str().map(str::to_owned)));
         found.push(Run { line, short, full });
@@ -156,7 +156,7 @@ fn commands_listed(listings: &[Run]) -> Vec<String> {
     let mut listed = Vec::new();
     for run in listings {
         let said: Value = serde_json::from_str(&run.full.1).unwrap_or_default();
-        let entries = said["result"]["entries"].as_array().into_iter().flatten();
+        let entries = said["result"]["listed"].as_array().into_iter().flatten();
         let commands = entries.filter(|entry| entry.get("says").is_some());
         listed.extend(commands.filter_map(|entry| entry["words"].as_str().map(str::to_owned)));
     }
@@ -360,7 +360,7 @@ fn planted(entries: &[(&str, u64)], more: u64) -> Value {
         .iter()
         .map(|(words, level)| json!({"words": words, "level": level, "commands": 1}))
         .collect();
-    json!({"ok": true, "result": {"entries": entries, "more": more}})
+    json!({"ok": true, "result": {"listed": entries, "more": more}})
 }
 
 /// The census refuses a listing that breaks one of its rules.

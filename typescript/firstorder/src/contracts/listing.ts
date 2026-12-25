@@ -40,21 +40,21 @@ export interface Answered {
 }
 
 /**
- * What the program answers when it is run with no command's words, and what a group (of commands) answers alone: each group and each command that it holds, one entry each, the lowest level first. A level is listed whole or not at all: the lowest always, and each above it while the listing holds twelve entries at most; `--detail full` lists every one.
+ * What the program answers when it is run with no command's words, and what a group (of commands) answers alone: each group and each command that it holds, listed once, the lowest level first. A level is listed whole or not at all: the lowest always, and each above it while the listing holds twelve at most; `--detail full` lists every one.
  */
 export interface Listing {
   /**
    * Each group and each command listed, the lowest level first.
    */
-  entries: Listed[];
+  listed: Listed[];
   /**
-   * How many more entries `--detail full` lists: 0 where none is left out.
+   * How many more `--detail full` lists: 0 where none is left out.
    */
   more: number;
 }
 
 /**
- * One entry of a listing: a group (of commands), which `commands` counts, or a command, which `says` tells.
+ * One group (of commands) or one command of a listing: a group, which `commands` counts, or a command, which `says` tells.
  */
 export interface Listed {
   /**

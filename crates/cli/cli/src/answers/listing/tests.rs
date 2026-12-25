@@ -39,7 +39,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
 
 /// Returns the words of each entry of the listing `said`, in its order.
 fn listed(said: &Value) -> Vec<&str> {
-    said["result"]["entries"]
+    said["result"]["listed"]
         .as_array()
         .unwrap()
         .iter()
@@ -179,7 +179,7 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
     assert_eq!(
         program["result"],
         json!({
-            "entries": [
+            "listed": [
                 {"words": "card", "level": 0, "commands": 3},
                 {"words": "doctor --replay", "level": 3, "says": "Answer nothing."},
             ],
@@ -189,7 +189,7 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
     assert_eq!(program["next_actions"][0]["command"], "firstorder card");
     assert_eq!(card["command"], "firstorder card");
     assert_eq!(
-        card["result"]["entries"],
+        card["result"]["listed"],
         json!([
             {"words": "card create", "level": 0, "says": "Answer nothing."},
             {"words": "card show", "level": 0, "says": "Answer nothing."},
