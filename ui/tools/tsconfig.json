@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// It follows kinegraph's at bf926c90.
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // A file outside the package is refused, so that the tools read the others' files
+    // from disk and import no source of theirs by its path.
+    "rootDir": "."
+  },
+  "include": ["src", "tests"]
+}
