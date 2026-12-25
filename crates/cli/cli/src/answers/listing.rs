@@ -40,22 +40,18 @@ pub(crate) struct Asked<'a> {
     rest: &'a [OsString],
 }
 
-/// Returns the listing that `words` ask of `list`: where its words before the first flag are none, or the words of a group of `list`; none where they are some other words, or a word is no UTF-8 text.
+/// Returns the listing that `words` ask of `list`: where its words before the first flag are none, or the words of a group of `list`; none where they are some other words, or one of them is no UTF-8 text. The words after them are left to the listing's form, which refuses one that is no text as a command's form does.
 pub(crate) fn asked<'a>(list: &[Command], words: &'a [OsString]) -> Option<Asked<'a>> {
-    let texts: Vec<&str> = words
+    let count = words
+        .iter()
+        .take_while(|word| !word.as_encoded_bytes().starts_with(b"--"))
+        .count();
+    let (group, rest) = words.split_at(count);
+    let group: Vec<&str> = group
         .iter()
         .map(|word| word.to_str())
         .collect::<Option<_>>()?;
-    let count = texts
-        .iter()
-        .take_while(|word| !word.starts_with("--"))
-        .count();
-    let (group, _) = texts.split_at(count);
-    let (_, rest) = words.split_at(count);
-    (group.is_empty() || !entries(list, group).is_empty()).then(|| Asked {
-        group: group.to_vec(),
-        rest,
-    })
+    (group.is_empty() || !entries(list, &group).is_empty()).then_some(Asked { group, rest })
 }
 
 /// Returns whether the form of a listing takes the words after `asked`'s group.
