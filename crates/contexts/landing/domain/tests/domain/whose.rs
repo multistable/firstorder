@@ -56,7 +56,7 @@ fn says(pull: PullFound, text: &str) -> PullFound {
     }
 }
 
-/// Returns the footing of card `FO-12` for a pull: its branch is named for its id, the pull's author may write to the repository, no session of the kind `build` was at work on it there at the pull's opening, nothing tripped, no link of it ever held the pull, and it never asked about it.
+/// Returns the footing of card `FO-12` for a pull: its branch is named for its id, the pull's author may write to the repository, no session of the kind `build` was at work on it there at the pull's opening, the push that made its latest commit set off no tripwire, no link of it ever held the pull, and it never asked about it.
 fn footing() -> Footing {
     Footing {
         key: "FO-12".parse().unwrap(),
