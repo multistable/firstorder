@@ -15,6 +15,11 @@ pub struct Listing {
     pub more: u32,
 }
 
+impl Listing {
+    /// The most entries that a listing holds where `--detail full` is not given, but for a lowest level that holds more: twelve, as the type's published sentence says.
+    pub const MOST: usize = 12;
+}
+
 /// One group (of commands) or one command of a listing: a group, which `commands` counts, or a command, which `says` tells.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Listed {

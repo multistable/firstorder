@@ -3,7 +3,7 @@
 
 use firstorder_wire::board::GREATEST_EXACT;
 use firstorder_wire::log::Entry;
-use firstorder_wire::{Generated, Sample, generated};
+use firstorder_wire::{Generated, Listing, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
@@ -90,6 +90,29 @@ fn each_committed_contract_is_what_its_type_writes() {
     for (file, (_, text)) in files.iter().zip(committed) {
         assert!(!file.stale(Some(text)), "{} is stale", file.path);
     }
+}
+
+/// The listing's published sentence says the most entries that a listing holds, which `Listing::MOST` is.
+///
+/// Scenario: `Listing::MOST` is asked, and the description of `Listing` in the committed listing contract is read.
+///
+/// Expected behavior:
+/// - `Listing::MOST` is 12, so that a change of it fails here until the published sentence says the new number;
+/// - the description says that each level above the lowest is listed while the listing holds twelve at most.
+#[test]
+fn the_listings_sentence_says_the_most_that_it_holds() {
+    let root = schema(LISTING);
+    let said = root["$defs"]["Listing"]["description"].as_str().unwrap();
+
+    assert_eq!(
+        Listing::MOST,
+        12,
+        "say the new number in `Listing`'s sentence, then here"
+    );
+    assert!(
+        said.contains("each above it while the listing holds twelve at most"),
+        "{said}"
+    );
 }
 
 /// Returns each whole number's schema at or below `node` at `path`, with where it stands.

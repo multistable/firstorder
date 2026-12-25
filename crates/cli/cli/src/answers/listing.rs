@@ -11,9 +11,6 @@ use crate::answers::{PROGRAM, unread_by};
 use crate::commands::Command;
 use crate::words::{Choice, Flag, Form, Places, reading};
 
-/// The most entries that a listing holds where `--detail full` is not given.
-pub(crate) const MOST: usize = 12;
-
 /// The one value of `--detail`: every entry of the listing.
 const FULL: &str = "full";
 
@@ -59,7 +56,7 @@ pub(crate) fn takes(asked: &Asked<'_>) -> bool {
     reading(&FORM, asked.rest).is_ok()
 }
 
-/// Answers the listing that `asked` asks of `list`: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are.
+/// Answers the listing that `asked` asks of `list`: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`Listing::MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are.
 pub(crate) fn answer(list: &[Command], asked: &Asked<'_>) -> Envelope<Listing> {
     let words = asked.group.join(" ");
     let line = if words.is_empty() {
@@ -157,7 +154,7 @@ fn entries(list: &[Command], group: &[&str]) -> Vec<Listed> {
     entries
 }
 
-/// Returns the entries of `all`, which stand the lowest level first, that a listing shows without `--detail full`, and how many it leaves out: the lowest level whole, and each level above it, whole, while they fit in [`MOST`].
+/// Returns the entries of `all`, which stand the lowest level first, that a listing shows without `--detail full`, and how many it leaves out: the lowest level whole, and each level above it, whole, while they fit in [`Listing::MOST`].
 fn shown(mut all: Vec<Listed>) -> (Vec<Listed>, usize) {
     let mut count = 0;
     while let Some(level) = all.get(count).map(|entry| entry.level) {
@@ -166,7 +163,7 @@ fn shown(mut all: Vec<Listed>) -> (Vec<Listed>, usize) {
             .skip(count)
             .take_while(|entry| entry.level == level)
             .count();
-        if count > 0 && count + whole > MOST {
+        if count > 0 && count + whole > Listing::MOST {
             break;
         }
         count += whole;
