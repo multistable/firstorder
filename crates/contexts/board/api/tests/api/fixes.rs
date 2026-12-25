@@ -40,6 +40,7 @@ const UNMET: &[Code] = &[
     Code::MilestoneFollowsUnknown,
     Code::SignerUnknown,
     Code::PieceIdReused,
+    Code::CriterionNumberReused,
     Code::TypeUnknown,
     Code::DecisionUnknown,
     Code::BudgetOverCeiling,

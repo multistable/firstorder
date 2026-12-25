@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The judging of a plan at hand-in beside its project's facts: the ceiling of a budget, the card's asks, the ids that earlier revisions dropped, the pieces cut already, the board's types, the declared tags, and the people who may sign.
+//! The judging of a plan at hand-in beside its project's facts: the ceiling of a budget, the card's asks, the ids and the criteria's numbers that earlier revisions dropped, the pieces cut already, the board's types, the declared tags, and the people who may sign.
 
 use std::num::NonZeroU32;
 
@@ -200,6 +200,41 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
     );
 }
 
+/// A criterion's number that an earlier revision dropped is refused at that number, after each id that an earlier revision dropped and before each piece's problems; a number that no revision dropped is not.
+///
+/// Scenario: beside the tests' project, where an earlier revision dropped the criterion number 2 and the id `gone`, a plan with the criteria 1, 2 and 3 is handed in, with the piece `gone`, which proves criterion 1, and the piece `two`, which proves nothing; then the same plan beside the tests' project, where no revision dropped anything.
+///
+/// Expected behavior:
+/// - the first answers `piece_id_reused` at `/piece/0/id`, `criterion_number_reused` at `/criterion/1/number` and `piece_without_proof` at `/piece/1`;
+/// - the second answers `piece_without_proof` at `/piece/1` alone.
+#[test]
+fn a_criterions_number_that_an_earlier_revision_dropped_is_not_given_again() {
+    let beside = PlanGiven {
+        dropped: ["gone".parse::<Id>().unwrap()].into(),
+        dropped_criteria: [NonZeroU32::new(2).unwrap()].into(),
+        ..given()
+    };
+    let text = format!(
+        "{LEAST}{}{}{}",
+        "\n[[criterion]]\nnumber = 2\nsays = \"Two.\"\noracle = \"cases\"\n",
+        "\n[[criterion]]\nnumber = 3\nsays = \"Three.\"\noracle = \"cases\"\n",
+        "\n[[piece]]\nid = \"gone\"\ntitle = \"Gone\"\nproves = [1]\n\n[[piece]]\nid = \"two\"\ntitle = \"Two\"\n",
+    );
+
+    assert_eq!(
+        problems(&text, &beside),
+        [
+            said("piece_id_reused", "/piece/0/id"),
+            said("criterion_number_reused", "/criterion/1/number"),
+            said("piece_without_proof", "/piece/1"),
+        ]
+    );
+    assert_eq!(
+        problems(&text, &given()),
+        [said("piece_without_proof", "/piece/1")]
+    );
+}
+
 /// What a project gives beside its plan lets the plan be handed in where it holds: written against the newest revision, a budget at the ceiling, a cut piece carried as it was cut, a person's signature, and a tag that only an engineer or its setters may set.
 ///
 /// Scenario: beside the tests' project, whose newest revision is the 4th, with the piece `one` cut as the least plan with it writes it and a declared tag `area:log` that only an investigation's turn may set besides an engineer, the least plan is handed in written against the revision 4, with a budget of 1000, the piece `one` as it was cut, a piece `two` of the type `change` that carries `area:log`, and a milestone signed by the person numbered 4; then the same plan beside a project that sets no ceiling and asks for a budget of a million.
@@ -269,16 +304,17 @@ fn a_cut_piece_carried_as_it_was_is_not_judged_by_its_cards_type_and_tags() {
 
 /// The refusals beside a project's facts say what is wrong and how to mend it, and those of a revision against what its project already did are of the class `conflict`.
 ///
-/// Scenario: beside a project with no owner whose newest revision is the 4th, whose card holds no ask, whose earlier revision dropped `one`, whose board takes `change` alone and whose ceiling of a budget is 1000 US dollars, a plan is handed in written against the revision 3, with a budget of 1001, a decision on the ask 1, a piece `one` of the type `chore`, and a milestone `m` that its owner signs.
+/// Scenario: beside a project with no owner whose newest revision is the 4th, whose card holds no ask, whose earlier revision dropped `one` and the criterion number 1, whose board takes `change` alone and whose ceiling of a budget is 1000 US dollars, a plan is handed in written against the revision 3, with a budget of 1001, a decision on the ask 1, a piece `one` of the type `chore`, and a milestone `m` that its owner signs.
 ///
 /// Expected behavior:
-/// - it answers, in this order: `stale`, conflict, "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."; `budget_over_ceiling`, invalid, "The plan's budget is 1001 US dollars, above the ceiling of a budget, 1000 US dollars: give it 1000 at most."; `decision_unknown`, invalid, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, conflict, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `type_unknown`, invalid, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, invalid, "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.".
+/// - it answers, in this order: `stale`, conflict, "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."; `budget_over_ceiling`, invalid, "The plan's budget is 1001 US dollars, above the ceiling of a budget, 1000 US dollars: give it 1000 at most."; `decision_unknown`, invalid, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, conflict, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `criterion_number_reused`, conflict, "The criterion number 1 was dropped by an earlier revision of the plan, and a criterion's number is never given again: give the criterion a number of its own."; `type_unknown`, invalid, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, invalid, "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.".
 #[test]
 fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
     let beside = PlanGiven {
         owner: None,
         asks: 0,
         dropped: ["one".parse::<Id>().unwrap()].into(),
+        dropped_criteria: [NonZeroU32::new(1).unwrap()].into(),
         newest: NonZeroU32::new(4),
         ..given()
     };
@@ -324,6 +360,11 @@ fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
                 "piece_id_reused",
                 "conflict",
                 "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."
+            ),
+            row(
+                "criterion_number_reused",
+                "conflict",
+                "The criterion number 1 was dropped by an earlier revision of the plan, and a criterion's number is never given again: give the criterion a number of its own."
             ),
             row(
                 "type_unknown",
