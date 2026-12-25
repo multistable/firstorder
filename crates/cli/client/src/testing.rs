@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The server that stands in for the real one when a test makes calls, answers them and keeps them, written once: the crate hands it up under the feature `testing`, for its own tests and the command line's. The command line's default program carries a server of its own that no test calls, since it must be a static.
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+
+use serde_json::{Value, json};
+
+use crate::{Call, Response, Stop, Transport};
+
+/// A server that answers each call with the next of its answers, in their order, and keeps each call that it was given, written as JSON. Called once more than it has answers, it refuses with `bug`.
+pub struct Answering {
+    /// What it answers, in order.
+    answers: RefCell<VecDeque<Result<Response, Box<Stop>>>>,
+    /// Each call, as JSON.
+    calls: RefCell<Vec<Value>>,
+}
+
+impl Answering {
+    /// Returns the server that answers `answers`, in their order, and has been given no call.
+    #[must_use]
+    pub fn new(answers: Vec<Result<Response, Box<Stop>>>) -> Self {
+        Self {
+            answers: RefCell::new(answers.into()),
+            calls: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`.
+    #[must_use]
+    pub fn calls(&self) -> Vec<Value> {
+        self.calls.borrow().clone()
+    }
+}
+
+impl Transport for Answering {
+    fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
+        let written = match *call {
+            Call::Create { create, key } => json!({"create": create, "key": key.as_str()}),
+            Call::Send {
+                card,
+                command,
+                key,
+                expect,
+            } => json!({"card": card, "command": command, "key": key.as_str(), "expect": expect}),
+            Call::Read { card } => json!({"read": card}),
+        };
+        self.calls.borrow_mut().push(written);
+        self.answers.borrow_mut().pop_front().unwrap_or_else(|| {
+            Err(Box::new(Stop::bug(
+                "The stand-in server was called once more than it has answers.",
+            )))
+        })
+    }
+}

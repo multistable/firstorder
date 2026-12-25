@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 use std::ffi::OsString;
 
-use firstorder_cli::{COMMANDS, DoctorReplay, Effect, Program, Reading, Refused, run};
+use firstorder_cli::{AddressRead, COMMANDS, DoctorReplay, Effect, Program, Refused};
 use serde_json::{Value, json};
 use wire::Code;
 use wire::board::{CardId, Replayed};
 
-use firstorder_cli::testing::{Addresses, program};
+use firstorder_cli::testing::{self, Named, program};
 
 /// The address that every test names its database by.
 const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
@@ -55,26 +55,18 @@ fn card(n: u8) -> CardId {
 fn answered(
     line: &str,
     variable: Option<&str>,
-    reading: Reading,
+    reading: AddressRead,
     replay: &Finds,
 ) -> (u8, Value, String) {
-    let words: Vec<OsString> = line.split(' ').map(Into::into).collect();
-    let mut output = Vec::new();
-    let exit = run(
-        &Program {
-            database: &Addresses {
-                variable: variable.map(OsString::from),
-                reading,
-            },
-            doctor_replay: replay,
-            ..program()
+    let program = Program {
+        database: &Named {
+            variable: variable.map(OsString::from),
+            reading,
         },
-        &words,
-        std::io::empty(),
-        &mut output,
-    )
-    .unwrap();
-    let text = String::from_utf8(output).unwrap();
+        doctor_replay: replay,
+        ..program()
+    };
+    let (exit, text) = testing::answered(&program, line, std::io::empty()).unwrap();
     assert_eq!(text.lines().count(), 1, "{text}");
     (exit, serde_json::from_str(&text).unwrap(), text)
 }
@@ -97,7 +89,7 @@ fn doctor_alone_and_doctor_replay_with_what_it_does_not_take_are_a_wrong_line() 
     ];
 
     for line in &lines {
-        let (exit, said, _) = answered(line, Some(ADDRESS), Reading::Address, &replay);
+        let (exit, said, _) = answered(line, Some(ADDRESS), AddressRead::Address, &replay);
 
         assert_eq!(
             (exit, &said["error"]["code"]),
@@ -122,11 +114,12 @@ fn doctor_alone_and_doctor_replay_with_what_it_does_not_take_are_a_wrong_line() 
 fn a_database_named_by_none_or_by_a_password_is_refused_before_the_replay() {
     let replay = Finds::new(Some(Vec::new()));
 
-    let (unnamed_exit, unnamed, _) = answered("doctor --replay", None, Reading::Address, &replay);
+    let (unnamed_exit, unnamed, _) =
+        answered("doctor --replay", None, AddressRead::Address, &replay);
     let (shown_exit, shown, text) = answered(
         "doctor --replay --database postgresql://keeper:s3cret@db.example/firstorder",
         None,
-        Reading::Password,
+        AddressRead::Password,
         &replay,
     );
 
@@ -154,11 +147,16 @@ fn a_replay_that_found_no_drift_answers_its_counts() {
     let replay = Finds::new(Some(Vec::new()));
     let given = "postgresql://keeper@db.example/given";
 
-    let from_variable = answered("doctor --replay", Some(ADDRESS), Reading::Address, &replay);
+    let from_variable = answered(
+        "doctor --replay",
+        Some(ADDRESS),
+        AddressRead::Address,
+        &replay,
+    );
     let from_argument = answered(
         &format!("doctor --replay --database {given}"),
         None,
-        Reading::Address,
+        AddressRead::Address,
         &replay,
     );
 
@@ -182,7 +180,12 @@ fn a_replay_that_found_no_drift_answers_its_counts() {
 fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
     let replay = Finds::new(Some(vec![card(1), card(2)]));
 
-    let (exit, said, _) = answered("doctor --replay", Some(ADDRESS), Reading::Address, &replay);
+    let (exit, said, _) = answered(
+        "doctor --replay",
+        Some(ADDRESS),
+        AddressRead::Address,
+        &replay,
+    );
 
     assert_eq!(exit, 6);
     assert_eq!(
@@ -225,12 +228,16 @@ fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
 fn a_database_that_cannot_be_reached_is_away_and_offered_again() {
     let replay = Finds::new(None);
 
-    let (variable_exit, from_variable, _) =
-        answered("doctor --replay", Some(ADDRESS), Reading::Address, &replay);
+    let (variable_exit, from_variable, _) = answered(
+        "doctor --replay",
+        Some(ADDRESS),
+        AddressRead::Address,
+        &replay,
+    );
     let (argument_exit, from_argument, text) = answered(
         &format!("doctor --replay --database {ADDRESS}"),
         None,
-        Reading::Address,
+        AddressRead::Address,
         &replay,
     );
 
