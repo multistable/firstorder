@@ -268,3 +268,31 @@ async fn a_transaction_holds_a_waiter_only_where_the_session_waits_for_its_own_l
     assert_eq!(answers, (Ok(false), Ok(true)));
     assert!(took);
 }
+
+/// Two units given to `both` run at once, and `waiting` returns once one of them waits for the other's lock.
+///
+/// Scenario: on a test database whose sessions wait 1 s for a lock, a transaction holds the lock of the history `first`. Through `both`, a second transaction asks for the same lock, while the test waits, through `waiting`, until a session waits, then asks whether a session waits for the lock that it holds, and only then lets the held lock go.
+///
+/// Expected behavior:
+/// - once `waiting` has returned, a session waits for the held lock, which the server shows, and the lock is then let go;
+/// - the second transaction takes the lock. Run one after the other, it would have waited its 1 s out before the lock was let go, and failed.
+#[tokio::test]
+async fn both_runs_two_units_at_once_and_waiting_returns_once_one_waits() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let mut holding = test.hold("first").await.unwrap();
+
+    let (taken, let_go) = TestDatabase::both(test.hold("first"), async {
+        test.waiting().await;
+        let waited = TestDatabase::holds_a_waiter(&mut holding).await;
+        (waited, holding.finish().await)
+    })
+    .await;
+    let took = taken.is_ok();
+    drop(taken);
+    test.remove().await.unwrap();
+
+    assert_eq!(let_go, (Ok(true), Ok(())));
+    assert!(took);
+}

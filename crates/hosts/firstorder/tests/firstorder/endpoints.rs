@@ -5,7 +5,9 @@ use std::io::Write;
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::thread;
 
+use access_application::{Token, TokenType};
 use serde_json::{Value, json};
+use wire::access::OrganisationId;
 use wire::endpoints::LIMIT;
 
 use crate::calls::{
@@ -19,7 +21,7 @@ use crate::serve::{LOST, fresh, stopped_with_errors};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created by it; then the card 1 is read with no token, and with a text that is no token of ours; the card 2 is created with no token; a command that the program does not know is sent to the card 1 with no token, no key and a body that is no JSON; last, the cards 1 and 2 are read by the first token.
+/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created by it; then the card 1 is read with no token, with a text that is no token of ours, with the first token's text whose checksum's last character is changed, and with a laptop's token of the organisation `beta`, which the program does not serve; the card 2 is created with no token; a command that the program does not know is sent to the card 1 with no token, no key and a body that is no JSON; last, the cards 1 and 2 are read by the first token.
 ///
 /// Expected behavior:
 /// - each call without a live token is answered 401 `not_signed_in`, in an envelope that the contract admits, with no card in it;
@@ -32,6 +34,11 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
     let token = server.token.clone().unwrap();
     let (listen, path) = (server.listen, format!("/v1/cards/{CARD}"));
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
+    let mut summed = token.clone();
+    let last = summed.pop().unwrap();
+    summed.push(if last == 'A' { 'B' } else { 'A' });
+    let beta: OrganisationId = "beta".parse().unwrap();
+    let elsewhere = Token::made(TokenType::Laptop, &beta, &[9; 32]);
 
     let unsigned = [
         http(listen, "GET", &path, &[], ""),
@@ -40,6 +47,20 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
             "GET",
             &path,
             &[("Authorization", "Bearer fo_laptop_not-a-token")],
+            "",
+        ),
+        http(
+            listen,
+            "GET",
+            &path,
+            &[("Authorization", &format!("Bearer {summed}"))],
+            "",
+        ),
+        http(
+            listen,
+            "GET",
+            &path,
+            &[("Authorization", &format!("Bearer {}", elsewhere.written()))],
             "",
         ),
         http(

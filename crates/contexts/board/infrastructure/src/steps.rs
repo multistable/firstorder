@@ -28,7 +28,7 @@ pub(crate) fn card(card: CardId) -> Vec<u8> {
     card.to_string().into_bytes()
 }
 
-/// Returns the key of the lock of `actor`'s `key`: the actor's id, a space and the key, which holds no space, so that two pairs are never written alike. The lock of the unit's own that Postgres keeps is named by its hash.
-pub(crate) fn key(actor: ActorId, key: &CommandKey) -> String {
-    format!("{actor} {key}")
+/// Returns the key of the lock of `actor`'s `key` in the organisation `org`: the organisation's id, a space, the actor's id, a space and the key, none of which holds a space, so that two triples are never written alike, and one organisation's key never waits for another's of the same actor and key. The lock of the unit's own that Postgres keeps is named by its hash.
+pub(crate) fn key(org: &str, actor: ActorId, key: &CommandKey) -> String {
+    format!("{org} {actor} {key}")
 }

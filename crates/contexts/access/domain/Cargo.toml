@@ -13,9 +13,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# A token's 43 characters: its 32 random bytes, in the URL-safe alphabet.
+# A token's 43 characters and its checksum's 6: its 32 random bytes and the checksum's 4,
+# in the URL-safe alphabet.
 base64.workspace = true
-# A token's hash, the one thing of it that is kept.
+# A token's hash, the one thing of it that is kept, and its checksum.
 sha2 = { version = "0.11.3", default-features = false }
 wire.workspace = true
 

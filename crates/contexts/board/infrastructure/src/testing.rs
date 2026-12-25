@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use board_ports::suite::{ByHand, Stores};
 use jiff::Timestamp;
-use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts};
+use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts, Unmade};
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
@@ -22,6 +22,15 @@ use crate::{PostgresStore, migrate, steps};
 
 /// The variable that names the database that a child opens; a process of the tests started with it is a child.
 const DATABASE: &str = "FIRSTORDER_TEST_CHILD_DATABASE";
+
+/// A line kept by hand about the card `$2`, of the kind `$3` in its shape `$4`, in the organisation `$1`: it moves the organisation's head, or makes its row at 1, and the card's revision, as the store's append does.
+const LINE: &str = "WITH head AS (INSERT INTO head AS kept (org, seq) VALUES ($1, 1)
+        ON CONFLICT (org) DO UPDATE SET seq = kept.seq + 1 RETURNING seq),
+    card AS (UPDATE cards SET revision = revision + 1 WHERE org = $1 AND id = $2::uuid
+        RETURNING id, revision)
+    INSERT INTO events (org, seq, card, revision, at, actor, via, kind, v, body, policy, cause)
+    SELECT $1, head.seq, card.id, card.revision, now(), card.id, 'engine', $3, $4, '{}', 1, NULL
+    FROM head, card";
 
 /// How long a child's unit waits for a lock, and how long it may sit idle: past any test's time, so that the child still waits at the parent's lock when the parent ends it.
 const CHILD_TIMEOUTS: Timeouts = Timeouts {
@@ -33,15 +42,6 @@ const CHILD_TIMEOUTS: Timeouts = Timeouts {
 pub struct Empty {
     /// The database.
     test: TestDatabase,
-}
-
-/// Why an empty database was not given: the tests' server was not reached, or the board's migrations did not run on it.
-#[derive(Debug)]
-pub enum Unmade {
-    /// The tests' server was not reached, as the sentence of `firstorder-pg` says.
-    Server(NotMade),
-    /// The board's migrations did not run on it.
-    Shape(board_ports::Failure),
 }
 
 /// Which process of a test that ends a process this one is.
@@ -89,7 +89,7 @@ impl Empty {
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
-    pub async fn create() -> Result<Self, Unmade> {
+    pub async fn create() -> Result<Self, Unmade<board_ports::Failure>> {
         let empty = Self::unshaped(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
@@ -157,6 +157,15 @@ impl Empty {
         self.test.hold(HISTORY).await
     }
 
+    /// Returns the version of each of the board's migrations that the database's history holds, in order, as [`TestDatabase::versions`] reads them.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where it could not be asked.
+    pub async fn versions(&self) -> Result<Vec<i64>, Postgres> {
+        self.test.versions(HISTORY).await
+    }
+
     /// Drops the database from the server.
     ///
     /// # Errors
@@ -189,16 +198,29 @@ impl Empty {
     /// The server's failure, where the lock could not be taken.
     pub async fn hold(&self, lock: &Lock) -> Result<Held, Postgres> {
         let mut transaction = self.test.database().begin().await?;
+        let org = TestDatabase::key().as_str().to_owned();
         let statement = match lock {
             Lock::Key(actor, key) => {
                 sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtextextended($1, 0))")
-                    .bind(steps::key(*actor, key))
+                    .bind(steps::key(&org, *actor, key))
             }
-            Lock::Board(board) => sqlx::query("SELECT FROM boards WHERE id = $1 FOR UPDATE")
-                .bind(board.as_str().to_owned()),
-            Lock::Card(card) => sqlx::query("SELECT FROM cards WHERE id = $1::uuid FOR UPDATE")
-                .bind(card.to_string()),
-            Lock::Head => sqlx::query("SELECT FROM head FOR UPDATE"),
+            Lock::Board(board) => {
+                sqlx::query("SELECT FROM boards WHERE org = $1 AND id = $2 FOR UPDATE")
+                    .bind(org)
+                    .bind(board.as_str().to_owned())
+            }
+            Lock::Card(card) => {
+                sqlx::query("SELECT FROM cards WHERE org = $1 AND id = $2::uuid FOR UPDATE")
+                    .bind(org)
+                    .bind(card.to_string())
+            }
+            // The organisation's row of the head, made here where the organisation has none
+            // yet, so that a unit's own making of it waits for this one.
+            Lock::Head => sqlx::query(
+                "INSERT INTO head AS kept (org, seq) VALUES ($1, 0)
+                ON CONFLICT (org) DO UPDATE SET seq = kept.seq",
+            )
+            .bind(org),
             Lock::Lines => sqlx::query("LOCK TABLE events IN EXCLUSIVE MODE"),
             Lock::Receipts => sqlx::query("LOCK TABLE keys IN EXCLUSIVE MODE"),
         };
@@ -241,46 +263,50 @@ impl Empty {
     async fn written(&self, row: ByHand) -> Result<(), Postgres> {
         let mut transaction = self.by_hand().await?;
         let connection = transaction.connection();
+        // Each row is the organisation's that the store's database is bound to, its first parameter.
+        let org = TestDatabase::key().as_str().to_owned();
+        let of = |sql| sqlx::query(sql).bind(org.clone());
         match row {
-            ByHand::Head(seq) => sqlx::query("UPDATE head SET seq = $1")
-                .bind(bigint(seq))
-                .execute(connection),
+            ByHand::Head(seq) => of("INSERT INTO head (org, seq) VALUES ($1, $2)
+                ON CONFLICT (org) DO UPDATE SET seq = EXCLUDED.seq")
+            .bind(bigint(seq))
+            .execute(connection),
             ByHand::NextNumber(board, next) => {
-                sqlx::query("UPDATE boards SET next_number = $2 WHERE id = $1")
+                of("UPDATE boards SET next_number = $3 WHERE org = $1 AND id = $2")
                     .bind(board.to_string())
                     .bind(bigint(next))
                     .execute(connection)
             }
             ByHand::Revision(card, revision) => {
-                sqlx::query("UPDATE cards SET revision = $2 WHERE id = $1::uuid")
+                of("UPDATE cards SET revision = $3 WHERE org = $1 AND id = $2::uuid")
                     .bind(card.to_string())
                     .bind(bigint(revision))
                     .execute(connection)
             }
             ByHand::Board(card, board) => {
-                sqlx::query("UPDATE cards SET board = $2 WHERE id = $1::uuid")
+                of("UPDATE cards SET board = $3 WHERE org = $1 AND id = $2::uuid")
                     .bind(card.to_string())
                     .bind(board.to_string())
                     .execute(connection)
             }
             ByHand::Number(card, number) => {
-                sqlx::query("UPDATE cards SET number = $2 WHERE id = $1::uuid")
+                of("UPDATE cards SET number = $3 WHERE org = $1 AND id = $2::uuid")
                     .bind(card.to_string())
                     .bind(bigint(number))
                     .execute(connection)
             }
             ByHand::Locator(card, locator) => {
-                sqlx::query("UPDATE links SET locator = $2 WHERE card = $1::uuid")
+                of("UPDATE links SET locator = $3 WHERE org = $1 AND card = $2::uuid")
                     .bind(card.to_string())
                     .bind(locator)
                     .execute(connection)
             }
-            ByHand::Unlinked(card) => sqlx::query("DELETE FROM links WHERE card = $1::uuid")
+            ByHand::Unlinked(card) => of("DELETE FROM links WHERE org = $1 AND card = $2::uuid")
                 .bind(card.to_string())
                 .execute(connection),
-            ByHand::Unkept(card) => sqlx::query(
-                "WITH unlinked AS (DELETE FROM links WHERE card = $1::uuid)
-                DELETE FROM cards WHERE id = $1::uuid",
+            ByHand::Unkept(card) => of(
+                "WITH unlinked AS (DELETE FROM links WHERE org = $1 AND card = $2::uuid)
+                DELETE FROM cards WHERE org = $1 AND id = $2::uuid",
             )
             .bind(card.to_string())
             .execute(connection),
@@ -290,9 +316,9 @@ impl Empty {
                 card,
                 command,
                 receipt,
-            } => sqlx::query(
-                "INSERT INTO keys (actor, key, card, command, receipt, at)
-                VALUES ($1::uuid, $2, $3::uuid, $4, $5, now())",
+            } => of(
+                "INSERT INTO keys (org, actor, key, card, command, receipt, at)
+                VALUES ($1, $2::uuid, $3, $4::uuid, $5, $6, now())",
             )
             .bind(actor.to_string())
             .bind(key.as_str().to_owned())
@@ -300,18 +326,11 @@ impl Empty {
             .bind(command)
             .bind(receipt)
             .execute(connection),
-            ByHand::Line { card, kind, v } => sqlx::query(
-                "WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
-                card AS (UPDATE cards SET revision = revision + 1 WHERE id = $1::uuid
-                    RETURNING id, revision)
-                INSERT INTO events (seq, card, revision, at, actor, via, kind, v, body, policy, cause)
-                SELECT head.seq, card.id, card.revision, now(), card.id, 'engine', $2, $3, '{}', 1, NULL
-                FROM head, card",
-            )
-            .bind(card.to_string())
-            .bind(kind)
-            .bind(i32::from(v.get()))
-            .execute(connection),
+            ByHand::Line { card, kind, v } => of(LINE)
+                .bind(card.to_string())
+                .bind(kind)
+                .bind(i32::from(v.get()))
+                .execute(connection),
         }
         .await
         .map_err(|error| Postgres::of(&error))?;
@@ -336,17 +355,16 @@ impl Stores for Empty {
         PostgresStore::new(self.test.bound().fixed(micros))
     }
 
-    async fn both<A: Future, B: Future>(&self, first: A, second: B) -> (A::Output, B::Output) {
-        tokio::join!(first, second)
+    fn both<A: Future, B: Future>(
+        &self,
+        first: A,
+        second: B,
+    ) -> impl Future<Output = (A::Output, B::Output)> {
+        TestDatabase::both(first, second)
     }
 
-    /// Asks Postgres, as the test database's waiter does, whether a session of the database waits for a lock: Postgres tells nobody when one starts to.
-    async fn waiting(&self) {
-        let waiter = self.waiter().await.expect("The server could not be asked.");
-        assert!(
-            waiter.is_some(),
-            "No unit of the store came to wait for a lock within the waiter's asks."
-        );
+    fn waiting(&self) -> impl Future<Output = ()> {
+        self.test.waiting()
     }
 
     /// Writes `row` in a transaction that passes the tables' references, as [`Empty::by_hand`] begins it.

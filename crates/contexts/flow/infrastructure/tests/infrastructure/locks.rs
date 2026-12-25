@@ -27,7 +27,7 @@ const HEAD: u16 = 1000;
 /// - after the time's step and after the head's, the claim, the renewal and the fence are each `Misused`.
 #[tokio::test]
 async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let number = claimed(&store, empty.begin(at(0, 0)).await).await;
     let unit = after(&empty, CARD).await;
@@ -44,7 +44,7 @@ async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head
         let unit = after(&empty, rank).await;
         met.push(store.fence(unit, number).await.err());
     }
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!((none, until, fenced), (None, Some(at(46, 0)), Ok(())));
     for each in met {
@@ -61,7 +61,7 @@ async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head
 /// - the renewal makes it last until 45 s or more after the clock read during its own wait.
 #[tokio::test]
 async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let (store, other) = (empty.store(), empty.store());
     let first = claimed(&store, empty.begin(at(0, 0)).await).await;
 
@@ -86,7 +86,7 @@ async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
     );
     let (unit, renewed) = renewal.unwrap();
     empty.finish(unit).await;
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let lasts = i64::from(LEASE_SECONDS) * 1_000_000;
     assert!(
