@@ -4,3 +4,4 @@
 
 pub mod failures;
 pub mod lines;
+pub mod spans;
