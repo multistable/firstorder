@@ -26,8 +26,18 @@ const CONNECT: Duration = Duration::from_secs(10);
 /// How long GitHub may take to send each part of its answer, or to take each part of the question.
 const READ_AND_WRITE: Duration = Duration::from_secs(30);
 
-/// The path of a pull on GitHub's REST API, as GitHub's documentation writes it, with no value of the pull asked: what a call's span says that it asked.
-const PULL: &str = "/repos/{owner}/{repo}/pulls/{pull_number}";
+/// The path of a pull on GitHub's REST API, as GitHub's documentation writes it, with no value of the pull asked: written once, for `PULL` and `CALLED`.
+macro_rules! pull {
+    () => {
+        "/repos/{owner}/{repo}/pulls/{pull_number}"
+    };
+}
+
+/// The path of a pull on GitHub's REST API, with no value of the pull asked: what a call's span says that it asked.
+const PULL: &str = pull!();
+
+/// The name of a call's span: its method and the template of its path, as OpenTelemetry's semantic conventions name the span of a client of HTTP whose template is known.
+const CALLED: &str = concat!("GET ", pull!());
 
 /// The forge, read on GitHub, as one account sees it.
 #[derive(Clone, Debug)]
@@ -111,10 +121,10 @@ impl GitHub {
         self.asked(pull, path).instrument(self.span()).await
     }
 
-    /// Returns the span of one call to GitHub, the forge's one call outward: named, and its fields named, as OpenTelemetry's semantic conventions name those of a client of HTTP. It names no pull and no account: in place of the address that was asked, `url.full`, it holds the template of its path, `url.template`. The answer's status and the failure's type are recorded on it once known.
+    /// Returns the span of one call to GitHub, the forge's one call outward: named, and its fields named, as OpenTelemetry's semantic conventions name those of a client of HTTP, so named by its method and its path's template, `CALLED`. It names no pull and no account: in place of the address that was asked, `url.full`, it holds the template of its path, `url.template`. The answer's status and the failure's type are recorded on it once known.
     fn span(&self) -> Span {
         tracing::info_span!(
-            "GET",
+            CALLED,
             "http.request.method" = "GET",
             "server.address" = self.host.as_str(),
             "server.port" = self.port,

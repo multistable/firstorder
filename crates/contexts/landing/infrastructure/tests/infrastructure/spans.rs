@@ -192,7 +192,11 @@ fn called(port: u16, more: &[(&str, &str)], asked: Asked) -> Kept {
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
     .collect();
     fields.insert("server.port".to_owned(), port.to_string());
-    ("GET".to_owned(), fields, asked)
+    (
+        "GET /repos/{owner}/{repo}/pulls/{pull_number}".to_owned(),
+        fields,
+        asked,
+    )
 }
 
 /// Each pull asked is one span, inside which GitHub is asked and answers, which records the status that GitHub answered, and the failure's type where the status is no success.
@@ -200,7 +204,7 @@ fn called(port: u16, more: &[(&str, &str)], asked: Asked) -> Kept {
 /// Scenario: the stand-in answers the recorded open pull 18 and a 404 for the pull 2, counting each question; the forge is asked both in one call, while the test keeps the crate's spans.
 ///
 /// Expected behavior:
-/// - two spans, each named `GET`, with the method, the stand-in's name and port, and the template of the pull's path;
+/// - two spans, each named by its method and the template of the pull's path, `GET /repos/{owner}/{repo}/pulls/{pull_number}`, with the method, the stand-in's name and port, and that template;
 /// - each is opened and first entered before its question is answered, and last left and closed after it;
 /// - the first records the status 200 and no failure; the second the status 404, and `404` as the failure's type.
 #[tokio::test]
