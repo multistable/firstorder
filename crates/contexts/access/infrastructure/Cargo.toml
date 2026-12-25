@@ -19,21 +19,26 @@ workspace = true
 told = ["callers", "platform"]
 
 [features]
-# An empty database of access's shape, and its units, for the tests of access's
-# application. Only tests turn it on.
-testing = []
+# An empty database of access's shape, held to the port's suite, and its units, for
+# the store's own tests and those of access's application. Only tests turn it on.
+testing = ["access-ports/suite", "dep:jiff", "dep:tokio"]
 
 [dependencies]
 access-domain.workspace = true
 access-ports.workspace = true
+# The instant that a unit of the suite reads as its time, in microseconds, under `testing`.
+jiff = { version = "1.1.0", default-features = false, features = ["std"], optional = true }
 pg.workspace = true
 sqlx.workspace = true
+# The two units at once that the port's suite asks an empty database of, under `testing`.
+tokio = { workspace = true, optional = true }
 # The ids of actors, as the columns of their type hold them.
 uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]
+# The store itself, with the feature `testing` for its own tests, under its own
+# name: cargo links a crate's dependency on itself by that name alone.
+firstorder-access-infrastructure = { path = ".", features = ["testing"] }
 access-ports = { workspace = true, features = ["suite"] }
-# The instant that a unit of the suite reads as its time, in microseconds.
-jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 tokio.workspace = true

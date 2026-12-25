@@ -201,13 +201,14 @@ title = "Two"
     assert_eq!(written["milestone"][0]["signs"], json!("owner"));
 }
 
-/// A text that is no plan is refused `plan_shape`, at the line and the column where its reading stopped.
+/// A text that is no plan is refused `plan_shape`, with its one problem at the line and the column where its reading stopped.
 ///
 /// Scenario: four TOML texts are read: one that carries a card's `acceptance` block on its fifth line, one of a shape before this one, `v = 1`, one whose piece's `needs` is a text and not a list, and one whose criterion is written with the key `id` on its sixth line, where a criterion's key is `number`; then two JSON texts, one whose `on` is 0 and one whose criterion is written with `id`.
 ///
 /// Expected behavior:
-/// - each is refused `plan_shape`, of the class `invalid`, not to be retried, with its line and its column as its details: for a TOML text where the key or the value that it refuses begins, and for a JSON text where that key or value ends: line 5, column 2; line 2, column 5; line 8, column 9; line 6, column 1; line 1, column 16; line 1, column 55;
-/// - each message opens with "The text does not read as a plan: ", the first names the key `acceptance`, and each criterion written with `id` names the key `id`;
+/// - each is refused `plan_shape`, of the class `invalid`, not to be retried, with one problem in its details, of the code `plan_shape`, in no file, at its line and its column: for a TOML text where the key or the value that it refuses begins, and for a JSON text where that key or value ends: line 5, column 2; line 2, column 5; line 8, column 9; line 6, column 1; line 1, column 16; line 1, column 55;
+/// - each problem's message is what the reading said, as a sentence that opens with no small letter and ends with a full stop, and says nothing of where it stopped; the first names the key `acceptance`, and each criterion written with `id` names the key `id`;
+/// - each refusal's message is "The plan has a problem at line …, column …: " and then its problem's message;
 /// - `contracts/plan.json` refuses the JSON criterion written with `id` too.
 #[test]
 fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
@@ -222,34 +223,54 @@ fn a_text_that_is_no_plan_is_refused_plan_shape_where_it_stopped() {
             "code": "plan_shape",
             "class": "invalid",
             "retryable": false,
-            "details": {"location": "text", "line": line, "column": column},
+            "details": {"problems": [
+                {"code": "plan_shape", "location": "text", "line": line, "column": column},
+            ]},
         })
     };
 
-    let read = [
-        refused(Plan::from_toml(acceptance)),
-        refused(Plan::from_toml(first)),
-        refused(Plan::from_toml(needs)),
-        refused(Plan::from_toml(id)),
-        refused(Plan::from_json(zero)),
-        refused(Plan::from_json(id_json)),
-    ];
+    let read: Vec<(Value, String, String)> = [
+        Plan::from_toml(acceptance),
+        Plan::from_toml(first),
+        Plan::from_toml(needs),
+        Plan::from_toml(id),
+        Plan::from_json(zero),
+        Plan::from_json(id_json),
+    ]
+    .into_iter()
+    .map(|read| {
+        let (mut written, message) = refused(read);
+        let said = written["details"]["problems"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("message")
+            .unwrap();
+        (written, message, said.as_str().unwrap().to_owned())
+    })
+    .collect();
 
     assert_eq!(
         read.iter()
-            .map(|(written, _)| written.clone())
+            .map(|(written, _, _)| written.clone())
             .collect::<Vec<_>>(),
         [at(5, 2), at(2, 5), at(8, 9), at(6, 1), at(1, 16), at(1, 55)]
     );
-    for (_, message) in &read {
-        assert!(
-            message.starts_with("The text does not read as a plan: "),
-            "{message}"
+    for (written, message, said) in &read {
+        let problem = &written["details"]["problems"][0];
+        assert_eq!(
+            *message,
+            format!(
+                "The plan has a problem at line {}, column {}: {said}",
+                problem["line"], problem["column"]
+            ),
+            "{written}"
         );
+        assert!(!said.starts_with(char::is_lowercase), "{said}");
+        assert!(said.ends_with('.') && !said.contains(" at line "), "{said}");
     }
-    assert!(read[0].1.contains("`acceptance`"), "{}", read[0].1);
-    for (_, message) in [&read[3], &read[5]] {
-        assert!(message.contains("`id`"), "{message}");
+    assert!(read[0].2.contains("`acceptance`"), "{}", read[0].2);
+    for (_, _, said) in [&read[3], &read[5]] {
+        assert!(said.contains("`id`"), "{said}");
     }
     let id_json: Value = serde_json::from_str(id_json).unwrap();
     assert!(!admits(&schema(PLAN), &id_json));

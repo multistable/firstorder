@@ -82,10 +82,10 @@ pub fn email(text: &str) -> Email {
     Email::read(&sure(policy::Email::from_str(text), "an address"))
 }
 
-/// Returns the laptop's token whose 32 bytes are each `n`. A store's own tests take it too.
+/// Returns the laptop's token of the suite's organisation, `acme`, whose 32 bytes are each `n`. A store's own tests take it too.
 #[must_use]
 pub fn token(n: u8) -> Token {
-    Token::made(TokenType::Laptop, &[n; 32])
+    Token::made(TokenType::Laptop, &organisation(ORGANISATION), &[n; 32])
 }
 
 /// Keeps the laptop's token `n` of the actor `id` at `address`, in a unit whose time is `at`, where no actor of `address` holds a live token, and keeps the unit; returns whether the token was kept.
