@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # A failure that is logged where it is handed on whole: a log line in a closure of `inspect_err`,
 # unless its chain drops the failure there; a log line in a closure of `map_err` or `or_else`
-# whose value hands on the failure that it is given; a log line under an `Err` arm or an
-# `if let Err` before an `Err` that hands on the failure which that pattern binds; or `err` in
+# whose value hands on the failure that it is given; a log line under an arm or an `if let`
+# before an `Err` that hands on the failure which an `Err` of that pattern binds; or `err` in
 # `#[instrument]`, which logs what its function returns. A failure is handed on whole as a value
 # or an argument of its own, an element of `vec!`, a field's value, a part of a tuple or an
 # array, or through `into`, `clone` or `to_owned`; what `drop` ends is handed on to nobody, and
@@ -109,18 +109,23 @@ rule:
         matches: given
         has: { field: body, has: { stopBy: end, matches: whole } }
         inside: { kind: arguments, inside: { matches: mapped } }
-    # The failure that the pattern binds, `$FAILURE`, is the one that the `Err` after it hands
-    # on whole; an `Err` of another value, or of a value made from a part of it, is the edge's
-    # own answer.
+    # The failure that the pattern binds, `$FAILURE`, by an `Err` that is the pattern or a part
+    # of it, as of a tuple's or of `Some`, is the one that the `Err` after it hands on whole; an
+    # `Err` of another value, or of a value made from a part of it, is the edge's own answer.
     - kind: expression_statement
       has: { matches: logs }
       inside:
         stopBy: end
         any:
           - kind: match_arm
-            has: { field: pattern, kind: match_pattern, has: { matches: bound } }
+            has: { field: pattern, kind: match_pattern, has: { stopBy: end, matches: bound } }
           - kind: if_expression
-            has: { field: condition, kind: let_condition, has: { field: pattern, matches: bound } }
+            has:
+              field: condition
+              kind: let_condition
+              has:
+                field: pattern
+                any: [{ matches: bound }, { has: { stopBy: end, matches: bound } }]
       precedes:
         stopBy: end
         any:

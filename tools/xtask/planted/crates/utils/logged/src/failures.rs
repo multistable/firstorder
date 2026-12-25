@@ -138,6 +138,25 @@ pub fn read_by_ref(read: &Result<u32, Failure>) -> Result<u32, Failure> {
     }
 }
 
+/// Answers the first card, or its failure beside the rest, bound in a tuple's pattern, which it logs too.
+///
+/// # Errors
+///
+/// The first failure, beside the rest, where the store failed.
+pub fn read_in_pair(
+    first: Result<u32, Failure>,
+    rest: Vec<u32>,
+) -> Result<u32, (Failure, Vec<u32>)> {
+    match (first, rest) {
+        (Ok(card), _) => Ok(card),
+        (Err(failure), rest) => {
+            // The fault of LOG-005: the failure bound in a tuple's pattern is logged in its arm, and handed on whole.
+            tracing::warn!(event = "card.read", outcome = "failed");
+            Err((failure, rest))
+        }
+    }
+}
+
 /// Reads a number in a span that logs the failure that it returns.
 ///
 /// # Errors
