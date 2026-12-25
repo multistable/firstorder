@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What is derived of a project's plan, never kept: the state of each of its pieces, and whether each of its criteria is met.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{CutPiece, PieceState, met, piece_state};
 use proptest::prelude::*;
 use serde_json::json;
 use wire::Open;
-use wire::board::Role;
 use wire::board::plan::{Id, Piece, Plan};
+use wire::board::{CheckState, Role};
 
-use super::{LEAST, cut_as, plan};
+use super::{LEAST, checks, cut_as, plan};
 
 /// What the tests add to the least plan: the piece `read`, with a brief, which needs nothing and proves criterion 1; the piece `export`, with a brief, which needs `read` and the milestone `pilot`; the piece `later`, with no brief; and the milestone `pilot`, which follows `read` and asks for criterion 1.
 const PIECES: &str = r#"
@@ -60,9 +60,11 @@ fn read_in(role: Open<Role>) -> BTreeMap<Id, CutPiece> {
     [(read, piece)].into()
 }
 
-/// Returns the milestones `ids`, as passed.
-fn passed(ids: &[&str]) -> BTreeSet<Id> {
-    ids.iter().map(|text| id(text)).collect()
+/// Returns the checks of the milestones `ids`, each passed.
+fn passed(ids: &[&str]) -> BTreeMap<Id, Open<CheckState>> {
+    let passed: Vec<(&str, CheckState)> =
+        ids.iter().map(|text| (*text, CheckState::Passed)).collect();
+    checks(&passed)
 }
 
 /// A piece that is not cut is coarse while it has no brief, waiting while a piece that it needs has not landed or a milestone that it needs has not passed, and ready once every one of them has.
@@ -78,7 +80,7 @@ fn passed(ids: &[&str]) -> BTreeSet<Id> {
 #[test]
 fn a_piece_that_is_not_cut_is_coarse_waiting_or_ready_by_its_brief_and_its_needs() {
     let nothing = BTreeMap::new();
-    let none = BTreeSet::new();
+    let none = BTreeMap::new();
     let pilot = passed(&["pilot"]);
     let spaces = plan(&format!(
         "{LEAST}{}",
@@ -153,7 +155,7 @@ fn a_piece_that_is_not_cut_is_coarse_waiting_or_ready_by_its_brief_and_its_needs
 /// - `later` is cut, though it has no brief.
 #[test]
 fn a_cut_pieces_state_is_its_cards() {
-    let none = BTreeSet::new();
+    let none = BTreeMap::new();
     let later_revision = plan(&format!(
         "{LEAST}{}",
         PIECES.replace("id = \"read\"", "id = \"gone\"")
@@ -213,7 +215,7 @@ fn a_cut_pieces_state_is_its_cards() {
 #[test]
 fn a_piece_that_the_plan_no_longer_holds_and_was_never_cut_is_dropped() {
     assert_eq!(
-        piece_state(&id("gone"), &whole(), &BTreeMap::new(), &BTreeSet::new()),
+        piece_state(&id("gone"), &whole(), &BTreeMap::new(), &BTreeMap::new()),
         PieceState::Dropped
     );
 }
@@ -232,7 +234,7 @@ fn a_piece_that_the_plan_no_longer_holds_and_was_never_cut_is_dropped() {
 #[test]
 fn a_criterion_is_met_once_its_pieces_have_landed_and_its_milestones_have_passed() {
     let one = NonZeroU32::new(1).unwrap();
-    let none = BTreeSet::new();
+    let none = BTreeMap::new();
     let pilot = passed(&["pilot"]);
     let done = read_in(Open::Known(Role::Done));
     let dropped = read_in(Open::Known(Role::Dropped));
@@ -285,7 +287,8 @@ fn roles() -> impl Strategy<Value = Open<Role>> {
 }
 
 /// Returns a project of four pieces and two milestones: whether the plan holds each piece, whether it has a brief, what it needs among the six ids, and where its card stands if it is cut; and which milestones have passed.
-fn projects() -> impl Strategy<Value = (Plan, BTreeMap<Id, CutPiece>, BTreeSet<Id>)> {
+fn projects()
+-> impl Strategy<Value = (Plan, BTreeMap<Id, CutPiece>, BTreeMap<Id, Open<CheckState>>)> {
     let piece = (
         any::<bool>(),
         any::<bool>(),
@@ -312,6 +315,7 @@ fn projects() -> impl Strategy<Value = (Plan, BTreeMap<Id, CutPiece>, BTreeSet<I
                         id(&name),
                         CutPiece {
                             piece: piece.clone(),
+                            card: crate::fixtures::id(100 + u128::try_from(index).unwrap()),
                             role,
                         },
                     );
@@ -345,7 +349,7 @@ proptest! {
             prop_assert_eq!(landed(&piece), state == PieceState::Landed);
             let has_what_it_needs = held.is_some_and(|held| {
                 held.brief.is_some()
-                    && held.needs.iter().all(|needed| landed(needed) || have_passed.contains(needed))
+                    && held.needs.iter().all(|needed| landed(needed) || have_passed.contains_key(needed))
             }) && !cut.contains_key(&piece);
             prop_assert_eq!(state == PieceState::Ready, has_what_it_needs);
         }
