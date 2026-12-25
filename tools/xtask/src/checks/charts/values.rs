@@ -156,7 +156,7 @@ enum Evaluated {
     Open,
 }
 
-/// Puts in `open` the pointer of each object of `schema`, which stands at `at`, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`).
+/// Puts in `open` the pointer of each object of `schema`, which stands at `at`, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
 fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
     judged(schema, (at, Evaluated::Open), open);
 }
@@ -178,11 +178,17 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), open: &mut Vec<Str
         (Evaluated::Closed, _) | (Evaluated::Open, true) => Evaluated::Closed,
         (Evaluated::Open, false) => Evaluated::Open,
     };
-    let unclosed = match evaluated {
-        Evaluated::Closed => false,
-        Evaluated::Open => !closes("additionalProperties") && !closes("unevaluatedProperties"),
+    // It counts every key as evaluated, so `unevaluatedProperties` closes none: neither its own nor that of an object that it stands in the place of.
+    let takes_every_key = keys.get("additionalProperties") == Some(&Value::Bool(true));
+    let opens = match evaluated {
+        Evaluated::Closed => takes_every_key,
+        Evaluated::Open => {
+            is_object
+                && (takes_every_key
+                    || !closes("additionalProperties") && !closes("unevaluatedProperties"))
+        }
     };
-    if is_object && unclosed {
+    if opens {
         open.push(if at.is_empty() { "/" } else { at }.to_owned());
     }
     let below = |key: &str| {
@@ -289,5 +295,41 @@ mod tests {
                 "/properties/true"
             ]
         );
+    }
+
+    /// A part that gives an `additionalProperties` of `true` is open where `unevaluatedProperties` closes the object that it stands in the place of, and so is an object that gives both.
+    ///
+    /// Scenario: an object that `unevaluatedProperties` closes holds in its `anyOf` a part that gives an `additionalProperties` of `true`, one that gives `false` and one that gives a schema of its other values; and another object gives an `additionalProperties` of `true` beside an `unevaluatedProperties` of `false`.
+    ///
+    /// Expected behavior:
+    /// - the open ones are the part that gives `true` and the object that gives both, each by its pointer; the parts that give `false` or a schema are not.
+    #[test]
+    fn a_part_that_takes_every_key_is_open_where_unevaluated_properties_closes_its_object() {
+        let schema = json!({
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "evaluated": {
+                    "type": "object",
+                    "unevaluatedProperties": false,
+                    "anyOf": [
+                        { "properties": { "a": { "type": "string" } }, "additionalProperties": true },
+                        { "properties": { "b": { "type": "string" } }, "additionalProperties": false },
+                        { "properties": { "c": { "type": "string" } }, "additionalProperties": { "type": "string" } }
+                    ]
+                },
+                "both": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "unevaluatedProperties": false
+                }
+            }
+        });
+        let mut open = Vec::new();
+
+        opened(&schema, "", &mut open);
+
+        open.sort();
+        assert_eq!(open, ["/properties/both", "/properties/evaluated/anyOf/0"]);
     }
 }

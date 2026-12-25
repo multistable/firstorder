@@ -173,3 +173,50 @@ fn an_object_that_unevaluated_properties_closes_is_closed() {
         "{refused:?}"
     );
 }
+
+/// A part that gives an `additionalProperties` of `true` opens the object that `unevaluatedProperties` closes, and is refused, though helm takes a key that no part names.
+///
+/// Scenario: the chart's schema names the greeting's key in the one part of an `anyOf` of the greeting's object, which `unevaluatedProperties` closes, and that part gives an `additionalProperties` of `true`; and the other file of values sets a key that no part names.
+///
+/// Expected behavior:
+/// - the one finding is CHART-001's, at the schema, naming the part by its pointer; helm takes the other file of values, and no finding names it.
+#[test]
+fn a_part_that_takes_every_key_opens_the_object_that_it_stands_in_the_place_of() {
+    let schema = r#"{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "greeting": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "anyOf": [
+        {
+          "properties": { "text": { "type": "string", "minLength": 1 } },
+          "additionalProperties": true
+        }
+      ]
+    }
+  }
+}
+"#;
+    let tree = charted("charts-opened", |tree| {
+        tree.write(&format!("{CHART}/values.schema.json"), schema);
+        tree.write(
+            &format!("{CHART}/ci/values/other.yaml"),
+            "greeting:\n  text: good day\n  colour: red\n",
+        );
+    });
+
+    let found = found(&tree);
+
+    assert_eq!(
+        placed(&found),
+        [format!("CHART-001 {CHART}/values.schema.json:1")],
+        "{found:?}"
+    );
+    assert!(
+        found[0].contains("`/properties/greeting/anyOf/0`"),
+        "{found:?}"
+    );
+}
