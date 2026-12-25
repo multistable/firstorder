@@ -108,7 +108,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1, 2, 3, 4]);
+    assert_eq!(versions, [1, 2, 3, 4, 5]);
 }
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -151,7 +151,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     let versions = history(&empty).await;
     empty.remove().await.unwrap();
 
-    assert_eq!(versions, [1, 2, 3, 4]);
+    assert_eq!(versions, [1, 2, 3, 4, 5]);
 }
 
 /// A row that the store must find and does not is `Corrupt`: a line that creates a card that the store keeps; and a replay names such a card as drifted.
@@ -316,8 +316,8 @@ async fn beside_a_kept_line<F: Future>(empty: &Empty, read: F) -> F::Output {
     let keep = async move {
         empty.waiting().await;
         sqlx::raw_sql(
-            "INSERT INTO events (org, seq, card, revision, at, actor, via, kind, v, body, policy, cause)
-            SELECT org, 2, card, 2, at, actor, via, kind, v, body, policy, cause FROM events
+            "INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
+            SELECT org, 2, card, 2, board, at, actor, via, kind, v, body, policy, cause FROM events
             WHERE org = 'test' AND seq = 1;
             UPDATE cards SET revision = 2 WHERE org = 'test';
             UPDATE head SET seq = 2 WHERE org = 'test';",

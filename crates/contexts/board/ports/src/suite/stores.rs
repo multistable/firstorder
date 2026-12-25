@@ -59,10 +59,10 @@ pub enum ByHand {
     Unlinked(CardId),
     /// What the store keeps of a card beside its lines, its links among it, gone, and its lines left: what a store that lost the card's row holds.
     Unkept(CardId),
-    /// A line on a card, of a kind and a shape that this program may not know, with the next `seq` and the card's next revision, and an empty payload.
+    /// A line, of a kind and a shape that this program may not know, with the next `seq` and an empty payload: on a card, at the card's next revision and with its board, or, where it names none, about the organisation, with no card, no revision and no board.
     Line {
-        /// The card that it is about.
-        card: CardId,
+        /// The card that it is about, where it is about one.
+        card: Option<CardId>,
         /// Its kind.
         kind: String,
         /// The shape of its kind that it was written in.

@@ -23,14 +23,16 @@ use crate::{PostgresStore, migrate, steps};
 /// The variable that names the database that a child opens; a process of the tests started with it is a child.
 const DATABASE: &str = "FIRSTORDER_TEST_CHILD_DATABASE";
 
-/// A line kept by hand about the card `$2`, of the kind `$3` in its shape `$4`, in the organisation `$1`: it moves the organisation's head, or makes its row at 1, and the card's revision, as the store's append does.
+/// A line kept by hand about the card `$2`, or about the organisation where `$2` is null, of the kind `$3` in its shape `$4`, in the organisation `$1`: it moves the organisation's head, or makes its row at 1, and the card's revision, and says the card's board, as the store's append does; a line about the organisation names no card, no revision and no board.
 const LINE: &str = "WITH head AS (INSERT INTO head AS kept (org, seq) VALUES ($1, 1)
         ON CONFLICT (org) DO UPDATE SET seq = kept.seq + 1 RETURNING seq),
     card AS (UPDATE cards SET revision = revision + 1 WHERE org = $1 AND id = $2::uuid
-        RETURNING id, revision)
-    INSERT INTO events (org, seq, card, revision, at, actor, via, kind, v, body, policy, cause)
-    SELECT $1, head.seq, card.id, card.revision, now(), card.id, 'engine', $3, $4, '{}', 1, NULL
-    FROM head, card";
+        RETURNING id, revision, board)
+    INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
+    SELECT $1, head.seq, card.id, card.revision, card.board, now(),
+        coalesce(card.id, '00000000-0000-0000-0000-000000000000'), 'engine', $3, $4, '{}', 1, NULL
+    FROM head LEFT JOIN card ON true
+    WHERE $2::uuid IS NULL OR card.id IS NOT NULL";
 
 /// How long a child's unit waits for a lock, and how long it may sit idle: past any test's time, so that the child still waits at the parent's lock when the parent ends it.
 const CHILD_TIMEOUTS: Timeouts = Timeouts {
@@ -327,7 +329,7 @@ impl Empty {
             .bind(receipt)
             .execute(connection),
             ByHand::Line { card, kind, v } => of(LINE)
-                .bind(card.to_string())
+                .bind(card.map(|card| card.to_string()))
                 .bind(kind)
                 .bind(i32::from(v.get()))
                 .execute(connection),

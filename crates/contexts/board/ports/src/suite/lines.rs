@@ -52,7 +52,7 @@ pub async fn a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them
     let (_, none) = sure(store.lines(unit, card(3)).await, "lines");
     stores
         .write_by_hand(ByHand::Line {
-            card: card(2),
+            card: Some(card(2)),
             kind: "card.unknown".to_owned(),
             v: NonZeroU16::MIN,
         })
