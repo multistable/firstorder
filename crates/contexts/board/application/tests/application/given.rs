@@ -78,7 +78,7 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
 
 /// Returns the person who sends the tests' commands.
 pub(crate) fn person() -> ActorId {
-    ActorId::from_str("00000000-0000-0000-0000-00000000e001").unwrap()
+    ActorId::numbered(0xe001)
 }
 
 /// Returns the person of [`person`], an engineer, on the page.
@@ -92,7 +92,7 @@ pub(crate) fn caller() -> Caller {
 
 /// Returns the card's id numbered `n`.
 pub(crate) fn card(n: u8) -> CardId {
-    CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    CardId::numbered(n.into())
 }
 
 /// Returns the board's id `name`.
@@ -141,9 +141,12 @@ pub(crate) fn comment(n: u8, body: &str) -> Command {
     })
 }
 
-/// Returns the comment's id numbered `n`.
+/// The number past which the comments' ids are numbered, so that a comment's id never meets a card's.
+const COMMENTS: u128 = 0xc000;
+
+/// Returns the comment's id numbered `n`, past [`COMMENTS`].
 pub(crate) fn comment_id(n: u8) -> CommentId {
-    CommentId::from_str(&format!("00000000-0000-0000-0000-00000000c{n:03}")).unwrap()
+    CommentId::numbered(COMMENTS + u128::from(n))
 }
 
 /// Commits `command` to `card` under the key `text`, by the person of [`person`], under the policy that states the board `main`, expecting no revision.

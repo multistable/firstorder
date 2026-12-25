@@ -7,7 +7,7 @@ use std::fmt::{self, Display, Formatter};
 /// Why a store did not do what it was asked: one case, since no caller yet does otherwise for one cause than for another. A key that holds no object, and a create that finds the key taken, are answers and never this. It keeps what the store said, for a person who asks why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failure {
-    /// What the object-store library said of it.
+    /// What the store, or the object-store library under it, said of it.
     words: String,
 }
 
@@ -17,6 +17,11 @@ impl Failure {
         Self {
             words: error.to_string(),
         }
+    }
+
+    /// Returns a failure that the store itself finds, in its own `words`.
+    pub(crate) fn said(words: String) -> Self {
+        Self { words }
     }
 
     /// Returns what the store said of it.
