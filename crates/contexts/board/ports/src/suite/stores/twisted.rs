@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Mutex, PoisonError};
 
-use crate::{Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Store, Wanted};
+use crate::{
+    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking, Read, Replay, Store, Wanted,
+};
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
@@ -110,6 +112,29 @@ impl<S: Store> Store for Twisted<S> {
             | Twist::KeptThenLost
             | Twist::DroppedThenLost
             | Twist::FailedAtNow(_) => Ok((unit, read)),
+        }
+    }
+
+    async fn lock_if_free(&self, unit: S::Unit, card: CardId) -> Result<Locking<S::Unit>, Failure> {
+        let locking = self.store.lock_if_free(unit, card).await?;
+        match (&self.twist, locking) {
+            (Twist::Newer, Locking::Locked(unit, _)) => Ok(Locking::Locked(
+                unit,
+                Read::Newer {
+                    kind: "card.weighed".to_owned(),
+                    v: NonZeroU16::MIN,
+                },
+            )),
+            (
+                Twist::Newer
+                | Twist::FinishedAfterTheRead(_)
+                | Twist::KeptAfterThePolicy(_)
+                | Twist::Kept(_)
+                | Twist::KeptThenLost
+                | Twist::DroppedThenLost
+                | Twist::FailedAtNow(_),
+                locking,
+            ) => Ok(locking),
         }
     }
 

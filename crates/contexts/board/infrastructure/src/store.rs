@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
-    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Store, Wanted,
+    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking, Read, Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
@@ -134,6 +134,54 @@ impl Store for PostgresStore {
         let rows = of_card(&mut unit, org, id).await?;
         let folded = fold(id, rows)?;
         Ok((unit, Some(folded)))
+    }
+
+    async fn lock_if_free(
+        &self,
+        mut unit: Transaction,
+        card: CardId,
+    ) -> Result<Locking<Transaction>, Failure> {
+        let org = self.ours(&unit)?;
+        if unit.taken(CARD, &steps::skipped(card)) {
+            return Err(Failure::Misused(
+                "`lock_if_free` came again for a card that the unit skipped.",
+            ));
+        }
+        let id = card.as_uuid();
+        // One statement, so one snapshot: whether the card is kept, and whether the unit
+        // locked it, skipping a row that another unit holds rather than waiting for it.
+        let found = sqlx::query!(
+            r#"SELECT EXISTS (SELECT 1 FROM cards WHERE org = $1 AND id = $2) AS "kept!",
+                      (SELECT id FROM cards WHERE org = $1 AND id = $2 FOR UPDATE SKIP LOCKED) AS mine"#,
+            org,
+            id
+        )
+        .fetch_one(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        // Which step the unit takes hangs on what it found, so the order is checked after the
+        // statement, which waited for nothing: a unit out of order is dropped with its failure,
+        // and the lock that it took with it.
+        let skipped = found.kept && found.mine.is_none();
+        let step = if skipped {
+            steps::skipped(card)
+        } else {
+            steps::card(card)
+        };
+        unit.take(CARD, &step).map_err(|_| {
+            Failure::Misused(
+                "`lock_if_free` came after a card of a greater id, after the time was read, or after the head.",
+            )
+        })?;
+        if skipped {
+            return Ok(Locking::Elsewhere(unit));
+        }
+        if !found.kept {
+            return Ok(Locking::NoCard(unit));
+        }
+        let rows = of_card(&mut unit, org, id).await?;
+        let folded = fold(id, rows)?;
+        Ok(Locking::Locked(unit, folded))
     }
 
     async fn lines(

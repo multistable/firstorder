@@ -7,19 +7,17 @@ pub(crate) use engine::told;
 
 use std::ffi::OsString;
 
+use cli::LOG_VARIABLE;
 use tracing::Subscriber;
 use tracing_subscriber::Layer as _;
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt as _;
 
-/// The variable that says which log lines the program writes, in the syntax of `tracing-subscriber`'s filter of targets: a bare level, which is the program's own targets' alone, a `<target>=<level>`, or a list of them, by commas. Empty, it is the default; a bare word that is no level, which the filter would read as a target, is unread.
-pub(crate) const VARIABLE: &str = "FIRSTORDER_LOG";
+/// The opening of the program's own targets: the program's package's name, with which the name of each crate of the workspace, and so its module path, opens.
+const OURS: &str = env!("CARGO_PKG_NAME");
 
-/// The opening of the program's own targets: the module path of each crate of the workspace opens so.
-const OURS: &str = "firstorder";
-
-/// Sets up the program's one logger, for the whole program and once, writing to what `writer` makes, and filtered as `given`, the value of [`VARIABLE`] where it is set, says. A value that is no text, or that [`filter`] does not read, leaves the default in force, and is told by one log line that names the variable and not the value, which may be anything.
+/// Sets up the program's one logger, for the whole program and once, writing to what `writer` makes, and filtered as `given`, the value of [`LOG_VARIABLE`] where it is set, says. A value that is no text, or that [`filter`] does not read, leaves the default in force, and is told by one log line that names the variable and not the value, which may be anything.
 pub(crate) fn set_up<W>(given: Option<OsString>, writer: W)
 where
     W: for<'a> MakeWriter<'a> + Send + Sync + 'static,
@@ -31,7 +29,7 @@ where
         tracing::warn!(
             event = "logging.unread",
             outcome = "default",
-            variable = VARIABLE
+            variable = LOG_VARIABLE
         );
     }
 }
