@@ -17,15 +17,6 @@ fn migrations() -> Migrator {
     sqlx::migrate!("tests/pg/history")
 }
 
-/// Returns the versions that the tests' history keeps of `database`, in order, as a new transaction reads them.
-async fn versions(database: &Database) -> Vec<i64> {
-    let mut reading = database.begin().await.unwrap();
-    sqlx::query_scalar("SELECT version FROM tests_migrations ORDER BY version")
-        .fetch_all(reading.connection())
-        .await
-        .unwrap()
-}
-
 /// Returns whether `database` holds a table of the name `table`.
 async fn holds(database: &Database, table: &str) -> bool {
     let mut reading = database.begin().await.unwrap();
@@ -57,7 +48,7 @@ async fn migrations_run_once_and_a_history_that_does_not_fit_them_is_unfit() {
         holds(database, "second").await,
     );
     let again = migrate(database, HISTORY, migrations(), &[]).await;
-    let ran = versions(database).await;
+    let ran = test.versions(HISTORY).await.unwrap();
     test.kept("UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1")
         .await
         .unwrap();
@@ -102,7 +93,7 @@ async fn a_history_that_holds_a_later_migration_runs_nothing_again_and_a_changed
         migrate(database, HISTORY, migrations(), &[]).await,
         migrate(database, HISTORY, migrations(), &[]).await,
     ];
-    let ran = versions(database).await;
+    let ran = test.versions(HISTORY).await.unwrap();
     test.kept("UPDATE tests_migrations SET checksum = '\\x00' WHERE version = 1")
         .await
         .unwrap();
@@ -172,7 +163,7 @@ async fn two_runs_at_once_take_turns_and_run_each_migration_once() {
             (waited, holding.finish().await)
         },
     );
-    let ran = versions(database).await;
+    let ran = test.versions(HISTORY).await.unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(ended, (true, Ok(())));
@@ -239,7 +230,7 @@ async fn a_run_that_failed_keeps_no_lock() {
 
     test.kept("DROP TABLE second").await.unwrap();
     let again = migrate(database, HISTORY, migrations(), &[]).await;
-    let ran = versions(database).await;
+    let ran = test.versions(HISTORY).await.unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(again, Ok(()));
@@ -262,7 +253,7 @@ async fn each_history_is_its_own_and_numbers_its_migrations_from_one() {
     let database = test.database();
 
     let first = migrate(database, HISTORY, migrations(), &[]).await;
-    let ran = versions(database).await;
+    let ran = test.versions(HISTORY).await.unwrap();
     let other = migrate(database, "other_migrations", migrations(), &[]).await;
     let other_kept = holds(database, "other_migrations").await;
     test.remove().await.unwrap();

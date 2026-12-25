@@ -16,9 +16,9 @@ use crate::empty::Empty;
 /// - the read is `Lost`.
 #[tokio::test]
 async fn a_database_dropped_since_the_flows_store_opened_is_lost() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let read = store.due(at(0, 0), NonZeroU16::MIN).await.err();
 
