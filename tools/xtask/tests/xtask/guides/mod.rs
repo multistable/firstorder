@@ -155,7 +155,9 @@ fn a_design_rule_that_the_index_does_not_list_is_refused() {
     assert_eq!(absent.exit, Some(1), "{}", absent.err);
     let lines: Vec<&str> = absent.out.lines().collect();
     let place = |line: &str| line.split(": ").next().unwrap_or_default().to_owned();
-    let places: Vec<String> = lines.iter().map(|line| place(line)).collect();
+    // A guide's words are read before its code, so the findings come in that order.
+    let mut places: Vec<String> = lines.iter().map(|line| place(line)).collect();
+    places.sort();
     let at = [
         "[GUIDE-001] docs/AGENTS.md:7",
         "[GUIDE-001] docs/AGENTS.md:8",

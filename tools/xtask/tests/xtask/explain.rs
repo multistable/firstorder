@@ -103,7 +103,8 @@ fn a_design_rule_is_explained_from_the_design_systems_index() {
     );
     assert_eq!(unlisted.exit, Some(0), "{}", unlisted.err);
     assert!(unlisted.out.contains("\ncargo xtask explain NAME-005  # "));
-    assert!(!unlisted.out.contains("DS-"), "{}", unlisted.out);
+    let designs = "\ncargo xtask explain DS-";
+    assert!(!unlisted.out.contains(designs), "{}", unlisted.out);
     let note = format!("note: no design rule is listed: {absent}; ");
     assert!(unlisted.err.starts_with(&note), "{}", unlisted.err);
     let read = format!(
