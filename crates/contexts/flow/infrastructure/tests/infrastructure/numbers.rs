@@ -20,9 +20,9 @@ use crate::empty::Empty;
 /// - each claim gives a lease, and each number is greater than the one before.
 #[tokio::test]
 async fn a_lease_claimed_later_on_another_session_has_a_greater_number() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    let alone = empty.alone().await;
+    let alone = empty.alone().await.unwrap();
 
     let mut unit = on(&alone, at(0, 0)).await;
     let first_session = session(&mut unit).await;
@@ -34,7 +34,7 @@ async fn a_lease_claimed_later_on_another_session_has_a_greater_number() {
     let third_session = session(&mut unit).await;
     let third = claimed(&store, unit).await;
     drop(alone);
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_ne!(first_session, second_session);
     assert_eq!(third_session, first_session);

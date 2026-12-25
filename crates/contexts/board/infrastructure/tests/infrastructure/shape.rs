@@ -103,7 +103,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
             (waited, holding.finish().await)
         },
     );
-    let versions = history(&empty).await;
+    let versions = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
     assert_eq!(ended, (Ok(true), Ok(())));
@@ -148,7 +148,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     },);
     assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
-    let versions = history(&empty).await;
+    let versions = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
     assert_eq!(versions, [1, 2, 3]);
@@ -464,13 +464,4 @@ async fn appended<S: Store>(store: &S, card: CardId, number: u32) -> Result<(), 
     let (unit, _) = store.now(unit).await?;
     let (unit, _) = store.append(unit, &[created(card, &main, number)]).await?;
     store.finish(unit).await
-}
-
-/// Returns the versions of the board's migrations that `empty`'s history holds, in order.
-async fn history(empty: &Empty) -> Vec<i64> {
-    let mut reading = empty.database().begin().await.unwrap();
-    sqlx::query_scalar("SELECT version FROM board_migrations ORDER BY version")
-        .fetch_all(reading.connection())
-        .await
-        .unwrap()
 }

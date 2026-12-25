@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The forms by which a fault could pass the member's checks unseen, each planted in the chart that every check takes: a file of values that helm does not render with, files that are not named as the checks read them, and manifests and schemas written in another of their forms.
+
+use super::{CHART, charted, found, line_of, placed, stands_in};
+
+/// A file of values that the chart does not render with is refused at that file, with helm's words, though `helm lint` takes it.
+///
+/// Scenario: once the rendered copies are written, the template asks for a value by `required` that no file of values sets, which `helm lint` warns of and passes.
+///
+/// Expected behavior:
+/// - the findings are CHART-004's, one at `values.yaml` and one at the other file of values, each with helm's words; and no other check's.
+#[test]
+fn a_file_of_values_that_the_chart_does_not_render_with_is_refused() {
+    let tree = charted("charts-unrendered", |_| {});
+    let template = tree.read(&format!("{CHART}/templates/configmap.yaml"));
+    let asked = "  digest: {{ required \"a digest is required\" .Values.digest | quote }}\n";
+    tree.write(
+        &format!("{CHART}/templates/configmap.yaml"),
+        &format!("{template}{asked}"),
+    );
+
+    let found = found(&tree);
+
+    assert_eq!(
+        placed(&found),
+        [
+            format!("CHART-004 {CHART}/ci/values/other.yaml:1"),
+            format!("CHART-004 {CHART}/values.yaml:1"),
+        ],
+        "{found:?}"
+    );
+    for refused in &found {
+        assert!(refused.contains("a digest is required"), "{found:?}");
+    }
+}
+
+/// A file under a chart's `ci/` that is not named `<name>.yaml` in lower case is refused, and so is a file of values that takes the name of `values.yaml`, whose rendered copy is the chart's own.
+///
+/// Scenario: before the rendered copies are written, `ci/values/` gains `prod.yml`, `Prod.YAML` and `values.yaml`, each with another greeting; `ci/refused/` gains `typo.yml`; and `ci/rendered/` gains `stray.yml`.
+///
+/// Expected behavior:
+/// - each of the five is a finding at its file: CHART-002's for the refused values, and CHART-004's for the others; and no other check's, and no rendered copy is written for any of them.
+#[test]
+fn a_file_that_is_not_named_as_the_checks_read_it_is_refused() {
+    let greeting = "greeting:\n  text: good night\n";
+    let tree = charted("charts-named", |tree| {
+        for file in [
+            "values/prod.yml",
+            "values/Prod.YAML",
+            "values/values.yaml",
+            "refused/typo.yml",
+            "rendered/stray.yml",
+        ] {
+            tree.write(&format!("{CHART}/ci/{file}"), greeting);
+        }
+    });
+
+    let found = found(&tree);
+
+    assert_eq!(
+        placed(&found),
+        [
+            format!("CHART-002 {CHART}/ci/refused/typo.yml:1"),
+            format!("CHART-004 {CHART}/ci/rendered/stray.yml:1"),
+            format!("CHART-004 {CHART}/ci/values/Prod.YAML:1"),
+            format!("CHART-004 {CHART}/ci/values/prod.yml:1"),
+            format!("CHART-004 {CHART}/ci/values/values.yaml:1"),
+        ],
+        "{found:?}"
+    );
+    assert_eq!(
+        tree.run(&format!("ls {CHART}/ci/rendered")).out,
+        "other.yaml\nstray.yml\nvalues.yaml\n"
+    );
+}
+
+/// A Secret whose kind is quoted, and an image named by its tag in a mapping of flow style, are refused; an image named by its digest in single quotes is not.
+///
+/// Scenario: the templates render three Secrets, one whose kind is in double quotes, one in single quotes, and one written as JSON, and a Pod with two containers: one written in flow style, whose image is named by its tag in double quotes, and one whose image is named by its digest in single quotes. The two kinds' schemas stand in the kept ones for the test.
+///
+/// Expected behavior:
+/// - in each rendered copy, CHART-005 refuses each Secret at the line of its kind, and CHART-006 the flow-style container at its line; and no other finding.
+#[test]
+fn a_secret_and_an_image_in_another_form_of_yaml_are_refused() {
+    let digest = "0".repeat(64);
+    let tree = charted("charts-forms", |tree| {
+        stands_in(tree, "secret-v1.json");
+        stands_in(tree, "pod-v1.json");
+        let secrets = "apiVersion: v1\nkind: \"Secret\"\nmetadata:\n  name: double\n---\napiVersion: v1\nkind: 'Secret'\nmetadata:\n  name: single\n---\n{\"apiVersion\": \"v1\", \"kind\": \"Secret\", \"metadata\": {\"name\": \"json\"}}\n";
+        tree.write(&format!("{CHART}/templates/secrets.yaml"), secrets);
+        let pod = format!(
+            "apiVersion: v1\nkind: Pod\nmetadata:\n  name: greeter\nspec:\n  containers:\n    - {{name: tagged, image: \"registry.example/greeter:1.0\"}}\n    - name: pinned\n      image: 'registry.example/greeter@sha256:{digest}'\n"
+        );
+        tree.write(&format!("{CHART}/templates/pod.yaml"), &pod);
+    });
+
+    let found = found(&tree);
+
+    let at = |rule: &str, name: &str, opening: &str| {
+        let line = line_of(&tree, name, opening);
+        format!("{rule} {CHART}/ci/rendered/{name}:{line}")
+    };
+    let mut expected = Vec::new();
+    for name in ["other.yaml", "values.yaml"] {
+        expected.push(at("CHART-005", name, "kind: \"Secret\""));
+        expected.push(at("CHART-005", name, "kind: 'Secret'"));
+        expected.push(at("CHART-005", name, "{\"apiVersion\": \"v1\", \"kind\""));
+        expected.push(at("CHART-006", name, "- {name: tagged"));
+    }
+    expected.sort();
+    assert_eq!(placed(&found), expected, "{found:?}");
+}
+
+/// A schema whose object is closed by `unevaluatedProperties`, and names its keys in the parts of an `allOf`, is closed, and refuses a key that no part names.
+///
+/// Scenario: the chart's schema names the greeting's key in an `allOf` of the greeting's object, which `unevaluatedProperties` closes; then a file of values sets a key that no part names.
+///
+/// Expected behavior:
+/// - with the chart's own values, the member gives no finding;
+/// - with the other key, the one finding is CHART-001's, at that file, with helm's words.
+#[test]
+fn an_object_that_unevaluated_properties_closes_is_closed() {
+    let schema = r#"{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "greeting": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "allOf": [{ "properties": { "text": { "type": "string", "minLength": 1 } } }]
+    }
+  }
+}
+"#;
+    let tree = charted("charts-evaluated", |tree| {
+        tree.write(&format!("{CHART}/values.schema.json"), schema);
+    });
+    let closed = found(&tree);
+    let other = format!("{CHART}/ci/values/other.yaml");
+    tree.write(&other, "greeting:\n  text: good day\n  colour: red\n");
+
+    let refused = found(&tree);
+
+    assert_eq!(closed, Vec::<String>::new());
+    assert_eq!(
+        placed(&refused),
+        [format!("CHART-001 {other}:1")],
+        "{refused:?}"
+    );
+}
