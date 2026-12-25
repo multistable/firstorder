@@ -10,11 +10,42 @@ image:
   repository: ghcr.io/multistable/firstorder
   digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
-# The front, which answers requests: how many of it run, and the port that it listens on, on
-# every IPv4 address of its pod.
+# The host that the cell is reached at from outside the cluster, which the Ingress names. It
+# ends in `.invalid`, which never resolves.
+host: firstorder.invalid
+
+# The front, which answers requests: how many of it run, the port that it listens on, and the
+# port of its metrics, each on every IPv4 address of its pod. Neither its Service nor the
+# Ingress names the port of its metrics. Each part's `resources` is the share of the processor
+# and the memory that its pod asks for, and memory asked for is memory's limit.
 front:
   replicas: 2
   port: 7171
+  metricsPort: 7172
+  resources:
+    cpu: 100m
+    memory: 256Mi
+
+# The engine, which advances cards and acts outside, and the job before a roll-out: what each
+# pod asks for.
+engine:
+  resources:
+    cpu: 100m
+    memory: 256Mi
+migrate:
+  resources:
+    cpu: 100m
+    memory: 256Mi
+
+# The way in from outside the cluster: an Ingress for the host, over TLS, to the front's port.
+# A cluster that publishes hosts in its own way turns it off. No Secret named here exists until
+# a deployment makes it.
+ingress:
+  enabled: true
+  # `className`, where it is given, names the IngressClass that takes it: where it is not, the
+  # cluster's default class does.
+  # The Secret, of type `kubernetes.io/tls`, that holds the host's certificate and its key.
+  secret: firstorder-tls
 
 # The database: its address, the authority that its server's certificate is checked against,
 # and the three database roles of the cell, each with its name and how it logs in. The chart
