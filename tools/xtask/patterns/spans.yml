@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The fields of a span: the arguments of a span's macro of `tracing`, by its bare name, under
-# `tracing::` or under `::tracing::`, or of `fields(…)` in `#[instrument]`.
+# `tracing::` or under `::tracing::`, whether it is called alone or stands among another
+# macro's tokens, as in `vec!`, `join!` or the body of `macro_rules!`; or of `fields(…)` in
+# `#[instrument]`.
 id: spans
 language: rust
 rule:
@@ -11,5 +13,17 @@ rule:
         has:
           field: macro
           regex: '^(::)?(tracing::)?(trace_span|debug_span|info_span|warn_span|error_span|span)$'
+    # Among another macro's tokens, a macro's call is tokens: its name, `!`, and the tokens of
+    # its arguments.
+    - inside: { kind: token_tree }
+      follows:
+        regex: '^!$'
+        follows:
+          kind: identifier
+          regex: '^(trace_span|debug_span|info_span|warn_span|error_span|span)$'
+          not:
+            follows:
+              regex: '^::$'
+              follows: { kind: identifier, not: { regex: '^tracing$' } }
     - follows: { kind: identifier, regex: '^fields$' }
       inside: { kind: token_tree, inside: { matches: instrument } }

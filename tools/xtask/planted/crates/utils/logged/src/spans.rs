@@ -27,6 +27,29 @@ pub fn recorded_by_an_old_name(span: &tracing::Span) {
     span.record("http.status_code", 200);
 }
 
+/// Opens the span of a call outward in a list that a macro makes, a field named by a name that the list does not hold.
+pub fn called_in_a_list() {
+    // The fault of LOG-007: a span's macro among another macro's tokens, by a name that the list does not hold.
+    let _spans = vec![tracing::info_span!("GET", "http.method" = "GET")];
+}
+
+/// Opens the span of a call outward through a macro of its own, a field named by a name that the list does not hold.
+pub fn called_through_a_macro() {
+    macro_rules! called {
+        () => {
+            // The fault of LOG-007: a span's macro in the body of `macro_rules!`, by a name that the list does not hold.
+            tracing::info_span!("GET", "http.method" = "GET")
+        };
+    }
+    let _span = called!();
+}
+
+/// Opens the span of a call outward, a field named by a raw string that the list does not hold.
+pub fn called_by_a_raw_string() {
+    // The fault of LOG-007: a raw string, by a name that the list does not hold.
+    let _span = tracing::info_span!("GET", r"http.method" = "GET");
+}
+
 /// Opens the span of a call outward and records its status, each field named by a string that the list holds.
 pub fn called(status: u16) {
     let span = tracing::info_span!(
