@@ -41,7 +41,7 @@ fn bare(name: &str) -> Tree {
     tree
 }
 
-/// Returns a repository of the test `name` that holds the chart that every check takes, with the copies of what it renders, written by `cargo xtask charts rendered --write` once `plant` has changed it.
+/// Returns a repository of the test `name` that holds the chart that every check takes, with the rendered copies of what it renders, written by `cargo xtask charts rendered --write` once `plant` has changed it.
 fn charted(name: &str, plant: impl FnOnce(&Tree)) -> Tree {
     let tree = bare(name);
     let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/xtask/charts");
@@ -100,7 +100,7 @@ fn placed(found: &[String]) -> Vec<&str> {
         .collect()
 }
 
-/// Returns the line, from 1, of the first line of the kept copy `name` that opens with `opening`, past its indent.
+/// Returns the line, from 1, of the first line of the rendered copy `name` that opens with `opening`, past its indent.
 fn line_of(tree: &Tree, name: &str, opening: &str) -> usize {
     let copy = tree.read(&format!("{CHART}/ci/rendered/{name}"));
     copy.lines()
@@ -109,13 +109,13 @@ fn line_of(tree: &Tree, name: &str, opening: &str) -> usize {
         + 1
 }
 
-/// The member passes with no chart, and with a chart that every check takes; and `--write` says which copies it wrote.
+/// The member passes with no chart, and with a chart that every check takes; and `--write` says which rendered copies it wrote.
 ///
-/// Scenario: the checks run where `charts/` holds its hub alone; then the chart is put there, and its copies are written.
+/// Scenario: the checks run where `charts/` holds its hub alone; then the chart is put there, and its rendered copies are written.
 ///
 /// Expected behavior:
 /// - with no chart, the run exits 0, with no finding and no failed tool in the five checks;
-/// - the write names the copy of `values.yaml` and that of the other file of values, and the run with them exits 0 with no finding.
+/// - the write names the rendered copy of `values.yaml` and that of the other file of values, and the run with them exits 0 with no finding.
 #[test]
 fn the_member_passes_with_no_chart_and_with_one_that_every_check_takes() {
     let none = bare("charts-none");
@@ -258,10 +258,10 @@ fn values_that_the_chart_takes_and_must_refuse_are_refused() {
 /// Scenario: the `ConfigMap` is given an `immutable` that is text, where its schema asks for a boolean, and a `ServiceAccount` is rendered beside it, of which no schema is kept.
 ///
 /// Expected behavior:
-/// - each copy holds two findings of CHART-003, one for each manifest, each naming the three kept versions; and no other check's.
+/// - each rendered copy holds two findings of CHART-003, one for each manifest, each naming the three kept versions; and no other check's.
 #[test]
 fn a_manifest_that_its_kind_s_schema_refuses_is_refused() {
-    let tree = charted("charts-cluster", |tree| {
+    let tree = charted("charts-manifests", |tree| {
         let template = tree.read(&format!("{CHART}/templates/configmap.yaml"));
         tree.write(
             &format!("{CHART}/templates/configmap.yaml"),
@@ -305,14 +305,14 @@ fn a_manifest_that_its_kind_s_schema_refuses_is_refused() {
     );
 }
 
-/// A kept copy that the chart no longer renders is refused, and so are a file of values whose copy is not kept and a copy that no file of values renders.
+/// A rendered copy that the chart no longer renders is refused, and so are a file of values whose rendered copy is not kept and a rendered copy that no file of values renders.
 ///
-/// Scenario: once the copies are written, the template's greeting gains a word; the copy of the other file of values is taken away; and a copy is kept that no file of values is named for.
+/// Scenario: once the rendered copies are written, the template's greeting gains a word; the rendered copy of the other file of values is taken away; and a rendered copy is kept that no file of values is named for.
 ///
 /// Expected behavior:
-/// - the findings are CHART-004's: at the line of the greeting in the copy of `values.yaml`, with both lines; at the missing copy; and at the stray one; and no other check's.
+/// - the findings are CHART-004's: at the line of the greeting in the rendered copy of `values.yaml`, with both lines; at the missing rendered copy; and at the stray one; and no other check's.
 #[test]
-fn a_kept_copy_that_the_chart_no_longer_renders_is_refused() {
+fn a_rendered_copy_that_the_chart_no_longer_renders_is_refused() {
     let tree = charted("charts-rendered", |_| {});
     let template = tree.read(&format!("{CHART}/templates/configmap.yaml"));
     tree.write(
@@ -343,12 +343,12 @@ fn a_kept_copy_that_the_chart_no_longer_renders_is_refused() {
     );
 }
 
-/// A chart that makes a Secret is refused, at the Secret's kind in each copy.
+/// A chart that makes a Secret is refused, at the Secret's kind in each rendered copy.
 ///
 /// Scenario: a template renders a Secret, whose kind's schema stands in the kept ones for the test, so that the Secret is the one fault.
 ///
 /// Expected behavior:
-/// - the findings are CHART-005's, one at the line of `kind: Secret` in each copy; and no other check's.
+/// - the findings are CHART-005's, one at the line of `kind: Secret` in each rendered copy; and no other check's.
 #[test]
 fn a_chart_that_makes_a_secret_is_refused() {
     let tree = charted("charts-secret", |tree| {
@@ -368,12 +368,12 @@ fn a_chart_that_makes_a_secret_is_refused() {
     );
 }
 
-/// An image named by its tag is refused at its line in each copy, and one named by its digest is not.
+/// An image named by its tag is refused at its line in each rendered copy, and one named by its digest is not.
 ///
 /// Scenario: a template renders a Pod with two containers, one whose image is named by its tag and one by its digest. The Pod's schema stands in the kept ones for the test, so that the tag is the one fault.
 ///
 /// Expected behavior:
-/// - the findings are CHART-006's, one at the line of the tagged image in each copy; and no other check's.
+/// - the findings are CHART-006's, one at the line of the tagged image in each rendered copy; and no other check's.
 #[test]
 fn an_image_named_by_its_tag_is_refused() {
     let digest = "0".repeat(64);

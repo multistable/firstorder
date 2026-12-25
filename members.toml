@@ -219,13 +219,15 @@ run = "xtask charts rendered --format json"
 report = "own"
 fix = "Do as `cargo xtask explain {code}` says."
 
-[member.charts.check.cluster]
-run = "xtask charts cluster --format json"
+# Each manifest of the rendered copies, to the kept schema of its kind at each version of
+# Kubernetes whose schemas are kept; no cluster is reached.
+[member.charts.check.manifests]
+run = "xtask charts manifests --format json"
 report = "own"
 fix = "Do as `cargo xtask explain {code}` says."
 
-# The rules of ours that read what a chart renders, in the copies that `rendered` holds
-# to what it renders now.
+# The rules of ours that read what a chart renders, in the rendered copies that
+# `rendered` holds to what it renders now.
 [member.charts.check.rules]
 run = "ast-grep scan --json=stream charts"
 report = "ast-grep"

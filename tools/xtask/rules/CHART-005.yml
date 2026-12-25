@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# In the kept copies of what each chart renders, which CHART-004 holds to what it renders now.
+# In the rendered copies of what each chart renders, which CHART-004 holds to what it renders now.
 # A pair of block or flow style, as JSON is too, its key and its value bare or in either quote.
 id: CHART-005
 language: yaml

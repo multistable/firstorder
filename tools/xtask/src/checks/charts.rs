@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The charts of `charts/`, each held with no cluster: to `helm lint` (`lint`); to its schema of values, and to the values that it must refuse (`values`); to the kept copy of what it renders with each file of its values (`rendered`); and those copies to the strict schemas of Kubernetes' kinds, kept for each version under `tools/xtask/kubernetes/` (`cluster`).
+//! The charts of `charts/`, each held with no cluster: to `helm lint` (`lint`); to its schema of values, and to the values that it must refuse (`values`); to the rendered copy of what it renders with each file of its values (`rendered`); and each manifest of those rendered copies to the strict schema of its kind, kept for each version of Kubernetes under `tools/xtask/kubernetes/` (`manifests`).
 //!
-//! A chart is a folder of `charts/` that holds a `Chart.yaml`. Its files of values are `values.yaml`, and each file under `ci/values/` laid over it; the copy of what it renders with one is kept under `ci/rendered/`, by that file's name. The values that it must refuse are the files under `ci/refused/`, each with the words that helm refuses it with, as the chart of <https://github.com/multistable/kinegraph> holds its own at 2fdf3e3c1b88459f20d4d8476f12de492f69b797, by The kinegraph Authors.
+//! A chart is a folder of `charts/` that holds a `Chart.yaml`. Its files of values are `values.yaml`, and each file under `ci/values/` laid over it; the rendered copy of what it renders with one is kept under `ci/rendered/`, by that file's name. The values that it must refuse are the files under `ci/refused/`, each with the words that helm refuses it with, as the chart of <https://github.com/multistable/kinegraph> holds its own at 2fdf3e3c1b88459f20d4d8476f12de492f69b797, by The kinegraph Authors.
 //!
 //! Helm runs with folders of this run's own for its cache, its settings and its data, and with no settings of a cluster, so that nothing of a person's own changes a verdict; and it reaches no network, since a chart here takes no other as a dependency.
 
@@ -45,7 +45,7 @@ pub(crate) struct Chart {
 
 /// One file of a chart's values, by its name: `values.yaml`, or one under `ci/values/`, laid over it.
 struct Values {
-    /// The name of its file, which its kept copy takes.
+    /// The name of its file, which its rendered copy takes.
     name: String,
     /// The file, from the root, where it is laid over `values.yaml`.
     over: Option<String>,
@@ -80,7 +80,7 @@ pub(crate) fn check(root: &Path, asked: Charts) -> Result<Vec<Finding>, Failure>
         Charts::Lint => lint(root, &helm()?, &charts),
         Charts::Values => values::check(root, &helm()?, &charts),
         Charts::Rendered => rendered::check(root, &helm()?, &charts),
-        Charts::Cluster => cluster(root, &path, &charts),
+        Charts::Manifests => manifests(root, &path, &charts),
     }
 }
 
@@ -289,8 +289,8 @@ fn lint(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Finding>, Fail
     Ok(found)
 }
 
-/// Returns a finding for each manifest of a kept copy that the kept schema of its kind refuses, at any version, or that has no kept schema; each names the versions that refuse it.
-fn cluster(root: &Path, path: &OsString, charts: &[Chart]) -> Result<Vec<Finding>, Failure> {
+/// Returns a finding for each manifest of a rendered copy that the kept schema of its kind refuses, at any version, or that has no kept schema; each names the versions that refuse it.
+fn manifests(root: &Path, path: &OsString, charts: &[Chart]) -> Result<Vec<Finding>, Failure> {
     let mut copies = Vec::new();
     for chart in charts {
         let kept = format!("{}/ci/rendered", chart.folder);

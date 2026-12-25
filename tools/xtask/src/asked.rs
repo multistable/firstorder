@@ -41,10 +41,10 @@ cargo xtask queries [--format text|json|github]
 cargo xtask programs [--format text|json|github]
     runs once each program that the tests start, before any test is timed: nextest's listing builds the tests as its run does and runs each test binary, and then each program of the workspace runs with no words and no input. A system that checks a newly built program on its first run makes that run slow, and each test that starts it would wait on it
     exit 0: each ran, or the build failed, which the tests' check says; 2: nextest cannot be run, or its listing cannot be read
-cargo xtask charts lint|values|rendered|cluster [--format text|json|github]
+cargo xtask charts lint|values|rendered|manifests [--format text|json|github]
 cargo xtask charts rendered --write
-    holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the copy under `ci/rendered/` of what it renders with each file of its values; and `cluster` each copy to the strict schemas of the kinds that it renders, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
-    --write    writes each copy as the chart renders it now, and says which it wrote
+    holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the rendered copy under `ci/rendered/` of what it renders with each file of its values; and `manifests` each manifest of those rendered copies to the strict schema of its kind, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
+    --write    writes each rendered copy as the chart renders it now, and says which it wrote
     exit 0: none, or written; 1: at least one; 2: helm or kubeconform failed, or a chart does not render
 cargo xtask gen [--check [--format text|json|github]]
     writes each generated file from its source, and each hub's first line and map
@@ -113,7 +113,7 @@ pub(crate) enum Asked {
     Programs(Form),
     /// The charts, held to what this check of them asks.
     Charts(Charts, Form),
-    /// The kept copies of what each chart renders, written again.
+    /// The rendered copies of what each chart renders, written again.
     Rendered,
     /// The generated files.
     Gen(Gen),
@@ -149,10 +149,10 @@ pub(crate) enum Charts {
     Lint,
     /// Each chart's schema of values, and the values that it must refuse.
     Values,
-    /// The kept copy of what each renders.
+    /// The rendered copy of what each renders.
     Rendered,
-    /// Those copies, to the kept schemas of Kubernetes' kinds.
-    Cluster,
+    /// The manifests of those rendered copies, to the kept schemas of Kubernetes' kinds.
+    Manifests,
 }
 
 /// What to do about the generated files.
@@ -383,8 +383,8 @@ fn charts<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Asked, String>
         Some("lint") => ("lint", Charts::Lint),
         Some("values") => ("values", Charts::Values),
         Some("rendered") => ("rendered", Charts::Rendered),
-        Some("cluster") => ("cluster", Charts::Cluster),
-        _ => return Err("`charts` takes `lint`, `values`, `rendered` or `cluster`".to_owned()),
+        Some("manifests") => ("manifests", Charts::Manifests),
+        _ => return Err("`charts` takes `lint`, `values`, `rendered` or `manifests`".to_owned()),
     };
     let mut words = words.peekable();
     if words.next_if_eq(&"--write").is_some() {
@@ -393,7 +393,7 @@ fn charts<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Asked, String>
             (Charts::Rendered, Some(other)) => {
                 Err(format!("`charts rendered --write` takes no `{other}`"))
             }
-            (Charts::Lint | Charts::Values | Charts::Cluster, _) => {
+            (Charts::Lint | Charts::Values | Charts::Manifests, _) => {
                 Err(format!("`charts {named}` takes no `--write`"))
             }
         };

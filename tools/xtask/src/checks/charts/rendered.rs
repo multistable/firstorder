@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The kept copies of what each chart renders, one under `ci/rendered/` for each file of its values, by that file's name (CHART-004), which `cargo xtask charts rendered --write` writes. A copy is what helm renders with the schema passed, so that a value that the schema does not take is one finding, `values`'. A file of values that helm does not render with, by a value that a template asks for by `required` or `fail` or by a template that breaks, is a finding here, at that file, with helm's words: `helm lint` passes the first two with a warning.
+//! The rendered copies of what each chart renders, one under `ci/rendered/` for each file of its values, by that file's name (CHART-004), which `cargo xtask charts rendered --write` writes. A rendered copy is what helm renders with the schema passed, so that a value that the schema does not take is one finding, `values`'. A file of values that helm does not render with, by a value that a template asks for by `required` or `fail` or by a template that breaks, is a finding here, at that file, with helm's words: `helm lint` passes the first two with a warning.
 
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use crate::registry;
 /// The rule.
 const RULE: &str = "CHART-004";
 
-/// Returns a finding for each file of values that the chart does not render with, for each copy that is not what its chart renders now, for each file of values whose copy is not kept, and for each copy that no file of values renders.
+/// Returns a finding for each file under `ci/values/` and `ci/rendered/` that is not named as the checks read it, for each file of values that the chart does not render with, for each rendered copy that is not what its chart renders now, for each file of values whose rendered copy is not kept, and for each rendered copy that no file of values renders.
 pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Finding>, Failure> {
     let fix = registry::fix(RULE)?;
     let finding = |path: String, line: u32, message: String| Finding {
@@ -40,7 +40,7 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
             let copy = format!("{kept}/{}", values.name);
             let Ok(was) = std::fs::read_to_string(root.join(&copy)) else {
                 let what = format!(
-                    "the chart keeps no copy of what it renders with `{}`",
+                    "the chart keeps no rendered copy of what it renders with `{}`",
                     values.file(chart)
                 );
                 found.push(finding(copy, 1, what));
@@ -48,7 +48,7 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
             };
             if let Some((line, what)) = differs(&was, &now) {
                 let what = format!(
-                    "what the chart renders with `{}` is not its kept copy here: {what}",
+                    "what the chart renders with `{}` is not its rendered copy here: {what}",
                     values.file(chart)
                 );
                 found.push(finding(copy, line, what));
@@ -57,7 +57,7 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
         for name in yaml(root, &kept)? {
             if !all.iter().any(|values| values.name == name) {
                 let what = format!(
-                    "no file of the chart's values is named `{name}`, so nothing renders this copy"
+                    "no file of the chart's values is named `{name}`, so no render keeps this rendered copy true"
                 );
                 found.push(finding(format!("{kept}/{name}"), 1, what));
             }
@@ -66,7 +66,7 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
     Ok(found)
 }
 
-/// Writes the copy of what each chart renders with each file of its values, and returns a line for each that it wrote, or the failure of a file of values that helm does not render.
+/// Writes the rendered copy of what each chart renders with each file of its values, and returns a line for each that it wrote, or the failure of a file of values that helm does not render.
 pub(crate) fn write(root: &Path) -> Result<String, Failure> {
     let charts = charts(root)?;
     if charts.is_empty() {
@@ -144,13 +144,13 @@ fn differs(was: &str, now: &str) -> Option<(u32, String)> {
 
 #[cfg(test)]
 mod tests {
-    //! Where a kept copy differs from what is rendered now.
+    //! Where a rendered copy differs from what is rendered now.
 
     use super::differs;
 
-    /// The first line that differs is named, with what each holds there, and a copy that ends sooner keeps nothing there.
+    /// The first line that differs is named, with what each holds there, and a rendered copy that ends sooner keeps nothing there.
     ///
-    /// Scenario: a copy that is the same, one whose third line differs, and one that ends a line before what is rendered, with no line break at its end.
+    /// Scenario: a rendered copy that is the same, one whose third line differs, and one that ends a line before what is rendered, with no line break at its end.
     ///
     /// Expected behavior:
     /// - the first is no difference;
