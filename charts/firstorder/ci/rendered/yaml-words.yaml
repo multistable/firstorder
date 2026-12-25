@@ -1,0 +1,351 @@
+---
+# Source: firstorder/templates/serviceaccount.yaml
+# SPDX-License-Identifier: Apache-2.0
+# A service account for each part, so that each is given its own role of the cloud, and its own
+# login to the database, and no other. Neither mounts a token of the cluster's API.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+automountServiceAccountToken: false
+
+---
+# Source: firstorder/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: firstorder-engine
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: engine
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+automountServiceAccountToken: false
+
+---
+# Source: firstorder/templates/service.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The front's Service, inside the cluster. The engine has none, since nothing reaches it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+  ports:
+    - name: http
+      port: 7171
+      targetPort: http
+      protocol: TCP
+
+---
+# Source: firstorder/templates/deployment-engine.yaml
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: firstorder-engine
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: engine
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  # Two engines, of which one holds the lease and acts, and the other waits to take it.
+  replicas: 2
+  # The engine listens on nothing, so no probe asks it, and a pod is ready once its program
+  # runs. A program that cannot start ends within the 30 seconds that it waits for its
+  # database, so a new pod counts only once it has run for 60, and a roll-out stops no engine
+  # before a new one has.
+  minReadySeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: engine
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: firstorder
+        app.kubernetes.io/instance: firstorder
+        app.kubernetes.io/component: engine
+    spec:
+      serviceAccountName: firstorder-engine
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: engine
+          image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          args:
+            - serve
+            - --part
+            - engine
+            - --database
+            - "postgres://null@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
+            - --database-login
+            - password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: "firstorder-database-engine"
+                  key: "password"
+          volumeMounts:
+            - name: database-authority
+              mountPath: /etc/firstorder/database
+              readOnly: true
+      volumes:
+        - name: database-authority
+          configMap:
+            name: "1"
+            items:
+              - key: "true"
+                path: authority.pem
+
+---
+# Source: firstorder/templates/deployment-front.yaml
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: front
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: firstorder
+        app.kubernetes.io/instance: firstorder
+        app.kubernetes.io/component: front
+    spec:
+      serviceAccountName: firstorder-front
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: front
+          image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          # The front alone, listening on every IPv4 address of the pod: the program listens on the
+          # loopback address where it is not told, which nothing outside the pod reaches.
+          args:
+            - serve
+            - --part
+            - front
+            - --listen
+            - "0.0.0.0:7171"
+            - --database
+            - "postgres://on@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
+            - --database-login
+            - password
+          ports:
+            - name: http
+              containerPort: 7171
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: "firstorder-database-front"
+                  key: "password"
+          volumeMounts:
+            - name: database-authority
+              mountPath: /etc/firstorder/database
+              readOnly: true
+      volumes:
+        - name: database-authority
+          configMap:
+            name: "1"
+            items:
+              - key: "true"
+                path: authority.pem
+---
+# Source: firstorder/templates/serviceaccount-migrate.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The service account of the job before a roll-out, so that it is given the migrations' role of
+# the cloud, and the migrations' login, and no other. It is made before the job, at each install
+# and upgrade, since on a first install nothing of the release exists before its hooks run.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: firstorder-migrate
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+automountServiceAccountToken: false
+
+---
+# Source: firstorder/templates/configmap-organisations.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The organisations of the cell, as the job before a roll-out reads them: a list of JSON, each
+# with its id and its first admin. It is made before the job, at each install and upgrade, so
+# that the job reads the list of the release that it runs for.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: firstorder-organisations
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  organisations.json: |
+    []
+
+---
+# Source: firstorder/templates/job-migrate.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The job before a roll-out: at each install and upgrade, before any Deployment changes, it brings
+# the database's tables to the program's shape and makes each organisation of the values that is
+# missing, as the migrations' role. Where it fails, the release fails, and nothing that serves
+# is replaced. It runs once: the next roll-out runs it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: firstorder-migrate
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # The last job is kept, with its pod and its lines, until the next roll-out's replaces it.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: firstorder
+        app.kubernetes.io/instance: firstorder
+        app.kubernetes.io/component: migrate
+    spec:
+      serviceAccountName: firstorder-migrate
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          # The migrations make the tables' rules on rows for the front's role and the engine's,
+          # which it names.
+          args:
+            - migrate
+            - --database
+            - "postgres://firstorder_migrations@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
+            - --database-login
+            - password
+            - --front-role
+            - "on"
+            - --engine-role
+            - "null"
+            - --organisations
+            - /etc/firstorder/organisations/organisations.json
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: "no"
+                  key: "1"
+          volumeMounts:
+            - name: database-authority
+              mountPath: /etc/firstorder/database
+              readOnly: true
+            - name: organisations
+              mountPath: /etc/firstorder/organisations
+              readOnly: true
+      volumes:
+        - name: database-authority
+          configMap:
+            name: "1"
+            items:
+              - key: "true"
+                path: authority.pem
+        - name: organisations
+          configMap:
+            name: firstorder-organisations
+

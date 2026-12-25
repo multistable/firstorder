@@ -123,8 +123,8 @@ spec:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: firstorder-database-engine
-                  key: password
+                  name: "firstorder-database-engine"
+                  key: "password"
           volumeMounts:
             - name: database-authority
               mountPath: /etc/firstorder/database
@@ -132,9 +132,9 @@ spec:
       volumes:
         - name: database-authority
           configMap:
-            name: firstorder-database-authority
+            name: "firstorder-database-authority"
             items:
-              - key: ca.pem
+              - key: "ca.pem"
                 path: authority.pem
 
 ---
@@ -202,8 +202,8 @@ spec:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: firstorder-database-front
-                  key: password
+                  name: "firstorder-database-front"
+                  key: "password"
           volumeMounts:
             - name: database-authority
               mountPath: /etc/firstorder/database
@@ -211,9 +211,9 @@ spec:
       volumes:
         - name: database-authority
           configMap:
-            name: firstorder-database-authority
+            name: "firstorder-database-authority"
             items:
-              - key: ca.pem
+              - key: "ca.pem"
                 path: authority.pem
 ---
 # Source: firstorder/templates/serviceaccount-migrate.yaml
@@ -314,9 +314,9 @@ spec:
             - --database-login
             - password
             - --front-role
-            - firstorder_front
+            - "firstorder_front"
             - --engine-role
-            - firstorder_engine
+            - "firstorder_engine"
             - --organisations
             - /etc/firstorder/organisations/organisations.json
           securityContext:
@@ -329,8 +329,8 @@ spec:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: firstorder-database-migrations
-                  key: password
+                  name: "firstorder-database-migrations"
+                  key: "password"
           volumeMounts:
             - name: database-authority
               mountPath: /etc/firstorder/database
@@ -341,9 +341,9 @@ spec:
       volumes:
         - name: database-authority
           configMap:
-            name: firstorder-database-authority
+            name: "firstorder-database-authority"
             items:
-              - key: ca.pem
+              - key: "ca.pem"
                 path: authority.pem
         - name: organisations
           configMap:

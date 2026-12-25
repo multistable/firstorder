@@ -36,9 +36,9 @@ spec:
             - migrate
             {{- include "firstorder.database.args" (dict "root" . "role" $roles.migrations) | nindent 12 }}
             - --front-role
-            - {{ $roles.front.name }}
+            - {{ $roles.front.name | quote }}
             - --engine-role
-            - {{ $roles.engine.name }}
+            - {{ $roles.engine.name | quote }}
             - --organisations
             - /etc/firstorder/organisations/organisations.json
           {{- include "firstorder.container" . | nindent 10 }}

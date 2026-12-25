@@ -126,9 +126,9 @@ spec:
       volumes:
         - name: database-authority
           configMap:
-            name: cell-database-authority
+            name: "cell-database-authority"
             items:
-              - key: authority.crt
+              - key: "authority.crt"
                 path: authority.pem
 
 ---
@@ -199,9 +199,9 @@ spec:
       volumes:
         - name: database-authority
           configMap:
-            name: cell-database-authority
+            name: "cell-database-authority"
             items:
-              - key: authority.crt
+              - key: "authority.crt"
                 path: authority.pem
 ---
 # Source: firstorder/templates/serviceaccount-migrate.yaml
@@ -302,9 +302,9 @@ spec:
             - --database-login
             - password
             - --front-role
-            - cell_one_front
+            - "cell_one_front"
             - --engine-role
-            - cell_one_engine
+            - "cell_one_engine"
             - --organisations
             - /etc/firstorder/organisations/organisations.json
           securityContext:
@@ -317,8 +317,8 @@ spec:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: cell-one-migrations
-                  key: secret
+                  name: "cell-one-migrations"
+                  key: "secret"
           volumeMounts:
             - name: database-authority
               mountPath: /etc/firstorder/database
@@ -329,9 +329,9 @@ spec:
       volumes:
         - name: database-authority
           configMap:
-            name: cell-database-authority
+            name: "cell-database-authority"
             items:
-              - key: authority.crt
+              - key: "authority.crt"
                 path: authority.pem
         - name: organisations
           configMap:

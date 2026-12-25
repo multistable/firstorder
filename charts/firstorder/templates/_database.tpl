@@ -27,8 +27,8 @@ env:
   - name: PGPASSWORD
     valueFrom:
       secretKeyRef:
-        name: {{ .secret }}
-        key: {{ .key }}
+        name: {{ .secret | quote }}
+        key: {{ .key | quote }}
 {{- end -}}
 {{- end -}}
 
@@ -60,8 +60,8 @@ nothing otherwise. */ -}}
 {{- define "firstorder.database.volume" -}}
 - name: database-authority
   configMap:
-    name: {{ .Values.database.authority.configMap }}
+    name: {{ .Values.database.authority.configMap | quote }}
     items:
-      - key: {{ .Values.database.authority.key }}
+      - key: {{ .Values.database.authority.key | quote }}
         path: {{ include "firstorder.database.authority" . | base }}
 {{- end -}}
