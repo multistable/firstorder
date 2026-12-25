@@ -32,6 +32,24 @@ env:
 {{- end -}}
 {{- end -}}
 
+{{- /* Fails the render where two database roles read their passwords from one key of one
+Secret, since each part is then given another's login: the front or the engine would log in as
+the migrations' database role, which owns the tables, or one part as the other's. Renders
+nothing otherwise. */ -}}
+{{- define "firstorder.database.own-logins" -}}
+{{- $roles := .Values.database.roles -}}
+{{- $read := dict -}}
+{{- range $role := list "migrations" "front" "engine" -}}
+{{- with (index $roles $role).login.password -}}
+{{- $at := printf "%s %s" .secret .key -}}
+{{- if hasKey $read $at -}}
+{{- fail (printf "the database roles `%s` and `%s` read their passwords from one key, `%s`, of one Secret, `%s`: each part is given its own database role's login alone" (get $read $at) $role .key .secret) -}}
+{{- end -}}
+{{- $_ := set $read $at $role -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* The authority's certificate, mounted where `firstorder.database.authority` says. */ -}}
 {{- define "firstorder.database.mount" -}}
 - name: database-authority
