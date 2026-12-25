@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::Level;
+use crate::{Level, Sample};
 
 /// What the program answers when it is run with no command's words, and what a group (of commands) answers alone: each group and each command that it holds, listed once, the lowest level first. A level is listed whole or not at all: the lowest always, and each above it while the listing holds twelve at most; `--detail full` lists every one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -18,6 +18,29 @@ pub struct Listing {
 impl Listing {
     /// The most entries that a listing holds where `--detail full` is not given, but for a lowest level that holds more: twelve, as the type's published sentence says.
     pub const MOST: usize = 12;
+}
+
+impl Sample for Listing {
+    /// Returns one listing that leaves out two entries: a group, which leaves out `says`, and a command, which leaves out `commands`.
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            listed: vec![
+                Listed {
+                    words: "card".to_owned(),
+                    level: Level::Zero,
+                    says: None,
+                    commands: Some(4),
+                },
+                Listed {
+                    words: "describe".to_owned(),
+                    level: Level::Zero,
+                    says: Some("Describe the program and the parts that it is made of.".to_owned()),
+                    commands: None,
+                },
+            ],
+            more: 2,
+        }]
+    }
 }
 
 /// One group (of commands) or one command of a listing: a group, which `commands` counts, or a command, which `says` tells.

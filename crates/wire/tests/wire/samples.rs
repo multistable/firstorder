@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The samples: each field that a case may leave out left out by one of them, and none written with null.
+//! The samples: each field that a case may leave out left out by one of them, and none of any published root written with null.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 
-use firstorder_wire::Sample;
-use firstorder_wire::board::Command;
+use firstorder_wire::access::{OrganisationId, Permission};
+use firstorder_wire::board::plan::Plan;
+use firstorder_wire::board::{
+    CardView, Command, Committed, Drifted, PolicyNumber, Receipt, Replayed,
+};
+use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::Entry;
-use serde_json::Value;
+use firstorder_wire::object::{BoardSpec, Object};
+use firstorder_wire::policy::{self, Checked};
+use firstorder_wire::{
+    CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Param,
+    Problems, Raised, Refusal, Sample, Saying, Scalar, Served, generated,
+};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
 
 use crate::contracts::{COMMANDS, EVENTS, schema};
 
@@ -95,5 +107,172 @@ fn each_optional_field_is_left_out_by_a_sample_and_none_writes_null() {
     );
     for value in entries.iter().chain(&commands) {
         assert!(!holds_null(value), "{value}");
+    }
+}
+
+/// Returns each of `values` written as JSON.
+fn json_of<T: Serialize>(values: impl IntoIterator<Item = T>) -> Vec<Value> {
+    values
+        .into_iter()
+        .map(|value| serde_json::to_value(value).unwrap())
+        .collect()
+}
+
+/// Returns the next actions of a sample answer: one that runs as it is written, and one with a placeholder that leaves out its default.
+fn next() -> Vec<NextAction> {
+    let param = Param {
+        value: Some(Scalar::Text("card".to_owned())),
+        default: None,
+        choices: Some(vec!["card".to_owned()]),
+        description: Some("The group to list.".to_owned()),
+    };
+    vec![
+        NextAction::literal("firstorder describe", "Describe the program."),
+        NextAction {
+            command: "firstorder {group}".to_owned(),
+            description: "List a group.".to_owned(),
+            params: Some(BTreeMap::from([("group".to_owned(), param)])),
+        },
+    ]
+}
+
+/// Returns each of `results` in the answer of a command, the first with the arguments that it ran with and the rest with none, and after them one refusal of each of `refusals`.
+fn envelopes<R: Serialize>(results: Vec<R>, refusals: Vec<Refusal>) -> Vec<Value> {
+    let args = Map::from_iter([("folder".to_owned(), json!("policy"))]);
+    let answered = results.into_iter().enumerate().map(|(at, result)| {
+        let envelope = Envelope::answered("firstorder sample", result, next());
+        if at == 0 {
+            envelope.with_args(args.clone())
+        } else {
+            envelope
+        }
+    });
+    let refused = refusals.into_iter().map(|refusal| {
+        Envelope::<R>::refused(
+            "firstorder sample",
+            refusal,
+            "Give it another line.",
+            next(),
+        )
+    });
+    answered
+        .chain(refused)
+        .map(|envelope| json_of([envelope]).remove(0))
+        .collect()
+}
+
+/// Returns the answers of two cases: one that its rule answered, and one that its rule raised.
+fn case_answers() -> CaseAnswers {
+    CaseAnswers(vec![
+        CaseAnswer {
+            rule: "diffs.patch_ids".to_owned(),
+            outcome: Outcome::Ok(json!(["a"])),
+        },
+        CaseAnswer {
+            rule: "diffs.patch_ids".to_owned(),
+            outcome: Outcome::Raised(Raised {
+                error: "ValueError".to_owned(),
+                message: "No patch.".to_owned(),
+            }),
+        },
+    ])
+}
+
+/// Returns, for each file that the crate generates, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
+fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
+    let usage = || Refusal::new(Code::Usage, "This line names no command.");
+    let bad_policy = Problems::samples()
+        .iter()
+        .filter_map(|problems| policy::refusal(&problems.problems))
+        .collect();
+    let drifted = Drifted::samples()
+        .iter()
+        .map(|drifted| Refusal::new(Code::Drifted, "A card differs.").with_shape(drifted))
+        .collect();
+    let served = Served {
+        listened: "127.0.0.1:7171".to_owned(),
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+    };
+    let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
+    vec![
+        (
+            "contracts/describe.json",
+            envelopes(vec![Description::of("0.1.0")], vec![usage()]),
+        ),
+        (
+            "contracts/listing.json",
+            envelopes(Listing::samples(), vec![usage()]),
+        ),
+        (
+            "contracts/dev-cases.json",
+            envelopes(vec![case_answers()], vec![usage()]),
+        ),
+        (
+            "contracts/dev-read.json",
+            envelopes(ForgeAnswers::samples(), vec![usage()]),
+        ),
+        ("contracts/events.json", json_of(Entry::samples())),
+        ("contracts/commands.json", json_of(Command::samples())),
+        (
+            "contracts/policy-check.json",
+            envelopes(Checked::samples(), bad_policy),
+        ),
+        ("contracts/receipt.json", json_of(Receipt::samples())),
+        (
+            "contracts/serve.json",
+            envelopes(vec![served], vec![usage()]),
+        ),
+        ("contracts/serve-sayings.json", json_of(Saying::samples())),
+        (
+            "contracts/card-view.json",
+            envelopes(CardView::samples(), vec![usage()]),
+        ),
+        (
+            "contracts/committed.json",
+            envelopes(Committed::samples(), vec![usage()]),
+        ),
+        (
+            "contracts/doctor-replay.json",
+            envelopes(Replayed::samples(), drifted),
+        ),
+        (
+            "contracts/organisation-id.json",
+            json_of(["organisation".parse::<OrganisationId>().unwrap()]),
+        ),
+        ("contracts/permissions.json", json_of(Permission::ALL)),
+        (
+            "contracts/boards.json",
+            json_of(Object::<BoardSpec>::samples()),
+        ),
+        ("contracts/plan.json", json_of(Plan::samples())),
+        (
+            "contracts/refusal.json",
+            json_of([usage(), usage().with_details(details)]),
+        ),
+    ]
+}
+
+/// What the program writes of every published root is written with no null: a field that a shape may leave out is absent.
+///
+/// Scenario: for each file that the crate generates, each sample of its root is written, or each sample of its envelope's result, in an answer that gives its arguments and in one that gives none, each with a next action that leaves out a placeholder's default, beside a refusal of the envelope that holds the details that the contract states, or none; then every value written is searched for null.
+///
+/// Expected behavior:
+/// - the files are those that the crate generates, in its order, so that a new root is written here or this fails;
+/// - each root has a value written;
+/// - no value written holds null, at any depth.
+#[test]
+fn every_published_root_writes_no_null() {
+    let roots = written_roots();
+    let generated: Vec<&str> = generated().iter().map(|file| file.path).collect();
+
+    assert_eq!(
+        roots.iter().map(|(path, _)| *path).collect::<Vec<_>>(),
+        generated
+    );
+    for (path, values) in &roots {
+        assert!(!values.is_empty(), "{path}");
+        for value in values {
+            assert!(!holds_null(value), "{path}: {value}");
+        }
     }
 }
