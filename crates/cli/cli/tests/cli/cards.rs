@@ -3,7 +3,7 @@
 
 use client::testing::Answering;
 use client::{Filed, Response, Stop, found};
-use firstorder_cli::{Program, takes};
+use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Sample};
@@ -369,4 +369,20 @@ fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
         first(&said),
         "firstorder card link ABC-1 --kind pull --address multistable/firstorder#12 --key k1"
     );
+}
+
+/// What a card command writes cannot be undone. No command of the list takes a card or a link away, and a move may accept, decline or withdraw its card or give it an engineer, which a move back leaves standing.
+///
+/// Scenario: the card commands that write, `card create`, `card move` and `card link`, are found among every command.
+///
+/// Expected behavior:
+/// - each declares that what it does cannot be undone.
+#[test]
+fn what_a_card_command_writes_cannot_be_undone() {
+    let undone = ["card create", "card move", "card link"].map(|words| {
+        let command = COMMANDS.iter().find(|command| command.words == words);
+        command.map(|command| command.reversible)
+    });
+
+    assert_eq!(undone, [Some(false); 3]);
 }

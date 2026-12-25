@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A port below 1024, which a user that is not root, with no capability, cannot listen on.
+# Helm says: at '/front/port': minimum: got 80, want 1,024
+front:
+  port: 80

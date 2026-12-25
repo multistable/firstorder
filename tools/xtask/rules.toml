@@ -12,6 +12,9 @@
 # - `most` is the number that the rule allows, which `{most}` stands for in its sentences.
 #   A tool's own settings must repeat it, and a test holds them to it.
 # - `unseen` is what breaks the rule and is not found, as a full sentence.
+#
+# A design rule, `DS-<AREA>-<NNN>`, has no entry here: the design system's index,
+# `ui/design-system/design-rules.md`, lists each, and `explain` reads it there.
 
 [CI-001]
 rule = "A run of CI is green only where its plan and every job that it owes succeeded, and no job that it does not owe failed. A pull request's run owes every check that runs no test, the repository's among them, whatever it changes; the tests of each member whose files its change touches, or that reads a path that its change touches of what another member publishes; and the tests of the crates that its change reaches, read from the workspace's manifests, with every crate that depends on one of them, or of every crate where it changes a crate's manifest, which are all that the member that holds the crates owes. A path of no kind owes no test: one that the door does not hold, in the folder of no member and of no crate, and neither the lock, a file that a crate names by a literal include, nor a path that a member publishes. A change to a file that judges a change, or that reaches a crate the door holds, owes everything, and so does a base's plan that names a member or a crate that the change no longer has; what the base's planner owes stands, and a run that owes everything runs `verify` whole."
@@ -55,12 +58,12 @@ case = "crates/cli/cli/src/answers/tests.rs::no_usage_refusal_holds_a_value_give
 unseen = "What a command's leaf writes of a value that its form took, which the leaf's own rules hold, as the rule of a database's address does; and a word that is no flag and that a caller meant as a secret, which is named as the flag that it opens like."
 
 [CLI-003]
-rule = "Every command declares what it does: its effect, whether it reaches outside the program's own, its level, and one to three examples, each a line of its own command that the program takes; whether it can be undone is said by its effect alone, and the sentence of what it takes names each word by place, each flag that a line must give and each flag of its pair, or that it takes nothing."
+rule = "Every command declares what it does: its effect, whether it can be undone, whether it reaches outside the program's own, its level, and one to three examples, each a line of its own command that the program takes; run by its words or an example, it reaches outside only where it declares that it does, and names no command of a higher level than its own, to run next or in its fix; and the sentence of what it takes names each word by place, each flag that a line must give and each flag of its pair, or that it takes nothing."
 because = "so that a caller knows before it runs a command what the command may change and reach, and copies a line that runs"
 fix = "Give the command's entry each declaration, and each example as a line of the command that the program takes; name in `given` what its form takes."
-held = ["crates/cli/cli/src/commands.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/commands/tests.rs"]
+held = ["crates/cli/cli/src/commands.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/commands/tests.rs", "crates/cli/cli/tests/cli/census/declarations.rs"]
 case = "crates/cli/cli/tests/cli/census.rs::a_planted_example_is_refused"
-unseen = "Whether an effect, a reach or a level is true of what the command does, which review holds; and an example that the program takes and that its server, its forge or its folder would refuse."
+unseen = "Whether an effect is true of what the command does, and whether a command that writes or destroys can be undone, which review and the command's own tests hold; a reach or a level that a line shows only against a real server, forge or folder; and an example that the program takes and that its server, its forge or its folder would refuse."
 
 [CLI-004]
 rule = "The program run with no word, and a group of commands run alone, list their groups and commands, read from the one list by their words, one entry each with its level: whole levels, the lowest first, the lowest always and each above it while the listing holds at most twelve entries, with `more`, the count of what it leaves out, which `--detail full` lists; and every command is listed by a listing."
@@ -117,12 +120,12 @@ case = "tools/xtask/tests/xtask/charts/mod.rs::an_image_named_by_its_tag_is_refu
 unseen = "An image that the chart renders only with values that no file under `ci/values/` sets; whether the digest names an index of two architectures, with their attestations, which only the registry says; a key `image` that names no image, which is refused all the same; and an image that YAML gives by an alias, a tag or a block scalar, which the rule reads as named by no digest, and so refuses."
 
 [GUIDE-001]
-rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`; each hub is reached from the root's, hub by hub."
+rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`, and each design rule's, `DS-<AREA>-<NNN>`, one that the design system's index lists; each hub is reached from the root's, hub by hub."
 because = "so that an agent sent somewhere finds it"
 fix = "Link the file where it is now, name a rule that `cargo xtask explain` answers for, and link a hub from the hub of the folder above it."
-held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml"]
+held = ["tools/xtask/src/checks/guides.rs", "tools/xtask/guides.toml", "tools/xtask/src/registry/design.rs"]
 case = "tools/xtask/tests/xtask/guides/mod.rs::a_dead_link_is_refused"
-unseen = "Whether what a link says of its target is true, an anchor after `#`, and a page outside the repository, which are review's; and a rule id in a Markdown file at the root that is no hub. A rule id is held only where its family is one that `rules.toml` has, so an id with a misspelt family, such as `GUIDS-001`, is not seen."
+unseen = "Whether what a link says of its target is true, an anchor after `#`, and a page outside the repository, which are review's; and a rule id in a Markdown file at the root that is no hub. A rule id is held only where its family is one that `rules.toml` has, so an id with a misspelt family, such as `GUIDS-001`, is not seen. The design system's index is read as the checkout holds it, which the design system's own check holds to its leaves."
 
 [GUIDE-002]
 rule = "A hub stays within the lines and tokens of its class in `tools/xtask/guides.toml`, a hub that the change grew a margin under them, and the hubs from the root down to each within the chain's tokens."
@@ -435,6 +438,32 @@ fix = "Wait on no real time: pass the clock in as a parameter, and do once the w
 held = [".config/nextest.toml", "members.toml", "tools/xtask/src/checks/programs.rs"]
 case = "tools/xtask/tests/xtask/tests.rs::a_test_that_fails_or_waits_is_a_finding"
 unseen = "A test that waits on what the machine does beside it. A system that checks a newly built program on its first run makes that run slow, so `verify` runs each program that the tests start once before any test is timed (`cargo xtask programs`), in CI as on a laptop; the tests run by hand, without the door, on such a system, are not given that, and a test that starts a program can outlast its limit at the program's first run. Nextest runs one test for each logical core, whatever else the machine runs, so a machine at work can still make a test outlast its limit with no fault of the test's. A limit that a test sets itself, such as a wait for a lock, which a machine at work can make it outlast. A slow test of the program's own binary (`firstorder::firstorder`), but the engine's: the runner gives each of those tests 30 s, above the 15 s for which they wait on a program that they start, so such a test that becomes slower than 4 s, short of 30 s, is not found; and the test that kills the served program and starts it again has a bound of its own, five periods of 60 s, so such a test that becomes much slower, short of 300 s, is not found."
+
+# The lints of the design system's stylesheets, each by the name that its design rules give it.
+
+[no-looping-animation]
+rule = "No stylesheet under `ui/` moves by an animation, or for a time of its own: no `@keyframes`, no `animation` but `none`, and no transition for a time written out, but zero."
+because = "since nothing on a screen loops, and a state changes for the time of a duration design token (`DS-MOTION-001`, `DS-AGENT-002`)"
+fix = "Change the state by a transition of a duration design token, `var(--motion-…)`, as `ui/design-system/foundations/motion.md` says."
+held = ["tools/xtask/rules/no-looping-animation.css.yml"]
+case = "tools/xtask/planted/css/no-looping-animation"
+unseen = "A time that a custom property of the stylesheet's own holds, read by `var()` as a design token is; and what moves by a script, or on a board, which is no stylesheet."
+
+[shadow-on-buttons-only]
+rule = "No stylesheet under `ui/` casts a shadow but a button's: no `box-shadow` or `text-shadow` but `none`, `initial` or one whose every shadow opens with `inset`, and no `drop-shadow()`, in a rule of which a selector does not hold the word `button`."
+because = "since only a button stands proud (`DS-SHAPE-002`)"
+fix = "Draw it flat, or as a line that opens with `inset`, as `ui/design-system/foundations/shape.md` says."
+held = ["tools/xtask/rules/shadow-on-buttons-only.css.yml"]
+case = "tools/xtask/planted/css/shadow-on-buttons-only"
+unseen = "A selector that holds the word `button` and names no button; a shadow that a custom property holds, which is seen only where a `box-shadow` or a `text-shadow` takes it, and never in a `filter`; and how far a button stands."
+
+[type-floor]
+rule = "No stylesheet under `ui/` sets text under 11 px: no size under 11 px written in px, in `font-size` or as the size of `font`."
+because = "since 11 px is the floor of the type scale, for captions alone (`DS-TYPE-001`)"
+fix = "Take a size of the type scale, in `ui/design-system/foundations/tokens.json`."
+held = ["tools/xtask/rules/type-floor.css.yml"]
+case = "tools/xtask/planted/css/type-floor"
+unseen = "A size in another unit, such as `0.6rem`, or one that a custom property holds; and a size on a board, which is no stylesheet."
 
 # What follows is no rule of the house: each is what a check's finding is called where
 # the tool that it runs names none.

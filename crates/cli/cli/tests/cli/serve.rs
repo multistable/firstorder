@@ -237,3 +237,16 @@ fn serve_declares_that_it_writes() {
 
     assert_eq!(serve.map(|command| command.effect), Some(Effect::Writes));
 }
+
+/// What `serve` writes cannot be undone: it brings its database's tables to the program's shape, and writes the first token to a new file, and no command of the list takes a table back to an older shape or takes the token away.
+///
+/// Scenario: the command whose words are `serve` is found among every command.
+///
+/// Expected behavior:
+/// - it declares that what it does cannot be undone.
+#[test]
+fn what_serve_writes_cannot_be_undone() {
+    let serve = COMMANDS.iter().find(|command| command.words == "serve");
+
+    assert_eq!(serve.map(|command| command.reversible), Some(false));
+}
