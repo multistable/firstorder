@@ -177,9 +177,9 @@ async fn a_member_of_a_superuser_or_of_a_role_that_bypasses_is_flawed_as_that_ro
     assert_eq!(counts, [0, 2, 2]);
 }
 
-/// A database whose tables each carry the key first in every unique index and foreign key, under the row rule, with views and functions that run with their caller's rights, has no gap: a restrictive policy, a partial unique index, a view's own definition, Postgres's own triggers of a foreign key and a table named as carrying no key among them.
+/// A database whose tables each carry the key first in every unique index, exclusion constraint and foreign key, under the row rule, with views and functions that run with their caller's rights, has no gap: a restrictive policy, a partial unique index, an exclusion constraint that compares the key by equality, a view's own definition, Postgres's own triggers of a foreign key and a table named as carrying no key among them.
 ///
-/// Scenario: on an empty database, the migrations' role makes a domain over `text`, as access's organisation's id is one; the list `list`, keyed by the domain and named as carrying no key; `marks`, whose key `org` is of the domain, first in its primary key and in its foreign key to `list`; `notes`, whose `org` is `text`, first in its unique key, its partial unique index and its foreign key to `marks`; the row rule on both, with its check on `marks` and none on `notes`, and a restrictive policy on `notes`; a view of `notes` that runs with its caller's rights and a function that runs with them. The catalogue is read for the key `org`, `list` named.
+/// Scenario: on an empty database, the migrations' role makes a domain over `text`, as access's organisation's id is one; the list `list`, keyed by the domain and named as carrying no key; `marks`, whose key `org` is of the domain, first in its primary key and in its foreign key to `list`; `notes`, whose `org` is `text`, first in its unique key, its partial unique index, its exclusion constraint, by equality, and its foreign key to `marks`; the row rule on both, with its check on `marks` and none on `notes`, and a restrictive policy on `notes`; a view of `notes` that runs with its caller's rights and a function that runs with them. The catalogue is read for the key `org`, `list` named.
 ///
 /// Expected behavior:
 /// - it finds no gap.
@@ -197,6 +197,7 @@ async fn a_database_whose_tables_keep_each_key_apart_has_no_gap() {
             org text NOT NULL, n integer, body text, UNIQUE (org, body),
             FOREIGN KEY (org, n) REFERENCES marks (org, n));
         CREATE UNIQUE INDEX notes_one ON notes (org) WHERE body IS NULL;
+        ALTER TABLE notes ADD CONSTRAINT notes_apart EXCLUDE USING btree (org WITH =, n WITH =);
         ALTER TABLE marks ENABLE ROW LEVEL SECURITY;
         ALTER TABLE notes ENABLE ROW LEVEL SECURITY;
         CREATE POLICY one_organisation ON marks USING (",
@@ -222,7 +223,8 @@ async fn a_database_whose_tables_keep_each_key_apart_has_no_gap() {
 
 /// What [`each_way_that_a_row_reaches_another_key_is_a_gap`] plants as the migrations' role, as its scenario says.
 const PLANTED: &str = concat!(
-    "CREATE TABLE loose (n integer);
+    "CREATE EXTENSION btree_gist;
+    CREATE TABLE loose (n integer);
     CREATE TABLE bare (org text NOT NULL);
     CREATE TABLE checked (org text NOT NULL);
     ALTER TABLE checked ENABLE ROW LEVEL SECURITY;
@@ -249,6 +251,8 @@ const PLANTED: &str = concat!(
     rule!(),
     ");
     CREATE UNIQUE INDEX led_second ON led (t, org);
+    ALTER TABLE led ADD CONSTRAINT led_apart EXCLUDE USING btree (t WITH =);
+    ALTER TABLE led ADD CONSTRAINT led_unequal EXCLUDE USING gist (org WITH <>, t WITH =);
     ALTER TABLE led ADD CONSTRAINT led_after FOREIGN KEY (t, org) REFERENCES pair (org, t);
     ALTER TABLE led ADD CONSTRAINT led_crossed FOREIGN KEY (org, t) REFERENCES pair (t, org);
     CREATE RULE copied AS ON INSERT TO pair
@@ -260,14 +264,14 @@ const PLANTED: &str = concat!(
     CREATE FUNCTION owned(integer) RETURNS integer LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';"
 );
 
-/// Each way that a row of one key reaches a transaction of another through the database's own objects is a gap: a table with no key, a foreign table among them, a keyed table with no row rule, a policy that lets every row through or widens the rule by its expression or its check, a unique index or a foreign key that does not start with the key or crosses it, a rewrite rule, a trigger, a view that reads as its owner, and a function that runs as it.
+/// Each way that a row of one key reaches a transaction of another through the database's own objects is a gap: a table with no key, a foreign table among them, a keyed table with no row rule, a policy that lets every row through or widens the rule by its expression or its check, a unique index, an exclusion constraint or a foreign key that does not start with the key or crosses it, an exclusion constraint that compares the key by another operator than equality, a rewrite rule, a trigger, a view that reads as its owner, and a function that runs as it.
 ///
-/// Scenario: on an empty database, the migrations' role makes `loose`, with no column `org`, not named; `bare`, keyed, with no row rule; `checked`, keyed, whose one policy holds the row rule's expression and lets every row be written; `idle`, keyed, with the row rule's policy and the rule not enabled; `open`, keyed, whose row rule is enabled with a policy that lets every row through; `pair`, keyed first in its primary key, under the row rule, a second permissive policy for reads and a third for inserts that lets every row be written, with a rewrite rule that copies its rows into `led` on an insert, and a trigger before a deletion; `led`, keyed and under the row rule, with a unique key on its column `t` alone, a unique index on `t` then `org`, a foreign key by `t` then `org` to `pair`'s `org` then `t`, so that it starts with another column than the key and references the key first, and one by `org` then `t` to `pair`'s `t` then `org`, so that it starts with the key and references another column first; a view of `pair` and a materialized view of it, none with its caller's rights; and a function that takes an integer and runs with its owner's rights. The superuser then makes a foreign table, keyed. The catalogue is read for the key `org`, no table named.
+/// Scenario: on an empty database, the migrations' role adds the extension `btree_gist` and makes `loose`, with no column `org`, not named; `bare`, keyed, with no row rule; `checked`, keyed, whose one policy holds the row rule's expression and lets every row be written; `idle`, keyed, with the row rule's policy and the rule not enabled; `open`, keyed, whose row rule is enabled with a policy that lets every row through; `pair`, keyed first in its primary key, under the row rule, a second permissive policy for reads and a third for inserts that lets every row be written, with a rewrite rule that copies its rows into `led` on an insert, and a trigger before a deletion; `led`, keyed and under the row rule, with a unique key on its column `t` alone, a unique index on `t` then `org`, an exclusion constraint on `t` alone, one on `org` by `<>` then `t`, a foreign key by `t` then `org` to `pair`'s `org` then `t`, so that it starts with another column than the key and references the key first, and one by `org` then `t` to `pair`'s `t` then `org`, so that it starts with the key and references another column first; a view of `pair` and a materialized view of it, none with its caller's rights; and a function that takes an integer and runs with its owner's rights. The superuser then makes a foreign table, keyed. The catalogue is read for the key `org`, no table named.
 ///
 /// Expected behavior:
 /// - `loose` is unkeyed; `afar`, the foreign table, `bare`, `checked`, `idle` and `open` are unruled;
 /// - `checked`'s policy, `open`'s, and `pair`'s second and third widen the rule;
-/// - each of `led`'s two foreign keys, its unique index and its unique key does not start with the key;
+/// - each of `led`'s two foreign keys, its two exclusion constraints, its unique index and its unique key does not start with the key, or compares it by another operator than equality;
 /// - `pair`'s rewrite rule and its trigger are gaps;
 /// - the materialized view and the view read as their owner, and the function runs as it.
 #[tokio::test]
@@ -318,9 +322,11 @@ fn planted_gaps() -> Vec<Gap> {
     gaps.extend(
         [
             named("led", "led_after"),
+            named("led", "led_apart"),
             named("led", "led_crossed"),
             named("led", "led_second"),
             named("led", "led_t_key"),
+            named("led", "led_unequal"),
         ]
         .map(not_first),
     );

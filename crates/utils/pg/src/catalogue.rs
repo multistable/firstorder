@@ -48,11 +48,16 @@ const WIDENED: &str = tables!(
     ORDER BY 1, 2"
 );
 
-/// Each unique index, a primary key's and a unique key's among them, of a table that has the column `$1`, whose first column is not that column, an expression among them; and each foreign key of such a table whose first column is not that column, or whose first column that it references, in a table that has the column, is not it; by its table's name and its own.
+/// Each unique index, a primary key's and a unique key's among them, and each exclusion constraint's index, of a table that has the column `$1`, whose first column is not that column, an expression among them, or, an exclusion constraint's, whose first operator is no equality of a B-tree's; and each foreign key of such a table whose first column is not that column, or whose first column that it references, in a table that has the column, is not it; by its table's name and its own. Postgres compares each across every row, whatever a row rule lets through.
 const KEY_NOT_FIRST: &str = tables!(
     "SELECT t.name, i.relname::text FROM tables t
     JOIN pg_index x ON x.indrelid = t.oid JOIN pg_class i ON i.oid = x.indexrelid
-    WHERE t.key IS NOT NULL AND x.indisunique AND x.indkey[0] <> t.key
+    WHERE t.key IS NOT NULL AND (x.indisunique OR x.indisexclusion)
+    AND (x.indkey[0] <> t.key OR EXISTS (
+        SELECT FROM pg_constraint k
+        WHERE k.conindid = x.indexrelid AND k.contype = 'x' AND NOT EXISTS (
+            SELECT FROM pg_amop o JOIN pg_am m ON m.oid = o.amopmethod
+            WHERE o.amopopr = k.conexclop[1] AND m.amname = 'btree' AND o.amopstrategy = 3)))
     UNION ALL
     SELECT t.name, f.conname::text FROM tables t
     JOIN pg_constraint f ON f.conrelid = t.oid AND f.contype = 'f'
@@ -213,11 +218,11 @@ pub enum Gap {
         /// The policy's name.
         policy: String,
     },
-    /// A unique index of the table, a primary key's or a unique key's among them, or a foreign key of it, does not start with the key's column, or, a foreign key's, references a table that has that column by another first: such a key compares values across keys, and tells one key's rows of another's.
+    /// A unique index of the table, a primary key's or a unique key's among them, an exclusion constraint or a foreign key of it, does not start with the key's column; or an exclusion constraint compares that column by another operator than equality; or a foreign key references a table that has that column by another first: such a key compares values across keys, and tells one key's rows of another's.
     KeyNotFirst {
         /// The table's name.
         table: String,
-        /// The index's or the foreign key's name.
+        /// The index's, the exclusion constraint's or the foreign key's name.
         name: String,
     },
     /// A rewrite rule (`CREATE RULE`) of the table or the view, other than a view's own definition, runs its action with the rights of the table's owner, whom the row rule does not bind.
@@ -246,7 +251,7 @@ pub enum Gap {
     },
 }
 
-/// Reads from the catalogue of `database` what lets a row of one key reach a transaction of another, or of none, where each of the database's own tables, a foreign table among them, in any schema but Postgres's, keeps its key in the column `column`, but those that `outside` names, which carry no key: a table without the column, one whose row rule is not enabled or does not hold the row rule's form, a permissive policy that widens it, a unique index or a foreign key that does not start with the column, a rewrite rule, a trigger, a view that runs with its owner's rights, and a function that does; each in that order, and in the order of their names. The row rule's form is the column, cast to `text` where it is not of that type, equal to the setting [`Bound::SETTING`], read as none where it is missing or empty, as Postgres 17 writes a policy's expression back; a policy written otherwise is read as not holding it, so the check fails closed. A restrictive policy narrows what the row rule lets through, and is read as no gap.
+/// Reads from the catalogue of `database` what lets a row of one key reach a transaction of another, or of none, where each of the database's own tables, a foreign table among them, in any schema but Postgres's, keeps its key in the column `column`, but those that `outside` names, which carry no key: a table without the column, one whose row rule is not enabled or does not hold the row rule's form, a permissive policy that widens it, a unique index, an exclusion constraint or a foreign key that does not start with the column, or an exclusion constraint that compares it by another operator than equality, a rewrite rule, a trigger, a view that runs with its owner's rights, and a function that does; each in that order, and in the order of their names. The row rule's form is the column, cast to `text` where it is not of that type, equal to the setting [`Bound::SETTING`], read as none where it is missing or empty, as Postgres 17 writes a policy's expression back; a policy written otherwise is read as not holding it, so the check fails closed. A restrictive policy narrows what the row rule lets through, and is read as no gap.
 ///
 /// The caller hands the database as its tables' owner, as a context's shape test does: the catalogue holds the same for every role, and the owner reaches all that the check names.
 ///
