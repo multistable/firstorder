@@ -173,7 +173,7 @@
           "$ref": "#/definitions/cpu"
         },
         "memory": {
-          "description": "The memory that the container asks for, which is also its limit: past it, it is stopped. Memory asked for is memory's limit, so that no request can be above its limit.",
+          "description": "The memory that the container asks for, which the chart also writes as its limit, so that no request is above its limit: past it, the container is stopped.",
           "$ref": "#/definitions/memory"
         }
       }
