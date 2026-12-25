@@ -7,9 +7,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::UNJUDGED;
-use crate::registry::design::{self, INDEX};
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::members;
+use crate::registry::design::{self, INDEX};
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.

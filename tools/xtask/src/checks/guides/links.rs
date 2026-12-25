@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::{Kind, Tree, finding, folder_of, hub_of, markdown};
-use crate::registry::design;
 use crate::finding::{Failure, Finding};
+use crate::registry::design;
 
 /// The rule.
 const RULE: &str = "GUIDE-001";
