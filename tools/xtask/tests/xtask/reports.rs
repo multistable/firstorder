@@ -8,7 +8,9 @@ use std::fs;
 use crate::tree::Tree;
 
 /// Each report: its name, the form and the other keys of its check, and the stream that it was printed on.
-const REPORTS: [(&str, &str, u8); 11] = [
+const REPORTS: [(&str, &str, u8); 13] = [
+    ("helm", "helm\"", 1),
+    ("kubeconform", "kubeconform\"", 1),
     ("clippy", "cargo\"", 1),
     ("rustdoc", "cargo\"", 1),
     ("cargo-lint", "cargo\"", 2),
@@ -24,7 +26,7 @@ const REPORTS: [(&str, &str, u8); 11] = [
 
 /// What each tool prints of a fault becomes one finding, and nothing else that it prints does.
 ///
-/// Scenario: each report is printed by a check that ends badly. Among the faults are a test that fails by an error that it returns, and for want of a panic; an example in the documentation; a file that does not parse; a finding of zizmor whose primary place is not its first; a generated file that is stale, and one that is not there yet; a fault of oxlint named from the package that it ran in, and two of no rule, a suppression that silences nothing and code that does not parse, each with its own fix; a fault of ruff with its help, one in a file whose name holds `: ` and the code, one of its formatter in a folder named for its code, one with no help, and code that does not parse, with the fix of a fault of no rule; a setting of the compiler's that it refuses; a lock that does not hold what its manifest asks; a file of tests that does not load, a test that fails in a helper, and an error that no test caught; files whose names hold spaces, commas, colons, `: ` and brackets; and a message that holds a line break, escaped as GitHub's form asks. Beside them stand warnings, sums, and lines that look like a fault's.
+/// Scenario: each report is printed by a check that ends badly. Among the faults are a fault of helm's in a template that names the file and the line of its parse error, one in YAML that names its line, and one of no file, said over two lines; a manifest that kubeconform refuses by two errors, one whose schema is not there, and one that it could not read, beside one that it skipped; a test that fails by an error that it returns, and for want of a panic; an example in the documentation; a file that does not parse; a finding of zizmor whose primary place is not its first; a generated file that is stale, and one that is not there yet; a fault of oxlint named from the package that it ran in, and two of no rule, a suppression that silences nothing and code that does not parse, each with its own fix; a fault of ruff with its help, one in a file whose name holds `: ` and the code, one of its formatter in a folder named for its code, one with no help, and code that does not parse, with the fix of a fault of no rule; a setting of the compiler's that it refuses; a lock that does not hold what its manifest asks; a file of tests that does not load, a test that fails in a helper, and an error that no test caught; files whose names hold spaces, commas, colons, `: ` and brackets; and a message that holds a line break, escaped as GitHub's form asks. Beside them stand warnings, sums, and lines that look like a fault's.
 ///
 /// Expected behavior:
 /// - the run exits 1, with the findings that are written beside the report: each at the file and the line that the tool names, or at the member where it names none, and with the tool's own help as its fix where it gives any, and first the help that gives the code to write.
