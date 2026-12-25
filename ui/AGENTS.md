@@ -22,7 +22,9 @@ The design system, its kit and its tools.
 
 Owns:
 
-- **workspace**: `ui/`, the packages that pnpm installs together from one lock, `ui/pnpm-lock.yaml`. The TypeScript client is no package of it, and has a lock of its own.
+- **workspace (of pnpm)**: `ui/`, the packages that pnpm installs together from one lock. The TypeScript client is no package of it, and has a lock of its own. Another sense than Cargo's workspace, which `crates/AGENTS.md` says.
+- **package (of the workspace)**: `tools` or `packages/kit`, a folder with a `package.json` of its own that pnpm installs from the workspace's lock, and npm never publishes. Another sense than the TypeScript client's package, which `typescript/AGENTS.md` states.
+- **lock (of the workspace)**: `ui/pnpm-lock.yaml`, which its packages share, and which names every package that they install, at one version and by the hash of its bytes. Another sense than a package's lock, which the TypeScript client has.
 - **kit**: the parts that the boards of a canvas and the screens are drawn with; in React, the components of `ui/packages/kit/`.
 - **canvas**: the drawings of the design system, or of a screen, before any code of it is written.
 - **board (of a canvas)**: one drawing of a canvas. Never the board that a project's work flows on, which the context `board` keeps.
@@ -30,9 +32,9 @@ Owns:
 - **look (of a state)**: how the kit draws a state: the shape of its mark, its tone and its word.
 - **shape (of a mark)**: one of the forms that a mark takes, each unlike every other in form or fill, so that a state reads without colour. Never a published shape, which is the wire's.
 - **tone**: the colour that the kit draws a state in, one of the five that its classes `k-tone-` give.
-- **mark**: a state's shape in its tone, in a box of 16 by 16. Assistive technology does not read it, since the state's word stands beside it.
+- **mark (of a state)**: a state's shape in its tone, in a box of 16 by 16. Assistive technology does not read it, since the state's word stands beside it. Another sense than landing's mark, a status that the program sets on a commit.
 
-Reads from [`typescript/AGENTS.md`](../typescript/AGENTS.md): package and lock; from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check.
+Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check.
 
 Never says: ledger; board, alone, for a board of a canvas.
 
