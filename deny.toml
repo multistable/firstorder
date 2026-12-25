@@ -36,7 +36,7 @@ deny = [
     { crate = "aws-sigv4", wrappers = ["aws-runtime", "firstorder-aws"], reason = "AWS's signer of requests: only the one crate of utils for AWS, and the SDK's runtime, name it" },
     { crate = "aws-smithy-http-client", wrappers = ["firstorder-aws"], reason = "the AWS SDK's client of HTTP: only the one crate of utils for AWS names it" },
     { crate = "kube", reason = "Kubernetes: only an infrastructure crate names its driver" },
-    { crate = "object_store", wrappers = ["firstorder-objects"], reason = "an object store: its one crate of utils, and the lake's infrastructure, which hands a store to the engine of its queries, name its driver" },
+    { crate = "object_store", wrappers = ["firstorder-objects"], reason = "an object store: only its one crate of utils names its driver" },
     { crate = "octocrab", wrappers = ["firstorder-landing-infrastructure"], reason = "GitHub: only an infrastructure crate names its driver" },
     { crate = "sqlx", wrappers = ["firstorder-access-infrastructure", "firstorder-board-infrastructure", "firstorder-flow-infrastructure", "firstorder-pg"], reason = "a database: only its infrastructure crates and the one crate of utils that they share name its driver" },
     { crate = "temporalio-sdk", reason = "Temporal: only its own crate of processes names its driver" },
