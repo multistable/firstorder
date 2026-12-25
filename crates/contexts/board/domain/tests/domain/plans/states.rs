@@ -220,14 +220,15 @@ fn a_piece_that_the_plan_no_longer_holds_and_was_never_cut_is_dropped() {
 
 /// A criterion is met once a piece proves it or a milestone asks for it, every piece that proves it has landed, and every milestone that asks for it has passed; a landed piece that a later revision no longer lists still proves it, and one that the plan dropped proves nothing.
 ///
-/// Scenario: criterion 1 of the tests' plan, which `read` proves and `pilot` asks for: with nothing cut and `pilot` passed; with `read`'s card working, in done and in dropped, with and without `pilot` passed; criterion 2, which a plan holds and nothing proves or asks for; criterion 1 beside a later revision that holds neither `read` nor `pilot`'s ask, with `read` cut as it was, in done, in dropped and working; and beside one whose `read` proves it and whose `pilot` asks for nothing.
+/// Scenario: criterion 1 of the tests' plan, which `read` proves and `pilot` asks for: with nothing cut and `pilot` passed; with `read`'s card working, in done and in dropped, with and without `pilot` passed; criterion 2, which a plan holds and nothing proves or asks for; criterion 1 beside a later revision that holds neither `read` nor `pilot`'s ask, with `read` cut as it was, in done, in dropped and working; beside one whose `read` proves it and whose `pilot` asks for nothing; and beside a later revision that no longer holds `read` and whose `pilot` still asks for it.
 ///
 /// Expected behavior:
 /// - criterion 1 is not met while `read` is not cut, while its card works, while it closed in dropped, or while `pilot` has not passed;
 /// - it is met once `read` is in done and `pilot` has passed;
 /// - criterion 2 is not met;
 /// - beside the later revision, it is met where `read` landed, and is not where `read` was dropped or works, since then nothing proves or asks for it;
-/// - beside the revision whose milestone asks for nothing, it is met once `read` is in done, `pilot` not passed.
+/// - beside the revision whose milestone asks for nothing, it is met once `read` is in done, `pilot` not passed;
+/// - beside the later revision whose `pilot` asks for it, it is met once `pilot` has passed, whether `read` was dropped or works, since `read` proves nothing there; and not while `pilot` has not passed, though `read` landed.
 #[test]
 fn a_criterion_is_met_once_its_pieces_have_landed_and_its_milestones_have_passed() {
     let one = NonZeroU32::new(1).unwrap();
@@ -250,6 +251,12 @@ fn a_criterion_is_met_once_its_pieces_have_landed_and_its_milestones_have_passed
         "{LEAST}{}",
         PIECES.replace("criteria = [1]\n", "")
     ));
+    let asked_later = plan(&format!(
+        "{LEAST}{}",
+        PIECES
+            .replace("id = \"read\"", "id = \"gone\"")
+            .replace("proves = [1]\n", "done_when = \"Gone.\"\n")
+    ));
 
     assert!(!met(one, &whole(), &BTreeMap::new(), &pilot));
     assert!(!met(one, &whole(), &working, &pilot));
@@ -261,6 +268,9 @@ fn a_criterion_is_met_once_its_pieces_have_landed_and_its_milestones_have_passed
     assert!(!met(one, &later_revision, &dropped, &pilot));
     assert!(!met(one, &later_revision, &working, &pilot));
     assert!(met(one, &unasked, &done, &none));
+    assert!(met(one, &asked_later, &dropped, &pilot));
+    assert!(met(one, &asked_later, &working, &pilot));
+    assert!(!met(one, &asked_later, &done, &none));
 }
 
 /// The ids that the property's pieces and milestones take.

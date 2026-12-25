@@ -67,11 +67,11 @@ pub fn piece_state(
     {
         return PieceState::Coarse;
     }
-    let met = piece
+    let needs_met = piece
         .needs
         .iter()
         .all(|needed| landed(needed, cut) || passed.contains(needed));
-    if met {
+    if needs_met {
         PieceState::Ready
     } else {
         PieceState::Waiting
