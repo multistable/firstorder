@@ -21,10 +21,13 @@ ALTER TABLE policies ENABLE ROW LEVEL SECURITY;
 -- and a policy with its boards, and reads all of these. Of the log it keeps the kinds of
 -- the board's own commands alone, by a restrictive policy that lets through the kinds
 -- that it names and no other, so that a kind that the program adds later is refused it
--- until a migration names it. The platform's database role serves the platform: it reads
--- every table, and keeps the lines of the platform's own commands and of the engine's
--- kinds on a card that it locks, with the card's revision and the head; it creates no
--- card, keeps no receipt, link or policy, and changes no board. The platform's reads
+-- until a migration names it. The platform's database role serves the platform, and is
+-- granted what the platform's calls use today: it locks a card and reads its lines, reads
+-- the policy in force and follows the log, and keeps the lines of the platform's own
+-- commands and of the engine's kinds on a card that it locks, with the card's revision and
+-- the head; it reads no board, receipt or link, creates no card, keeps no receipt, link or
+-- policy, and changes no board. Each role is granted a right when a call of its needs it,
+-- and no sooner. The platform's reads
 -- every organisation's head in a transaction bound to none, ids and numbers alone, so that
 -- one read finds each organisation whose log has moved; bound to an organisation, it
 -- reads that organisation's head alone, as anyone does. Neither deletes a row but a
@@ -68,7 +71,7 @@ BEGIN
     EXECUTE format('GRANT SELECT, INSERT, UPDATE ON boards, cards, head TO %I', callers);
     EXECUTE format('GRANT SELECT, INSERT ON events, keys, policies TO %I', callers);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON links TO %I', callers);
-    EXECUTE format('GRANT SELECT ON boards, keys, links, policies TO %I', platform);
+    EXECUTE format('GRANT SELECT ON policies TO %I', platform);
     EXECUTE format('GRANT SELECT, UPDATE ON cards TO %I', platform);
     EXECUTE format('GRANT SELECT, INSERT ON events TO %I', platform);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE ON head TO %I', platform);

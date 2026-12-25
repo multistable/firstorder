@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The organisation and the board that each line of the log says: the rows kept before either was said are the organisation `local`'s and their lines take their card's board, each line that a unit appends on a card takes its card's, and a line about the organisation names none.
+//! The organisation and the board that each line of the log says: the rows kept before the tables carried the organisation are the organisation `local`'s, the lines kept before a line said its board take their card's, each line that a unit appends on a card takes its card's, and a line about the organisation names none.
 
 use std::num::NonZeroU16;
 
@@ -19,20 +19,12 @@ fn noted() -> Event {
     })
 }
 
-/// The rows that a release before the board's tables carried the organisation kept, which name none, are the organisation `local`'s, the one that each such release served, and each line that it kept on a card takes the board of its card, as its row says it.
-///
-/// Scenario: on an empty database, the board's migrations before the one that gives its tables the organisation are run under their history; the boards `main` and `side` are kept by hand, a card on each, a line on each card and the head, naming no organisation, as such a release keeps them; then the board's migrations all run, and every row's organisation, the head's number and the lines' boards are read.
-///
-/// Expected behavior:
-/// - the migrations run;
-/// - every row of the boards, the cards, the lines and the head is `local`'s, and its head stands at 2;
-/// - the line on the card of `main` says `main`, and the line on the card of `side` says `side`.
-#[tokio::test]
-async fn the_rows_kept_before_are_the_local_organisations_and_their_lines_take_their_cards_board() {
+/// Returns an empty database on which a release before ran the board's migrations below `first` under their history, and kept by hand, naming no organisation, the boards `main` and `side`, a card on each, a line on each card and the head at 2; with what a run of all the board's migrations then answered.
+async fn kept_before(first: i64) -> (Empty, Result<(), Failure>) {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
     let before: Vec<_> = sqlx::migrate!()
         .iter()
-        .filter(|migration| migration.version < 4)
+        .filter(|migration| migration.version < first)
         .cloned()
         .collect();
     pg::migrate(
@@ -57,8 +49,43 @@ async fn the_rows_kept_before_are_the_local_organisations_and_their_lines_take_t
         )
         .await
         .unwrap();
-
     let migrated = migrate(empty.database(), TestDatabase::ROLES).await;
+    (empty, migrated)
+}
+
+/// The lines that the log held before its lines said their board each take the board of their card, as its row says it.
+///
+/// Scenario: on an empty database, the board's migrations up to the one before lines say their board are run under their history; the boards `main` and `side` are kept, a card on each, and a line on each card; then the board's migrations all run, the one that makes lines say their board among them, and the lines' boards are read in their order.
+///
+/// Expected behavior:
+/// - the migrations run;
+/// - the line on the card of `main` says `main`, and the line on the card of `side` says `side`.
+#[tokio::test]
+async fn the_lines_kept_before_take_their_cards_board() {
+    let (empty, migrated) = kept_before(5).await;
+    let mut reading = empty.database().begin().await.unwrap();
+    let boards: Vec<Option<String>> = sqlx::query_scalar("SELECT board FROM events ORDER BY seq")
+        .fetch_all(reading.connection())
+        .await
+        .unwrap();
+    drop(reading);
+    empty.remove().await.unwrap();
+
+    assert_eq!(migrated, Ok(()));
+    assert_eq!(boards, [Some("main".to_owned()), Some("side".to_owned())]);
+}
+
+/// The rows that a release before the board's tables carried the organisation kept, which name none, are the organisation `local`'s, the one that each such release served, its head among them.
+///
+/// Scenario: on an empty database, the board's migrations before the one that gives its tables the organisation are run under their history; the boards `main` and `side` are kept, a card on each, a line on each card and the head, naming no organisation, as such a release keeps them; then the board's migrations all run, and the organisation of every row, and the number of `local`'s head, are read.
+///
+/// Expected behavior:
+/// - the migrations run;
+/// - each of the seven rows of the boards, the cards, the lines and the head is `local`'s, and no other organisation's;
+/// - `local`'s head stands at 2.
+#[tokio::test]
+async fn the_rows_kept_before_the_organisation_are_the_local_organisations() {
+    let (empty, migrated) = kept_before(4).await;
     let mut reading = empty.database().begin().await.unwrap();
     let organisations: Vec<(String, i64)> = sqlx::query_as(
         "SELECT org, count(*) FROM (SELECT org FROM boards UNION ALL SELECT org FROM cards
@@ -72,17 +99,12 @@ async fn the_rows_kept_before_are_the_local_organisations_and_their_lines_take_t
         .fetch_one(reading.connection())
         .await
         .unwrap();
-    let boards: Vec<Option<String>> = sqlx::query_scalar("SELECT board FROM events ORDER BY seq")
-        .fetch_all(reading.connection())
-        .await
-        .unwrap();
     drop(reading);
     empty.remove().await.unwrap();
 
     assert_eq!(migrated, Ok(()));
     assert_eq!(organisations, [("local".to_owned(), 7)]);
     assert_eq!(head, 2);
-    assert_eq!(boards, [Some("main".to_owned()), Some("side".to_owned())]);
 }
 
 /// A line that names no card, of a kind and a shape that this program knows, that does not read is `Corrupt` in a replay as in a follow, in the same words.
