@@ -235,6 +235,29 @@ async fn a_session_reads_as_ended_once_the_server_ended_it_and_not_while_it_live
     assert_eq!(never, Ok(true));
 }
 
+/// The waiter stops asking within its own time where no session comes to wait, and answers none, so that a test whose session never waits fails in its own words before the runner's time limit.
+///
+/// Scenario: on a test database where no session waits for a lock, the test asks the waiter, at once with a transaction of that database that sleeps 3 s on the server: past the waiter's own 2 s and under the runner's 4 s. Whichever ends first is the answer.
+///
+/// Expected behavior:
+/// - the waiter answers before the sleep ends, and answers that no session waits.
+#[tokio::test]
+async fn the_waiter_stops_within_its_own_time_where_no_session_waits() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let mut sleeping = test.database().begin().await.unwrap();
+
+    let answered = tokio::select! {
+        waiter = test.waiter() => Some(waiter),
+        _ = sqlx::query("SELECT pg_sleep(3)").execute(sleeping.connection()) => None,
+    };
+    drop(sleeping);
+    test.remove().await.unwrap();
+
+    assert_eq!(answered, Some(Ok(None)));
+}
+
 /// A transaction holds a waiter where a session waits for a lock that it holds, and not where the session waits for another transaction's.
 ///
 /// Scenario: on a test database, two transactions each hold the lock of a history of their own, `first` and `second`; a third asks for the lock of `second`, and waits. Once the server shows a session waiting, each holder asks whether it holds a waiter, and then the holder of `second` lets its lock go.

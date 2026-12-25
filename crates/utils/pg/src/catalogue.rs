@@ -38,8 +38,8 @@ const NAMES: &str = "SELECT c.oid::int8, c.oid::regclass::text FROM pg_class c
     JOIN pg_namespace s ON s.oid = c.relnamespace
     WHERE c.relkind IN ('r', 'p', 'f') AND s.nspname NOT IN ('pg_catalog', 'information_schema')";
 
-/// Sets, for the rest of the check's transaction, the search path under which it reads a policy's expression: Postgres's catalogue alone, with the session's temporary schema named after it, since that one is searched first where it is not named. Postgres writes a name back without its schema only where the search path finds it first, so that every function, operator and type but Postgres's own is then written with its schema, and one of another schema that takes the name of one of Postgres's own, as a `current_setting` that a caller's search path puts first does, never reads as Postgres's.
-const CATALOGUE_ALONE: &str = "SELECT set_config('search_path', 'pg_catalog, pg_temp', true)";
+/// Sets, for the rest of the check's transaction, the search path under which it reads a policy's expression: Postgres's catalogue alone, with the session's temporary schema named after it, since that one is searched first where it is not named. It is a statement and calls no function, so that no name of it is looked up on the caller's path, which a function of another schema named `set_config` could otherwise take; and `SET LOCAL` ends with the transaction, whether it is finished or dropped. Postgres writes a function's name back without its schema only where the search path finds it first, so that a function of another schema that takes the name of one of Postgres's own, as a `current_setting` that a caller's search path puts first does, is then written with its schema, and never reads as Postgres's.
+const CATALOGUE_ALONE: &str = "SET LOCAL search_path = pg_catalog, pg_temp";
 
 /// Each table that has the column `$1` and whose row rule is not enabled, or has no policy for every command, permissive, whose expression is the row rule's form and whose check is that form or none, which Postgres reads as the expression, by its name of [`NAMES`], the oids `$3` beside the names `$4`, or as the search path writes it where those lack it.
 const UNRULED: &str = tables!(
@@ -300,7 +300,7 @@ pub enum Gap {
     },
 }
 
-/// Reads from the catalogue of `database` what lets a row of one key reach a transaction of another, or of none, where each of the database's own tables, a foreign table among them, in any schema but Postgres's, keeps its key in the column `column`, but those that `outside` names, which carry no key, each as Postgres writes its name, with its schema where the search path does not reach it: a table without the column, one whose row rule is not enabled or does not hold the row rule's form, a permissive policy that widens it, a unique index, an exclusion constraint or a foreign key that does not start with the column, or an exclusion constraint that compares it by another operator than equality, a rewrite rule, a trigger, a view that runs with its owner's rights, and a function that does; each in that order, and in the order of their names. The row rule's form is the column, cast to `text` where it is not of that type, equal to the setting [`Bound::SETTING`], read as none where it is missing or empty, as Postgres 17 writes a policy's expression back under a search path of its catalogue alone, which writes a function, an operator or a type of any other schema with that schema; a policy written otherwise is read as not holding it, so the check fails closed. A restrictive policy narrows what the row rule lets through, and is read as no gap.
+/// Reads from the catalogue of `database` what lets a row of one key reach a transaction of another, or of none, where each of the database's own tables, a foreign table among them, in any schema but Postgres's, keeps its key in the column `column`, but those that `outside` names, which carry no key, each as Postgres writes its name, with its schema where the search path does not reach it: a table without the column, one whose row rule is not enabled or does not hold the row rule's form, a permissive policy that widens it, a unique index, an exclusion constraint or a foreign key that does not start with the column, or an exclusion constraint that compares it by another operator than equality, a rewrite rule, a trigger, a view that runs with its owner's rights, and a function that does; each in that order, and in the order of their names. The row rule's form is the column, cast to `text` where it is not of that type, equal to the setting [`Bound::SETTING`], read as none where it is missing or empty, as Postgres 17 writes a policy's expression back under a search path of its catalogue alone, which writes a function of any other schema with that schema; a policy written otherwise is read as not holding it. The check does not yet see an operator or a cast of another schema where Postgres writes the expression without it, as an operator inside `nullif` or a cast to `text` through a function: such a policy can print as the row rule's form. A restrictive policy narrows what the row rule lets through, and is read as no gap.
 ///
 /// The caller hands the database as its tables' owner, as a context's shape test does: the catalogue holds the same for every role, and the owner reaches all that the check names.
 ///
@@ -330,7 +330,7 @@ pub struct Across<'a> {
     pub role: &'a str,
 }
 
-/// Reads the gaps that [`keyed`] reads, where the read `across` is no gap: a policy of a table that it names, for `SELECT` alone, for its role alone, whose expression is the form of a read bound to none, as Postgres 17 writes it back under its catalogue's search path alone, is no widening: a `current_setting` of another schema is written with that schema, and so is no such form. Every other policy that widens the row rule is one, the same policy for every command, for another role, for every role or on another table among them. Each role but a superuser that is a member of its role, directly or through others, is a gap of its own, as [`Gap::Member`] says. And each column of a table that it names, other than the key's, whose type is none of Postgres's own `smallint`, `integer`, `bigint`, `uuid`, `date`, `timestamp` and `timestamptz`, or a domain over one of them, is a gap of its own: such a read takes ids, numbers, dates and timestamps alone, and a type of one of those names in another schema is none of Postgres's own, whatever the search path. The gaps come in [`keyed`]'s order, those of a member after the policies', then those of a column, each in the order of their names, a column's by its table's first. A caller that names no table is read as [`keyed`] reads it.
+/// Reads the gaps that [`keyed`] reads, where the read `across` is no gap: a policy of a table that it names, for `SELECT` alone, for its role alone, whose expression is the form of a read bound to none, as Postgres 17 writes it back under its catalogue's search path alone, is no widening: a `current_setting` of another schema is written with that schema, and so is no such form, though an operator of another schema inside its `nullif` is not yet seen, as [`keyed`] says. Every other policy that widens the row rule is one, the same policy for every command, for another role, for every role or on another table among them. Each role but a superuser that is a member of its role, directly or through others, is a gap of its own, as [`Gap::Member`] says. And each column of a table that it names, other than the key's, whose type is none of Postgres's own `smallint`, `integer`, `bigint`, `uuid`, `date`, `timestamp` and `timestamptz`, or a domain over one of them, is a gap of its own: such a read takes ids, numbers, dates and timestamps alone, and a type of one of those names in another schema is none of Postgres's own, whatever the search path. The gaps come in [`keyed`]'s order, those of a member after the policies', then those of a column, each in the order of their names, a column's by its table's first. A caller that names no table is read as [`keyed`] reads it.
 ///
 /// # Errors
 ///
@@ -348,7 +348,8 @@ pub async fn keyed_across(
         .await
         .map_err(read)?;
     let objects = object_gaps(&mut *connection).await.map_err(read)?;
-    // Last: it sets the catalogue's own search path for the rest of the transaction.
+    // Last: it sets the catalogue's own search path for the rest of this transaction, which
+    // `finish` commits and a failure's early return drops, either of which ends the path.
     let policies = policy_gaps(connection, column, across)
         .await
         .map_err(read)?;
@@ -412,7 +413,7 @@ async fn policy_gaps(
 ) -> Result<Vec<Gap>, sqlx::Error> {
     let tables: Vec<(i64, String)> = sqlx::query_as(NAMES).fetch_all(&mut *connection).await?;
     let (oids, names): (Vec<i64>, Vec<String>) = tables.into_iter().unzip();
-    sqlx::query(CATALOGUE_ALONE)
+    sqlx::raw_sql(CATALOGUE_ALONE)
         .execute(&mut *connection)
         .await?;
     let unruled: Vec<String> = sqlx::query_scalar(UNRULED)

@@ -120,6 +120,8 @@ fn wider(name: &str, [reader, inherits, sets, through]: [&str; 4]) -> String {
         CREATE POLICY everything ON looked FOR SELECT TO {reader} USING (true);
         CREATE FUNCTION public.current_setting(text, boolean) RETURNS text
             LANGUAGE sql AS 'SELECT NULL::text';
+        CREATE FUNCTION public.set_config(text, text, boolean) RETURNS text
+            LANGUAGE sql AS 'SELECT NULL::text';
         CREATE POLICY shadowed ON looked FOR SELECT TO {reader}
             USING (nullif(public.current_setting('firstorder.key', true), '') IS NULL);
         CREATE TABLE unnamed (org text NOT NULL PRIMARY KEY, seq bigint NOT NULL);
@@ -133,15 +135,16 @@ fn wider(name: &str, [reader, inherits, sets, through]: [&str; 4]) -> String {
     )
 }
 
-/// Each policy wider than a named read across keys is a gap: for every command, for another command, for another role, for every role, for that role and another, over another setting, over that form or more, letting every row through, over a `current_setting` of another schema that the search path puts first, or on a table that is not named; a row rule over that function holds no row rule; each role but a superuser that is a member of the read's role, as it inherits that role's rights, as it may only set its role to it, or as a member of such a member, is a gap; and on a named table each column, other than the key, of a type that is none of Postgres's own allowed ones is a gap, a type that takes the name `uuid` in another schema that the search path puts first among them.
+/// Each policy wider than a named read across keys is a gap: for every command, for another command, for another role, for every role, for that role and another, over another setting, over that form or more, letting every row through, over a `current_setting` of another schema that the search path puts first, beside a `set_config` of that schema, or on a table that is not named; a row rule over that function holds no row rule; each role but a superuser that is a member of the read's role, as it inherits that role's rights, as it may only set its role to it, or as a member of such a member, is a gap; and on a named table each column, other than the key, of a type that is none of Postgres's own allowed ones is a gap, a type that takes the name `uuid` in another schema that the search path puts first among them.
 ///
-/// Scenario: on an empty database made with [`OTHER`], the superuser plants the read's role and three of its members: one that inherits its rights and may not set its role to it, one that may set its role to it and inherits nothing, and a member of the first. Then, as the migrations' role, it sets the database's search path to `public` before `pg_catalog`; makes in `public` a type `uuid` over `text`, and domains over it, over `text`, over that domain, over `bigint` and over that one, a type over `text` and an enum; and makes the table `looked`, keyed first in its primary key, with a number and fifteen columns: a `text`, a `jsonb`, a `bytea`, the domain over `text`, the `uuid` of `public`, the domain over it, a `varchar`, an array of `bigint`, the type over `text`, the domain over the domain over `text`, the enum, a `json`, a range of `bigint`, an array of the domain over `bigint` and the domain over that domain; under the row rule, with eight policies: one for every command for the read's role where none is bound, one for `UPDATE` for it so, one for `SELECT` for [`OTHER`] so, one for every role so, one for both roles so, one for the read's role where none is bound in another setting, one for it where none is bound or the number is above zero, one for it that lets every row through, and, once a function `current_setting` of `public` that takes what Postgres's takes is made, one for it where none is bound by that function; the table `unnamed`, keyed, under the row rule, with the one policy that a named read holds; and the table `shadowed`, keyed, whose one policy is the row rule's over that function. On a new connection, which takes the search path, the catalogue is read for the key `org` with the read of `looked` alone for the read's role named. The planted roles are dropped with the tables.
+/// Scenario: on an empty database made with [`OTHER`], the superuser plants the read's role and three of its members: one that inherits its rights and may not set its role to it, one that may set its role to it and inherits nothing, and a member of the first. Then, as the migrations' role, it sets the database's search path to `public` before `pg_catalog`; makes in `public` a type `uuid` over `text`, and domains over it, over `text`, over that domain, over `bigint` and over that one, a type over `text` and an enum; and makes the table `looked`, keyed first in its primary key, with a number and fifteen columns: a `text`, a `jsonb`, a `bytea`, the domain over `text`, the `uuid` of `public`, the domain over it, a `varchar`, an array of `bigint`, the type over `text`, the domain over the domain over `text`, the enum, a `json`, a range of `bigint`, an array of the domain over `bigint` and the domain over that domain; under the row rule, with eight policies: one for every command for the read's role where none is bound, one for `UPDATE` for it so, one for `SELECT` for [`OTHER`] so, one for every role so, one for both roles so, one for the read's role where none is bound in another setting, one for it where none is bound or the number is above zero, one for it that lets every row through, and, once a function `current_setting` of `public` that takes what Postgres's takes is made, and a function `set_config` of `public` that does too, both answering none, one for it where none is bound by that function; the table `unnamed`, keyed, under the row rule, with the one policy that a named read holds; and the table `shadowed`, keyed, whose one policy is the row rule's over that function. On a new database handle of one connection, which takes the search path, the catalogue is read for the key `org` with the read of `looked` alone for the read's role named; then the search path is read on that connection. The planted roles are dropped with the tables.
 ///
 /// Expected behavior:
 /// - `shadowed` holds no row rule;
 /// - each of `looked`'s nine policies widens the rule, and so do `shadowed`'s and `unnamed`'s;
 /// - each of the three members reads as the read's role;
-/// - each of `looked`'s fifteen columns carries more than a number, and its number carries nothing.
+/// - each of `looked`'s fifteen columns carries more than a number, and its number carries nothing;
+/// - the `set_config` of `public` takes nothing of the check, and its search path ends with its transaction: the connection's is the database's again.
 #[tokio::test]
 async fn each_wider_read_across_keys_and_each_column_that_carries_more_is_a_gap() {
     let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[OTHER])
@@ -161,6 +164,12 @@ async fn each_wider_read_across_keys_and_each_column_that_carries_more_is_a_gap(
         .await
         .unwrap();
     let gaps = keyed_across(&anew, "org", &[], read).await;
+    let mut after = anew.begin().await.unwrap();
+    let path: String = sqlx::query_scalar("SHOW search_path")
+        .fetch_one(after.connection())
+        .await
+        .unwrap();
+    after.finish().await.unwrap();
     run(
         &test,
         format!(
@@ -209,6 +218,7 @@ async fn each_wider_read_across_keys_and_each_column_that_carries_more_is_a_gap(
         .map(carries),
     );
     assert_eq!(gaps, Ok(expected));
+    assert_eq!(path, "public, pg_catalog");
 }
 
 /// Returns the expression of `looked`'s policy `policy`, as Postgres writes it back.
