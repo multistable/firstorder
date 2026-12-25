@@ -404,7 +404,7 @@ fn every_lint_of_the_workspace_has_a_planted_fault() {
     }
 }
 
-/// Writes what `gen` writes once the planted crates have joined the workspace, and plants the stale schema again. `gen` leaves the planted folder, which no type writes, and fails on it as `gen --check` does.
+/// Writes what `gen` writes once the planted crates have joined the workspace, and plants the stale schema and the linked one again. `gen` leaves the planted folder, which no type writes, and fails on it as `gen --check` does.
 fn regenerated(tree: &Tree, tool: &str) {
     // The planted crates join the workspace, and so the map of `crates/`'s hub: `gen` writes their lines, as a change that adds a crate would.
     let generated = tree.run(&format!("{tool} gen"));
@@ -417,14 +417,32 @@ fn regenerated(tree: &Tree, tool: &str) {
     // It writes the schema back too, whose stale copy is planted again.
     let schema = tree.read("contracts/describe.json");
     tree.write("contracts/describe.json", &(schema + "\n"));
+    // In place of the link it writes a file, and what the link pointed at keeps its bytes; the link is planted again.
+    let link = tree.run("test -L contracts/listing.json");
+    assert_eq!(
+        link.exit,
+        Some(1),
+        "`contracts/listing.json` is still a link"
+    );
+    let listing = tree.read("contracts/listing.json");
+    assert_eq!(tree.read("target/listing.json"), listing);
+    linked(tree);
 }
 
-/// Plants the faults that stand outside the code, and returns where each is: a schema changed without the type that it is written from, a folder among the schemas that no type writes, and an action taken by its tag, which the member's own check of the workflows refuses.
-fn outside(tree: &Tree) -> [String; 5] {
+/// Puts a link at `contracts/listing.json` in place of the file, to a copy of it in `target/`, whose bytes are what the generator writes.
+fn linked(tree: &Tree) {
+    tree.run("cp contracts/listing.json target/listing.json");
+    tree.run("rm contracts/listing.json");
+    tree.run("ln -s ../target/listing.json contracts/listing.json");
+}
+
+/// Plants the faults that stand outside the code, and returns where each is: a schema changed without the type that it is written from, a folder among the schemas that no type writes, a schema held by a link to an equal copy, and an action taken by its tag, which the member's own check of the workflows refuses.
+fn outside(tree: &Tree) -> [String; 6] {
     let schema = tree.read("contracts/describe.json");
     tree.write("contracts/describe.json", &(schema + "\n"));
     // An empty folder, so that no check but the generator's reads a file in it.
     tree.run("mkdir contracts/planted");
+    linked(tree);
     let workflow = "name: a\non: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false\n";
     tree.write(".github/workflows/planted.yml", workflow);
     // A page of `docs/`, whose member owes no check, is held by the repository's checks: a secret, and a dead link of its hub.
@@ -441,6 +459,7 @@ fn outside(tree: &Tree) -> [String; 5] {
     [
         "contracts/describe.json:1: gen".to_owned(),
         "contracts/planted:1: gen".to_owned(),
+        "contracts/listing.json:1: gen".to_owned(),
         ".github/workflows/planted.yml:8: unpinned-uses".to_owned(),
         "docs/planted.md:1: github-pat".to_owned(),
         format!("docs/AGENTS.md:{line}: GUIDE-001"),
