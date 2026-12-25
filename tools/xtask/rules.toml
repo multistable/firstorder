@@ -212,7 +212,7 @@ shown = ["clippy/allow_attributes", "clippy/allow_attributes_without_reason", "r
 unseen = "An `allow` that a macro writes, and a comment that turns ast-grep off and that a macro writes. It cannot itself be suppressed."
 
 [LOG-001]
-rule = "The program writes its log lines through one logger, which its host sets up once on the writer that `main` hands it: each log line one JSON object on standard error, of the targets and at the levels that `FIRSTORDER_LOG` names in the syntax of `tracing-subscriber`'s filter of targets, and by default of the program's own targets at `warn` and above, and of no dependency; standard output stays the answer alone."
+rule = "The program writes its log lines through one logger, which its host sets up once on the writer that `main` hands it: each log line one JSON object on standard error, of the targets and at the levels that `FIRSTORDER_LOG` names in the syntax of `tracing-subscriber`'s filter of targets, its bare level the program's own targets' alone, and of a dependency only where it names the dependency's target; by default, and where the value is empty, of the program's own targets at `warn` and above, and of no dependency; a value with a bare word that is no level, or that the filter does not read, leaves the default and is told by one log line that never holds it; standard output stays the answer alone."
 because = "so that what an operator reads of the program can be searched, and what a caller parses is never mixed with it"
 fix = "Write a log line with a macro of `tracing`, which the host's logger writes; set up no other logger, and print nothing."
 held = ["crates/hosts/firstorder/src/logging.rs", "Cargo.toml", "clippy.toml"]

@@ -138,7 +138,7 @@ fn the_default_admits_the_programs_own_targets_at_warn() {
     assert_eq!(admitted, [true, true, false, false]);
 }
 
-/// A value of the variable is read in the syntax of the filter of targets: a level for every target, and a level for one.
+/// A value of the variable is read in the syntax of the filter of targets: a bare level for the program's own targets, and a level for one target.
 ///
 /// Scenario: the filter is read from `info,sqlx=debug`, and from `firstorder=trace`, and asked of the program's targets and of the database's driver.
 ///
@@ -163,9 +163,67 @@ fn a_value_is_read_in_the_filters_own_syntax() {
     assert_eq!(admitted, [true, false, true, true, false]);
 }
 
-/// A value that the filter does not read, or that is no text, leaves the default in force, and is told as unread.
+/// A bare level is the program's own targets' alone: a dependency's log lines are written only where the value names its target.
 ///
-/// Scenario: the filter is read from a level that is none, `firstorder=loud`, and from a value that is no UTF-8.
+/// Scenario: the filter is read from `warn`, from `trace`, and from `trace,sqlx::query=debug`, and asked of the program's targets, of the database's driver's reading of an address, and of its queries.
+///
+/// Expected behavior:
+/// - none was unread;
+/// - `warn` admits the program's lines at `warn` and not at `info`, and `trace` its lines at `trace`;
+/// - neither admits a line of the driver, at `error` either;
+/// - `trace,sqlx::query=debug` admits the driver's queries at `debug`, and not its reading of an address, whose target does not open with the one that it names.
+#[test]
+fn a_bare_level_is_the_programs_own_targets_alone() {
+    let [
+        (warn, warn_unread),
+        (trace, trace_unread),
+        (named, named_unread),
+    ] = ["warn", "trace", "trace,sqlx::query=debug"]
+        .map(|given| filter(Some(OsString::from(given))));
+
+    let admitted = [
+        warn.would_enable("firstorder::logging::engine", &Level::WARN),
+        warn.would_enable("firstorder", &Level::INFO),
+        trace.would_enable("firstorder_board_api", &Level::TRACE),
+        warn.would_enable("sqlx_postgres::options::parse", &Level::WARN),
+        trace.would_enable("sqlx_postgres::options::parse", &Level::ERROR),
+        trace.would_enable("sqlx::query", &Level::ERROR),
+        named.would_enable("sqlx::query", &Level::DEBUG),
+        named.would_enable("sqlx_postgres::options::parse", &Level::WARN),
+    ];
+
+    assert!(!warn_unread && !trace_unread && !named_unread);
+    assert_eq!(
+        admitted,
+        [true, false, true, false, false, false, true, false]
+    );
+}
+
+/// An empty value, or one of spaces alone, is the default, as no value is, and is not told.
+///
+/// Scenario: the filter is read from the empty value and from two spaces.
+///
+/// Expected behavior:
+/// - neither is unread;
+/// - each admits the program's lines at `warn` and not at `info`, and no line of the database's driver.
+#[test]
+fn an_empty_value_is_the_default() {
+    for given in ["", "  "] {
+        let (read, unread) = filter(Some(OsString::from(given)));
+
+        assert!(!unread, "{given:?}");
+        assert!(read.would_enable("firstorder", &Level::WARN), "{given:?}");
+        assert!(!read.would_enable("firstorder", &Level::INFO), "{given:?}");
+        assert!(
+            !read.would_enable("sqlx::query", &Level::ERROR),
+            "{given:?}"
+        );
+    }
+}
+
+/// A value that the filter does not read, that holds a bare word that is no level, a target with a space in it, or that is no text, leaves the default in force, and is told as unread.
+///
+/// Scenario: the filter is read from a level that is none, `firstorder=loud`; from the bare words `wran`, `warning` and `firstorder`; from `,`, whose two words are empty; from a level, a line's end and a target; and from a value that is no UTF-8.
 ///
 /// Expected behavior:
 /// - each is unread;
@@ -174,6 +232,11 @@ fn a_value_is_read_in_the_filters_own_syntax() {
 fn an_unread_value_leaves_the_default() {
     for given in [
         OsString::from("firstorder=loud"),
+        OsString::from("wran"),
+        OsString::from("warning"),
+        OsString::from("firstorder"),
+        OsString::from(","),
+        OsString::from("warn\nsqlx=trace"),
         OsString::from_vec(vec![0xff]),
     ] {
         let (read, unread) = filter(Some(given.clone()));
