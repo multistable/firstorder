@@ -173,10 +173,47 @@ impl Evaluated {
     }
 }
 
+/// What a `$ref` does with the keywords beside it, by the draft of JSON Schema that the schema names in its `$schema`.
+#[derive(Clone, Copy)]
+enum Siblings {
+    /// It applies beside them, as from the draft 2019-09 on, which helm reads a schema as where it names none: the schema that it names stands in the place of the object that holds it.
+    Kept,
+    /// It replaces them, as in the drafts before it: the schema that it names stands where nothing of that object closes it.
+    Replaced,
+}
+
+/// The drafts of JSON Schema under which a `$ref` applies beside the keywords beside it, by their address after its scheme and with no `#`.
+const KEPT: [&str; 2] = [
+    "json-schema.org/draft/2019-09/schema",
+    "json-schema.org/draft/2020-12/schema",
+];
+
+impl Siblings {
+    /// Returns what a `$ref` does beside the keywords of `schema`, by the draft that its `$schema` names; under one that is not known, it replaces them, so that no `unevaluatedProperties` that the draft does not read judges a definition closed.
+    fn of(schema: &Value) -> Self {
+        let Some(draft) = schema.get("$schema") else {
+            return Self::Kept;
+        };
+        let draft = draft.as_str().unwrap_or_default();
+        let draft = draft
+            .strip_prefix("https://")
+            .or_else(|| draft.strip_prefix("http://"))
+            .unwrap_or(draft);
+        let draft = draft.strip_suffix('#').unwrap_or(draft);
+        if KEPT.contains(&draft) {
+            Self::Kept
+        } else {
+            Self::Replaced
+        }
+    }
+}
+
 /// A walk over a schema, with the definitions that it judges to stand in the place of a closed object.
 struct Walk<'a> {
     /// The pointer of each definition that is judged to stand in the place of an object that `unevaluatedProperties` closes.
     closed: &'a BTreeSet<String>,
+    /// What a `$ref` does with the keywords beside it.
+    siblings: Siblings,
     /// Each pointer that a `$ref` that the walk follows names in the schema's own document, or names a part of, with whether each such `$ref` stands in the place of an object that `unevaluatedProperties` closes.
     named: BTreeMap<String, Vec<Evaluated>>,
     /// How many references the walk does not follow.
@@ -187,11 +224,13 @@ struct Walk<'a> {
 
 /// Puts in `open` the pointer of each object of `schema`, which stands at `at` of the document that its `$ref`s name, that gives no `additionalProperties` or `unevaluatedProperties` that closes it, `false` or a schema of each value that it takes, and does not stand in the place of an object that `unevaluatedProperties` closes (`evaluated`). One that gives an `additionalProperties` of `true` is open where it stands in that place, or gives `unevaluatedProperties` itself, whatever its `type`: it counts every key as evaluated, so it opens the object that `unevaluatedProperties` closes.
 ///
-/// A definition, under `$defs` or `definitions`, applies where a `$ref` names it, in the place of the object that holds the `$ref`. So it is judged closed where every `$ref` that names it, or a part of it, stands in the place of an object that `unevaluatedProperties` closes, and on its own where one does not, or none names it. A reference that the walk does not follow may name any definition from any place, so where the schema holds one, every definition is judged on its own.
+/// A definition, under `$defs` or `definitions`, applies where a `$ref` names it, in the place of the object that holds the `$ref`. So it is judged closed where every `$ref` that names it, or a part of it, stands in the place of an object that `unevaluatedProperties` closes, and on its own where one does not, or none names it. A reference that the walk does not follow may name any definition from any place, so where the schema holds one, every definition is judged on its own. Under a draft before 2019-09, a `$ref` replaces the keywords beside it, so the definition that it names stands where nothing closes it.
 fn opened(schema: &Value, at: &str, open: &mut Vec<String>) {
+    let siblings = Siblings::of(schema);
     let walked = |closed: &BTreeSet<String>| {
         let mut walk = Walk {
             closed,
+            siblings,
             named: BTreeMap::new(),
             unread: 0,
             open: Vec::new(),
@@ -305,7 +344,7 @@ fn judged(schema: &Value, (at, evaluated): (&str, Evaluated), walk: &mut Walk<'_
     }
 }
 
-/// Puts in the walk's `named` each pointer that a `$ref` of the schema whose keys are `keys` names, or names a part of, as it follows them, with `in_place`, whether the schema stands in the place of an object that `unevaluatedProperties` closes; and counts in its `unread` each reference of it that it does not follow.
+/// Puts in the walk's `named` each pointer that a `$ref` of the schema whose keys are `keys` names, or names a part of, as it follows them, with whether the `$ref` stands in the place of an object that `unevaluatedProperties` closes: as the schema does (`in_place`), where the `$ref` keeps the keywords beside it; and counts in its `unread` each reference of it that it does not follow.
 fn referred(keys: &Map<String, Value>, in_place: Evaluated, walk: &mut Walk<'_>) {
     for key in REFERENCES {
         let Some(reference) = keys.get(key) else {
@@ -315,12 +354,16 @@ fn referred(keys: &Map<String, Value>, in_place: Evaluated, walk: &mut Walk<'_>)
             walk.unread += 1;
             continue;
         };
+        let stands = match walk.siblings {
+            Siblings::Kept => in_place,
+            Siblings::Replaced => Evaluated::Open,
+        };
         // A `$ref` that names a part of a definition applies that part where it stands, so it names each schema above that part as well.
         let mut named = String::new();
         for token in pointer.split('/').skip(1) {
             named.push('/');
             named.push_str(token);
-            walk.named.entry(named.clone()).or_default().push(in_place);
+            walk.named.entry(named.clone()).or_default().push(stands);
         }
     }
 }

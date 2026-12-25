@@ -143,6 +143,45 @@ fn a_definition_is_closed_where_each_ref_to_it_stands_in_a_closed_object() {
     assert_eq!(open, ["/$defs/shared", "/$defs/unnamed"]);
 }
 
+/// Under a draft before 2019-09, a `$ref` replaces the keywords beside it, so a definition that it names is judged on its own, though an `unevaluatedProperties` stands beside it.
+///
+/// Scenario: an object gives a `$ref` to a definition under `definitions` and an `unevaluatedProperties` of `false`, in a schema that names the draft 7, in one that names the draft 4, and in one that names the draft 2019-09.
+///
+/// Expected behavior:
+/// - under the drafts 7 and 4, the definition is open, by its pointer;
+/// - under the draft 2019-09, nothing is.
+#[test]
+fn under_an_older_draft_a_definition_that_a_ref_names_is_judged_on_its_own() {
+    let drafts = [
+        "http://json-schema.org/draft-07/schema#",
+        "http://json-schema.org/draft-04/schema#",
+        "https://json-schema.org/draft/2019-09/schema",
+    ];
+
+    let found: Vec<Vec<String>> = drafts
+        .into_iter()
+        .map(|draft| {
+            let schema = json!({
+                "$schema": draft,
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "greeting": { "$ref": "#/definitions/g", "unevaluatedProperties": false }
+                },
+                "definitions": {
+                    "g": { "type": "object", "properties": { "text": { "type": "string" } } }
+                }
+            });
+            let mut open = Vec::new();
+            opened(&schema, "", &mut open);
+            open
+        })
+        .collect();
+
+    let open = vec!["/definitions/g".to_owned()];
+    assert_eq!(found, [open.clone(), open, Vec::new()]);
+}
+
 /// A definition is judged on its own where a reference that the walk does not follow may name it, or where a `$ref` names a part of it, from a place that nothing closes, beside a `$ref` that names it by its pointer from an object that `unevaluatedProperties` closes.
 ///
 /// Scenario: an object that `unevaluatedProperties` closes takes a definition by its pointer, whose `allOf` names its keys; and another object, which nothing closes, takes the same definition by its anchor, by its pointer after the root's `$id`, by its pointer percent-encoded, by `$dynamicRef` to its dynamic anchor, or names the root by `$recursiveRef`; or takes the part of the definition's `allOf` by its pointer. Each form stands in a schema of its own.
