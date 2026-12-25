@@ -28,7 +28,7 @@ port of its address, 5432 where the address names none, and the cluster's resolv
         cidr: {{ . | quote }}
     {{- end }}
   ports:
-    - port: {{ $port | int }}
+    - port: {{ $port | atoi }}
       protocol: TCP
 - to:
     {{- include "firstorder.network.peer" .Values.network.resolver | nindent 4 }}

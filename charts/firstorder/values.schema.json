@@ -149,9 +149,9 @@
       "required": ["address", "authority", "roles"],
       "properties": {
         "address": {
-          "description": "The database's address, `postgres://<host>[:<port>]/<database>?sslmode=verify-full`: with TLS that checks the server's name against the authority, and with no user, no password and no other parameter, since the chart writes each database role's name as the user and the path of the authority's certificate.",
+          "description": "The database's address, `postgres://<host>[:<port>]/<database>?sslmode=verify-full`: with TLS that checks the server's name against the authority, and with no user, no password and no other parameter, since the chart writes each database role's name as the user and the path of the authority's certificate. A port is from 1 to 65535, with no leading zero.",
           "type": "string",
-          "pattern": "^postgres(ql)?://[A-Za-z0-9._-]+(:[0-9]{1,5})?/[A-Za-z0-9._-]+\\?sslmode=verify-full$"
+          "pattern": "^postgres(ql)?://[A-Za-z0-9._-]+(:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?/[A-Za-z0-9._-]+\\?sslmode=verify-full$"
         },
         "authority": {
           "description": "The certificate of the authority that signs the database server's, from a ConfigMap that exists, since it is no secret. It is mounted into each pod that logs in.",
