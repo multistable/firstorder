@@ -2,7 +2,6 @@
 //! The answer that the advance gives for what the card's lock read. The whole advance of a card that holds a newer program's line, its due time and its unit, is the host's engine tests'.
 
 use std::num::NonZeroU16;
-use std::str::FromStr;
 
 use board_application::Read;
 use wire::board::CardId;
@@ -10,9 +9,9 @@ use wire::board::CardId;
 use super::{Advanced, Locked, locked};
 use crate::Failure;
 
-/// Returns the card whose id ends in `n`.
+/// Returns the card whose id is numbered `n`.
 fn card(n: u8) -> CardId {
-    CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    CardId::numbered(n.into())
 }
 
 /// A card that holds a line of a newer program's is left alone, answered with the line's kind and shape; a card that the board does not hold is the advance's error.

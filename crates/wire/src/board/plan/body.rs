@@ -10,8 +10,8 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
 use crate::board::plan::{
-    Criterion, Id, Learned, Milestone, OpenQuestion, Oracle, Piece, PieceHolder, PlanDecision,
-    Signer, Size,
+    Criterion, Dollars, Id, Learned, Milestone, OpenQuestion, Oracle, Piece, PieceHolder,
+    PlanDecision, Signer, Size,
 };
 use crate::board::{ActorId, CardType, TagName};
 use crate::landing::RepositoryName;
@@ -34,7 +34,7 @@ pub struct Plan {
     pub behind: String,
     /// What the project may spend, in whole US dollars; accepting the plan accepts it. Absent where only its cards' own limits and the organisation's bind it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub budget: Option<NonZeroU32>,
+    pub budget: Option<Dollars>,
     /// What a fresh session must know to work under the plan. Absent where the plan says nothing more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
@@ -127,7 +127,7 @@ fn full() -> Plan {
         on: Some(number(4)),
         aim: "The log can be exported to one file and read back whole.".to_owned(),
         behind: "the command `export`, which no guide names yet".to_owned(),
-        budget: Some(number(400)),
+        budget: Dollars::new(400),
         context: Some(
             "The log is read through the board's port. Each line is one event.".to_owned(),
         ),
@@ -135,13 +135,13 @@ fn full() -> Plan {
         stops_when: vec!["an export would need a line that the log does not keep".to_owned()],
         criterion: vec![
             Criterion {
-                id: number(1),
+                number: number(1),
                 says: "An exported log reads back to the same cards.".to_owned(),
                 oracle: Oracle::Trial,
                 by: Some("an engineer, on three boards of a test cell".to_owned()),
             },
             Criterion {
-                id: number(2),
+                number: number(2),
                 says: "A log of ten thousand lines exports inside a second.".to_owned(),
                 oracle: Oracle::Cases,
                 by: None,
@@ -227,7 +227,7 @@ fn first() -> Plan {
         not_doing: Vec::new(),
         stops_when: Vec::new(),
         criterion: vec![Criterion {
-            id: number(1),
+            number: number(1),
             says: "An exported log reads back.".to_owned(),
             oracle: Oracle::Reference,
             by: None,

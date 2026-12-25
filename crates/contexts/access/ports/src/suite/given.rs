@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the clauses are given: instants, actors, addresses and tokens, and the units that keep a token.
+//! What the clauses are given: organisations, instants, actors, addresses and tokens, and the units that keep a token.
 
 use std::fmt::Debug;
 use std::str::FromStr;
@@ -7,6 +7,7 @@ use std::str::FromStr;
 use access_domain::{Email, Token, TokenType};
 use jiff::Timestamp;
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::ActorId;
 use wire::policy;
 
@@ -15,6 +16,17 @@ use crate::{Failure, Store};
 
 /// The instant from which the clauses count their times: 20 December 2026, 10:00:00 UTC, in seconds since the Unix epoch.
 const START: i64 = 1_797_760_800;
+
+/// The id of the suite's organisation, whose store and units a clause takes unless it names another.
+pub(super) const ORGANISATION: &str = "acme";
+
+/// The id of an organisation beside the suite's, which a clause names to show that the two are kept apart.
+pub(super) const OTHER: &str = "beta";
+
+/// Returns the organisation's id `text`.
+pub(super) fn organisation(text: &str) -> OrganisationId {
+    sure(text.parse(), "an organisation's id")
+}
 
 /// Returns the value of `result`, and fails the clause, saying that `what` failed, where it is a failure.
 #[expect(
@@ -70,10 +82,10 @@ pub fn email(text: &str) -> Email {
     Email::read(&sure(policy::Email::from_str(text), "an address"))
 }
 
-/// Returns the laptop's token whose 32 bytes are each `n`. A store's own tests take it too.
+/// Returns the laptop's token of the suite's organisation, `acme`, whose 32 bytes are each `n`. A store's own tests take it too.
 #[must_use]
 pub fn token(n: u8) -> Token {
-    Token::made(TokenType::Laptop, &[n; 32])
+    Token::made(TokenType::Laptop, &organisation(ORGANISATION), &[n; 32])
 }
 
 /// Keeps the laptop's token `n` of the actor `id` at `address`, in a unit whose time is `at`, where no actor of `address` holds a live token, and keeps the unit; returns whether the token was kept.

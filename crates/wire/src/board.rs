@@ -30,6 +30,7 @@ mod replay {
 pub mod plan {
     mod body;
     mod criterion;
+    mod dollars;
     mod milestone;
     mod notes;
     mod piece;
@@ -37,10 +38,10 @@ pub mod plan {
 
     pub use body::{Plan, Second};
     pub use criterion::{Criterion, Oracle};
+    pub use dollars::Dollars;
     pub use milestone::{Milestone, Signer};
     pub use notes::{Learned, OpenQuestion, PlanDecision};
     pub use piece::{Id, Piece, PieceHolder, Size};
-    pub use reading::problem;
 }
 
 /// The views: what an endpoint answers of a thing, folded from its lines. Their files stand in `src/board/view/`, and it has no file of its own, since this folder holds as many files as a folder may.

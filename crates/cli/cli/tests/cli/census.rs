@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, run};
+use firstorder_cli::{COMMANDS, Effect, takes};
 use serde_json::Value;
 
-use firstorder_cli::testing::program;
+use firstorder_cli::testing::{self, program, words};
+
+/// The most examples that a command gives: a pattern to copy, never a manual.
+const MOST_EXAMPLES: usize = 3;
 
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
-    let words: Vec<_> = line.split_whitespace().map(Into::into).collect();
-    let mut output = Vec::new();
-    let program = program();
-    let exit = run(&program, &words, std::io::empty(), &mut output).unwrap();
-    (exit, String::from_utf8(output).unwrap())
+    testing::answered(&program(), line, std::io::empty()).unwrap()
 }
 
 /// Returns what is wrong with the answer `output` to a line that was run, which ended with `exit`.
@@ -55,6 +54,89 @@ fn faults(exit: u8, output: &str) -> Vec<&'static str> {
         }
     }
     faults
+}
+
+/// Returns what is wrong with `examples`, the examples that the command of the words `own` gives of itself.
+fn unexampled(own: &str, examples: &[&str]) -> Vec<&'static str> {
+    let mut faults = Vec::new();
+    if examples.is_empty() {
+        faults.push("the command gives no example");
+    }
+    if examples.len() > MOST_EXAMPLES {
+        faults.push("the command gives more than three examples");
+    }
+    for example in examples {
+        if *example != own && !example.starts_with(&format!("{own} ")) {
+            faults.push("an example runs another command");
+        } else if !takes(&words(example)) {
+            faults.push("an example is a line that the program does not take");
+        }
+    }
+    faults
+}
+
+/// Each command of the list declares what it does: one to three examples, each a line of its own that the program takes, read by the tree's own reader of words.
+///
+/// Scenario: each command of the list is read for its examples.
+///
+/// Expected behavior:
+/// - no command's examples have a fault.
+#[test]
+fn each_command_gives_examples_that_the_program_takes() {
+    for command in COMMANDS {
+        assert_eq!(
+            unexampled(command.words, command.examples),
+            [""; 0],
+            "{}",
+            command.words
+        );
+    }
+}
+
+/// The census refuses examples that break one of its rules.
+///
+/// Scenario: `card show`'s one good example, `card show ABC-1`, is planted with one fault at a time: none at all; four good ones; one of `describe`; one with no card.
+///
+/// Expected behavior:
+/// - the good example has no fault;
+/// - each plant is refused for its own fault alone.
+#[test]
+fn a_planted_example_is_refused() {
+    let good = "card show ABC-1";
+    assert_eq!(unexampled("card show", &[good]), [""; 0]);
+    let planted: [(&[&str], &str); 4] = [
+        (&[], "the command gives no example"),
+        (
+            &[good, good, good, good],
+            "the command gives more than three examples",
+        ),
+        (&["describe"], "an example runs another command"),
+        (
+            &["card show"],
+            "an example is a line that the program does not take",
+        ),
+    ];
+    for (examples, why) in planted {
+        assert_eq!(unexampled("card show", examples), [why], "{examples:?}");
+    }
+}
+
+/// Whether a command can be undone is said by its effect alone: what reads changes nothing, what writes a later command puts back, and what destroys none does.
+///
+/// Scenario: each effect is asked whether it can be undone.
+///
+/// Expected behavior:
+/// - `Reads` and `Writes` can be undone, and `Destroys` cannot.
+#[test]
+fn whether_a_command_can_be_undone_follows_from_its_effect() {
+    let effects = [
+        (Effect::Reads, true),
+        (Effect::Writes, true),
+        (Effect::Destroys, false),
+    ];
+    for (effect, undone) in effects {
+        assert_eq!(effect.reversible(), undone, "{effect:?}");
+    }
 }
 
 /// Each command of the list answers as every command must.

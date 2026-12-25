@@ -75,7 +75,7 @@ impl From<Unmigrated> for Reading {
 ///
 /// Two runs at once take turns: each first takes a lock of the transaction's own, named by `history`, which it holds until the transaction ends, whether it ends well or not. The second then finds the first's history, and runs nothing again.
 ///
-/// A history may hold migrations that `migrations` does not: later ones, which a newer release ran, as a release rolled back finds them. The run leaves them as they are, and runs those of `migrations` that the history lacks. Each migration leaves the schema readable by the release before it, so that such a release still reads it.
+/// A history may hold migrations that `migrations` does not: later ones, which a newer release ran, as a release rolled back finds them. The run leaves them as they are, so that a release rolled back still starts, and runs those of `migrations` that the history lacks. Each migration leaves the schema readable by the release before it, so that such a release still reads it.
 ///
 /// `history` is the context's own, and it names it from its first migration on. Called with another name for a history that a database keeps already, a run reads no history, and runs each migration again.
 ///

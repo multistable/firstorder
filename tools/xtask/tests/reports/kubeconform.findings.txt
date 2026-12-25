@@ -1,0 +1,3 @@
+[its] charts/greeter/ci/rendered/other.yaml:1: The Pod `greeter` of `v1` is not judged: error unmarshalling resource. — fix: See `its`.
+[its] charts/greeter/ci/rendered/values.yaml:1: The ConfigMap `greeter` of `v1` does not pass its schema: at `/immutable`: got string, want boolean; at `/data/greeting`: got number, want string. — fix: See `its`.
+[its] charts/greeter/ci/rendered/values.yaml:1: The ServiceAccount `greeter` of `v1` is not judged: could not find schema for ServiceAccount. — fix: See `its`.

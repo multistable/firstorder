@@ -21,6 +21,7 @@ use wire::{Code, Credentials, Sample};
 
 use self::lossy::{Ends, Lossy};
 use super::given;
+use crate::database::local;
 use crate::refused::parts;
 use crate::serve::migrated;
 
@@ -36,7 +37,7 @@ struct Asked {
     found: Option<Found>,
 }
 
-/// Asks for the first token for `people` on an empty database, migrated as `serve` migrates it, where the board's store ends the unit as `ends` says, and returns what it found.
+/// Asks for the first token for `people` on an empty database, migrated as `serve` migrates it, whose stores are bound to the one organisation that the program serves, as `serve` binds them, where the board's store ends the unit as `ends` says, and returns what it found.
 async fn asked(people: &People, ends: Ends) -> Asked {
     let wait = Duration::from_secs(1);
     let test = TestDatabase::create(Timeouts {
@@ -50,11 +51,12 @@ async fn asked(people: &People, ends: Ends) -> Asked {
     let place = std::env::temp_dir().join(format!("firstorder-first-token-{}", test.name()));
     fs::create_dir_all(&place).unwrap();
     let path = place.join("credentials.toml");
+    let bound = local(test.database()).ok().unwrap();
     let board = Lossy {
-        store: PostgresStore::new(test.bound()),
+        store: PostgresStore::new(bound.clone()),
         ends,
     };
-    let access = access_infrastructure::PostgresStore::new(test.database().clone());
+    let access = access_infrastructure::PostgresStore::new(bound.clone());
     let listened = SocketAddr::from(([127, 0, 0, 1], 8080));
 
     let answer = given(&board, &access, people, listened, &path, &address).await;
@@ -69,7 +71,7 @@ async fn asked(people: &People, ends: Ends) -> Asked {
         None => None,
     };
     let grace = Email::read(&policy::Email::from_str("grace@example.com").unwrap());
-    let unit = test.database().begin().await.unwrap();
+    let unit = bound.begin().await.unwrap();
     let (_, live) = access.live(unit, slice::from_ref(&grace)).await.unwrap();
     fs::remove_dir_all(&place).unwrap();
     test.remove().await.unwrap();
@@ -191,7 +193,7 @@ async fn a_policy_that_names_no_owner_leaves_no_file() {
 /// Scenario: the first token is asked for twice, each on an empty database of its own, where the board's store keeps the unit and then answers that the connection went, so that each file is left.
 ///
 /// Expected behavior:
-/// - both files are left, each with a token of the type `laptop`;
+/// - both files are left, each with a token of the type `laptop` and of the organisation `local`;
 /// - the two tokens differ.
 #[tokio::test]
 async fn two_first_tokens_drawn_differ() {
@@ -203,7 +205,10 @@ async fn two_first_tokens_drawn_differ() {
 
     let tokens = [first, second].map(|asked| asked.file.unwrap().token);
     for token in &tokens {
-        assert!(token.starts_with("fo_laptop_"), "a laptop's token");
+        assert!(
+            token.starts_with("fo_laptop_local_"),
+            "a laptop's token of the one organisation"
+        );
     }
     let [first, second] = tokens;
     assert_ne!(first, second, "two tokens drawn are the same");

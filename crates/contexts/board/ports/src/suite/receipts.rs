@@ -289,12 +289,12 @@ pub(super) fn key(text: &str) -> CommandKey {
     sure(CommandKey::from_str(text), "a command's key")
 }
 
-/// Returns the actor's id numbered `n`.
+/// The number past which the actors' ids are numbered, so that an actor's id never meets a card's.
+const ACTORS: u128 = 0xb000;
+
+/// Returns the actor's id numbered `n`, past [`ACTORS`].
 pub(super) fn actor(n: u8) -> ActorId {
-    sure(
-        ActorId::from_str(&format!("00000000-0000-0000-0000-00000000b{n:03}")),
-        "an actor's id",
-    )
+    ActorId::numbered(ACTORS + u128::from(n))
 }
 
 /// Asserts that `failure`, what a call out of order met, is `Misused`, naming the call by `what`.

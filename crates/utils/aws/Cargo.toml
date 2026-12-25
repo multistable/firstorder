@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-aws"
-description = "What the program asks of AWS, through its SDK, which decides nothing and knows no part of the program."
+description = "What the program asks of AWS, through its SDK, which decides nothing and knows no part of the program: a database's login token, signed for a login with the credentials and at the time that its caller gives; a key's signature of a digest by the key service, as the service gives it and in the fixed form that a JSON web token signed with ES256 carries, and the key's public key; and the chain that finds a workload's credentials."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,9 +13,37 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# Where a workload finds its credentials, the SDK's chain of them, which only the crates
+# that its line of `deny.toml` lists may name. No feature: `default-https-client` and
+# `rustls`, a client of HTTPS over a second crypto library, where this crate builds its
+# own over `ring`; `rt-tokio`, a runtime's sleep and names that the chain looks up, where
+# this crate gives the sleep and a workload's identity is found at an address in numbers;
+# `credentials-process`, `credentials-login` and `sso`, credentials from a program that
+# the chain runs and from a person's sign-in, each with its own client of a service; and
+# `behavior-version-latest`, `test-util`, `allow-compilation` and `legacy-client`.
+aws-config = { version = "1.14.0", default-features = false }
 # The SDK's credentials, which its signer signs with. No feature: `hardcoded-credentials`
 # and `test-util` are for credentials written into a program, and for the SDK's own tests.
+# `aws-config` names `test-util` in its own manifest, and with it the same feature of
+# `aws-smithy-runtime-api`, so the build takes both: they add the SDK's stand-ins of
+# credentials for tests, which this crate names nowhere.
 aws-credential-types = { version = "1.3.2", default-features = false }
+# The key service, which only the crates that its line of `deny.toml` lists may name. No
+# feature: `default-https-client`, `rustls` and `legacy-https-client`, a client of HTTPS
+# over a second crypto library, where this crate builds its own; `rt-tokio`, a runtime's
+# sleep, which this crate gives; `aws-lc-fips`, the second crypto library's certified
+# build; and `behavior-version-latest`, `test-util`, `legacy-test-util` and `gated-tests`.
+aws-sdk-kms = { version = "1.136.0", default-features = false }
+# `rt-tokio`: the sleep by which a call's time is bounded.
+aws-smithy-async = { version = "1.3.1", default-features = false, features = ["rt-tokio"] }
+# The SDK's client of HTTP, which only the crates that its line of `deny.toml` lists may
+# name: `rustls-ring`, HTTPS by rustls over `ring`, with the system's roots. Left out:
+# `rustls-aws-lc` and `rustls-aws-lc-fips`, rustls over a second crypto library, whose
+# build compiles C with a C toolchain and cmake; `s2n-tls`, another TLS in C;
+# `legacy-rustls-ring` and `hyper-014`, an older client of HTTP; `rt-tokio`, which a
+# client built here does not need; and `test-util`, `legacy-test-util` and `wire-mock`,
+# which are the SDK's stand-ins for tests.
+aws-smithy-http-client = { version = "1.6.0", default-features = false, features = ["rustls-ring"] }
 # The SDK's signer of requests, which only the crates that its line of `deny.toml` lists
 # may name: `sign-http`, the signing of a request, a link among them; `http1`, the types of
 # a request that the signing reads. Left out: `aws-lc-rs` and `aws-lc-rs-fips`, a second
@@ -28,3 +56,19 @@ aws-sigv4 = { version = "1.7.0", default-features = false, features = ["http1", 
 jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 # The link that a token is, written as the signer signs it.
 url = { version = "2.5.9", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# Tests only: `test-util`, the SDK's replay client, which answers in the key service's place
+# in memory and keeps what it was asked.
+aws-smithy-http-client = { version = "1.6.0", default-features = false, features = ["test-util"] }
+# Tests only: the body of each request and answer that the replay client is given.
+aws-smithy-types = { version = "1.10.0", default-features = false }
+# Tests only: the bytes of the key service's JSON, as it writes them.
+base64.workspace = true
+# Tests only: the requests and the answers that the replay client is given.
+http = { version = "1.4.0", default-features = false }
+# Tests only: a signature turned to its fixed form is checked as a verifier of a JSON web token signed with ES256 checks one.
+ring = { version = "0.17.14", default-features = false }
+# Tests only: the JSON that the key service is sent and answers.
+serde_json.workspace = true
+tokio.workspace = true

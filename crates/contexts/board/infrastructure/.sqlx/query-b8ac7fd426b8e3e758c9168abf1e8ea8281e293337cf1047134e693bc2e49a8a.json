@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM links WHERE org = $1 AND card = $2 AND link = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b8ac7fd426b8e3e758c9168abf1e8ea8281e293337cf1047134e693bc2e49a8a"
+}

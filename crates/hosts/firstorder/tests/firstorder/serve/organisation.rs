@@ -11,23 +11,21 @@ use pg::TestDatabase;
 use wire::board::ActorId;
 use wire::policy;
 
-use super::{LOOPBACK, VARIABLE, asked, fresh, on, serve, started, stopped};
+use super::{LOCAL, LOOPBACK, VARIABLE, asked, fresh, local, on, serve, started, stopped};
 use crate::policy::folder;
-
-/// The id of the one organisation that the program serves.
-const LOCAL: &str = "local";
 
 /// Returns the actor's id numbered `n`, which no run draws.
 fn actor(n: u8) -> ActorId {
-    ActorId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    ActorId::numbered(n.into())
 }
 
 /// Returns what access's act makes of the one organisation, asked with Grace named first and ids that no run drew: `Kept` where a run made it.
 async fn made_again(test: &TestDatabase) -> Made {
-    let store = access_infrastructure::PostgresStore::new(test.database().clone());
+    let store = access_infrastructure::PostgresStore::new(local(test));
     let grace = policy::Email::from_str("grace@example.com").unwrap();
     let new = NewOrganisation::new(LOCAL.parse().unwrap(), &grace);
-    make_organisation(&store, &new, actor(98), actor(99))
+    let unit = access_infrastructure::begin(test.database()).await.unwrap();
+    make_organisation(&store, unit, &new, actor(98), actor(99))
         .await
         .unwrap()
 }
@@ -65,7 +63,7 @@ async fn serve_started_twice_makes_the_one_organisation_once() {
     let after_first = made_again(&test).await;
     let second = served(&test, "served organisation again");
     let after_second = made_again(&test).await;
-    let store = access_infrastructure::PostgresStore::new(test.database().clone());
+    let store = access_infrastructure::PostgresStore::new(local(&test));
     let grace = Email::read(&policy::Email::from_str("grace@example.com").unwrap());
     let actors = store.actors(slice::from_ref(&grace)).await.unwrap();
     test.remove().await.unwrap();

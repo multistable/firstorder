@@ -6,9 +6,8 @@
 use std::collections::BTreeMap;
 
 use wire::board::{CardId, TagName};
-use wire::policy::{
-    Board, Disagreeing, Hold, Location, PAUSED, Policy, PolicyFile, Problem, Setter, Stops, Tag,
-};
+use wire::policy::{Board, Disagreeing, Hold, PAUSED, Policy, PolicyFile, Setter, Stops, Tag};
+use wire::{Location, Problem};
 
 use crate::card::Card;
 use crate::given::Declared;

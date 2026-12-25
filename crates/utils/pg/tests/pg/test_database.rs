@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An empty database of its own for each test.
 
+use std::cell::Cell;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
 
 use crate::{fresh, session};
 
@@ -161,4 +162,137 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
 
     assert_eq!(second_session, first_session);
     assert_ne!(first_session, maker_session);
+}
+
+/// How many times the test looks, at most, for a session of the superuser's that pauses between two asks, a pause of 5 ms between two looks: past a first connection on a loaded machine, and within a test's time.
+const LOOKS: u32 = 300;
+
+/// Returns whether the server shows, within [`LOOKS`] looks from `watching`, a session of the superuser's of this database whose statement is the pause between two asks of [`TestDatabase::ended`], which it runs only after an ask that found its session living. The migrations' role reads every session's statement. A transaction reads the sessions from the one snapshot that its first read took, so each look lets that snapshot go first.
+async fn paused(watching: &mut Transaction) -> bool {
+    for _ in 0..LOOKS {
+        sqlx::query("SELECT pg_stat_clear_snapshot()")
+            .execute(watching.connection())
+            .await
+            .unwrap();
+        let found: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pg_stat_activity AS a JOIN pg_roles AS r ON r.oid = a.usesysid
+            WHERE a.datname = current_database() AND r.rolsuper AND a.query = 'SELECT pg_sleep(0.005)')",
+        )
+        .fetch_one(watching.connection())
+        .await
+        .unwrap();
+        if found {
+            return true;
+        }
+        sqlx::query("SELECT pg_sleep(0.005)")
+            .execute(watching.connection())
+            .await
+            .unwrap();
+    }
+    false
+}
+
+/// A session reads as ended once the server has ended it, and not while it still lives; a process id of no session reads as ended at once.
+///
+/// Scenario: on a test database whose transactions may sit idle past the test's time, a transaction says its session, which the test then asks whether it has ended. Meanwhile a second transaction, begun first, watches the server until the asking pauses between two asks, which it does only once an ask has found the session living; only then does the test mark that it ends the session, and the second transaction ends it. So the order, and no length of time, says that the session was found living before it was ended. Last, the test asks of the process id 0, which no session has.
+///
+/// Expected behavior:
+/// - the asking paused, so an ask found the session living;
+/// - the session reads as ended, and the answer came after the mark;
+/// - the server ended the session;
+/// - the process id 0 reads as ended.
+#[tokio::test]
+async fn a_session_reads_as_ended_once_the_server_ended_it_and_not_while_it_lives() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let mut living = test.database().begin().await.unwrap();
+    let pid = session(&mut living).await.unwrap();
+    let mut ending = test.database().begin().await.unwrap();
+    let marked = Cell::new(false);
+
+    let asking = async { (test.ended(pid).await, marked.get()) };
+    let lived = async {
+        let found_living = paused(&mut ending).await;
+        marked.set(true);
+        let gone = sqlx::query_scalar::<_, bool>("SELECT pg_terminate_backend($1, 3000)")
+            .bind(pid)
+            .fetch_one(ending.connection())
+            .await
+            .unwrap();
+        (found_living, gone)
+    };
+    let ((ended, after_mark), (found_living, gone)) = tokio::join!(asking, lived);
+    drop(living);
+    drop(ending);
+    let never = test.ended(0).await;
+    test.remove().await.unwrap();
+
+    assert!(found_living);
+    assert_eq!((ended, after_mark), (Ok(true), true));
+    assert!(gone);
+    assert_eq!(never, Ok(true));
+}
+
+/// A transaction holds a waiter where a session waits for a lock that it holds, and not where the session waits for another transaction's.
+///
+/// Scenario: on a test database, two transactions each hold the lock of a history of their own, `first` and `second`; a third asks for the lock of `second`, and waits. Once the server shows a session waiting, each holder asks whether it holds a waiter, and then the holder of `second` lets its lock go.
+///
+/// Expected behavior:
+/// - a session waits, which the server shows;
+/// - the holder of `first` holds no waiter, and the holder of `second` holds one;
+/// - the third transaction then takes the lock.
+#[tokio::test]
+async fn a_transaction_holds_a_waiter_only_where_the_session_waits_for_its_own_lock() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let mut first = test.hold("first").await.unwrap();
+    let mut second = test.hold("second").await.unwrap();
+
+    let (taken, (waited, answers)) = tokio::join!(test.hold("second"), async {
+        let waited = test.waiter().await.map(|waiter| waiter.is_some());
+        let answers = (
+            TestDatabase::holds_a_waiter(&mut first).await,
+            TestDatabase::holds_a_waiter(&mut second).await,
+        );
+        second.finish().await.unwrap();
+        (waited, answers)
+    });
+    let took = taken.is_ok();
+    drop(taken);
+    drop(first);
+    test.remove().await.unwrap();
+
+    assert_eq!(waited, Ok(true));
+    assert_eq!(answers, (Ok(false), Ok(true)));
+    assert!(took);
+}
+
+/// Two units given to `both` run at once, and `waiting` returns once one of them waits for the other's lock.
+///
+/// Scenario: on a test database whose sessions wait 1 s for a lock, a transaction holds the lock of the history `first`. Through `both`, a second transaction asks for the same lock, while the test waits, through `waiting`, until a session waits, then asks whether a session waits for the lock that it holds, and only then lets the held lock go.
+///
+/// Expected behavior:
+/// - once `waiting` has returned, a session waits for the held lock, which the server shows, and the lock is then let go;
+/// - the second transaction takes the lock. Run one after the other, it would have waited its 1 s out before the lock was let go, and failed.
+#[tokio::test]
+async fn both_runs_two_units_at_once_and_waiting_returns_once_one_waits() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let mut holding = test.hold("first").await.unwrap();
+
+    let (taken, let_go) = TestDatabase::both(test.hold("first"), async {
+        test.waiting().await;
+        let waited = TestDatabase::holds_a_waiter(&mut holding).await;
+        (waited, holding.finish().await)
+    })
+    .await;
+    let took = taken.is_ok();
+    drop(taken);
+    test.remove().await.unwrap();
+
+    assert_eq!(let_go, (Ok(true), Ok(())));
+    assert!(took);
 }

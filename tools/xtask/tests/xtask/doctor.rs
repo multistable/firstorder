@@ -6,6 +6,8 @@ use std::net::TcpListener;
 
 use crate::tree::Tree;
 
+mod unpacked;
+
 /// A member whose check runs the tool `pinned`, which names what it finds.
 const MEMBERS: &str = "[member.one]\nholds = \"\"\n[member.one.check.its]\nrun = \"pinned\"\nreport = \"files\"\nfix = \"mend it\"\n";
 
@@ -15,7 +17,6 @@ fn pinned(name: &str) -> Tree {
     tree.run("git init --quiet");
     tree.write("tools/hooks/pre-push", "");
     tree.run("git config core.hooksPath tools/hooks");
-    let says = |version: &str| format!("#!/bin/sh\necho {{root}}/{version}\nexit 1\n");
     tree.write("pinned", &says("1.2.3"));
     tree.run("chmod +x pinned");
     tree.run("tar -czf pinned-1.2.3.tar.gz pinned");
@@ -29,6 +30,11 @@ fn pinned(name: &str) -> Tree {
         [&sum(&tree, "pinned-1.2.3.tar.gz"), &program],
     );
     tree
+}
+
+/// Returns the text of the program `pinned` of `version`, which names a file of the tree's root by its version.
+fn says(version: &str) -> String {
+    format!("#!/bin/sh\necho {{root}}/{version}\nexit 1\n")
 }
 
 /// Returns the SHA-256 of a file.

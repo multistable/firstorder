@@ -2,6 +2,7 @@
 //! The values that stand in for the program's parts when a test runs the commands, each written once, and the program made of them, which a test gives the parts that it asks in place of. The crate hands them up under the feature `testing`, for its own tests and its unit tests.
 
 use std::ffi::OsString;
+use std::io::BufRead;
 
 use client::{Call, Response, Stop, Transport};
 use serde_json::Value;
@@ -11,8 +12,8 @@ use wire::policy::{Policy, Problem};
 use wire::{Code, Refusal, Saying, Served};
 
 use crate::{
-    Database, DevRead, DoctorReplay, Judgements, Keys, Program, Reading, Refused, Ruled, Rules,
-    Serve, Serving,
+    AddressRead, Addresses, DevRead, DoctorReplay, Judgements, Keys, Program, Refused, Ruled,
+    Rules, Serve, Serving, run,
 };
 
 /// Rules that know no rule.
@@ -34,27 +35,27 @@ impl Judgements for NoJudgements {
 }
 
 /// A database that `FIRSTORDER_DATABASE` names with the value that it is given, and whose reader finds in every text what `reading` says.
-pub struct Addresses {
+pub struct Named {
     /// The value of `FIRSTORDER_DATABASE`, where it is set.
     pub variable: Option<OsString>,
     /// What its reader finds in every text.
-    pub reading: Reading,
+    pub reading: AddressRead,
 }
 
-impl Database for Addresses {
+impl Addresses for Named {
     fn variable(&self) -> Option<OsString> {
         self.variable.clone()
     }
 
-    fn read(&self, _: &str) -> Reading {
+    fn read(&self, _: &str) -> AddressRead {
         self.reading.clone()
     }
 }
 
 /// No database named, and every text read as an address.
-static UNNAMED: Addresses = Addresses {
+static UNNAMED: Named = Named {
     variable: None,
-    reading: Reading::Address,
+    reading: AddressRead::Address,
 };
 
 /// A server that serves nothing. No test of the command line reaches it: it is reached only once a policy is read from a folder, and these tests read no disk. Reached, it refuses with `bug`.
@@ -124,6 +125,29 @@ impl DoctorReplay for NoReplay {
             "Replay with a stand-in of the test of `doctor --replay`.",
         ))
     }
+}
+
+/// Returns the words of `line`, parted by spaces, as a caller's shell would hand them to the program: the one way that a test makes a line's words.
+#[must_use]
+pub fn words(line: &str) -> Vec<OsString> {
+    line.split_whitespace().map(OsString::from).collect()
+}
+
+/// Answers `line`, the words after the program's name parted by spaces, as `program` would, with `input` as its standard input: the status to exit with, and all that it printed, as each test of the commands runs a line.
+///
+/// # Errors
+///
+/// What `run` fails with, and `InvalidData` where what it printed is no UTF-8.
+pub fn answered(
+    program: &Program<'_>,
+    line: &str,
+    input: impl BufRead,
+) -> std::io::Result<(u8, String)> {
+    let mut output = Vec::new();
+    let exit = run(program, &words(line), input, &mut output)?;
+    let printed = String::from_utf8(output)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+    Ok((exit, printed))
 }
 
 /// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, and keys that make `k1`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's rules, as pure functions: what a command to a card writes, or why it is refused; how each line of the log folds into the card; and the three tables of moves, as data.
+//! The board's rules, as pure functions: what a command to a card writes, or why it is refused; how each line of the log folds into the card; the three tables of moves, as data; its judgement of a policy; and its judgement of a project's plan handed in.
 //!
 //! Nothing here reads a clock, the network, a file or randomness: the time, the policy and every other fact from outside come as values, and every new id comes with its command.
 
@@ -27,6 +27,10 @@ pub use moves::{
     PlatformRow, ROLES, accepted_work, agent_choices, awaits_yes, judge_agent_move,
     judge_person_move, judge_platform_move, platform_moves,
 };
-pub use plan::{Place, PlanGiven, circles, judge_hand_in};
+pub use plan::{
+    Accepted, Accepting, Closing, Confirmation, Cut, CutCard, CutPiece, MilestoneState,
+    PieceOrMilestone, PieceState, PlanGiven, Project, circles, decide_cut, judge_accept,
+    judge_hand_in, met, milestone_state, passed, piece_state, ready,
+};
 pub use round_robin::{Entering, engineer_for, pick, reassignee};
 pub use tags::{disagreement, in_effect};

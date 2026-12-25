@@ -12,8 +12,8 @@ use firstorder_objects::{Key, NoKey};
 #[test]
 fn a_key_is_read_as_it_is_written() {
     let segment = "a".repeat(Key::LONGEST_SEGMENT);
-    let shorter = "a".repeat(Key::LONGEST_SEGMENT - 1);
-    let longest = [segment.as_str(), &segment, &segment, &shorter, "b"].join("/");
+    let rest = "b".repeat(Key::LONGEST - 4 * (Key::LONGEST_SEGMENT + 1));
+    let longest = [segment.as_str(), &segment, &segment, &segment, &rest].join("/");
     assert_eq!(longest.len(), Key::LONGEST);
     for text in [
         "a",
@@ -33,7 +33,7 @@ fn a_key_is_read_as_it_is_written() {
 
 /// A text is refused where a store could read it otherwise than as written, or where it climbs out of the store: by a segment that is empty, `.` or `..`, by a character outside the set, and past a bound.
 ///
-/// Scenario: the empty text, `/` at either end and twice, `.` and `..` as segments, a capital, a space, `#`, `%`, `\`, a control, a letter outside ASCII, a segment of 256 bytes and a key of 1025.
+/// Scenario: the empty text, `/` at either end and twice, `.` and `..` as segments, a capital, a space, `#`, `%`, `\`, a control, a letter outside ASCII, a segment of 241 bytes and a key of 1025.
 ///
 /// Expected behavior:
 /// - each is refused, with the sentence that says what a key is.

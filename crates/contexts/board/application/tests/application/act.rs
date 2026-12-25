@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a context above does in a unit that it opened: it locks a card, acts on it with no key, acts again on the card as the first act left it, and finishes.
 
-use std::str::FromStr;
-
 use firstorder_board_application::{Act, Card, Failure, Read, Store, act, begin, finish, lock};
 use wire::board::{ActorId, Command, Piece, PlatformCommand, Role, Split, Why};
 use wire::{Code, Open};
@@ -188,7 +186,7 @@ fn platform(card: &Card, to: Role, why: Why) -> Act<'_> {
     Act::Platform {
         card,
         command: PlatformCommand::Move { to, why },
-        actor: ActorId::from_str("00000000-0000-0000-0000-00000000f001").unwrap(),
+        actor: ActorId::numbered(0xf001),
     }
 }
 

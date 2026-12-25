@@ -4,7 +4,6 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, poll_fn, ready};
 use std::num::{NonZeroU16, NonZeroU64};
-use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
@@ -283,11 +282,12 @@ pub(crate) fn at(seconds: u32) -> Time {
     first.plus_seconds(seconds)
 }
 
-/// Returns the link numbered `n`'s id.
+/// The number past which the links' ids are numbered, so that a link's id never meets a card's.
+const LINKS: u128 = 0xa_0000;
+
+/// Returns the link numbered `n`'s id, past [`LINKS`].
 fn link(n: u32) -> LinkId {
-    format!("00000000-0000-0000-0000-0000000a{n:04}")
-        .parse()
-        .unwrap()
+    LinkId::numbered(LINKS + u128::from(n))
 }
 
 /// Returns the pull numbered `n` as found open.
@@ -295,9 +295,9 @@ pub(crate) fn open(n: u32) -> PullFound {
     found(n, PullState::Open)
 }
 
-/// Returns the card whose id ends in `n`.
+/// Returns the card whose id is numbered `n`.
 pub(crate) fn card(n: u32) -> CardId {
-    CardId::from_str(&format!("00000000-0000-0000-0000-{n:012}")).unwrap()
+    CardId::numbered(n.into())
 }
 
 /// A stand-in for the loop's ticks: each comes at once, without end or as many as given; past them, a tick that never comes, whose wait the stand-in's stop then ends.

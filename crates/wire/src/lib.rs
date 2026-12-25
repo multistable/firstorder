@@ -66,9 +66,20 @@ pub mod object {
         Condition, Etag, Generation, Holds, Id, InForce, ManagedBy, Manager, ManagerId, Object,
         Source, Status,
     };
-    pub use write::{Expect, Problem, Problems, Write, judged};
+    pub use write::{Expect, Write, judged};
 
     pub(crate) use shape::{Ending, slug};
+}
+
+/// What is wrong with what a judge refused, said one way by every judge that finds every problem before it answers: a problem, where it is, the one refusal that says them all, whose `details` are the problems, and the capital that opens a problem's sentence. Its files stand in `src/problem/`, and it has no file of its own, as the log has none.
+mod problem {
+    mod location;
+    mod problems;
+    mod sentence;
+
+    pub use location::Location;
+    pub use problems::{Problem, Problems};
+    pub use sentence::capital;
 }
 
 /// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
@@ -89,6 +100,7 @@ pub use generated::{Generated, generated};
 pub use map::{Context, Layer, Row};
 pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};
+pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{Credentials, Saying, Served};

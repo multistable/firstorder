@@ -1,28 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the board's store, of the contexts above and of the host take of it, under the feature `testing`: an empty database of the board's shape, or of none, and the means to end a process of the tests in the middle of a unit.
+//! What the tests of the board's store, of the contexts above and of the host take of it, under the feature `testing`: an empty database of the board's shape, or of none, made by the test database of `firstorder-pg` and held to the port's suite, and the means to end a process of the tests in the middle of a unit.
 //!
 //! A test that ends a process inside a unit runs twice: once as the test runner starts it, the parent, and once as the parent starts it again, its child, the same test binary running the same test alone with the database's name in its environment. The test asks [`run`] first. In the child it answers the store on the parent's database, and the test commits there until it is ended. The parent holds one of the store's locks ([`Lock`]), starts the child ([`Empty::spawn`]), waits until a session waits for that lock ([`Empty::waiter`]), ends the child by a signal that it cannot catch ([`Child::kill`]), lets the lock go, and waits until the server has ended the child's session ([`Empty::ended`]), which ends the child's unit with nothing kept. The instant between a unit's last statement and the server's answer to its `COMMIT` is not reached so, and a killed server is not held here.
 //!
 //! The statements here are the tests' own, sent as text and not checked as the crate is built, as those of the store's own tests are.
 
 use std::env;
+use std::future::Future;
 use std::io;
 use std::process::{Child as Process, Command, Stdio};
 use std::time::Duration;
 
-use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts};
+use board_ports::suite::{ByHand, Stores};
+use jiff::Timestamp;
+use pg::{Bound, Failure as Postgres, NotMade, TestDatabase, Timeouts, Unmade};
+use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
+use crate::history::HISTORY;
 use crate::{PostgresStore, migrate, steps};
 
 /// The variable that names the database that a child opens; a process of the tests started with it is a child.
 const DATABASE: &str = "FIRSTORDER_TEST_CHILD_DATABASE";
 
-/// How long a unit of an empty database waits for a lock, and how long it may sit idle: a wait long enough to see another unit end on a loaded machine, and short enough that a test that waits it out ends within its time.
-pub const TIMEOUTS: Timeouts = Timeouts {
-    lock: Duration::from_secs(1),
-    idle: Duration::from_secs(10),
-};
+/// A line kept by hand about the card `$2`, of the kind `$3` in its shape `$4`, in the organisation `$1`: it moves the organisation's head, or makes its row at 1, and the card's revision, as the store's append does.
+const LINE: &str = "WITH head AS (INSERT INTO head AS kept (org, seq) VALUES ($1, 1)
+        ON CONFLICT (org) DO UPDATE SET seq = kept.seq + 1 RETURNING seq),
+    card AS (UPDATE cards SET revision = revision + 1 WHERE org = $1 AND id = $2::uuid
+        RETURNING id, revision)
+    INSERT INTO events (org, seq, card, revision, at, actor, via, kind, v, body, policy, cause)
+    SELECT $1, head.seq, card.id, card.revision, now(), card.id, 'engine', $3, $4, '{}', 1, NULL
+    FROM head, card";
 
 /// How long a child's unit waits for a lock, and how long it may sit idle: past any test's time, so that the child still waits at the parent's lock when the parent ends it.
 const CHILD_TIMEOUTS: Timeouts = Timeouts {
@@ -30,22 +38,10 @@ const CHILD_TIMEOUTS: Timeouts = Timeouts {
     idle: Duration::from_secs(60),
 };
 
-/// How often [`Empty::waiter`] and [`Empty::ended`] ask the server, at most, a pause of 5 ms between two asks.
-const ASKS: u32 = 400;
-
 /// An empty database of its own on the tests' server, brought to the board's shape or, made [`Empty::unshaped`], to none, with the store on it.
 pub struct Empty {
     /// The database.
     test: TestDatabase,
-}
-
-/// Why an empty database was not given: the tests' server was not reached, or the board's migrations did not run on it.
-#[derive(Debug)]
-pub enum Unmade {
-    /// The tests' server was not reached, as the sentence of `firstorder-pg` says.
-    Server(NotMade),
-    /// The board's migrations did not run on it.
-    Shape(board_ports::Failure),
 }
 
 /// Which process of a test that ends a process this one is.
@@ -93,8 +89,10 @@ impl Empty {
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
-    pub async fn create() -> Result<Self, Unmade> {
-        let empty = Self::unshaped(TIMEOUTS).await.map_err(Unmade::Server)?;
+    pub async fn create() -> Result<Self, Unmade<board_ports::Failure>> {
+        let empty = Self::unshaped(TestDatabase::TIMEOUTS)
+            .await
+            .map_err(Unmade::Server)?;
         migrate(empty.database()).await.map_err(Unmade::Shape)?;
         Ok(empty)
     }
@@ -132,18 +130,40 @@ impl Empty {
         self.test.hand_to(command, variable);
     }
 
-    /// Runs `statements`, the test's own, in one transaction, and keeps it: what a test writes by hand that no unit of the store writes.
+    /// Runs `statements`, the test's own, in one transaction, and keeps it, as [`TestDatabase::kept`] does: what a test writes by hand that no unit of the store writes.
     ///
     /// # Errors
     ///
     /// The server's failure, where a statement failed or the transaction was not kept.
     pub async fn kept(&self, statements: &'static str) -> Result<(), Postgres> {
-        let mut transaction = self.test.database().begin().await?;
-        sqlx::raw_sql(statements)
-            .execute(transaction.connection())
-            .await
-            .map_err(|error| Postgres::of(&error))?;
-        transaction.finish().await
+        self.test.kept(statements).await
+    }
+
+    /// Returns the names of the database's tables, in order, as [`TestDatabase::tables`] reads them.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where it could not be asked.
+    pub async fn tables(&self) -> Result<Vec<String>, Postgres> {
+        self.test.tables().await
+    }
+
+    /// Begins a transaction that holds the lock that a run of the board's migrations takes first, as [`TestDatabase::hold`] takes it, until the transaction ends.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, [`Postgres::Busy`] among them where another session holds the lock past the unit's wait.
+    pub async fn hold_migrations(&self) -> Result<pg::Transaction, Postgres> {
+        self.test.hold(HISTORY).await
+    }
+
+    /// Returns the version of each of the board's migrations that the database's history holds, in order, as [`TestDatabase::versions`] reads them.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where it could not be asked.
+    pub async fn versions(&self) -> Result<Vec<i64>, Postgres> {
+        self.test.versions(HISTORY).await
     }
 
     /// Drops the database from the server.
@@ -178,16 +198,29 @@ impl Empty {
     /// The server's failure, where the lock could not be taken.
     pub async fn hold(&self, lock: &Lock) -> Result<Held, Postgres> {
         let mut transaction = self.test.database().begin().await?;
+        let org = TestDatabase::key().as_str().to_owned();
         let statement = match lock {
             Lock::Key(actor, key) => {
                 sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtextextended($1, 0))")
-                    .bind(steps::key(*actor, key))
+                    .bind(steps::key(&org, *actor, key))
             }
-            Lock::Board(board) => sqlx::query("SELECT FROM boards WHERE id = $1 FOR UPDATE")
-                .bind(board.as_str().to_owned()),
-            Lock::Card(card) => sqlx::query("SELECT FROM cards WHERE id = $1::uuid FOR UPDATE")
-                .bind(card.to_string()),
-            Lock::Head => sqlx::query("SELECT FROM head FOR UPDATE"),
+            Lock::Board(board) => {
+                sqlx::query("SELECT FROM boards WHERE org = $1 AND id = $2 FOR UPDATE")
+                    .bind(org)
+                    .bind(board.as_str().to_owned())
+            }
+            Lock::Card(card) => {
+                sqlx::query("SELECT FROM cards WHERE org = $1 AND id = $2::uuid FOR UPDATE")
+                    .bind(org)
+                    .bind(card.to_string())
+            }
+            // The organisation's row of the head, made here where the organisation has none
+            // yet, so that a unit's own making of it waits for this one.
+            Lock::Head => sqlx::query(
+                "INSERT INTO head AS kept (org, seq) VALUES ($1, 0)
+                ON CONFLICT (org) DO UPDATE SET seq = kept.seq",
+            )
+            .bind(org),
             Lock::Lines => sqlx::query("LOCK TABLE events IN EXCLUSIVE MODE"),
             Lock::Receipts => sqlx::query("LOCK TABLE keys IN EXCLUSIVE MODE"),
         };
@@ -198,56 +231,147 @@ impl Empty {
         Ok(Held { transaction })
     }
 
-    /// Returns the process id that the server gives the session that waits for a lock, once one does: none where no session came to wait within 400 asks. Postgres tells nobody when a session starts to wait, so it is asked.
+    /// Returns the process id that the server gives the session that waits for a lock, once one does, as [`TestDatabase::waiter`] asks it: none where no session came to wait within its asks.
     ///
     /// # Errors
     ///
     /// The server's failure, where it could not be asked.
     pub async fn waiter(&self) -> Result<Option<i32>, Postgres> {
-        self.asked(
-            "SELECT pid FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock' LIMIT 1",
-            None,
-        )
-        .await
+        self.test.waiter().await
     }
 
-    /// Returns whether the server has ended the session of the process id `pid`, once it has, asking it at most 400 times: a session whose program was ended lives until the server next speaks to it, as when the lock that it waited for is let go.
+    /// Returns whether the server has ended the session of the process id `pid`, once it has, as [`TestDatabase::ended`] asks it: a session whose program was ended lives until the server next speaks to it, as when the lock that it waited for is let go.
     ///
     /// # Errors
     ///
     /// The server's failure, where it could not be asked.
     pub async fn ended(&self, pid: i32) -> Result<bool, Postgres> {
-        let gone = self
-            .asked(
-                "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = $1)",
-                Some(pid),
-            )
-            .await?;
-        Ok(gone.is_some())
+        self.test.ended(pid).await
     }
 
-    /// Asks the server `query`, with `pid` as its one value where one is given, from a transaction of its own each time, until it answers a row, at most 400 times; returns the first column of that row, or none.
-    async fn asked(&self, query: &'static str, pid: Option<i32>) -> Result<Option<i32>, Postgres> {
-        for _ in 0..ASKS {
-            let mut probe = self.test.database().begin().await?;
-            let mut asking = sqlx::query_scalar(query);
-            if let Some(pid) = pid {
-                asking = asking.bind(pid);
+    /// Begins a transaction that passes the tables' references, since a write by hand stands for what a store that lost a row would hold.
+    async fn by_hand(&self) -> Result<pg::Transaction, Postgres> {
+        let mut transaction = self.test.database().begin().await?;
+        sqlx::raw_sql("SET LOCAL session_replication_role = replica")
+            .execute(transaction.connection())
+            .await
+            .map_err(|error| Postgres::of(&error))?;
+        Ok(transaction)
+    }
+
+    /// Writes `row` in a transaction that passes the tables' references, as [`Empty::by_hand`] begins it, and keeps it.
+    async fn written(&self, row: ByHand) -> Result<(), Postgres> {
+        let mut transaction = self.by_hand().await?;
+        let connection = transaction.connection();
+        // Each row is the organisation's that the store's database is bound to, its first parameter.
+        let org = TestDatabase::key().as_str().to_owned();
+        let of = |sql| sqlx::query(sql).bind(org.clone());
+        match row {
+            ByHand::Head(seq) => of("INSERT INTO head (org, seq) VALUES ($1, $2)
+                ON CONFLICT (org) DO UPDATE SET seq = EXCLUDED.seq")
+            .bind(bigint(seq))
+            .execute(connection),
+            ByHand::NextNumber(board, next) => {
+                of("UPDATE boards SET next_number = $3 WHERE org = $1 AND id = $2")
+                    .bind(board.to_string())
+                    .bind(bigint(next))
+                    .execute(connection)
             }
-            let found: Option<i32> = asking
-                .fetch_optional(probe.connection())
-                .await
-                .map_err(|error| Postgres::of(&error))?;
-            if found.is_some() {
-                return Ok(found);
+            ByHand::Revision(card, revision) => {
+                of("UPDATE cards SET revision = $3 WHERE org = $1 AND id = $2::uuid")
+                    .bind(card.to_string())
+                    .bind(bigint(revision))
+                    .execute(connection)
             }
-            sqlx::query("SELECT pg_sleep(0.005)")
-                .execute(probe.connection())
-                .await
-                .map_err(|error| Postgres::of(&error))?;
+            ByHand::Board(card, board) => {
+                of("UPDATE cards SET board = $3 WHERE org = $1 AND id = $2::uuid")
+                    .bind(card.to_string())
+                    .bind(board.to_string())
+                    .execute(connection)
+            }
+            ByHand::Number(card, number) => {
+                of("UPDATE cards SET number = $3 WHERE org = $1 AND id = $2::uuid")
+                    .bind(card.to_string())
+                    .bind(bigint(number))
+                    .execute(connection)
+            }
+            ByHand::Locator(card, locator) => {
+                of("UPDATE links SET locator = $3 WHERE org = $1 AND card = $2::uuid")
+                    .bind(card.to_string())
+                    .bind(locator)
+                    .execute(connection)
+            }
+            ByHand::Unlinked(card) => of("DELETE FROM links WHERE org = $1 AND card = $2::uuid")
+                .bind(card.to_string())
+                .execute(connection),
+            ByHand::Unkept(card) => of(
+                "WITH unlinked AS (DELETE FROM links WHERE org = $1 AND card = $2::uuid)
+                DELETE FROM cards WHERE org = $1 AND id = $2::uuid",
+            )
+            .bind(card.to_string())
+            .execute(connection),
+            ByHand::Kept {
+                actor,
+                key,
+                card,
+                command,
+                receipt,
+            } => of(
+                "INSERT INTO keys (org, actor, key, card, command, receipt, at)
+                VALUES ($1, $2::uuid, $3, $4::uuid, $5, $6, now())",
+            )
+            .bind(actor.to_string())
+            .bind(key.as_str().to_owned())
+            .bind(card.to_string())
+            .bind(command)
+            .bind(receipt)
+            .execute(connection),
+            ByHand::Line { card, kind, v } => of(LINE)
+                .bind(card.to_string())
+                .bind(kind)
+                .bind(i32::from(v.get()))
+                .execute(connection),
         }
-        Ok(None)
+        .await
+        .map_err(|error| Postgres::of(&error))?;
+        transaction.finish().await
+    }
+}
+
+/// What the port's suite asks of the store's tests, on the empty database. A clause has no failure of its own to give, so where the server fails, the clause fails where it stands.
+#[expect(
+    clippy::expect_used,
+    reason = "a clause of the suite fails where the server under it fails, as a test does"
+)]
+impl Stores for Empty {
+    type Store<'a> = PostgresStore;
+
+    fn store(&self) -> PostgresStore {
+        PostgresStore::new(self.test.bound())
+    }
+
+    fn fixed(&self, at: Time) -> PostgresStore {
+        let micros = Timestamp::from(at).as_microsecond();
+        PostgresStore::new(self.test.bound().fixed(micros))
+    }
+
+    fn both<A: Future, B: Future>(
+        &self,
+        first: A,
+        second: B,
+    ) -> impl Future<Output = (A::Output, B::Output)> {
+        TestDatabase::both(first, second)
+    }
+
+    fn waiting(&self) -> impl Future<Output = ()> {
+        self.test.waiting()
+    }
+
+    /// Writes `row` in a transaction that passes the tables' references, as [`Empty::by_hand`] begins it.
+    async fn write_by_hand(&self, row: ByHand) {
+        self.written(row)
+            .await
+            .expect("The server did not keep the row written by hand.");
     }
 }
 
@@ -295,4 +419,13 @@ pub async fn run() -> Run {
         ))),
         Err(unopened) => Run::Unopened(unopened),
     }
+}
+
+/// Returns `number` as a column of Postgres's `bigint` holds it: a number that a clause writes by hand and that no such column holds fails the clause where it stands.
+#[expect(
+    clippy::expect_used,
+    reason = "a clause of the suite that writes a number past the column's bound fails, as a test does"
+)]
+fn bigint(number: u64) -> i64 {
+    i64::try_from(number).expect("A number written by hand fits a column of Postgres's bigint.")
 }

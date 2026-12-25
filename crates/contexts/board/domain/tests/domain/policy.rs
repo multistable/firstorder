@@ -10,9 +10,9 @@ use std::num::NonZeroU32;
 use firstorder_board_domain::policy::{disagreeing, problems};
 use firstorder_board_domain::{Acceptance, Card, Closed, Declared, Route};
 use serde_json::json;
-use wire::Sample;
 use wire::board::{TagAdded, TagName};
-use wire::policy::{Board, Disagreeing, Location, Over, Policy, Problem};
+use wire::policy::{Board, Disagreeing, Over, Policy};
+use wire::{Location, Problem, Sample};
 
 use crate::fixtures::{ada, bug, declared, grace, id, now};
 
