@@ -4,28 +4,23 @@
 use std::slice;
 use std::str::FromStr;
 
-use access_infrastructure::testing::Empty;
+use access_infrastructure::testing::{DatabaseRole, Empty};
+use access_ports::suite::Stores;
 use firstorder_access_application::{Made, NewOrganisation, Store, make_organisation};
-use wire::access::OrganisationId;
 use wire::board::ActorId;
 use wire::policy;
 
-use crate::given::{actor, address};
+use crate::given::{actor, address, ours};
 
-/// Returns the organisation's id `text`.
-fn id(text: &str) -> OrganisationId {
-    text.parse().unwrap()
-}
-
-/// Returns the organisation `organisation`, with the person at `first` named first in it.
-fn new(organisation: &str, first: &str) -> NewOrganisation {
-    NewOrganisation::new(id(organisation), &policy::Email::from_str(first).unwrap())
+/// Returns the tests' organisation, with the person at `first` named first in it.
+fn new(first: &str) -> NewOrganisation {
+    NewOrganisation::new(ours(), &policy::Email::from_str(first).unwrap())
 }
 
 /// Returns the platform's actor and Grace's, as the store keeps them, each asked with an id that it keeps already or with one that no test gives, in a unit that is dropped.
 async fn kept(empty: &Empty) -> (ActorId, ActorId) {
-    let store = empty.store();
-    let unit = empty.begin().await.unwrap();
+    let store = empty.store_of(&ours());
+    let unit = empty.begin_now(&ours()).await.unwrap();
     let (unit, platform) = store.platform(unit, actor(90)).await.unwrap();
     let (_, grace) = store
         .actor(unit, &address("grace@example.com"), actor(91))
@@ -44,14 +39,14 @@ async fn kept(empty: &Empty) -> (ActorId, ActorId) {
 /// - the store keeps the platform as the actor 1 and Grace as the actor 2, and Grace as the one member of `test`.
 #[tokio::test]
 async fn an_organisation_is_made_once_with_the_platform_and_its_first_member() {
-    let empty = Empty::create().await.unwrap();
-    let store = empty.store();
-    let ours = new("test", "Grace@Example.com");
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    let store = empty.store_of(&ours());
+    let organisation = new("Grace@Example.com");
 
     let first = make_organisation(
         &store,
-        empty.unbound().await.unwrap(),
-        &ours,
+        empty.unbound().await,
+        &organisation,
         actor(1),
         actor(2),
     )
@@ -59,8 +54,8 @@ async fn an_organisation_is_made_once_with_the_platform_and_its_first_member() {
     .unwrap();
     let again = make_organisation(
         &store,
-        empty.unbound().await.unwrap(),
-        &ours,
+        empty.unbound().await,
+        &organisation,
         actor(3),
         actor(4),
     )
@@ -70,7 +65,7 @@ async fn an_organisation_is_made_once_with_the_platform_and_its_first_member() {
     let members = empty.members().await.unwrap();
     empty.remove().await.unwrap();
 
-    assert_eq!(members, [("test".to_owned(), actor(2))]);
+    assert_eq!(members, [(ours().to_string(), actor(2))]);
 
     assert_eq!(
         first,
@@ -93,28 +88,28 @@ async fn an_organisation_is_made_once_with_the_platform_and_its_first_member() {
 /// - the store keeps Grace's actor 6 as the one member.
 #[tokio::test]
 async fn an_organisation_whose_first_rows_fail_keeps_none_of_them() {
-    let empty = Empty::create().await.unwrap();
-    let store = empty.store();
-    let unit = empty.begin().await.unwrap();
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    let store = empty.store_of(&ours());
+    let unit = empty.begin_now(&ours()).await.unwrap();
     let (unit, _) = store
         .actor(unit, &address("ada@example.com"), actor(2))
         .await
         .unwrap();
-    empty.finish(unit).await.unwrap();
-    let ours = new("test", "grace@example.com");
+    empty.finish(unit).await;
+    let organisation = new("grace@example.com");
 
     let failed = make_organisation(
         &store,
-        empty.unbound().await.unwrap(),
-        &ours,
+        empty.unbound().await,
+        &organisation,
         actor(1),
         actor(2),
     )
     .await;
     let made = make_organisation(
         &store,
-        empty.unbound().await.unwrap(),
-        &ours,
+        empty.unbound().await,
+        &organisation,
         actor(5),
         actor(6),
     )
@@ -123,7 +118,7 @@ async fn an_organisation_whose_first_rows_fail_keeps_none_of_them() {
     let members = empty.members().await.unwrap();
     empty.remove().await.unwrap();
 
-    assert_eq!(members, [("test".to_owned(), actor(6))]);
+    assert_eq!(members, [(ours().to_string(), actor(6))]);
 
     assert!(
         matches!(
@@ -150,23 +145,23 @@ async fn an_organisation_whose_first_rows_fail_keeps_none_of_them() {
 /// - the store keeps no actor of Hopper's address.
 #[tokio::test]
 async fn a_removed_organisation_is_refused_and_its_making_writes_nothing() {
-    let empty = Empty::create().await.unwrap();
-    let store = empty.store();
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    let store = empty.store_of(&ours());
     make_organisation(
         &store,
-        empty.unbound().await.unwrap(),
-        &new("test", "grace@example.com"),
+        empty.unbound().await,
+        &new("grace@example.com"),
         actor(1),
         actor(2),
     )
     .await
     .unwrap();
-    let marked = empty.removed(&id("test")).await.unwrap();
+    let marked = empty.mark_removed(&ours()).await.unwrap();
 
     let again = make_organisation(
         &store,
-        empty.unbound().await.unwrap(),
-        &new("test", "hopper@example.com"),
+        empty.unbound().await,
+        &new("hopper@example.com"),
         actor(3),
         actor(4),
     )

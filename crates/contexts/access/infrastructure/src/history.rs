@@ -6,8 +6,8 @@ use pg::Database;
 
 use crate::failures::unmigrated;
 
-/// The table that keeps which of access's migrations a database has run: access's own, so that it numbers its migrations from 1, and named so since its first migration.
-const HISTORY: &str = "access_migrations";
+/// The table that keeps which of access's migrations a database has run: access's own, so that it numbers its migrations from 1, and named so since its first migration. A run of the migrations takes the lock of this name first, and the store's tests name the table by it.
+pub const HISTORY: &str = "access_migrations";
 
 /// The names of the two database roles that access's migrations grant what each may do of access's tables, as access's page states them: the callers', and the platform's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
