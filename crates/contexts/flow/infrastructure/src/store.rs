@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 
 use flow_domain::{Lease, LeaseNumber};
-use flow_ports::{Failure, Store};
+use flow_ports::{Failure, NOT_ITS_ORGANISATIONS, Store};
 use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::{CardId, Seq};
@@ -34,12 +34,10 @@ impl PostgresStore {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another.
+    /// [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`] where `unit` is bound to no organisation, or to another.
     fn ours(&self, unit: &Transaction) -> Result<&str, Failure> {
         if !self.database.binds(unit) {
-            return Err(Failure::Misused(
-                "A unit came that is not bound to the store's organisation: a unit claims, renews and is fenced for the lease, and keeps and reads the engine's place and the cards' due times, of its own organisation alone.",
-            ));
+            return Err(Failure::Misused(NOT_ITS_ORGANISATIONS));
         }
         Ok(self.database.key().as_str())
     }

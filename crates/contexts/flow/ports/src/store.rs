@@ -10,9 +10,12 @@ use wire::board::{CardId, Seq};
 
 use crate::Failure;
 
+/// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
+pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit claims, renews and is fenced for the lease, and keeps and reads the engine's place and the cards' due times, of its own organisation alone.";
+
 /// The flow's store, of one organisation: what keeps the engine's lease, its place in the organisation's feed and when each of the organisation's cards is next due. It keeps and reads no other organisation's place or due times: one card's id may be due in each of two organisations, each at its own time, and the engine has a place in each.
 ///
-/// What a caller writes, it writes in a unit of the board's store of the same organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`], whatever the call, and writes nothing.
+/// What a caller writes, it writes in a unit of the board's store of the same organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
 /// A unit takes its locks in the order that the board's store states, and the fleet's lock comes after the cards' and before the board's time and its head: [`Store::claim`], [`Store::renew`] and [`Store::fence`] each take it, and may follow one another in a unit until `fence`, after which none of the three does. Every other call of a unit comes after `fence`, which checks that the lease is the caller's. `claim` and `renew` read the unit's one time after the fleet's lock, so that a unit that waited for the lock reads the time after its wait; the board's step of the time, which would read it otherwise, comes after the fleet's. A call out of that order fails with [`Failure::Misused`].
 ///
