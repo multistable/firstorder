@@ -19,7 +19,7 @@ pub enum PieceState {
     Waiting,
     /// The plan holds it with a brief, it is not cut, every piece that it needs has landed, and every milestone that it needs has passed: it may be cut.
     Ready,
-    /// Its card exists and is open, or stands in a role (of a column) that this program does not know, so that it is not known to have closed.
+    /// It is cut, and its card stands in no role (of a column) that closes it, or in one that this program does not know, so that it is not known to have closed.
     Cut,
     /// Its card closed in done: its work merged, was done to data, or was answered. A landed piece is never dropped, though a later revision no longer lists it.
     Landed,
@@ -31,7 +31,7 @@ pub enum PieceState {
 
 /// Returns the state of the piece `id`, which a revision of a project's plan held, beside `plan`, the newest revision that was accepted; `cut`, the project's pieces cut already; and `passed`, its milestones that have passed.
 ///
-/// A cut piece's state is its card's: landed where the card is in done, closed where it is in dropped and the plan holds the piece, dropped where it is in dropped and the plan does not, and else cut. A piece that is not cut is dropped where the plan does not hold it, coarse where it has no brief, waiting where a piece that it needs has not landed or a milestone that it needs has not passed, and else ready.
+/// A cut piece, whose card is made, whatever has become of the card since, takes its state from its card: landed where the card is in done, closed where it is in dropped and the plan holds the piece, dropped where it is in dropped and the plan does not, and else the state cut. A piece that is not cut is dropped where the plan does not hold it, coarse where it has no brief, waiting where a piece that it needs has not landed or a milestone that it needs has not passed, and else ready.
 #[must_use]
 pub fn piece_state(
     id: &Id,
