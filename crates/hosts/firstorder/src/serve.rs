@@ -211,8 +211,8 @@ async fn beside(
 ///
 /// `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
 async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refused>> {
-    // The front serves the callers, and the engine the platform. Both run as the one role
-    // that the server connects as, the migrations' role, until each runs as a database
+    // Which database role each part logs in as, `charts/AGENTS.md` says. Both run as the one
+    // role that the server connects as, the migrations' role, until each runs as a database
     // role of its own, so access's migrations are told that role for each.
     let role = database.role();
     let roles = DatabaseRoles {
