@@ -260,7 +260,7 @@ async fn serve_runs_accesss_migrations_before_the_boards() {
         .installed(access_infrastructure::HISTORY)
         .await
         .unwrap();
-    let board = test.installed("board_migrations").await.unwrap();
+    let board = test.installed(board_infrastructure::HISTORY).await.unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(ready, 200);
