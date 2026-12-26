@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: Apache-2.0
+// Writes the calls of the TypeScript client from the document of the endpoints,
+// `contracts/api.json`: a module for each collection, with a function for each of its endpoints,
+// and `parameters.ts`, with a type for each parameter that the endpoints share.
+//
+// A function takes the credentials, the endpoint's parameters as the fields of one object, and the
+// body where the endpoint takes one, each of the type that its contract's module declares; it
+// answers the type of a result or that of a refusal. `src/send.ts` carries it. What the document
+// says in a form that is not read here fails, and is never left out of a call in silence.
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+
+import { format, resolveConfig } from "prettier";
+
+import { isSchema } from "./parts.ts";
+import { lowered, named, type Place, resolved } from "./references.ts";
+
+/** The document's name among the contracts. */
+export const DOCUMENT = "api.json";
+
+/** The module of the parameters. */
+const PARAMETERS = "parameters.ts";
+
+/** How a reference to a shared parameter opens. */
+const SHARED = "#/components/parameters/";
+
+/** The field of a call that holds the parameters of each place that the document names. */
+const FIELDS: Record<string, string> = { path: "parts", header: "headers", query: "query" };
+
+/** A parameter that endpoints share: the name of its field, and of its type; the field of a call that sends it, and the name that it goes by there; and the declaration of its type. */
+interface Parameter {
+  field: string;
+  type: string;
+  sent: string;
+  name: string;
+  declared: string;
+}
+
+/** The document, and what a module written from it imports, by the namespace that each contract's module goes by. */
+interface Read {
+  place: Place;
+  document: unknown;
+  imports: Map<string, string>;
+}
+
+/** Returns what stands in a value of the document under each of the keys in turn, or nothing. */
+function within(node: unknown, ...keys: string[]): unknown {
+  let found = node;
+  for (const key of keys) {
+    found = isSchema(found) && Object.hasOwn(found, key) ? found[key] : undefined;
+  }
+  return found;
+}
+
+/** Returns the entries of an object of the document, or none where it is no object. */
+function entries(node: unknown): [string, unknown][] {
+  return isSchema(node) ? Object.entries(node) : [];
+}
+
+/** Returns the text that a value of the document is, or fails, saying what is no text. */
+function text(node: unknown, what: string): string {
+  if (typeof node !== "string") {
+    throw new TypeError(`\`${DOCUMENT}\` gives ${what} in no form that a call is written from`);
+  }
+  return node;
+}
+
+/** Returns the type that a schema of the document states, and imports it where it is a reference into another contract. */
+async function typed(read: Read, schema: unknown, what: string): Promise<string> {
+  const type = within(schema, "type");
+  if (type === "string") {
+    return "string";
+  }
+  if (type === "integer") {
+    return "number";
+  }
+  const reference = text(within(schema, "$ref"), `the shape of ${what}`);
+  const one = await resolved(read.place, `${read.place.schemas}${DOCUMENT}`, reference);
+  read.imports.set(one.space, one.module);
+  return `${one.space}.${one.name}`;
+}
+
+/** Returns the lines that import what a module's types name. */
+function imported({ imports }: Read): string {
+  const lines = [...imports].map(
+    ([space, module]) => `import type * as ${space} from "../contracts/${module.slice(2)}";`,
+  );
+  return lines.toSorted().join("\n");
+}
+
+/** Returns each parameter that the endpoints share, by its name among the document's components. */
+async function parameters(read: Read): Promise<Map<string, Parameter>> {
+  const all = new Map<string, Parameter>();
+  for (const [key, one] of entries(within(read.document, "components", "parameters"))) {
+    const what = `the parameter \`${key}\``;
+    const [field, type] = [lowered(key), named(key)];
+    const sent = text(
+      FIELDS[text(within(one, "in"), `the place of ${what}`)],
+      `the place of ${what}`,
+    );
+    const name = text(within(one, "name"), `the name of ${what}`);
+    const says = text(within(one, "description"), `the sentence of ${what}`);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- the imports are kept in the document's order
+    const value = await typed(read, within(one, "schema"), what);
+    const optional = within(one, "required") === true ? "" : "?";
+    const declared = `/** ${says} */\nexport interface ${type} { ${field}${optional}: ${value}; }`;
+    all.set(key, { field, type, sent, name, declared });
+  }
+  return all;
+}
+
+/** Returns the parameters that an endpoint lists, each a reference to a shared one, or fails. */
+function listed(operation: unknown, what: string, shared: Map<string, Parameter>): Parameter[] {
+  const list = within(operation, "parameters");
+  const all: unknown[] = Array.isArray(list) ? list : [];
+  return all.map((one) => {
+    const reference = text(within(one, "$ref"), `a parameter of ${what}`);
+    const found = shared.get(reference.slice(SHARED.length));
+    if (!reference.startsWith(SHARED) || found === undefined) {
+      throw new Error(
+        `\`${DOCUMENT}\` gives ${what} the parameter \`${reference}\`, which it does not define`,
+      );
+    }
+    return found;
+  });
+}
+
+/** Returns the schema of the JSON that a body or an answer of an endpoint is. */
+function content(node: unknown): unknown {
+  return within(node, "content", "application/json", "schema");
+}
+
+/** Returns what an endpoint does, and the permission that it asks where it asks one, as its function's comment says them. */
+function said(operation: unknown, what: string): string {
+  const says = text(within(operation, "description"), `the sentence of ${what}`);
+  const security = within(operation, "security");
+  const asked: unknown = Array.isArray(security) ? within(security[0], "token") : undefined;
+  if (!Array.isArray(asked)) {
+    throw new TypeError(`\`${DOCUMENT}\` does not say what ${what} asks of its caller`);
+  }
+  const permissions = asked.map((one) => ` It asks the permission \`${String(one)}\`.`);
+  return `${says}${permissions.join("")}`;
+}
+
+/** Returns the function of an endpoint, named for its act. */
+async function written(
+  read: Read,
+  [path, method, operation]: [string, string, unknown],
+  act: string,
+  shared: Map<string, Parameter>,
+): Promise<string> {
+  const what = `\`${method} ${path}\``;
+  const takes = listed(operation, what, shared);
+  const body = within(operation, "requestBody");
+  const answers = entries(within(operation, "responses"));
+  const types: string[] = [];
+  for (const [status, answer] of answers) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- the union is in the document's order
+    types.push(await typed(read, content(answer), `the answer \`${status}\` of ${what}`));
+  }
+  const sent = Object.values(FIELDS).flatMap((field) => {
+    const held = takes.filter((one) => one.sent === field);
+    const each = held.map((one) => `${JSON.stringify(one.name)}: at.${one.field}`);
+    return held.length === 0 ? [] : [`${field}: { ${each.join(", ")} }`];
+  });
+  const given =
+    body === undefined ? [] : [`body: ${await typed(read, content(body), `the body of ${what}`)}`];
+  const call = [
+    `method: ${JSON.stringify(method)}`,
+    `path: ${JSON.stringify(path)}`,
+    ...sent,
+    ...(body === undefined ? [] : ["body"]),
+  ];
+  const at = `at: ${takes.map(({ type }) => `parameters.${type}`).join(" & ")}`;
+  return `/** ${said(operation, what)} */
+export function ${lowered(act)}(${["credentials: Credentials", at, ...given].join(", ")}): Promise<${types.join(" | ")}> {
+  return send(credentials, { ${call.join(", ")} });
+}`;
+}
+
+/** Returns the endpoints of the document by their collection, each with its act there, as its name says them: `cards.edit`. */
+function grouped(document: unknown): Map<string, [string, [string, string, unknown]][]> {
+  const all = new Map<string, [string, [string, string, unknown]][]>();
+  for (const [path, methods] of entries(within(document, "paths"))) {
+    for (const [method, operation] of entries(methods)) {
+      const name = text(
+        within(operation, "operationId"),
+        `the name of \`${method.toUpperCase()} ${path}\``,
+      );
+      const [collection = "", ...act] = name.split(".");
+      const one: [string, [string, string, unknown]] = [
+        act.join("."),
+        [path, method.toUpperCase(), operation],
+      ];
+      all.set(collection, [...(all.get(collection) ?? []), one]);
+    }
+  }
+  return all;
+}
+
+/** Returns each module of the calls, by its path, laid out as every file of the package is; or none where the contracts hold no document of the endpoints. */
+export async function calls(place: Place): Promise<Map<string, string>> {
+  const at = new URL(`${place.schemas}${DOCUMENT}`, place.root);
+  const modules = new Map<string, string>();
+  if (!existsSync(at)) {
+    return modules;
+  }
+  const document: unknown = JSON.parse(await readFile(at, "utf8"));
+  const settings = await resolveConfig(import.meta.filename);
+  const keep = async (name: string, parts: string[]): Promise<void> => {
+    const laid = await format(parts.join("\n\n"), { ...settings, parser: "typescript" });
+    modules.set(`${place.calls}${name}`, laid);
+  };
+
+  const read: Read = { place, document, imports: new Map() };
+  const shared = await parameters(read);
+  await keep(PARAMETERS, [imported(read), ...[...shared.values()].map((one) => one.declared)]);
+  for (const [collection, endpoints] of grouped(document)) {
+    const own: Read = { place, document, imports: new Map() };
+    const functions: string[] = [];
+    for (const [act, endpoint] of endpoints) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- the functions are in the document's order
+      functions.push(await written(own, endpoint, act, shared));
+    }
+    const heads = [
+      imported(own),
+      `import { type Credentials, send } from "../send.ts";`,
+      `import type * as parameters from "./${PARAMETERS}";`,
+    ];
+    // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
+    await keep(`${collection}.ts`, [heads.join("\n"), ...functions]);
+  }
+  return modules;
+}
