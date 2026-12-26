@@ -4,9 +4,10 @@
 use firstorder_cli::testing::words;
 use firstorder_cli::{COMMANDS, Effect, takes};
 use serde_json::{Value, json};
+use wire::Sample;
 use wire::board::Committed;
 
-use super::{answered, answering, first, recording, sample};
+use super::{answered, answering, first, recording};
 
 /// Each card command that sends a command to a card takes the revision that its caller expects the card at, and the command's key; `card create`, whose card is not there yet, takes the key alone.
 ///
@@ -87,7 +88,7 @@ fn a_command_to_a_card_carries_and_prints_what_its_line_says() {
     ];
 
     for (line, command, (key, expect), args) in lines {
-        let server = recording(vec![Ok(answering(sample::<Committed>()))]);
+        let server = recording(vec![Ok(answering(Committed::sample()))]);
 
         let (exit, said) = answered(&line, &server);
 
