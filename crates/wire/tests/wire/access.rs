@@ -90,13 +90,13 @@ fn each_sort_of_caller_comes_through_one_door() {
 ///
 /// Expected behavior:
 /// - each holds the address;
-/// - neither holds the token, nor its 43 characters after its type.
+/// - neither holds the token, nor its 49 characters after its organisation.
 #[test]
 fn the_debug_of_credentials_writes_the_address_alone() {
-    let secret = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE";
+    let secret = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdEfGhIjK";
     let credentials = Credentials {
         url: "http://127.0.0.1:7171".to_owned(),
-        token: format!("fo_laptop_{secret}"),
+        token: format!("fo_laptop_acme_{secret}"),
     };
 
     let written = [format!("{credentials:?}"), format!("{credentials:#?}")];
@@ -206,15 +206,6 @@ fn an_organisations_id_is_refused_alike_by_its_type_and_its_contract() {
     assert!(!published.is_valid(&json!(12)));
 }
 
-/// Returns `permission` as the published list names it.
-fn named(permission: Permission) -> String {
-    serde_json::to_value(permission)
-        .unwrap()
-        .as_str()
-        .unwrap()
-        .to_owned()
-}
-
 /// Each permission is named once, as a noun, a dot and a verb, and the published list knows each of them, in the list's order, and no other.
 ///
 /// Scenario: every permission of the list is named, and the committed contract's known values are read.
@@ -225,7 +216,7 @@ fn named(permission: Permission) -> String {
 /// - the contract's known values are those names, in the list's order, so that the list holds every case of the type.
 #[test]
 fn each_permission_is_a_noun_and_a_verb_named_once_and_published() {
-    let names: Vec<String> = Permission::ALL.iter().copied().map(named).collect();
+    let names: Vec<String> = Permission::ALL.iter().map(ToString::to_string).collect();
     let part = |text: &str| {
         text.chars()
             .next()
@@ -269,7 +260,7 @@ fn the_published_list_says_what_each_permission_is() {
     assert_eq!(published.len(), 73);
     for permission in Permission::ALL {
         assert_eq!(
-            published[&named(*permission)],
+            published[&permission.to_string()],
             three(
                 permission.personal(),
                 permission.configuration(),
@@ -285,23 +276,25 @@ fn the_published_list_says_what_each_permission_is() {
     assert_eq!(published["card.edit"], three(false, false, false));
 }
 
-/// A permission is read back as it was written, a name that the program does not know is refused as a permission, and the published list takes it, so that a reader keeps a permission that a newer program names.
+/// A permission is shown as text by the name that it is written by, and read back as it was written; a name that the program does not know is refused as a permission, and the published list takes it, so that a reader keeps a permission that a newer program names.
 ///
-/// Scenario: each permission is written and read back; then `card.fly` is read as a permission and held to the committed contract.
+/// Scenario: each permission is shown, written and read back; then `card.fly` is read as a permission and held to the committed contract.
 ///
 /// Expected behavior:
-/// - each permission reads back as itself;
+/// - each permission is shown by its written name, `card.accept` among them, and reads back as itself;
 /// - `card.fly` is no permission to the program, and the contract admits it.
 #[test]
 fn a_permission_reads_back_and_the_list_takes_a_newer_one() {
     for permission in Permission::ALL {
         let written = serde_json::to_value(permission).unwrap();
 
+        assert_eq!(written, permission.to_string());
         assert_eq!(
             serde_json::from_value::<Permission>(written).unwrap(),
             *permission
         );
     }
+    assert_eq!(Permission::CardAccept.to_string(), "card.accept");
     let newer = Value::from("card.fly");
     assert!(serde_json::from_value::<Permission>(newer.clone()).is_err());
     assert!(admits(&schema(PERMISSIONS), &newer));

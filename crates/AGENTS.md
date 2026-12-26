@@ -12,7 +12,7 @@ The crates of the program: the program itself, its commands and the published la
 ## Map
 
 <!-- begin generated map -->
-- [`cli/`](cli/AGENTS.md): the commands, and the typed client.
+- [`cli/`](cli/AGENTS.md): the commands, the typed client, and the programs of a pool: its runner, a turn's host and its egress.
 - [`contexts/`](contexts/): the five contexts: the parts that decide, each with its own words.
 - [`contexts/access/`](contexts/access/AGENTS.md): who is asking, and what they may do.
 - [`contexts/board/`](contexts/board/AGENTS.md): what the work is, and what people decided about it.

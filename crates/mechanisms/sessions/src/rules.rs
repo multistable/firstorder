@@ -57,10 +57,13 @@ impl Rules {
     /// How far back from a match's end, in bytes, its rule's search goes on: further than any rule's opening is long, and than the longest credential of a rule whose body is bounded, so that a credential that another of its own rule ran into is found again, while a text of many openings, one inside another, is searched again over a bounded length for each match.
     pub const REACH: usize = 256;
 
-    /// The rules that the binary carries, each written from the form in which its maker publishes the credential, so that a match is that credential and seldom anything else. A credential that one of them knows is blanked whole wherever it lies, beside another with nothing between them or inside one ([`Rules::redact`]). What none of them finds: a credential that no rule knows, such as a cloud's secret key or a password, which has no form of its own; a credential cut across two lines, or across two strings of one line; one inside an address; and one that begins more than [`Rules::REACH`] bytes before the end of a match of its own rule, as a JSON web token written against a short one, with nothing between them, does where its `eyJ` and its header are longer than that: its claims and its signature are left.
+    /// The rules that the binary carries, each written from the form in which its maker publishes the credential, so that a match is that credential and seldom anything else. A credential that one of them knows is blanked whole wherever it lies, beside another with nothing between them or inside one ([`Rules::redact`]). What none of them finds: a credential that no rule knows, such as a cloud's secret key or a password, which has no form of its own; one cut short of the least that its rule asks for, as this program's own token is with fewer than the 43 characters of its secret; a credential cut across two lines, or across two strings of one line; one inside an address; and one that begins more than [`Rules::REACH`] bytes before the end of a match of its own rule, as a JSON web token written against a short one, with nothing between them, does where its `eyJ` and its header are longer than that: its claims and its signature are left.
     pub const BINARY: [Rule; 16] = [
-        // This program's own token: `fo_`, a word of lower-case letters, `_`, and 43 characters of the URL-safe alphabet.
-        Rule::new("firstorder-token", "fo_[a-z]+_[A-Za-z0-9_-]{43}"),
+        // This program's own token: `fo_`; two words, each followed by `_`, the first of lower-case letters, the second a lower-case letter and then 1 to 38 lower-case letters, digits or hyphens; and 49 characters of the URL-safe alphabet, the first 43 its secret and the last 6 a checksum. The rule takes the secret with as much of the checksum as follows it, so that a token cut short in its checksum, whose secret is whole, is blanked too. One cut short in its secret is left.
+        Rule::new(
+            "firstorder-token",
+            "fo_[a-z]+_[a-z][a-z0-9-]{1,38}_[A-Za-z0-9_-]{43,49}",
+        ),
         // GitHub's tokens: `ghp_`, `gho_`, `ghu_`, `ghs_` or `ghr_`, then at least 36 letters and digits, 255 characters in all at most.
         Rule::new("github-token", "gh[oprsu]_[A-Za-z0-9]{36,251}"),
         // GitHub's fine-grained personal tokens: `github_pat_`, then at least 82 letters, digits and `_`.

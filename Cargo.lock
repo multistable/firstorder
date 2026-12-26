@@ -1197,7 +1197,10 @@ dependencies = [
  "firstorder-access-infrastructure",
  "firstorder-access-ports",
  "firstorder-wire",
+ "serde_json",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1205,6 +1208,7 @@ name = "firstorder-access-domain"
 version = "0.1.0-alpha.1"
 dependencies = [
  "base64 0.23.1",
+ "firstorder-sessions",
  "firstorder-wire",
  "proptest",
  "serde_json",
@@ -1276,6 +1280,7 @@ dependencies = [
  "firstorder-board-domain",
  "firstorder-board-infrastructure",
  "firstorder-board-ports",
+ "firstorder-hidden-text",
  "firstorder-wire",
  "serde_json",
  "tokio",
@@ -1406,6 +1411,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-hidden-text"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "firstorder-landing-application"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1421,6 +1430,7 @@ dependencies = [
 name = "firstorder-landing-domain"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-hidden-text",
  "firstorder-wire",
  "proptest",
  "serde",
@@ -1477,6 +1487,10 @@ dependencies = [
  "url",
  "uuid",
 ]
+
+[[package]]
+name = "firstorder-runner"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "firstorder-sessions"
