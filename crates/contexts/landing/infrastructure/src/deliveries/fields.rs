@@ -4,8 +4,8 @@
 //! A refusal names the field and never says what stood there, since a body holds what people wrote, so that a refusal may be logged whole.
 
 use std::fmt::{self, Display, Formatter};
-use std::str::FromStr;
 
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 /// Why a delivery's body could not be read. No case holds anything of the body.
@@ -47,30 +47,27 @@ impl Fields {
             .map_err(|_| Unreadable::NoObject)
     }
 
-    /// Returns whether the body holds anything but null as its own field `name`.
-    pub(super) fn hold(&self, name: &str) -> bool {
-        self.0.get(name).is_some_and(|value| !value.is_null())
+    /// Returns whether the body holds anything but null at `path`.
+    pub(super) fn hold(&self, path: &'static str) -> bool {
+        self.at(path).is_ok()
     }
 
-    /// Returns the whole number at `path`, from 0.
+    /// Returns what stands at `path`, read as a `T`. Why it could not be read is not said, since a type's own refusal may quote the text.
     ///
     /// # Errors
     ///
     /// [`Unreadable::Missing`] and [`Unreadable::Misshapen`], each with `path`.
-    pub(super) fn number(&self, path: &'static str) -> Result<u64, Unreadable> {
-        self.at(path)?.as_u64().ok_or(Unreadable::Misshapen(path))
+    pub(super) fn value<T: DeserializeOwned>(&self, path: &'static str) -> Result<T, Unreadable> {
+        T::deserialize(self.at(path)?).map_err(|_| Unreadable::Misshapen(path))
     }
 
-    /// Returns the text at `path`, read as a `T`.
+    /// Returns the text at `path`, as it is written.
     ///
     /// # Errors
     ///
     /// [`Unreadable::Missing`] and [`Unreadable::Misshapen`], each with `path`.
-    pub(super) fn text<T: FromStr>(&self, path: &'static str) -> Result<T, Unreadable> {
-        self.at(path)?
-            .as_str()
-            .and_then(|text| text.parse().ok())
-            .ok_or(Unreadable::Misshapen(path))
+    pub(super) fn text(&self, path: &'static str) -> Result<&str, Unreadable> {
+        self.at(path)?.as_str().ok_or(Unreadable::Misshapen(path))
     }
 
     /// Returns what stands at `path`, the names of the fields from the body's own down, parted by `.`.
