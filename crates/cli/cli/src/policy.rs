@@ -31,7 +31,7 @@ pub(crate) fn answer(judgements: &dyn Judgements, given: &Given<'_>) -> Envelope
     let &[folder] = given.places.as_slice() else {
         return misread(&POLICY_CHECK, &Unread::Places(given.places.len()));
     };
-    let args = Map::from_iter([("folder".to_owned(), Value::from(folder))]);
+    let args = POLICY_CHECK.args(given);
     match checked(judgements, folder) {
         Ok(checked) => Envelope::answered(&command, checked, Vec::new()).with_args(args),
         Err(refused) => self::refused(&command, *refused, folder, args),
