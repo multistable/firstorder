@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with.
+//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with; and the organisation whose endpoints are called, read from the token's own text, so that neither goes with another's.
 
 use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
 
 use ureq::http::Uri;
 use ureq::http::uri::Scheme;
-use wire::{Code, Credentials};
+use wire::access::OrganisationId;
+use wire::{Code, Credentials, organisation_of};
 
 use crate::call::Stop;
 
@@ -28,13 +29,15 @@ pub enum Source {
     File(String),
 }
 
-/// The server that the command line calls, and the token that it calls with, with where they were found.
+/// The server that the command line calls, the token that it calls with and the organisation that the token names, with where they were found.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Server {
     /// The server's address, as `http://<host>:<port>`, with no `/` after it.
     url: String,
     /// The token.
     token: String,
+    /// The organisation that the token's text names.
+    organisation: OrganisationId,
     /// Where both were found.
     source: Source,
 }
@@ -52,6 +55,12 @@ impl Server {
         &self.token
     }
 
+    /// Returns the organisation that the token's text names, whose endpoints each call asks.
+    #[must_use]
+    pub const fn organisation(&self) -> &OrganisationId {
+        &self.organisation
+    }
+
     /// Returns where the address and the token were found.
     #[must_use]
     pub const fn source(&self) -> &Source {
@@ -60,7 +69,7 @@ impl Server {
 }
 
 impl Debug for Server {
-    /// Writes the address and where it was found, and never the token.
+    /// Writes the address and where it was found, and never the token, nor the organisation that its text names.
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Server")
@@ -119,7 +128,7 @@ impl Debug for Filed {
 ///
 /// # Errors
 ///
-/// `not_signed_in` where neither names a server, the file is not read, or `url` is set and `token` is not; `usage` where an address or a token is not one, or a token that no header can carry, naming its variable or its file.
+/// `not_signed_in` where neither names a server, the file is not read, or `url` is set and `token` is not; `usage` where an address or a token is not one, a token that no header can carry, or one whose text names no organisation, naming its variable or its file.
 pub fn found(
     url: Option<OsString>,
     token: Option<OsString>,
@@ -179,9 +188,12 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
             &fix,
         ));
     }
+    let organisation =
+        organisation_of(&token).ok_or_else(|| unnamed(&format!("`{TOKEN_VARIABLE}`"), &fix))?;
     Ok(Server {
         url,
         token,
+        organisation,
         source: Source::Variables,
     })
 }
@@ -234,8 +246,11 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                     &write(&path),
                 ));
             }
+            let whence = format!("the credentials file at `{path}`");
+            let organisation = organisation_of(&credentials.token)
+                .ok_or_else(|| unnamed(&whence, &write(&path)))?;
             if secure(&credentials.url) {
-                return Err(unspoken(&format!("the credentials file at `{path}`")));
+                return Err(unspoken(&whence));
             }
             let url = address(&credentials.url).ok_or_else(|| {
                 Stop::new(
@@ -249,6 +264,7 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
             Ok(Server {
                 url,
                 token: credentials.token,
+                organisation,
                 source: Source::File(path),
             })
         }
@@ -282,6 +298,17 @@ fn unspoken(whence: &str) -> Stop {
             "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
         ),
         "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `serve` runs on this machine.",
+    )
+}
+
+/// Returns the refusal of a token that `whence` holds and whose text names no organisation, with `fix`, its place's own: there is no organisation whose endpoints it could call. It holds nothing of the token.
+fn unnamed(whence: &str, fix: &str) -> Stop {
+    Stop::new(
+        Code::Usage,
+        &format!(
+            "The token that {whence} holds is no token of ours: its text names no organisation."
+        ),
+        fix,
     )
 }
 

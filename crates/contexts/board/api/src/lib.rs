@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's endpoints over HTTP, as `wire::endpoints` names them: a card created, a command sent to a card, and a card read, by its id or its key.
 //!
-//! Each request is read in one order: its path, and one that no endpoint reads is refused before anything else; the token that it shows, before the board is touched; then what it asks, the command's name, its key, the revision of the card that a command's query expects, and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
+//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
+//!
+//! Each request is read in one order: its path, and one that no endpoint reads is refused before anything else; the token that it shows, held first to the organisation that its path names, before any store is made or asked, and then read, before the board is touched; then what it asks, the command's name, its key, the revision of the card that a command's query expects, and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
 //!
 //! Nothing here writes a line to either stream: no header's value and no body is printed, at any level.
 
@@ -9,7 +11,6 @@ mod answer;
 mod read;
 
 use std::future::Future;
-use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
@@ -18,7 +19,10 @@ use axum::extract::{Path, Request};
 use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::{get, post};
-use board_application::{Store, access, bearer, caller, card_named, commit, judging, view};
+use board_application::{
+    Store, access, bearer, caller, card_named, commit, judging, token_at, view,
+};
+use wire::access::OrganisationId;
 use wire::board::{CardId, Command};
 use wire::endpoints::{CARD, COMMAND, CREATE, commands};
 use wire::{Code, Refusal};
@@ -27,46 +31,57 @@ pub use crate::answer::{Endpoint, fix};
 use crate::answer::{Stop, answered, refused};
 use crate::read::{bad_request, body, expected, key, token};
 
-/// What every endpoint is handed: the board's store and access's store.
-struct Stores<S, A> {
+/// The stores of one organisation, which one request asks: the board's store and access's store, both bound to it.
+pub struct Stores<S, A> {
     /// The board's store.
-    board: S,
+    pub board: S,
     /// Access's store.
-    access: A,
+    pub access: A,
 }
 
-/// Returns the board's endpoints on `board`, the board's store, and `access`, access's store: those that `wire::endpoints` names, and an answer `bad_request` to any other path or method.
-pub fn endpoints<S, A>(board: S, access: A) -> Router
+/// Returns the board's endpoints, those that `wire::endpoints` names, and an answer `bad_request` to any other path or method. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
+pub fn endpoints<S, A, M>(stores: M) -> Router
 where
     S: Store + Send + Sync + 'static,
     A: access::Store + Send + Sync + 'static,
+    M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    let stores = Arc::new(Stores { board, access });
-    let (creating, sending, reading) = (Arc::clone(&stores), Arc::clone(&stores), stores);
+    let (creating, sending, reading) = (stores.clone(), stores.clone(), stores);
     Router::new()
         .route(
             CREATE,
-            post(move |request: Request| {
-                let (head, body) = request.into_parts();
-                whole(
-                    "create".to_owned(),
-                    Endpoint::Create,
-                    created(creating, head.headers, body),
-                )
-            }),
+            post(
+                move |path: Result<Path<String>, PathRejection>, request: Request| {
+                    let (head, body) = request.into_parts();
+                    async move {
+                        match path {
+                            Ok(Path(org)) => {
+                                whole(
+                                    "create".to_owned(),
+                                    Endpoint::Create,
+                                    created(creating, org, head.headers, body),
+                                )
+                                .await
+                            }
+                            Err(_) => unread(&head.method, &head.uri),
+                        }
+                    }
+                },
+            ),
         )
         .route(
             COMMAND,
             post(
-                move |path: Result<Path<(String, String)>, PathRejection>, request: Request| {
+                move |path: Result<Path<(String, String, String)>, PathRejection>,
+                      request: Request| {
                     let (head, body) = request.into_parts();
                     async move {
                         match path {
-                            Ok(Path((card, name))) => {
+                            Ok(Path((org, card, name))) => {
                                 whole(
                                     name.clone(),
                                     Endpoint::Command,
-                                    sent(sending, card, name, head.uri, head.headers, body),
+                                    sent(sending, org, (card, name), head.uri, head.headers, body),
                                 )
                                 .await
                             }
@@ -79,16 +94,16 @@ where
         .route(
             CARD,
             get(
-                move |path: Result<Path<String>, PathRejection>,
+                move |path: Result<Path<(String, String)>, PathRejection>,
                       method: Method,
                       uri: Uri,
                       headers: HeaderMap| async move {
                     match path {
-                        Ok(Path(card)) => {
+                        Ok(Path((org, card))) => {
                             whole(
                                 "card".to_owned(),
                                 Endpoint::Read,
-                                shown(reading, card, headers),
+                                shown(reading, org, card, headers),
                             )
                             .await
                         }
@@ -99,6 +114,22 @@ where
         )
         .fallback(nowhere)
         .method_not_allowed_fallback(nowhere)
+}
+
+/// Returns the bearer of the token that `headers` show, and the stores of its organisation, which `stores` makes. The token is held to `org`, the text of the path's `{org}`, before any store is made, and is the one thing that the stores are asked here.
+///
+/// # Errors
+///
+/// `not_signed_in` where `headers` show no token of ours, or one that is not kept; `no_organisation` where it is a token of ours and `org` is not its organisation's id; `token_ended` where it has ended; `busy` or `bug` where access's store failed.
+async fn entered<S: Store, A: access::Store>(
+    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    org: &str,
+    headers: &HeaderMap,
+) -> Result<(access::Bearer, Stores<S, A>), Stop> {
+    let token = token_at(org, token(headers))?;
+    let stores = stores(token.organisation());
+    let bearer = bearer(&stores.access, &token).await?;
+    Ok((bearer, stores))
 }
 
 /// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at `endpoint`.
@@ -119,14 +150,15 @@ where
     }
 }
 
-/// Creates the card that the body's arguments of `create` name.
+/// Creates, in the organisation that `org` names, the card that the body's arguments of `create` name.
 async fn created<S: Store, A: access::Store>(
-    stores: Arc<Stores<S, A>>,
+    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    org: String,
     headers: HeaderMap,
     args: Body,
 ) -> Response {
     let work = async {
-        let bearer = bearer(&stores.access, token(&headers)).await?;
+        let (bearer, stores) = entered(stores, &org, &headers).await?;
         let key = key(&headers)?;
         let args = body(&headers, args).await?;
         let create =
@@ -152,17 +184,17 @@ async fn created<S: Store, A: access::Store>(
     }
 }
 
-/// Sends the command `name` to the card that `card` names, by its id or its key, with the body's arguments, expecting the revision of the card that `uri`'s query names, where it names one.
+/// Sends the command `name` to the card of the organisation that `org` names that `card` names, by its id or its key, with the body's arguments, expecting the revision of the card that `uri`'s query names, where it names one.
 async fn sent<S: Store, A: access::Store>(
-    stores: Arc<Stores<S, A>>,
-    card: String,
-    name: String,
+    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    org: String,
+    (card, name): (String, String),
     uri: Uri,
     headers: HeaderMap,
     args: Body,
 ) -> Response {
     let work = async {
-        let bearer = bearer(&stores.access, token(&headers)).await?;
+        let (bearer, stores) = entered(stores, &org, &headers).await?;
         if !commands().contains(&name.as_str()) {
             return Err(unknown(&name));
         }
@@ -185,14 +217,15 @@ async fn sent<S: Store, A: access::Store>(
     }
 }
 
-/// Reads the card that `card` names, by its id or its key, as its view.
+/// Reads the card of the organisation that `org` names that `card` names, by its id or its key, as its view.
 async fn shown<S: Store, A: access::Store>(
-    stores: Arc<Stores<S, A>>,
+    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    org: String,
     card: String,
     headers: HeaderMap,
 ) -> Response {
     let work = async {
-        let bearer = bearer(&stores.access, token(&headers)).await?;
+        let (bearer, stores) = entered(stores, &org, &headers).await?;
         let judging = judging(&stores.board, &stores.access).await?;
         let caller = caller(bearer, &judging);
         let read = card_named(&stores.board, &judging, &card).await?;
@@ -204,7 +237,7 @@ async fn shown<S: Store, A: access::Store>(
     }
 }
 
-/// Answers a path that an endpoint holds, whose `{card}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
+/// Answers a path that an endpoint holds, whose `{org}`, `{card}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 fn unread(method: &Method, uri: &Uri) -> Response {
     let asked = format!("{method} {}", uri.path());
     refused(
@@ -212,10 +245,10 @@ fn unread(method: &Method, uri: &Uri) -> Response {
         Endpoint::Read,
         bad_request(
             &format!(
-                "No endpoint reads `{asked}`: a `{{card}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
+                "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
             ),
             &format!(
-                "Name the card by its id or its key, and the command by its name, as `POST {COMMAND}` and `GET {CARD}` take them."
+                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `POST {CREATE}`, `POST {COMMAND}` and `GET {CARD}` take them."
             ),
         ),
     )
