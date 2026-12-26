@@ -211,7 +211,7 @@ async fn a_row_of_no_instant_or_of_no_lines_number_is_reported() {
 
 /// The salts of a store built as `serve` builds it are drawn from the system for each line; those of the tests' stores are counted, so that one unit keeps the same digests on every database at one time.
 ///
-/// Scenario: on two databases, a card is created and noted through a store built from the database alone, and the salts are read; on two others, through the tests' store, its clock fixed at one instant, and the digests are read.
+/// Scenario: on each of two databases, a card is created and noted through the tests' store, its clock fixed at one instant, and the log is read; then a second card is, through a store built from the database alone, and the salts of its lines are read.
 ///
 /// Expected behavior:
 /// - no two of the four drawn salts are the same, and none is a count, nor sixteen zero bytes;
@@ -223,13 +223,13 @@ async fn a_lines_salt_is_drawn_for_it_alone_and_the_tests_count_theirs() {
     let mut counted = Vec::new();
     for _ in 0..2 {
         let empty = Empty::create().await.unwrap();
-        let store = noted_store(&empty, PostgresStore::new(empty.bound())).await;
-        let run = store.chained(None, NonZeroU16::MAX).await.unwrap();
-        drawn.extend(salts(&run));
-        empty.remove().await.unwrap();
-        let empty = Empty::create().await.unwrap();
         let store = noted_store(&empty, empty.fixed(at)).await;
         counted.push(store.chained(None, NonZeroU16::MAX).await.unwrap());
+        let served = PostgresStore::new(empty.bound());
+        created_on(&served, &board("main"), card(2), 2, &[noted()]).await;
+        let after = Seq::new(2);
+        let run = served.chained(after, NonZeroU16::MAX).await.unwrap();
+        drawn.extend(salts(&run));
         empty.remove().await.unwrap();
     }
 
@@ -248,11 +248,15 @@ async fn noted_store(empty: &Empty, store: PostgresStore) -> PostgresStore {
         .kept("INSERT INTO boards (org, id, next_number) VALUES ('test', 'main', 1)")
         .await
         .unwrap();
-    let noted = Event::NoteAdded(NoteAdded {
-        text: "noted".to_owned(),
-    });
-    created_on(&store, &board("main"), card(1), 1, &[noted]).await;
+    created_on(&store, &board("main"), card(1), 1, &[noted()]).await;
     store
+}
+
+/// Returns a note's event.
+fn noted() -> Event {
+    Event::NoteAdded(NoteAdded {
+        text: "noted".to_owned(),
+    })
 }
 
 /// Returns the salt of each line of `run`, as the number that its bytes are, the most significant first.
