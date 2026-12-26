@@ -11,7 +11,7 @@ use pg::{Fit, TestDatabase};
 /// Scenario: on an empty database, whether its history fits the board's migrations is read, and its tables are listed before and after.
 ///
 /// Expected behavior:
-/// - it is unkept, behind the migrations 1, 2 and 3;
+/// - it is unkept, behind the migrations 1, 2, 3, 4, 5, 6, 7, 8 and 9;
 /// - the database holds no table, before and after.
 #[tokio::test]
 async fn an_empty_database_is_behind_each_of_the_boards_migrations_and_nothing_is_made() {
@@ -25,7 +25,7 @@ async fn an_empty_database_is_behind_each_of_the_boards_migrations_and_nothing_i
     assert_eq!(
         fit,
         Ok(Fit::Unkept {
-            versions: vec![1, 2, 3]
+            versions: vec![1, 2, 3, 4, 5, 6, 7, 8, 9]
         })
     );
     assert_eq!((before, after), (Vec::new(), Vec::new()));
@@ -33,33 +33,24 @@ async fn an_empty_database_is_behind_each_of_the_boards_migrations_and_nothing_i
 
 /// A database of the board's shape fits its migrations, and so does one whose history holds a later migration, which a newer release ran; one whose history lacks the last migration is behind it.
 ///
-/// Scenario: on a database brought to the board's shape, whether its history fits the board's migrations is read; then a later migration, 4, is kept in the history by hand, and it is read again; then the history's row of the migration 3 is taken out by hand, and it is read once more.
+/// Scenario: on a database brought to the board's shape, whether its history fits the board's migrations is read; then a later migration, one past the board's last, is kept in the history by hand, and it is read again; then the history's row of the board's last, the migration 9, is taken out by hand, and it is read once more.
 ///
 /// Expected behavior:
 /// - the first two readings fit;
-/// - the third is behind the migration 3 alone.
+/// - the third is behind the migration 9 alone.
 #[tokio::test]
 async fn a_database_of_the_boards_shape_fits_and_one_that_lacks_a_migration_is_behind_it() {
     let empty = Empty::create().await.unwrap();
 
     let shaped = fits(empty.database()).await;
-    empty
-        .kept(
-            "INSERT INTO board_migrations (version, description, success, checksum, execution_time)
-            VALUES (4, 'later', true, '\\x04', 0)",
-        )
-        .await
-        .unwrap();
+    empty.keep_a_later_migration().await.unwrap();
     let later = fits(empty.database()).await;
-    empty
-        .kept("DELETE FROM board_migrations WHERE version = 3")
-        .await
-        .unwrap();
+    empty.take_out_the_migration(9).await.unwrap();
     let behind = fits(empty.database()).await;
     empty.remove().await.unwrap();
 
     assert_eq!((shaped, later), (Ok(Fit::Fits), Ok(Fit::Fits)));
-    assert_eq!(behind, Ok(Fit::Behind { versions: vec![3] }));
+    assert_eq!(behind, Ok(Fit::Behind { versions: vec![9] }));
 }
 
 /// A history whose migration has changed since it ran is `Corrupt`, in the words in which a run of the migrations reads it.

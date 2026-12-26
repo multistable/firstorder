@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and the one organisation that it makes as it starts in `organisation`.
+//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and the organisation that it makes as it starts in `organisation`.
 
 mod organisation;
 mod token;
@@ -15,9 +15,10 @@ use std::time::{Duration, Instant};
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
-use pg::{Bound, Key, TestDatabase, Timeouts};
+use pg::{Bound, TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
+use crate::logged::lost;
 use crate::policy::folder;
 use crate::running::{Running, WAIT, ended, program};
 use crate::schema::admitted;
@@ -46,12 +47,12 @@ pub(crate) async fn fresh() -> TestDatabase {
     .unwrap()
 }
 
-/// The id of the one organisation that the program serves.
-pub(crate) const LOCAL: &str = "local";
+/// The id of the organisation that `serve` makes as it starts, as access names it.
+pub(crate) const LOCAL: &str = access_infrastructure::LOCAL;
 
-/// Returns `test` as its migrations' role takes it, bound to the one organisation that the program serves, [`LOCAL`]: what a test builds access's store, and the board's units that it hands that store, from.
+/// Returns `test` as its migrations' role takes it, bound to the organisation that `serve` makes as it starts, [`LOCAL`]: what a test builds access's store, and the board's units that it hands that store, from.
 pub(crate) fn local(test: &TestDatabase) -> Bound {
-    Bound::new(test.database().clone(), Key::read(LOCAL).unwrap())
+    access_infrastructure::bound(test.database().clone(), &LOCAL.parse().unwrap())
 }
 
 /// Returns `serve` of the built program with `words` after its own and no `FIRSTORDER_DATABASE`, its output and its errors kept.
@@ -137,12 +138,6 @@ pub(crate) fn stopped(running: Running, signal: &str) -> (Option<i32>, Value) {
     (exit, answer)
 }
 
-/// The lines that the engine writes to standard error of a beat that met its store lost: the board's store's, or the flow's.
-pub(crate) const LOST: [&str; 2] = [
-    "The engine's beat failed: board_lost.",
-    "The engine's beat failed: flow_lost.",
-];
-
 /// Takes the program's next line, within [`WAIT`], and fails the test where it is not the saying that its engine stands by, which the committed schema of what `serve` says admits.
 pub(crate) fn stands_by(running: &mut Running) {
     let line = running
@@ -213,7 +208,7 @@ pub(crate) fn halted(
 async fn serve_migrates_answers_and_stops_on_a_signal() {
     let test = fresh().await;
     let policy = folder("served", "OPS", "grace@example.com");
-    let store = PostgresStore::new(test.bound());
+    let store = PostgresStore::new(local(&test));
 
     for signal in ["TERM", "INT"] {
         let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
@@ -261,8 +256,11 @@ async fn serve_runs_accesss_migrations_before_the_boards() {
     let (running, listen) = started(&mut command);
     let ready = asked(listen, "/readyz");
     let (exit, answer) = stopped(running, "TERM");
-    let access = test.installed("access_migrations").await.unwrap();
-    let board = test.installed("board_migrations").await.unwrap();
+    let access = test
+        .installed(access_infrastructure::HISTORY)
+        .await
+        .unwrap();
+    let board = test.installed(board_infrastructure::HISTORY).await.unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(ready, 200);
@@ -317,7 +315,7 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
 /// Expected behavior:
 /// - `/readyz` answers 200, then 503; `/healthz` answers 200;
 /// - it still stops on a request to end, with exit 0;
-/// - each line of its standard error is the engine's for a beat that met the store lost.
+/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed with the code that a store lost gives, the board's or the flow's.
 #[tokio::test]
 async fn serve_is_not_ready_once_its_database_is_gone() {
     let test = fresh().await;
@@ -334,10 +332,7 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
 
     assert_eq!((before, after, health), (200, 503, 200));
     assert_eq!(exit, Some(0), "{answer}");
-    assert!(
-        errors.iter().all(|error| LOST.contains(&error.as_str())),
-        "{errors:?}"
-    );
+    assert!(errors.iter().all(|error| lost(error)), "{errors:?}");
 }
 
 /// A signal that comes while the program starts ends it at once, as the system ends a program, whatever it waits on.

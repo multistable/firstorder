@@ -176,7 +176,8 @@ async fn paused(watching: &mut Transaction) -> bool {
             .unwrap();
         let found: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM pg_stat_activity AS a JOIN pg_roles AS r ON r.oid = a.usesysid
-            WHERE a.datname = current_database() AND r.rolsuper AND a.query = 'SELECT pg_sleep(0.005)')",
+            WHERE a.datname = current_database() AND r.rolsuper
+            AND a.query = 'SELECT clock_timestamp() < $1::timestamptz FROM pg_sleep(0.005)')",
         )
         .fetch_one(watching.connection())
         .await
@@ -234,6 +235,29 @@ async fn a_session_reads_as_ended_once_the_server_ended_it_and_not_while_it_live
     assert_eq!(never, Ok(true));
 }
 
+/// The waiter stops asking within its own time where no session comes to wait, and answers none, so that a test whose session never waits fails in its own words before the runner's time limit.
+///
+/// Scenario: on a test database where no session waits for a lock, the test asks the waiter, at once with a transaction of that database that sleeps 3 s on the server: past the waiter's own 2 s and under the runner's 4 s. Whichever ends first is the answer.
+///
+/// Expected behavior:
+/// - the waiter answers before the sleep ends, and answers that no session waits.
+#[tokio::test]
+async fn the_waiter_stops_within_its_own_time_where_no_session_waits() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let mut sleeping = test.database().begin().await.unwrap();
+
+    let answered = tokio::select! {
+        waiter = test.waiter() => Some(waiter),
+        _ = sqlx::query("SELECT pg_sleep(3)").execute(sleeping.connection()) => None,
+    };
+    drop(sleeping);
+    test.remove().await.unwrap();
+
+    assert_eq!(answered, Some(Ok(None)));
+}
+
 /// A transaction holds a waiter where a session waits for a lock that it holds, and not where the session waits for another transaction's.
 ///
 /// Scenario: on a test database, two transactions each hold the lock of a history of their own, `first` and `second`; a third asks for the lock of `second`, and waits. Once the server shows a session waiting, each holder asks whether it holds a waiter, and then the holder of `second` lets its lock go.
@@ -266,5 +290,33 @@ async fn a_transaction_holds_a_waiter_only_where_the_session_waits_for_its_own_l
 
     assert_eq!(waited, Ok(true));
     assert_eq!(answers, (Ok(false), Ok(true)));
+    assert!(took);
+}
+
+/// Two units given to `both` run at once, and `waiting` returns once one of them waits for the other's lock.
+///
+/// Scenario: on a test database whose sessions wait 1 s for a lock, a transaction holds the lock of the history `first`. Through `both`, a second transaction asks for the same lock, while the test waits, through `waiting`, until a session waits, then asks whether a session waits for the lock that it holds, and only then lets the held lock go.
+///
+/// Expected behavior:
+/// - once `waiting` has returned, a session waits for the held lock, which the server shows, and the lock is then let go;
+/// - the second transaction takes the lock. Run one after the other, it would have waited its 1 s out before the lock was let go, and failed.
+#[tokio::test]
+async fn both_runs_two_units_at_once_and_waiting_returns_once_one_waits() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let mut holding = test.hold("first").await.unwrap();
+
+    let (taken, let_go) = TestDatabase::both(test.hold("first"), async {
+        test.waiting().await;
+        let waited = TestDatabase::holds_a_waiter(&mut holding).await;
+        (waited, holding.finish().await)
+    })
+    .await;
+    let took = taken.is_ok();
+    drop(taken);
+    test.remove().await.unwrap();
+
+    assert_eq!(let_go, (Ok(true), Ok(())));
     assert!(took);
 }

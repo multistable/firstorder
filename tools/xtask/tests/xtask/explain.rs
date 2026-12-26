@@ -8,15 +8,19 @@ use toml::Table;
 
 use crate::tree::Tree;
 
+mod generators;
+mod judged;
+
 /// `explain` prints a rule of ours as a finding of it, points to a tool's own page for a tool's rule, and refuses one that nothing names.
 ///
-/// Scenario: one of ours by its id, the same by the lint that holds it, a lint of clippy's that no rule of ours is held by, the finding of ruff's formatter, ruff's name of code that does not parse, no rule at all, and a word that is no rule.
+/// Scenario: one of ours by its id, the same by the lint that holds it, a lint of clippy's that no rule of ours is held by, the finding of ruff's formatter, ruff's name and ty's of code that does not parse, a rule of ty's, no rule at all, and a word that is no rule.
 ///
 /// Expected behavior:
 /// - ours prints the rule, why, its planted fault and what to do, at the first file that holds it; asked by the lint, it prints the lint's page too;
 /// - clippy's prints its page alone;
-/// - the formatter's names the command that lays out every file of its check, which takes no path, since a finding's path is from the root and the command's from `python/`;
-/// - code that does not parse is pointed to its own message, and not to a rule of ruff's, which ruff has none of;
+/// - the formatter's names the commands that lay out every file of its two checks, which take no path of a finding, since that is from the root and theirs from `python/`;
+/// - code that does not parse is pointed to its own message, and not to a rule of ruff's or ty's, which have none of it;
+/// - a rule of ty's prints the command by which ty explains it;
 /// - one with a gap says what it does not see;
 /// - no rule lists ours, each as the command that explains it;
 /// - the word exits 2, with what to give.
@@ -39,14 +43,21 @@ fn a_rule_is_explained_by_what_the_list_says() {
             ours.to_owned() + &page("fn_params_excessive_bools")
         )
     );
-    assert_eq!(said("clippy/unwrap_used"), (Some(0), page("unwrap_used")));
-    let layout = "\nruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file that the check reads as the settings of `python/pyproject.toml` ask\n";
+    assert_eq!(
+        said("clippy/indexing_slicing"),
+        (Some(0), page("indexing_slicing"))
+    );
+    let layout = "\nruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file under `python/` as the settings of `python/pyproject.toml` ask, and the same with `--config pyproject.toml ../packaging` every file under `packaging/`\n";
     let formatter = said("ruff/unformatted");
     assert_eq!(formatter.0, Some(0));
     assert!(formatter.1.ends_with(layout), "{}", formatter.1);
     let unparsed =
         "ruff could not read the file as Python: the message names what did not parse, and where\n";
     assert_eq!(said("ruff/invalid-syntax"), (Some(0), unparsed.to_owned()));
+    let untyped = unparsed.replacen("ruff", "ty", 1);
+    assert_eq!(said("ty/invalid-syntax"), (Some(0), untyped));
+    let cast = "`uv run --directory python --locked ty explain rule redundant-cast` says what the rule asks, and why; `python/pyproject.toml` makes every rule of ty's an error\n";
+    assert_eq!(said("ty/redundant-cast"), (Some(0), cast.to_owned()));
     let unseen = said("SECRET-001").1;
     assert!(unseen.contains(
         " It does not see: In `verify`, a secret that one commit adds and a later one takes out, "
@@ -61,6 +72,125 @@ fn a_rule_is_explained_by_what_the_list_says() {
     assert_eq!((refused.exit, refused.out.as_str()), (Some(2), ""));
     let why = "No rule of ours and no tool's is named `no-rule`. — fix: ";
     assert!(refused.err.contains(why), "{}", refused.err);
+}
+
+/// A design rule is explained from the design system's index, as the checkout holds it, and the tool's list of rules holds none.
+///
+/// Scenario: in a checkout with no index, a design rule is asked for, and the list of rules; then an index in the generator's shape, with four of its rows, is written, with the leaf of one, which cites it in a paragraph above its heading, and a rule held by a reader, one held by a test, one that the index does not list, the list, and one of the design system's lints are asked for.
+///
+/// Expected behavior:
+/// - with no index, the design rule exits 2, and says that the checkout holds no index and what writes it; the list exits 0, holds ours, and says on its error why it lists no design rule;
+/// - with the index, the rule held by a reader is said at the line of its heading in its leaf, below a paragraph that cites it, as held by a reader, with no planted fault; the one held by a test names the test, at the first line of a leaf that is not there;
+/// - the one that the index does not list exits 2, and says so; the list names each design rule after ours;
+/// - a lint of the stylesheets is a rule of ours, which names the design rules that it holds.
+#[test]
+fn a_design_rule_is_explained_from_the_design_systems_index() {
+    let tree = Tree::new("explain-design", "");
+    let fix = " — fix: Do as its leaf says, which says why; a design rule is changed in its leaf, and `pnpm --dir ui run gen` writes the index from it.\n";
+    let absent = "`ui/design-system/design-rules.md`, the index of the design rules, is not in this checkout";
+    let writes = "`pnpm --dir ui run gen` writes the index from them";
+
+    let alone = tree.xtask("explain DS-RANGE-001");
+    let unlisted = tree.xtask("explain");
+    tree.write(
+        "ui/design-system/design-rules.md",
+        include_str!("design-rules.md"),
+    );
+    tree.write(
+        "ui/design-system/foundations/range.md",
+        "# Range\n\nA bar is drawn as DS-RANGE-001 says.\n\n### DS-RANGE-001 A value is drawn against where it should be\n",
+    );
+    let reader = tree.xtask("explain DS-RANGE-001");
+    let test = tree.xtask("explain DS-COLOUR-001");
+    let stray = tree.xtask("explain DS-RANGE-099");
+    let listed = tree.xtask("explain");
+    let lint = tree.xtask("explain no-looping-animation");
+
+    assert_eq!((alone.exit, alone.out.as_str()), (Some(2), ""));
+    assert!(
+        alone.err.contains(absent) && alone.err.contains(writes),
+        "{}",
+        alone.err
+    );
+    assert_eq!(unlisted.exit, Some(0), "{}", unlisted.err);
+    assert!(unlisted.out.contains("\ncargo xtask explain NAME-005  # "));
+    let designs = "\ncargo xtask explain DS-";
+    assert!(!unlisted.out.contains(designs), "{}", unlisted.out);
+    let note = format!("note: no design rule is listed: {absent}; ");
+    assert!(unlisted.err.starts_with(&note), "{}", unlisted.err);
+    let read = format!(
+        "[DS-RANGE-001] ui/design-system/foundations/range.md:5: A value is drawn against where it should be. It is held by a reader.{fix}"
+    );
+    assert_eq!((reader.exit, reader.out), (Some(0), read));
+    let held = "[DS-COLOUR-001] ui/design-system/foundations/colour.md:1: Amber means a person is needed. It is held by the test \"the signal fills the kit's parts for a person alone\" in `ui/tools/tests/signal.test.ts`, over every design token";
+    assert!(test.out.starts_with(held), "{}", test.out);
+    assert!(test.out.ends_with(fix), "{}", test.out);
+    assert_eq!((stray.exit, stray.out.as_str()), (Some(2), ""));
+    let unknown = "`ui/design-system/design-rules.md` lists no design rule `DS-RANGE-099`. — fix: ";
+    assert!(stray.err.contains(unknown), "{}", stray.err);
+    assert_eq!((listed.exit, listed.err.as_str()), (Some(0), ""));
+    let ours = listed.out.find("\ncargo xtask explain NAME-005  # ");
+    let design = listed.out.find(
+        "\ncargo xtask explain DS-RANGE-001  # A value is drawn against where it should be.\n",
+    );
+    assert!(ours.is_some() && design > ours, "{}", listed.out);
+    let rows = listed
+        .out
+        .lines()
+        .filter(|line| line.starts_with("cargo xtask explain DS-"));
+    assert_eq!(rows.count(), 4, "{}", listed.out);
+    assert_eq!(lint.exit, Some(0), "{}", lint.err);
+    let sheet = "[no-looping-animation] tools/xtask/rules/no-looping-animation.css.yml:1: No stylesheet under `ui/` moves by an animation, or for a time of its own";
+    assert!(lint.out.starts_with(sheet), "{}", lint.out);
+    assert!(
+        lint.out.contains("(`DS-MOTION-001`, `DS-AGENT-002`)"),
+        "{}",
+        lint.out
+    );
+}
+
+/// A design rule's heading is the line that opens with `### ` and its id, outside a fence of code, as the design system's generator reads its leaves.
+///
+/// Scenario: with the index, three leaves each cite a rule on a line that starts with `#` above the rule's own heading: an earlier rule's heading whose title cites it; a rule's heading, `### <id>`, shown inside a fence of code; a heading of a deeper level that opens with the id, and a heading whose first word holds the id after other letters. The fenced line and the deeper heading are each refused by one check alone: the fence, and the heading's level.
+///
+/// Expected behavior:
+/// - each rule is said at the line of its own heading, and at none of the lines that cite it.
+#[test]
+fn a_design_rule_is_said_at_its_own_heading_alone() {
+    let tree = Tree::new("explain-heading", "");
+    tree.write(
+        "ui/design-system/design-rules.md",
+        include_str!("design-rules.md"),
+    );
+    tree.write(
+        "ui/design-system/foundations/range.md",
+        "# Range\n\n### DS-RANGE-002 A trend is drawn as DS-RANGE-001 draws a value\n\n### DS-RANGE-001 A value is drawn against where it should be\n",
+    );
+    tree.write(
+        "ui/design-system/foundations/motion.md",
+        "# Motion\n\n```md\n### DS-MOTION-001 is how a leaf writes the rule\n**Held by:** the lint `no-looping-animation`.\n```\n\n### DS-MOTION-001 Nothing loops\n",
+    );
+    tree.write(
+        "ui/design-system/patterns/agent.md",
+        "# Agent\n\n#### DS-AGENT-002 as a lamp\n\n### XDS-AGENT-002 is no id\n\n### DS-AGENT-002 An agent at work shows five things\n",
+    );
+    let at = |rule: &str| {
+        let said = tree.xtask(&format!("explain {rule}"));
+        let place = said.out.split(": ").next().unwrap_or_default().to_owned();
+        (said.exit, place)
+    };
+
+    let said = [at("DS-RANGE-001"), at("DS-MOTION-001"), at("DS-AGENT-002")];
+
+    let heading = |place: &str| (Some(0), place.to_owned());
+    assert_eq!(
+        said,
+        [
+            heading("[DS-RANGE-001] ui/design-system/foundations/range.md:5"),
+            heading("[DS-MOTION-001] ui/design-system/foundations/motion.md:8"),
+            heading("[DS-AGENT-002] ui/design-system/patterns/agent.md:7"),
+        ]
+    );
 }
 
 /// A number that a tool's settings must repeat is the one that the rule gives.
@@ -98,8 +228,8 @@ fn a_tool_is_set_to_the_number_that_the_rule_gives() {
 /// Scenario: each entry's files and its planted fault are looked up from the repository's root.
 ///
 /// Expected behavior:
-/// - each file that holds a rule exists;
-/// - each planted fault is a folder, or a test that its file holds.
+/// - each entry states the files that hold it, and each is there; or it is a judged rule's, which states its scopes and no such file, since `gen --check` holds those that are written from them;
+/// - each planted fault is a folder, or a test that its file holds; a judged rule's is the folder of its cases.
 #[test]
 fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -107,7 +237,10 @@ fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
     let rules: Table = toml::from_str(&rules).unwrap();
 
     for (id, entry) in rules {
-        for held in entry["held"].as_array().unwrap() {
+        let stated = |key: &str| entry.get(key).and_then(|key| key.as_array());
+        let (held, judged) = (stated("held"), stated("judged"));
+        assert_eq!(held.is_some(), judged.is_none(), "{id}: what holds it");
+        for held in held.into_iter().flatten() {
             assert!(
                 root.join(held.as_str().unwrap()).is_file(),
                 "{id}: {held:?}"
@@ -118,7 +251,10 @@ fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
             || root.join(case).is_dir(),
             |(file, test)| {
                 let text = fs::read_to_string(root.join(file)).unwrap_or_default();
-                text.contains(&format!("\nfn {test}() {{"))
+                // A test that waits on a store is an `async fn`.
+                ["", "async "]
+                    .iter()
+                    .any(|form| text.contains(&format!("\n{form}fn {test}() {{")))
             },
         );
         assert!(there, "{id}: {case}");
@@ -141,7 +277,7 @@ fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
                 named && !text.contains("No fault: ")
             })
         };
-        let program = ["rust", "typescript"]
+        let program = ["rust", "typescript", "css"]
             .iter()
             .find_map(|faults| case.strip_prefix(&format!("tools/xtask/planted/{faults}/")));
         if let Some(rule) = program {

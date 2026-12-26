@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What is derived of a project's plan, never kept: the state of each of its pieces, and whether each of its criteria is met.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{CutPiece, PieceState, met, piece_state};
 use proptest::prelude::*;
 use serde_json::json;
 use wire::Open;
-use wire::board::Role;
 use wire::board::plan::{Id, Piece, Plan};
+use wire::board::{CheckState, Role};
 
-use super::{LEAST, cut_as, plan};
+use super::{LEAST, checks, closes, cut_as, plan};
 
 /// What the tests add to the least plan: the piece `read`, with a brief, which needs nothing and proves criterion 1; the piece `export`, with a brief, which needs `read` and the milestone `pilot`; the piece `later`, with no brief; and the milestone `pilot`, which follows `read` and asks for criterion 1.
 const PIECES: &str = r#"
@@ -50,19 +50,22 @@ fn id(text: &str) -> Id {
     text.parse().unwrap()
 }
 
-/// Returns the piece `read` of the tests' plan, cut, with its card in `role`.
+/// Returns the piece `read` of the tests' plan, cut, with its card in `role`, closed where that role is done or dropped.
 fn read_in(role: Open<Role>) -> BTreeMap<Id, CutPiece> {
     let (read, mut piece) = cut_as(&format!("{LEAST}{PIECES}"), Role::Working)
         .into_iter()
         .find(|(piece, _)| *piece == id("read"))
         .unwrap();
+    piece.closed = closes(&role);
     piece.role = role;
     [(read, piece)].into()
 }
 
-/// Returns the milestones `ids`, as passed.
-fn passed(ids: &[&str]) -> BTreeSet<Id> {
-    ids.iter().map(|text| id(text)).collect()
+/// Returns the checks of the milestones `ids`, each passed.
+fn passed(ids: &[&str]) -> BTreeMap<Id, Open<CheckState>> {
+    let passed: Vec<(&str, CheckState)> =
+        ids.iter().map(|text| (*text, CheckState::Passed)).collect();
+    checks(&passed)
 }
 
 /// A piece that is not cut is coarse while it has no brief, waiting while a piece that it needs has not landed or a milestone that it needs has not passed, and ready once every one of them has.
@@ -78,7 +81,7 @@ fn passed(ids: &[&str]) -> BTreeSet<Id> {
 #[test]
 fn a_piece_that_is_not_cut_is_coarse_waiting_or_ready_by_its_brief_and_its_needs() {
     let nothing = BTreeMap::new();
-    let none = BTreeSet::new();
+    let none = BTreeMap::new();
     let pilot = passed(&["pilot"]);
     let spaces = plan(&format!(
         "{LEAST}{}",
@@ -142,18 +145,18 @@ fn a_piece_that_is_not_cut_is_coarse_waiting_or_ready_by_its_brief_and_its_needs
     );
 }
 
-/// A cut piece's state is its card's: landed where its card is in done, whether the plan still holds it or not; closed where its card is in dropped and the plan holds it; dropped where it is in dropped and the plan does not; and cut in any other role, or in one that this program does not know.
+/// A cut piece's state is its card's: landed where its card is in done, whether the plan still holds it or not; the state closed where its card is in the role dropped and the plan holds it; the state dropped where it is in the role dropped and the plan does not; and the state cut in any other role, or in one that this program does not know.
 ///
 /// Scenario: the piece `read`, cut, beside the tests' plan and beside a later revision that holds `export` and `later` alone, with its card in each role of a column and in a role that a newer program wrote; and the piece `later`, which has no brief, cut with its card in working.
 ///
 /// Expected behavior:
 /// - in done, `read` is landed beside both revisions;
-/// - in dropped, it is closed beside the plan that holds it, and dropped beside the one that does not;
+/// - in the role dropped, it is in the state closed beside the plan that holds it, and in the state dropped beside the one that does not;
 /// - in each of intake, waiting for a yes, waiting to start, working, needs a person, awaiting sign-off and landing, and in the role that this program does not know, it is cut beside both;
 /// - `later` is cut, though it has no brief.
 #[test]
 fn a_cut_pieces_state_is_its_cards() {
-    let none = BTreeSet::new();
+    let none = BTreeMap::new();
     let later_revision = plan(&format!(
         "{LEAST}{}",
         PIECES.replace("id = \"read\"", "id = \"gone\"")
@@ -204,21 +207,55 @@ fn a_cut_pieces_state_is_its_cards() {
     );
 }
 
-/// A piece that the plan no longer holds, and that was never cut, is dropped.
+/// A cut piece whose card closed in a way that this program does not know, and so kept the role that it stood in, is in the state closed where the plan holds it and in the state dropped where it does not, and never cut or landed.
+///
+/// Scenario: the piece `read`, cut, beside the tests' plan and beside a later revision that does not hold it, with its card closed and in working, and closed and in a role that a newer program wrote.
+///
+/// Expected behavior:
+/// - beside the plan that holds it, it is in the state closed in both roles;
+/// - beside the revision that does not, it is in the state dropped in both.
+#[test]
+fn a_cut_piece_whose_card_closed_in_an_unknown_way_is_closed_or_dropped() {
+    let none = BTreeMap::new();
+    let later_revision = plan(&format!(
+        "{LEAST}{}",
+        PIECES.replace("id = \"read\"", "id = \"gone\"")
+    ));
+    let read = id("read");
+
+    for role in [Open::Known(Role::Working), Open::Unknown(json!("archived"))] {
+        let mut closed = read_in(role.clone());
+        for piece in closed.values_mut() {
+            piece.closed = true;
+        }
+        assert_eq!(
+            piece_state(&read, &whole(), &closed, &none),
+            PieceState::Closed,
+            "in {role:?}"
+        );
+        assert_eq!(
+            piece_state(&read, &later_revision, &closed, &none),
+            PieceState::Dropped,
+            "in {role:?}"
+        );
+    }
+}
+
+/// A piece that the plan no longer holds, and that was never cut, is in the state dropped.
 ///
 /// Scenario: the piece `gone`, which an earlier revision held, beside the tests' plan, of which nothing is cut.
 ///
 /// Expected behavior:
-/// - it is dropped.
+/// - it is in the state dropped.
 #[test]
 fn a_piece_that_the_plan_no_longer_holds_and_was_never_cut_is_dropped() {
     assert_eq!(
-        piece_state(&id("gone"), &whole(), &BTreeMap::new(), &BTreeSet::new()),
+        piece_state(&id("gone"), &whole(), &BTreeMap::new(), &BTreeMap::new()),
         PieceState::Dropped
     );
 }
 
-/// A criterion is met once a piece proves it or a milestone asks for it, every piece that proves it has landed, and every milestone that asks for it has passed; a landed piece that a later revision no longer lists still proves it, and one that the plan dropped proves nothing.
+/// A criterion is met once a piece proves it or a milestone asks for it, every piece that proves it has landed, and every milestone that asks for it has passed; a landed piece that a later revision no longer lists still proves it, and one that the plan no longer holds and that has not landed proves nothing.
 ///
 /// Scenario: criterion 1 of the tests' plan, which `read` proves and `pilot` asks for: with nothing cut and `pilot` passed; with `read`'s card working, in done and in dropped, with and without `pilot` passed; criterion 2, which a plan holds and nothing proves or asks for; criterion 1 beside a later revision that holds neither `read` nor `pilot`'s ask, with `read` cut as it was, in done, in dropped and working; beside one whose `read` proves it and whose `pilot` asks for nothing; and beside a later revision that no longer holds `read` and whose `pilot` still asks for it.
 ///
@@ -226,13 +263,13 @@ fn a_piece_that_the_plan_no_longer_holds_and_was_never_cut_is_dropped() {
 /// - criterion 1 is not met while `read` is not cut, while its card works, while it closed in dropped, or while `pilot` has not passed;
 /// - it is met once `read` is in done and `pilot` has passed;
 /// - criterion 2 is not met;
-/// - beside the later revision, it is met where `read` landed, and is not where `read` was dropped or works, since then nothing proves or asks for it;
+/// - beside the later revision, it is met where `read` landed, and is not where `read`'s card closed in dropped or works, since then nothing proves or asks for it;
 /// - beside the revision whose milestone asks for nothing, it is met once `read` is in done, `pilot` not passed;
-/// - beside the later revision whose `pilot` asks for it, it is met once `pilot` has passed, whether `read` was dropped or works, since `read` proves nothing there; and not while `pilot` has not passed, though `read` landed.
+/// - beside the later revision whose `pilot` asks for it, it is met once `pilot` has passed, whether `read`'s card closed in dropped or works, since `read` proves nothing there; and not while `pilot` has not passed, though `read` landed.
 #[test]
 fn a_criterion_is_met_once_its_pieces_have_landed_and_its_milestones_have_passed() {
     let one = NonZeroU32::new(1).unwrap();
-    let none = BTreeSet::new();
+    let none = BTreeMap::new();
     let pilot = passed(&["pilot"]);
     let done = read_in(Open::Known(Role::Done));
     let dropped = read_in(Open::Known(Role::Dropped));
@@ -284,13 +321,14 @@ fn roles() -> impl Strategy<Value = Open<Role>> {
     ]
 }
 
-/// Returns a project of four pieces and two milestones: whether the plan holds each piece, whether it has a brief, what it needs among the six ids, and where its card stands if it is cut; and which milestones have passed.
-fn projects() -> impl Strategy<Value = (Plan, BTreeMap<Id, CutPiece>, BTreeSet<Id>)> {
+/// Returns a project of four pieces and two milestones: whether the plan holds each piece, whether it has a brief, what it needs among the six ids, and where its card stands if it is cut, and whether it is closed, as it is in done or dropped and may be in any role; and which milestones have passed.
+fn projects()
+-> impl Strategy<Value = (Plan, BTreeMap<Id, CutPiece>, BTreeMap<Id, Open<CheckState>>)> {
     let piece = (
         any::<bool>(),
         any::<bool>(),
         proptest::sample::subsequence(IDS.to_vec(), 0..=3),
-        proptest::option::of(roles()),
+        proptest::option::of((roles(), any::<bool>())),
     );
     (
         proptest::collection::vec(piece, 4),
@@ -307,11 +345,13 @@ fn projects() -> impl Strategy<Value = (Plan, BTreeMap<Id, CutPiece>, BTreeSet<I
                     written["brief"] = json!("Do it.");
                 }
                 let piece: Piece = serde_json::from_value(written).unwrap();
-                if let Some(role) = role {
+                if let Some((role, closed)) = role {
                     cut.insert(
                         id(&name),
                         CutPiece {
                             piece: piece.clone(),
+                            card: crate::fixtures::id(100 + u128::try_from(index).unwrap()),
+                            closed: closed || closes(&role),
                             role,
                         },
                     );
@@ -325,12 +365,13 @@ fn projects() -> impl Strategy<Value = (Plan, BTreeMap<Id, CutPiece>, BTreeSet<I
 }
 
 proptest! {
-    /// A landed piece is never dropped, and a piece is ready exactly where the plan holds it with a brief, it is not cut, every piece that it needs has landed and every milestone that it needs has passed.
+    /// A landed piece is never in the state dropped, a cut piece is in the state cut exactly while its card is open, and a piece is ready exactly where the plan holds it with a brief, it is not cut, every piece that it needs has landed and every milestone that it needs has passed.
     ///
-    /// Scenario: a project of four pieces and two milestones, each piece held by the plan or not, with a brief or not, needing up to three of the six ids, and cut with its card in any role or not; some of the milestones passed.
+    /// Scenario: a project of four pieces and two milestones, each piece held by the plan or not, with a brief or not, needing up to three of the six ids, and cut with its card in any role, closed or not, or not cut; some of the milestones passed.
     ///
     /// Expected behavior:
-    /// - a piece whose card is in done is landed, and so never dropped;
+    /// - a piece whose card is in done is landed, and so never in the state dropped;
+    /// - a cut piece whose card is not in done is in the state cut where its card is open, and where its card is closed, in the state closed where the plan holds it and in the state dropped where it does not;
     /// - a piece is ready exactly where the plan holds it with a brief, it is not cut, and each id that it needs is a piece whose card is in done or a milestone that has passed.
     #[test]
     fn a_landed_piece_is_never_dropped_and_a_ready_piece_has_what_it_needs(
@@ -343,9 +384,17 @@ proptest! {
             let held = revision.piece.iter().find(|held| held.id == piece);
 
             prop_assert_eq!(landed(&piece), state == PieceState::Landed);
+            if let Some(card) = cut.get(&piece).filter(|_| !landed(&piece)) {
+                let expected = match (card.closed, held.is_some()) {
+                    (false, _) => PieceState::Cut,
+                    (true, true) => PieceState::Closed,
+                    (true, false) => PieceState::Dropped,
+                };
+                prop_assert_eq!(state, expected, "a card in {:?}, closed {}", card.role, card.closed);
+            }
             let has_what_it_needs = held.is_some_and(|held| {
                 held.brief.is_some()
-                    && held.needs.iter().all(|needed| landed(needed) || have_passed.contains(needed))
+                    && held.needs.iter().all(|needed| landed(needed) || have_passed.contains_key(needed))
             }) && !cut.contains_key(&piece);
             prop_assert_eq!(state == PieceState::Ready, has_what_it_needs);
         }

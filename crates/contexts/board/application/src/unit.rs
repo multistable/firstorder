@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The calls of the board's store that a context above makes in a unit that it opened, and its reads outside any unit, a card, the feed and a replay, which a door reaches here without naming the port: each passes to the store's port, as the port says it.
+//! The calls of the board's store that a context above makes in a unit that it opened, and its reads outside any unit, a card, the feed, a replay and every organisation's head, which a door or a context above reaches here without naming the port: each passes to the store's port, or to its cell's side, as the port says it.
 
 use std::num::NonZeroU16;
 
-use board_ports::{Failure, Followed, Read, Replay, Store};
+use board_ports::{Cell, Failure, Followed, Locking, Read, Replay, Store};
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 use wire::log::Entry;
 
@@ -37,6 +38,19 @@ pub async fn lock<S: Store>(
     card: CardId,
 ) -> Result<(S::Unit, Option<Read>), Failure> {
     store.lock(unit, card).await
+}
+
+/// Locks `card` where no other unit holds its lock, and else answers at once, as [`Store::lock_if_free`] says: what it found, a [`Locking`].
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::lock_if_free`] says: never one for a lock that another unit holds.
+pub async fn lock_if_free<S: Store>(
+    store: &S,
+    unit: S::Unit,
+    card: CardId,
+) -> Result<Locking<S::Unit>, Failure> {
+    store.lock_if_free(unit, card).await
 }
 
 /// Returns the unit's time, as [`Store::now`] says.
@@ -90,4 +104,13 @@ pub async fn follow<S: Store>(
 /// The store's failure, as [`Store::replay`] says.
 pub async fn replay<S: Store>(store: &S) -> Result<Replay, Failure> {
     store.replay().await
+}
+
+/// Returns the head of each organisation's log that the store keeps one of, by the organisations' ascending ids, bound to no organisation and outside any unit, as [`Cell::heads`] says: a head is none where nothing was written in that log.
+///
+/// # Errors
+///
+/// The store's failure, as [`Cell::heads`] says.
+pub async fn heads<C: Cell>(cell: &C) -> Result<Vec<(OrganisationId, Option<Seq>)>, Failure> {
+    cell.heads().await
 }

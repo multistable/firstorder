@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge on GitHub, against a stand-in for GitHub that answers what GitHub answered and what its documentation says it may answer.
+//! The forge on GitHub, against a stand-in for GitHub that answers what GitHub answered and what its documentation says it may answer; and what the forge sends by itself, against signatures that a standard publishes and bodies written by hand.
 
+#[cfg(test)]
+mod deliveries;
 #[cfg(test)]
 mod failures;
 #[cfg(test)]
 mod pulls;
 #[cfg(test)]
 mod recorded;
+#[cfg(test)]
+mod spans;
 #[cfg(test)]
 mod suite;
 #[cfg(test)]
@@ -21,7 +25,7 @@ pub(crate) mod stand_in {
     use serde_json::{Value, json};
     use wire::landing::{ForgeFailure, PullFound, PullRef};
     use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{Mock, MockServer, Respond, ResponseTemplate};
 
     /// Returns the pull `n` of `multistable/firstorder`.
     pub(crate) fn pull(n: u32) -> PullRef {
@@ -35,7 +39,7 @@ pub(crate) mod stand_in {
     }
 
     /// Returns a stand-in that gives each answer at its path once, and fails the test where it is asked more.
-    pub(crate) async fn answering(answers: Vec<(String, ResponseTemplate)>) -> MockServer {
+    pub(crate) async fn answering<A: Respond + 'static>(answers: Vec<(String, A)>) -> MockServer {
         let server = MockServer::start().await;
         for (at, answer) in answers {
             Mock::given(method("GET"))

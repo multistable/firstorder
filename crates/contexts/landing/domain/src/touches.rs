@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an open pull touches, as laws 14 and 15 of landing's page state: what the paths of its files show, as the known paths sort them; a test that it removes or skips, as its paths and its patch show; hidden text; and a file whose text the forge did not show.
 
-mod hidden;
 mod known;
 mod lines;
 
@@ -10,7 +9,7 @@ use std::collections::BTreeSet;
 use wire::Open;
 use wire::landing::{FileEdit, FilePath, PullFile, PullFiles};
 
-pub use hidden::{HIDDEN, hides};
+pub use hidden_text::{HIDDEN, hides};
 pub use known::{KNOWN_PATHS, KnownPath, PathPattern};
 pub use lines::{Does, TEST_LINES, TestLine};
 

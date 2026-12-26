@@ -69,6 +69,45 @@ async fn a_wait_for_a_lock_past_its_time_is_busy() {
     empty.remove().await.unwrap();
 }
 
+/// A card that no other unit holds is locked at once, read as a lock that waits reads it, and held by its unit until it ends.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_free_card_is_locked_at_once_and_held_until_its_unit_ends() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_free_card_is_locked_at_once_and_held_until_its_unit_ends(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A card whose lock another unit holds is skipped at once, with no failure, and the unit that skipped it goes on: to a card of a greater id, never back to the card that it skipped.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_card_that_another_unit_holds_is_skipped_at_once_and_its_unit_goes_on() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_card_that_another_unit_holds_is_skipped_at_once_and_its_unit_goes_on(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A card that the store does not hold is no card, at once, and the unit may then create it under its board's lock, as after a lock that waits.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_card_that_the_store_does_not_hold_is_no_card_and_its_unit_may_create_it() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_card_that_the_store_does_not_hold_is_no_card_and_its_unit_may_create_it(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A unit's time is read once, after all of its locks and not when it began or asked for its first, and every line that it writes carries it.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
@@ -105,6 +144,19 @@ async fn lines_are_numbered_on_from_the_head_and_each_cards_from_its_revision() 
 async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_passes_it() {
     let empty = Empty::create().await.unwrap();
     suite::a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_passes_it(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A line that names no card is kept and read: a follower is passed it with no card, it moves no card's revision, and a replay counts it and folds it into no card.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_line_that_names_no_card_is_fed_and_folds_into_no_card() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_line_that_names_no_card_is_fed_and_folds_into_no_card(&empty).await;
     empty.remove().await.unwrap();
 }
 

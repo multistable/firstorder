@@ -64,7 +64,7 @@ pub(crate) async fn kept(boards: &[&str]) -> Empty {
     empty
 }
 
-/// Returns the policy that states `boards`, the first that the store keeps, as its caller holds it: the person of [`person`] an engineer.
+/// Returns the policy that states `boards`, the first that the store keeps, as its caller holds it: the person of [`person`] an engineer, and the one of [`first_owner`] its owner.
 pub(crate) fn judging(boards: &[&str]) -> Judging {
     let policy = Policy::read(&files(boards)).unwrap();
     Judging {
@@ -72,8 +72,14 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
         boards: policy.boards.board,
         tags: BTreeMap::new(),
         engineers: Vec::new(),
-        roles: BTreeMap::from([(person(), Role::Engineer)]),
+        roles: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
+        first_owner: Some(first_owner()),
     }
+}
+
+/// Returns the first owner of the policy, who sends nothing in any test.
+pub(crate) fn first_owner() -> ActorId {
+    ActorId::numbered(0xe000)
 }
 
 /// Returns the person who sends the tests' commands.
@@ -118,16 +124,26 @@ pub(crate) fn untaken(n: u8) -> Command {
 /// Returns a create of the card numbered `n` on `board`, taken by its creator where `take` says so.
 fn creation(n: u8, board: Option<&str>, take: Option<bool>) -> Command {
     Command::Create(Create {
+        board: board.map(self::board),
+        take,
+        ..asked(n)
+    })
+}
+
+/// Returns what a create of the card numbered `n` says where it leaves out all that it may. It is the one whole create of the tests, which every other changes by its fields.
+pub(crate) fn asked(n: u8) -> Create {
+    Create {
         id: card(n),
         title: format!("The card {n}"),
         body: None,
         r#type: None,
         priority: None,
         tags: Vec::new(),
-        board: board.map(self::board),
+        board: None,
         from: None,
-        take,
-    })
+        take: None,
+        channel: None,
+    }
 }
 
 /// Returns a comment numbered `n`, for everyone on the card, of the words `body`.

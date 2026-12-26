@@ -24,12 +24,12 @@ Held by review.
 | Part | What it holds | Its form |
 |---|---|---|
 | Owns | each word that the context decides, with its meaning | a list: the word in bold, a colon, one sentence |
-| Reads from | each word of another owner that this one uses: on a context's page it is headed Reads from below, since a context reads only the contexts below it | one sentence that names the words by their owner, and says that each keeps its owner's sense |
+| Reads from | each word of another owner that this one uses: on a context's page it is headed Reads from below, since a context reads only what stands below it | one sentence that names the words by their owner, and says that each keeps its owner's sense |
 | Translates at | where a word of an outside system becomes one of ours, and which becomes which | one sentence that names the place, most often the context's infrastructure layer, and the words on both sides, or that says that the context has no such place |
 | Never says | each word that the context refuses, and what it says in its place | one sentence, the words parted by semicolons |
 
-- **Owns: one sentence to a word, in the context's own sense.** A word inside the sentence that is no word of this context, and that a reader may not know, is explained where it stands, as board's **column** explains an install: "An install is one running set-up of the program, with its own policy."
-- **Reads from below lists only what stands below,** in the order of the contexts. A context that is the lowest says that it reads nothing.
+- **Owns: one sentence to a word, in the context's own sense.** A word inside the sentence that is no word of this context, and that a reader may not know, is explained where it stands, as board's **column** explains an install: "An install is one running set-up of the program, which holds one organisation or several."
+- **Reads from below lists only what stands below,** the contexts in their order, then a crate of a row below them, by its hub. A context that is the lowest says that it reads no context's word.
 - **A word that is read keeps its owner's sense.** On a page, a word that another context owns is used only as its owner defines it. Where this context means something else by it, the word is not read: see the next section.
 - **Never says names the word and what is said in its place.** Two words are said by no context, lane and ledger, and each page lists both.
 

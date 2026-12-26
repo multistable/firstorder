@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The folds of a card's own facts: its creation, its edits, its yes or no, its split, its holder and its engineer.
+//! The folds of a card's own facts: its creation, its edits, its yes or no, its split, its holder, its engineer and its owner.
 
 use firstorder_board_domain::{Card, Decision};
 use wire::Open;
 use wire::access::Role as PersonRole;
 use wire::board::{
     Assignment, CardAccepted, CardAssigned, CardCreated, CardDeclined, CardEdited, CardHandedBack,
-    CardSplit, CardTaken, Holder, Piece, Priority, Role,
+    CardOwnerSet, CardSplit, CardTaken, Holder, Piece, Priority, Role,
 };
 use wire::log::Event;
 
@@ -15,7 +15,7 @@ use crate::fixtures::{ada, card_id, engineer, grace, id, person, reporter};
 
 /// `card.created` makes the card from its fields, with the line's actor as its creator, at its first revision, with nothing on it.
 ///
-/// Scenario: an extension's line creates card 7, a bug that the reporter asked for, of priority 2, with ada as its engineer, out of another card.
+/// Scenario: an extension's line creates card 7, a bug that the reporter asked for, of priority 2, through the channel `web-form`, with grace as its owner and ada as its engineer, out of another card.
 ///
 /// Expected behavior:
 /// - the card is the one written by hand: the fields of the line, the extension as its creator and the reporter as its reporter, revision 1, awaiting a decision, open, with no pieces, tags, links, comments, files, asks or checks.
@@ -35,6 +35,8 @@ fn card_created_makes_the_card_with_the_lines_actor_as_its_creator() {
         holder: Open::Known(Holder::Program),
         role: Open::Known(Role::Intake),
         from: Some(id(99)),
+        channel: Some("web-form".parse().unwrap()),
+        owner: Some(grace()),
     });
 
     let made = fold(None, &extension, &created);
@@ -45,10 +47,51 @@ fn card_created_makes_the_card_with_the_lines_actor_as_its_creator() {
             body: "Every file loses it.".to_owned(),
             priority: Priority::try_from(2).unwrap(),
             creator: id(60),
+            channel: "web-form".parse().unwrap(),
+            owner: grace(),
             engineer: Some(ada()),
             from: Some(id(99)),
             ..card()
         })
+    );
+}
+
+/// A `card.created` that names no channel and no owner, as a program wrote it before a card had either, makes a card of `direct`, which its reporter owns.
+///
+/// Scenario: an extension's line, read from the JSON that an earlier program wrote, creates card 7, a bug that the reporter asked for, and names neither.
+///
+/// Expected behavior:
+/// - the card is the one written by hand: through `direct`, and the reporter's, never the extension's, which created it.
+#[test]
+fn a_line_with_neither_reads_as_direct_and_its_reporters() {
+    let extension = wire::access::Caller::Extension { actor: id(60) };
+    let created: Event = serde_json::from_value(serde_json::json!({
+        "kind": "card.created",
+        "payload": {
+            "id": card_id(),
+            "board": "fo",
+            "number": 7,
+            "title": "The export drops the last line",
+            "body": "",
+            "type": "bug",
+            "priority": 0,
+            "reporter": reporter(),
+            "holder": {"who": "program"},
+            "role": "intake"
+        }
+    }))
+    .unwrap();
+
+    let made = fold(None, &extension, &created).unwrap();
+
+    assert_eq!(made.channel.as_str(), "direct");
+    assert_eq!(made.owner, reporter());
+    assert_eq!(
+        made,
+        Card {
+            creator: id(60),
+            ..card()
+        }
     );
 }
 
@@ -250,6 +293,26 @@ fn card_assigned_gives_the_card_its_engineer() {
         fold(Some(start), &engineer(), &assigned),
         Some(Card {
             engineer: Some(grace()),
+            revision: revision(2),
+            ..card()
+        })
+    );
+}
+
+/// `card.owner_set` gives the card its owner, in place of the one that it had, and changes nothing else of it.
+///
+/// Scenario: ada's line gives grace the card that its reporter owns.
+///
+/// Expected behavior:
+/// - grace is its owner, at revision 2, and its reporter is who it was.
+#[test]
+fn card_owner_set_gives_the_card_its_owner() {
+    let set = Event::CardOwnerSet(CardOwnerSet { owner: grace() });
+
+    assert_eq!(
+        fold(Some(card()), &engineer(), &set),
+        Some(Card {
+            owner: grace(),
             revision: revision(2),
             ..card()
         })

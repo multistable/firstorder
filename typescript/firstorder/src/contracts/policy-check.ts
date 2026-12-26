@@ -57,7 +57,7 @@ export interface Checked {
 }
 
 /**
- * A file of the policy, by its name, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `board.toml`: The boards. `people.toml`: The people, the working week and the reminders. `tags.toml`: The declared tags. `repositories.toml`: The repositories that a change may touch, in their order. It may be absent, and then names none.
+ * A file of the policy, by its name, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `board.toml`: The boards. `people.toml`: The people, the working week and the reminders. `tags.toml`: The declared tags. `repositories.toml`: The repositories that a change may touch, in their order. It may be absent, and then names none. `limits.toml`: The policy's limits, which no program obeys yet. It may be absent, and then each limit is its default.
  */
 export type PolicyFile = string;
 
@@ -178,7 +178,7 @@ export interface Refused {
 export type Refusal = refusal.Refusal;
 
 /**
- * One thing wrong with what a judge refused: the file that it is in, where there is one, where in it it is, and what is wrong.
+ * One thing wrong with what a judge refused: the file that it is in, where there is one, where in it it is, what is wrong, and the code of the refusal that it is, where its judge has a code for each problem.
  */
 export interface Problem {
   /**
@@ -193,10 +193,14 @@ export interface Problem {
    * What is wrong, in a sentence.
    */
   message: string;
+  /**
+   * The code of the refusal that the problem is, where its judge has a code for each problem, as a plan's has: the refusal that says them all takes the code of its first. Absent where its judge has one code for every problem, as a policy's and a write's have.
+   */
+  code?: Code;
 }
 
 /**
- * The `details` of a refusal that says every problem at once, as `bad_policy` and `invalid` do.
+ * The `details` of a refusal that says every problem at once, as `bad_policy`, `invalid` and a plan's refusals do.
  */
 export interface Problems {
   /**

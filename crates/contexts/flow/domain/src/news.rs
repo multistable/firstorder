@@ -54,6 +54,7 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::CardClosed(_)
         | Event::CardReopened(_)
         | Event::CardSplit(_)
+        | Event::CardOwnerSet(_)
         | Event::CommentEdited(_)
         | Event::CommentWithdrawn(_)
         | Event::NoteAdded(_)
@@ -74,7 +75,9 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::PullMerged(_)
         | Event::PullClosed(_)
         | Event::AttemptClaimed(_)
-        | Event::AttemptStarted(_) => None,
+        | Event::AttemptStarted(_)
+        | Event::GrantGiven(_)
+        | Event::GrantRevoked(_) => None,
     }
 }
 

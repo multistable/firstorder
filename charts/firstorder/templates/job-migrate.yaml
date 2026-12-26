@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# The job before a roll-out: at each install and upgrade, before any Deployment changes, it brings
+# the database's tables to the program's shape and makes each organisation of the values that is
+# missing, as the migrations' database role. Where it fails, the release fails, and nothing that
+# serves is replaced. It runs once: the next roll-out runs it again.
+{{- include "firstorder.database.own-logins" . }}
+{{- include "firstorder.secrets.own" . }}
+{{- $migrate := dict "root" . "part" "migrate" }}
+{{- $roles := .Values.database.roles }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "firstorder.name" $migrate }}
+  labels:
+    {{- include "firstorder.labels" $migrate | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # The last job is kept, with its pod and its lines, until the next roll-out's replaces it.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "firstorder.selector" $migrate | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "firstorder.name" $migrate }}
+      restartPolicy: Never
+      {{- include "firstorder.pod" . | nindent 6 }}
+      containers:
+        - name: migrate
+          image: {{ include "firstorder.image" . }}
+          # The migrations make the tables' row rules for the callers' database role, the
+          # front's, and the platform's, the engine's, which it names.
+          args:
+            - migrate
+            {{- include "firstorder.database.args" (dict "root" . "role" $roles.migrations) | nindent 12 }}
+            - --callers-role
+            - {{ $roles.front.name | quote }}
+            - --platform-role
+            - {{ $roles.engine.name | quote }}
+            - --organisations
+            - /etc/firstorder/organisations/organisations.json
+          {{- include "firstorder.resources" .Values.migrate.resources | nindent 10 }}
+          {{- include "firstorder.container" . | nindent 10 }}
+          {{- with include "firstorder.database.env" $roles.migrations }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          volumeMounts:
+            {{- include "firstorder.database.mount" . | nindent 12 }}
+            - name: organisations
+              mountPath: /etc/firstorder/organisations
+              readOnly: true
+      volumes:
+        {{- include "firstorder.database.volume" . | nindent 8 }}
+        - name: organisations
+          configMap:
+            name: {{ include "firstorder.name" (dict "root" . "part" "organisations") }}

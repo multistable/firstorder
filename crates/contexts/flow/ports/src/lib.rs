@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's store, as a port: the engine's lease, its place in the feed and each card's due time, written in a unit of the board's store.
+//! The flow's store, as ports: the engine's place in the feed and each card's due time, written in a unit of the board's store, and the cell's side, which claims and renews the engine's lease in a unit of its own and reads every organisation's places and which hold cards due.
 //!
-//! A database meets [`Store`] in an `infrastructure`; the application and the processes above call it. Nothing here knows a database, and the suite that every store is held to is the feature `suite`.
+//! A database meets [`Store`], of one organisation, and [`Cell`], of the whole cell, in an `infrastructure`; the application and the processes above call them. Nothing here knows a database, and the suite that every store is held to is the feature `suite`.
 
+mod cell;
 mod failure;
 mod store;
 #[cfg(feature = "suite")]
 pub mod suite;
 
+pub use cell::Cell;
 pub use failure::Failure;
-pub use store::Store;
+pub use store::{NOT_ITS_ORGANISATIONS, Store};

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# No front, so that the cell answers nothing.
+# Helm says: at '/front/replicas': minimum: got 0, want 1
+front:
+  replicas: 0

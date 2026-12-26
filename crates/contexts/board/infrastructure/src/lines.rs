@@ -2,13 +2,16 @@
 //! A line of the log as its row holds it, the reads of a card's lines and the card that they fold into, and the numbers, the ids and the time as Postgres holds them.
 
 use std::num::{NonZeroU16, NonZeroU32};
+use std::str::FromStr as _;
 
+use board_domain::chain::LineDigest;
 use board_ports::{Failure, Read};
 use jiff::Timestamp;
 use pg::Transaction;
 use serde_json::{Value, json};
 use uuid::Uuid;
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::{CardCreated, Seq, Via};
 use wire::log::{Entry, Event};
 
@@ -18,10 +21,10 @@ use crate::failures::of;
 pub(crate) struct Row {
     /// Its number in the whole log.
     pub(crate) seq: i64,
-    /// Its card.
-    pub(crate) card: Uuid,
-    /// Its card's revision after it.
-    pub(crate) revision: i64,
+    /// Its card, where it names one: a line about the organisation names none.
+    pub(crate) card: Option<Uuid>,
+    /// Its card's revision after it, where it names a card.
+    pub(crate) revision: Option<i64>,
     /// When it was written.
     pub(crate) at: i64,
     /// Who did what it says.
@@ -63,17 +66,22 @@ pub(crate) fn body(event: &Event) -> Result<String, Failure> {
         .to_string())
 }
 
-/// Returns the lines of the card `id`, in the order of its revisions, as `unit` reads them.
+/// Returns the lines of the card `id` of the organisation `org`, in the order of its revisions, as `unit` reads them.
 ///
 /// # Errors
 ///
 /// The failure that the database answered, as the store reads it.
-pub(crate) async fn of_card(unit: &mut Transaction, id: Uuid) -> Result<Vec<Row>, Failure> {
+pub(crate) async fn of_card(
+    unit: &mut Transaction,
+    org: &str,
+    id: Uuid,
+) -> Result<Vec<Row>, Failure> {
     sqlx::query_as!(
         Row,
         r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE card = $1 ORDER BY revision"#,
+        FROM events WHERE org = $1 AND card = $2 ORDER BY revision"#,
+        org,
         id
     )
     .fetch_all(unit.connection())
@@ -81,12 +89,16 @@ pub(crate) async fn of_card(unit: &mut Transaction, id: Uuid) -> Result<Vec<Row>
     .map_err(|error| of(&error))
 }
 
-/// Returns the lines of the cards `ids`, each card's in the order of its revisions, the cards by id, as `unit` reads them.
+/// Returns the lines of the cards `ids` of the organisation `org`, each card's in the order of its revisions, the cards by id, as `unit` reads them.
 ///
 /// # Errors
 ///
 /// The failure that the database answered, as the store reads it.
-pub(crate) async fn of_cards(unit: &mut Transaction, ids: &[Uuid]) -> Result<Vec<Row>, Failure> {
+pub(crate) async fn of_cards(
+    unit: &mut Transaction,
+    org: &str,
+    ids: &[Uuid],
+) -> Result<Vec<Row>, Failure> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -94,7 +106,8 @@ pub(crate) async fn of_cards(unit: &mut Transaction, ids: &[Uuid]) -> Result<Vec
         Row,
         r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE card = ANY($1) ORDER BY card, revision"#,
+        FROM events WHERE org = $1 AND card = ANY($2) ORDER BY card, revision"#,
+        org,
         ids
     )
     .fetch_all(unit.connection())
@@ -139,7 +152,7 @@ pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Read>, Failure> {
     Ok(board_domain::replay(&entries).map(|folded| Read::Card(Box::new(folded))))
 }
 
-/// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole.
+/// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole, or absent from a line that names no card.
 ///
 /// # Errors
 ///
@@ -166,7 +179,7 @@ pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
     let at = Timestamp::from_microsecond(row.at).map_err(|_| unreadable())?;
     let written = json!({
         "seq": row.seq,
-        "card": row.card.to_string(),
+        "card": row.card.map(|card| card.to_string()),
         "revision": row.revision,
         "at": at.to_string(),
         "actor": row.actor.to_string(),
@@ -208,9 +221,16 @@ pub(crate) fn seq(seq: i64) -> Result<Seq, Failure> {
         .ok_or_else(|| Failure::Corrupt(format!("The `seq` {seq} is no line's number.")))
 }
 
-/// Returns `seq` as a column holds it. A `seq` is at most 2^53 − 1, so every one fits.
-pub(crate) fn seq_column(seq: Seq) -> i64 {
-    i64::try_from(seq.get().get()).unwrap_or(i64::MAX)
+/// Returns the head that a column holds: none where it is 0, the head of a log that holds no line.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is neither 0 nor a line's number, as [`seq`] says.
+pub(crate) fn head(number: i64) -> Result<Option<Seq>, Failure> {
+    match number {
+        0 => Ok(None),
+        number => seq(number).map(Some),
+    }
 }
 
 /// Returns the name of the door `via`, as a row keeps it and the published language writes it.
@@ -223,6 +243,29 @@ pub(crate) fn via(via: Via) -> Result<String, Failure> {
         .ok()
         .and_then(|written| written.as_str().map(str::to_owned))
         .ok_or_else(|| Failure::Corrupt(format!("The door `{via:?}` is written as no name.")))
+}
+
+/// Returns the organisation whose key is `org`, as a line's digest names it.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where the key is no organisation's id.
+pub(crate) fn organisation(org: &str) -> Result<OrganisationId, Failure> {
+    OrganisationId::from_str(org).map_err(|_| {
+        Failure::Corrupt(format!(
+            "The store's database is bound to the key `{org}`, which is no organisation's id."
+        ))
+    })
+}
+
+/// Returns the digest that `text` holds, as a statement writes a column's bytes.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no line's digest.
+pub(crate) fn read_digest(text: &str) -> Result<LineDigest, Failure> {
+    LineDigest::read(text)
+        .ok_or_else(|| Failure::Corrupt(format!("The digest `{text}` is no line's digest.")))
 }
 
 /// Returns `number`, as a column holds it, as a number of the program from 1, where it is one.

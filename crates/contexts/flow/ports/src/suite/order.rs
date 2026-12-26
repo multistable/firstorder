@@ -2,16 +2,16 @@
 //! The clause of a unit's order: each call out of it is refused, and the order that the port states is not.
 
 use crate::suite::Stores;
-use crate::suite::given::{at, card, case, fenced, seq, sure};
+use crate::suite::given::{at, card, case, engine, fenced, seq, sure};
 use crate::{Failure, Store};
 
 /// A call out of the unit's order is `Misused`, and the order that the port states is not.
 ///
-/// Scenario: fresh units at 1 s each make one call without the fence: the place read, a card made due, a due time read and one kept. A unit at 0 s claims the lease, is fenced for it, and makes the card 1 due through the line 3. Fresh units at 1 s are then each fenced for the lease and make one call out of order: a second fence; a claim; a renewal; the card 1 made due through the line 3, the engine's place, and through the line 2, before it. Last, a unit at 1 s is fenced and makes the card 1 due through the line 4.
+/// Scenario: fresh units at 1 s each make one call without the fence: the place read, a card made due, a due time read and one kept. The cell's side claims a lease at 0 s; a unit at 0 s is fenced for it, and makes the card 1 due through the line 3. Fresh units at 1 s are then each fenced for the lease and make one call out of order: a second fence; the card 1 made due through the line 3, the engine's place, and through the line 2, before it. Last, a unit at 1 s is fenced and makes the card 1 due through the line 4.
 ///
 /// Expected behavior:
 /// - each call out of order is `Misused`;
-/// - the claim, the fence and the card made due in one unit are given, and so are the last unit's calls.
+/// - the fence and the card made due in one unit are given, and so are the last unit's calls.
 ///
 /// # Panics
 ///
@@ -20,10 +20,8 @@ pub async fn a_call_out_of_the_units_order_is_misused<S: Stores>(stores: &S) {
     let store = stores.store();
     unfenced(stores).await;
 
-    let unit = stores.begin(at(0, 0)).await;
-    let (unit, claimed) = sure(store.claim(unit).await, "claim");
-    let number = sure(claimed.ok_or("none"), "claim").number;
-    let unit = sure(store.fence(unit, number).await, "fence");
+    let number = engine(stores, at(0, 0)).await;
+    let unit = fenced(stores, at(0, 0), number).await;
     let unit = sure(
         store.mark_due(unit, &[card(1)], at(0, 0), seq(3)).await,
         "mark_due",
@@ -33,12 +31,6 @@ pub async fn a_call_out_of_the_units_order_is_misused<S: Stores>(stores: &S) {
     let unit = fenced(stores, at(1, 0), number).await;
     let met = store.fence(unit, number).await.err();
     assert_misused(met.as_ref(), "a second fence");
-    let unit = fenced(stores, at(1, 0), number).await;
-    let met = store.claim(unit).await.err();
-    assert_misused(met.as_ref(), "a claim after the fence");
-    let unit = fenced(stores, at(1, 0), number).await;
-    let met = store.renew(unit, number).await.err();
-    assert_misused(met.as_ref(), "a renewal after the fence");
     let unit = fenced(stores, at(1, 0), number).await;
     let met = store
         .mark_due(unit, &[card(1)], at(1, 0), seq(3))

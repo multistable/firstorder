@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# Values that the schema takes and that YAML would read as no string, were the chart to write them
+# unquoted: a boolean (`on`, `no`, `true`, `off`, `yes`), nothing (`null`) and a number (`1`, `2`,
+# `0.5`). Each is written into the manifests as the string that it is. A size of memory takes no
+# such word, since it ends in its unit.
+host: "yes"
+front:
+  resources:
+    cpu: "1"
+  deliverySecret:
+    secret: "off"
+    key: "on"
+engine:
+  resources:
+    cpu: "0.5"
+  clientSecret:
+    secret: "off"
+    key: "2"
+network:
+  wayIn:
+    pods:
+      "true": "yes"
+  metrics:
+    namespace:
+      "no": "null"
+migrate:
+  resources:
+    cpu: "2"
+ingress:
+  className: "off"
+  secret: "true"
+database:
+  authority:
+    configMap: "1"
+    key: "true"
+  roles:
+    migrations:
+      login:
+        password:
+          secret: "no"
+          key: "1"
+    front:
+      name: "on"
+    engine:
+      name: "null"

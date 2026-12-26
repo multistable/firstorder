@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# No size of memory.
+# Helm says: at '/runner/resources': missing property 'memory'
+runner:
+  resources:
+    memory: null

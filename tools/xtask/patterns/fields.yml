@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# The fields that a log line writes: the arguments of a macro of `logs`, or the fields of a span
+# (`spans`), which each log line beneath the span writes too.
+id: fields
+language: rust
+rule:
+  kind: token_tree
+  any:
+    - inside: { matches: logs }
+    - matches: spans

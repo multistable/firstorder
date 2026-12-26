@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's port, of one organisation: its actors and its tokens, written in a unit of the board's store, and a token read by its hash, and actors by their addresses, outside one; the organisation and its members, made in a unit bound to none; and what the store is given to make an organisation.
+//! The store's port, of one organisation: its actors, its tokens and its grants, written in a unit of the board's store, where the grants are read too, and a token read by its hash, and actors by their addresses, outside one; the organisation and its members, made in a unit bound to none; and what the store is given to make an organisation.
 
 use std::collections::BTreeMap;
 use std::future::Future;
 
 use access_domain::{Email, Hash, TokenType};
-use wire::access::OrganisationId;
+use wire::access::{GrantGiven, GrantId, OrganisationId};
 use wire::board::ActorId;
 use wire::policy;
 
 use crate::Failure;
 
-/// Access's store, of one organisation: what keeps the organisation, by its id, and its members; its actors, each person by their address and the platform by none; and its tokens of ours, each by its hash alone, with its actor, its type, when it was made and when it ends. It keeps and reads no other organisation's actor or token.
+/// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
+pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit writes and reads the actors, the tokens and the grants of its own organisation alone.";
+
+/// Access's store, of one organisation: what keeps the organisation, by its id, and its members; its actors, each person by their address and the platform by none; and its tokens of ours, each by its hash alone, with its actor, its type, when it was made and when it ends; and its grants, each by its id, with who gave it and when, and, once it is revoked, who revoked it and when. It keeps and reads no other organisation's actor, token or grant.
 ///
-/// What a caller writes, it writes in a unit of the board's store, bound to the store's organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but the organisation itself, which is made in a unit that its caller begins bound to no organisation, and finishes by [`Store::finish`]. The tokens' lock, which [`Store::live`] takes, is the organisation's, comes after the board's cards and before the unit's time, and a token is kept only under it.
+/// What a caller writes, it writes in a unit of the board's store, bound to the store's organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but the organisation itself, which is made in a unit that its caller begins bound to no organisation, and finishes by [`Store::finish`]. The tokens' lock, which [`Store::live`] takes, is the organisation's, comes after the board's cards and before the unit's time, and a token is kept only under it. The grants' lock, which [`Store::lock_grants`] takes, is the organisation's too, comes before the tokens' lock, and a grant is kept, and revoked, only under it. A grant is kept once and revoked once, and neither is ever changed or taken back.
 ///
-/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A call of a unit that is not bound to the store's organisation, [`Store::finish`] among them, but [`Store::organisation`]'s, is [`Failure::Misused`].
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, but [`Store::organisation`]'s, is [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], before anything else is asked of the unit, and writes nothing.
 ///
 /// [`Store::token`] and [`Store::actors`], which need no unit, each take a connection of their own, in the store's organisation.
 pub trait Store: Send + Sync {
     /// A unit of the store: the board's store's own, or one that its caller began bound to no organisation, in which the organisation is made. Dropped before it is finished, it writes nothing.
     type Unit: Send;
+
+    /// Returns whether the store is `organisation`'s, the one organisation whose actors and tokens it keeps and reads. It asks nothing of the database.
+    fn is_of(&self, organisation: &OrganisationId) -> bool;
 
     /// Keeps all that `unit` wrote, in which the organisation was made, and which [`Store::organisation`] bound to it.
     ///
@@ -29,15 +35,14 @@ pub trait Store: Send + Sync {
     /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, and nothing is kept; [`Failure::Lost`] where the connection went, which leaves it unknown whether the unit was kept where it went as the unit was kept; [`Failure::Corrupt`] where a statement of the unit failed before; [`Failure::Busy`] as anywhere.
     fn finish(&self, unit: Self::Unit) -> impl Future<Output = Result<(), Failure>> + Send;
 
-    /// Makes the organisation `id` where the store keeps none of that id, at the unit's time, and binds `unit` to it, so that every later call of the unit is in that organisation: a store keeps each id once, and never gives again the id of one that was removed. Where it keeps one of `id` already, it writes nothing, and says whether it was removed. A second unit that makes `id` while the first has made it and not ended waits until the first ends, then finds what it kept.
+    /// Makes the store's own organisation, by the id that the store was built for, where it keeps none of that id, at the unit's time, and binds `unit` to it, so that every later call of the unit is in that organisation: a store makes its own organisation alone, keeps each id once, and never gives again the id of one that was removed. Where it keeps one of the id already, it writes nothing, and says whether it was removed. A second unit that makes the id while the first has made it and not ended waits until the first ends, then finds what it kept.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to an organisation already: a unit makes one organisation; or where `id` is not the store's organisation's: a store makes its own alone; [`Failure::Corrupt`] where the clock reads past what a time holds, or a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where `unit` is bound to an organisation already: a unit makes one organisation; [`Failure::Corrupt`] where the clock reads past what a time holds, or a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn organisation(
         &self,
         unit: Self::Unit,
-        id: &OrganisationId,
     ) -> impl Future<Output = Result<(Self::Unit, Organisation), Failure>> + Send;
 
     /// Keeps `actor` as a member of the organisation that `unit` is bound to, where it is none already.
@@ -98,6 +103,62 @@ pub trait Store: Send + Sync {
         r#type: TokenType,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
+    /// Locks the organisation's grants until the unit ends, so that whoever gives or revokes one reads the grants that it decides by, and writes, before any other does: a second unit of the organisation that asks while the first holds the lock waits until the first ends, and a unit of another organisation waits for none of its. A read of the grants alone takes no lock.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has taken a lock that comes after the grants'; [`Failure::Busy`] where the lock was not given in time; [`Failure::Corrupt`] or [`Failure::Lost`] as anywhere.
+    fn lock_grants(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Returns the grants of `member` that are not revoked, each as its line gave it, the first given first, and of those given at one time, by their ids. An actor who is no member has none.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn grants(
+        &self,
+        unit: Self::Unit,
+        member: ActorId,
+    ) -> impl Future<Output = Result<(Self::Unit, Vec<GrantGiven>), Failure>> + Send;
+
+    /// Returns what the store keeps of the grant `id`, and whether it is revoked.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another; [`Failure::Corrupt`] where its row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn grant(
+        &self,
+        unit: Self::Unit,
+        id: GrantId,
+    ) -> impl Future<Output = Result<(Self::Unit, FoundGrant), Failure>> + Send;
+
+    /// Keeps the grant that `given` says, given by the actor `by` at the unit's time. It keeps no grant whose place, or whom it is to, this program does not know: it writes only what it reads back.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has not locked the grants by [`Store::lock_grants`]; [`Failure::Corrupt`] where the store keeps a grant of its id already, whom it is to is no member, the store keeps no actor `by`, or the program does not know whom it is to or its place; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_grant(
+        &self,
+        unit: Self::Unit,
+        given: &GrantGiven,
+        by: ActorId,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Revokes the grant `id`, by the actor `by` at the unit's time: it is kept, and gives nothing from then on.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has not locked the grants by [`Store::lock_grants`]; [`Failure::Corrupt`] where the store keeps no grant of the id, it is revoked already, or the store keeps no actor `by`; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn revoke_grant(
+        &self,
+        unit: Self::Unit,
+        id: GrantId,
+        by: ActorId,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
     /// Returns what the store keeps of the token of `hash`, outside any unit, in the store's organisation, and whether it has ended by the database's clock, read in the statement that reads the token: the caller compares no time. It reads only what a unit kept, and a token of another organisation is not kept.
     ///
     /// # Errors
@@ -132,6 +193,17 @@ pub enum Found {
     },
 }
 
+/// What a store keeps of a grant, as [`Store::grant`] reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FoundGrant {
+    /// No grant of the id is kept.
+    NotKept,
+    /// The grant is kept, as its line gave it, and is not revoked.
+    Live(GrantGiven),
+    /// The grant is kept, as its line gave it, and is revoked: it gives nothing.
+    Revoked(GrantGiven),
+}
+
 /// What the store keeps of an organisation that a unit asked it to make, as [`Store::organisation`] answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Organisation {
@@ -143,21 +215,18 @@ pub enum Organisation {
     Removed,
 }
 
-/// What an organisation is made from: its id, and the address of the person named first in it, as access keeps an address.
+/// What an organisation is made from, beside its id, which is its store's: the address of the person named first in it, as access keeps an address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewOrganisation {
-    /// The organisation's id.
-    pub id: OrganisationId,
     /// The address of the person named first in it.
     pub first: Email,
 }
 
 impl NewOrganisation {
-    /// Returns the organisation `id`, with the person at `first`, as the policy writes an address, named first in it.
+    /// Returns an organisation with the person at `first`, as the policy writes an address, named first in it.
     #[must_use]
-    pub fn new(id: OrganisationId, first: &policy::Email) -> Self {
+    pub fn new(first: &policy::Email) -> Self {
         Self {
-            id,
             first: Email::read(first),
         }
     }

@@ -10,37 +10,38 @@ use crate::open::known;
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
+/// The kind of a link from a card to the card that it duplicates, with its sentence.
+const DUPLICATE: (&str, &str) = (
+    "duplicate",
+    "The card asks what the card that the link points at asks, and that card is the one that goes on.",
+);
+
+/// The kind of a link from a card to a pull request of its own, with its sentence.
+const PULL: (&str, &str) = (
+    "pull",
+    "The link's address names a pull request of the card, written `owner/name#number`, whose state the card's log follows.",
+);
+
 /// The kinds of link that a rule reads, whichever context's rule it is, each with its sentence. Any other kind is a name that no rule reads.
-const READ: [(&str, &str); 2] = [
-    (
-        "duplicate",
-        "The card asks what the card that the link points at asks, and that card is the one that goes on.",
-    ),
-    (
-        "pull",
-        "The link's address names a pull request of the card, written `owner/name#number`, whose state the card's log follows.",
-    ),
-];
+const READ: &[(&str, &str)] = &[DUPLICATE, PULL];
 
 impl LinkKind {
     /// Returns the kind of a link from a card to the card that it duplicates, which goes on in its place.
     #[must_use]
     pub fn duplicate() -> Self {
-        let [(duplicate, _), _] = READ;
-        Self::named(duplicate)
+        Self::named(DUPLICATE.0)
     }
 
     /// Returns the kind of a link from a card to a pull request of its own, whose state its log follows.
     #[must_use]
     pub fn pull() -> Self {
-        let [_, (pull, _)] = READ;
-        Self::named(pull)
+        Self::named(PULL.0)
     }
 }
 
 /// Tells the schema of a link's kind the kinds that a rule reads.
 pub(crate) fn kinds(schema: &mut Schema) {
-    known(schema, &READ);
+    known(schema, READ);
 }
 
 /// What a link points at, in one of a set of forms that may grow.

@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The catalogue check: what lets a role that a row rule is to bind pass it by.
+//! The catalogue check: what lets a role that a row rule is to bind pass it by, and what lets a row of one key reach a transaction of another through the database's own tables, views and functions.
 
-use firstorder_pg::{Flaw, TestDatabase, catalogue};
+use firstorder_pg::{Flaw, Gap, TestDatabase, catalogue, keyed};
 use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
 /// The role that the tests name, which a row rule is to bind.
 const BOUND: &str = "firstorder_test_bound";
+
+/// The row rule over the column `org`, as a context's migration writes it.
+macro_rules! rule {
+    () => {
+        "org = nullif(current_setting('firstorder.key', true), '')"
+    };
+}
+
+mod across;
 
 /// A role that the test database makes for a name passes no rule by, on a database whose tables the migrations' role owns.
 ///
@@ -168,6 +177,182 @@ async fn a_member_of_a_superuser_or_of_a_role_that_bypasses_is_flawed_as_that_ro
         ])
     );
     assert_eq!(counts, [0, 2, 2]);
+}
+
+/// A database whose tables each carry the key first in every unique index, exclusion constraint and foreign key, under the row rule, with views and functions that run with their caller's rights, has no gap: a restrictive policy, a partial unique index, an exclusion constraint that compares the key by equality, a view's own definition, Postgres's own triggers of a foreign key and a table named as carrying no key among them.
+///
+/// Scenario: on an empty database, the migrations' role makes a domain over `text`, as access's organisation's id is one; the list `list`, keyed by the domain and named as carrying no key; `marks`, whose key `org` is of the domain, first in its primary key and in its foreign key to `list`; `notes`, whose `org` is `text`, first in its unique key, its partial unique index, its exclusion constraint, by equality, and its foreign key to `marks`; the row rule on both, with its check on `marks` and none on `notes`, and a restrictive policy on `notes`; a view of `notes` that runs with its caller's rights and a function that runs with them. The catalogue is read for the key `org`, `list` named.
+///
+/// Expected behavior:
+/// - it finds no gap.
+#[tokio::test]
+async fn a_database_whose_tables_keep_each_key_apart_has_no_gap() {
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[BOUND])
+        .await
+        .unwrap();
+    test.kept(concat!(
+        "CREATE DOMAIN tenant AS text COLLATE \"C\";
+        CREATE TABLE list (id tenant PRIMARY KEY);
+        CREATE TABLE marks (
+            org tenant NOT NULL REFERENCES list (id), n integer, PRIMARY KEY (org, n));
+        CREATE TABLE notes (
+            org text NOT NULL, n integer, body text, UNIQUE (org, body),
+            FOREIGN KEY (org, n) REFERENCES marks (org, n));
+        CREATE UNIQUE INDEX notes_one ON notes (org) WHERE body IS NULL;
+        ALTER TABLE notes ADD CONSTRAINT notes_apart EXCLUDE USING btree (org WITH =, n WITH =);
+        ALTER TABLE marks ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE notes ENABLE ROW LEVEL SECURITY;
+        CREATE POLICY one_organisation ON marks USING (",
+        rule!(),
+        ") WITH CHECK (",
+        rule!(),
+        ");
+        CREATE POLICY one_organisation ON notes USING (",
+        rule!(),
+        ");
+        CREATE POLICY quiet ON notes AS RESTRICTIVE FOR SELECT USING (n > 0);
+        CREATE VIEW noted WITH (security_invoker = true) AS SELECT org, n FROM notes;
+        CREATE FUNCTION counted() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM notes';"
+    ))
+    .await
+    .unwrap();
+
+    let gaps = keyed(test.database(), "org", &["list"]).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(gaps, Ok(vec![]));
+}
+
+/// What [`each_way_that_a_row_reaches_another_key_is_a_gap`] plants as the migrations' role, as its scenario says.
+const PLANTED: &str = concat!(
+    "CREATE EXTENSION btree_gist;
+    CREATE TABLE loose (n integer);
+    CREATE TABLE list (n integer);
+    CREATE SCHEMA other;
+    CREATE TABLE other.list (n integer);
+    CREATE TABLE bare (org text NOT NULL);
+    CREATE TABLE checked (org text NOT NULL);
+    ALTER TABLE checked ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY one_organisation ON checked USING (",
+    rule!(),
+    ") WITH CHECK (true);
+    CREATE TABLE idle (org text NOT NULL);
+    CREATE POLICY one_organisation ON idle USING (",
+    rule!(),
+    ");
+    CREATE TABLE open (org text NOT NULL);
+    ALTER TABLE open ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY everything ON open USING (true);
+    CREATE TABLE pair (org text NOT NULL, t text NOT NULL, PRIMARY KEY (org, t));
+    ALTER TABLE pair ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY one_organisation ON pair USING (",
+    rule!(),
+    ");
+    CREATE POLICY more ON pair FOR SELECT USING (t <> '');
+    CREATE POLICY written ON pair FOR INSERT WITH CHECK (true);
+    CREATE TABLE led (org text NOT NULL, t text NOT NULL, UNIQUE (t));
+    ALTER TABLE led ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY one_organisation ON led USING (",
+    rule!(),
+    ");
+    CREATE UNIQUE INDEX led_second ON led (t, org);
+    ALTER TABLE led ADD CONSTRAINT led_apart EXCLUDE USING btree (t WITH =);
+    ALTER TABLE led ADD CONSTRAINT led_unequal EXCLUDE USING gist (org WITH <>, t WITH =);
+    ALTER TABLE led ADD CONSTRAINT led_after FOREIGN KEY (t, org) REFERENCES pair (org, t);
+    ALTER TABLE led ADD CONSTRAINT led_crossed FOREIGN KEY (org, t) REFERENCES pair (t, org);
+    CREATE RULE copied AS ON INSERT TO pair
+        DO ALSO INSERT INTO led (org, t) SELECT NEW.org, p.t FROM pair p;
+    CREATE FUNCTION noted() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN OLD; END$$;
+    CREATE TRIGGER noting BEFORE DELETE ON pair FOR EACH ROW EXECUTE FUNCTION noted();
+    CREATE VIEW seen AS SELECT org FROM pair;
+    CREATE VIEW other.seen AS SELECT org FROM pair;
+    CREATE MATERIALIZED VIEW kept AS SELECT org FROM pair;
+    CREATE FUNCTION owned(integer) RETURNS integer LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';"
+);
+
+/// Each way that a row of one key reaches a transaction of another through the database's own objects is a gap: a table with no key, a foreign table among them, a table of another schema with the name of one named as carrying none, a keyed table with no row rule, a policy that lets every row through or widens the rule by its expression or its check, a unique index, an exclusion constraint or a foreign key that does not start with the key or crosses it, an exclusion constraint that compares the key by another operator than equality, a rewrite rule, a trigger, a view that reads as its owner, and a function that runs as it.
+///
+/// Scenario: on an empty database, the migrations' role adds the extension `btree_gist` and makes `loose`, with no column `org`, not named; `list`, with none, named, and `other.list`, with none, in the schema `other`; `bare`, keyed, with no row rule; `checked`, keyed, whose one policy holds the row rule's expression and lets every row be written; `idle`, keyed, with the row rule's policy and the rule not enabled; `open`, keyed, whose row rule is enabled with a policy that lets every row through; `pair`, keyed first in its primary key, under the row rule, a second permissive policy for reads and a third for inserts that lets every row be written, with a rewrite rule that copies its rows into `led` on an insert, and a trigger before a deletion; `led`, keyed and under the row rule, with a unique key on its column `t` alone, a unique index on `t` then `org`, an exclusion constraint on `t` alone, one on `org` by `<>` then `t`, a foreign key by `t` then `org` to `pair`'s `org` then `t`, so that it starts with another column than the key and references the key first, and one by `org` then `t` to `pair`'s `t` then `org`, so that it starts with the key and references another column first; a view of `pair`, one of the same name in `other` and a materialized view of it, none with its caller's rights; and a function that takes an integer and runs with its owner's rights. The superuser then makes a foreign table, keyed. The catalogue is read for the key `org`, `list` named.
+///
+/// Expected behavior:
+/// - `loose` and `other.list` are unkeyed; `afar`, the foreign table, `bare`, `checked`, `idle` and `open` are unruled;
+/// - `checked`'s policy, `open`'s, and `pair`'s second and third widen the rule;
+/// - each of `led`'s two foreign keys, its two exclusion constraints, its unique index and its unique key does not start with the key, or compares it by another operator than equality;
+/// - `pair`'s rewrite rule and its trigger are gaps;
+/// - the materialized view and the two views read as their owner, the one of `other` by its schema, and the function runs as it.
+#[tokio::test]
+async fn each_way_that_a_row_reaches_another_key_is_a_gap() {
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[BOUND])
+        .await
+        .unwrap();
+    test.kept(PLANTED).await.unwrap();
+    run(
+        &test,
+        "CREATE FOREIGN DATA WRAPPER nowhere;
+        CREATE SERVER yonder FOREIGN DATA WRAPPER nowhere;
+        CREATE FOREIGN TABLE afar (org text NOT NULL) SERVER yonder;"
+            .to_owned(),
+    )
+    .await;
+
+    let gaps = keyed(test.database(), "org", &["list"]).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(gaps, Ok(planted_gaps()));
+}
+
+/// Returns the gaps of what [`each_way_that_a_row_reaches_another_key_is_a_gap`] plants, in the order that [`keyed`] gives them.
+fn planted_gaps() -> Vec<Gap> {
+    let named = |table: &str, name: &str| (table.to_owned(), name.to_owned());
+    let not_first = |(table, name)| Gap::KeyNotFirst { table, name };
+    let widened = |(table, policy)| Gap::Widened { table, policy };
+    let mut gaps: Vec<Gap> = ["loose", "other.list"]
+        .map(|table| Gap::Unkeyed {
+            table: table.to_owned(),
+        })
+        .into();
+    gaps.extend(
+        ["afar", "bare", "checked", "idle", "open"].map(|table| Gap::Unruled {
+            table: table.to_owned(),
+        }),
+    );
+    gaps.extend(
+        [
+            named("checked", "one_organisation"),
+            named("open", "everything"),
+            named("pair", "more"),
+            named("pair", "written"),
+        ]
+        .map(widened),
+    );
+    gaps.extend(
+        [
+            named("led", "led_after"),
+            named("led", "led_apart"),
+            named("led", "led_crossed"),
+            named("led", "led_second"),
+            named("led", "led_t_key"),
+            named("led", "led_unequal"),
+        ]
+        .map(not_first),
+    );
+    gaps.extend([
+        Gap::Rewritten {
+            table: "pair".to_owned(),
+            name: "copied".to_owned(),
+        },
+        Gap::Triggered {
+            table: "pair".to_owned(),
+            name: "noting".to_owned(),
+        },
+    ]);
+    gaps.extend(["kept", "other.seen", "seen"].map(|view| Gap::ViewAsOwner {
+        view: view.to_owned(),
+    }));
+    gaps.push(Gap::FunctionAsOwner {
+        function: "owned(integer)".to_owned(),
+    });
+    gaps
 }
 
 /// Runs `statements` in one transaction of the tests' superuser, and keeps it.

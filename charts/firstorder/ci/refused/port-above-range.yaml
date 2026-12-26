@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A port above 65535, which no port is.
+# Helm says: at '/front/port': maximum: got 65,536, want 65,535
+front:
+  port: 65536

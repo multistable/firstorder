@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each refusal's own fix, at each endpoint, for the codes that no request meets over HTTP today and for what every code's fix may not say.
 
-use firstorder_board_api::{Endpoint, fix};
+use firstorder_board_api::fix;
+use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT};
 use wire::{Code, Open};
 
 /// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
@@ -40,6 +41,7 @@ const UNMET: &[Code] = &[
     Code::MilestoneFollowsUnknown,
     Code::SignerUnknown,
     Code::PieceIdReused,
+    Code::CriterionNumberReused,
     Code::TypeUnknown,
     Code::DecisionUnknown,
     Code::BudgetOverCeiling,
@@ -50,10 +52,11 @@ const UNMET: &[Code] = &[
     Code::Usage,
 ];
 
-/// The codes that a read can meet: a token's, a card named, and a store's.
+/// The codes that a read can meet: a token's, an organisation's, a card named, and a store's.
 const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
+    Code::NoOrganisation,
     Code::BadRef,
     Code::NoCard,
     Code::NewerCard,
@@ -62,8 +65,8 @@ const READ: &[Code] = &[
     Code::Bug,
 ];
 
-/// The endpoints.
-const ENDPOINTS: [Endpoint; 3] = [Endpoint::Create, Endpoint::Command, Endpoint::Read];
+/// The addresses at which the board's endpoints are mounted.
+const ENDPOINTS: [Address; 3] = [CREATE_AT, COMMAND_AT, CARD_AT];
 
 /// A code that no endpoint refuses with today says so, at each endpoint, and no other code's fix does: each has its own.
 ///
@@ -78,20 +81,16 @@ fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
 
     for &code in Code::ALL {
         for endpoint in ENDPOINTS {
-            let said = fix(&Open::Known(code), endpoint);
+            let said = fix(&Open::Known(code), endpoint.method);
 
-            assert_eq!(
-                said == unmet,
-                UNMET.contains(&code),
-                "{code:?} {endpoint:?}"
-            );
+            assert_eq!(said == unmet, UNMET.contains(&code), "{code:?} {endpoint}");
         }
     }
 }
 
 /// A read's fix asks for no command's key, since a read takes none, though the same code's fix at a command asks for one.
 ///
-/// Scenario: the fix of each code that a read can meet is read at `GET /v1/cards/{card}` and at `POST /v1/cards/{card}/{command}`.
+/// Scenario: the fix of each code that a read can meet is read at `GET /v1/orgs/{org}/cards/{card}` and at `POST /v1/orgs/{org}/cards/{card}/{command}`.
 ///
 /// Expected behavior:
 /// - no fix of the read says `under a new key`, `under the same key` or `Idempotency-Key`;
@@ -105,8 +104,8 @@ fn a_reads_fix_asks_for_no_key() {
     };
 
     for &code in READ {
-        let read = fix(&Open::Known(code), Endpoint::Read);
-        let sent = fix(&Open::Known(code), Endpoint::Command);
+        let read = fix(&Open::Known(code), CARD_AT.method);
+        let sent = fix(&Open::Known(code), COMMAND_AT.method);
 
         assert!(!keyed(read), "{code:?}: {read}");
         assert_eq!(
@@ -137,10 +136,10 @@ fn no_fix_names_a_header_a_method_or_a_path() {
 
     for &code in Code::ALL {
         for endpoint in ENDPOINTS {
-            let said = fix(&Open::Known(code), endpoint);
+            let said = fix(&Open::Known(code), endpoint.method);
 
             for door in doors {
-                assert!(!said.contains(door), "{code:?} {endpoint:?}: {said}");
+                assert!(!said.contains(door), "{code:?} {endpoint}: {said}");
             }
         }
     }
@@ -158,7 +157,7 @@ fn a_code_that_this_program_does_not_know_is_reported() {
 
     for endpoint in ENDPOINTS {
         assert_eq!(
-            fix(&newer, endpoint),
+            fix(&newer, endpoint.method),
             "Report the refusal, with the request that met it."
         );
     }

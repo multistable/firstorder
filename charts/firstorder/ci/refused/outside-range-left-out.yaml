@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A range of the engine's outside given what it leaves out alone, and not the range itself.
+# Helm says: at '/network/outside/0': missing property 'cidr'
+network:
+  outside:
+    - except:
+        - 10.0.0.0/8

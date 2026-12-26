@@ -8,12 +8,11 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::{Map, Value};
-use wire::policy::{Checked, Location, Policy, PolicyFile, Problem, refusal};
-use wire::{Envelope, NextAction, Refusal};
+use wire::policy::{Checked, Policy, PolicyFile, refusal};
+use wire::{Envelope, Location, NextAction, Problem, Refusal};
 
 use crate::answers::misread;
 use crate::commands::POLICY_CHECK;
-use crate::shell::quoted;
 use crate::words::{Given, Unread};
 
 /// The judgements by which the program checks a policy that read, each a context's. The host fills it, and hands it to [`run`](crate::run).
@@ -31,15 +30,24 @@ pub(crate) fn answer(judgements: &dyn Judgements, given: &Given<'_>) -> Envelope
     let &[folder] = given.places.as_slice() else {
         return misread(&POLICY_CHECK, &Unread::Places(given.places.len()));
     };
-    let args = Map::from_iter([("folder".to_owned(), Value::from(folder))]);
+    let args = POLICY_CHECK.args(given);
     match checked(judgements, folder) {
         Ok(checked) => Envelope::answered(&command, checked, Vec::new()).with_args(args),
-        Err(refused) => {
-            let again = format!("{command} {}", quoted(folder));
-            let next = vec![NextAction::literal(&again, POLICY_CHECK.says)];
-            Envelope::refused(&command, *refused, MEND, next).with_args(args)
-        }
+        Err(refused) => self::refused(&command, *refused, folder, args),
     }
+}
+
+/// Returns the refusal of `command`, run with `args`, whose policy in `folder` does not hold, as `refusal` says each of its problems: its fix is to mend each, and the one command that it offers is `policy check` of the folder, the line that says each problem, a folder that opens with `--`, which `serve` takes as `--policy`'s value, given as `./--…`. `policy check` and `serve` each refuse so.
+pub(crate) fn refused<R>(
+    command: &str,
+    refusal: Refusal,
+    folder: &str,
+    args: Map<String, Value>,
+) -> Envelope<R> {
+    let here = if folder.starts_with("--") { "./" } else { "" };
+    let check = POLICY_CHECK.with(&[format!("{here}{folder}")]);
+    let next = vec![NextAction::literal(&check, POLICY_CHECK.says)];
+    Envelope::refused(command, refusal, MEND, next).with_args(args)
 }
 
 /// Returns what `policy check` answers of the policy in `folder`, or the refusal `bad_policy` that says each of its problems, as [`held`] does.

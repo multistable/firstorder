@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's use cases: a command committed under its key, and what a context above does inside a unit of the board's store that it opened.
 //!
-//! [`commit`] takes a command, who sent it, its key and the revision of the card that its caller expects, and answers what it committed, or its refusal, the same each time that the key is given again with the same command. [`act`] is its body over a unit that a context above opened, with no key, and the platform's own commands enter there; it hands back the card as its lines left it, [`Acted`], for the next act on the card in that unit. The calls of the store that such a context makes besides, [`begin`], [`finish`], [`lock`], [`now`] and [`lines`], pass to the board's store, whose unit another context's store shares by a bound on the types: its store's unit is the board's [`Store::Unit`]. Its reads outside any unit, [`read_card`], [`follow`] and [`replay`], pass to it too, so that a door reaches them without naming the port, and [`card`] finds a card by its key and [`linked`] the cards that hold a link to an address.
+//! [`commit`] takes a command, who sent it, its key and the revision of the card that its caller expects, and answers what it committed, or its refusal, the same each time that the key is given again with the same command. [`act`] is its body over a unit that a context above opened, with no key, and the platform's own commands enter there; it hands back the card as its lines left it, [`Acted`], for the next act on the card in that unit. The calls of the store that such a context makes besides, [`begin`], [`finish`], [`lock`], [`lock_if_free`], which waits for no other unit and answers a [`Locking`], [`now`] and [`lines`], pass to the board's store, whose unit another context's store shares by a bound on the types: its store's unit is the board's [`Store::Unit`]. Its reads outside any unit, [`read_card`], [`follow`] and [`replay`], pass to it too, so that a door reaches them without naming the port, and [`card`] finds a card by its key and [`linked`] the cards that hold a link to an address. [`heads`] passes to the store's cell's side, [`Cell`], which is bound to no organisation, and answers the head of every organisation's log, so that a context above finds the logs that moved in one read.
 //!
 //! [`first_token`] keeps the first token whole in one unit of the board's store, asking access's use case inside it, and answers what became of it, or [`Unkept`]. [`platform`] keeps the platform's actor so, in a unit of its own, asking access's store inside it, and answers the actor that access keeps.
 //!
-//! [`keep_policy_files`] keeps the policy files that a program starts with as the next policy, where they differ from the last kept. [`Judging`] is the policy that judges a command, its people by their ids, and [`judging`] reads the one in force for each request, with each person by the actor that access keeps for them; [`read_judging`] reads it so for a caller that answers the store's failure, not a refusal, as the engine does. [`still_in_force`] says whether a policy read so is still the last kept in a unit, which a caller asks of the unit that it acts in, as [`commit`] does, so that a policy kept between the read and the unit is the one that judges what the unit writes, and the earlier judges nothing. [`bearer`] reads a token's bearer before the board is touched, and [`caller`] is who they are under that policy. [`card_named`] finds a card by its id or its key, and [`view`] is what a door answers of it. A door reaches access's store through [`access`], since it reaches no other context. The card is the domain's fold of its lines, [`Card`], whose role, holder, decision, links and tags a context above reads, with [`gate`] and [`in_effect`]; [`platform_moves_open`] gives the platform's moves that the board would make of a card now, each whole.
+//! [`keep_policy_files`] keeps the policy files that a program starts with as the next policy, where they differ from the last kept. [`Judging`] is the policy that judges a command, its people by their ids, and [`judging`] reads the one in force for each request, with each person by the actor that access keeps for them; [`read_judging`] reads it so for a caller that answers the store's failure, not a refusal, as the engine does. [`still_in_force`] says whether a policy read so is still the last kept in a unit, which a caller asks of the unit that it acts in, as [`commit`] does, so that a policy kept between the read and the unit is the one that judges what the unit writes, and the earlier judges nothing. [`token_at`] holds the token that a request shows to the organisation that its address names, before any store is asked, [`bearer`] reads that token's bearer before the board is touched, and [`caller`] is who they are under that policy. [`card_named`] finds a card by its id or its key, and [`view`] is what a door answers of it. A door reaches access's store through [`access`], since it reaches no other context. The card is the domain's fold of its lines, [`Card`], whose role, holder, decision, links and tags a context above reads, with [`gate`] and [`in_effect`]; [`platform_moves_open`] gives the platform's moves that the board would make of a card now, each whole.
 
 mod act;
 mod caller;
@@ -21,17 +21,17 @@ mod policy;
 mod unit;
 mod view;
 
-/// Access's store, as a door hands it to [`bearer`] and [`judging`]: its port and its failure.
+/// Access's store, as a door hands it to [`bearer`] and [`judging`]: its port and its failure; and the token that [`token_at`] returns, with its bearer.
 pub mod access {
-    pub use access_application::{Bearer, Failure, Store, TokenType};
+    pub use access_application::{Bearer, Failure, Store, Token, TokenType};
 }
 
 pub use act::{Act, Acted, act};
 pub use board_domain::{
     Card, Decision, Declared, Engineer, Gate, Presence, in_effect, platform_moves_open,
 };
-pub use board_ports::{Failure, Fed, Followed, Read, Replay, Store};
-pub use caller::{bearer, caller};
+pub use board_ports::{Cell, Failure, Fed, Followed, Locking, Read, Replay, Store};
+pub use caller::{bearer, caller, token_at};
 pub use commit::commit;
 pub use first_token::{Unkept, first_token};
 pub use in_force::{access_failed, judging, read_judging, still_in_force};
@@ -39,5 +39,5 @@ pub use judging::{Judging, gate};
 pub use lookups::{card, linked};
 pub use platform::platform;
 pub use policy::keep_policy_files;
-pub use unit::{begin, finish, follow, lines, lock, now, read_card, replay};
+pub use unit::{begin, finish, follow, heads, lines, lock, lock_if_free, now, read_card, replay};
 pub use view::{card_named, view};

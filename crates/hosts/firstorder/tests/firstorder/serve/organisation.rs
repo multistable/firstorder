@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program twice on one test database: it makes the one organisation that it serves as it starts, once, with the policy's owner named first in it.
+//! `serve`, run by the built program twice on one test database: it makes one organisation as it starts, once, with the policy's owner named first in it.
 
 use std::fs;
 use std::slice;
@@ -11,7 +11,7 @@ use pg::TestDatabase;
 use wire::board::ActorId;
 use wire::policy;
 
-use super::{LOCAL, LOOPBACK, VARIABLE, asked, fresh, local, on, serve, started, stopped};
+use super::{LOOPBACK, VARIABLE, asked, fresh, local, on, serve, started, stopped};
 use crate::policy::folder;
 
 /// Returns the actor's id numbered `n`, which no run draws.
@@ -19,11 +19,11 @@ fn actor(n: u8) -> ActorId {
     ActorId::numbered(n.into())
 }
 
-/// Returns what access's act makes of the one organisation, asked with Grace named first and ids that no run drew: `Kept` where a run made it.
+/// Returns what access's act makes of the organisation that `serve` makes as it starts, asked with Grace named first and ids that no run drew: `Kept` where a run made it.
 async fn made_again(test: &TestDatabase) -> Made {
     let store = access_infrastructure::PostgresStore::new(local(test));
     let grace = policy::Email::from_str("grace@example.com").unwrap();
-    let new = NewOrganisation::new(LOCAL.parse().unwrap(), &grace);
+    let new = NewOrganisation::new(&grace);
     let unit = access_infrastructure::begin(test.database()).await.unwrap();
     make_organisation(&store, unit, &new, actor(98), actor(99))
         .await
@@ -47,7 +47,7 @@ fn served_from(test: &TestDatabase, policy: &std::path::Path) -> (u16, Option<i3
     (ready, exit)
 }
 
-/// `serve` started twice on one database makes the one organisation that it serves once: the first start makes it, with the policy's owner named first in it, and the second finds it kept, and serves.
+/// `serve` started twice on one database makes the organisation that it makes as it starts once: the first start makes it, with the policy's owner named first in it, and the second finds it kept, and serves.
 ///
 /// Scenario: the program serves a made-up policy whose owner is `grace@example.com` on an empty test database, and is stopped once ready; access's act is then asked to make the organisation `local`; the program serves again, and the act is asked again.
 ///
@@ -76,7 +76,7 @@ async fn serve_started_twice_makes_the_one_organisation_once() {
 
 /// `serve` on a policy that names no owner makes no organisation, since one is made with the person named first in it, and serves.
 ///
-/// Scenario: the made-up policy's folder, with people who list nobody and one tag that names no one, is served on an empty test database, and stopped once ready; access's act is then asked to make the organisation `local`.
+/// Scenario: the made-up policy's folder, with people who list nobody and the two tags that every policy declares, which name no one, is served on an empty test database, and stopped once ready; access's act is then asked to make the organisation `local`.
 ///
 /// Expected behavior:
 /// - the run is ready and exits 0;
@@ -92,7 +92,7 @@ async fn serve_on_a_policy_with_no_owner_makes_no_organisation() {
     .unwrap();
     fs::write(
         policy.join("tags.toml"),
-        "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n",
+        "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n\n[tag.quarantined]\nmeans = \"Quarantined.\"\nhold = { what = \"turns\" }\n",
     )
     .unwrap();
 

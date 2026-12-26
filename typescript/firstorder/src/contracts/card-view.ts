@@ -64,9 +64,17 @@ export interface CardView {
    */
   title: string;
   /**
+   * Whether its title holds hidden text. Absent where it holds none, and from the answer of an earlier program, which did not say.
+   */
+  title_hides?: boolean;
+  /**
    * Its body.
    */
   body: string;
+  /**
+   * Whether its body holds hidden text. Absent where it holds none, and from the answer of an earlier program, which did not say.
+   */
+  body_hides?: boolean;
   /**
    * Its type. Absent until someone gives it one.
    */
@@ -143,6 +151,14 @@ export interface CardView {
    * Its latest brief. Absent until one is handed in.
    */
   brief?: BriefView;
+  /**
+   * The channel that it came through. Absent from the answer of an earlier program, which said none.
+   */
+  channel?: ChannelId;
+  /**
+   * Who answers for what it asks, and for whether the outcome is right. Absent from the answer of an earlier program, which said none.
+   */
+  owner?: ActorId;
 }
 
 /**
@@ -319,6 +335,10 @@ export interface CommentView {
    */
   body?: string;
   /**
+   * Whether its words hold hidden text. Absent where they hold none, where they are left out, and from the answer of an earlier program, which did not say.
+   */
+  body_hides?: boolean;
+  /**
    * How many times it was written, from 1.
    */
   revision: number;
@@ -404,6 +424,10 @@ export interface AskView {
    * The ask, as it was put. Absent where it is private, and the reader neither asked it nor is whom it is for.
    */
   put?: AskPut;
+  /**
+   * Whether its question, or the key or the text of an option of it, holds hidden text. Absent where none does, where the ask as it was put is left out, and from the answer of an earlier program, which did not say.
+   */
+  put_hides?: boolean;
   /**
    * Who asked.
    */
@@ -611,6 +635,11 @@ export interface BriefView {
    */
   at: Time;
 }
+
+/**
+ * The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
+ */
+export type ChannelId = string;
 
 /**
  * A command that can be run next.

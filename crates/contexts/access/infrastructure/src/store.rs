@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, of one organisation: the unit in which it is made, and its members; the tokens' lock, the actors, each a person or the platform, and the tokens, each kept and read in its organisation.
+//! The store on Postgres, of one organisation: the unit in which it is made, and its members; the tokens' lock, the actors, each a person or the platform, the tokens and the grants, each kept and read in its organisation.
 
 use std::collections::BTreeMap;
 
 use access_domain::{Email, Hash, TokenType};
-use access_ports::{Failure, Found, Organisation, Store};
-use pg::{Bound, Database, Transaction};
+use access_ports::{Failure, Found, FoundGrant, NOT_ITS_ORGANISATIONS, Organisation, Store};
+use pg::{Bound, Database, Key, Transaction};
 use uuid::Uuid;
-use wire::access::OrganisationId;
+use wire::access::{GrantGiven, GrantId, OrganisationId};
 use wire::board::ActorId;
 
 use crate::failures::{of, read};
+use crate::grants;
 
 /// The rank of the tokens' lock among a unit's steps: after the board's cards, at 200, and before the unit's time, at 900, as the board's store leaves room for. It has no key: the unit's organisation names it.
 const TOKENS: u16 = 700;
@@ -39,15 +40,12 @@ impl PostgresStore {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another.
+    /// [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`] where `unit` is bound to no organisation, or to another.
     fn ours(&self, unit: &Transaction) -> Result<String, Failure> {
-        let key = self.database.key();
-        if unit.key() != Some(key) {
-            return Err(Failure::Misused(
-                "A unit came that is not bound to the store's organisation: a unit writes and reads the actors and the tokens of its own organisation alone.",
-            ));
+        if !self.database.binds(unit) {
+            return Err(Failure::Misused(NOT_ITS_ORGANISATIONS));
         }
-        Ok(key.as_str().to_owned())
+        Ok(self.database.key().as_str().to_owned())
     }
 }
 
@@ -60,8 +58,27 @@ pub async fn begin(database: &Database) -> Result<Transaction, Failure> {
     database.begin().await.map_err(read)
 }
 
+/// Returns `database` bound to the organisation `id`, by its id as its key: what the stores of that organisation are built from.
+///
+/// # Panics
+///
+/// Never: an organisation's id is a lower-case letter, then lower-case letters, digits and hyphens, 39 characters at most, which a key admits.
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "every organisation's id reads as a key, which `the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key` holds"
+)]
+pub fn bound(database: Database, id: &OrganisationId) -> Bound {
+    let key = Key::read(id.as_str()).expect("An organisation's id is a key.");
+    Bound::new(database, key)
+}
+
 impl Store for PostgresStore {
     type Unit = Transaction;
+
+    fn is_of(&self, organisation: &OrganisationId) -> bool {
+        self.database.key().as_str() == organisation.as_str()
+    }
 
     async fn finish(&self, unit: Transaction) -> Result<(), Failure> {
         self.ours(&unit)?;
@@ -71,41 +88,37 @@ impl Store for PostgresStore {
     async fn organisation(
         &self,
         mut unit: Transaction,
-        id: &OrganisationId,
     ) -> Result<(Transaction, Organisation), Failure> {
         if unit.key().is_some() {
             return Err(Failure::Misused(
                 "`organisation` came in a unit bound to an organisation already: a unit makes one.",
             ));
         }
-        let key = self.database.key();
-        if key.as_str() != id.as_str() {
-            return Err(Failure::Misused(
-                "`organisation` was asked to make another organisation than the store's: a store makes its own alone.",
-            ));
-        }
-        let key = key.clone();
+        let id = self.database.key().as_str();
         let made = unit.time().await.map_err(read)?;
         let new = sqlx::query_scalar!(
             r#"INSERT INTO organisations (id, made)
             VALUES ($1::text, timestamptz 'epoch' + $2::bigint * interval '1 microsecond')
             ON CONFLICT (id) DO NOTHING
             RETURNING true AS "new!""#,
-            id.as_str(),
+            id,
             made
         )
         .fetch_optional(unit.connection())
         .await
         .map_err(|error| of(&error))?;
         if new.is_some() {
-            let unit = unit.bind_to(key).await.map_err(read)?;
+            let unit = unit
+                .bind_to(self.database.key().clone())
+                .await
+                .map_err(read)?;
             return Ok((unit, Organisation::New));
         }
         // A second statement, so that a unit that waited for another's row of the same id
         // reads it once the other is kept.
         let removed = sqlx::query_scalar!(
             r#"SELECT removed IS NOT NULL AS "removed!" FROM organisations WHERE id = $1::text"#,
-            id.as_str()
+            id
         )
         .fetch_optional(unit.connection())
         .await
@@ -303,6 +316,54 @@ impl Store for PostgresStore {
         .execute(unit.connection())
         .await
         .map_err(|error| of(&error))?;
+        Ok(unit)
+    }
+
+    async fn lock_grants(&self, mut unit: Transaction) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        grants::lock(&mut unit, &key).await?;
+        Ok(unit)
+    }
+
+    async fn grants(
+        &self,
+        mut unit: Transaction,
+        member: ActorId,
+    ) -> Result<(Transaction, Vec<GrantGiven>), Failure> {
+        let key = self.ours(&unit)?;
+        let live = grants::live_of(&mut unit, &key, member).await?;
+        Ok((unit, live))
+    }
+
+    async fn grant(
+        &self,
+        mut unit: Transaction,
+        id: GrantId,
+    ) -> Result<(Transaction, FoundGrant), Failure> {
+        let key = self.ours(&unit)?;
+        let found = grants::found(&mut unit, &key, id).await?;
+        Ok((unit, found))
+    }
+
+    async fn keep_grant(
+        &self,
+        mut unit: Transaction,
+        given: &GrantGiven,
+        by: ActorId,
+    ) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        grants::keep(&mut unit, &key, given, by).await?;
+        Ok(unit)
+    }
+
+    async fn revoke_grant(
+        &self,
+        mut unit: Transaction,
+        id: GrantId,
+        by: ActorId,
+    ) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        grants::revoke(&mut unit, &key, id, by).await?;
         Ok(unit)
     }
 

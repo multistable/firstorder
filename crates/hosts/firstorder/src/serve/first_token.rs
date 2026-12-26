@@ -10,20 +10,21 @@ use std::str::FromStr;
 
 use access_application::{First, Token, TokenType};
 use board_application::{Store, Unkept};
-use cli::Refused;
+use cli::{Refused, SERVE};
 use pg::Address;
 use serde_json::Value;
 use wire::board::ActorId;
 use wire::policy::People;
 use wire::{Code, Credentials};
 
+use crate::database::local_id;
 use crate::machine::random;
 use crate::refusals::unstored;
 
 #[cfg(test)]
 mod tests;
 
-/// Writes a first token to `file`, a new file readable by the user that it belongs to alone, with the server's address, `listened`; then keeps it for the first owner of `people` in `board`'s unit and `access`'s store, where no owner holds a live one. The file stays where the token was kept, and is removed where an owner holds one, which is no refusal. The database is named by `address` in what it says.
+/// Writes a first token of the organisation that `serve` makes as it starts to `file`, a new file readable by the user that it belongs to alone, with the server's address, `listened`; then keeps it for the first owner of `people` in `board`'s unit and `access`'s store, where no owner holds a live one. The file stays where the token was kept, and is removed where an owner holds one, which is no refusal. The database is named by `address` in what it says.
 ///
 /// # Errors
 ///
@@ -40,7 +41,7 @@ where
     S: Store,
     A: access_application::Store<Unit = S::Unit>,
 {
-    let token = Token::made(TokenType::Laptop, &random()?);
+    let token = Token::made(TokenType::Laptop, &local_id()?, &random()?);
     let id = drawn()?;
     let credentials = Credentials {
         url: format!("http://{listened}"),
@@ -54,7 +55,10 @@ where
             removed(file)?;
             Err(Refused::usage(
                 "The policy names no owner, whom the first token is for.",
-                "Name an owner in the policy's `people.toml`, or run `serve` without `--first-token`.",
+                &format!(
+                    "Name an owner in the policy's `people.toml`, or run `{}` without `--first-token`.",
+                    SERVE.words
+                ),
             ))
         }
         Err(Unkept::Failed(failure)) => {
@@ -79,7 +83,8 @@ fn unknown(file: &Path, address: &Address) -> Box<Refused> {
             "The database at `{address}` went as the first token was being kept, so it is not known whether it was kept, and the file `{shown}` that holds it is left."
         ),
         &format!(
-            "Use the token in `{shown}`: where it is refused, remove the file and run `serve --first-token` again."
+            "Use the token in `{shown}`: where it is refused, remove the file and run `{} --first-token` again.",
+            SERVE.words
         ),
     )
     .told([("database", Value::from(address.to_string()))])
@@ -140,7 +145,10 @@ fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Refused>> {
             if error.kind() == ErrorKind::AlreadyExists {
                 return Refused::usage(
                     &format!("The file `{shown}` exists already, and the first token goes to a new file alone. An earlier `serve` may have written a first token there and kept it, and its answer been lost."),
-                    "Run `serve` without `--first-token`, and call it with the token in that file where it holds one; or give `--first-token` a file that does not exist.",
+                    &format!(
+                        "Run `{}` without `--first-token`, and call it with the token in that file where it holds one; or give `--first-token` a file that does not exist.",
+                        SERVE.words
+                    ),
                 );
             }
             Refused::usage(

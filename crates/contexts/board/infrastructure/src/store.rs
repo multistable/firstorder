@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
-    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Store, Wanted,
+    Chained, Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking,
+    NOT_ITS_ORGANISATIONS, Read, Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
@@ -14,18 +15,21 @@ use wire::log::Entry;
 
 use crate::failures::{of, read};
 use crate::lines::{Readable, fold, number, of_card, readable, time};
+use crate::log::Salts;
 use crate::steps::{self, BOARD, CARD, TIME};
 use crate::{facts, keys, links, log, policies, reads};
 
-/// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database. A clone is the same store: it takes its connections from the same database.
+/// The board's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction bound to that organisation, and each read outside a unit one of its own, bound to it too. Every statement names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. A clone is the same store: it takes its connections from the same database.
 #[derive(Clone)]
 pub struct PostgresStore {
-    /// The database, bound to one key, whose connections the units take, and whose clock gives each unit its time.
+    /// The database, bound to the store's organisation by its id as its key, whose connections the units take, and whose clock gives each unit its time.
     database: Bound,
+    /// Where the salt of each line that it writes comes from.
+    salts: Salts,
 }
 
 impl PostgresStore {
-    /// Returns the store on `database`, bound to one key, so that each of its units and reads sets that key first. It is built from a bound database alone: one bound to none is refused as it is built.
+    /// Returns the store of the organisation that `database` is bound to, by its id as its key, so that each of its units and reads sets that key first. It is built from a bound database alone: one bound to none is refused as it is built.
     ///
     /// ```compile_fail,E0308
     /// fn built(database: pg::Database) -> firstorder_board_infrastructure::PostgresStore {
@@ -34,7 +38,28 @@ impl PostgresStore {
     /// ```
     #[must_use]
     pub const fn new(database: Bound) -> Self {
-        Self { database }
+        Self {
+            database,
+            salts: Salts::Drawn,
+        }
+    }
+
+    /// Returns the store with the salts of its lines taken from `salts`, for a test whose digests are the same at each run.
+    #[cfg(feature = "testing")]
+    pub(crate) fn salted(self, salts: Salts) -> Self {
+        Self { salts, ..self }
+    }
+
+    /// Returns the store's organisation's id, as its key, where `unit` is bound to it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`] where `unit` is bound to no organisation, or to another.
+    fn ours(&self, unit: &Transaction) -> Result<&str, Failure> {
+        if !self.database.binds(unit) {
+            return Err(Failure::Misused(NOT_ITS_ORGANISATIONS));
+        }
+        Ok(self.database.key().as_str())
     }
 }
 
@@ -46,6 +71,7 @@ impl Store for PostgresStore {
     }
 
     async fn finish(&self, unit: Transaction) -> Result<(), Failure> {
+        self.ours(&unit)?;
         unit.finish().await.map_err(read)
     }
 
@@ -55,7 +81,8 @@ impl Store for PostgresStore {
         actor: ActorId,
         key: &CommandKey,
     ) -> Result<(Transaction, Option<KeptReceipt>), Failure> {
-        keys::receipt(unit, actor, key).await
+        let org = self.ours(&unit)?;
+        keys::receipt(unit, org, actor, key).await
     }
 
     async fn lock_board(
@@ -63,13 +90,15 @@ impl Store for PostgresStore {
         mut unit: Transaction,
         board: &BoardId,
     ) -> Result<(Transaction, NonZeroU32), Failure> {
+        let org = self.ours(&unit)?;
         unit.take(BOARD, steps::board(board)).map_err(|_| {
             Failure::Misused(
                 "`lock_board` came after a card's lock, after the time was read, or after a board of a greater id.",
             )
         })?;
         let next = sqlx::query_scalar!(
-            "SELECT next_number FROM boards WHERE id = $1 FOR UPDATE",
+            "SELECT next_number FROM boards WHERE org = $1 AND id = $2 FOR UPDATE",
+            org,
             board.as_str()
         )
         .fetch_optional(unit.connection())
@@ -93,24 +122,77 @@ impl Store for PostgresStore {
         mut unit: Transaction,
         card: CardId,
     ) -> Result<(Transaction, Option<Read>), Failure> {
+        let org = self.ours(&unit)?;
         unit.take(CARD, &steps::card(card)).map_err(|_| {
             Failure::Misused(
                 "`lock` came after a card of a greater id, after the time was read, or after the head.",
             )
         })?;
         let id = card.as_uuid();
-        let kept = sqlx::query_scalar!("SELECT id FROM cards WHERE id = $1 FOR UPDATE", id)
-            .fetch_optional(unit.connection())
-            .await
-            .map_err(|error| of(&error))?;
+        let kept = sqlx::query_scalar!(
+            "SELECT id FROM cards WHERE org = $1 AND id = $2 FOR UPDATE",
+            org,
+            id
+        )
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
         if kept.is_none() {
             return Ok((unit, None));
         }
         // The lines are read in a statement after the lock's, so that a unit that waited
         // for the lock reads the lines that the unit before it kept.
-        let rows = of_card(&mut unit, id).await?;
+        let rows = of_card(&mut unit, org, id).await?;
         let folded = fold(id, rows)?;
         Ok((unit, Some(folded)))
+    }
+
+    async fn lock_if_free(
+        &self,
+        mut unit: Transaction,
+        card: CardId,
+    ) -> Result<Locking<Transaction>, Failure> {
+        let org = self.ours(&unit)?;
+        if unit.taken(CARD, &steps::skipped(card)) {
+            return Err(Failure::Misused(
+                "`lock_if_free` came again for a card that the unit skipped.",
+            ));
+        }
+        let id = card.as_uuid();
+        // One statement, so one snapshot: whether the card is kept, and whether the unit
+        // locked it, skipping a row that another unit holds rather than waiting for it.
+        let found = sqlx::query!(
+            r#"SELECT EXISTS (SELECT 1 FROM cards WHERE org = $1 AND id = $2) AS "kept!",
+                      (SELECT id FROM cards WHERE org = $1 AND id = $2 FOR UPDATE SKIP LOCKED) AS mine"#,
+            org,
+            id
+        )
+        .fetch_one(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        // Which step the unit takes hangs on what it found, so the order is checked after the
+        // statement, which waited for nothing: a unit out of order is dropped with its failure,
+        // and the lock that it took with it.
+        let skipped = found.kept && found.mine.is_none();
+        let step = if skipped {
+            steps::skipped(card)
+        } else {
+            steps::card(card)
+        };
+        unit.take(CARD, &step).map_err(|_| {
+            Failure::Misused(
+                "`lock_if_free` came after a card of a greater id, after the time was read, or after the head.",
+            )
+        })?;
+        if skipped {
+            return Ok(Locking::Elsewhere(unit));
+        }
+        if !found.kept {
+            return Ok(Locking::NoCard(unit));
+        }
+        let rows = of_card(&mut unit, org, id).await?;
+        let folded = fold(id, rows)?;
+        Ok(Locking::Locked(unit, folded))
     }
 
     async fn lines(
@@ -118,12 +200,13 @@ impl Store for PostgresStore {
         mut unit: Transaction,
         card: CardId,
     ) -> Result<(Transaction, Vec<Entry>), Failure> {
+        let org = self.ours(&unit)?;
         if !unit.taken(CARD, &steps::card(card)) {
             return Err(Failure::Misused(
                 "`lines` came for a card that the unit has not locked.",
             ));
         }
-        let rows = of_card(&mut unit, card.as_uuid()).await?;
+        let rows = of_card(&mut unit, org, card.as_uuid()).await?;
         let mut entries = Vec::with_capacity(rows.len());
         for row in rows {
             match readable(row)? {
@@ -139,6 +222,7 @@ impl Store for PostgresStore {
     }
 
     async fn now(&self, mut unit: Transaction) -> Result<(Transaction, Time), Failure> {
+        self.ours(&unit)?;
         if !unit.taken(TIME, &[]) {
             unit.take(TIME, &[])
                 .map_err(|_| Failure::Misused("The time was first read after the head."))?;
@@ -152,7 +236,8 @@ impl Store for PostgresStore {
         unit: Transaction,
         wanted: &Wanted,
     ) -> Result<(Transaction, Facts), Failure> {
-        facts::facts(unit, wanted).await
+        let org = self.ours(&unit)?;
+        facts::facts(unit, org, wanted).await
     }
 
     async fn append(
@@ -160,7 +245,8 @@ impl Store for PostgresStore {
         unit: Transaction,
         lines: &[Line],
     ) -> Result<(Transaction, Vec<Entry>), Failure> {
-        log::append(unit, lines).await
+        let org = self.ours(&unit)?;
+        log::append(unit, org, &self.salts, lines).await
     }
 
     async fn keep_receipt(
@@ -172,7 +258,8 @@ impl Store for PostgresStore {
         command: &Command,
         receipt: &Receipt,
     ) -> Result<Transaction, Failure> {
-        keys::keep(unit, actor, key, card, command, receipt).await
+        let org = self.ours(&unit)?;
+        keys::keep(unit, org, actor, key, card, command, receipt).await
     }
 
     async fn keep_policy(
@@ -180,14 +267,16 @@ impl Store for PostgresStore {
         unit: Transaction,
         files: &BTreeMap<String, String>,
     ) -> Result<(Transaction, PolicyNumber), Failure> {
-        policies::keep(unit, files).await
+        let org = self.ours(&unit)?;
+        policies::keep(unit, org, files).await
     }
 
     async fn policy(
         &self,
         unit: Transaction,
     ) -> Result<(Transaction, Option<KeptPolicy>), Failure> {
-        policies::last(unit).await
+        let org = self.ours(&unit)?;
+        policies::last(unit, org).await
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {
@@ -208,6 +297,10 @@ impl Store for PostgresStore {
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {
         reads::follow(&self.database, after, limit).await
+    }
+
+    async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Failure> {
+        reads::chained(&self.database, after, limit).await
     }
 
     async fn replay(&self) -> Result<Replay, Failure> {

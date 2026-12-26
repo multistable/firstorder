@@ -33,6 +33,8 @@ pub enum Code {
     NoCheck,
     /// The card carries no tag of this name.
     NoTag,
+    /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said.
+    NoOrganisation,
     /// The tag cannot stand beside a tag that the card already has.
     TagConflict,
     /// A hold on the card stops what was asked.
@@ -83,8 +85,10 @@ pub enum Code {
     PersonOnly,
     /// No one may waive this check: continuous integration, a sign-off or an approval.
     NeverWaivable,
-    /// The cited words are not an engineer's, and only an engineer's accept a card.
+    /// The actor named, or the author of the cited words, is no engineer of the policy.
     NotAnEngineer,
+    /// The actor named as the card's owner may not own a card on its board.
+    NotAnOwner,
     /// The cited words are not the reporter's, and only the reporter's drop a card.
     NotTheReporter,
     /// Another manager manages the object, and only it writes the object or hands it over; `details` names it.
@@ -133,17 +137,19 @@ pub enum Code {
     PieceCycle,
     /// A milestone follows an id that is no piece of the plan, nor a piece already cut.
     MilestoneFollowsUnknown,
-    /// A milestone's signer is no person of the organisation, or is the project's owner where the project has none.
+    /// A milestone's signer is a person, named by their id, who is none of the organisation's.
     SignerUnknown,
     /// A piece or a milestone takes an id that an earlier revision of the plan held and a later one dropped.
     PieceIdReused,
+    /// A criterion takes a number that an earlier revision of the plan held and a later one dropped.
+    CriterionNumberReused,
     /// A piece's type is none of those that its board takes.
     TypeUnknown,
     /// A decision of the plan names, or reverses, an ask that its project's card does not hold.
     DecisionUnknown,
     /// The plan's budget is above the ceiling of a budget that is given beside it.
     BudgetOverCeiling,
-    /// The plan changes a piece that is already cut, whose card's brief speaks for it now.
+    /// The piece is already cut, and its card's brief speaks for it now: a plan changes it, or a cut would make its card again.
     PieceAlreadyCut,
     /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
@@ -166,6 +172,7 @@ impl Code {
         Self::NoLink,
         Self::NoCheck,
         Self::NoTag,
+        Self::NoOrganisation,
         Self::TagConflict,
         Self::Held,
         Self::AlreadySettled,
@@ -192,6 +199,7 @@ impl Code {
         Self::PersonOnly,
         Self::NeverWaivable,
         Self::NotAnEngineer,
+        Self::NotAnOwner,
         Self::NotTheReporter,
         Self::ManagedElsewhere,
         Self::NotCitable,
@@ -218,6 +226,7 @@ impl Code {
         Self::MilestoneFollowsUnknown,
         Self::SignerUnknown,
         Self::PieceIdReused,
+        Self::CriterionNumberReused,
         Self::TypeUnknown,
         Self::DecisionUnknown,
         Self::BudgetOverCeiling,
@@ -238,7 +247,8 @@ impl Code {
             | Self::NoAsk
             | Self::NoLink
             | Self::NoCheck
-            | Self::NoTag => Class::NotFound,
+            | Self::NoTag
+            | Self::NoOrganisation => Class::NotFound,
             Self::TagConflict
             | Self::Held
             | Self::AlreadySettled
@@ -259,6 +269,7 @@ impl Code {
             | Self::NewerCard
             | Self::AddressTaken
             | Self::PieceIdReused
+            | Self::CriterionNumberReused
             | Self::PieceAlreadyCut
             | Self::AlreadyExists => Class::Conflict,
             Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,
@@ -266,6 +277,7 @@ impl Code {
             | Self::PersonOnly
             | Self::NeverWaivable
             | Self::NotAnEngineer
+            | Self::NotAnOwner
             | Self::NotTheReporter
             | Self::ManagedElsewhere => Class::Forbidden,
             Self::NotCitable

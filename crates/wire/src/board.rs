@@ -42,7 +42,6 @@ pub mod plan {
     pub use milestone::{Milestone, Signer};
     pub use notes::{Learned, OpenQuestion, PlanDecision};
     pub use piece::{Id, Piece, PieceHolder, Size};
-    pub use reading::problem;
 }
 
 /// The views: what an endpoint answers of a thing, folded from its lines. Their files stand in `src/board/view/`, and it has no file of its own, since this folder holds as many files as a folder may.
@@ -70,13 +69,14 @@ pub use comment::{
 };
 pub use file::{Attach, Bytes, FileAttached};
 pub use holder::{
-    Assign, Assignment, CardAssigned, CardHandedBack, CardTaken, HandBack, Holder, Take,
+    Assign, Assignment, CardAssigned, CardHandedBack, CardOwnerSet, CardTaken, HandBack, Holder,
+    SetOwner, Take,
 };
-pub(crate) use ids::name;
 pub use ids::{
-    ActorId, AskId, BoardId, CardId, CardType, CheckName, CommandKey, CommentId, FileId, LinkId,
-    LinkKind, OptionKey, TagName,
+    ActorId, AskId, BoardId, CardId, CardType, ChannelId, CheckName, CommandKey, CommentId, FileId,
+    LinkId, LinkKind, OptionKey, TagName,
 };
+pub(crate) use ids::{id, name, slug_id};
 pub use key::{CardKey, Prefix};
 pub use line::{GREATEST_EXACT, PolicyNumber, Seq, Spot, Via};
 pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};

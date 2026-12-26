@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The reader of words, as a caller meets it: a wrong line is refused with the closest commands, the closest flags or the valid values as data, before anything runs.
 
+use std::ffi::OsString;
+
 use client::testing::Answering;
-use firstorder_cli::{Program, takes};
+use firstorder_cli::{Program, run, takes};
 use serde_json::{Value, json};
 
 use firstorder_cli::testing::{self, program, words};
@@ -17,7 +19,7 @@ fn answered(line: &str, transport: &Answering) -> (Value, u8) {
     (serde_json::from_str(&text).unwrap(), exit)
 }
 
-/// Returns `describe`, as the one command that a usage refusal offers to run next.
+/// Returns `describe`, as the one command that the refusal of a line that its command's form does not take offers to run next.
 fn describe() -> Value {
     json!([{
         "command": "firstorder describe",
@@ -25,13 +27,27 @@ fn describe() -> Value {
     }])
 }
 
-/// A line whose words name no command is refused with the closest built commands as data, and nothing is run or offered but `describe`.
+/// Returns the program's listing and `describe`, as the commands that the refusal of a line that names no command offers to run next.
+fn listed_then_describe() -> Value {
+    json!([
+        {
+            "command": "firstorder",
+            "description": "List the program's groups and commands, the lowest level first.",
+        },
+        {
+            "command": "firstorder describe",
+            "description": "Say what the program is, and the parts that it is made of.",
+        },
+    ])
+}
+
+/// A line whose words name no command is refused with the closest built commands as data, and nothing is run or offered but the program's listing and `describe`.
 ///
 /// Scenario: `card shwo ABC-1`, whose command is misspelt, is answered by a program whose server keeps each call that it is given.
 ///
 /// Expected behavior:
 /// - it is refused `usage`, exit 2, with `card show`, the one command alike enough, under `closest` in its details;
-/// - the one command offered to run next is `describe`, never the guess, and the server is never called.
+/// - the commands offered to run next are the program's listing and `describe`, never the guess, and the server is never called.
 #[test]
 fn a_wrong_commands_words_give_the_closest_built_commands() {
     let server = Answering::new(Vec::new());
@@ -40,7 +56,7 @@ fn a_wrong_commands_words_give_the_closest_built_commands() {
 
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(said["error"]["details"], json!({"closest": ["card show"]}));
-    assert_eq!(said["next_actions"], describe());
+    assert_eq!(said["next_actions"], listed_then_describe());
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
@@ -71,6 +87,152 @@ fn a_flag_that_a_command_does_not_take_gives_its_closest_flags() {
         "next_actions": describe(),
     });
     assert_eq!((said, exit), (refused, 2));
+    assert_eq!(server.calls(), Vec::<Value>::new());
+}
+
+/// A value given in one word with its flag, as a caller that quotes the two together gives it, is never said back, since it may be a card's words or a database's address: the flag is named by its name alone.
+///
+/// Scenario: `card create` is given in one word `--title` and a title, parted by a space, and then by a line's end; in one word `--titel`, which it does not take, and a title; and `doctor --replay` in one word `--database` and an address, by a space and by a tab. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, with the flag alone under `flag` in its details;
+/// - a flag of the command's own is said to have its value in one word with it, and `--titel` to be no flag of `card create`;
+/// - no part of what is printed holds `keeper_s3cret`, and the server is never called.
+#[test]
+fn a_value_in_one_word_with_its_flag_is_never_said_back() {
+    let server = Answering::new(Vec::new());
+    let program = Program {
+        transport: &server,
+        ..program()
+    };
+    let joined = |flag: &str, command: &str| {
+        format!(
+            "This line gives `{flag}` its value in one word with it, and `{command}` takes it as the next word."
+        )
+    };
+    let title = joined("--title", "card create");
+    let database = joined("--database", "doctor --replay");
+    let untaken = "`card create` takes no flag `--titel`.".to_owned();
+    let lines = [
+        (
+            "card create",
+            "--title keeper_s3cret words",
+            "--title",
+            &title,
+        ),
+        (
+            "card create",
+            "--title\nkeeper_s3cret words",
+            "--title",
+            &title,
+        ),
+        (
+            "card create",
+            "--titel keeper_s3cret words",
+            "--titel",
+            &untaken,
+        ),
+        (
+            "doctor --replay",
+            "--database postgresql://db.example/keeper_s3cret",
+            "--database",
+            &database,
+        ),
+        (
+            "doctor --replay",
+            "--database\tpostgresql://db.example/keeper_s3cret",
+            "--database",
+            &database,
+        ),
+    ];
+
+    for (command, word, flag, sentence) in lines {
+        let mut line = words(command);
+        line.push(OsString::from(word));
+        let mut printed = Vec::new();
+
+        let exit = run(&program, &line, std::io::empty(), &mut printed).unwrap();
+
+        let printed = String::from_utf8(printed).unwrap();
+        assert!(!printed.contains("keeper_s3cret"), "{word:?}: {printed}");
+        let said: Value = serde_json::from_str(&printed).unwrap();
+        assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
+        assert_eq!(said["error"]["message"], **sentence, "{word:?}");
+        assert_eq!(said["error"]["details"]["flag"], flag, "{word:?}");
+    }
+    assert_eq!(server.calls(), Vec::<Value>::new());
+}
+
+/// A value that something else than `=` or white space joins to its flag, or nothing, is never said back either: the flag is named by its name alone, whatever follows it.
+///
+/// Scenario: `doctor --replay` is given in one word `--database` and an address, joined by a colon, by a quote, by a space of no width and by nothing; `--databse`, which it does not take, and an address, by a colon; and `card`, a group, `--detail` and a word, by a colon. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, with the flag alone under `flag` in its details;
+/// - `--database` and `--detail` are said to have their value in one word with them, and `--databse` to be no flag of `doctor --replay`;
+/// - no part of what is printed holds `keeper_s3cret`, and the server is never called.
+#[test]
+fn a_value_that_anything_joins_to_its_flag_is_never_said_back() {
+    let server = Answering::new(Vec::new());
+    let own = "its value in one word with it";
+    let lines = [
+        ("doctor --replay", "--database", ":", own),
+        ("doctor --replay", "--database", "\"", own),
+        ("doctor --replay", "--database", "\u{200b}", own),
+        ("doctor --replay", "--database", "", own),
+        ("doctor --replay", "--databse", ":", "takes no flag"),
+        ("card", "--detail", ":", own),
+    ];
+
+    for (command, flag, joint, sentence) in lines {
+        let line = format!("{command} {flag}{joint}postgresql://db.example/keeper_s3cret");
+
+        let (said, exit) = answered(&line, &server);
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert_eq!(said["error"]["details"]["flag"], flag, "{line}");
+        let message = said["error"]["message"].as_str().unwrap();
+        assert!(message.contains(sentence), "{line}: {message}");
+        assert!(
+            !said.to_string().contains("keeper_s3cret"),
+            "{line}: {said}"
+        );
+    }
+    assert_eq!(server.calls(), Vec::<Value>::new());
+}
+
+/// The name of a flag that a command lacks ends at the first character that is no lower-case letter and no `-`, as every flag of the program is written, so that a value that such a character joins to it is never said back.
+///
+/// Scenario: `card create` is given `--tokn`, which it does not take, and `keeper_s3cret` in one word with it, joined by `_`, by a capital, by a digit, by a quote and by `/`; a program whose server keeps each call that it is given answers each line.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, saying that `card create` takes no flag `--tokn`, with `--tokn` under `flag` in its details;
+/// - no part of what is printed holds `s3cret`, and the server is never called.
+#[test]
+fn the_name_of_a_flag_that_a_command_lacks_ends_where_no_flags_name_goes_on() {
+    let server = Answering::new(Vec::new());
+
+    for joint in ["_", "A", "2", "\"", "/"] {
+        let line = format!("card create --tokn{joint}keeper_s3cret");
+
+        let (said, exit) = answered(&line, &server);
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert_eq!(
+            said["error"]["message"], "`card create` takes no flag `--tokn`.",
+            "{line}"
+        );
+        assert_eq!(said["error"]["details"]["flag"], "--tokn", "{line}");
+        assert!(!said.to_string().contains("s3cret"), "{line}: {said}");
+    }
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The values that stand in for the program's parts when a test runs the commands, each written once, and the program made of them, which a test gives the parts that it asks in place of. The crate hands them up under the feature `testing`, for its own tests and its unit tests.
+//! The values that stand in for the program's parts when a test runs the commands, each written once, and the program made of them, which a test gives the parts that it asks in place of. The crate hands them up under the feature `testing`, for its own tests, its unit tests and the program's.
 
 use std::ffi::OsString;
 use std::io::BufRead;
@@ -8,8 +8,8 @@ use client::{Call, Response, Stop, Transport};
 use serde_json::Value;
 use wire::board::{CardId, CommandKey, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
-use wire::policy::{Policy, Problem};
-use wire::{Code, Refusal, Saying, Served};
+use wire::policy::Policy;
+use wire::{Code, Problem, Refusal, Saying, Served};
 
 use crate::{
     AddressRead, Addresses, DevRead, DoctorReplay, Judgements, Keys, Program, Refused, Ruled,
@@ -25,7 +25,7 @@ impl Rules for NoRules {
     }
 }
 
-/// Judgements that refuse nothing. No test of the command line reaches them: a policy is judged only once it is read from a folder, and these tests read no disk.
+/// Judgements that refuse nothing. No test of the command line reaches them: a policy is judged only once it is read from a folder, and no folder that these tests name holds one.
 pub struct NoJudgements;
 
 impl Judgements for NoJudgements {
@@ -58,7 +58,7 @@ static UNNAMED: Named = Named {
     reading: AddressRead::Address,
 };
 
-/// A server that serves nothing. No test of the command line reaches it: it is reached only once a policy is read from a folder, and these tests read no disk. Reached, it refuses with `bug`.
+/// A server that serves nothing. No test of the command line reaches it: it is reached only once a policy is read from a folder, and no folder that these tests name holds one. Reached, it refuses with `bug`.
 pub struct NoServer;
 
 impl Serve for NoServer {
@@ -75,7 +75,7 @@ impl Serve for NoServer {
     }
 }
 
-/// A forge that no test of the command line asks but those of `dev read`, which give their own. Reached, it refuses with `bug`.
+/// A forge that refuses every ask with `bug`: no test of the command line asks a forge. The tests of `dev read`, and the census, which runs its examples, give forges of their own.
 pub struct NoDevRead;
 
 impl DevRead for NoDevRead {
@@ -88,7 +88,7 @@ impl DevRead for NoDevRead {
     }
 }
 
-/// A server that no test of the command line calls but those of the card commands, which give their own. Called, it refuses with `bug`.
+/// A server that refuses every call with `bug`: no test of the command line calls a server. The tests of the card commands, and the census, which runs their examples, give servers of their own.
 pub struct NoCalls;
 
 impl Transport for NoCalls {
@@ -148,6 +148,20 @@ pub fn answered(
     let printed = String::from_utf8(output)
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
     Ok((exit, printed))
+}
+
+/// Returns the lines that the answer `said` offers to run next, in their order: an empty one for a next action that holds no line, so that a test which expects each line sees it.
+#[must_use]
+pub fn next_lines(said: &Value) -> Vec<&str> {
+    let actions = said.get("next_actions").and_then(Value::as_array);
+    actions
+        .into_iter()
+        .flatten()
+        .map(|action| {
+            let line = action.get("command").and_then(Value::as_str);
+            line.unwrap_or_default()
+        })
+        .collect()
 }
 
 /// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, and keys that make `k1`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.

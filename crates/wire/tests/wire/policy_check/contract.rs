@@ -42,12 +42,22 @@ fn a_check_that_says_no_problem_refuses_nothing() {
     );
 }
 
+/// Returns the keys that two tags may disagree over, as `contract` lists the known ones.
+fn known_keys(contract: &Value) -> Vec<&str> {
+    contract["$defs"]["Over"]["examples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect()
+}
+
 /// What `policy check` answers of a policy that holds is written as its contract says, which takes a newer file and a newer key and refuses a malformed entry.
 ///
 /// Scenario: the sample answer is written in an envelope; then one entry is planted with three tags, without the keys that its tags disagree over, with none, with one key twice, and with its card null; then the files read and a key of one entry are each given a value that no program knows.
 ///
 /// Expected behavior:
-/// - the answer is admitted, its files read are the four in their order, and its first entry is a card, two tags in the order of their names, and the two keys that they disagree over, `group` and `accept`, in the file's order;
+/// - the answer is admitted, its files read are the five in their order, and its first entry is a card, two tags in the order of their names, and the two keys that they disagree over, `group` and `accept`, in the file's order;
 /// - each key that two tags may disagree over is written, and named, as `tags.toml` writes it, and the sample lists each;
 /// - the keys that the contract knows are every key of `Over::ALL`, in its order, which is the file's.
 /// - each planted entry is refused;
@@ -82,12 +92,7 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
         assert_eq!(over.name(), expected);
         (serde_json::to_value(over).unwrap(), json!(expected))
     };
-    let known: Vec<&str> = contract["$defs"]["Over"]["examples"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(Value::as_str)
-        .collect();
+    let known = known_keys(&contract);
 
     assert!(admits(&contract, &answer), "{answer}");
     assert_eq!(
@@ -96,7 +101,8 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
             "board.toml",
             "people.toml",
             "tags.toml",
-            "repositories.toml"
+            "repositories.toml",
+            "limits.toml"
         ])
     );
     assert_eq!(
@@ -164,10 +170,10 @@ fn the_keys_stand_once_each_in_the_order_of_the_file() {
 
 /// A problem says its case of location by `location`, and the contract of `policy check` states the details of `bad_policy` as the problems that the type writes.
 ///
-/// Scenario: the refusal of the sample problems, in each case of location and one in no file, is written in an envelope of `policy check`; then planted without a problem's message, without its location, with no problem, and without its details; then given a location that no program knows, and a refusal of another code with details of any shape.
+/// Scenario: the refusal of the sample problems, in each case of location, two in no file and the last with its code, is written in an envelope of `policy check`; then planted without a problem's message, without its location, with no problem, without its details, and with a code of null; then given a location that no program knows, a code that no program knows, and a refusal of another code with details of any shape.
 ///
 /// Expected behavior:
-/// - the refusal is admitted, and its details are the four problems, each with its case as `location` beside what the case says, and the last without `file`;
+/// - the refusal is admitted, and its details are the five problems, each with its case as `location` beside what the case says, the last two without `file`, and only the last with `code`;
 /// - each planting is refused;
 /// - the newer location and the other code's details are admitted.
 #[test]
@@ -199,10 +205,11 @@ fn a_problem_says_its_location_and_the_contract_states_it() {
     assert_eq!(
         refused["error"]["details"],
         json!({"problems": [
-            {"file": "kinds.toml", "location": "whole", "message": "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml` and `repositories.toml`."},
+            {"file": "kinds.toml", "location": "whole", "message": "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml` and `limits.toml`."},
             {"file": "board.toml", "location": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
             {"file": "tags.toml", "location": "value", "pointer": "/tag/channel:night/route/lead", "message": "No person has this email address."},
             {"location": "value", "pointer": "/spec/prefix", "message": "A board's prefix is one or more capitals from A to Z."},
+            {"code": "piece_needs_unknown", "location": "value", "pointer": "/piece/0/needs/0", "message": "The piece `read` needs `ghost`, which is no piece and no milestone of the plan, nor a piece already cut or a milestone already passed: name one of those."},
         ]})
     );
     for planting in [
@@ -222,11 +229,13 @@ fn a_problem_says_its_location_and_the_contract_states_it() {
         planted(&|value| {
             value["error"].as_object_mut().unwrap().remove("details");
         }),
+        planted(&|value| value["error"]["details"]["problems"][4]["code"] = json!(null)),
     ] {
         assert!(!admits(&contract, &planting), "{planting}");
     }
     for newer in [
         planted(&|value| value["error"]["details"]["problems"][0]["location"] = json!("span")),
+        planted(&|value| value["error"]["details"]["problems"][4]["code"] = json!("newer_code")),
         envelope(other),
     ] {
         assert!(admits(&contract, &newer), "{newer}");

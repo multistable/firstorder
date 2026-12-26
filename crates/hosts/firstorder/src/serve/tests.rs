@@ -1,35 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`. A start on a log kept without digests is in `undigested`.
 
 mod forge;
+mod mounted;
+/// What a router mounts, which these tests and the built program's both read: one file, which both reach.
+#[path = "../../tests/shared/mounts.rs"]
+mod mounts;
 /// The made-up policy that these tests serve and the engine's tests keep: one file, which both reach. The built program's tests serve one of their own.
 #[path = "../../tests/shared/policy.rs"]
 mod policy;
+mod undigested;
 
 use std::cell::Cell;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::str::FromStr;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use board_application::Failure;
 use cli::Serving;
-use flow_processes::Told;
-use landing_application::{Failed, Landing};
+use landing_application::Landing;
 use landing_infrastructure::GitHub;
 use pg::{Address, TestDatabase, Timeouts};
+use serde_json::json;
 use tokio::sync::oneshot;
-use wire::board::CardId;
 use wire::{Code, Saying};
 
 use super::{SETTINGS, Settings, served};
-use crate::handed::address;
+use crate::handed::{Handed, address};
 use crate::refusals::{unopened, unstored};
 use crate::refused::parts;
-
-/// The table that keeps the board's history of migrations, whose name names the lock that a run of them takes first.
-const BOARDS_HISTORY: &str = "board_migrations";
 
 /// How long a test waits at most, for an answer or for the server to end: under the time that a test may run.
 const WAIT: Duration = Duration::from_secs(2);
@@ -57,7 +57,7 @@ async fn fresh() -> TestDatabase {
 const LOOPBACK: &str = "127.0.0.1:0";
 
 /// Returns what `serve` is asked to serve: the test database, under the tests' made-up policy, listening on `listen`.
-fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
+fn serving(test: &impl Handed, listen: SocketAddr) -> Serving {
     let files = policy::policy();
     Serving {
         database: address(test),
@@ -131,6 +131,37 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
     assert!(then.starts_with("If it does, report the refusal"), "{fix}");
 }
 
+/// A server whose certificate was refused is told as one: the refusal says certificate, and its fix speaks of the certificates and of the host, and never of a password.
+///
+/// Scenario: the database at an address fails to open since its server's certificate was refused, with the TLS library's words for one that no believed authority signed.
+///
+/// Expected behavior:
+/// - the refusal is `usage`, and says that the database was not opened, since the server's certificate was refused;
+/// - its fix says to see that `sslrootcert` names the certificate of the authority that signed the server's, that the server's names the address's host, and that it is in date;
+/// - its details give the database alone, by its host and its name;
+/// - no part of it holds the library's words.
+#[test]
+fn a_server_whose_certificate_was_refused_is_told_as_one() {
+    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
+    let failure = pg::Failure::Unbelieved {
+        words: "invalid peer certificate: UnknownIssuer".to_owned(),
+    };
+
+    let refused = unopened(&failure, &address, "serve");
+
+    let (code, message, fix, details) = parts(&refused);
+    assert_eq!(code, Code::Usage);
+    assert_eq!(
+        message,
+        "The database at `db.example/served` was not opened. The server's certificate was refused, so no connection was made."
+    );
+    assert_eq!(
+        fix,
+        "See that `sslrootcert`, in the database's address, names the certificate of the authority that signed the server's; that the address names the server by a host that the server's certificate names; and that the server's certificate is in date."
+    );
+    assert_eq!(details, json!({ "database": "db.example/served" }));
+}
+
 /// A stop ends within its bound, whatever a client holds open, and the program answers where it listened.
 ///
 /// Scenario: the server serves a test database under settings whose stop waits 300 ms, on a port that the system chooses; once it says where it listens, a client connects there and sends part of a request's head, `GET /he`, and holds the connection open; `/healthz` is asked on another, so that both were accepted; then the server is told to stop.
@@ -167,7 +198,6 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
                 tell.send(heard(saying)).unwrap();
                 true
             },
-            |_| {},
         ),
     )
     .await;
@@ -197,7 +227,8 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     })
     .await
     .unwrap();
-    let holding = test.hold(BOARDS_HISTORY).await.unwrap();
+    // The board's history names the lock that a run of its migrations takes first.
+    let holding = test.hold(board_infrastructure::HISTORY).await.unwrap();
     let name = test.name().to_owned();
     let settings = Settings {
         timeouts: Timeouts {
@@ -217,7 +248,6 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
             said.push(saying.clone());
             true
         },
-        |_| {},
     )
     .await;
     holding.finish().await.unwrap();
@@ -254,6 +284,25 @@ fn the_programs_settings_are_its_own_numbers() {
             stop: seconds(10),
         }
     );
+}
+
+/// `serve`'s published sentence names the seconds that the program's stop waits, so that a change to the setting cannot leave what `describe` lists false.
+///
+/// Scenario: the sentence of `serve` that the commands publish is read for each number of seconds that it says a wait takes at most, in the form `waiting <n> s at most`.
+///
+/// Expected behavior:
+/// - it names one such wait, of whole seconds, which is the stop of the program's own settings.
+#[test]
+fn serves_sentence_names_the_seconds_that_its_stop_waits() {
+    let said: Vec<Duration> = cli::SERVE
+        .says
+        .split("waiting ")
+        .skip(1)
+        .filter_map(|after| after.split_once(" s at most")?.0.parse().ok())
+        .map(Duration::from_secs)
+        .collect();
+
+    assert_eq!(said, [SETTINGS.stop]);
 }
 
 /// A failure of the database or of its store reads as the case that it is: a database that cannot be reached, or whose connections each wait out the pool, is `away`; a lock or a connection not given in time while the tables are brought or the policy kept is `busy`; neither is `usage` nor a `bug`.
@@ -301,7 +350,6 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
             said.push(heard(saying));
             true
         },
-        |_| {},
     )
     .await;
     test.remove().await.unwrap();
@@ -310,75 +358,6 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     assert_eq!(said, [listened]);
     assert_eq!(listened.ip(), listen.ip());
     assert_ne!(listened.port(), 0);
-}
-
-/// The engine's line of standard error names a failure by its code, and a card by its id, and nothing of the install; standing by is no line of it.
-///
-/// Scenario: the engine's loop tells that its beat met the board's store lost, that the advance of a card met the flow's store busy, and that it stands by.
-///
-/// Expected behavior:
-/// - the first two are a line each, of the failure's code, and of the card's id;
-/// - standing by is no line.
-#[test]
-fn the_engines_line_names_the_failures_code_alone() {
-    let card = CardId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
-    let told = [
-        Told::Failed(flow_application::Failure::Board(Failure::Lost)),
-        Told::NotAdvanced {
-            card,
-            failure: flow_application::Failure::Flow(flow_ports::Failure::Busy),
-        },
-        Told::StandsBy,
-    ];
-
-    let lines = told.each_ref().map(super::engine::line);
-
-    assert_eq!(
-        lines,
-        [
-            Some("The engine's beat failed: board_lost.".to_owned()),
-            Some(
-                "The engine did not advance card 00000000-0000-0000-0000-000000000001: flow_busy."
-                    .to_owned()
-            ),
-            None,
-        ]
-    );
-}
-
-/// The line of a reading that the forge itself failed follows a failed beat's: it names the card by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
-///
-/// Scenario: the engine's loop tells that the forge failed the reading of a card's pulls, refused, limited until a time, unreachable and unreadable.
-///
-/// Expected behavior:
-/// - a line each, of the card's id and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`.
-#[test]
-fn a_failed_readings_line_names_the_card_and_the_code_alone() {
-    let card = CardId::from_str("00000000-0000-0000-0000-000000000001").unwrap();
-    let until = serde_json::from_value(serde_json::json!("2027-01-01T00:00:00Z")).unwrap();
-    let failed = [
-        Failed::Refused,
-        Failed::Limited { until },
-        Failed::Unreachable,
-        Failed::Unreadable,
-    ];
-
-    let lines = failed.map(|failed| super::engine::line(&Told::NotRead { card, failed }));
-
-    let said = |code: &str| {
-        Some(format!(
-            "The engine did not read the pulls of card 00000000-0000-0000-0000-000000000001: {code}."
-        ))
-    };
-    assert_eq!(
-        lines,
-        [
-            said("forge_refused"),
-            said("forge_limited"),
-            said("forge_unreachable"),
-            said("forge_unreadable"),
-        ]
-    );
 }
 
 /// The server says where it listens only once it has taken its signals, so that a stop sent on seeing the line is taken.
@@ -406,7 +385,6 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
             said.push(taken.get());
             true
         },
-        |_| {},
     )
     .await;
     test.remove().await.unwrap();
@@ -438,7 +416,6 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
                 said.push(heard(saying));
                 false
             },
-            |_| {},
         ),
     )
     .await;

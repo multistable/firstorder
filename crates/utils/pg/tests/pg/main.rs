@@ -28,6 +28,8 @@ mod test_database;
 #[cfg(test)]
 mod timeouts;
 #[cfg(test)]
+mod tls;
+#[cfg(test)]
 mod transaction;
 
 /// Makes an empty database of its own, whose connections wait `lock` for a lock and let a transaction sit idle for `idle`.

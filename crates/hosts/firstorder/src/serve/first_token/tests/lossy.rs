@@ -6,7 +6,8 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_infrastructure::PostgresStore;
 use board_ports::{
-    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Store, Wanted,
+    Chained, Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking, Read, Replay, Store,
+    Wanted,
 };
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
@@ -82,6 +83,14 @@ impl Store for Lossy {
         self.store.lock(unit, card).await
     }
 
+    async fn lock_if_free(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> Result<Locking<Self::Unit>, Failure> {
+        self.store.lock_if_free(unit, card).await
+    }
+
     async fn lines(
         &self,
         unit: Self::Unit,
@@ -154,6 +163,10 @@ impl Store for Lossy {
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {
         self.store.follow(after, limit).await
+    }
+
+    async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Failure> {
+        self.store.chained(after, limit).await
     }
 
     async fn replay(&self) -> Result<Replay, Failure> {

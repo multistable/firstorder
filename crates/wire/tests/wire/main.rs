@@ -8,11 +8,18 @@ mod commands;
 #[cfg(test)]
 mod contracts;
 #[cfg(test)]
+mod endpoints;
+#[cfg(test)]
 mod entries;
 #[cfg(test)]
 mod envelopes;
 #[cfg(test)]
 mod files;
+#[cfg(test)]
+mod flow {
+    mod order;
+    mod pool;
+}
 #[cfg(test)]
 mod holders;
 #[cfg(test)]
@@ -24,6 +31,7 @@ mod map;
 #[cfg(test)]
 mod objects {
     mod board;
+    mod fields;
     mod write;
 }
 #[cfg(test)]

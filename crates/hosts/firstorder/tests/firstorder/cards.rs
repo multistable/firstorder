@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod http;
 #[cfg(test)]
+mod offers;
+#[cfg(test)]
 pub(crate) mod served;
 
 use std::fs::{self, OpenOptions};
@@ -17,7 +19,7 @@ use self::http::Canned;
 use crate::running::{Running, line, program};
 
 /// The token that these tests hand the program, which no byte of what it prints may hold.
-const TOKEN: &str = "fo_laptop_c4rdsecretxxxx";
+const TOKEN: &str = "fo_laptop_acme_c4rdsecretxxxx";
 
 /// Returns a new folder of its own under the system's folder of temporary files, as the home of the test named `test`.
 fn home(test: &str) -> PathBuf {
@@ -188,7 +190,7 @@ fn no_proxy_is_taken_from_the_environment() {
     let asked = listener.asked();
 
     assert!(
-        asked.starts_with("get /v1/cards/abc-1 http/1.1\r\n"),
+        asked.starts_with("get /v1/orgs/acme/cards/abc-1 http/1.1\r\n"),
         "{asked}"
     );
     let called = proxy.accept().map(|_| ()).map_err(|error| error.kind());

@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: Apache-2.0
+# A failure that is logged where it is handed on whole: a log line in a closure of `inspect_err`,
+# unless its chain drops the failure there; a log line in a closure of `map_err` or `or_else`
+# whose value hands on the failure that it is given; a log line under an arm or an `if let`
+# before an `Err` that hands on the failure which an `Err` of that pattern binds; or `err` in
+# `#[instrument]`, which logs what its function returns. A failure is handed on whole as a value
+# or an argument of its own, an element of `vec!`, a field's value, a part of a tuple or an
+# array, or through `into`, `clone` or `to_owned`; what `drop` ends is handed on to nobody, and
+# a value made from a part of it, as its code, is the edge's own answer.
+id: LOG-005
+language: rust
+severity: error
+message: The failure is logged and returned, so the edge that handles it logs it a second time.
+note: Return the failure and log nothing here; the edge that handles it logs it once.
+utils:
+  # A chain that drops the failure: a method of it, after any calls of the same chain, that
+  # gives no failure back.
+  dropped:
+    inside:
+      stopBy: { not: { any: [{ kind: field_expression }, { kind: call_expression }] } }
+      kind: field_expression
+      has: { field: field, regex: '^(ok|unwrap_or|unwrap_or_default|unwrap_or_else|is_ok|is_err)$' }
+  inspected:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: field_expression
+          has: { field: field, regex: '^inspect_err$' }
+        - kind: scoped_identifier
+          has: { field: name, regex: '^inspect_err$' }
+    not: { matches: dropped }
+  mapped:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: field_expression
+          has: { field: field, regex: '^(map_err|or_else)$' }
+        - kind: scoped_identifier
+          has: { field: name, regex: '^(map_err|or_else)$' }
+    not: { matches: dropped }
+  # `$FAILURE` handed on whole: an argument of a function, an element of `vec!`, a field's
+  # value, a part of a tuple or an array, a block's value, or the receiver of `into`, `clone` or
+  # `to_owned`; never the receiver of another method, nor a field of it, nor what `drop` ends,
+  # nor a field of a log line.
+  whole:
+    kind: identifier
+    pattern: $FAILURE
+    not:
+      any:
+        - inside:
+            kind: arguments
+            inside: { kind: call_expression, has: { field: function, regex: '^(((::)?(std|core)::)?mem::)?drop$' } }
+        - inside: { stopBy: end, matches: logs }
+    any:
+      - inside: { kind: arguments }
+      - inside: { kind: field_initializer }
+      - inside: { kind: shorthand_field_initializer }
+      - inside: { kind: tuple_expression }
+      - inside: { kind: array_expression }
+      - inside: { kind: block }
+      - inside:
+          kind: field_expression
+          has: { field: field, regex: '^(into|clone|to_owned)$' }
+      # An element of its own of `vec!`, the one macro that takes what it is given, among its
+      # tokens: after its opening bracket or a comma, and before its closing bracket or a
+      # comma, or before `.` and `into`, `clone` or `to_owned`. A macro that only reads its
+      # arguments, as `matches!` or `assert!`, hands on nothing, and a reference is no
+      # failure whole.
+      - inside:
+          kind: token_tree
+          inside: { kind: macro_invocation, has: { field: macro, regex: '^((::)?(std|alloc)::)?vec$' } }
+        follows: { regex: '^[(\[{,]$' }
+        any:
+          - precedes: { regex: '^[)\]},]$' }
+          - precedes: { regex: '^\.$', precedes: { regex: '^(into|clone|to_owned)$' } }
+  # The failure that an `Err` pattern binds, bare, by `ref` or by `mut`.
+  bound:
+    kind: tuple_struct_pattern
+    regex: '^(Result::)?Err\b'
+    has:
+      any:
+        - { kind: identifier, pattern: $FAILURE, not: { regex: '^Err$' } }
+        - kind: ref_pattern
+          has:
+            any:
+              - { kind: identifier, pattern: $FAILURE }
+              - { kind: mut_pattern, has: { kind: identifier, pattern: $FAILURE } }
+        - { kind: mut_pattern, has: { kind: identifier, pattern: $FAILURE } }
+  carried:
+    kind: call_expression
+    regex: '^(Result::)?Err\s*\('
+    has: { field: arguments, has: { stopBy: end, matches: whole } }
+  given:
+    kind: closure_expression
+    has: { field: parameters, has: { stopBy: end, kind: identifier, pattern: $FAILURE } }
+rule:
+  any:
+    - matches: logs
+      inside:
+        kind: closure_expression
+        stopBy: end
+        inside: { kind: arguments, inside: { matches: inspected } }
+    # The closure's parameter, `$FAILURE`, handed on whole from its body.
+    - matches: logs
+      inside:
+        stopBy: end
+        matches: given
+        has: { field: body, has: { stopBy: end, matches: whole } }
+        inside: { kind: arguments, inside: { matches: mapped } }
+    # The failure that the pattern binds, `$FAILURE`, by an `Err` that is the pattern or a part
+    # of it, as of a tuple's or of `Some`, is the one that the `Err` after it hands on whole; an
+    # `Err` of another value, or of a value made from a part of it, is the edge's own answer.
+    - kind: expression_statement
+      has: { matches: logs }
+      inside:
+        stopBy: end
+        any:
+          - kind: match_arm
+            has: { field: pattern, kind: match_pattern, has: { stopBy: end, matches: bound } }
+          - kind: if_expression
+            has:
+              field: condition
+              kind: let_condition
+              has:
+                field: pattern
+                any: [{ matches: bound }, { has: { stopBy: end, matches: bound } }]
+      precedes:
+        stopBy: end
+        any:
+          - matches: carried
+          - has: { stopBy: end, matches: carried }
+    - kind: identifier
+      regex: '^err$'
+      inside: { kind: token_tree, inside: { matches: instrument } }

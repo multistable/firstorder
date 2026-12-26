@@ -3,6 +3,7 @@
 
 use std::process::Command;
 
+use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::Empty;
 use board_ports::Store;
 use board_ports::suite::{board, card, created};
@@ -10,7 +11,7 @@ use serde_json::json;
 
 use crate::running::{ended, program};
 use crate::schema::admitted;
-use crate::serve::VARIABLE;
+use crate::serve::{LOCAL, VARIABLE};
 
 /// The schema of `doctor --replay`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/doctor-replay.json");
@@ -37,7 +38,10 @@ async fn the_program_exits_0_where_every_card_folds_as_kept_and_6_where_one_drif
         .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
         .await
         .unwrap();
-    let store = empty.store();
+    let store = PostgresStore::new(access_infrastructure::bound(
+        empty.database().clone(),
+        &LOCAL.parse().unwrap(),
+    ));
     let main = board("main");
     let unit = store.begin().await.unwrap();
     let (unit, _) = store.lock_board(unit, &main).await.unwrap();

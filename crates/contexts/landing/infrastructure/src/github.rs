@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge on GitHub: one question to its REST API for each pull asked, none a second time, and none after GitHub itself failed one.
+//! The forge on GitHub: one question to its REST API for each pull asked, none a second time, and none after GitHub itself failed one. Each question is the program's one call outward to the forge, and a span of its own.
 
 use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
 
-use http::{HeaderName, HeaderValue};
+use http::{HeaderName, HeaderValue, Uri};
 use http_body_util::BodyExt;
 use landing_ports::{Failed, Forge};
 use octocrab::Octocrab;
+use tracing::{Instrument as _, Span};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 
 use crate::failure::{Unanswered, failure};
@@ -25,11 +26,28 @@ const CONNECT: Duration = Duration::from_secs(10);
 /// How long GitHub may take to send each part of its answer, or to take each part of the question.
 const READ_AND_WRITE: Duration = Duration::from_secs(30);
 
+/// The path of a pull on GitHub's REST API, as GitHub's documentation writes it, with no value of the pull asked: written once, for `PULL` and `CALLED`.
+macro_rules! pull {
+    () => {
+        "/repos/{owner}/{repo}/pulls/{pull_number}"
+    };
+}
+
+/// The path of a pull on GitHub's REST API, with no value of the pull asked: what a call's span says that it asked.
+const PULL: &str = pull!();
+
+/// The name of a call's span: its method and the template of its path, as OpenTelemetry's semantic conventions name the span of a client of HTTP whose template is known.
+const CALLED: &str = concat!("GET ", pull!());
+
 /// The forge, read on GitHub, as one account sees it.
 #[derive(Clone, Debug)]
 pub struct GitHub {
     /// GitHub's client, with no retry of its own.
     client: Octocrab,
+    /// The name of the server that it asks, with no account or path of the address: what a call's span says that it asked.
+    host: String,
+    /// The port of the server that it asks, or its scheme's where the address names none.
+    port: u16,
 }
 
 /// Why GitHub's client could not be made.
@@ -81,19 +99,56 @@ impl GitHub {
             None => builder.build(),
         }
         .map_err(unbuilt)?;
-        Ok(Self { client })
+        // The client read the address already, so it is an address here.
+        let server = address.parse::<Uri>().unwrap_or_default();
+        let scheme = if server.scheme_str() == Some("http") {
+            80
+        } else {
+            443
+        };
+        Ok(Self {
+            client,
+            host: server.host().unwrap_or_default().to_owned(),
+            port: server.port_u16().unwrap_or(scheme),
+        })
     }
 
-    /// Returns what GitHub holds of `pull`, asked once, or why it gave none, a limit kept apart.
+    /// Returns what GitHub holds of `pull`, asked once, or why it gave none, a limit kept apart. Where GitHub is asked, the asking is in a span of its own.
     async fn one(&self, pull: &PullRef) -> Result<PullFound, Unanswered> {
         let Some(path) = path(pull) else {
             return Err(Unanswered::Failed(ForgeFailure::Missing));
         };
-        let unreachable = |_| Unanswered::Failed(ForgeFailure::Unreachable);
+        self.asked(pull, path).instrument(self.span()).await
+    }
+
+    /// Returns the span of one call to GitHub, the forge's one call outward: named, and its fields named, as OpenTelemetry's semantic conventions name those of a client of HTTP, so named by its method and its path's template, `CALLED`. It names no pull and no account: in place of the address that was asked, `url.full`, it holds the template of its path, `url.template`. The answer's status and the failure's type are recorded on it once known.
+    ///
+    /// It is opened at `debug`, since a call outward is detail that an operator asks for, and a log line at `info` or above names what happened by an `event`.
+    fn span(&self) -> Span {
+        tracing::debug_span!(
+            CALLED,
+            "http.request.method" = "GET",
+            "server.address" = self.host.as_str(),
+            "server.port" = self.port,
+            "url.template" = PULL,
+            "http.response.status_code" = tracing::field::Empty,
+            "error.type" = tracing::field::Empty,
+        )
+    }
+
+    /// Returns what GitHub holds of `pull` at `path`, asked once, or why it gave none, and records on the span that the asking is in the status where one came, and the type of the failure where the request failed, the two that it reports: the status where it is no success, and `unreachable` where no answer came or its body failed as it was received. A success whose body the adapter cannot read is no failure of the request, which completed successfully, so the span records no failure's type for it, as the conventions ask; the call answers that the forge's answer is unreadable.
+    async fn asked(&self, pull: &PullRef, path: String) -> Result<PullFound, Unanswered> {
+        let span = Span::current();
+        let unreachable = |_| {
+            span.record("error.type", "unreachable");
+            Unanswered::Failed(ForgeFailure::Unreachable)
+        };
         let answer = self.client._get(path).await.map_err(unreachable)?;
         let (parts, body) = answer.into_parts();
+        span.record("http.response.status_code", parts.status.as_u16());
         let body = body.collect().await.map_err(unreachable)?.to_bytes();
         if !parts.status.is_success() {
+            span.record("error.type", parts.status.as_str());
             return Err(failure(parts.status, &parts.headers, &body));
         }
         found(pull, &body).map_err(Unanswered::Failed)

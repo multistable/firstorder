@@ -7,21 +7,35 @@ use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
 
-/// The definitions that a contract publishes closed, by the contract's path: sums that the program matches in full, and to which no newer program adds a case. A case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, an account is a person's or a bot's, a condition holds, does not, or is not known to; and a piece's size is one of three steps of one scale. A contract that is not named here publishes none closed.
+/// The definitions that a contract publishes closed, by the contract's path: sums that the program matches in full, and to which no newer program adds a case. An envelope is answered or refused; a case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, an account is a person's or a bot's, a condition holds, does not, or is not known to; a piece's size is one of three steps of one scale; a session's conversation starts new, resumed or forked, and another way is another shape of the order; and a claim's caller is its pool's active runner (of a pool) or is not. A contract that is not named here publishes none closed.
 const CLOSED: &[(&str, &[&str])] = &[
-    ("contracts/dev-cases.json", &["CaseAnswer"]),
+    ("contracts/describe.json", &["Envelope"]),
+    ("contracts/listing.json", &["Envelope"]),
+    ("contracts/dev-cases.json", &["Envelope", "CaseAnswer"]),
     (
         "contracts/dev-read.json",
-        &["ForgeAnswer", "PullFound", "Account"],
+        &["Envelope", "ForgeAnswer", "PullFound", "Account"],
     ),
+    ("contracts/policy-check.json", &["Envelope"]),
     ("contracts/receipt.json", &["Receipt"]),
+    ("contracts/serve.json", &["Envelope"]),
+    ("contracts/card-view.json", &["Envelope"]),
+    ("contracts/committed.json", &["Envelope"]),
+    ("contracts/doctor-replay.json", &["Envelope"]),
     ("contracts/boards.json", &["Holds"]),
     ("contracts/plan.json", &["Size"]),
+    ("contracts/work-order.json", &["ConversationStart"]),
+    ("contracts/pool-runner.json", &["ClaimAnswer"]),
 ];
 
-/// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one. A contract that defines nothing beside its root, as an id's, has no definition to name.
+/// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one. An `anyOf` is a union where each of its cases is a definition: one that gives the forms of one value, as a scalar's text and number, is none. A contract that defines nothing beside its root, as an id's, has no definition to name.
 fn closed(root: &Value) -> Vec<&str> {
-    let shut = |defined: &Value| defined.get("enum").is_some() || defined.get("oneOf").is_some();
+    let shut = |defined: &Value| {
+        let cases = defined.get("anyOf").and_then(Value::as_array);
+        defined.get("enum").is_some()
+            || defined.get("oneOf").is_some()
+            || cases.is_some_and(|cases| cases.iter().all(|case| case.get("$ref").is_some()))
+    };
     let own = shut(root).then(|| root["title"].as_str().unwrap());
     let defined = root
         .get("$defs")
@@ -59,7 +73,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 3 such sets of its own, `dev cases` none, `dev read` 1, a failure (of the forge), the events 19, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, a committed command's answer and `doctor --replay` none, the card view's answer 15, `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; and the plan 2: a criterion's oracle and a piece's holder.
+/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 3 such sets of its own, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 20, a grant's place written as a word among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, a committed command's answer and `doctor --replay` none, the card view's answer 15, `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; and the API none, which refers to each shape in the contract that publishes it.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -107,9 +121,10 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
         counts,
         [
             ("contracts/describe.json", 3),
+            ("contracts/listing.json", 0),
             ("contracts/dev-cases.json", 0),
             ("contracts/dev-read.json", 1),
-            ("contracts/events.json", 19),
+            ("contracts/events.json", 20),
             ("contracts/commands.json", 10),
             ("contracts/policy-check.json", 3),
             ("contracts/receipt.json", 0),
@@ -122,6 +137,9 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/permissions.json", 1),
             ("contracts/boards.json", 3),
             ("contracts/plan.json", 2),
+            ("contracts/work-order.json", 2),
+            ("contracts/pool-runner.json", 0),
+            ("contracts/api.json", 0),
             ("contracts/refusal.json", 2)
         ]
     );
@@ -129,7 +147,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
 
 /// A set published closed that is not named closed is found, whether it lists its values or is a union of them, and whether it is a definition or the root.
 ///
-/// Scenario: in the events' contract, the stages of a check are planted closed, as a list of values and then as a union of constants; then the root of the events' contract is planted as a union.
+/// Scenario: in the events' contract, the stages of a check are planted closed, as a list of values, then as a union of constants, and then as a union of definitions; then the root of the events' contract is planted as a union.
 ///
 /// Expected behavior:
 /// - each time, the stages are the one closed definition;
@@ -139,6 +157,7 @@ fn a_set_planted_closed_is_found() {
     let plantings = [
         json!({"type": "string", "enum": ["brief", "build"]}),
         json!({"oneOf": [{"type": "string", "const": "brief"}, {"type": "string", "const": "build"}]}),
+        json!({"anyOf": [{"$ref": "#/$defs/CardId"}, {"$ref": "#/$defs/TurnNumber"}]}),
     ];
 
     let mut union = schema(EVENTS);

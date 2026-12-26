@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-infrastructure"
-description = "Access's store on Postgres, of one organisation: its actors, each person by their address and the platform by none, and its tokens of ours, each by its hash alone, written in a unit of the board's store."
+description = "Access's store on Postgres, of one organisation: its actors, each person by their address and the platform by none, its tokens of ours, each by its hash alone, and its grants, each by its id, written in a unit of the board's store."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,17 +15,21 @@ workspace = true
 # The keys of the settings that access's migrations are told, as `migrate` tells
 # them: the names of the callers' database role and of the platform's. The check of
 # the queries' descriptions reads them here, and tells each the role that it runs as.
+# The store's test of its shape holds them, on this one line, to the keys of `pg`'s
+# `DatabaseRoles::told`, their one home.
 [package.metadata.migrations]
 told = ["callers", "platform"]
 
 [features]
-# An empty database of access's shape, and its units, for the tests of access's
-# application. Only tests turn it on.
-testing = []
+# An empty database of access's shape, held to the port's suite, and its units, for
+# the store's own tests and those of access's application. Only tests turn it on.
+testing = ["access-ports/suite", "dep:jiff"]
 
 [dependencies]
 access-domain.workspace = true
 access-ports.workspace = true
+# The instant that a unit of the suite reads as its time, in microseconds, under `testing`.
+jiff = { version = "1.1.0", default-features = false, features = ["std"], optional = true }
 pg.workspace = true
 sqlx.workspace = true
 # The ids of actors, as the columns of their type hold them.
@@ -33,7 +37,8 @@ uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]
+# The store itself, with the feature `testing` for its own tests, under its own
+# name: cargo links a crate's dependency on itself by that name alone.
+firstorder-access-infrastructure = { path = ".", features = ["testing"] }
 access-ports = { workspace = true, features = ["suite"] }
-# The instant that a unit of the suite reads as its time, in microseconds.
-jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 tokio.workspace = true

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A number of engines: the engine takes what its pod asks for alone, and its two replicas are the
+# chart's.
+# Helm says: at '/engine': additional properties 'replicas' not allowed
+engine:
+  replicas: 3

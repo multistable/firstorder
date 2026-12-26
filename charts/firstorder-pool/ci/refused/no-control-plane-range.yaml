@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An empty list of ranges for the control plane's addresses, which a policy reads as everywhere.
+# Helm says: at '/network/controlPlane': minItems: got 0, want 1
+network:
+  controlPlane: []

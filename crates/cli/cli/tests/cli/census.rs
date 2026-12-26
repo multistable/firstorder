@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, Effect, takes};
-use serde_json::Value;
+use firstorder_cli::{COMMANDS, Command, takes};
+use serde_json::{Value, json};
+use wire::Listing;
 
 use firstorder_cli::testing::{self, program, words};
+
+mod declarations;
+mod offers;
 
 /// The most examples that a command gives: a pattern to copy, never a manual.
 const MOST_EXAMPLES: usize = 3;
@@ -12,6 +16,13 @@ const MOST_EXAMPLES: usize = 3;
 /// Answers the words of `line`, which follow the program's name, as the program would.
 fn answered(line: &str) -> (u8, String) {
     testing::answered(&program(), line, std::io::empty()).unwrap()
+}
+
+/// Returns the command of the list that `asked`, the words after the program's name, runs: the one whose words it is, or opens with before a space.
+fn command_of(asked: &str) -> Option<&'static Command> {
+    COMMANDS
+        .iter()
+        .find(|command| asked == command.words || asked.starts_with(&format!("{} ", command.words)))
 }
 
 /// Returns what is wrong with the answer `output` to a line that was run, which ended with `exit`.
@@ -44,16 +55,116 @@ fn faults(exit: u8, output: &str) -> Vec<&'static str> {
     }
     for action in next.into_iter().flatten() {
         let line = action["command"].as_str().unwrap_or_default();
-        let words = line.strip_prefix("firstorder ").unwrap_or_default();
-        let listed = |words: &str| {
-            let mut all = COMMANDS.iter().map(|command| command.words);
-            all.any(|of| words == of || words.starts_with(&format!("{of} ")))
+        let asked = if line == "firstorder" {
+            Some("")
+        } else {
+            line.strip_prefix("firstorder ")
         };
-        if !listed(words) {
+        if !asked.is_some_and(|asked| command_of(asked).is_some() || takes(&words(asked))) {
             faults.push("what can be run next is no command");
         }
     }
     faults
+}
+
+/// Returns the levels of the entries of the listing `said`, in their order.
+fn levels(said: &Value) -> Vec<u64> {
+    let entries = said["result"]["listed"].as_array().into_iter().flatten();
+    entries
+        .map(|entry| entry["level"].as_u64().unwrap_or(u64::MAX))
+        .collect()
+}
+
+/// Returns what is wrong with `short` and `full`, what one listing answers without `--detail full` and with it.
+fn misordered(short: &Value, full: &Value) -> Vec<&'static str> {
+    let mut faults = Vec::new();
+    let (shown, all) = (levels(short), levels(full));
+    if shown.len() > Listing::MOST {
+        faults.push("the listing holds more entries than its most");
+    }
+    if !shown.is_sorted() || !all.is_sorted() {
+        faults.push("a level is listed before a lower one");
+    }
+    let entries = |said: &Value| said["result"]["listed"].as_array().cloned();
+    let (first, every) = (
+        entries(short).unwrap_or_default(),
+        entries(full).unwrap_or_default(),
+    );
+    let next = all.get(shown.len());
+    let left_out = all.get(shown.len()..).unwrap_or_default();
+    let first_left_out = left_out.iter().take_while(|level| Some(*level) == next);
+    let fits = shown.len() + first_left_out.count() <= Listing::MOST;
+    if every.get(..first.len()) != Some(first.as_slice()) {
+        faults.push("the listing is not the first of what `--detail full` lists");
+    } else if shown.is_empty() && !all.is_empty() {
+        faults.push("the listing leaves out the lowest level");
+    } else if shown.last().is_some() && shown.last() == next {
+        faults.push("a level is listed in part");
+    } else if next.is_some() && fits {
+        faults.push("the listing leaves out a level that would fit");
+    }
+    let more = |said: &Value| said["result"]["more"].as_u64();
+    let left = u64::try_from(all.len().saturating_sub(shown.len())).ok();
+    if more(short) != left || more(full) != Some(0) {
+        faults.push("the listing miscounts what `--detail full` adds");
+    }
+    faults
+}
+
+/// One listing of the program, as it was run: its line, and what the program answers it with without `--detail full` and with it, each as its exit and what it printed.
+struct Run {
+    /// The words after the program's name: none for the program's own listing, else a group's.
+    line: String,
+    /// What it answers without `--detail full`.
+    short: (u8, String),
+    /// What it answers with `--detail full`.
+    full: (u8, String),
+}
+
+/// Returns each listing of the program, the program's own first, then each group's that a listing names, as it was run.
+fn listings() -> Vec<Run> {
+    let mut asked = vec![String::new()];
+    let mut found = Vec::new();
+    while let Some(line) = asked.pop() {
+        let short = answered(&line);
+        let full = answered(&format!("{line} --detail full"));
+        let said: Value = serde_json::from_str(&full.1).unwrap_or_default();
+        let entries = said["result"]["listed"].as_array().into_iter().flatten();
+        let groups = entries.filter(|entry| entry.get("commands").is_some());
+        asked.extend(groups.filter_map(|entry| entry["words"].as_str().map(str::to_owned)));
+        found.push(Run { line, short, full });
+    }
+    found
+}
+
+/// Returns what is wrong with `listed`, the words of each command that a listing lists: a command of the list that none lists, or a command listed that the list lacks.
+fn unlisted(listed: &[&str]) -> Vec<&'static str> {
+    let mut faults = Vec::new();
+    if COMMANDS
+        .iter()
+        .any(|command| !listed.contains(&command.words))
+    {
+        faults.push("a command is listed by no listing");
+    }
+    if listed
+        .iter()
+        .any(|words| COMMANDS.iter().all(|command| command.words != *words))
+    {
+        faults.push("a listing lists what is no command");
+    }
+    faults
+}
+
+/// Returns the words of each command that the `--detail full` of each listing of `listings` lists.
+fn commands_listed(listings: &[Run]) -> Vec<String> {
+    let mut listed = Vec::new();
+    for run in listings {
+        let said: Value = serde_json::from_str(&run.full.1).unwrap_or_default();
+        let entries = said["result"]["listed"].as_array().into_iter().flatten();
+        let commands = entries.filter(|entry| entry.get("says").is_some());
+        listed.extend(commands.filter_map(|entry| entry["words"].as_str().map(str::to_owned)));
+    }
+    listed
 }
 
 /// Returns what is wrong with `examples`, the examples that the command of the words `own` gives of itself.
@@ -118,24 +229,6 @@ fn a_planted_example_is_refused() {
     ];
     for (examples, why) in planted {
         assert_eq!(unexampled("card show", examples), [why], "{examples:?}");
-    }
-}
-
-/// Whether a command can be undone is said by its effect alone: what reads changes nothing, what writes a later command puts back, and what destroys none does.
-///
-/// Scenario: each effect is asked whether it can be undone.
-///
-/// Expected behavior:
-/// - `Reads` and `Writes` can be undone, and `Destroys` cannot.
-#[test]
-fn whether_a_command_can_be_undone_follows_from_its_effect() {
-    let effects = [
-        (Effect::Reads, true),
-        (Effect::Writes, true),
-        (Effect::Destroys, false),
-    ];
-    for (effect, undone) in effects {
-        assert_eq!(effect.reversible(), undone, "{effect:?}");
     }
 }
 
@@ -222,5 +315,137 @@ fn a_planted_answer_is_refused() {
     ];
     for (exit, output, why) in planted {
         assert_eq!(faults(exit, &output), [why], "{output}");
+    }
+}
+
+/// The program's listing and each group's list whole levels, the lowest first: the lowest always, and each above it while they fit in `Listing::MOST` entries; and count what `--detail full` adds, and each answers as every command must.
+///
+/// Scenario: the program is run with no word, and each group that a listing names with its words, each without `--detail full` and with it.
+///
+/// Expected behavior:
+/// - the program's own listing is the first, and each exits 0;
+/// - no answer has a fault, and no listing is misordered.
+#[test]
+fn each_listing_lists_whole_levels_lowest_first_in_twelve() {
+    let listings = listings();
+
+    assert_eq!(listings.first().map(|run| run.line.as_str()), Some(""));
+    for Run { line, short, full } in &listings {
+        assert_eq!((short.0, full.0), (0, 0), "{line}");
+        assert_eq!(faults(short.0, &short.1), [""; 0], "{line}");
+        assert_eq!(faults(full.0, &full.1), [""; 0], "{line}");
+        let short: Value = serde_json::from_str(&short.1).unwrap();
+        let full: Value = serde_json::from_str(&full.1).unwrap();
+        assert_eq!(misordered(&short, &full), [""; 0], "{line}");
+    }
+}
+
+/// Returns a listing of `entries`, each its words and its level, a group of one command, that says that `--detail full` adds `more`.
+fn planted(entries: &[(&str, u64)], more: u64) -> Value {
+    let entries: Vec<Value> = entries
+        .iter()
+        .map(|(words, level)| json!({"words": words, "level": level, "commands": 1}))
+        .collect();
+    json!({"ok": true, "result": {"listed": entries, "more": more}})
+}
+
+/// The census refuses a listing that breaks one of its rules.
+///
+/// Scenario: a good pair of listings, `a` and `b` of level 0 and `c` of level 1 without `--detail full`, which adds ten entries `d` of level 2 that would pass twelve, is planted with one fault at a time: thirteen entries of level 0; `c` before the two; no entry at all; `a` alone, which lists level 0 in part; `a` and `b` alone, which leave out the level 1 that would fit; `b` before `a`; and `more` that says 2.
+///
+/// Expected behavior:
+/// - the good pair has no fault;
+/// - each plant is refused for its own fault alone.
+#[test]
+fn a_planted_listing_is_refused() {
+    let all: Vec<(&str, u64)> = [("a", 0), ("b", 0), ("c", 1)]
+        .into_iter()
+        .chain([("d", 2); 10])
+        .collect();
+    let full = planted(&all, 0);
+    assert_eq!(misordered(&planted(&all[..3], 10), &full), [""; 0]);
+    let thirteen = planted(&[("a", 0); 13], 0);
+    let backwards: Vec<(&str, u64)> = [("c", 1), ("a", 0), ("b", 0)]
+        .into_iter()
+        .chain([("d", 2); 10])
+        .collect();
+    let plants = [
+        (
+            thirteen.clone(),
+            thirteen,
+            "the listing holds more entries than its most",
+        ),
+        (
+            planted(&backwards[..3], 10),
+            planted(&backwards, 0),
+            "a level is listed before a lower one",
+        ),
+        (
+            planted(&[], 13),
+            full.clone(),
+            "the listing leaves out the lowest level",
+        ),
+        (
+            planted(&all[..1], 12),
+            full.clone(),
+            "a level is listed in part",
+        ),
+        (
+            planted(&all[..2], 11),
+            full.clone(),
+            "the listing leaves out a level that would fit",
+        ),
+        (
+            planted(&[("b", 0), ("a", 0), ("c", 1)], 10),
+            full.clone(),
+            "the listing is not the first of what `--detail full` lists",
+        ),
+        (
+            planted(&all[..3], 2),
+            full,
+            "the listing miscounts what `--detail full` adds",
+        ),
+    ];
+    for (short, full, why) in plants {
+        assert_eq!(misordered(&short, &full), [why], "{short}");
+    }
+}
+
+/// Each command of the list is listed by a listing, a group's or the program's own, and nothing else is listed as a command.
+///
+/// Scenario: every listing is run with `--detail full`, and the words of each command that it lists are gathered.
+///
+/// Expected behavior:
+/// - the words gathered have no fault.
+#[test]
+fn each_command_is_listed() {
+    let listed = commands_listed(&listings());
+    let listed: Vec<&str> = listed.iter().map(String::as_str).collect();
+
+    assert_eq!(unlisted(&listed), [""; 0], "{listed:?}");
+}
+
+/// The census refuses a gathering of what the listings list that leaves out a command, or that lists what is no command.
+///
+/// Scenario: the words gathered from every listing are planted with one fault at a time: the first left out, and `depict` added.
+///
+/// Expected behavior:
+/// - each plant is refused for its own fault alone.
+#[test]
+fn a_command_that_no_listing_lists_is_refused() {
+    let listed = commands_listed(&listings());
+    let listed: Vec<&str> = listed.iter().map(String::as_str).collect();
+    let planted = [
+        (
+            listed.get(1..).unwrap_or_default().to_vec(),
+            "a command is listed by no listing",
+        ),
+        (
+            [listed.as_slice(), &["depict"]].concat(),
+            "a listing lists what is no command",
+        ),
+    ];
+    for (words, why) in planted {
+        assert_eq!(unlisted(&words), [why], "{words:?}");
     }
 }

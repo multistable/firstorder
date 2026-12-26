@@ -9,6 +9,7 @@
 /.config/ @raufer
 /.github/ @raufer
 /.oxlintrc.jsonc @raufer
+/.perch/ @raufer
 /.prettierignore @raufer
 /.prettierrc.yaml @raufer
 /Cargo.toml @raufer
@@ -30,10 +31,18 @@
 /rustfmt.toml @raufer
 /sgconfig.yml @raufer
 /tools/hooks/ @raufer
+/tools/semantic/ @raufer
 /tools/xtask/ @raufer
 /tsconfig.base.json @raufer
 /typescript/firstorder/generate.ts @raufer
 /typescript/firstorder/package.json @raufer
 /typescript/firstorder/pnpm-workspace.yaml @raufer
 /typescript/firstorder/tsconfig.json @raufer
+/ui/package.json @raufer
+/ui/packages/kit/package.json @raufer
+/ui/packages/kit/tsconfig.json @raufer
+/ui/pnpm-workspace.yaml @raufer
+/ui/tools/package.json @raufer
+/ui/tools/src/ @raufer
+/ui/tools/tsconfig.json @raufer
 /zizmor.yml @raufer

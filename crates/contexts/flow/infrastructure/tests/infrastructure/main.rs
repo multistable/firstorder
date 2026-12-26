@@ -2,6 +2,8 @@
 //! The flow's store on Postgres, held to its port's suite and to what only Postgres shows, against the server that `cargo xtask verify` starts.
 
 #[cfg(test)]
+mod apart;
+#[cfg(test)]
 mod dropped;
 #[cfg(test)]
 mod empty;
@@ -9,6 +11,8 @@ mod empty;
 mod locks;
 #[cfg(test)]
 mod numbers;
+#[cfg(test)]
+mod roles;
 #[cfg(test)]
 mod shape;
 #[cfg(test)]

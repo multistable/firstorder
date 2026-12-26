@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own: a card, by its id or by its board and number, the feed and a replay of the whole log, which compares each card's fold with its row and its links. Each folds a card's lines as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row and its links, and, in `chain`, a run of lines for the check of the log's chain. Each folds a card's lines as a unit's lock does, by one function.
+
+mod chain;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
@@ -10,8 +12,10 @@ use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, fold, folded, of_card, readable, seq, seq_column};
+use crate::lines::{Readable, Row, fold, folded, head, of_card, readable, seq};
 use crate::links::{self, KeptLink};
+
+pub(crate) use chain::chained;
 
 /// A card as the store keeps it beside its lines.
 struct Kept {
@@ -31,16 +35,16 @@ struct Kept {
 ///
 /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn card(database: &Bound, card: CardId) -> Result<Option<Read>, Failure> {
-    let id = card.as_uuid();
+    let (org, id) = (database.key().as_str(), card.as_uuid());
     let mut reading = database.begin().await.map_err(read)?;
-    let kept = sqlx::query_scalar!("SELECT id FROM cards WHERE id = $1", id)
+    let kept = sqlx::query_scalar!("SELECT id FROM cards WHERE org = $1 AND id = $2", org, id)
         .fetch_optional(reading.connection())
         .await
         .map_err(|error| of(&error))?;
     // A card's row and its first line are kept by one unit, so the lines that a later
     // statement reads hold its creation.
     let rows = match kept {
-        Some(_) => Some(of_card(&mut reading, id).await?),
+        Some(_) => Some(of_card(&mut reading, org, id).await?),
         None => None,
     };
     reading.finish().await.map_err(read)?;
@@ -57,9 +61,11 @@ pub(crate) async fn numbered(
     board: &BoardId,
     number: NonZeroU32,
 ) -> Result<Option<Read>, Failure> {
+    let org = database.key().as_str();
     let mut reading = database.begin().await.map_err(read)?;
     let kept = sqlx::query_scalar!(
-        "SELECT id FROM cards WHERE board = $1 AND number = $2",
+        "SELECT id FROM cards WHERE org = $1 AND board = $2 AND number = $3",
+        org,
         board.as_str(),
         i64::from(number.get())
     )
@@ -68,35 +74,37 @@ pub(crate) async fn numbered(
     .map_err(|error| of(&error))?;
     // As for `card`: the row and the card's first line are kept by one unit.
     let rows = match kept {
-        Some(id) => Some((id, of_card(&mut reading, id).await?)),
+        Some(id) => Some((id, of_card(&mut reading, org, id).await?)),
         None => None,
     };
     reading.finish().await.map_err(read)?;
     rows.map(|(id, rows)| fold(id, rows)).transpose()
 }
 
-/// Returns the lines after `after`, at most `limit` of them, and the head, as the port's `follow` says. Both are read in one snapshot, which holds every line of each unit kept before it and none of the others: a unit numbers its lines under the head's lock, which it holds until it is kept, so the lines kept are always those from 1 to the head.
+/// Returns the lines of the organisation's log after `after`, at most `limit` of them, and its head, as the port's `follow` says: 0, which reads as none, where the organisation has no row of the head. Both are read in one snapshot, which holds every line of each unit kept before it and none of the others: a unit numbers its lines under its organisation's head's lock, which it holds until it is kept, so the lines kept are always those from 1 to the head.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or the head is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn follow(
     database: &Bound,
     after: Option<Seq>,
     limit: NonZeroU16,
 ) -> Result<Followed, Failure> {
+    let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
-    let head = sqlx::query_scalar!("SELECT seq FROM head")
+    let kept = sqlx::query_scalar!("SELECT seq FROM head WHERE org = $1", org)
         .fetch_optional(reading.connection())
         .await
         .map_err(|error| of(&error))?
-        .ok_or_else(|| Failure::Corrupt("The log's head is missing.".to_owned()))?;
+        .unwrap_or(0);
     let rows = sqlx::query_as!(
         Row,
         r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE seq > $1 ORDER BY seq LIMIT $2"#,
-        after.map_or(0, seq_column),
+        FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3"#,
+        org,
+        after.map_or(0, i64::from),
         i64::from(limit.get())
     )
     .fetch_all(reading.connection())
@@ -104,8 +112,10 @@ pub(crate) async fn follow(
     .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
     let lines = rows.into_iter().map(fed).collect::<Result<_, _>>()?;
-    let head = if head == 0 { None } else { Some(seq(head)?) };
-    Ok(Followed { lines, head })
+    Ok(Followed {
+        lines,
+        head: head(kept)?,
+    })
 }
 
 /// Returns `row` as the feed passes it: a line that this program reads, or one that a newer program wrote, with its place.
@@ -115,23 +125,25 @@ fn fed(row: Row) -> Result<Fed, Failure> {
         Readable::Entry(entry) => Ok(Fed::Line(entry)),
         Readable::Newer { kind, v } => Ok(Fed::Newer {
             seq: seq(number)?,
-            card: Some(CardId::from_uuid(card)),
+            card: card.map(CardId::from_uuid),
             kind,
             v,
         }),
     }
 }
 
-/// Folds every card that the log holds lines of or that the store keeps, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot.
+/// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot. A line that names no card is counted among the lines read, and folds into no card.
 ///
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
+    let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
     let cards = sqlx::query_as!(
         Kept,
-        "SELECT id, board, number, revision FROM cards ORDER BY id"
+        "SELECT id, board, number, revision FROM cards WHERE org = $1 ORDER BY id",
+        org
     )
     .fetch_all(reading.connection())
     .await
@@ -140,15 +152,19 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
         Row,
         r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
             actor, via, kind, v, body, policy, cause
-        FROM events ORDER BY card, revision"#
+        FROM events WHERE org = $1 ORDER BY card, revision"#,
+        org
     )
     .fetch_all(reading.connection())
     .await
     .map_err(|error| of(&error))?;
-    let linked = sqlx::query!("SELECT card, link, form, locator FROM links")
-        .fetch_all(reading.connection())
-        .await
-        .map_err(|error| of(&error))?;
+    let linked = sqlx::query!(
+        "SELECT card, link, form, locator FROM links WHERE org = $1",
+        org
+    )
+    .fetch_all(reading.connection())
+    .await
+    .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
     let mut replayed = Replay {
         cards: 0,
@@ -157,8 +173,15 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
         drifted: Vec::new(),
     };
     let mut lines: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
+    // A line that names no card is read and counted, and folds into no card: one that does
+    // not read is `Corrupt`, as the feed has it.
     for row in rows {
-        lines.entry(row.card).or_default().push(row);
+        match row.card {
+            Some(card) => lines.entry(card).or_default().push(row),
+            None => {
+                readable(row)?;
+            }
+        }
     }
     let mut kept_links: BTreeMap<Uuid, BTreeSet<KeptLink>> = BTreeMap::new();
     for row in linked {

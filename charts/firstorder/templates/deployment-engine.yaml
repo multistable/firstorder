@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+{{- $engine := dict "root" . "part" "engine" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "firstorder.name" $engine }}
+  labels:
+    {{- include "firstorder.labels" $engine | nindent 4 }}
+spec:
+  # Two engines, of which one holds the lease and acts, and the other waits to take it.
+  replicas: 2
+  # The engine listens on nothing, so no probe asks it, and a pod is ready once its program
+  # runs. A program that cannot start ends within the 30 seconds that it waits for its
+  # database, so a new pod counts only once it has run for 60, and a roll-out stops no engine
+  # before a new one has.
+  minReadySeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "firstorder.selector" $engine | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "firstorder.selector" $engine | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "firstorder.name" $engine }}
+      {{- include "firstorder.pod" . | nindent 6 }}
+      {{- include "firstorder.spread" $engine | nindent 6 }}
+      containers:
+        - name: engine
+          image: {{ include "firstorder.image" . }}
+          args:
+            - serve
+            - --part
+            - engine
+            - --client-secret
+            - {{ printf "%s/client-secret" (include "firstorder.secrets" .) }}
+            {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.engine) | nindent 12 }}
+          {{- include "firstorder.resources" .Values.engine.resources | nindent 10 }}
+          {{- include "firstorder.container" . | nindent 10 }}
+          {{- with include "firstorder.database.env" .Values.database.roles.engine }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          volumeMounts:
+            {{- include "firstorder.database.mount" . | nindent 12 }}
+            {{- include "firstorder.secret.mount" . | nindent 12 }}
+      volumes:
+        {{- include "firstorder.database.volume" . | nindent 8 }}
+        {{- include "firstorder.secret.volume" (dict "ref" .Values.engine.clientSecret "name" "client-secret") | nindent 8 }}

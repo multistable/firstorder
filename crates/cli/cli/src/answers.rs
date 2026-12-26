@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The answer to a line of words: the command of the list that the line names, run, or the refusal that says what to run instead. Nothing here names a command but `describe`, which a refusal offers: every other is read from the list.
+//! The answer to a line of words: the command of the list that the line names, run; the listing of the group (of commands) that it names, or of the program where it names nothing, as [`listing`] reads it from the list; or the refusal that says what to run instead. Nothing here names a command but `describe`, which a refusal offers: every other is read from the list.
 
 use std::ffi::OsString;
 use std::io::{BufRead, ErrorKind, Write};
@@ -18,10 +18,15 @@ use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
-use crate::words::{Either, Unread, closest, reading};
+use crate::words::{Form, Unread, closest, reading};
+
+mod listing;
 
 /// The program's name, as a caller types it: each command's line opens with it, as [`Command::line`] gives it.
 pub(crate) const PROGRAM: &str = "firstorder";
+
+/// The variable of the program's environment that says which log lines the program writes on standard error, beside its answer on standard output. Its reader is the host's one logger; what a caller sets it to is said in `.agents/skills/writing-clis/references/the-answer.md`.
+pub const LOG_VARIABLE: &str = "FIRSTORDER_LOG";
 
 /// The parts of the program that the commands are answered with, which its host makes once. A part enters here with the first command that needs it.
 #[derive(Clone, Copy)]
@@ -50,7 +55,7 @@ pub struct Program<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Answer {
     /// The envelope, as one line of JSON.
-    line: String,
+    pub(crate) line: String,
     /// The status to exit with, which the envelope's code gives.
     exit: u8,
 }
@@ -69,7 +74,7 @@ impl Answer {
     }
 }
 
-/// Answers the `words` that follow the program's name with the parts of `program`: writes one line to `output`, and returns the status to exit with.
+/// Answers the `words` that follow the program's name with the parts of `program`: writes to `output` each line that the command says before its answer and then its answer, one line each, and returns the status to exit with.
 ///
 /// `dev cases` reads its cases from `input`. A caller that closed the output has read all that it wants, so that is no error.
 ///
@@ -98,12 +103,15 @@ pub fn run(
     written(&answer.line, answer.exit, output)
 }
 
-/// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them. A line that it takes may still be refused, as a folder that holds no policy is.
+/// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them; or no word, or a group's words, and after them at most `--detail full`. A line that it takes may still be refused, as a folder that holds no policy is.
 ///
 /// # Examples
 ///
 /// ```
-/// let words = |line: &str| line.split(' ').map(Into::into).collect::<Vec<_>>();
+/// let words = |line: &str| line.split_whitespace().map(Into::into).collect::<Vec<_>>();
+/// assert!(firstorder_cli::takes(&words("")));
+/// assert!(firstorder_cli::takes(&words("card --detail full")));
+/// assert!(!firstorder_cli::takes(&words("card --detail more")));
 /// assert!(firstorder_cli::takes(&words("policy check policy")));
 /// assert!(!firstorder_cli::takes(&words("policy check")));
 /// assert!(firstorder_cli::takes(&words("serve --listen 127.0.0.1:0 --policy policy")));
@@ -116,7 +124,7 @@ pub fn takes(words: &[OsString]) -> bool {
     taken(COMMANDS, words)
 }
 
-/// Returns the answer of the command of `list` that `words` name, run with the parts of `program`, what its form read of the words after its own, `input`, and `say`, which writes a line that it says before its answer; or, where they name none, the refusal that says each command of `list` and what it takes, and the closest; or, where the command's form does not take the words after its own, the refusal that says why, before the command runs.
+/// Returns the answer of the command of `list` that `words` name, run with the parts of `program`, what its form read of the words after its own, `input`, and `say`, which writes a line that it says before its answer; or, where the command's form does not take the words after its own, the refusal that says why, before the command runs; or, where they name no command but a group of `list`, or nothing, its listing; or, where they name neither, the refusal that points at the program's listing, with the closest commands.
 ///
 /// # Errors
 ///
@@ -133,13 +141,19 @@ pub(crate) fn answered(
             Ok(given) => (command.run)(program, &given, input, say),
             Err(unread) => Answer::of(&misread::<()>(&command, &unread)),
         },
-        None => Answer::of(&unnamed(list, words)),
+        None => match listing::asked(list, words) {
+            Some(asked) => Answer::of(&listing::answer(list, &asked)),
+            None => Answer::of(&unnamed(list, words)),
+        },
     }
 }
 
-/// Returns whether a command of `list` takes `words`, as [`takes`] says of the program's own list: the command's form takes the words after its own.
+/// Returns whether `list` takes `words`, as [`takes`] says of the program's own list: the form of the command that they name takes the words after its own, or they ask for a listing whose form takes the words after its group's.
 pub(crate) fn taken(list: &[Command], words: &[OsString]) -> bool {
-    named(list, words).is_some_and(|(command, rest)| reading(&command.form, rest).is_ok())
+    match named(list, words) {
+        Some((command, rest)) => reading(&command.form, rest).is_ok(),
+        None => listing::asked(list, words).is_some_and(|asked| listing::takes(&asked)),
+    }
 }
 
 /// Returns the command of `list` that `words` name, and the words after its own: the one command whose words open the line, since no two commands' words open one another; none where none does, or where the command takes nothing after its words and the line gives it more, which is then no command's line.
@@ -188,7 +202,7 @@ fn said(saying: &Saying, output: &mut impl Write) -> std::io::Result<()> {
     written(&serde_json::to_string(saying)?, 0, output).map(|_| ())
 }
 
-/// Returns the refusal of the line `words`, which names no command of `list`, whose fix gives each command and what it takes, read from the list, and whose details give the commands closest to the line under `closest`, best first. None of them is offered to run: a caller takes a guess that it is offered for a confirmation.
+/// Returns the refusal of the line `words`, which names no command of `list` and no group, whose fix points at the program's listing, which it offers to run before `describe`, and whose details give the commands closest to the line under `closest`, best first. None of them is offered to run: a caller takes a guess that it is offered for a confirmation.
 fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
     let line: Vec<&str> = words.iter().filter_map(|word| word.to_str()).collect();
     let opening = |command: &Command| {
@@ -209,40 +223,54 @@ fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
         PROGRAM,
         Refusal::new(
             Code::Usage,
-            "This line names no command, or gives one more than it takes.",
+            "This line names no command and no group of commands, or gives a command more than it takes.",
         )
         .with_details(Map::from_iter([("closest".to_owned(), Value::from(close))])),
-        &format!("Give {}.", each(list)),
-        vec![describe()],
+        &format!(
+            "Give the words of a command, as `{PROGRAM}` lists them group by group, and what it takes."
+        ),
+        vec![listing::program(), describe()],
     )
 }
 
 /// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf gives it too where what its form read does not hold what the form says, which the reader refused already: a count of words by place, a required flag, one of a pair, a value of a choice or a word not written as it must be.
 pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
-    let words = command.words;
+    unread_by(
+        &command.line(),
+        command.words,
+        command.given,
+        &command.form,
+        unread,
+    )
+}
+
+/// Returns the refusal of the words after `words`, of the line `line`, that `form` does not take, as `unread` says why, as [`misread`] gives it of a command: `given` says what the form takes, as a command's `given` does. A listing's words are refused by it too.
+pub(crate) fn unread_by<R>(
+    line: &str,
+    words: &str,
+    given: &str,
+    form: &Form,
+    unread: &Unread,
+) -> Envelope<R> {
     let fix = match unread {
-        Unread::NotText | Unread::Places(_) => format!("Give `{words}` {}.", command.given),
+        Unread::NotText | Unread::Places(_) => format!("Give `{words}` {given}."),
         Unread::NoSuchFlag {
             given: _,
             closest: _,
         } => {
-            let flags: Vec<String> = command
-                .form
+            let flags: Vec<String> = form
                 .flags
                 .iter()
                 .map(|flag| format!("`{}`", flag.name))
                 .collect();
             let only = match flags.split_last() {
-                None => format!(
-                    "Give `{words}` no flag: it takes nothing but its words {}",
-                    command.given
-                ),
+                None => format!("Give `{words}` no flag: it takes nothing but its words {given}"),
                 Some((last, [])) => format!("Give `{words}` no flag but {last}"),
                 Some((last, others)) => {
                     format!("Give `{words}` no flag but {} or {last}", others.join(", "))
                 }
             };
-            if command.form.places.take_a_path() {
+            if form.places.take_a_path() {
                 format!("{only}; give a path that opens with `--` as `./--…`.")
             } else {
                 format!("{only}.")
@@ -263,9 +291,10 @@ pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
             format!("Give `{words}` each `{what}` written `{written}`.")
         }
         Unread::Missing(flag) => format!("Give `{words}` `{flag}` and its value."),
-        Unread::Neither(Either { one, other }) | Unread::Both(Either { one, other }) => {
-            format!("Give `{words}` either `{one}` or `{other}`, with its value, and not both.")
-        }
+        Unread::Neither(either) | Unread::Both(either) => format!(
+            "Give `{words}` either `{}` or `{}`, with its value, and not both.",
+            either.one, either.other
+        ),
     };
     let details = unread.details();
     let refusal = Refusal::new(Code::Usage, &unread.message(words));
@@ -274,30 +303,7 @@ pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
     } else {
         refusal.with_details(details)
     };
-    Envelope::refused(&command.line(), refusal, &fix, vec![describe()])
-}
-
-/// Returns each command of `list` with what it takes, as a sentence lists them: commands side by side that take the same are named together, as "`describe` or `dev cases` and nothing after it".
-fn each(list: &[Command]) -> String {
-    let mut groups: Vec<(Vec<&str>, &str)> = Vec::new();
-    for command in list {
-        match groups.last_mut() {
-            Some((words, given)) if *given == command.given => words.push(command.words),
-            Some(_) | None => groups.push((vec![command.words], command.given)),
-        }
-    }
-    let phrases: Vec<String> = groups
-        .iter()
-        .map(|(words, given)| {
-            let quoted: Vec<String> = words.iter().map(|each| format!("`{each}`")).collect();
-            format!("{} {given}", quoted.join(" or "))
-        })
-        .collect();
-    match phrases.split_last() {
-        Some((final_one, [])) => final_one.clone(),
-        Some((final_one, others)) => format!("{}, or {final_one}", others.join(", ")),
-        None => String::new(),
-    }
+    Envelope::refused(line, refusal, &fix, vec![describe()])
 }
 
 #[cfg(test)]

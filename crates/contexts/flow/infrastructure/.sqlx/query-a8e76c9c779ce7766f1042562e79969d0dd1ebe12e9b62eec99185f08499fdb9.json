@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO runs (org, card, due_at)\n        VALUES ($1, $2, timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond')\n        ON CONFLICT (org, card) DO UPDATE SET due_at = EXCLUDED.due_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a8e76c9c779ce7766f1042562e79969d0dd1ebe12e9b62eec99185f08499fdb9"
+}

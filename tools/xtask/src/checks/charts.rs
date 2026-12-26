@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The charts of `charts/`, each held with no cluster: to `helm lint` (`lint`); to its schema of values, and to the values that it must refuse (`values`); to the rendered copy of what it renders with each file of its values (`rendered`); and each manifest of those rendered copies to the strict schema of its kind, kept for each version of Kubernetes under `tools/xtask/kubernetes/` (`manifests`).
+//! The charts of `charts/`, each held with no cluster: to `helm lint` (`lint`); to its schema of values, and to the values that it must refuse (`values`); to the rendered copy of what it renders with each file of its values, and each network policy of those rendered copies to the workload whose pods it selects (`rendered`); and each manifest of those rendered copies to the strict schema of its kind, kept for each version of Kubernetes under `tools/xtask/kubernetes/` (`manifests`).
 //!
-//! A chart is a folder of `charts/` that holds a `Chart.yaml`. Its files of values are `values.yaml`, and each file under `ci/values/` laid over it; the rendered copy of what it renders with one is kept under `ci/rendered/`, by that file's name. The values that it must refuse are the files under `ci/refused/`, each with the words that helm refuses it with, as the chart of <https://github.com/multistable/kinegraph> holds its own at 2fdf3e3c1b88459f20d4d8476f12de492f69b797, by The kinegraph Authors.
+//! A chart is a folder of `charts/` that holds a `Chart.yaml`. Its files of values are `values.yaml`, and each file under `ci/values/` laid over it; the rendered copy of what it renders with one is kept under `ci/rendered/`, by that file's name. The values that it must refuse are the files under `ci/refused/`, each with the words that helm refuses it with, as the chart of <https://github.com/multistable/kinegraph> holds its own at 2fdf3e3c1b88459f20d4d8476f12de492f69b797, by The kinegraph Authors. The files under `ci/` are those that git lists, so that a file that git ignores is none of them.
 //!
 //! Helm runs with folders of this run's own for its cache, its settings and its data, and with no settings of a cluster, so that nothing of a person's own changes a verdict; and it reaches no network, since a chart here takes no other as a dependency.
 
+mod network;
 mod rendered;
 mod values;
 
@@ -15,6 +16,7 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
 use crate::asked::Charts;
+use crate::checks::tree;
 use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
@@ -122,16 +124,16 @@ fn misnamed(root: &Path, folder: &str) -> Result<Vec<(String, String)>, Failure>
     Ok(unread.into_iter().map(said).collect())
 }
 
-/// Returns the names of the files of `folder`, from the root, in order: those named `<name>.yaml`, and the others.
+/// Returns the names of the files of `folder`, from the root, as git lists them, in order: those named `<name>.yaml`, and the others. A file that git ignores is none of them, and nor is one in a folder below `folder`.
 fn files(root: &Path, folder: &str) -> Result<(Vec<String>, Vec<String>), Failure> {
-    let mut names: Vec<String> = listed(root, folder)?
-        .into_iter()
-        .filter(|name| root.join(folder).join(name).is_file())
-        .collect();
-    names.sort();
-    Ok(names
-        .into_iter()
-        .partition(|name| Path::new(name).extension() == Some(std::ffi::OsStr::new("yaml"))))
+    let inside = format!("{folder}/");
+    let listed = tree::files(root, &[&format!(":(literal){inside}")])?.files;
+    let names = listed
+        .iter()
+        .filter_map(|file| file.strip_prefix(&inside))
+        .filter(|name| !name.contains('/'))
+        .map(str::to_owned);
+    Ok(names.partition(|name| Path::new(name).extension() == Some(std::ffi::OsStr::new("yaml"))))
 }
 
 /// Returns the name of each entry of `folder`, from the root; none where it is not there.

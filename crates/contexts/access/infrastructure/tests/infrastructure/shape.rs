@@ -1,36 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
-use std::fmt::Write;
+use std::collections::BTreeSet;
 use std::slice;
 
 use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
-use firstorder_access_infrastructure::{PostgresStore, migrate};
-use pg::{Bound, Failure as Postgres, TestDatabase, Unmigrated, catalogue};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
+use firstorder_access_infrastructure::{HISTORY, PostgresStore, bound, migrate};
+use pg::{Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed};
+use sqlx::AssertSqlSafe;
 
-use crate::empty::{DatabaseRole, Empty, ROLES};
-
-/// Access's history of migrations, as its crate names it, for a run that a test makes by hand.
-const HISTORY: &str = "access_migrations";
+use crate::apart::id;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 6] = [
+const GRANTED: [(&str, &str, &str); 10] = [
     // `actor`, as the first token keeps its person's actor.
-    (ROLES.callers, "actors", "INSERT"),
+    (TestDatabase::ROLES.callers, "actors", "INSERT"),
     // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
     // read a token's actor.
-    (ROLES.callers, "actors", "SELECT"),
+    (TestDatabase::ROLES.callers, "actors", "SELECT"),
+    // `keep_grant`, as a member is given a role.
+    (TestDatabase::ROLES.callers, "grants", "INSERT"),
+    // `grants` and `grant`, as a caller's grants are read, and a grant to revoke.
+    (TestDatabase::ROLES.callers, "grants", "SELECT"),
+    // `revoke_grant`, as a grant is revoked.
+    (TestDatabase::ROLES.callers, "revocations", "INSERT"),
+    // `grants` and `grant`, which read whether a grant is revoked.
+    (TestDatabase::ROLES.callers, "revocations", "SELECT"),
     // `keep_token`, as the first token is kept.
-    (ROLES.callers, "tokens", "INSERT"),
+    (TestDatabase::ROLES.callers, "tokens", "INSERT"),
     // `token`, as a request's token is read; and `live`, as the first token asks whether
     // an owner holds one.
-    (ROLES.callers, "tokens", "SELECT"),
+    (TestDatabase::ROLES.callers, "tokens", "SELECT"),
     // `platform`, as the platform keeps its own actor.
-    (ROLES.platform, "actors", "INSERT"),
+    (TestDatabase::ROLES.platform, "actors", "INSERT"),
     // `platform`, which reads it back; and `actors`, as the platform reads the policy in force.
-    (ROLES.platform, "actors", "SELECT"),
+    (TestDatabase::ROLES.platform, "actors", "SELECT"),
 ];
 
 /// Every grant that the catalogue holds on a table of the schema `public`, or on one of its columns, to anyone but the table's owner: its grantee, `PUBLIC` where it is every role, the table, followed by `.` and the column for a column's, and the privilege, in that order.
@@ -54,12 +61,32 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 /// - the catalogue finds no flaw.
 #[tokio::test]
 async fn the_database_roles_pass_no_row_rule_by() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
 
-    let flaws = catalogue(empty.database(), &[ROLES.callers, ROLES.platform]).await;
-    empty.remove().await;
+    let flaws = catalogue(
+        empty.database(),
+        &[TestDatabase::ROLES.callers, TestDatabase::ROLES.platform],
+    )
+    .await;
+    empty.remove().await.unwrap();
 
     assert_eq!(flaws, Ok(vec![]));
+}
+
+/// Access's migrations keep each organisation's rows apart: every table but the list of organisations and the history carries the organisation's key `org`, under the row rule, first in each of its unique indexes and foreign keys, and no view or function runs with its owner's rights.
+///
+/// Scenario: on an empty database of access's shape, the catalogue is read for the key `org`, with `organisations` and the history named as carrying none.
+///
+/// Expected behavior:
+/// - the catalogue finds no gap.
+#[tokio::test]
+async fn the_tables_keep_each_organisations_rows_apart() {
+    let empty = Empty::create().await.unwrap();
+
+    let gaps = keyed(empty.database(), "org", &["organisations", HISTORY]).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(gaps, Ok(vec![]));
 }
 
 /// Access's migrations grant each of its database roles what its store calls need, and nothing else: no other privilege, no other table and no column, and nothing to any other role or to every role.
@@ -70,14 +97,14 @@ async fn the_database_roles_pass_no_row_rule_by() {
 /// - the grants are the list that names, for each, the store's call that needs it.
 #[tokio::test]
 async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let mut reading = empty.database().begin().await.unwrap();
     let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
         .fetch_all(reading.connection())
         .await
         .unwrap();
     drop(reading);
-    empty.remove().await;
+    empty.remove().await.unwrap();
     let granted: Vec<(String, String, String)> = GRANTED
         .iter()
         .map(|&(role, table, privilege)| (role.to_owned(), table.to_owned(), privilege.to_owned()))
@@ -86,7 +113,7 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' role alone writes.
+/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' database role alone writes.
 ///
 /// Scenario: on an empty database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history.
 ///
@@ -95,7 +122,7 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
 /// - each read of the history is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
-    let empty = Empty::create_as(DatabaseRole::Platform).await;
+    let empty = Empty::create_as(DatabaseRole::Platform).await.unwrap();
     let store = empty.store();
     let read = store.token(&token(1).hash()).await.err();
     let unit = empty.begin(at(0, 0)).await;
@@ -106,7 +133,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     let mut histories = Vec::new();
     for role in [DatabaseRole::Callers, DatabaseRole::Platform] {
         let mut reading = empty.as_role(role).begin().await.unwrap();
-        let history = sqlx::query("SELECT FROM access_migrations")
+        let history = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
             .execute(reading.connection())
             .await
             .err()
@@ -117,7 +144,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
             other => Some(format!("{other:?}")),
         });
     }
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let refused = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
     assert_eq!([read, asked], [refused.clone(), refused]);
@@ -136,21 +163,24 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
 /// - the third runs, and the callers' database role finds no token kept.
 #[tokio::test]
 async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
-    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.callers, ROLES.platform])
-        .await
-        .unwrap();
+    let test = TestDatabase::create_with(
+        TestDatabase::TIMEOUTS,
+        &[TestDatabase::ROLES.callers, TestDatabase::ROLES.platform],
+    )
+    .await
+    .unwrap();
     let untold = pg::migrate(test.database(), HISTORY, sqlx::migrate!(), &[]).await;
     let half = pg::migrate(
         test.database(),
         HISTORY,
         sqlx::migrate!(),
-        &[("callers", ROLES.callers)],
+        &TestDatabase::ROLES.told()[..1],
     )
     .await;
     let tables = test.tables().await.unwrap();
-    migrate(test.database(), ROLES).await.unwrap();
-    let callers = test.as_role(ROLES.callers).unwrap();
-    let found = PostgresStore::new(Bound::new(callers, TestDatabase::key()))
+    migrate(test.database(), TestDatabase::ROLES).await.unwrap();
+    let callers = test.as_role(TestDatabase::ROLES.callers).unwrap();
+    let found = PostgresStore::new(bound(callers, &id("test")))
         .token(&token(1).hash())
         .await;
     test.remove().await.unwrap();
@@ -164,16 +194,39 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
     assert_eq!(found, Ok(Found::NotKept));
 }
 
+/// The manifest of access's store, whose `told` the check of the queries' descriptions reads.
+const MANIFEST: &str = include_str!("../../Cargo.toml");
+
+/// Access's manifest declares, and its migrations read, the keys of its two database roles that `migrate` tells them, and no other: those of `pg`'s `DatabaseRoles::told`, their one home.
+///
+/// Scenario: the keys of `DatabaseRoles::told` are taken; the store's manifest is read for the keys that it declares its migrations are told, and its migrations for the keys that they read.
+///
+/// Expected behavior:
+/// - the manifest declares those keys, and the migrations read those keys.
+#[test]
+fn the_manifest_and_the_migrations_say_the_keys_that_migrate_tells() {
+    let keys: BTreeSet<String> = TestDatabase::ROLES
+        .told()
+        .iter()
+        .map(|&(key, _)| key.to_owned())
+        .collect();
+
+    let declared = pg::told_declared(MANIFEST);
+    let read = pg::told_read(&sqlx::migrate!());
+
+    assert_eq!([declared, read], [keys.clone(), keys]);
+}
+
 /// The store keeps a token by its hash alone: no column of its row, nor of its actor's, holds the token's text.
 ///
-/// Scenario: an owner's token is kept in a unit, and every row of the tables `tokens` and `actors` is read back as the text of its JSON, its bytes in hexadecimal.
+/// Scenario: an owner's token is kept in a unit, and every row of the tables `tokens` and `actors` is read back as the text of its JSON; the token's hash is written by Postgres as it writes the bytes of a row there.
 ///
 /// Expected behavior:
 /// - the token's row holds its hash;
-/// - no row holds the token's text, nor its 43 characters.
+/// - no row holds the token's text, nor its 43 characters and its checksum.
 #[tokio::test]
 async fn the_store_keeps_no_token_but_its_hash() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let owner = email("grace@example.com");
     let unit = empty.begin(at(0, 0)).await;
@@ -192,23 +245,19 @@ async fn the_store_keeps_no_token_but_its_hash() {
     .fetch_all(reading.connection())
     .await
     .unwrap();
+    let hash: String = sqlx::query_scalar("SELECT to_json($1::bytea)::text")
+        .bind(token(1).hash().bytes().as_slice())
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
     reading.finish().await.unwrap();
-    empty.remove().await;
+    empty.remove().await.unwrap();
     let written = token(1).written().to_owned();
-    let characters = written.trim_start_matches("fo_laptop_");
-    let hash = hexadecimal(token(1).hash().bytes());
+    let characters = written.strip_prefix("fo_laptop_acme_").unwrap();
 
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(rows.iter().any(|row| row.contains(&hash)), "{rows:?}");
     assert!(rows.iter().all(|row| !row.contains(characters)), "{rows:?}");
-}
-
-/// Returns `bytes` in hexadecimal, two digits to a byte.
-fn hexadecimal(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        write!(text, "{byte:02x}").unwrap();
-        text
-    })
 }
 
 /// An actor kept as a release before this one keeps it, by its id and address alone, naming no kind and no organisation, is a person of `local`, the one organisation that every release before this one served.
@@ -219,7 +268,7 @@ fn hexadecimal(bytes: &[u8]) -> String {
 /// - the insert keeps it, of the kind `person`, in the organisation `local`.
 #[tokio::test]
 async fn an_actor_kept_with_no_kind_is_a_person() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let mut writing = empty.database().begin().await.unwrap();
     let kept: (String, String) = sqlx::query_as(
         "INSERT INTO actors (id, email)
@@ -230,7 +279,7 @@ async fn an_actor_kept_with_no_kind_is_a_person() {
     .await
     .unwrap();
     writing.finish().await.unwrap();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     assert_eq!(kept, ("person".to_owned(), "local".to_owned()));
 }
@@ -243,7 +292,7 @@ async fn an_actor_kept_with_no_kind_is_a_person() {
 /// - the insert is refused by the check `tokens_kind_check`, with the code of a check that a row breaks, `23514`.
 #[tokio::test]
 async fn a_tokens_row_takes_a_types_word_alone() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let mut writing = empty.database().begin().await.unwrap();
     sqlx::query(
         "INSERT INTO actors (id, kind, email)
@@ -260,7 +309,7 @@ async fn a_tokens_row_takes_a_types_word_alone() {
     .await
     .unwrap_err();
     drop(writing);
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let refused = refused.as_database_error().unwrap();
     assert_eq!(
@@ -278,7 +327,7 @@ async fn a_tokens_row_takes_a_types_word_alone() {
 /// - Ada's token is `Corrupt`, naming the key of the tokens' hashes, with access's sentence.
 #[tokio::test]
 async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let grace = email("grace@example.com");
     let ada = email("ada@example.com");
@@ -303,7 +352,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
         .keep_token(unit, &token(1).hash(), holder, TokenType::Laptop)
         .await
         .err();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let said = "Another row already holds that id or that token, which its caller gave again.";
     assert_eq!(
@@ -328,9 +377,9 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
 /// - the read is `Lost`.
 #[tokio::test]
 async fn a_database_dropped_since_the_store_opened_is_lost() {
-    let empty = Empty::create().await;
+    let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    empty.remove().await;
+    empty.remove().await.unwrap();
 
     let read = store.token(&token(1).hash()).await.err();
 

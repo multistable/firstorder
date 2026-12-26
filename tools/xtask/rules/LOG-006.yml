@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# What would write a value's whole text into a log line: a span made of every argument of its
+# function, `ret` in `#[instrument]`, which writes what its function returns by `Debug`, or a
+# field written by `Debug`, its `?` where a field's value begins, in a log line, a span or the
+# fields of `#[instrument]`.
+id: LOG-006
+language: rust
+severity: error
+message: The log line writes a value's whole text, which may hold a person's words, a payload or a secret.
+note: 'Give `#[instrument]` `skip_all`, `level = "debug"` and the fields that it names, and no `ret`, and write a field by `%` from a type that says only its id or its code.'
+rule:
+  any:
+    - kind: attribute_item
+      has: { matches: instrument }
+      not: { regex: '\bskip_all\b' }
+    - kind: identifier
+      regex: '^ret$'
+      inside: { kind: token_tree, inside: { matches: instrument } }
+    - matches: fields
+      has: { regex: '^\?$', follows: { regex: '^[=(,]$' } }

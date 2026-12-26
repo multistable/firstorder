@@ -3,11 +3,11 @@
 
 use std::num::NonZeroU32;
 
-use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
-use wire::log::Event;
+use wire::board::{CardId, Target};
 
 use crate::suite::given::{
-    board, card, created, incompressible, kept_policy, line, policy, read, sure, written,
+    board, card, created, incompressible, kept_policy, linked, linked_to, policy, read, sure,
+    unlinked, written,
 };
 use crate::suite::{ByHand, Stores};
 use crate::{Line, Read, Replay, Store};
@@ -275,37 +275,4 @@ pub async fn an_address_is_kept_and_found_whatever_its_length_and_its_characters
             drifted: Vec::new()
         }
     );
-}
-
-/// Returns a line that links `card` to `target`, by the link numbered `link`, of the kind `related`.
-fn linked_to(card: CardId, link: u8, target: Target) -> Line {
-    line(
-        card,
-        Event::LinkAdded(LinkAdded {
-            link: link_id(link),
-            kind: sure(LinkKind::try_from("related".to_owned()), "a link's kind"),
-            target: target.into(),
-        }),
-    )
-}
-
-/// Returns a line that removes the link numbered `link` from `card`.
-fn unlinked(card: CardId, link: u8) -> Line {
-    line(
-        card,
-        Event::LinkRemoved(LinkRemoved {
-            link: link_id(link),
-            reason: "It points elsewhere now.".to_owned(),
-        }),
-    )
-}
-
-/// Returns the link's id numbered `n`.
-fn link_id(n: u8) -> LinkId {
-    LinkId::numbered(n.into())
-}
-
-/// Returns the cards that hold a link to `address`, as `linked` finds them.
-async fn linked<S: Store>(store: &S, address: &str) -> Vec<CardId> {
-    sure(store.linked(address).await, "linked")
 }

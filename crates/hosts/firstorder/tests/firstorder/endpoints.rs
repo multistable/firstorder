@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the caller whose token `--first-token` wrote.
+//! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the caller whose token `--first-token` wrote. What they answer by the organisation that the address names is in `organisations`, and what the router mounts, against the table that declares it, in `mounted`.
+
+mod mounted;
+mod organisations;
 
 use std::io::Write;
 use std::net::{Shutdown, SocketAddr, TcpStream};
@@ -9,20 +12,21 @@ use serde_json::{Value, json};
 use wire::endpoints::LIMIT;
 
 use crate::calls::{
-    CARD, CARD_VIEW, COMMITTED, First, OTHER, answer, answer_unread, by, create, http, pairs, read,
-    request, served,
+    BETA, CARD, CARD_VIEW, COMMITTED, First, OTHER, answer, answer_unread, by, create, http,
+    made_up, pairs, read, read_in, request, served,
 };
+use crate::logged::lost;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::schema::admitted;
-use crate::serve::{LOST, fresh, stopped_with_errors};
+use crate::serve::{LOCAL, fresh, stopped_with_errors};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created by it; then the card 1 is read with no token, and with a text that is no token of ours; the card 2 is created with no token; a command that the program does not know is sent to the card 1 with no token, no key and a body that is no JSON; last, the cards 1 and 2 are read by the first token.
+/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created by it; then the card 1 is read with no token, with a text that is no token of ours, with the first token's text whose checksum's last character is changed, and with a laptop's token of `local`, the organisation of the address, that the program does not keep; the card 2 is created with no token; a command that the program does not know is sent to the card 1 with no token, no key and a body that is no JSON; the card 1 is read with no token at an address whose organisation is a text that is no id, and at the address of `beta` with the text whose checksum was changed; last, the cards 1 and 2 are read by the first token.
 ///
 /// Expected behavior:
-/// - each call without a live token is answered 401 `not_signed_in`, in an envelope that the contract admits, with no card in it;
+/// - each call without a live token is answered 401 `not_signed_in`, whatever its address gives for the organisation, in an envelope that the contract admits, with no card in it;
 /// - the card 1 is at its revision 1, and no card 2 exists: 404 `no_card`.
 #[tokio::test]
 async fn a_call_with_no_live_token_reads_and_writes_nothing() {
@@ -30,8 +34,12 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
     let policy = folder("endpoints no token", "OPS", "grace@example.com");
     let server = served(&test, &policy, "no token", First::Token, &[]);
     let token = server.token.clone().unwrap();
-    let (listen, path) = (server.listen, format!("/v1/cards/{CARD}"));
+    let (listen, path) = (server.listen, format!("/v1/orgs/local/cards/{CARD}"));
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
+    let mut summed = token.clone();
+    let last = summed.pop().unwrap();
+    summed.push(if last == 'A' { 'B' } else { 'A' });
+    let stranger = made_up(LOCAL);
 
     let unsigned = [
         http(listen, "GET", &path, &[], ""),
@@ -44,18 +52,34 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
         ),
         http(
             listen,
+            "GET",
+            &path,
+            &[("Authorization", &format!("Bearer {summed}"))],
+            "",
+        ),
+        read(listen, &stranger, CARD),
+        http(
+            listen,
             "POST",
-            "/v1/cards",
+            "/v1/orgs/local/cards",
             &[("Idempotency-Key", "create-2")],
             &json!({ "id": OTHER, "title": "Unsigned", "board": "fo", "tags": [] }).to_string(),
         ),
         http(
             listen,
             "POST",
-            &format!("/v1/cards/{CARD}/frobnicate"),
+            &format!("/v1/orgs/local/cards/{CARD}/frobnicate"),
             &[],
             "no JSON",
         ),
+        http(
+            listen,
+            "GET",
+            &format!("/v1/orgs/No-Id/cards/{CARD}"),
+            &[],
+            "",
+        ),
+        read_in(BETA, listen, &summed, CARD),
     ];
     let (_, first) = read(listen, &token, CARD);
     let other = read(listen, &token, OTHER);
@@ -144,7 +168,7 @@ async fn a_command_sent_again_under_its_key_writes_once() {
         json!({ "comment": format!("00000000-0000-4000-8000-0000000000c{n}"), "body": "Words." })
             .to_string()
     };
-    let path = format!("/v1/cards/{CARD}/comment");
+    let path = format!("/v1/orgs/local/cards/{CARD}/comment");
 
     let first = http(
         listen,
@@ -273,7 +297,7 @@ async fn a_body_past_its_endpoints_limit_is_refused_unread() {
     stated.set_read_timeout(Some(WAIT)).unwrap();
     write!(
         stated,
-        "POST /v1/cards HTTP/1.1\r\nHost: firstorder\r\nAuthorization: Bearer {token}\r\nIdempotency-Key: create-1\r\nContent-Length: {}\r\n\r\n",
+        "POST /v1/orgs/local/cards HTTP/1.1\r\nHost: firstorder\r\nAuthorization: Bearer {token}\r\nIdempotency-Key: create-1\r\nContent-Length: {}\r\n\r\n",
         LIMIT + 1
     )
     .unwrap();
@@ -320,7 +344,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
     stream.set_read_timeout(Some(WAIT)).unwrap();
     write!(
         stream,
-        "POST /v1/cards HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nAuthorization: Bearer {token}\r\nIdempotency-Key: create-1\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
+        "POST /v1/orgs/local/cards HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nAuthorization: Bearer {token}\r\nIdempotency-Key: create-1\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
     )
     .unwrap();
     let title = "a".repeat(64 * 1024);
@@ -345,7 +369,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 /// - both are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
 /// - the read's fix says to send it again, and the create's to send it again under the same key;
 /// - the program stops on a request to end, with exit 0, and its one line;
-/// - each line of its standard error is the engine's for a beat that met the store lost, which names its failure by its code alone, and nothing of the install.
+/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed with the code that a store lost gives, which names its failure by its code alone, and nothing of the install.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
     let test = fresh().await;
@@ -382,8 +406,5 @@ async fn a_store_that_went_away_answers_busy() {
         ]
     );
     assert_eq!(exit, Some(0), "{line}");
-    assert!(
-        errors.iter().all(|error| LOST.contains(&error.as_str())),
-        "{errors:?}"
-    );
+    assert!(errors.iter().all(|error| lost(error)), "{errors:?}");
 }

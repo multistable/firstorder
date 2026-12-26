@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A first admin named by something other than an email address.
+# Helm says: at '/organisations/0/admin': 'admin' does not match pattern
+organisations:
+  - id: example
+    admin: admin

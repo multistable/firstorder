@@ -3,7 +3,7 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::fmt;
+use std::future::Future;
 use std::num::NonZeroU32;
 use std::process::Command;
 use std::str::FromStr;
@@ -13,7 +13,11 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::{Bound, Database, Failure, Key, Timeouts, Transaction, migrations};
+use crate::{Bound, Database, DatabaseRoles, Failure, Key, Timeouts, Transaction, migrations};
+
+mod not_made;
+
+pub use not_made::{NotMade, Unmade};
 
 /// The variable that names the tests' server: its maintenance database, as a superuser.
 const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
@@ -36,8 +40,11 @@ const MADE: &str = "DO $$ BEGIN
     END IF;
 END $$";
 
-/// How many times [`TestDatabase::waiter`] and [`TestDatabase::ended`] ask the server, at most, a pause of 5 ms between two asks.
-const ASKS: u32 = 400;
+/// When [`TestDatabase::waiter`] and [`TestDatabase::ended`] stop asking the server, as they read it first, as the server writes a time: two seconds on by its own clock, half the time that the tests' runner gives a test (`.config/nextest.toml`), so that a session that never comes to wait, or never ends, fails its test in the test's own words and not by the runner's time limit, however loaded the machine.
+const UNTIL: &str = "SELECT (clock_timestamp() + interval '2 seconds')::text";
+
+/// The pause between two asks of [`TestDatabase::waiter`] and [`TestDatabase::ended`], which answers whether the server's clock is still before `$1`, a time that [`UNTIL`] read.
+const PAUSE: &str = "SELECT clock_timestamp() < $1::timestamptz FROM pg_sleep(0.005)";
 
 /// An empty database of its own, for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, which the migrations' role owns, and which each role that a test names when it is made, by [`TestDatabase::create_with`], reaches, by [`TestDatabase::as_role`]. Its name is new for each, so that two tests at once never meet, and [`TestDatabase::remove`] drops it. A test that fails before it leaves the database to the server.
 ///
@@ -62,6 +69,12 @@ impl TestDatabase {
     pub const TIMEOUTS: Timeouts = Timeouts {
         lock: Duration::from_secs(1),
         idle: Duration::from_secs(10),
+    };
+
+    /// The names of the callers' role and of the platform's that the tests tell a run of migrations, under the keys of [`DatabaseRoles::told`], which a test names to [`TestDatabase::create_with`] and so reaches by [`TestDatabase::as_role`]: one home for the tests of every crate whose migrations are told both, so that each test names the roles that another made.
+    pub const ROLES: DatabaseRoles<'static> = DatabaseRoles {
+        callers: "firstorder_test_callers",
+        platform: "firstorder_test_platform",
     };
 
     /// Makes an empty database on the tests' server, which the migrations' role and the tests' superuser reach, each of which waits and lets a transaction sit idle there as `timeouts` say, and connects to it as the migrations' role: [`TestDatabase::create_with`], naming no role.
@@ -258,7 +271,7 @@ impl TestDatabase {
         .map_err(|error| Failure::of(&error))
     }
 
-    /// Returns the process id that the server gives a session of this database that waits for a lock, once one does, whichever role it runs as: none where none came to wait within 400 asks, a pause of 5 ms between two. Postgres tells nobody when a session starts to wait, so the superuser, who sees every session, asks it, from a transaction of its own each time.
+    /// Returns the process id that the server gives a session of this database that waits for a lock, once one does, whichever role it runs as: none where none came to wait within two seconds of asks by the server's clock, a pause of 5 ms between two. Postgres tells nobody when a session starts to wait, so the superuser, who sees every session, asks it, from a transaction of its own each time.
     ///
     /// # Errors
     ///
@@ -272,7 +285,7 @@ impl TestDatabase {
         .await
     }
 
-    /// Returns whether the server holds no session of the process id `pid`, once it holds none: true once it has ended that session, and at once for a process id that no session of it has, since the server keeps no record of the sessions that were; false where the session still lived after 400 asks, a pause of 5 ms between two. So a caller asks of a process id that it read from a living session, as [`TestDatabase::waiter`] or `pg_backend_pid()` gives it. A session whose program was ended lives until the server next speaks to it, as when the lock that it waited for is let go, and Postgres tells nobody when it ends, so the superuser asks it, as [`TestDatabase::waiter`] does.
+    /// Returns whether the server holds no session of the process id `pid`, once it holds none: true once it has ended that session, and at once for a process id that no session of it has, since the server keeps no record of the sessions that were; false where the session still lived after two seconds of asks by the server's clock, a pause of 5 ms between two. So a caller asks of a process id that it read from a living session, as [`TestDatabase::waiter`] or `pg_backend_pid()` gives it. A session whose program was ended lives until the server next speaks to it, as when the lock that it waited for is let go, and Postgres tells nobody when it ends, so the superuser asks it, as [`TestDatabase::waiter`] does.
     ///
     /// # Errors
     ///
@@ -301,10 +314,38 @@ impl TestDatabase {
         .map_err(|error| Failure::of(&error))
     }
 
-    /// Asks the server `query` as the superuser, with `pid` as its one value where one is given, from a transaction of its own each time, until it answers a row, at most [`ASKS`] times; returns the first column of that row, or none.
+    /// Runs `first` and `second` at once, on the task that awaits it, until both end, and returns what each answered: so that a test has two units meet, as the suites of the stores ask of a store's tests.
+    pub async fn both<A: Future, B: Future>(first: A, second: B) -> (A::Output, B::Output) {
+        tokio::join!(first, second)
+    }
+
+    /// Returns once a session of this database waits for a lock, as [`TestDatabase::waiter`] asks it: what the suites of the stores ask of a store's tests, whose clause has no failure of its own to give.
+    ///
+    /// # Panics
+    ///
+    /// Where the server could not be asked, or no session came to wait within the waiter's time, so that the test that asked fails where it stands, in its own words.
+    #[expect(
+        clippy::expect_used,
+        reason = "a test that asks fails where the server under it fails"
+    )]
+    pub async fn waiting(&self) {
+        let waiter = self.waiter().await.expect("The server could not be asked.");
+        assert!(
+            waiter.is_some(),
+            "No session of the database came to wait for a lock within the waiter's time."
+        );
+    }
+
+    /// Asks the server `query` as the superuser, with `pid` as its one value where one is given, from a transaction of its own each time, until it answers a row, and no later than the time that [`UNTIL`] reads, by the server's clock; returns the first column of that row, or none.
     async fn asked(&self, query: &'static str, pid: Option<i32>) -> Result<Option<i32>, Failure> {
         let failed = |error: sqlx::Error| Failure::of(&error);
-        for _ in 0..ASKS {
+        let mut clock = self.superuser.begin().await?;
+        let until: String = sqlx::query_scalar(UNTIL)
+            .fetch_one(clock.connection())
+            .await
+            .map_err(failed)?;
+        drop(clock);
+        loop {
             let mut probe = self.superuser.begin().await?;
             let mut asking = sqlx::query_scalar(query);
             if let Some(pid) = pid {
@@ -317,12 +358,15 @@ impl TestDatabase {
             if found.is_some() {
                 return Ok(found);
             }
-            sqlx::query("SELECT pg_sleep(0.005)")
-                .execute(probe.connection())
+            let going: bool = sqlx::query_scalar(PAUSE)
+                .bind(until.as_str())
+                .fetch_one(probe.connection())
                 .await
                 .map_err(failed)?;
+            if !going {
+                return Ok(None);
+            }
         }
-        Ok(None)
     }
 
     /// Returns when each migration that the history `history` holds was installed, in microseconds since the Unix epoch, by its version: a run's migrations share the time that its transaction began, so that a test sees in what order a program ran its contexts' migrations.
@@ -340,6 +384,23 @@ impl TestDatabase {
         .map_err(|error| Failure::of(&error))?;
         transaction.finish().await?;
         Ok(installed)
+    }
+
+    /// Returns the version of each migration that the history `history` holds, in order, as a new transaction of the migrations' role reads them: so that a test sees which migrations a run kept.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, as where the database holds no such history.
+    pub async fn versions(&self, history: &str) -> Result<Vec<i64>, Failure> {
+        let mut transaction = self.owner.begin().await?;
+        let versions = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT version FROM {history} ORDER BY version"
+        )))
+        .fetch_all(transaction.connection())
+        .await
+        .map_err(|error| Failure::of(&error))?;
+        transaction.finish().await?;
+        Ok(versions)
     }
 
     /// Gives `command` this database's whole address, as the migrations' role, with its password, as the variable `variable` of the program's environment, so that a program that a test starts opens it. The address reaches the program's environment alone: no text of this crate holds it.
@@ -420,38 +481,6 @@ fn identifier(role: &str) -> String {
 fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }
-
-/// Why a test database was not made: named so, and not a failure, since a failure is Postgres's, and this is the test's want of one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NotMade {
-    /// `FIRSTORDER_TEST_POSTGRES_URL` is not set, or is empty.
-    Unset,
-    /// `FIRSTORDER_TEST_POSTGRES_URL` holds no Postgres address.
-    Unreadable,
-    /// The server that it names failed.
-    Failed(Failure),
-}
-
-impl fmt::Display for NotMade {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unset => write!(
-                formatter,
-                "`{VARIABLE}` is not set. Run the tests through `cargo xtask verify`, which starts a Postgres for them, or set it to the address of a Postgres 17 whose user is a superuser."
-            ),
-            Self::Unreadable => write!(
-                formatter,
-                "`{VARIABLE}` holds no Postgres address. Set it to one, as `postgresql://<user>:<password>@<host>:<port>/<database>`."
-            ),
-            Self::Failed(failure) => write!(
-                formatter,
-                "The server that `{VARIABLE}` names failed. {failure}"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for NotMade {}
 
 /// Returns the tests' server, as `FIRSTORDER_TEST_POSTGRES_URL` names it: the one place that reads the variable.
 fn server() -> Result<PgConnectOptions, NotMade> {

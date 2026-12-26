@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# What scrapes the front's metrics named by its namespace alone, which a policy reads as every pod
+# of that namespace. Helm drops a key that a file of values sets to null.
+# Helm says: at '/network/metrics': missing property 'pods'
+network:
+  metrics:
+    pods: null

@@ -1,49 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, what it takes and the census of its tests read. A command is one entry here and its leaf's file, which answers it from what its form read.
+//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, and each other's here. Its group (of commands) is read from its words.
 
+use std::collections::BTreeMap;
 use std::io::{self, BufRead};
 
-use wire::Saying;
+use serde_json::{Map, Value, json};
 use wire::landing::PullRef;
+use wire::{Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program};
-use crate::card::{create, link, moves, roles, show};
-use crate::words::{Choice, Either, Flag, Form, Given, Place, Places, Written};
-use crate::{cases, describe, doctor, policy, read, serve};
+use crate::shell::quoted;
+use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
+use crate::{card, cases, describe, doctor, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     /// It changes nothing.
     Reads,
-    /// It changes something, and a later command can put it back.
+    /// It makes or changes something, and removes nothing.
     Writes,
-    /// It changes something that no command can put back.
+    /// It removes something that was there.
     Destroys,
-}
-
-impl Effect {
-    /// Returns whether what a command of this effect does can be undone: one that reads changes nothing, one that writes is put back by a later command, and one that destroys by none. It is said by the effect alone, so that no command declares it apart from its effect.
-    #[must_use]
-    pub const fn reversible(self) -> bool {
-        match self {
-            Self::Reads | Self::Writes => true,
-            Self::Destroys => false,
-        }
-    }
-}
-
-/// Who meets a command first, from one person on one machine to those who run the program: nothing of a higher level is needed at a lower one, nor shown before it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Level {
-    /// Level 0: one person on one machine, who needs nothing but a request, and meets a card and what is done to it.
-    Zero,
-    /// Level 1: one person who works on a real repository, and meets the repository and its checks.
-    One,
-    /// Level 2: a team, which meets its members and how their work is shared.
-    Two,
-    /// Level 3: those who run the program and study it, who meet the policy and the program's own tools, and write everything as code.
-    Three,
 }
 
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only `serve` says before it answers; the sayer answers whether the line went out.
@@ -61,15 +39,17 @@ pub struct Command {
     pub words: &'static str,
     /// What running it does, in one sentence.
     pub says: &'static str,
-    /// What it does to what it reaches; whether that can be undone follows from it, [`Effect::reversible`].
+    /// What it does to what it reaches.
     pub effect: Effect,
+    /// Whether what it does can be undone: true of a command that changes nothing, and of one whose change a later command of the list puts back whole.
+    pub reversible: bool,
     /// Whether it reaches outside the program's own: a system that another runs, as the forge, or a person. The program's own server, database and files are not outside.
     pub external: bool,
-    /// Who meets it first.
+    /// Who meets it first: the program and each group (of commands) list it among those of its level, the lowest level first.
     pub level: Level,
     /// One to three lines that run it, each the words that a caller types after the program's name, as a caller would type them: the census holds each to be a line of this command that the program takes.
     pub examples: &'static [&'static str],
-    /// What it takes after its words, as the refusal of a line that names no command says it, after the command's words: each word by place by what it names, each flag that a line must give and each flag of its pair, or that it takes nothing, which the tests of this file hold to its form.
+    /// What it takes after its words, as the fix of a line that its form does not take says it, after the command's words: each word by place by what it names, each flag that a line must give and each flag of its pair, or that it takes nothing, which the tests of this file hold to its form.
     pub(crate) given: &'static str,
     /// What it takes after its words, as the one reader of words reads them: the program takes a line that the form takes, and refuses any other before the command runs.
     pub(crate) form: Form,
@@ -82,6 +62,107 @@ impl Command {
     pub(crate) fn line(&self) -> String {
         format!("{PROGRAM} {}", self.words)
     }
+
+    /// Returns the line that runs this command with `words` after its own, in their order, each one word of a shell: the one way that a next action is made of an entry and of words that the program holds. The line that its caller typed is run again by [`again`](Self::again), and a placeholder is added after what this returns, since a shell's quotes would hide it.
+    pub(crate) fn with(&self, words: &[impl AsRef<str>]) -> String {
+        words.iter().fold(self.line(), |line, word| {
+            format!("{line} {}", quoted(word.as_ref()))
+        })
+    }
+
+    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or whose value its leaf reads and this one does not read: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of a pair under the pair's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
+    pub(crate) fn args(&self, given: &Given<'_>) -> Map<String, Value> {
+        let mut args = Map::new();
+        match self.form.places {
+            Places::These(places) => {
+                for (place, word) in places.iter().zip(&given.places) {
+                    if place.values.says_back(word) {
+                        args.insert(place.name.to_owned(), Value::from(*word));
+                    }
+                }
+            }
+            Places::OneOrMore(place) => {
+                let mut words = given.places.iter();
+                if words.all(|word| place.values.says_back(word)) {
+                    let words = Value::from(given.places.clone());
+                    args.insert(format!("{}s", place.name), words);
+                }
+            }
+        }
+        for flag in self.form.flags {
+            match flag.takes {
+                Takes::Nothing => {
+                    if given.alone.contains(flag.name) {
+                        args.insert(flag.printed(), Value::from(true));
+                    }
+                }
+                Takes::Value(values) => {
+                    let value = given.value(flag.name);
+                    let value = value.filter(|value| values.says_back(value));
+                    let Some(value) = value else {
+                        continue;
+                    };
+                    let pair = self.form.either;
+                    let pair = pair.filter(|pair| [pair.one, pair.other].contains(&flag.name));
+                    match pair {
+                        Some(pair) => {
+                            let chosen = json!({"form": flag.printed(), "locator": value});
+                            args.insert(pair.name.to_owned(), chosen);
+                        }
+                        None => {
+                            args.insert(flag.printed(), Value::from(value));
+                        }
+                    }
+                }
+            }
+        }
+        args
+    }
+
+    /// Returns the line of this command that gave `given`, to be run again: its words by place, then each flag that it gave, in the order of the form, as they were typed, each one word of a shell. A value that the form withholds has a placeholder in its place, under the name that its argument has, which the caller fills with what it gave.
+    pub(crate) fn again(&self, given: &Given<'_>) -> NextAction {
+        let mut line = self.line();
+        let mut params = BTreeMap::new();
+        let mut written = |name: String, values: Values, value: &str| {
+            if !values.withheld() {
+                return quoted(value);
+            }
+            let placeholder = format!("<{name}>");
+            let param = Param {
+                description: Some(format!("The {name} that was given before.")),
+                ..Param::default()
+            };
+            params.insert(name, param);
+            placeholder
+        };
+        let places = match self.form.places {
+            Places::These(places) => places.to_vec(),
+            Places::OneOrMore(place) => vec![place; given.places.len()],
+        };
+        for (place, word) in places.iter().zip(&given.places) {
+            let word = written(place.name.to_owned(), place.values, word);
+            line = format!("{line} {word}");
+        }
+        for flag in self.form.flags {
+            match flag.takes {
+                Takes::Nothing => {
+                    if given.alone.contains(flag.name) {
+                        line = format!("{line} {}", flag.name);
+                    }
+                }
+                Takes::Value(values) => {
+                    if let Some(value) = given.value(flag.name) {
+                        let value = written(flag.printed(), values, value);
+                        line = format!("{line} {} {value}", flag.name);
+                    }
+                }
+            }
+        }
+        NextAction {
+            params: (!params.is_empty()).then_some(params),
+            ..NextAction::literal(&line, self.says)
+        }
+    }
 }
 
 /// Every command, in the order in which they are told. No two commands' words open one another, by whole words, so that a line names one command at most.
@@ -92,10 +173,10 @@ pub const COMMANDS: &[Command] = &[
     DOCTOR_REPLAY,
     POLICY_CHECK,
     SERVE,
-    CARD_CREATE,
-    CARD_SHOW,
-    CARD_MOVE,
-    CARD_LINK,
+    card::create::CARD_CREATE,
+    card::show::CARD_SHOW,
+    card::moves::CARD_MOVE,
+    card::link::CARD_LINK,
 ];
 
 /// The program, described.
@@ -103,6 +184,7 @@ pub(crate) const DESCRIBE: Command = Command {
     words: "describe",
     says: "Say what the program is, and the parts that it is made of.",
     effect: Effect::Reads,
+    reversible: true,
     external: false,
     level: Level::Zero,
     examples: &["describe"],
@@ -116,6 +198,7 @@ pub(crate) const DEV_CASES: Command = Command {
     words: "dev cases",
     says: "Answer each recorded case of standard input, one a line, by the rule that it names, and give the answers in their order; refuse all where one line cannot be answered.",
     effect: Effect::Reads,
+    reversible: true,
     external: false,
     level: Level::Three,
     examples: &["dev cases"],
@@ -135,6 +218,7 @@ pub(crate) const DEV_READ: Command = Command {
     words: "dev read",
     says: "Ask the forge once for each pull named after these words, as `owner/name#number`, and for none after it refuses the token, says that it is limited, does not answer or answers in a form that cannot be read, and give each as found, or why it was not found, in the order named; the token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks.",
     effect: Effect::Reads,
+    reversible: true,
     external: true,
     level: Level::Three,
     examples: &[
@@ -155,6 +239,7 @@ pub const DOCTOR_REPLAY: Command = Command {
     words: "doctor --replay",
     says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs.",
     effect: Effect::Reads,
+    reversible: true,
     external: false,
     level: Level::Three,
     examples: &[
@@ -164,7 +249,7 @@ pub const DOCTOR_REPLAY: Command = Command {
     given: "and at most `--database` with its address",
     form: Form {
         places: Places::These(&[]),
-        flags: &[Flag::valued("--database")],
+        flags: &[Flag::valued("--database").withheld()],
         either: None,
     },
     run: |program, given, _, _| {
@@ -176,13 +261,14 @@ pub const DOCTOR_REPLAY: Command = Command {
     },
 };
 
-/// The policy in a folder, read and judged.
+/// The policy in a folder, read and judged. Its level is `serve`'s, which offers it where the policy that it is given does not hold.
 pub(crate) const POLICY_CHECK: Command = Command {
     words: "policy check",
     says: "Read the policy in the folder named after these words, and refuse it with each problem that keeps it from holding, or say the files that it read; it is given no card, so it lists none.",
     effect: Effect::Reads,
+    reversible: true,
     external: false,
-    level: Level::Three,
+    level: Level::Zero,
     examples: &["policy check policy"],
     given: "and one folder",
     form: Form {
@@ -193,13 +279,14 @@ pub(crate) const POLICY_CHECK: Command = Command {
     run: |program, given, _, _| Answer::of(&policy::answer(program.judgements, given)),
 };
 
-/// The API, served until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`.
+/// The API, served until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`. Its level is the card commands', which need the server that it runs.
 pub const SERVE: Command = Command {
     words: "serve",
     says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
+    reversible: false,
     external: true,
-    level: Level::Three,
+    level: Level::Zero,
     examples: &[
         "serve --policy policy",
         "serve --listen 127.0.0.1:0 --policy policy",
@@ -210,9 +297,9 @@ pub const SERVE: Command = Command {
         places: Places::These(&[]),
         flags: &[
             Flag::required("--policy"),
-            Flag::valued("--database"),
             Flag::valued("--listen"),
             Flag::valued("--first-token"),
+            Flag::valued("--database").withheld(),
         ],
         either: None,
     },
@@ -225,110 +312,6 @@ pub const SERVE: Command = Command {
             say,
         ))
     },
-};
-
-/// A new card, made on the server.
-pub(crate) const CARD_CREATE: Command = Command {
-    words: "card create",
-    says: "Create a card titled as `--title` says, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give what the create wrote.",
-    effect: Effect::Writes,
-    external: false,
-    level: Level::Zero,
-    examples: &[
-        "card create --title Mend",
-        "card create --title Mend --body Why --board ABC --key k1",
-    ],
-    given: "and `--title` with its title",
-    form: Form {
-        places: Places::These(&[]),
-        flags: &[
-            Flag::required("--title"),
-            Flag::valued("--body"),
-            Flag::valued("--board"),
-            Flag::valued("--key"),
-        ],
-        either: None,
-    },
-    run: |program, given, _, _| Answer::of(&create::answer(program, given)),
-};
-
-/// A card, as the server answers it.
-pub(crate) const CARD_SHOW: Command = Command {
-    words: "card show",
-    says: "Give the card named after these words, by its id or its key, as the server answers it.",
-    effect: Effect::Reads,
-    external: false,
-    level: Level::Zero,
-    examples: &["card show ABC-1"],
-    given: "and one card",
-    form: Form {
-        places: Places::These(&[Place::any("card")]),
-        flags: &[],
-        either: None,
-    },
-    run: |program, given, _, _| Answer::of(&show::answer(program, given)),
-};
-
-/// The roles that a card may be moved to: each role of the published language, so that the choice and the move that reads its value cannot disagree.
-const ROLE: Choice = Choice { valid: roles };
-
-/// The role that `card move` moves a card to, its second word by place, held to the roles: the one statement of it, which the move's leaf reads too.
-pub(crate) const MOVED_TO: Place = Place::one_of("role", ROLE);
-
-/// A card moved to a role, on the server.
-pub(crate) const CARD_MOVE: Command = Command {
-    words: "card move",
-    says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
-    effect: Effect::Writes,
-    external: false,
-    level: Level::Zero,
-    examples: &[
-        "card move ABC-1 working",
-        "card move --key k1 ABC-1 done --cites 7",
-    ],
-    given: "and one card and a role",
-    form: Form {
-        places: Places::These(&[Place::any("card"), MOVED_TO]),
-        flags: &[
-            Flag::valued("--cites"),
-            Flag::valued("--expect"),
-            Flag::valued("--key"),
-        ],
-        either: None,
-    },
-    run: |program, given, _, _| Answer::of(&moves::answer(program, given)),
-};
-
-/// What a link points at: another card, by `--card`, or a thing outside the board, by `--address`, of which a line gives one.
-pub(crate) const LINK_TARGET: Either = Either {
-    one: "--card",
-    other: "--address",
-};
-
-/// A card linked to another card or to a thing outside the board, on the server.
-pub(crate) const CARD_LINK: Command = Command {
-    words: "card link",
-    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
-    effect: Effect::Writes,
-    external: false,
-    level: Level::Zero,
-    examples: &[
-        "card link ABC-1 --kind pull --address example/widgets#12",
-        "card link --kind duplicate --card 0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f ABC-1",
-    ],
-    given: "and one card with `--kind` and `--card` or `--address`",
-    form: Form {
-        places: Places::These(&[Place::any("card")]),
-        flags: &[
-            Flag::required("--kind"),
-            Flag::valued("--card"),
-            Flag::valued("--address"),
-            Flag::valued("--expect"),
-            Flag::valued("--key"),
-        ],
-        either: Some(LINK_TARGET),
-    },
-    run: |program, given, _, _| Answer::of(&link::answer(program, given)),
 };
 
 #[cfg(test)]

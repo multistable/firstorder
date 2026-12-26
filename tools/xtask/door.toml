@@ -12,6 +12,8 @@ held = [
     ".github",
     # What TypeScript is held to: its compiler's, its linter's and its layout's settings.
     ".oxlintrc.jsonc",
+    # The pin of perch, which asks a model the judged rules, and the files that `gen` writes for it.
+    ".perch",
     ".prettierignore",
     ".prettierrc.yaml",
     "Cargo.toml",
@@ -39,6 +41,8 @@ held = [
     "rustfmt.toml",
     "sgconfig.yml",
     "tools/hooks",
+    # The cases that show whether a judged rule is worded rightly.
+    "tools/semantic",
     "tools/xtask",
     "tsconfig.base.json",
     # The client's generator, whose `--check` is the check `gen` of its types.
@@ -49,5 +53,15 @@ held = [
     "typescript/firstorder/pnpm-workspace.yaml",
     # The client's settings of the compiler, which can loosen what `tsconfig.base.json` asks.
     "typescript/firstorder/tsconfig.json",
+    # The workspace of `ui/`: its tools at their versions and the scripts that its checks run,
+    # each package's settings of the compiler, and the programs that write and check the
+    # design system, which a check of the member runs.
+    "ui/package.json",
+    "ui/packages/kit/package.json",
+    "ui/packages/kit/tsconfig.json",
+    "ui/pnpm-workspace.yaml",
+    "ui/tools/package.json",
+    "ui/tools/src",
+    "ui/tools/tsconfig.json",
     "zizmor.yml",
 ]

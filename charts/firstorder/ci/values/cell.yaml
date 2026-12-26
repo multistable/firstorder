@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# A cell whose front and engine log in by token, through their own service accounts, and whose
+# migrations log in by password, with two organisations to make, in a cluster that publishes
+# its host in its own way, with no Ingress, through its own gateway, which alone reaches the front,
+# and with its database in its own private range. Every name is an example.
+host: cell-one.example
+ingress:
+  enabled: false
+network:
+  wayIn:
+    namespace:
+      kubernetes.io/metadata.name: gateway
+    pods:
+      app.kubernetes.io/name: gateway
+  database:
+    - 10.20.0.0/16
+database:
+  address: "postgresql://cell.database.example:6432/cell_one?sslmode=verify-full"
+  authority:
+    configMap: cell-database-authority
+    key: authority.crt
+  roles:
+    migrations:
+      name: cell_one_migrations
+      login:
+        password:
+          secret: cell-one-migrations
+          key: secret
+    front:
+      name: cell_one_front
+      login:
+        password: null
+        token: {}
+    engine:
+      name: cell_one_engine
+      login:
+        password: null
+        token: {}
+organisations:
+  - id: example-one
+    admin: admin@one.example
+  - id: example-two
+    admin: admin@two.example

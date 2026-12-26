@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A database role with how it logs in left out: here the front's. Helm drops a key that a file of
+# values sets to null, and then judges the values that it merged.
+# Helm says: at '/database/roles/front': missing property 'login'
+database:
+  roles:
+    front:
+      login: null

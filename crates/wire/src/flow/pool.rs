@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The call `claim` of a pool, which its runner (of a pool) makes: what it takes, and what it answers.
+//!
+//! The call names its runner (of a pool), and the release and the build that it runs, so that the program can refuse one of a release that it does not take. Every message about an attempt names its card, its turn and its attempt, since a turn's number is counted for its card and an attempt's for its turn: so two cards whose turns bear the same numbers are never taken for one another.
+//!
+//! An answer hands each work order as it came, [`HandedOrder`], and it is read apart: an order that its reader does not know costs that one claim, and the attempts to stop and the other claims of the same answer are read all the same.
+
+use std::fmt::{self, Debug, Formatter};
+use std::num::NonZeroU32;
+
+use schemars::{JsonSchema, Schema};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
+
+use crate::board::{CardId, Seconds, name};
+use crate::flow::{AttemptNumber, RunnerId, TurnNumber, WorkOrder};
+use crate::sample::Sample;
+use crate::{Code, Refusal};
+
+name!(
+    /// The release of the program that a runner (of a pool) runs, by its version, as `1.2.3`.
+    RunnerVersion,
+    "runner's version"
+);
+
+name!(
+    /// The build of its release that a runner (of a pool) runs, by the id that its maker gave it.
+    RunnerBuild,
+    "runner's build"
+);
+
+/// An attempt, by its card, its turn and its number.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+pub struct AttemptRef {
+    /// Its card.
+    pub card: CardId,
+    /// Its turn.
+    pub turn: TurnNumber,
+    /// The attempt.
+    pub attempt: AttemptNumber,
+}
+
+/// What `claim` takes: the attempts that a pool holds, and a wait for new claims.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ClaimCall {
+    /// The runner (of a pool).
+    pub runner: RunnerId,
+    /// The release that it runs.
+    pub version: RunnerVersion,
+    /// The build of that release.
+    pub build: RunnerBuild,
+    /// Every attempt that the pool holds. Absent where the runner (of a pool) could not read them all, and then nothing is judged from the call; empty where it read them all and the pool holds none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attempts: Option<Vec<AttemptRef>>,
+    /// How long the call may wait for a claim, in whole seconds.
+    pub wait_s: Seconds,
+}
+
+/// What `claim` answers, a closed set: what the pool is handed, or, to a runner (of a pool) that is not its pool's active one, to retire.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ClaimAnswer {
+    /// The caller is its pool's active runner (of a pool).
+    Claims(Claims),
+    /// The caller is not, and the call changed nothing.
+    NotActive(NotActive),
+}
+
+/// What a pool's active runner (of a pool) is handed by a `claim`. It removes the attempts of `stopped` and `lapsed` first, then starts those of `claims`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Claims {
+    /// The attempts that the pool claimed by this call, each to start.
+    pub claims: Vec<HandedClaim>,
+    /// The attempts that the program stopped, each to remove.
+    pub stopped: Vec<AttemptRef>,
+    /// The attempts whose claims lapsed, each to remove.
+    pub lapsed: Vec<AttemptRef>,
+}
+
+/// An attempt that a pool claimed, with what it starts from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HandedClaim {
+    /// Its card.
+    pub card: CardId,
+    /// Its turn.
+    pub turn: TurnNumber,
+    /// The attempt.
+    pub attempt: AttemptNumber,
+    /// The token by which what runs the attempt calls the program.
+    pub attempt_token: AttemptToken,
+    /// The attempt's work order, as it came.
+    pub work_order: HandedOrder,
+}
+
+impl HandedClaim {
+    /// Returns the attempt that was claimed.
+    #[must_use]
+    pub const fn attempt_ref(&self) -> AttemptRef {
+        AttemptRef {
+            card: self.card,
+            turn: self.turn,
+            attempt: self.attempt,
+        }
+    }
+}
+
+/// A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. Which bytes of an order a signature covers is not settled, so nothing may be signed over an order's bytes yet. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct HandedOrder(Map<String, Value>);
+
+impl HandedOrder {
+    /// Reads the order in the shape that this program knows.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it is none: another shape, a field missing, or a value that the shape does not take.
+    pub fn read(&self) -> Result<WorkOrder, serde_json::Error> {
+        WorkOrder::deserialize(&self.0)
+    }
+}
+
+/// The token that a claim hands for one attempt, as it is written: any text but the empty one.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "String")]
+#[schemars(transform = AttemptToken::not_empty)]
+pub struct AttemptToken(#[schemars(length(min = 1))] String);
+
+impl AttemptToken {
+    /// Gives the token's schema its least length, 1, which a schema of the token as it is read takes from `String` without, since it is read through `try_from`.
+    fn not_empty(schema: &mut Schema) {
+        schema.insert("minLength".to_owned(), 1.into());
+    }
+}
+
+impl TryFrom<String> for AttemptToken {
+    type Error = Refusal;
+
+    /// Reads the token, and refuses the empty text, which calls the program as nobody.
+    fn try_from(text: String) -> Result<Self, Refusal> {
+        if text.is_empty() {
+            return Err(Refusal::new(
+                Code::BadRef,
+                "An attempt token is never empty.",
+            ));
+        }
+        Ok(Self(text))
+    }
+}
+
+impl Debug for AttemptToken {
+    /// Writes that it is an attempt token, and never the token.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AttemptToken(…)")
+    }
+}
+
+/// What a call answers a runner (of a pool) that is not its pool's active one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NotActive {
+    /// Always true: the runner (of a pool) is to retire.
+    #[serde(deserialize_with = "only_true")]
+    #[schemars(extend("const" = true))]
+    retire: bool,
+}
+
+impl Default for NotActive {
+    /// Returns the one answer: to retire.
+    fn default() -> Self {
+        Self { retire: true }
+    }
+}
+
+/// Reads `retire`, which is true alone.
+fn only_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    if bool::deserialize(deserializer)? {
+        Ok(true)
+    } else {
+        Err(serde::de::Error::custom("`retire` is true alone"))
+    }
+}
+
+/// The samples' attempt: the first of card 1's first turn.
+fn first() -> AttemptRef {
+    AttemptRef {
+        card: CardId::numbered(1),
+        turn: TurnNumber::FIRST,
+        attempt: AttemptNumber::FIRST,
+    }
+}
+
+impl Sample for ClaimCall {
+    /// Returns a call that lists one attempt, and one that could not read all that its pool holds.
+    fn samples() -> Vec<Self> {
+        let of = |attempts| Self {
+            runner: RunnerId::named("runner-7f9c"),
+            version: RunnerVersion::named("1.2.3"),
+            build: RunnerBuild::named("1a2b3c4"),
+            attempts,
+            wait_s: Seconds::new(NonZeroU32::new(30).unwrap_or(NonZeroU32::MIN)),
+        };
+        vec![of(Some(vec![first()])), of(None)]
+    }
+}
+
+impl Sample for ClaimAnswer {
+    /// Returns an answer that hands each work order of the samples, stops card 2's first attempt and finds card 3's lapsed; an answer that hands nothing; and the answer to a runner (of a pool) that is not its pool's active one.
+    fn samples() -> Vec<Self> {
+        let claims = WorkOrder::samples()
+            .into_iter()
+            .filter_map(|order| {
+                let written = serde_json::to_value(&order).ok()?;
+                Some(HandedClaim {
+                    card: order.card,
+                    turn: order.turn,
+                    attempt: order.attempt,
+                    attempt_token: AttemptToken("an-attempt-token".to_owned()),
+                    work_order: HandedOrder(written.as_object()?.clone()),
+                })
+            })
+            .collect();
+        let of = |card| AttemptRef {
+            card: CardId::numbered(card),
+            ..first()
+        };
+        vec![
+            Self::Claims(Claims {
+                claims,
+                stopped: vec![of(2)],
+                lapsed: vec![of(3)],
+            }),
+            Self::Claims(Claims {
+                claims: Vec::new(),
+                stopped: Vec::new(),
+                lapsed: Vec::new(),
+            }),
+            Self::NotActive(NotActive::default()),
+        ]
+    }
+}

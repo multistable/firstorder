@@ -126,7 +126,7 @@ pub async fn a_replay_folds_every_card_that_the_log_holds_and_finds_one_whose_ro
     stores.write_by_hand(ByHand::Revision(card(3), 1000)).await;
     stores
         .write_by_hand(ByHand::Line {
-            card: card(4),
+            card: Some(card(4)),
             kind: "card.unknown".to_owned(),
             v: NonZeroU16::MIN,
         })

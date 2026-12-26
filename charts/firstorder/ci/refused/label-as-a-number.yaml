@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A label's value written as a bare number, where Kubernetes takes a string alone.
+# Helm says: at '/network/resolver/pods/k8s-app': got number, want string
+network:
+  resolver:
+    pods:
+      k8s-app: 53

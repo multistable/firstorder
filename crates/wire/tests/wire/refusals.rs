@@ -21,6 +21,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::NoLink, "no_link", "not_found"),
     (Code::NoCheck, "no_check", "not_found"),
     (Code::NoTag, "no_tag", "not_found"),
+    (Code::NoOrganisation, "no_organisation", "not_found"),
     (Code::TagConflict, "tag_conflict", "conflict"),
     (Code::Held, "held", "conflict"),
     (Code::AlreadySettled, "already_settled", "conflict"),
@@ -43,6 +44,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::PersonOnly, "person_only", "forbidden"),
     (Code::NeverWaivable, "never_waivable", "forbidden"),
     (Code::NotAnEngineer, "not_an_engineer", "forbidden"),
+    (Code::NotAnOwner, "not_an_owner", "forbidden"),
     (Code::NotTheReporter, "not_the_reporter", "forbidden"),
     (Code::NotCitable, "not_citable", "invalid"),
     (Code::NotOnCard, "not_on_card", "invalid"),
@@ -75,6 +77,11 @@ const CODES: &[(Code, &str, &str)] = &[
     ),
     (Code::SignerUnknown, "signer_unknown", "invalid"),
     (Code::PieceIdReused, "piece_id_reused", "conflict"),
+    (
+        Code::CriterionNumberReused,
+        "criterion_number_reused",
+        "conflict",
+    ),
     (Code::TypeUnknown, "type_unknown", "invalid"),
     (Code::DecisionUnknown, "decision_unknown", "invalid"),
     (Code::BudgetOverCeiling, "budget_over_ceiling", "invalid"),
@@ -328,7 +335,7 @@ fn a_refusal_of_a_newer_code_reads_and_is_written_back_as_it_came() {
 /// Scenario: the definitions `Refusal`, `Code` and `Class` of each contract that the crate writes, but the refusal's own, are read.
 ///
 /// Expected behavior:
-/// - the nine contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
+/// - the ten contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
 /// - no other contract holds any of the three.
 #[test]
 fn each_contract_refers_to_the_one_refusal() {
@@ -363,6 +370,7 @@ fn each_contract_refers_to_the_one_refusal() {
         holding,
         [
             "contracts/describe.json",
+            "contracts/listing.json",
             "contracts/dev-cases.json",
             "contracts/dev-read.json",
             "contracts/policy-check.json",
