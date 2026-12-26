@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A resolver whose pods carry no label, which would select every pod.
+# Helm says: at '/network/resolver/pods': minProperties: got 0, want 1
+network:
+  resolver:
+    pods:
+      k8s-app: null

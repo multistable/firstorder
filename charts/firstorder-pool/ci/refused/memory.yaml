@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A size of memory in no unit that the chart takes.
+# Helm says: at '/runner/resources/memory': '256MB' does not match pattern
+runner:
+  resources:
+    memory: 256MB

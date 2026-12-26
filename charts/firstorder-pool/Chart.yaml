@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# The chart of a pool: its runner, in the team's own cluster. See `README.md`.
+apiVersion: v2
+name: firstorder-pool
+description: "A pool runs an organisation's sessions."
+type: application
+# Whoever packages the chart for a release writes the release's version here, and in
+# `values.yaml` the digest of the image that the same release built: `README.md` says so, and
+# no step does it yet. From the tree, the chart is 0.0.0, and it names no build of the program.
+version: 0.0.0
+home: https://github.com/multistable/firstorder

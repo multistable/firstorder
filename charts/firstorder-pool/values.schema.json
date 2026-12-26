@@ -1,0 +1,227 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The values of a pool's chart",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "controlPlane", "organisation", "pool", "identity", "orderKey", "runner", "network"],
+  "properties": {
+    "image": {
+      "description": "The image of the program, by its digest alone: a tag can be pushed over, a digest cannot. The pool's runner runs it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest"],
+      "properties": {
+        "repository": {
+          "description": "The image's registry and path, with no tag and no digest, as `registry.example/firstorder`.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*)+$"
+        },
+        "digest": {
+          "description": "The digest of the image's index, `sha256:<64 hex>`.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "controlPlane": {
+      "description": "The control plane's address, `https://<host>[:<port>]`, from which the pool's runner takes work: over TLS alone, since each call carries the token that proves the pool, and with no user, no path and no query. A port is from 1 to 65535, with no leading zero.",
+      "type": "string",
+      "pattern": "^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?$"
+    },
+    "organisation": {
+      "description": "The id of the organisation whose pool it is: a lower-case letter, then 1 to 38 lower-case letters, digits and `-`.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,38}$"
+    },
+    "pool": {
+      "description": "The pool's id, which is its organisation's own: lower-case letters, digits and `-`, beginning with a letter and ending with a letter or a digit, 63 characters at most.",
+      "type": "string",
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+    },
+    "identity": {
+      "description": "How the pool's runner proves whose pool it is of, by one of two forms and never both: `workload`, a token that the cluster issues to its service account, or `token`, a pool token, from a Secret that exists.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workload": {
+          "description": "A token that the cluster issues to the service account of the pool's runner, for an hour and for this pool alone, and renews, written `{}`: it takes nothing more.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        "token": {
+          "description": "A pool token, from a Secret that exists, for a cluster whose issuer of tokens the control plane cannot reach.",
+          "$ref": "#/definitions/secretKey"
+        }
+      },
+      "oneOf": [
+        { "required": ["workload"] },
+        { "required": ["token"] }
+      ]
+    },
+    "orderKey": {
+      "description": "The key that the pool's runner checks each work order's signature against, from a ConfigMap that exists, since it is no secret.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["configMap", "key"],
+      "properties": {
+        "configMap": {
+          "description": "The ConfigMap's name, in the release's namespace.",
+          "$ref": "#/definitions/name"
+        },
+        "key": {
+          "description": "Its key that holds the key.",
+          "$ref": "#/definitions/key"
+        }
+      }
+    },
+    "runner": {
+      "description": "The pool's runner, of which one runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resources"],
+      "properties": {
+        "resources": {
+          "description": "What its pod asks for.",
+          "$ref": "#/definitions/resources"
+        }
+      }
+    },
+    "network": {
+      "description": "What the pool's runner reaches: what is not named here, it does not. Nothing reaches it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resolver", "controlPlane", "clusterApi"],
+      "properties": {
+        "resolver": {
+          "description": "The pods of the cluster's resolver of names, which it asks on port 53.",
+          "$ref": "#/definitions/peer"
+        },
+        "controlPlane": {
+          "description": "The ranges that the control plane's addresses lie in, which it reaches at the port of `controlPlane` alone.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/range"
+          }
+        },
+        "clusterApi": {
+          "description": "Where the cluster's API answers, which it reaches at that port alone.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ranges", "port"],
+          "properties": {
+            "ranges": {
+              "description": "The ranges that its addresses lie in.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/cidr"
+              }
+            },
+            "port": {
+              "description": "The port that it answers at.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "resources": {
+      "description": "What a pod's one container asks for, by which it is placed on a node. No limit is put on the processor, which would slow the program down whenever it passed it, where the node has room.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu", "memory"],
+      "properties": {
+        "cpu": {
+          "description": "The share of the processor that the container is given at the least, as Kubernetes writes one: in thousandths, as `250m`, or in whole processors, as `1` or `0.5`, written as a string, and with no leading zero, which YAML reads as another base where a share is not quoted.",
+          "type": "string",
+          "pattern": "^([1-9][0-9]*m|(0|[1-9][0-9]*)(\\.[0-9]{1,3})?)$"
+        },
+        "memory": {
+          "description": "The memory that the container asks for, as Kubernetes writes a size, in `Ki`, `Mi` or `Gi`, as `256Mi`. The chart also writes it as the limit, so that no request is above its limit: past it, the container is stopped.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(Ki|Mi|Gi)$"
+        }
+      }
+    },
+    "name": {
+      "description": "The name of an object of Kubernetes in the release's namespace.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+    },
+    "key": {
+      "description": "A key of a Secret's or a ConfigMap's data.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^[-._A-Za-z0-9]+$"
+    },
+    "secretKey": {
+      "description": "One key of a Secret that exists, in the release's namespace. A secret itself is no value.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["secret", "key"],
+      "properties": {
+        "secret": {
+          "description": "The Secret's name.",
+          "$ref": "#/definitions/name"
+        },
+        "key": {
+          "description": "Its key.",
+          "$ref": "#/definitions/key"
+        }
+      }
+    },
+    "peer": {
+      "description": "Pods of the cluster, by the labels of their namespace and of their own: a pod that carries all of `pods`, in a namespace that carries all of `namespace`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "pods"],
+      "properties": {
+        "namespace": {
+          "description": "The labels of the namespace, as `kubernetes.io/metadata.name: <namespace>`.",
+          "$ref": "#/definitions/labels"
+        },
+        "pods": {
+          "description": "The labels of the pods.",
+          "$ref": "#/definitions/labels"
+        }
+      }
+    },
+    "labels": {
+      "description": "Labels, one at least, since none would select every namespace or every pod.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "cidr": {
+      "description": "A range of IPv4 addresses, as `192.0.2.0/24`.",
+      "type": "string",
+      "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/(3[0-2]|[12]?[0-9])$"
+    },
+    "range": {
+      "description": "A range of IPv4 addresses, `cidr`, but the ranges inside it that `except` names.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cidr"],
+      "properties": {
+        "cidr": {
+          "$ref": "#/definitions/cidr"
+        },
+        "except": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/cidr"
+          }
+        }
+      }
+    }
+  }
+}
