@@ -10,7 +10,7 @@ use wire::board::{ActorId, BoardId};
 
 use crate::failures::{of, read};
 
-/// The rank of the grants' lock among a unit's steps: after the board's cards, at 200, and before the tokens' lock, at 700, and the unit's time, at 900. It has no key: the unit's organisation names it.
+/// The rank of the grants' lock among a unit's steps: before the tokens' lock, at 700. It has no key: the unit's organisation names it.
 const GRANTS: u16 = 600;
 
 /// Locks the grants of the organisation `key` until `unit` ends.
