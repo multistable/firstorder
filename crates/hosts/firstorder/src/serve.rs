@@ -124,11 +124,7 @@ where
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
     let engine = engine::engine(store, access, &bound, &address, landing).await?;
-    let routes = Router::new()
-        .route(HEALTH, get(healthz))
-        .route(READY, get(readyz))
-        .with_state(database.clone())
-        .merge(board_api::endpoints(stores(database)));
+    let routes = router(stores(database.clone())).with_state(database);
     let stop = stops()?;
     let said = saying(&Saying::Listening {
         address: listened.to_string(),
@@ -155,6 +151,22 @@ where
         listened: listened.to_string(),
         policy,
     })
+}
+
+/// Returns the router that the server serves: the two paths of its health, and the board's endpoints, which ask `stores` for each request. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+fn router(
+    stores: impl Fn(
+        &OrganisationId,
+    ) -> board_api::Stores<PostgresStore, access_infrastructure::PostgresStore>
+    + Clone
+    + Send
+    + Sync
+    + 'static,
+) -> Router<Database> {
+    Router::new()
+        .route(HEALTH, get(healthz))
+        .route(READY, get(readyz))
+        .merge(board_api::endpoints(stores).with_state::<Database>(()))
 }
 
 /// Returns what makes an organisation's stores, the board's and access's, on `database` bound to that organisation, as the endpoints ask it for each request. It takes a clone of the pool and asks the database nothing, so that a request for an organisation that there is none of makes nothing there.
