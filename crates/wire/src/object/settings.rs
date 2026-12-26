@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an organisation writes of its settings, which the policy's file `settings.toml` holds.
 //!
-//! It is flat, so that each field that is wrong, and each value that is left out, is told by its name alone.
+//! It is flat, so that each field that is wrong, and each value that is left out, is told by its name alone. The program's own value of each is what [`Settings::of_the_program`](crate::policy::Settings::of_the_program) gives.
 
 use std::num::NonZeroU32;
 
@@ -25,15 +25,31 @@ pub struct SettingsSpec {
 }
 
 impl Sample for SettingsSpec {
-    /// Returns the spec of an organisation that wrote nothing, and one that says that it works on Monday and Tuesday and that an ask is passed on after 4 hours.
+    /// Returns the spec of an organisation that wrote nothing; one that says that it works on Monday and Tuesday and that an ask is passed on after 4 hours; and one that says all four, and works every day.
     fn samples() -> Vec<Self> {
         let working_days = WorkingDays::try_from(vec![Weekday::Monday, Weekday::Tuesday]).ok();
+        let every_day = WorkingDays::try_from(vec![
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+            Weekday::Saturday,
+            Weekday::Sunday,
+        ])
+        .ok();
         vec![
             Self::default(),
             Self {
                 working_days,
                 unseen_ask_after_hours: Some(NonZeroU32::MIN.saturating_add(3)),
                 ..Self::default()
+            },
+            Self {
+                name: Some("Acme".to_owned()),
+                working_days: every_day,
+                zone: Some("Europe/London".to_owned()),
+                unseen_ask_after_hours: Some(NonZeroU32::MIN.saturating_add(5)),
             },
         ]
     }

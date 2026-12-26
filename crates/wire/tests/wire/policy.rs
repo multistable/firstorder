@@ -127,6 +127,14 @@ working_days = ["monday", "tuesday"]
 unseen_ask_after_hours = 4
 "#;
 
+/// The settings file that the third sample of [`SettingsSpec`] is, which gives every key and names every day.
+pub(crate) const EVERY_SETTING: &str = r#"
+name = "Acme"
+working_days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+zone = "Europe/London"
+unseen_ask_after_hours = 6
+"#;
+
 /// Returns the refusal's message of reading `text` as a `T`, which must be refused.
 fn refused<T: DeserializeOwned + std::fmt::Debug>(text: &str) -> String {
     toml::from_str::<T>(text).unwrap_err().message().to_owned()
@@ -217,10 +225,10 @@ fn one_tag(line: &str) -> String {
 
 /// Each file of the policy reads as written, and a key left out means what its type says.
 ///
-/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, a repositories file of three repositories, the last of which names its apply, a limits file that says the least that a turn may start with, and a settings file that gives the working days and the hours of an ask, are each read; then an empty repositories file.
+/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, a repositories file of three repositories, the last of which names its apply, a limits file that says the least that a turn may start with, a settings file that gives the working days and the hours of an ask, and one that gives every setting, with the seven days, are each read; then an empty repositories file.
 ///
 /// Expected behavior:
-/// - each reads as its type's sample, the board shown, the tags that leave out `set_by`, `require` and `fake` with none, the least a dollar and a half, and the settings with no name and no zone;
+/// - each reads as its type's sample, the board shown, the tags that leave out `set_by`, `require` and `fake` with none, the least a dollar and a half, the first settings with no name and no zone, and the second with all four, each day as its name;
 /// - the repositories in the file's order, the first merged through a queue and the last applied by the statuses that begin `apply/`; and the empty file as no repository.
 #[test]
 fn each_file_reads_as_written() {
@@ -248,6 +256,10 @@ fn each_file_reads_as_written() {
     assert_eq!(
         toml::from_str::<SettingsSpec>(SETTINGS).unwrap(),
         SettingsSpec::samples()[1]
+    );
+    assert_eq!(
+        toml::from_str::<SettingsSpec>(EVERY_SETTING).unwrap(),
+        SettingsSpec::samples()[2]
     );
 }
 
