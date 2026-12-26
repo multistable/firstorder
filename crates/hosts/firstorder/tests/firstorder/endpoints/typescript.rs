@@ -125,8 +125,9 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
     assert_eq!(answers.len(), requests.len());
     let contracts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../contracts");
     for (((endpoint, ..), answer), written) in requests.iter().zip(&answers).zip(&written) {
-        if matches!(endpoint.takes, Takes::Command(_)) {
-            assert_eq!(answer["command"], endpoint.act, "{answer}");
+        match endpoint.takes {
+            Takes::Nothing => {}
+            Takes::Command(_) => assert_eq!(answer["command"], endpoint.act, "{answer}"),
         }
         let schema = fs::read_to_string(contracts.join(endpoint.answers)).unwrap();
         assert!(admitted(&schema, answer), "{answer}");
