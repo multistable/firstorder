@@ -27,7 +27,7 @@ Which judge decides who may act on a card today, the check of a permission or bo
 
 Owns: no word.
 
-Reads from access's page: every word that access uses, first token, type (of a token) and database role among them, as [`docs/spec/access.md`](../../../docs/spec/access.md) states it; each keeps the page's sense.
+Reads from access's page: every word that access uses, first token, type (of a token) and database role among them, as [`docs/spec/access.md`](../../../docs/spec/access.md) states it or reads it from below; each keeps the page's sense.
 
 Never says: what access's page never says, as its `Never says` lists it.
 

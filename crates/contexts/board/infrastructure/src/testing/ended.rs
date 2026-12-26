@@ -171,6 +171,8 @@ impl Drop for Child {
 }
 
 /// Returns which process of a test that ends a process this one is: the child, with the store on the database that its parent named, where its environment names one; else the parent.
+///
+/// The child's store runs as the tests' superuser, as [`TestDatabase::open`] opens the database, whom no row rule binds and no grant limits: enough for what its test holds, that a unit whose process dies keeps nothing, which Postgres answers alike for every role. What each database role may do, other tests hold, and the parent's store runs as [`Empty`] says.
 pub async fn run() -> Run {
     let Ok(name) = env::var(DATABASE) else {
         return Run::Parent;
