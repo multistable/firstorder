@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the caller whose token `--first-token` wrote. What they answer by the organisation that the address names is in `organisations`.
+//! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the caller whose token `--first-token` wrote. What they answer by the organisation that the address names is in `organisations`, and what the router mounts, against the table that declares it, in `mounted`.
 
+mod mounted;
 mod organisations;
 
 use std::io::Write;

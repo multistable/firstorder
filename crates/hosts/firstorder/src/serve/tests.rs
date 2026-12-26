@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`.
 
 mod forge;
+mod mounted;
+/// What a router mounts, which these tests and the built program's both read: one file, which both reach.
+#[path = "../../tests/shared/mounts.rs"]
+mod mounts;
 /// The made-up policy that these tests serve and the engine's tests keep: one file, which both reach. The built program's tests serve one of their own.
 #[path = "../../tests/shared/policy.rs"]
 mod policy;
