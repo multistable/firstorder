@@ -49,8 +49,10 @@ def end_problems(raw: bytes, held: int) -> list[str]:
         return ["its directory is not where the zip's closing record says: bytes stand before it"]
     if here != held or count != held:
         return [
-            f"the record that closes its zip counts its entries as {here} in this part and "
-            f"{count} in all, and its directory holds {held}"
+            (
+                f"the record that closes its zip counts its entries as {here} in this part and "
+                f"{count} in all, and its directory holds {held}"
+            )
         ]
     return []
 
@@ -98,7 +100,7 @@ def directory_problems(raw: bytes, entries: list[zipfile.ZipInfo]) -> tuple[list
         fields = ROW.unpack(raw[at : at + ROW.size].ljust(ROW.size, b"\0"))[1:]
         row = (fields, raw[at + ROW.size : at + ROW.size + fields[9]])
         problem = row_problem(row, entry.filename)
-        if problem:
+        if problem is not None:
             return [], [problem]
         rows.append(row)
         at += ROW.size + len(row[1])
@@ -162,19 +164,23 @@ def entry_problems(raw: bytes, rows: list[Row]) -> list[str]:
         if offset != at:
             return [f"{offset - at} bytes stand before `{name}` that its directory does not name"]
         problem = header_problem(raw, at, row)
-        if problem:
+        if problem is not None:
             return [problem]
         at += LOCAL.size + len(named) + packed
         if at > start:
             return [
-                f"`{name}` is said to hold {packed} bytes, "
-                "and fewer stand between its header and the directory"
+                (
+                    f"`{name}` is said to hold {packed} bytes, "
+                    "and fewer stand between its header and the directory"
+                )
             ]
         if not whole(fields[3], raw[at - packed : at], fields[8]):
             return [
-                f"the packed bytes of `{name}` are not the whole entry and nothing more: a "
-                "deflated entry's are one stream that ends with them, and a stored entry's are "
-                "as many as the entry is"
+                (
+                    f"the packed bytes of `{name}` are not the whole entry and nothing more: a "
+                    "deflated entry's are one stream that ends with them, and a stored entry's are "
+                    "as many as the entry is"
+                )
             ]
     if at != start:
         return [f"{start - at} bytes stand before its directory that the directory does not name"]

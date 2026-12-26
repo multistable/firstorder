@@ -69,12 +69,12 @@ def stored(
         "digest": f"sha256:{digest}",
         "size": len(data),
     }
-    if platform:
+    if platform is not None:
         descriptor["platform"] = platform
     return descriptor
 
 
-def stand_in(
+def stand_in(  # noqa: PLR0913 -- a keyword for each fault that a case plants
     runs: dict[str, object] | None = None,
     *,
     again: bool = False,
@@ -214,13 +214,14 @@ def image_cases(release: Release) -> Cases:
         built: list[float] = []
         made = image(release, root / "wheels", notices, root / "made", build=stand_in(built=built))
         index = made[1].read_bytes()
+        with tarfile.open(made[0]) as archive:
+            names = archive.getnames()
         results.append(
             (
                 "an image whose two builds are the same bytes is written, built twice",
                 len(built) == 2
                 and [path.name for path in made] == [release.image_archive(), release.image_index()]
-                and f"blobs/sha256/{hashlib.sha256(index).hexdigest()}"
-                in tarfile.open(made[0]).getnames(),
+                and f"blobs/sha256/{hashlib.sha256(index).hexdigest()}" in names,
             )
         )
         results.append(
@@ -259,8 +260,10 @@ def refusals(release: Release, root: Path, notices: Notices, programs: dict[str,
             says(stand_in(more="riscv64"), "the image index holds the platforms"),
         ),
         (
-            "an image whose layer names its program `.firstorder` or `../firstorder`, "
-            "and not `firstorder`, is refused",
+            (
+                "an image whose layer names its program `.firstorder` or `../firstorder`, "
+                "and not `firstorder`, is refused"
+            ),
             all(
                 says(stand_in(at=at), f"does not hold the `{PROGRAM}`")
                 for at in (f".{PROGRAM}", f"../{PROGRAM}")
@@ -370,8 +373,10 @@ def label_case() -> Cases:
             label, _ = committed(ours)
     return [
         (
-            "the image is labelled with its checkout's commit, though a hook's `GIT_DIR` names "
-            "another repository",
+            (
+                "the image is labelled with its checkout's commit, though a hook's `GIT_DIR` names "
+                "another repository"
+            ),
             heads[0] != heads[1] and label == heads[0],
         )
     ]

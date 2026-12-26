@@ -2,8 +2,8 @@
 """The cases of what PyPI holds of a development build's version, and what is left to upload."""
 
 import json
-from email.message import Message
 import urllib.error
+from email.message import Message
 
 from producer.cases.outcomes import Cases, refusal
 from producer.pypi import BUMP, PYPI, Fetch, held_sums, left_to_upload, read_pypi, read_sums
@@ -22,9 +22,10 @@ def answering(status: int = 200, body: bytes = b"") -> Fetch:
     return get
 
 
-def silent(address: str) -> bytes:
+def silent(_: str) -> bytes:
     """A stand-in for PyPI that does not answer."""
-    raise urllib.error.URLError("no answer")
+    why = "no answer"
+    raise urllib.error.URLError(why)
 
 
 def pypi_cases(release: Release) -> Cases:
