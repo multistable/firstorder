@@ -122,8 +122,10 @@ impl GitHub {
     }
 
     /// Returns the span of one call to GitHub, the forge's one call outward: named, and its fields named, as OpenTelemetry's semantic conventions name those of a client of HTTP, so named by its method and its path's template, `CALLED`. It names no pull and no account: in place of the address that was asked, `url.full`, it holds the template of its path, `url.template`. The answer's status and the failure's type are recorded on it once known.
+    ///
+    /// It is opened at `debug`, since a call outward is detail that an operator asks for, and a log line at `info` or above names what happened by an `event`.
     fn span(&self) -> Span {
-        tracing::info_span!(
+        tracing::debug_span!(
             CALLED,
             "http.request.method" = "GET",
             "server.address" = self.host.as_str(),
@@ -134,7 +136,7 @@ impl GitHub {
         )
     }
 
-    /// Returns what GitHub holds of `pull` at `path`, asked once, or why it gave none, and records on the span that the asking is in the status where one came, and the type of the failure where it failed: the status where it is no success, else `unreachable`.
+    /// Returns what GitHub holds of `pull` at `path`, asked once, or why it gave none, and records on the span that the asking is in the status where one came, and the type of the failure where the request failed, the two that it reports: the status where it is no success, and `unreachable` where no answer came or its body failed as it was received. A success whose body the adapter cannot read is no failure of the request, which completed successfully, so the span records no failure's type for it, as the conventions ask; the call answers that the forge's answer is unreadable.
     async fn asked(&self, pull: &PullRef, path: String) -> Result<PullFound, Unanswered> {
         let span = Span::current();
         let unreachable = |_| {
