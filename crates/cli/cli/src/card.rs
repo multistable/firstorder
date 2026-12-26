@@ -79,7 +79,7 @@ fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Refused>> {
         })
 }
 
-/// A command to one card, as its leaf reads its line, but for what the leaf makes once the run has its key, [`Made`].
+/// A command to one card, as its leaf reads its line, but for what the leaf makes once the run has its key, [`Made`]. A leaf says nothing here of what is printed: the command's form does.
 pub(crate) struct Sending<'a> {
     /// The leaf's entry of the list, whose form takes `--expect` and `--key`.
     pub(crate) entry: &'a Command,
@@ -87,10 +87,6 @@ pub(crate) struct Sending<'a> {
     pub(crate) given: &'a Given<'a>,
     /// The card, by its id or its key.
     pub(crate) card: &'a str,
-    /// What the leaf prints of its own words, each under its name, after the card and before what is made; never a card's words.
-    pub(crate) args: Vec<(&'static str, Value)>,
-    /// The flags whose values are a card's words, which the line to run again holds as placeholders.
-    pub(crate) words: &'static [&'static str],
 }
 
 /// What a leaf makes of its words once the run has its key.
@@ -102,73 +98,30 @@ pub(crate) struct Made {
 }
 
 impl Sending<'_> {
-    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the card, the leaf's own arguments, the ids made, the revision and the key; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`again`] writes it among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints the card and the leaf's own arguments alone.
+    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints its arguments as they were typed, and no key or id that the run would have made.
     pub(crate) fn sent(
         self,
         program: &Program<'_>,
         make: impl FnOnce(&CommandKey) -> Result<Made, Box<Refused>>,
     ) -> Envelope<Read<Committed>> {
-        let named = |(name, value): (&str, Value)| (name.to_owned(), value);
-        let mut args = Map::from_iter([("card".to_owned(), Value::from(self.card))]);
-        args.extend(self.args.into_iter().map(named));
-        let read = key(self.given.value("--key"), program.keys).and_then(|key| {
+        let Self { entry, given, card } = self;
+        let read = key(given.value("--key"), program.keys).and_then(|key| {
             let built = make(&key)?;
-            Ok((key, built, expect(self.given.value("--expect"))?))
+            Ok((key, built, expect(given.value("--expect"))?))
         });
         let (key, Made { command, ids }, expect) = match read {
             Ok(read) => read,
-            Err(refused) => return refused.envelope(self.entry, args, None),
+            Err(refused) => return refused.envelope(entry, entry.args(given), None),
         };
-        args.extend(ids.into_iter().map(named));
+        let given = given.clone().with("--key", key.as_str());
+        let mut args = entry.args(&given);
+        args.extend(ids.into_iter().map(|(name, id)| (name.to_owned(), id)));
         if let Some(expect) = expect {
             args.insert("expect".to_owned(), Value::from(expect.get()));
         }
-        args.insert("key".to_owned(), Value::from(key.as_str()));
-        let sent = Client::new(program.transport).send(self.card, &command, &key, expect);
-        let again = again(self.entry, self.given, self.words, &key);
-        let next = vec![show(self.card)];
-        called(self.entry, self.card, sent, args, next, again)
-    }
-}
-
-/// Returns the line of `command` that gave `given`, to be run again under `key`: its words by place, then each flag that it gave, in the order of the command's form, as they were typed, each one word of a shell, and `--key` last. A flag of `words`, whose value is a card's words, has a placeholder in the value's place, which the caller fills with what it gave, since no line that the program writes holds a card's words.
-pub(crate) fn again(
-    command: &Command,
-    given: &Given<'_>,
-    words: &[&str],
-    key: &CommandKey,
-) -> NextAction {
-    let mut line = command.line();
-    let mut params = BTreeMap::new();
-    for place in &given.places {
-        line = format!("{line} {}", quoted(place));
-    }
-    for flag in command.form.flags.iter().map(|flag| flag.name) {
-        if flag == "--key" {
-            continue;
-        }
-        if given.alone.contains(flag) {
-            line = format!("{line} {flag}");
-        }
-        let Some(value) = given.value(flag) else {
-            continue;
-        };
-        if words.contains(&flag) {
-            let name = flag.trim_start_matches('-');
-            line = format!("{line} {flag} <{name}>");
-            let param = Param {
-                description: Some(format!("The {name} that was given before.")),
-                ..Param::default()
-            };
-            params.insert(name.to_owned(), param);
-        } else {
-            line = format!("{line} {flag} {}", quoted(value));
-        }
-    }
-    line = format!("{line} --key {}", quoted(key.as_str()));
-    NextAction {
-        params: (!params.is_empty()).then_some(params),
-        ..NextAction::literal(&line, command.says)
+        let sent = Client::new(program.transport).send(card, &command, &key, expect);
+        let next = vec![show(card)];
+        called(entry, card, sent, args, next, entry.again(&given))
     }
 }
 
