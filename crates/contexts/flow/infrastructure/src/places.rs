@@ -30,7 +30,7 @@ pub(crate) async fn followed(
     Ok((unit, place))
 }
 
-/// Returns the engine's place in each organisation's log where it has followed a line there, by ascending id, as the cell's `places` says, in `reading`, which is bound to no organisation, so that the row rule's read across organisations gives it every organisation's row. A row at 0, which is no place, is left out.
+/// Returns the engine's place in each organisation's log where it has followed a line there, by ascending id, as the cell's `places` says, in `reading`, which is bound to no organisation, so that it gives every organisation's row to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds. A row at 0, which is no place, is left out.
 ///
 /// # Errors
 ///
