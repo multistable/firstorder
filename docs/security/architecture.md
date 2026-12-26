@@ -61,7 +61,7 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 - **A forge's metadata never reaches a shell:** branch names, titles and paths are passed as arguments.
 - **A screen loads nothing remote in an agent's text.** A screen's content policy takes images from its own origin alone, and an agent's text is drawn as text, with no markup of its own: a policy covers a whole screen, so the second is needed as well as the first.
 
-**Built today:** the log keeps a card's words as they were given, and what is answered of a card says which of its title, its body, its comments and its asks hold hidden text, whoever wrote them ([`board.md`](../spec/board.md#laws), law 51). No line of the log is flagged, no screen shows the flag, and nothing else of this part is built.
+**Built today:** the log keeps a card's words as they were given, and what is answered of a card says which of its title, its body, its comments and its asks hold hidden text, whoever wrote them ([`board.md`](../spec/board.md#laws), law 52). No line of the log is flagged, no screen shows the flag, and nothing else of this part is built.
 
 ## Keys and tokens
 
