@@ -168,8 +168,10 @@ impl Both {
             Box::pin(self.due(EVER)),
             Box::pin(unfollowed),
         );
-        let Some(Read::Card(read)) = read.unwrap() else {
-            panic!("the card does not read")
+        let read = match read.unwrap() {
+            Some(Read::Card(read)) => read,
+            Some(Read::Newer { kind, v }) => panic!("the card holds a newer line: {kind} {v}"),
+            None => panic!("the board does not hold the card"),
         };
         Kept {
             role: read.role,
