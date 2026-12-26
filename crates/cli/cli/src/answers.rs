@@ -25,7 +25,7 @@ mod listing;
 /// The program's name, as a caller types it: each command's line opens with it, as [`Command::line`] gives it.
 pub(crate) const PROGRAM: &str = "firstorder";
 
-/// The variable of the program's environment that says which log lines the program writes on standard error, beside its answer on standard output, in the syntax of `tracing-subscriber`'s filter of targets: a bare level, which is the program's own targets' alone, a `<target>=<level>`, or a list of them, by commas. Empty, it is the default; a bare word that is no level, which the filter would read as a target, is unread. The program's host reads it, and sets up its one logger by it.
+/// The variable of the program's environment that says which log lines the program writes on standard error, beside its answer on standard output. Its reader is the host's one logger; what a caller sets it to is said in `.agents/skills/writing-clis/references/the-answer.md`.
 pub const LOG_VARIABLE: &str = "FIRSTORDER_LOG";
 
 /// The parts of the program that the commands are answered with, which its host makes once. A part enters here with the first command that needs it.
