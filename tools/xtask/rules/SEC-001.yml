@@ -3,15 +3,13 @@
 # or in a list of arguments that hands it a script to run, as `"sh", "-c"`. A list of shells'
 # names, and another program's own `-c`, are none.
 #
-# The tests may start one, since they write the script themselves. `container.rs` starts one
-# by name: the wait on a container's server is a loop, which needs a shell, it runs inside that
-# container, and every word of it is a constant of the tool's.
+# The tests may start one, since they write the script themselves.
 id: SEC-001
 language: rust
 severity: error
 message: The code starts a shell, which reads the words that it is given as a program.
 note: Start the program that the shell would start, by its name, and give it each value as an argument of its own, by `Command::new` and `args`.
-ignores: ["**/tests/**", "**/tests.rs", "tools/xtask/src/verify/postgres/container.rs"]
+ignores: ["**/tests/**", "**/tests.rs"]
 utils:
   shell:
     any: [{ kind: string_literal }, { kind: raw_string_literal }]
