@@ -71,11 +71,11 @@ pub use file::{Attach, Bytes, FileAttached};
 pub use holder::{
     Assign, Assignment, CardAssigned, CardHandedBack, CardTaken, HandBack, Holder, Take,
 };
-pub(crate) use ids::name;
 pub use ids::{
     ActorId, AskId, BoardId, CardId, CardType, ChannelId, CheckName, CommandKey, CommentId, FileId,
     LinkId, LinkKind, OptionKey, TagName,
 };
+pub(crate) use ids::{id, name};
 pub use key::{CardKey, Prefix};
 pub use line::{GREATEST_EXACT, PolicyNumber, Seq, Spot, Via};
 pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
