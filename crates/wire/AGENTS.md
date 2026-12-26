@@ -29,14 +29,14 @@ Owns:
 - **published language**: the shapes that leave the program, each stated by a type here and by the schema it writes. A **shape** is one of them.
 - **contract**: what firstorder publishes and keeps; [`contracts/`](../../contracts/describe.json) holds the generated form of each that this crate states.
 - **address (of an endpoint)**: where a router mounts one: its method and its path, whose parts in braces a caller fills. The endpoints of a card's commands share one. `Address`.
-- **row (of the endpoints' table)**: one endpoint, as `Endpoint` states it: its **collection (of an endpoint)**, `cards`, which need hold no object; its **act (of an endpoint)** there, a command's name or `read`; its address; and what it asks, takes and answers.
-- **envelope**: the one JSON object that every command answers, on one line. It is `Answered` or `Refused`: `ok`, `command` and `args`; then `result`, or `error` and `fix`; then `next_actions`.
+- **row (of the endpoints' table)**: one endpoint, `Endpoint`: its **collection (of an endpoint)**, `cards`, which need hold no object; its **act (of an endpoint)** there, a command's name or `read`; its address; and what it asks, takes and answers.
+- **envelope**: the one JSON object that every command answers, on one line, `Answered` or `Refused`: `ok`, `command` and `args`; then `result`, or `error` and `fix`; then `next_actions`.
 - **refusal**: what an envelope holds as its `error` where the command did not do as asked: its `code`, its `class`, a `message`, `retryable`, and where they apply `details` and a `reason`.
 - **code**: the one word of a refusal that a caller branches on, from a set that may grow; `Code` gives each its sentence.
 - **reason (of a refusal)**: a finer cause where the code groups several.
 - **problem**: one thing wrong with what a judge refused: its `file`, where there is one; its `location`: `whole`, `text` with a `line` and a `column`, or `value` with a `pointer`; a `message`; and its `code`, where its judge has one for each. A judge that finds every problem refuses once, its `details` the `problems`, by the first one's code where each has one. `Problem`, `Location`, `Problems`.
 - **class (of a refusal)**: the group of codes that a caller treats alike, from a set that may grow, `Class`, which follows from the code; the exit and HTTP statuses and whether to retry follow from it. Absent from an older program's refusal.
-- **entry**: one line of the log as it leaves the program: its `seq` in the whole log; its spot, as `card` and `revision`; `at`; the `actor`; `via`; its event's `kind` and `payload`; the number of the `policy` that judged it; and its `cause`, the `seq` of the line that led to it.
+- **entry**: one line of the log as it leaves the program: its `seq` in the whole log; its spot; `at`; the `actor`; `via`; its event's `kind` and `payload`; the number of the `policy` that judged it; and its `cause`, the `seq` of the line that led to it.
 - **spot (of an entry)**: the card a line is about and its revision after it, `card` and `revision`: both, or neither on a line about the install. `Spot`.
 - **payload (of an entry)**: the fields of what happened, as its kind has them, which the definition named for the kind states. A card's or a comment's own words are its `body`, which the board states.
 - **v (of a stored payload)**: which shape of its kind the store wrote a payload in, from 1; `Event::KINDS` gives it to the store, and no entry carries it.
@@ -47,7 +47,7 @@ Owns:
 - **forge answer**: `dev read`'s answer for one pull: `ForgeAnswer`.
 - **next action**: a command to run next: `command`, a one-sentence `description`, and `params` where it has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
-- **description (of the program)**: what `describe` answers, `Description`; a `description` in small letters is a next action's or a placeholder's sentence.
+- **description (of the program)**: what `describe` answers, `Description`: `name`, `version`, `rows`, `contexts` and `layers`; a `description` in small letters is a next action's or a placeholder's sentence.
 - **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past `Listing::MOST`. Flow's page owns **listed (of a claim)** and flow's `Listing`, another sense.
 - **served**: what `serve` answers last, `Served`: `listened` and `policy`. A **saying** is a line before it, `Saying`, sorted under `said`: where it listens, then each stand-by.
 - **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.
