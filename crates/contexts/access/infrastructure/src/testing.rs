@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of access's store and of its application take of it, under the feature `testing`: an empty database of access's shape, made by the test database of `firstorder-pg` with access's two database roles, whose store runs as one of the two or as the migrations' database role, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, one made with its members, and the members that it keeps.
+//! What the tests of access's store and of its application take of it, under the feature `testing`: an empty database of access's shape, made by the store's test database of `firstorder-pg`, whose store runs as one of access's two database roles or as the migrations' database role, which owns the tables and makes an organisation, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, one made with its members, and the members that it keeps.
 //!
 //! The statements here are the tests' own, sent as text and not checked as the crate is built, as those of the store's own tests are.
 
@@ -7,7 +7,8 @@ use std::future::Future;
 
 use access_ports::suite::Stores;
 use jiff::Timestamp;
-use pg::{Bound, Database, Failure as Postgres, TestDatabase, Transaction, Unmade};
+pub use pg::DatabaseRole;
+use pg::{Bound, Database, Failure as Postgres, StoreDatabase, TestDatabase, Transaction, Unmade};
 use uuid::Uuid;
 use wire::Time;
 use wire::access::OrganisationId;
@@ -15,79 +16,63 @@ use wire::board::ActorId;
 
 use crate::{PostgresStore, migrate};
 
-/// Which database role a store runs as: one of access's two, or the migrations' database role, which owns the tables and makes an organisation.
-#[derive(Clone, Copy, Debug)]
-pub enum DatabaseRole {
-    /// The callers'.
-    Callers,
-    /// The platform's.
-    Platform,
-    /// The migrations' database role, the test database's owner.
-    Migrations,
-}
-
 /// An empty database of its own on the tests' server, brought to access's shape, whose store runs as one of access's two database roles, or as the migrations' database role.
 pub struct Empty {
-    /// The database.
-    test: TestDatabase,
-    /// The database as the database role that the store runs as takes it.
-    served: Database,
+    /// The database, and the database role that the store runs as.
+    database: StoreDatabase,
 }
 
 impl Empty {
-    /// Makes the database, runs access's migrations on it as the migrations' database role, and runs the store as the callers' database role, which serves every caller but the platform.
+    /// Makes the database, runs access's migrations on it as the migrations' database role, and runs the store as the callers' database role, the default of [`StoreDatabase`], which serves every caller but the platform.
     ///
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
     pub async fn create() -> Result<Self, Unmade<access_ports::Failure>> {
-        Self::create_as(DatabaseRole::Callers).await
+        let made = StoreDatabase::create(TestDatabase::TIMEOUTS).await;
+        Self::shaped(made.map_err(Unmade::Server)?).await
     }
 
-    /// Makes the database with access's two database roles, runs access's migrations on it as the migrations' database role, told the two, and runs the store as `role`. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
+    /// Makes the database, runs access's migrations on it as the migrations' database role, told access's two database roles, and runs the store as `role`.
     ///
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
     pub async fn create_as(role: DatabaseRole) -> Result<Self, Unmade<access_ports::Failure>> {
-        let roles = TestDatabase::ROLES;
-        let test =
-            TestDatabase::create_with(TestDatabase::TIMEOUTS, &[roles.callers, roles.platform])
-                .await
-                .map_err(Unmade::Server)?;
-        migrate(test.database(), roles)
+        let made = StoreDatabase::create_as(TestDatabase::TIMEOUTS, role).await;
+        Self::shaped(made.map_err(Unmade::Server)?).await
+    }
+
+    /// Runs access's migrations on `database`, as its owner.
+    async fn shaped(database: StoreDatabase) -> Result<Self, Unmade<access_ports::Failure>> {
+        migrate(database.test().database(), TestDatabase::ROLES)
             .await
             .map_err(Unmade::Shape)?;
-        let served = taken(&test, role);
-        Ok(Self { test, served })
+        Ok(Self { database })
     }
 
     /// Returns the database as `role` takes it, whichever the store runs as.
-    ///
-    /// # Panics
-    ///
-    /// Never: the test database is made with both of access's database roles.
     #[must_use]
     pub fn as_role(&self, role: DatabaseRole) -> Database {
-        taken(&self.test, role)
+        self.database.as_role(role)
     }
 
     /// Returns the database as the migrations' database role takes it, for what only Postgres shows.
     #[must_use]
     pub const fn database(&self) -> &Database {
-        self.test.database()
+        self.database.test().database()
     }
 
     /// Returns the database as the store's database role takes it.
     #[must_use]
     pub const fn served(&self) -> &Database {
-        &self.served
+        self.database.served()
     }
 
     /// Returns the database as the store's database role takes it, bound to the organisation `id`, as [`crate::bound`] binds it.
     #[must_use]
     pub fn bound(&self, id: &OrganisationId) -> Bound {
-        crate::bound(self.served.clone(), id)
+        crate::bound(self.served().clone(), id)
     }
 
     /// Begins a unit bound to the organisation `id`, as the board's store of that organisation begins one, which reads the server's clock, so that a token kept in it is live by the database's clock as it is read.
@@ -181,24 +166,7 @@ impl Empty {
     ///
     /// The server's failure, where it could not drop it.
     pub async fn remove(self) -> Result<(), Postgres> {
-        self.test.remove().await
-    }
-}
-
-/// Returns `test` as `role` takes it.
-#[expect(
-    clippy::expect_used,
-    reason = "the test database is made with both of access's database roles, and a test fails where one is not"
-)]
-fn taken(test: &TestDatabase, role: DatabaseRole) -> Database {
-    match role {
-        DatabaseRole::Callers => test
-            .as_role(TestDatabase::ROLES.callers)
-            .expect("The test database was made with the callers' database role."),
-        DatabaseRole::Platform => test
-            .as_role(TestDatabase::ROLES.platform)
-            .expect("The test database was made with the platform's database role."),
-        DatabaseRole::Migrations => test.database().clone(),
+        self.database.remove().await
     }
 }
 
@@ -242,7 +210,7 @@ impl Stores for Empty {
     }
 
     fn waiting(&self) -> impl Future<Output = ()> {
-        self.test.waiting()
+        self.database.test().waiting()
     }
 
     /// Marks the organisation removed as [`Empty::mark_removed`] marks it, by the database's clock.

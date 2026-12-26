@@ -41,20 +41,11 @@ impl Cell for PostgresCell {
             .map_err(|error| of(&error))?;
         reading.finish().await.map_err(read)?;
         rows.into_iter()
-            .map(|row| Ok((organisation(&row.org)?, head(row.seq)?)))
+            .map(|row| {
+                let id = OrganisationId::from_str(&row.org)
+                    .map_err(|refusal| Failure::Corrupt(refusal.to_string()))?;
+                Ok((id, head(row.seq)?))
+            })
             .collect()
     }
-}
-
-/// Returns the organisation whose id a row's column `org` holds.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where it is no organisation's id.
-fn organisation(org: &str) -> Result<OrganisationId, Failure> {
-    OrganisationId::from_str(org).map_err(|_| {
-        Failure::Corrupt(format!(
-            "A row's organisation, {org:?}, is no organisation's id."
-        ))
-    })
 }

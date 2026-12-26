@@ -9,7 +9,7 @@ use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, PostgresStore, bound, migrate};
-use pg::{Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed};
+use pg::{Failure as Postgres, StoreDatabase, TestDatabase, Unmigrated, catalogue, keyed};
 use sqlx::AssertSqlSafe;
 
 use crate::apart::id;
@@ -52,6 +52,36 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
     CROSS JOIN LATERAL aclexplode(t.attacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
     WHERE s.nspname = 'public' AND a.grantee <> c.relowner
     ORDER BY 1, 2, 3";
+
+/// The store runs as the database role that a test makes it as, and as the callers' where the test names none.
+///
+/// Scenario: an empty database of access's shape is made with no database role named, one with the platform's named and one with the migrations'; a unit of the store on each, and one bound to no organisation, read the role that they run as.
+///
+/// Expected behavior:
+/// - with none named, both run as the callers' database role; with one named, as that one.
+#[tokio::test]
+async fn the_store_runs_as_the_database_role_that_it_is_made_as() {
+    let mut ran = Vec::new();
+    for made in [
+        Empty::create().await,
+        Empty::create_as(DatabaseRole::Platform).await,
+        Empty::create_as(DatabaseRole::Migrations).await,
+    ] {
+        let empty = made.unwrap();
+        for mut unit in [empty.begin(at(0, 0)).await, empty.unbound().await] {
+            let role: String = sqlx::query_scalar("SELECT current_user::text")
+                .fetch_one(unit.connection())
+                .await
+                .unwrap();
+            ran.push(role);
+        }
+        empty.remove().await.unwrap();
+    }
+
+    let (callers, platform) = (TestDatabase::ROLES.callers, TestDatabase::ROLES.platform);
+    let owner = "firstorder_test_owner";
+    assert_eq!(ran, [callers, callers, platform, platform, owner, owner]);
+}
 
 /// Access's migrations leave its two database roles passing no row rule by.
 ///
@@ -163,12 +193,8 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
 /// - the third runs, and the callers' database role finds no token kept.
 #[tokio::test]
 async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
-    let test = TestDatabase::create_with(
-        TestDatabase::TIMEOUTS,
-        &[TestDatabase::ROLES.callers, TestDatabase::ROLES.platform],
-    )
-    .await
-    .unwrap();
+    let made = StoreDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    let test = made.test();
     let untold = pg::migrate(test.database(), HISTORY, sqlx::migrate!(), &[]).await;
     let half = pg::migrate(
         test.database(),
@@ -179,11 +205,10 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
     .await;
     let tables = test.tables().await.unwrap();
     migrate(test.database(), TestDatabase::ROLES).await.unwrap();
-    let callers = test.as_role(TestDatabase::ROLES.callers).unwrap();
-    let found = PostgresStore::new(bound(callers, &id("test")))
+    let found = PostgresStore::new(bound(made.served().clone(), &id("test")))
         .token(&token(1).hash())
         .await;
-    test.remove().await.unwrap();
+    made.remove().await.unwrap();
 
     let refused = Err(Unmigrated::Failed(Postgres::Reported {
         code: Some("P0001".to_owned()),

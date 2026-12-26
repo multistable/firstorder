@@ -71,7 +71,7 @@ impl Empty {
     pub fn spawn(&self, test: &str) -> io::Result<Child> {
         let process = Command::new(env::current_exe()?)
             .args([test, "--exact", "--test-threads=1"])
-            .env(DATABASE, self.test.name())
+            .env(DATABASE, self.database.test().name())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -85,7 +85,7 @@ impl Empty {
     ///
     /// The server's failure, where the lock could not be taken.
     pub async fn hold(&self, lock: &Lock) -> Result<Held, Postgres> {
-        let mut transaction = self.test.database().begin().await?;
+        let mut transaction = self.database().begin().await?;
         let org = TestDatabase::key().as_str().to_owned();
         let statement = match lock {
             Lock::Key(actor, key) => {
@@ -125,7 +125,7 @@ impl Empty {
     ///
     /// The server's failure, where it could not be asked.
     pub async fn waiter(&self) -> Result<Option<i32>, Postgres> {
-        self.test.waiter().await
+        self.database.test().waiter().await
     }
 
     /// Returns whether the server has ended the session of the process id `pid`, once it has, as [`TestDatabase::ended`] asks it: a session whose program was ended lives until the server next speaks to it, as when the lock that it waited for is let go.
@@ -134,7 +134,7 @@ impl Empty {
     ///
     /// The server's failure, where it could not be asked.
     pub async fn ended(&self, pid: i32) -> Result<bool, Postgres> {
-        self.test.ended(pid).await
+        self.database.test().ended(pid).await
     }
 }
 

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use board_ports::suite::{Stores, board, card, created, incompressible};
 use board_ports::{Failure, Line, Replay, Store};
-use firstorder_board_infrastructure::testing::Empty;
+use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_board_infrastructure::{HISTORY, PostgresStore, migrate};
 use pg::{TestDatabase, Timeouts};
 use serde_json::json;
@@ -232,7 +232,7 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
 
 /// A unit whose connection the server ended is `Lost`.
 ///
-/// Scenario: a unit begins; another session of the database ends the unit's connection; the unit locks `main`.
+/// Scenario: a unit begins; another session of the database, of the same database role, as Postgres asks of a session that ends another's, ends the unit's connection; the unit locks `main`.
 ///
 /// Expected behavior:
 /// - the lock is `Lost`.
@@ -245,7 +245,7 @@ async fn a_unit_whose_connection_went_is_lost() {
         .fetch_one(unit.connection())
         .await
         .unwrap();
-    let mut ending = empty.database().begin().await.unwrap();
+    let mut ending = empty.as_role(DatabaseRole::Callers).begin().await.unwrap();
     let ended: bool = sqlx::query_scalar("SELECT pg_terminate_backend($1)")
         .bind(pid)
         .fetch_one(ending.connection())

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the board's store, of the contexts above and of the host take of it, under the feature `testing`: an empty database of the board's shape, or of none, made by the test database of `firstorder-pg` with the board's two database roles and held to the port's suite, whose store runs as the migrations' role or as the callers' database role, and which either database role takes too; and the means to end a process of the tests in the middle of a unit ([`ended`]).
+//! What the tests of the board's store, of the contexts above and of the host take of it, under the feature `testing`: an empty database of the board's shape, or of none, made by the store's test database of `firstorder-pg` and held to the port's suite, whose store runs as the callers' database role unless a test names another, and which each database role takes too; and the means to end a process of the tests in the middle of a unit ([`ended`]).
 //!
 //! The statements here are the tests' own, sent as text and not checked as the crate is built, as those of the store's own tests are.
 
@@ -10,7 +10,11 @@ use std::process::Command;
 
 use board_ports::suite::{ByHand, Stores};
 use jiff::Timestamp;
-use pg::{Bound, Failure as Postgres, Key, NotMade, TestDatabase, Timeouts, Transaction, Unmade};
+pub use pg::DatabaseRole;
+use pg::{
+    Bound, Failure as Postgres, Key, NotMade, StoreDatabase, TestDatabase, Timeouts, Transaction,
+    Unmade,
+};
 use sqlx::AssertSqlSafe;
 use wire::Time;
 use wire::access::OrganisationId;
@@ -29,93 +33,77 @@ const LINE: &str = "WITH head AS (INSERT INTO head AS kept (org, seq) VALUES ($1
     FROM head LEFT JOIN card ON true
     WHERE $2::uuid IS NULL OR card.id IS NOT NULL";
 
-/// An empty database of its own on the tests' server, brought to the board's shape or, made [`Empty::unshaped`], to none, with the store on it, which runs as the migrations' role or as the callers' database role.
+/// An empty database of its own on the tests' server, brought to the board's shape or, made [`Empty::unshaped`], to none, with the store on it, which runs as the callers' database role unless the test names another.
 pub struct Empty {
-    /// The database.
-    test: TestDatabase,
-    /// The database as the database role that the store runs as takes it.
-    served: pg::Database,
+    /// The database, and the database role that the store runs as.
+    database: StoreDatabase,
     /// The database as the database role that the cell's side of the store runs as takes it.
     across: pg::Database,
 }
 
-/// Which database role a store runs as: the callers', which a row rule binds, or the migrations' role, the test database's owner, which no row rule binds. A clause that holds organisations apart runs as each, as access's do: as the first, it holds that the grants serve the store's calls and that the rule keeps the rows apart; as the second, that the store's own statements do, which name their organisation, since there no rule does.
-#[derive(Clone, Copy, Debug)]
-pub enum DatabaseRole {
-    /// The callers', which serves every caller but the platform, and keeps and reads all that the clauses of organisations kept apart keep and read; a clause that keeps a line of the engine's kinds is refused it. The platform's keeps no card or policy, and so runs no clause that makes one; it runs the cell's side beside such a store, which reads every organisation's head by the row rule's read across organisations.
-    Callers,
-    /// The migrations' role, the test database's owner, as which the cell's side runs too.
-    Migrations,
-}
-
 impl Empty {
-    /// Makes an empty database on the tests' server, and runs the board's migrations on it as the migrations' role, told the board's two database roles; the store runs as the migrations' role.
+    /// Makes an empty database on the tests' server, and runs the board's migrations on it as the migrations' database role, told the board's two database roles; the store runs as the callers' database role, the default of [`StoreDatabase`], and the cell's side as [`Empty::create_as`] says.
     ///
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
     pub async fn create() -> Result<Self, Unmade<board_ports::Failure>> {
-        Self::create_as(DatabaseRole::Migrations).await
+        let made = Self::unshaped(TestDatabase::TIMEOUTS).await;
+        made.map_err(Unmade::Server)?.shaped().await
     }
 
-    /// Makes an empty database on the tests' server, and runs the board's migrations on it as the migrations' role, told the board's two database roles; the store runs as `role`, its units, those of the store of another organisation and those bound to none alike, and the cell's side as [`DatabaseRole`] says.
+    /// Makes an empty database on the tests' server, and runs the board's migrations on it as the migrations' database role, told the board's two database roles; the store runs as `role`, its units, those of the store of another organisation and those bound to none alike. The cell's side runs as the platform's database role, which reads every head by the row rule's read across organisations, or, where the store runs as the migrations' database role, as that one.
+    ///
+    /// A clause that holds organisations apart runs as the callers' database role, which holds that the grants serve the store's calls and that the row rule keeps the rows apart, and again as the migrations', which holds that the store's own statements do, which name their organisation. A clause that keeps a line of the engine's kinds is refused it as the callers' database role; and the platform's keeps no card and no policy, so that no clause that makes one runs as it.
     ///
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
-    ///
-    /// # Panics
-    ///
-    /// Never: the test database is made with both of the board's database roles.
-    #[expect(
-        clippy::expect_used,
-        reason = "the test database is made with the board's two database roles, so it gives the database as each"
-    )]
     pub async fn create_as(role: DatabaseRole) -> Result<Self, Unmade<board_ports::Failure>> {
-        let mut empty = Self::unshaped(TestDatabase::TIMEOUTS)
+        let made = StoreDatabase::create_as(TestDatabase::TIMEOUTS, role).await;
+        let across = match role {
+            DatabaseRole::Callers | DatabaseRole::Platform => DatabaseRole::Platform,
+            DatabaseRole::Migrations => DatabaseRole::Migrations,
+        };
+        Self::over(made.map_err(Unmade::Server)?, across)
+            .shaped()
             .await
-            .map_err(Unmade::Server)?;
-        migrate(empty.database(), TestDatabase::ROLES)
-            .await
-            .map_err(Unmade::Shape)?;
-        if let DatabaseRole::Callers = role {
-            let taken = |role| {
-                empty
-                    .as_role(role)
-                    .expect("The test database is made with the board's two database roles.")
-            };
-            let roles = TestDatabase::ROLES;
-            (empty.served, empty.across) = (taken(roles.callers), taken(roles.platform));
-        }
-        Ok(empty)
     }
 
-    /// Makes an empty database on the tests' server, with the board's two database roles, whose units wait for a lock and sit idle as `timeouts` say, and runs none of the board's migrations on it. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
+    /// Makes an empty database on the tests' server, whose units wait for a lock and sit idle as `timeouts` say, and runs none of the board's migrations on it: the store runs as [`Empty::create`] says.
     ///
     /// # Errors
     ///
     /// Where the tests' server is not named or fails, as the sentence of `firstorder-pg` says.
     pub async fn unshaped(timeouts: Timeouts) -> Result<Self, NotMade> {
-        let roles = TestDatabase::ROLES;
-        let test = TestDatabase::create_with(timeouts, &[roles.callers, roles.platform]).await?;
-        let (served, across) = (test.database().clone(), test.database().clone());
-        Ok(Self {
-            test,
-            served,
-            across,
-        })
+        let database = StoreDatabase::create(timeouts).await?;
+        Ok(Self::over(database, DatabaseRole::Platform))
     }
 
-    /// Returns the database, for what only Postgres shows.
+    /// Returns `database` with the store on it, whose cell's side runs as `across`.
+    fn over(database: StoreDatabase, across: DatabaseRole) -> Self {
+        let across = database.as_role(across);
+        Self { database, across }
+    }
+
+    /// Runs the board's migrations on the database, as its owner.
+    async fn shaped(self) -> Result<Self, Unmade<board_ports::Failure>> {
+        migrate(self.database(), TestDatabase::ROLES)
+            .await
+            .map_err(Unmade::Shape)?;
+        Ok(self)
+    }
+
+    /// Returns the database as the migrations' database role takes it, which owns the tables, for what only Postgres shows.
     #[must_use]
     pub const fn database(&self) -> &pg::Database {
-        self.test.database()
+        self.database.test().database()
     }
 
     /// Returns the database bound to the tests' key, as the store is built from it, as the database role that the store runs as: for a store whose units take a time that the test fixes.
     #[must_use]
     pub fn bound(&self) -> Bound {
-        bound_on(self.served.clone(), TestDatabase::key())
+        bound_on(self.database.served().clone(), TestDatabase::key())
     }
 
     /// Returns the store on the database, whose units read the server's clock.
@@ -124,15 +112,15 @@ impl Empty {
         PostgresStore::new(self.bound())
     }
 
-    /// Returns the database as the database role `role` takes it, bound to no organisation, as [`TestDatabase::as_role`] does: none where the database was not made with that role, as one of the board's two, which `TestDatabase::ROLES` names.
+    /// Returns the database as the database role `role` takes it, bound to no organisation, whichever the store runs as.
     #[must_use]
-    pub fn as_role(&self, role: &str) -> Option<pg::Database> {
-        self.test.as_role(role)
+    pub fn as_role(&self, role: DatabaseRole) -> pg::Database {
+        self.database.as_role(role)
     }
 
     /// Gives `command` the database's whole address as the variable `variable` of the program's environment, as [`TestDatabase::hand_to`] does, so that a program that a test starts opens it.
     pub fn hand_to(&self, command: &mut Command, variable: &str) {
-        self.test.hand_to(command, variable);
+        self.database.test().hand_to(command, variable);
     }
 
     /// Runs `statements`, the test's own, in one transaction, and keeps it, as [`TestDatabase::kept`] does: what a test writes by hand that no unit of the store writes.
@@ -141,7 +129,7 @@ impl Empty {
     ///
     /// The server's failure, where a statement failed or the transaction was not kept.
     pub async fn kept(&self, statements: &'static str) -> Result<(), Postgres> {
-        self.test.kept(statements).await
+        self.database.test().kept(statements).await
     }
 
     /// Returns the names of the database's tables, in order, as [`TestDatabase::tables`] reads them.
@@ -150,7 +138,7 @@ impl Empty {
     ///
     /// The server's failure, where it could not be asked.
     pub async fn tables(&self) -> Result<Vec<String>, Postgres> {
-        self.test.tables().await
+        self.database.test().tables().await
     }
 
     /// Begins a transaction that holds the lock that a run of the board's migrations takes first, as [`TestDatabase::hold`] takes it, until the transaction ends.
@@ -159,7 +147,7 @@ impl Empty {
     ///
     /// The server's failure, [`Postgres::Busy`] among them where another session holds the lock past the unit's wait.
     pub async fn hold_migrations(&self) -> Result<pg::Transaction, Postgres> {
-        self.test.hold(HISTORY).await
+        self.database.test().hold(HISTORY).await
     }
 
     /// Returns the version of each of the board's migrations that the database's history holds, in order, as [`TestDatabase::versions`] reads them.
@@ -168,7 +156,7 @@ impl Empty {
     ///
     /// The server's failure, where it could not be asked.
     pub async fn versions(&self) -> Result<Vec<i64>, Postgres> {
-        self.test.versions(HISTORY).await
+        self.database.test().versions(HISTORY).await
     }
 
     /// Keeps in the database's history a migration one past the last that it holds, as a newer release that ran one would.
@@ -194,9 +182,9 @@ impl Empty {
             .await
     }
 
-    /// Runs `statement`, which changes the board's history, as the migrations' role, in a transaction of its own, and keeps it.
+    /// Runs `statement`, which changes the board's history, as the migrations' database role, in a transaction of its own, and keeps it.
     async fn changed_history(&self, statement: String) -> Result<(), Postgres> {
-        let mut transaction = self.test.database().begin().await?;
+        let mut transaction = self.database().begin().await?;
         sqlx::raw_sql(AssertSqlSafe(statement))
             .execute(transaction.connection())
             .await
@@ -210,12 +198,12 @@ impl Empty {
     ///
     /// The server's failure, where it could not drop it.
     pub async fn remove(self) -> Result<(), Postgres> {
-        self.test.remove().await
+        self.database.remove().await
     }
 
     /// Begins a transaction that passes the tables' references, since a write by hand stands for what a store that lost a row would hold.
     async fn by_hand(&self) -> Result<pg::Transaction, Postgres> {
-        let mut transaction = self.test.database().begin().await?;
+        let mut transaction = self.database().begin().await?;
         sqlx::raw_sql("SET LOCAL session_replication_role = replica")
             .execute(transaction.connection())
             .await
@@ -317,7 +305,7 @@ impl Stores for Empty {
 
     /// Returns the store of the organisation `id` on the database, as the database role that the store runs as takes it, bound to `id` by its id as its key, as `store_on` binds it.
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
-        store_on(self.served.clone(), key_of(id))
+        store_on(self.database.served().clone(), key_of(id))
     }
 
     /// Returns the cell's side on the database, as the database role that it runs as takes it, bound to no organisation.
@@ -327,7 +315,8 @@ impl Stores for Empty {
 
     /// Begins a unit on the database, as the database role that the store runs as takes it, bound to no organisation.
     async fn unbound(&self) -> Transaction {
-        self.served
+        self.database
+            .served()
             .begin()
             .await
             .expect("The server did not begin a unit bound to none.")
@@ -339,7 +328,7 @@ impl Stores for Empty {
 
     /// Returns the store of the organisation `id`, bound as `store_of` binds it, its clock fixed at `at`.
     fn fixed_of(&self, id: &OrganisationId, at: Time) -> PostgresStore {
-        fixed_on(&bound_to(self.served.clone(), id), at)
+        fixed_on(&bound_to(self.database.served().clone(), id), at)
     }
 
     fn both<A: Future, B: Future>(
@@ -351,7 +340,7 @@ impl Stores for Empty {
     }
 
     fn waiting(&self) -> impl Future<Output = ()> {
-        self.test.waiting()
+        self.database.test().waiting()
     }
 
     /// Writes `row` in a transaction that passes the tables' references, as [`Empty::by_hand`] begins it.

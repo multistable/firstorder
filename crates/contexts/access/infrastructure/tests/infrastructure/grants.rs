@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of the grants of its port's suite, each on an empty database of access's shape, as the callers' database role, which will give, revoke and read a grant in production; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of the grants: the rows that a grant and its revocation leave, that a database role that the row rule binds reaches them in their organisation's transactions alone, what each database role is refused of them, and a row that does not read.
+//! The store on Postgres, held to each clause of the grants of its port's suite, each on an empty database of access's shape, as the callers' database role; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of the grants: the rows that a grant and its revocation leave, that a database role that the row rule binds reaches them in their organisation's transactions alone, what each database role is refused of them, and a row that does not read.
 
 use access_ports::suite::{self, Stores, actor, at, at_board, members};
 use access_ports::{Failure, Store};
@@ -12,7 +12,7 @@ use crate::apart::{code, id};
 
 /// A member's grants are those kept for them and not revoked, in the order that they were given in.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -25,7 +25,7 @@ async fn a_grant_is_kept_and_read_until_it_is_revoked() {
 
 /// A revoked grant is kept, and read as revoked; a grant is revoked once, and only where it is kept.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -38,7 +38,7 @@ async fn a_revoked_grant_is_kept_and_read_as_revoked() {
 
 /// A grant kept or revoked in a unit that has not locked the grants is misused, and changes nothing.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -51,7 +51,7 @@ async fn a_grant_kept_or_revoked_without_the_grants_lock_is_misused() {
 
 /// A grant that the store keeps already is not kept again: it is `Corrupt`.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -64,7 +64,7 @@ async fn a_grant_kept_twice_is_corrupt() {
 
 /// A grant to an actor who is no member is `Corrupt`, and keeps nothing.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -77,7 +77,7 @@ async fn a_grant_to_an_actor_who_is_no_member_is_corrupt() {
 
 /// A grant given, or revoked, by an actor that no unit kept is `Corrupt`, and changes nothing.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -90,7 +90,7 @@ async fn a_grant_given_or_revoked_by_an_actor_that_no_unit_kept_is_corrupt() {
 
 /// A grant whose place, or whom it is to, this program does not know is `Corrupt`, and is not kept.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -103,7 +103,7 @@ async fn a_grant_to_whom_or_at_a_place_not_known_is_corrupt() {
 
 /// Of two units that lock the grants at once, the second waits until the first ends, and reads what it kept; a unit that only reads them waits for none.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -116,7 +116,7 @@ async fn of_two_units_that_lock_the_grants_at_once_the_second_waits() {
 
 /// One organisation's grants' lock keeps no unit of another waiting.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -129,7 +129,7 @@ async fn one_organisations_grants_lock_keeps_no_other_waiting() {
 
 /// An organisation's grants are not found under another's, as a database role that the row rule binds reads them.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.

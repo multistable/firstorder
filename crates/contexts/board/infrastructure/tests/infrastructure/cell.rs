@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cell's side of the store on Postgres, held to the clause of its port's suite as the platform's database role and as the migrations' role, and to what only Postgres shows of it: the callers' database role reads no head by it, the platform's writes none where it is bound to no organisation, and a row that does not read as its type is corrupt.
+//! The cell's side of the store on Postgres, held to the clause of its port's suite as the platform's database role and as the migrations' database role, and to what only Postgres shows of it: the callers' database role reads no head by it, the platform's writes none where it is bound to no organisation, and a row that does not read as its type is corrupt.
 
 use board_ports::suite::{self, Stores};
 use board_ports::{Cell, Failure};
 use firstorder_board_infrastructure::PostgresCell;
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
-use pg::TestDatabase;
 use sqlx::AssertSqlSafe;
 
 use crate::rule::code;
@@ -23,7 +22,7 @@ async fn the_cells_side_reads_every_organisations_head() {
     empty.remove().await.unwrap();
 }
 
-/// The cell's side reads the head of every organisation's log, by the store's own statement, as the migrations' role runs it, which no row rule binds.
+/// The cell's side reads the head of every organisation's log, by the store's own statement, as the migrations' database role runs it, which no row rule binds.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the cell's side and each organisation's store run as the migrations' database role.
 ///
@@ -50,16 +49,44 @@ async fn the_platforms_database_role_alone_reads_every_organisations_head() {
         .kept("INSERT INTO head (org, seq) VALUES ('acme', 4)")
         .await
         .unwrap();
-    let roles = TestDatabase::ROLES;
     let mut read = Vec::new();
-    for role in [roles.platform, roles.callers] {
-        let cell = PostgresCell::new(empty.as_role(role).unwrap());
+    for role in [DatabaseRole::Platform, DatabaseRole::Callers] {
+        let cell = PostgresCell::new(empty.as_role(role));
         read.push(numbers(&cell).await);
     }
     empty.remove().await.unwrap();
 
     let every = vec![("acme".to_owned(), Some(4)), ("local".to_owned(), None)];
     assert_eq!(read, [Ok(every), Ok(vec![])]);
+}
+
+/// The cell's side runs as the platform's database role beside a store that the row rule binds, and as the migrations' beside a store that runs as it.
+///
+/// Scenario: an empty database of the board's shape is made with no database role named, one with the callers' named and one with the migrations'; on each, the platform's database role is refused the reading of the heads, by hand; the cell's side then reads them.
+///
+/// Expected behavior:
+/// - with none named, and with the callers' named, the read is `Corrupt`, with the code of a right not held, `42501`;
+/// - with the migrations' named, it reads `local`'s head as none.
+#[tokio::test]
+async fn the_cells_side_runs_as_the_platforms_database_role_beside_a_store_that_the_rule_binds() {
+    let mut read = Vec::new();
+    for made in [
+        Empty::create().await,
+        Empty::create_as(DatabaseRole::Callers).await,
+        Empty::create_as(DatabaseRole::Migrations).await,
+    ] {
+        let empty = made.unwrap();
+        empty
+            .kept("REVOKE SELECT ON head FROM firstorder_test_platform")
+            .await
+            .unwrap();
+        read.push(numbers(&empty.cell()).await);
+        empty.remove().await.unwrap();
+    }
+
+    let not_held = Err(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
+    let local = Ok(vec![("local".to_owned(), None)]);
+    assert_eq!(read, [not_held.clone(), not_held, local]);
 }
 
 /// The platform's read of every organisation's head is a read alone: bound to no organisation, that database role moves no head, and makes none.
@@ -72,7 +99,7 @@ async fn the_platforms_database_role_alone_reads_every_organisations_head() {
 #[tokio::test]
 async fn the_platforms_database_role_bound_to_none_writes_no_head() {
     let empty = Empty::create().await.unwrap();
-    let database = empty.as_role(TestDatabase::ROLES.platform).unwrap();
+    let database = empty.as_role(DatabaseRole::Platform);
     let mut wrote = Vec::new();
     for statement in [
         "UPDATE head SET seq = 9",
@@ -114,7 +141,7 @@ async fn a_head_that_does_not_read_as_its_type_is_corrupt() {
 
     let corrupt = [
         "The `seq` -1 is no line's number.",
-        "A row's organisation, \"No Id\", is no organisation's id.",
+        "`No Id` is no organisation's id: an id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens.",
     ];
     assert_eq!(
         read,

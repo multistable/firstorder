@@ -45,7 +45,8 @@ pub(super) fn case(failure: Option<&Failure>) -> Option<&'static str> {
 pub(super) const OTHER: &str = "beta";
 
 /// Returns the organisation's id `id`.
-pub(super) fn organisation(id: &str) -> OrganisationId {
+#[must_use]
+pub fn organisation(id: &str) -> OrganisationId {
     sure(OrganisationId::from_str(id), "an organisation's id")
 }
 
