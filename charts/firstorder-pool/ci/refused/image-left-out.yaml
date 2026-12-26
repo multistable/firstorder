@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# No image: `values.yaml` gives one, and a file of values that sets it to null takes it away.
+# Helm says: at '': missing property 'image'
+image: null

@@ -32,7 +32,7 @@ Owns:
 - **the front**: the part that answers requests, as the same record states it: "The front answers requests." It is `serve --part front`, the one part that the way in reaches. Built today: the chart renders it, and the program does not run it alone.
 - **the job before a roll-out**: the Job `migrate`, which a release runs at each install and upgrade, before any Deployment changes, under a service account of its own: it brings the database's tables to the program's shape, and makes each organisation of `organisations` that is missing, with its first admin, as [the chart's page](firstorder/README.md) says. Built today: the chart renders it, and the program has no `migrate`: `serve` runs the migrations as it starts.
 
-Reads from [`flow.md`](../docs/spec/flow.md): engine, which a part runs; and from [`access.md`](../docs/spec/access.md): database role, with the callers' and the platform's. Each keeps its owner's sense.
+Reads from [`flow.md`](../docs/spec/flow.md): engine, which a part runs; and pool and runner (of a pool), whose chart is [`firstorder-pool/`](firstorder-pool/README.md), with session, turn and attempt; from [`access.md`](../docs/spec/access.md): database role, with the callers' and the platform's; and from [the security architecture](../docs/security/architecture.md): work order, and egress, a pool's one way out. Each keeps its owner's sense.
 
 ## Commands
 
