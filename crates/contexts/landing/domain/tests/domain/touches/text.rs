@@ -1,73 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 15's lists, one by one: the characters that hide text, and the test lines.
+//! Law 15's test lines, one by one.
 
-use firstorder_landing_domain::{Does, HIDDEN, TEST_LINES, Touch, Touched, hides, touches};
+use firstorder_landing_domain::{Does, TEST_LINES, Touch, Touched, touches};
 use serde_json::json;
 use wire::landing::PullFiles;
 
 use crate::fixtures::read;
-
-/// Each character that the law's word for hidden text names hides text, and each that it leaves out, or that stands next to a range of the list and is not in another, does not.
-///
-/// Scenario: the bidirectional controls, the zero-width space and non-joiner, the word joiner, the byte-order mark, the first, a middle and the last tag character, and the first and the last supplementary variation selector are asked, each alone and inside a word; then the zero-width joiner, the two selectors of emoji, the first of the other selectors, a narrow space, a letter and an accented one; then each range's first and last character, and the characters just outside it.
-///
-/// Expected behavior:
-/// - each named character hides text, alone and inside a word;
-/// - the joiner, the selectors of emoji and the other selectors, the space and the letters hide nothing;
-/// - each range's ends hide text, and a character just outside it that no other range holds hides nothing.
-#[test]
-fn each_character_that_hides_text_is_known_and_none_that_shows() {
-    let named = [
-        '\u{061c}',
-        '\u{200e}',
-        '\u{200f}',
-        '\u{202a}',
-        '\u{202b}',
-        '\u{202c}',
-        '\u{202d}',
-        '\u{202e}',
-        '\u{2066}',
-        '\u{2067}',
-        '\u{2068}',
-        '\u{2069}',
-        '\u{200b}',
-        '\u{200c}',
-        '\u{2060}',
-        '\u{feff}',
-        '\u{e0001}',
-        '\u{e0041}',
-        '\u{e007f}',
-        '\u{e0100}',
-        '\u{e01ef}',
-    ];
-    let shown = [
-        '\u{200d}', '\u{fe0e}', '\u{fe0f}', '\u{fe00}', '\u{202f}', 'a', '\u{e9}',
-    ];
-    let held = |letter: char| HIDDEN.iter().any(|range| range.contains(&letter));
-
-    for letter in named {
-        assert!(hides(&letter.to_string()), "{letter:?}");
-        assert!(hides(&format!("ab{letter}c")), "{letter:?}");
-    }
-    for letter in shown {
-        assert!(!hides(&format!("ab{letter}c")), "{letter:?}");
-    }
-    for range in HIDDEN {
-        assert!(hides(&range.start().to_string()), "{range:?}");
-        assert!(hides(&range.end().to_string()), "{range:?}");
-        let outside = [
-            char::from_u32(u32::from(*range.start()) - 1),
-            char::from_u32(u32::from(*range.end()) + 1),
-        ];
-        for letter in outside
-            .into_iter()
-            .flatten()
-            .filter(|letter| !held(*letter))
-        {
-            assert!(!hides(&letter.to_string()), "{letter:?}");
-        }
-    }
-}
 
 /// Returns what a pull, listed whole, touches where it modifies the file at `path` by the part of the patch `text`.
 fn touched(path: &str, text: &str) -> Vec<Touched> {

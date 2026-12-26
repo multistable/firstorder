@@ -42,7 +42,7 @@ Owns:
 - **cite**: to name a person's words as what allows a turn's act, which the check (of a permission) then judges as that person's, for an acceptance, a waiver or a withdrawal alone (`Cited`). Board owns **cite** in its own sense, in which it judges the words by their author's role.
 - **reporter (a role)**: the role of a person who creates cards, comments, attaches files, answers what is asked of them, and may be named a card's owner. Board owns **reporter (of a card)**, the person who asked for one, whatever their role.
 - **sign-in**: a person signed in to the web pages.
-- **issuer**: whom a cell, one deployment of the program with its database, trusts to say who a person is: it signs a person in, and gives the program an identity token (`Issuer`). It knows the program by an id, as one of its **clients (of an issuer)** (`Client`).
+- **issuer**: whom a cell trusts to say who a person is: it signs a person in, and gives the program an identity token (`Issuer`). It knows the program by an id, as one of its **clients (of an issuer)** (`Client`).
 - **audience (of an identity token)**: OpenID Connect's word for each client (of an issuer) that an identity token is for, of which a cell takes the program alone (`audiences`, `NotProven::Audience`).
 - **authorised party (of an identity token)**: OpenID Connect's word for the one client (of an issuer) that an identity token says it was issued to, where it names one, which a cell takes only where it is the program (`authorised_party`).
 - **request (to sign in)**: what the program keeps from when a person asks to sign in to one organisation until their issuer sends them back, for 10 minutes and one use (`Request`, `ask`). It is said with its qualifier, but in an entry, a statement or a module that says whose it is, since a request alone is a call of an endpoint.
@@ -61,7 +61,7 @@ Owns:
 - **caller**: who sends a command, as access knows them, one sort at a time: a person with their role (of a person), on a surface; a person's laptop, which acts as them; a turn of a kind of session, for one card, and whether its attempt is still live; an extension; a connector, acting for a person whom it identified; or the platform. The door that the act comes through, its via, follows from the caller.
 - **surface**: where a person sends a command from, of the program's own two: the page or the command line.
 
-Reads from below: no context's word, since access is the lowest context; and from [`pg`'s hub](../../crates/utils/pg/AGENTS.md), database role, with its three: the migrations', the callers' and the platform's, in its owner's sense.
+Reads from below: no context's word, since access is the lowest context; and from [`pg`'s hub](../../crates/utils/pg/AGENTS.md), database role, with its three: the migrations', the callers' and the platform's, in its owner's sense; and from [the charts' hub](../../charts/AGENTS.md), cell, in its owner's sense.
 
 Translates at: where an outside identity is read: the one that a sign-in gives, or the one that a connector found, becomes an actor; and in its migrations, where a role of Postgres is a database role.
 
