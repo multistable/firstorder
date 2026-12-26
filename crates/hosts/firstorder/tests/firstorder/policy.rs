@@ -252,50 +252,69 @@ fn a_policy_that_does_not_read_is_refused_by_its_reading_alone() {
     );
 }
 
-/// The two tables that `people.toml` held in its older shape, which required both: what they said is the organisation's settings, in `settings.toml`.
-const OLDER_KEYS: [&str; 2] = ["working", "reminders"];
+/// The two tables that `people.toml` held in its older shape, which required both: each one's text, and what the program says of it, which is where what it said is written now.
+const OLDER_TABLES: [(&str, &str); 2] = [
+    (
+        "[working]\ndays = [\"monday\", \"thursday\"]\nzone = \"Europe/London\"\n",
+        "The table `[working]` is not read here: write its `days` in `settings.toml` as `working_days`, and its `zone` there as `zone`.",
+    ),
+    (
+        "[reminders]\nunseen_after_hours = 6\n",
+        "The table `[reminders]` is not read here: `settings.toml` has `unseen_ask_after_hours` in the place of its `unseen_after_hours`, and counts other hours by it, those after which an ask that nobody was shown passes to its card's engineer.",
+    ),
+];
 
-/// A `people.toml` of the older shape is refused one of its two tables at a check, at that table's line, so that what it says is never read as the program's own value instead.
+/// A `people.toml` of the older shape is refused one of its two tables at a check, at that table's line, and told where to write what the table said, so that whoever follows the refusal loses no setting.
 ///
-/// Scenario: the program checks a policy that holds but for its `people.toml`, written whole in the older shape: after its people, `[working]` sets the days and the zone, and `[reminders]` sets `unseen_after_hours`.
+/// Scenario: the program checks a policy that holds but for its `people.toml`, written whole in the older shape: after its people, `[working]` sets the days and the zone, and `[reminders]` sets `unseen_after_hours`. The table that it names is then taken out and the policy checked again, until none is left; and last with a `settings.toml` that says what the two sentences ask for.
 ///
 /// Expected behavior:
-/// - it exits 6 with the refusal `bad_policy`, which the committed schema admits;
-/// - its one problem is at `people.toml`, at the line of one of the two tables, and names that table and the one key that the file takes. Which of the two comes first is the order in which the TOML reader takes a file's keys, by name or as written, and not the program's to say.
+/// - each of the first two checks exits 6 with the refusal `bad_policy`, which the committed schema admits;
+/// - its one problem is at `people.toml`, at the line of one of the two tables, and says which keys of `settings.toml` take the place of that table's. Which of the two comes first is the order in which the TOML reader takes a file's keys, by name or as written, and not the program's to say;
+/// - the last check exits 0, with `settings.toml` among the files that it read.
 #[test]
 fn a_people_file_of_the_older_shape_is_refused_one_key_at_a_check() {
     let folder = folder("older-people", "OPS", "grace@example.com");
-    let older = format!(
-        "{PEOPLE}\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n"
-    );
-    fs::write(folder.join("people.toml"), &older).unwrap();
+    let mut left = OLDER_TABLES.to_vec();
 
+    while !left.is_empty() {
+        let tables: Vec<&str> = left.iter().map(|(table, _)| *table).collect();
+        let older = format!("{PEOPLE}\n{}", tables.join("\n"));
+        fs::write(folder.join("people.toml"), &older).unwrap();
+
+        let (exit, answer) = checked(&folder);
+
+        let problems = &answer["error"]["details"]["problems"];
+        let told = left
+            .iter()
+            .position(|(_, said)| problems[0]["message"] == *said);
+        let (table, said) = left.remove(told.unwrap_or_else(|| panic!("{answer}")));
+        let before = older.split_once(table).unwrap().0;
+        assert_eq!(exit, Some(6), "{answer}");
+        assert!(admitted(SCHEMA, &answer), "{answer}");
+        assert_eq!(answer["error"]["code"], json!("bad_policy"));
+        assert_eq!(
+            problems,
+            &json!([{
+                "file": "people.toml",
+                "location": "text",
+                "line": before.lines().count() + 1,
+                "column": 2,
+                "message": said,
+            }])
+        );
+    }
+
+    fs::write(folder.join("people.toml"), PEOPLE).unwrap();
+    fs::write(
+        folder.join("settings.toml"),
+        "working_days = [\"monday\", \"thursday\"]\nzone = \"Europe/London\"\nunseen_ask_after_hours = 6\n",
+    )
+    .unwrap();
     let (exit, answer) = checked(&folder);
-
-    let problems = answer["error"]["details"]["problems"].as_array().unwrap();
-    let said = |key: &str| format!("Unknown field `{key}`, expected `person`.");
-    let named = OLDER_KEYS
-        .iter()
-        .find(|key| problems[0]["message"] == said(key))
-        .unwrap();
-    let line = older
-        .lines()
-        .position(|text| text == format!("[{named}]"))
-        .unwrap()
-        + 1;
-    assert_eq!(exit, Some(6), "{answer}");
-    assert!(admitted(SCHEMA, &answer), "{answer}");
-    assert_eq!(answer["error"]["code"], json!("bad_policy"));
-    assert_eq!(
-        Value::Array(problems.clone()),
-        json!([{
-            "file": "people.toml",
-            "location": "text",
-            "line": line,
-            "column": 2,
-            "message": said(named),
-        }])
-    );
+    assert_eq!(exit, Some(0), "{answer}");
+    let read = answer["result"]["read"].as_array().unwrap();
+    assert!(read.contains(&json!("settings.toml")), "{answer}");
 }
 
 /// The policy's reading's sentence of a name that is none of the policy's files.
