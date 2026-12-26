@@ -54,7 +54,7 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// [`Failure::Busy`] where no connection was made before the pool's wait ended, 30 s by the driver's default, as where the server refuses each one; [`Failure::Lost`] where none could be made in another way, as where the host or the socket is not found; [`Failure::Reported`] where the server refused it, as with Postgres's code for a password that fails, `28P01`.
+    /// [`Failure::Busy`] where no connection was made before the pool's wait ended, 30 s by the driver's default, as where the server refuses each one; [`Failure::Lost`] where none could be made in another way, as where the host or the socket is not found; [`Failure::Unbelieved`] where the server's certificate was refused; [`Failure::Reported`] where the server refused it, as with Postgres's code for a password that fails, `28P01`.
     pub async fn open(address: &Address, timeouts: Timeouts) -> Result<Self, Failure> {
         let address = address.options().clone().options(timeouts.settings());
         Self::connect(address, PgPoolOptions::new()).await
@@ -79,7 +79,7 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// [`Failure::Busy`] where no connection is free in time: a server that refuses a connection is tried again until the pool's wait ends, 30 s by the driver's default, which nothing here sets, and is then `Busy`. [`Failure::Lost`] where a connection fails in another way, and [`Failure::Reported`] where the server fails otherwise.
+    /// [`Failure::Busy`] where no connection is free in time: a server that refuses a connection is tried again until the pool's wait ends, 30 s by the driver's default, which nothing here sets, and is then `Busy`. [`Failure::Lost`] where a connection fails in another way, [`Failure::Unbelieved`] where the certificate of the server that a new one reached was refused, and [`Failure::Reported`] where the server fails otherwise.
     pub async fn begin(&self) -> Result<Transaction, Failure> {
         let time = match self.clock {
             Clock::Server => None,

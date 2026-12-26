@@ -182,7 +182,8 @@ fn reported(fit: Result<Fit, Unmigrated>) -> Option<String> {
                 | Failure::Lost
                 | Failure::Unique { constraint: _ }
                 | Failure::OutOfOrder
-                | Failure::BoundAgain,
+                | Failure::BoundAgain
+                | Failure::Unbelieved { words: _ },
             )
             | Unmigrated::Unfit(_),
         )
