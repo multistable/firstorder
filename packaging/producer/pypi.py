@@ -27,6 +27,10 @@ PYPI = "https://pypi.org/pypi/{project}/{version}/json"
 AGENT = "package.py"
 # How long the read waits for PyPI, in seconds.
 WAIT = 30
+# The status by which PyPI says that it holds no such version.
+NOT_HELD = 404
+# The digits of a SHA-256, as `sha256sum` writes one.
+DIGITS = 64
 # The move that clears a version that PyPI holds with other bytes.
 BUMP = (
     "Move `version` of `[workspace.package]` in the root `Cargo.toml` in a pull request, "
@@ -46,7 +50,7 @@ def read_sums(text: str) -> Sums:
     sums: Sums = {}
     for line in text.splitlines():
         digest, gap, name = line.partition("  ")
-        if not gap or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        if not gap or len(digest) != DIGITS or any(c not in "0123456789abcdef" for c in digest):
             refuse(f"`SHA256SUMS` holds the line `{line}`, not `<sha256>  <file>`")
         if name in sums:
             refuse(f"`SHA256SUMS` lists `{name}` twice")
@@ -80,8 +84,8 @@ def left_to_upload(release: Release, ours: Sums, held: Sums) -> list[str]:
         refuse(
             f"the build's sums list {', '.join(f'`{n}`' for n in sorted(ours))}, "
             f"and the wheels of {release.project} {release.python_version} at this commit are "
-            f"{', '.join(f'`{n}`' for n in wanted)}. Run this again with `commit` set to the commit "
-            "that the build was made of"
+            f"{', '.join(f'`{n}`' for n in wanted)}. Run this again with `commit` set to the "
+            "commit that the build was made of"
         )
     other = sorted(name for name, digest in held.items() if ours.get(name) != digest)
     if other:
@@ -96,9 +100,9 @@ def left_to_upload(release: Release, ours: Sums, held: Sums) -> list[str]:
 def fetch(address: str) -> bytes:
     """The body that `address` answers, read with the one client name. Raises
     `urllib.error.HTTPError` for a status that is not a success."""
-    request = urllib.request.Request(address, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(request, timeout=WAIT) as response:
-        return response.read()
+    request = urllib.request.Request(address, headers={"User-Agent": AGENT})  # noqa: S310 -- `PYPI` states `https`
+    with urllib.request.urlopen(request, timeout=WAIT) as response:  # noqa: S310 -- `PYPI` states `https`
+        return bytes(response.read())
 
 
 def read_pypi(release: Release, get: Fetch = fetch) -> Sums:
@@ -109,7 +113,7 @@ def read_pypi(release: Release, get: Fetch = fetch) -> Sums:
     try:
         body = get(address)
     except urllib.error.HTTPError as failed:
-        if failed.code == 404:
+        if failed.code == NOT_HELD:
             return {}
         unread(address, f"it answered {failed.code}")
     except (urllib.error.URLError, TimeoutError) as failed:

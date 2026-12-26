@@ -12,7 +12,7 @@ The row `cli`: `cli/`, the commands (`firstorder-cli`), `client/`, the typed cli
 <!-- begin generated map -->
 - [`cli/`](cli/AGENTS.md): the commands. Each line of words is answered with one line of JSON, the envelope of the published language, last, after any sayings, and with the status to exit with.
 - [`client/`](client/AGENTS.md): the typed client of the server: each call carried once, and its answer read as the envelope of the published language, whatever its status.
-- [`runner/`](runner/AGENTS.md): the runner of a pool: it claims attempts, starts each where its pool runs turns, and hands back what it cannot run.
+- [`runner/`](runner/AGENTS.md): the runner of a pool: it claims attempts, and starts each that it can where its pool runs turns.
 <!-- end generated map -->
 
 ## Language
