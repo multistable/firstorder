@@ -7,7 +7,7 @@ use wire::flow::{AttemptRef, HandedClaim};
 
 /// What runs a pool's attempts where the pool runs turns. It knows what the pool holds from that place alone, and never from memory, so that a runner that starts again finds what the one before it left.
 pub trait Launcher {
-    /// Returns every attempt that the pool holds, an attempt that is being removed among them until nothing of it runs.
+    /// Returns every attempt that the pool holds: each from its start until what was started for it is removed, whether or not anything of it still runs. One that ended by itself is among them, since an attempt that no call listed, and that a call leaves out, is handed out again, and would be started twice.
     ///
     /// # Errors
     ///
