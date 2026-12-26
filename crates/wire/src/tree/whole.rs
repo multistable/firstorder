@@ -35,63 +35,40 @@ pub struct CommandWhole {
 }
 
 impl CommandWhole {
-    /// Returns one command that takes a word by place of each sort, and a flag of each, with a pair: each part leaves out what another gives.
+    /// Returns one command that takes a word by place and one of two flags, whose parts each leave out what another gives.
     pub(crate) fn sample() -> Self {
-        let place = |name: &str| CommandPlace {
-            name: name.to_owned(),
-            required: true,
-            repeated: false,
-            valid: None,
-            written: None,
-        };
-        let flag = |name: &str| CommandFlag {
+        let flag = |name: &str, written: Option<&str>| CommandFlag {
             name: name.to_owned(),
             takes_value: true,
             required: false,
             valid: None,
-            written: None,
+            written: written.map(str::to_owned),
         };
         Self {
             words: "card tie".to_owned(),
-            says: "Tie a card to others.".to_owned(),
-            given: "and a role and one or more cards, with `--to` or `--from`".to_owned(),
-            places: vec![
-                CommandPlace {
-                    valid: Some(vec!["working".to_owned(), "done".to_owned()]),
-                    ..place("role")
-                },
-                CommandPlace {
-                    repeated: true,
-                    written: Some("KEY-number".to_owned()),
-                    ..place("card")
-                },
-            ],
+            says: "Tie a card to another.".to_owned(),
+            given: "and a kind, with `--card` or `--pull`".to_owned(),
+            places: vec![CommandPlace {
+                name: "kind".to_owned(),
+                required: true,
+                repeated: false,
+                valid: Some(vec!["duplicate".to_owned()]),
+                written: None,
+            }],
             flags: vec![
-                flag("--to"),
-                CommandFlag {
-                    written: Some("KEY-number".to_owned()),
-                    ..flag("--from")
-                },
-                CommandFlag {
-                    required: true,
-                    valid: Some(vec!["pull".to_owned()]),
-                    ..flag("--kind")
-                },
-                CommandFlag {
-                    takes_value: false,
-                    ..flag("--quiet")
-                },
+                flag("--card", None),
+                flag("--pull", Some("owner/name#number")),
             ],
             pair: Some(CommandPair {
-                name: "end".to_owned(),
-                one: "--to".to_owned(),
-                other: "--from".to_owned(),
+                name: "target".to_owned(),
+                one: "--card".to_owned(),
+                other: "--pull".to_owned(),
             }),
             effect: Effect::Writes,
             reversible: true,
             external: false,
             level: Level::Zero,
-            examples: vec!["firstorder card tie done ABC-1 --kind pull --to ABC-2".to_owned()],
+            examples: vec!["firstorder card tie duplicate --card ABC-1".to_owned()],
         }
     }
 }

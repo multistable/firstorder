@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use wire::landing::PullRef;
 use wire::{Effect, Level, NextAction, Param, Saying};
 
-use crate::answers::{Answer, PROGRAM, Program};
+use crate::answers::{Answer, PROGRAM, Program, misread};
 use crate::shell::quoted;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, doctor, policy, read, serve};
@@ -59,7 +59,7 @@ impl Command {
         })
     }
 
-    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or whose value its leaf reads and this one does not read: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of a pair under the pair's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
+    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or whose value its leaf reads and this one does not read: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural, but a command's words as one text; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of a pair under the pair's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
     pub(crate) fn args(&self, given: &Given<'_>) -> Map<String, Value> {
         let mut args = Map::new();
         match self.form.places {
@@ -75,6 +75,11 @@ impl Command {
                 if words.all(|word| place.values.says_back(word)) {
                     let words = Value::from(given.places.clone());
                     args.insert(format!("{}s", place.name), words);
+                }
+            }
+            Places::Command(place, _) => {
+                if !given.places.is_empty() {
+                    args.insert(place.name.to_owned(), given.places.join(" ").into());
                 }
             }
         }
@@ -126,7 +131,9 @@ impl Command {
         };
         let places = match self.form.places {
             Places::These(places) => places.to_vec(),
-            Places::OneOrMore(place) => vec![place; given.places.len()],
+            Places::OneOrMore(place) | Places::Command(place, _) => {
+                vec![place; given.places.len()]
+            }
         };
         for (place, word) in places.iter().zip(&given.places) {
             let word = written(place.name.to_owned(), place.values, word);
@@ -168,18 +175,31 @@ pub const COMMANDS: &[Command] = &[
     card::link::CARD_LINK,
 ];
 
-/// The program, described.
+/// The program, described; or one command, whole.
 pub(crate) const DESCRIBE: Command = Command {
     words: "describe",
-    says: "Say what the program is, and the parts that it is made of.",
+    says: "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
     effect: Effect::Reads,
     reversible: true,
     external: false,
     level: Level::Zero,
-    examples: &["describe"],
-    given: "and nothing after it",
-    form: Form::NOTHING,
-    run: |program, _, _, _| Answer::of(&describe::answer(program.version)),
+    examples: &["describe", "describe card show"],
+    given: "and at most the words of one command",
+    form: Form {
+        places: Places::Command(Place::any("command"), |words| {
+            describe::asked(words).map(|_| ())
+        }),
+        flags: &[],
+        either: None,
+    },
+    run: |program, given, _, _| match describe::asked(&given.places) {
+        Ok(command) => Answer::of(&describe::answer(
+            program.version,
+            COMMANDS,
+            command.as_ref(),
+        )),
+        Err(unread) => Answer::of(&misread::<()>(&DESCRIBE, &unread)),
+    },
 };
 
 /// The recorded cases, answered by the program's own rules.

@@ -23,7 +23,7 @@ fn answered(line: &str, transport: &Answering) -> (Value, u8) {
 fn describe() -> Value {
     json!([{
         "command": "firstorder describe",
-        "description": "Say what the program is, and the parts that it is made of.",
+        "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
     }])
 }
 
@@ -36,7 +36,7 @@ fn listed_then_describe() -> Value {
         },
         {
             "command": "firstorder describe",
-            "description": "Say what the program is, and the parts that it is made of.",
+            "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
         },
     ])
 }

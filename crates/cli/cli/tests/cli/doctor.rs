@@ -227,7 +227,7 @@ fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
     assert!(fix.contains("report this refusal whole"), "{fix}");
     assert_eq!(
         said["next_actions"],
-        json!([{"command": "firstorder describe", "description": "Say what the program is, and the parts that it is made of."}])
+        json!([{"command": "firstorder describe", "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole."}])
     );
 }
 

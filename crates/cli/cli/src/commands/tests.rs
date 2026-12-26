@@ -4,7 +4,7 @@
 use serde_json::{Map, Value, json};
 use wire::{Code, Refusal};
 
-use super::{COMMANDS, Command, DESCRIBE, DEV_READ, DOCTOR_REPLAY, SERVE};
+use super::{COMMANDS, Command, DEV_CASES, DEV_READ, DOCTOR_REPLAY, SERVE};
 use crate::card::link::CARD_LINK;
 use crate::card::show::CARD_SHOW;
 use crate::card::{linking, moving, show};
@@ -34,7 +34,7 @@ fn unsaid(command: &Command) -> Vec<&'static str> {
     }
     let places = match command.form.places {
         Places::These(places) => places.to_vec(),
-        Places::OneOrMore(place) => vec![place],
+        Places::OneOrMore(place) | Places::Command(place, _) => vec![place],
     };
     if !places
         .iter()
@@ -68,7 +68,7 @@ fn each_commands_sentence_names_what_its_form_takes() {
 
 /// The test refuses a command whose sentence of what it takes leaves out what its form takes, or says against it.
 ///
-/// Scenario: commands of the list are planted, one fault each, with a `given` that names no card for `card show`; no `--policy` for `serve`; no `--address` for `card link`; nothing for `doctor --replay`, which takes a flag; and a word by place for `describe`, which takes nothing.
+/// Scenario: commands of the list are planted, one fault each, with a `given` that names no card for `card show`; no `--policy` for `serve`; no `--address` for `card link`; nothing for `doctor --replay`, which takes a flag; and a word by place for `dev cases`, which takes nothing.
 ///
 /// Expected behavior:
 /// - each is refused for its own fault alone.
@@ -106,7 +106,7 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
         (
             Command {
                 given: "and one word",
-                ..DESCRIBE
+                ..DEV_CASES
             },
             "it says that it takes nothing, or does not say so of a form that does",
         ),
@@ -121,6 +121,7 @@ fn shared(form: &Form) -> Vec<String> {
     let mut names = match form.places {
         Places::These(places) => places.iter().map(|place| place.name.to_owned()).collect(),
         Places::OneOrMore(place) => vec![format!("{}s", place.name)],
+        Places::Command(place, _) => vec![place.name.to_owned()],
     };
     names.extend(form.either.map(|pair| pair.name.to_owned()));
     let paired = |name: &str| {

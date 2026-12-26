@@ -128,7 +128,7 @@ fn whole(command: &Command) -> Vec<String> {
             let mut line = command.words.to_owned();
             let places = match command.form.places {
                 Places::These(places) => places.to_vec(),
-                Places::OneOrMore(place) => vec![place; 2],
+                Places::OneOrMore(place) | Places::Command(place, _) => vec![place; 2],
             };
             for place in places {
                 line = format!("{line} {}", value(place.values));
@@ -157,7 +157,7 @@ fn owed(form: &Form, given: &Given<'_>) -> Vec<(String, Values, Value)> {
                 owed.push((place.name.to_owned(), place.values, json!(word)));
             }
         }
-        Places::OneOrMore(place) => {
+        Places::OneOrMore(place) | Places::Command(place, _) => {
             owed.push((
                 format!("{}s", place.name),
                 place.values,
@@ -280,7 +280,7 @@ const NO_WORDS: &[&str] = &["card", "--board", "--kind", "--address", "--key"];
 fn told_openly(form: &Form) -> Vec<&'static str> {
     let places = match form.places {
         Places::These(places) => places.to_vec(),
-        Places::OneOrMore(place) => vec![place],
+        Places::OneOrMore(place) | Places::Command(place, _) => vec![place],
     };
     let places = places.iter().map(|place| (place.name, place.values));
     let flags = form.flags.iter().filter_map(|flag| match flag.takes {
