@@ -1,4 +1,4 @@
-The commands, and the typed client.
+The commands, the typed client, and the programs of a pool: its runner, a turn's host and its egress.
 
 The row `cli`: `cli/`, the commands (`firstorder-cli`), and `client/`, the typed client (`firstorder-client`), each with a hub of its own, which states the words that it owns and reads, and whose rules join these.
 
