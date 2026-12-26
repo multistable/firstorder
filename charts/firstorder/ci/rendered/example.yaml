@@ -649,17 +649,17 @@ spec:
       containers:
         - name: migrate
           image: registry.example/firstorder@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-          # The migrations make the tables' row rules for the front's database role and the
-          # engine's, which it names.
+          # The migrations make the tables' row rules for the callers' database role, the
+          # front's, and the platform's, the engine's, which it names.
           args:
             - migrate
             - --database
             - "postgres://firstorder_migrations@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
             - password
-            - --front-role
+            - --callers-role
             - "firstorder_front"
-            - --engine-role
+            - --platform-role
             - "firstorder_engine"
             - --organisations
             - /etc/firstorder/organisations/organisations.json
