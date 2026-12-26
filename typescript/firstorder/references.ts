@@ -23,6 +23,11 @@ export function named(key: string): string {
   );
 }
 
+/** Returns the name of a function, a field or a namespace: `hand-back` is `handBack`. */
+export function lowered(key: string): string {
+  return named(key).replace(/^./u, (first) => first.toLowerCase());
+}
+
 /**
  * A type that a module imports from the module of another contract: the reference that names it,
  * that module, the type's name there, and the name that it goes by here. That is its own name, or,
@@ -115,7 +120,7 @@ export async function resolved(
   }
   const name = key === undefined ? rooted(read, target) : named(key);
   const base = file.replace(/\.json$/u, "");
-  const space = named(base).replace(/^./u, (first) => first.toLowerCase());
+  const space = lowered(base);
   if (!IDENTIFIER.test(space) || RESERVED.has(space)) {
     throw fails(
       `the name of \`${target}\` gives its module the namespace \`${space}\`, which TypeScript takes for no name: rename the contract`,

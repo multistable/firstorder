@@ -30,12 +30,13 @@ export interface Call {
 /**
  * Why a call has no answer of the server's: no request can carry it, so nothing was sent; nothing
  * answered; or what answered is no envelope, as a gateway's own page, and `status` is then its
- * status. A command that has no answer may have been written all the same: sent again under the
- * same key, it is written once.
+ * status. The first two have no status, and are told apart by `cause`: absent where nothing was
+ * sent, and the failure below where nothing answered. A command that has no answer may have been
+ * written all the same: sent again under the same key, it is written once.
  */
 export class Unanswered extends Error {
   override readonly name = "Unanswered";
-  /** The HTTP status of what answered, where something did. */
+  /** The HTTP status of what answered, where something did. In a browser it is 0 for a redirect, which is not followed and whose own status the browser keeps to itself. */
   readonly status: number | undefined;
 
   constructor(message: string, status?: number, options?: ErrorOptions) {

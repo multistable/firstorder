@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import { format, resolveConfig } from "prettier";
 
 import { isSchema } from "./parts.ts";
-import { named, type Place, resolved } from "./references.ts";
+import { lowered, named, type Place, resolved } from "./references.ts";
 
 /** The document's name among the contracts. */
 export const DOCUMENT = "api.json";
@@ -65,11 +65,6 @@ function text(node: unknown, what: string): string {
   return node;
 }
 
-/** Returns the name of a function or of a field: `hand-back` is `handBack`. */
-function called(key: string): string {
-  return named(key).replace(/^./u, (first) => first.toLowerCase());
-}
-
 /** Returns the type that a schema of the document states, and imports it where it is a reference into another contract. */
 async function typed(read: Read, schema: unknown, what: string): Promise<string> {
   const type = within(schema, "type");
@@ -98,7 +93,7 @@ async function parameters(read: Read): Promise<Map<string, Parameter>> {
   const all = new Map<string, Parameter>();
   for (const [key, one] of entries(within(read.document, "components", "parameters"))) {
     const what = `the parameter \`${key}\``;
-    const [field, type] = [called(key), named(key)];
+    const [field, type] = [lowered(key), named(key)];
     const sent = text(
       FIELDS[text(within(one, "in"), `the place of ${what}`)],
       `the place of ${what}`,
@@ -178,7 +173,7 @@ async function written(
   ];
   const at = `at: ${takes.map(({ type }) => `parameters.${type}`).join(" & ")}`;
   return `/** ${said(operation, what)} */
-export function ${called(act)}(${["credentials: Credentials", at, ...given].join(", ")}): Promise<${types.join(" | ")}> {
+export function ${lowered(act)}(${["credentials: Credentials", at, ...given].join(", ")}): Promise<${types.join(" | ")}> {
   return send(credentials, { ${call.join(", ")} });
 }`;
 }
