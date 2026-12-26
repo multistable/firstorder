@@ -1,8 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of its port's suite that keeps two organisations on one database apart, each on a fresh database of the board's shape, twice: with the store run as the callers' database role, one that a row rule binds, and as the migrations' database role, which owns the tables and which no row rule binds, so that the store's own statements, which name their organisation, are held where no rule keeps the rows apart.
+//! The store on Postgres, held to each clause of its port's suite that keeps two organisations on one database apart, each on a fresh database of the board's shape, twice: with the store run as the callers' database role, one that a row rule binds, and as the migrations' database role, which owns the tables and which no row rule binds, so that the store's own statements, which name their organisation, are held where no rule keeps the rows apart; and shown to run as the database role that a test makes it as.
 
-use board_ports::suite;
+use board_ports::Store;
+use board_ports::suite::{self, Stores, organisation};
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
+use pg::TestDatabase;
+
+/// The store runs as the database role that a test makes it as, and as the callers' where the test names none.
+///
+/// Scenario: an empty database of the board's shape is made with no database role named, one with the platform's named and one with the migrations'; a unit of the store on each, one of another organisation's store, and one bound to no organisation, read the role that they run as.
+///
+/// Expected behavior:
+/// - with none named, the three run as the callers' database role; with one named, as that one.
+#[tokio::test]
+async fn the_store_runs_as_the_database_role_that_it_is_made_as() {
+    let made = tokio::join!(
+        Empty::create(),
+        Empty::create_as(DatabaseRole::Platform),
+        Empty::create_as(DatabaseRole::Migrations),
+    );
+    let mut ran = Vec::new();
+    for made in <[_; 3]>::from(made) {
+        let empty = made.unwrap();
+        for mut unit in [
+            empty.store().begin().await.unwrap(),
+            empty.store_of(&organisation("beta")).begin().await.unwrap(),
+            empty.unbound().await,
+        ] {
+            let role: String = sqlx::query_scalar("SELECT current_user::text")
+                .fetch_one(unit.connection())
+                .await
+                .unwrap();
+            ran.push(role);
+        }
+        empty.remove().await.unwrap();
+    }
+
+    assert_eq!(ran[..3], [TestDatabase::ROLES.callers; 3]);
+    assert_eq!(ran[3..6], [TestDatabase::ROLES.platform; 3]);
+    assert_eq!(ran[6..], ["firstorder_test_owner"; 3]);
+}
 
 /// One card's id lives in two organisations, each with its own head, its own numbers of lines, cards and policies, and its own links.
 ///

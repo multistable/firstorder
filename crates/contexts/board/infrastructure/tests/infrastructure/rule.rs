@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use board_ports::suite::{Stores, board, organisation};
+use board_ports::suite::{board, organisation};
 use board_ports::{Failure, Store};
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
 use firstorder_board_infrastructure::{HISTORY, PostgresStore, migrate};
@@ -134,41 +134,6 @@ const ACME: &str = "INSERT INTO boards (org, id, next_number) VALUES ('acme', 'm
         VALUES ('acme', '00000000-0000-0000-0000-000000000001',
             '00000000-0000-0000-0000-000000000002', 'address', '\"https://example.com\"');
     INSERT INTO policies (org, number, files) VALUES ('acme', 1, '{}');";
-
-/// The store runs as the database role that a test makes it as, and as the callers' where the test names none.
-///
-/// Scenario: an empty database of the board's shape is made with no database role named, one with the platform's named and one with the migrations'; a unit of the store on each, one of another organisation's store, and one bound to no organisation, read the role that they run as.
-///
-/// Expected behavior:
-/// - with none named, the three run as the callers' database role; with one named, as that one.
-#[tokio::test]
-async fn the_store_runs_as_the_database_role_that_it_is_made_as() {
-    let made = tokio::join!(
-        Empty::create(),
-        Empty::create_as(DatabaseRole::Platform),
-        Empty::create_as(DatabaseRole::Migrations),
-    );
-    let mut ran = Vec::new();
-    for made in <[_; 3]>::from(made) {
-        let empty = made.unwrap();
-        for mut unit in [
-            empty.store().begin().await.unwrap(),
-            empty.store_of(&organisation("beta")).begin().await.unwrap(),
-            empty.unbound().await,
-        ] {
-            let role: String = sqlx::query_scalar("SELECT current_user::text")
-                .fetch_one(unit.connection())
-                .await
-                .unwrap();
-            ran.push(role);
-        }
-        empty.remove().await.unwrap();
-    }
-
-    assert_eq!(ran[..3], [CALLERS; 3]);
-    assert_eq!(ran[3..6], [PLATFORM; 3]);
-    assert_eq!(ran[6..], ["firstorder_test_owner"; 3]);
-}
 
 /// The board's migrations leave its two database roles passing no row rule by.
 ///
