@@ -19,7 +19,7 @@ async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbe
 
 /// One card's id lives in two organisations, each with its own head and numbers, by the store's own statements, as the migrations' role runs them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -46,7 +46,7 @@ async fn a_link_removed_in_one_organisation_stays_in_the_other() {
 
 /// A link removed in one organisation stays in the other, by the store's own statements, as the migrations' role runs them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -72,7 +72,7 @@ async fn a_commands_key_is_its_organisations_alone() {
 
 /// A command's key is its organisation's alone, by the store's own statements, as the migrations' role runs them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -98,7 +98,7 @@ async fn a_unit_of_another_organisation_is_misused() {
 
 /// A unit of another organisation's store, or of a database bound to none, is `Misused` by the store's own checks, as the migrations' role runs them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -124,7 +124,7 @@ async fn an_organisations_lines_wait_for_its_own_head_alone() {
 
 /// An organisation's lines wait for its own head alone, by the store's own statements, as the migrations' role runs them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -150,7 +150,7 @@ async fn a_lock_that_does_not_wait_finds_its_organisations_card_alone() {
 
 /// The lock that waits for no other unit finds its own organisation's card alone, by the store's own statements, as the migrations' role runs them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -177,7 +177,7 @@ async fn each_organisations_policy_facts_and_revisions_are_its_own() {
 
 /// Each organisation's unit reads its own policy in force, card, facts of a command and card's revision, by the store's own statements, as the migrations' database role runs them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
