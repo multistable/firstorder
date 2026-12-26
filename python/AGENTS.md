@@ -9,7 +9,7 @@ The Python tools, and the packages to come.
 - **A tool is locked once a check runs it, and not before, at the one version that `python/pyproject.toml` names,** so that a new lock moves no tool that judges a change. Held by review.
 - **ruff lays out every Python file, and the Python in a Markdown file's code blocks,** as it does by itself, with the length of a line that the other languages here have. Held by the check `layout` of the members `python` and `packaging`.
 - **ruff lints every Python file by every family of its rules,** but for the exceptions that `python/pyproject.toml` lists, each with its reason. Held by the check `ruff` of both members; a reason, by review.
-- **ty types every Python file, with each of its rules an error,** as the oldest Python that the repository supports reads it. Held by the check `ty` of both members. It does not see the types of hatchling, which `packaging/wheel/build.txt` holds and this lock does not: review holds the build hook to them.
+- **ty types every Python file, with each of its rules an error,** as the oldest Python that the repository supports reads it, and with no system assumed, so that a Mac and CI judge alike. Held by the check `ty` of both members. It does not see the types of hatchling, which `packaging/wheel/build.txt` holds and this lock does not: review holds the build hook to them.
 - **A suppression names its rule and its reason on the line that it silences,** as `# noqa: <rule> -- <reason>` or `# ty: ignore[<rule>] -- <reason>`. Held by the checks `ruff` and `ty`, which refuse one that names no rule or silences nothing; its reason, by review.
 - **Change this file in the change that adds a package, a tool, or a rule that is Python's alone,** so that it stays true. Held by review.
 

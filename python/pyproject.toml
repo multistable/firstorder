@@ -71,6 +71,9 @@ notice-rgx = "SPDX-License-Identifier[:] Apache-2\\.0"
 [tool.ty.environment]
 # The oldest Python that `packaging/package.py` runs on, by its own header.
 python-version = "3.11"
+# No system is assumed, so a file is judged alike on a Mac and in CI: where this is not set, ty
+# takes the machine's own. A call that not every system has is asked for first, by `hasattr`.
+python-platform = "all"
 # Where the modules of `packaging/` are found: `package.py` loads `producer`, the folder beside
 # it, by its path.
 extra-paths = ["../packaging"]
