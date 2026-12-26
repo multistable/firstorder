@@ -29,6 +29,7 @@ The root hub; each hub below adds to it.
 <!-- end generated map -->
 - [`contracts/`](contracts/describe.json): the generated form of the [contracts](crates/wire/AGENTS.md), never by hand.
 - [`.agents/`](.agents/skills/architecture/SKILL.md): the skills and the patterns, which `.claude/` links beside its cards.
+- [`.perch/`](.perch/package.json): perch's pin, and its copy of each judged rule.
 
 ## Language
 
