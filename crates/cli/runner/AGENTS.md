@@ -1,6 +1,6 @@
-The runner of a pool: it claims attempts, starts each where its pool runs turns, and hands back what it cannot run.
+The runner of a pool: it claims attempts, and starts each that it can where its pool runs turns.
 
-The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. Built today: one `claim`, and what is done with its answer. No program answers the call yet, and no launcher starts an attempt outside a test, so nothing runs a runner.
+The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. Built today: one `claim`, and what is done with its answer. No program answers the call yet, and no launcher starts an attempt outside a test, so nothing runs a runner. A runner is designed to hand back to the program what it cannot run, and today it tells its caller alone.
 
 ## Rules
 

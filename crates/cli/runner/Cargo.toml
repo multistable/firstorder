@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-runner"
-description = "The runner of a pool: it claims attempts, starts each where its pool runs turns, and hands back what it cannot run."
+description = "The runner of a pool: it claims attempts, and starts each that it can where its pool runs turns."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
