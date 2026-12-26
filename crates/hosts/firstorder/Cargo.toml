@@ -32,7 +32,8 @@ flow-application.workspace = true
 flow-infrastructure.workspace = true
 flow-ports.workspace = true
 flow-processes.workspace = true
-# The random bytes of the first token, of its actor's id, and of a card command's key.
+# The random bytes of the first token, of each id that `serve` draws for an actor, and of a
+# card command's key.
 getrandom = { version = "0.4.3", default-features = false }
 # Landing's use cases, which `dev read` asks the forge through, and which `serve` hands the engine.
 landing-application.workspace = true
@@ -50,7 +51,8 @@ toml = { version = "1.2.3", default-features = false, features = ["display", "pa
 # The program's log lines, and its one logger, which writes each as JSON to standard error.
 tracing.workspace = true
 tracing-subscriber.workspace = true
-# The id of the first token's actor, drawn at random.
+# Each id that `serve` draws at random for an actor: the platform's, the first owner's and
+# the first token's.
 uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
 
