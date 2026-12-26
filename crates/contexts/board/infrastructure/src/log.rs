@@ -10,7 +10,7 @@ use wire::board::{BoardId, CardId, GREATEST_EXACT, Seq, Spot};
 use wire::log::Entry;
 
 use crate::failures::{CARD_ID, of, raced_on, read};
-use crate::lines::{body, creation, number, seq_column, time, via};
+use crate::lines::{body, creation, number, time, via};
 use crate::links;
 use crate::steps::{self, BOARD, CARD, HEAD, TIME};
 
@@ -189,7 +189,7 @@ async fn write(
             timestamptz 'epoch' + $5::bigint * interval '1 microsecond',
             $6, $7, $8, $9, $10, $11, $12)",
         org,
-        seq_column(seq),
+        i64::from(seq),
         line.card.as_uuid(),
         i64::from(revision.get()),
         micros,
@@ -199,7 +199,7 @@ async fn write(
         i32::from(line.event.v().get()),
         body(&line.event)?,
         i64::from(line.policy.get().get()),
-        line.cause.map(seq_column)
+        line.cause.map(i64::from)
     )
     .execute(unit.connection())
     .await

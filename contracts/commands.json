@@ -531,6 +531,19 @@
       ],
       "description": "What `assign` takes."
     },
+    "set-owner": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The person to own the card, who may own one on its board."
+        }
+      },
+      "required": [
+        "owner"
+      ],
+      "description": "What `set-owner` takes."
+    },
     "comment": {
       "type": "object",
       "properties": {

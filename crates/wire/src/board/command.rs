@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use crate::board::{
     Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Create, Decline,
-    Edit, EditComment, HandBack, Link, Move, Note, Reopen, Role, Split, Tag, Take, Unlink, Untag,
-    Waive, Why, WithdrawAsk, WithdrawComment,
+    Edit, EditComment, HandBack, Link, Move, Note, Reopen, Role, SetOwner, Split, Tag, Take,
+    Unlink, Untag, Waive, Why, WithdrawAsk, WithdrawComment,
 };
 use crate::open::Grows;
 use crate::sample::Sample;
@@ -41,6 +41,8 @@ pub enum Command {
     HandBack(HandBack),
     /// Gives a card an engineer.
     Assign(Assign),
+    /// Gives a card another owner.
+    SetOwner(SetOwner),
     /// Adds words to a card.
     Comment(Comment),
     /// Writes a comment again.
@@ -87,6 +89,7 @@ impl Command {
         "take",
         "hand-back",
         "assign",
+        "set-owner",
         "comment",
         "edit-comment",
         "withdraw-comment",
@@ -139,6 +142,7 @@ impl Sample for Command {
         all.extend(Take::samples().into_iter().map(Self::Take));
         all.extend(HandBack::samples().into_iter().map(Self::HandBack));
         all.extend(Assign::samples().into_iter().map(Self::Assign));
+        all.extend(SetOwner::samples().into_iter().map(Self::SetOwner));
         all.extend(Comment::samples().into_iter().map(Self::Comment));
         all.extend(EditComment::samples().into_iter().map(Self::EditComment));
         all.extend(

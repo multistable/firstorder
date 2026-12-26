@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The channel that a new card comes through, and who owns the card: by its create, by its channel's rule, and by the card that it is split from.
 
-use firstorder_board_domain::{Attempt, Card, Channel, Given, OwnedBy, decide};
+use std::collections::BTreeMap;
+
+use firstorder_board_domain::{Attempt, Card, Channel, Given, OwnedBy, decide, may_own};
 use serde_json::{Value, json};
 use wire::Code;
 use wire::access::{Caller, Kind, Role as PersonRole};
@@ -131,6 +133,37 @@ fn a_card_is_owned_by_its_reporter_where_they_may_own() {
     assert_eq!(by_a_turn, the_reporters);
 }
 
+/// Whoever has a role but a guest's may own a card, so that each owns the card that they ask for through `direct`; a guest's card, and that of a person who has no role, is the channel's owner's.
+///
+/// Scenario: an owner, an engineer, a reporter and a guest have their roles, and who may own a card is judged of the four; each of them, and a person who has no role, creates the bug through `direct`, the steward's.
+///
+/// Expected behavior:
+/// - the owner, the engineer and the reporter each own their card;
+/// - the steward owns the guest's, and that of the person who has no role.
+#[test]
+fn every_role_but_a_guests_lets_a_person_own_a_card() {
+    let people: [(ActorId, PersonRole); 4] = [
+        (id(81), PersonRole::Owner),
+        (id(82), PersonRole::Engineer),
+        (id(83), PersonRole::Reporter),
+        (id(84), PersonRole::Guest),
+    ];
+    let given = Given {
+        may_own: may_own(&BTreeMap::from(people)),
+        ..given()
+    };
+    let unlisted = (id(85), PersonRole::Guest);
+
+    let owners: Vec<Value> = people
+        .into_iter()
+        .chain([unlisted])
+        .map(|(actor, role)| named(None, &create_bug(), &person(actor, role), &given)[0][1].clone())
+        .collect();
+
+    let expected = [people[0].0, people[1].0, people[2].0, steward(), steward()];
+    assert_eq!(owners, expected.map(|owner| json!(owner)));
+}
+
 /// A card whose reporter may not own a card on the board is its channel's owner's.
 ///
 /// Scenario: a guest, who is not among those who may own a card, creates the bug through `direct`, the steward's, and through `web-form`, the keeper's; an extension and the platform each create it through `direct`.
@@ -178,7 +211,7 @@ fn a_channel_that_owns_its_cards_owns_one_whose_reporter_may() {
 /// Scenario: `direct` has no owner. A guest creates the bug, and then the reporter does.
 ///
 /// Expected behavior:
-/// - the guest's create is refused `bug`, by a sentence that says why no one owns the card and what gives the channel an owner;
+/// - the guest's create is refused `bug`, by a sentence that says why no one owns the card and what gives the channel an owner, with `serve` started again;
 /// - the reporter's writes the card, which they own.
 #[test]
 fn a_card_with_no_one_to_own_it_is_a_bug() {
@@ -191,7 +224,7 @@ fn a_card_with_no_one_to_own_it_is_a_bug() {
     assert_eq!(code_of(&refusal), Code::Bug);
     assert_eq!(
         refusal.to_string(),
-        "No one can own the card: its reporter does not, and the channel `direct` of the board `fo` has no owner. List in `people.toml` a person of the role `owner` who has an actor, and create the card again."
+        "No one can own the card: its reporter does not, and the channel `direct` of the board `fo` has no owner. List in `people.toml` a person of the role `owner` who has an actor, start `serve` again, and create the card again."
     );
     assert_eq!(made, [json!(["direct", reporter(), reporter()])]);
 }

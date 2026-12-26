@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The calls of the board's store that a context above makes in a unit that it opened, and its reads outside any unit, a card, the feed and a replay, which a door reaches here without naming the port: each passes to the store's port, as the port says it.
+//! The calls of the board's store that a context above makes in a unit that it opened, and its reads outside any unit, a card, the feed, a replay and every organisation's head, which a door or a context above reaches here without naming the port: each passes to the store's port, or to its cell's side, as the port says it.
 
 use std::num::NonZeroU16;
 
-use board_ports::{Failure, Followed, Locking, Read, Replay, Store};
+use board_ports::{Cell, Failure, Followed, Locking, Read, Replay, Store};
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 use wire::log::Entry;
 
@@ -103,4 +104,13 @@ pub async fn follow<S: Store>(
 /// The store's failure, as [`Store::replay`] says.
 pub async fn replay<S: Store>(store: &S) -> Result<Replay, Failure> {
     store.replay().await
+}
+
+/// Returns the head of each organisation's log that the store keeps one of, by the organisations' ascending ids, bound to no organisation and outside any unit, as [`Cell::heads`] says: a head is none where nothing was written in that log.
+///
+/// # Errors
+///
+/// The store's failure, as [`Cell::heads`] says.
+pub async fn heads<C: Cell>(cell: &C) -> Result<Vec<(OrganisationId, Option<Seq>)>, Failure> {
+    cell.heads().await
 }

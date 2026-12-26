@@ -11,9 +11,9 @@ use serde::{Deserialize, Serialize};
 use crate::access::{GrantGiven, GrantRevoked};
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
-    CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardReopened, CardSplit,
-    CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn, FileAttached,
-    LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
+    CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
+    CardSplit, CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn,
+    FileAttached, LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
 use crate::flow::{
     AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, PullClosed, PullMerged, PullOpened,
@@ -139,6 +139,9 @@ pub enum Event {
     /// A grant was revoked.
     #[serde(rename = "grant.revoked")]
     GrantRevoked(GrantRevoked),
+    /// A card was given another owner.
+    #[serde(rename = "card.owner_set")]
+    CardOwnerSet(CardOwnerSet),
 }
 
 impl Event {
@@ -182,6 +185,7 @@ impl Event {
         ("attempt.started", NonZeroU16::MIN),
         ("grant.given", NonZeroU16::MIN),
         ("grant.revoked", NonZeroU16::MIN),
+        ("card.owner_set", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -237,6 +241,7 @@ impl Event {
             Self::AttemptStarted(_) => Self::at::<35>(),
             Self::GrantGiven(_) => Self::at::<36>(),
             Self::GrantRevoked(_) => Self::at::<37>(),
+            Self::CardOwnerSet(_) => Self::at::<38>(),
         }
     }
 
@@ -313,6 +318,7 @@ impl Sample for Event {
         );
         all.extend(GrantGiven::samples().into_iter().map(Self::GrantGiven));
         all.extend(GrantRevoked::samples().into_iter().map(Self::GrantRevoked));
+        all.extend(CardOwnerSet::samples().into_iter().map(Self::CardOwnerSet));
         all
     }
 }

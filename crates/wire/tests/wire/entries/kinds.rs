@@ -69,5 +69,6 @@ const fn placed(event: &Event) -> usize {
         Event::AttemptStarted(_) => 35,
         Event::GrantGiven(_) => 36,
         Event::GrantRevoked(_) => 37,
+        Event::CardOwnerSet(_) => 38,
     }
 }

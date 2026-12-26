@@ -8,8 +8,8 @@ pub enum Failure {
     Busy,
     /// The connection was lost, and with it the unit.
     Lost,
-    /// The caller broke the port's order, as the sentence says: a token kept in a unit that has not locked the tokens by [`Store::live`](crate::Store::live). The caller refuses with `bug`.
+    /// The caller broke the port's order, as the sentence says: a token kept in a unit that has not locked the tokens by [`Store::live`](crate::Store::live), a grant kept or revoked in one that has not locked the grants by [`Store::lock_grants`](crate::Store::lock_grants), or a unit that is not bound to the store's organisation, by the sentence [`NOT_ITS_ORGANISATIONS`](crate::NOT_ITS_ORGANISATIONS). The caller refuses with `bug`.
     Misused(&'static str),
-    /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a row that does not read, an id that another address holds, or a token kept twice; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
+    /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a row that does not read, an id that another address holds, a token or a grant kept twice, or a grant to an actor who is no member; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
     Corrupt(String),
 }

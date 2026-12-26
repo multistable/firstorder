@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The ids and the names by which the board's shapes refer to things.
 //!
-//! An id is a UUID that whoever makes the thing gives it, so that no rule makes one, and a retry names the same thing. A name is a text that the policy or a person gives. Each is a type of its own, read from text by one function, which refuses a malformed one.
+//! An id is a UUID that whoever makes the thing gives it, so that no rule makes one, and a retry names the same thing; or a slug that the thing's maker chooses. A name is a text that the policy or a person gives. Each is a type of its own, read from text by one function, which refuses a malformed one.
 
 use std::fmt::{self, Display, Formatter};
 use std::str::FromStr;
@@ -10,7 +10,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::object::{Ending, slug};
 use crate::{Code, Refusal};
 
 /// Declares an id: a UUID of one sort, which `parse` reads, `numbered` makes from a number for the samples and the tests, `of_bytes` builds for a caller that makes its own, and `from_uuid` and `as_uuid` give a store its column's value both ways.
@@ -122,7 +121,54 @@ macro_rules! name {
     };
 }
 
-pub(crate) use {id, name};
+/// Declares an id that is a slug: a text of one sort that the thing's maker chooses, which `parse` and `try_from` read. It is a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most, so that a cluster takes it as a name. The pattern that its schema publishes, the lengths that it reads and the sentence of its refusal stand here, each once, for every such id. Its paths are whole, so that any module of the crate may declare one.
+macro_rules! slug_id {
+    ($(#[$doc:meta])* $name:ident, $sort:literal) => {
+        $(#[$doc])*
+        #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema)]
+        #[serde(try_from = "String")]
+        pub struct $name(#[schemars(pattern(r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"))] String);
+
+        impl $name {
+            /// Returns the id as it is written.
+            #[must_use]
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl TryFrom<String> for $name {
+            type Error = $crate::Refusal;
+
+            /// Reads the id, and refuses any text that is not a slug of 1 to 63 characters, ending with a letter or a digit.
+            fn try_from(text: String) -> Result<Self, $crate::Refusal> {
+                if !$crate::object::slug(&text, 1..=63, $crate::object::Ending::LetterOrDigit) {
+                    return Err($crate::Refusal::new(
+                        $crate::Code::BadRef,
+                        &format!("`{text}` is no {}'s id: an id is a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most.", $sort),
+                    ));
+                }
+                Ok(Self(text))
+            }
+        }
+
+        impl ::std::str::FromStr for $name {
+            type Err = $crate::Refusal;
+
+            fn from_str(text: &str) -> Result<Self, $crate::Refusal> {
+                Self::try_from(text.to_owned())
+            }
+        }
+
+        impl ::std::fmt::Display for $name {
+            fn fmt(&self, formatter: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                formatter.write_str(&self.0)
+            }
+        }
+    };
+}
+
+pub(crate) use {id, name, slug_id};
 
 id!(
     /// A card's id.
@@ -187,55 +233,17 @@ name!(
     "option's key"
 );
 
-/// The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(try_from = "String")]
-pub struct ChannelId(#[schemars(regex(pattern = r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"))] String);
+slug_id!(
+    /// The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
+    ChannelId,
+    "channel"
+);
 
 impl ChannelId {
     /// Returns the id of the channel that each board has for its own people and their agents, `direct`, which a create that names none comes through.
     #[must_use]
     pub fn direct() -> Self {
         Self("direct".to_owned())
-    }
-
-    /// Returns the id as it is written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for ChannelId {
-    type Error = Refusal;
-
-    /// Reads a channel's id, and refuses any text that is not a slug of 1 to 63 characters, ending with a letter or a digit.
-    fn try_from(text: String) -> Result<Self, Refusal> {
-        if !slug(&text, 1..=63, Ending::LetterOrDigit) {
-            return Err(Refusal::new(
-                Code::BadRef,
-                &format!(
-                    "`{text}` is no channel's id: an id is a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most."
-                ),
-            ));
-        }
-        Ok(Self(text))
-    }
-}
-
-impl FromStr for ChannelId {
-    type Err = Refusal;
-
-    fn from_str(text: &str) -> Result<Self, Refusal> {
-        Self::try_from(text.to_owned())
-    }
-}
-
-impl Display for ChannelId {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
     }
 }
 

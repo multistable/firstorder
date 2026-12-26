@@ -58,7 +58,7 @@ fn main() -> std::io::Result<ExitCode> {
 
 Exemplar: [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs).
 
-**In Rust, a rule of ours that reads code is turned off for one rule on one line.** ast-grep reads those rules, and a comment of its own lifts one: `// ast-grep-ignore: <RULE>`, on the line above the code, under a line comment whose words say why.
+**In Rust, and in the YAML of a workflow or a chart, a rule of ours that reads code is turned off for one rule on one line.** ast-grep reads those rules, and a comment of its own lifts one: `// ast-grep-ignore: <RULE>`, on the line above the code, under a line comment whose words say why. In YAML the comment opens with `#`.
 
 ```rust
 // It reads what this machine holds, which is what it is about.
@@ -66,7 +66,7 @@ Exemplar: [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/first
 assert!(std::env::var("NO_SUCH_VARIABLE").is_err());
 ```
 
-In a file of Rust those words stand in that form alone: a line that holds them in any other, a mention in a doc comment or in a string among them, is a finding. LINTS-002 itself is never turned off, since it holds every other rule's way out. In TypeScript no rule of ours is turned off: a line that holds those words is a finding wherever it stands, since at the end of a line of code they turn off every rule of ours on that line.
+In a file of Rust, a workflow or a chart, those words stand in that form alone: a line that holds them in any other, a mention in a doc comment or in a string among them, is a finding. LINTS-002 itself is never turned off, since it holds every other rule's way out. In TypeScript no rule of ours is turned off: a line that holds those words is a finding wherever it stands, since at the end of a line of code they turn off every rule of ours on that line.
 
 Exemplar: [`tools/xtask/planted/rust/LINTS-002/kept.rs`](../../../../tools/xtask/planted/rust/LINTS-002/kept.rs), the one file of that folder that holds no fault.
 
