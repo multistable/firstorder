@@ -51,10 +51,11 @@ const UNMET: &[Code] = &[
     Code::Usage,
 ];
 
-/// The codes that a read can meet: a token's, a card named, and a store's.
+/// The codes that a read can meet: a token's, an organisation's, a card named, and a store's.
 const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
+    Code::NoOrganisation,
     Code::BadRef,
     Code::NoCard,
     Code::NewerCard,
@@ -92,7 +93,7 @@ fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
 
 /// A read's fix asks for no command's key, since a read takes none, though the same code's fix at a command asks for one.
 ///
-/// Scenario: the fix of each code that a read can meet is read at `GET /v1/cards/{card}` and at `POST /v1/cards/{card}/{command}`.
+/// Scenario: the fix of each code that a read can meet is read at `GET /v1/orgs/{org}/cards/{card}` and at `POST /v1/orgs/{org}/cards/{card}/{command}`.
 ///
 /// Expected behavior:
 /// - no fix of the read says `under a new key`, `under the same key` or `Idempotency-Key`;

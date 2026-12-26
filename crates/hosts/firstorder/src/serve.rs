@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs: its runtime, its database and the database's migrations, the one organisation that it serves, the first token where it is asked for one, its health, the board's endpoints, the engine's loop beside them, and its stop on a signal, which waits for the requests that it is answering, and the engine's beat in flight, within a bound.
+//! The server that `serve` runs: its runtime, its database and the database's migrations, the organisation that `serve` makes as it starts, the first token where it is asked for one, its health, the board's endpoints, which answer for each organisation of the database, the engine's loop beside them, and its stop on a signal, which waits for the requests that it is answering, and the engine's beat in flight, within a bound.
 
 mod engine;
 mod first_token;
@@ -25,6 +25,7 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot};
+use wire::access::OrganisationId;
 use wire::{Code, Saying, Served};
 
 use crate::machine::runtime;
@@ -80,7 +81,7 @@ impl Serve for Server<'_> {
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's and the flow's stores on it bound to the one organisation that it serves, makes that organisation where its policy names an owner and it is not kept already, and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
+/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's and the flow's stores on it bound to the organisation that `serve` makes as it starts, makes that organisation where its policy names an owner and it is not kept already, and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works the one that it makes as it starts, alone. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
 ///
 /// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says that it listens only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where. The policy was read and judged before it is handed here.
 async fn served<S, F>(
@@ -122,12 +123,12 @@ where
     if let Some(file) = first_token {
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
-    let engine = engine::engine(store.clone(), access.clone(), &bound, &address, landing).await?;
+    let engine = engine::engine(store, access, &bound, &address, landing).await?;
     let routes = Router::new()
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
-        .with_state(database)
-        .merge(board_api::endpoints(store, access));
+        .with_state(database.clone())
+        .merge(board_api::endpoints(stores(database)));
     let stop = stops()?;
     let said = saying(&Saying::Listening {
         address: listened.to_string(),
@@ -154,6 +155,23 @@ where
         listened: listened.to_string(),
         policy,
     })
+}
+
+/// Returns what makes an organisation's stores, the board's and access's, on `database` bound to that organisation, as the endpoints ask it for each request. It takes a clone of the pool and asks the database nothing, so that a request for an organisation that there is none of makes nothing there.
+fn stores(
+    database: Database,
+) -> impl Fn(&OrganisationId) -> board_api::Stores<PostgresStore, access_infrastructure::PostgresStore>
++ Clone
++ Send
++ Sync
++ 'static {
+    move |organisation| {
+        let bound = access_infrastructure::bound(database.clone(), organisation);
+        board_api::Stores {
+            board: PostgresStore::new(bound.clone()),
+            access: access_infrastructure::PostgresStore::new(bound),
+        }
+    }
 }
 
 /// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells as a log line; then ends the loop after its beat in flight, which it waits for `bound` at most, and says a stand-by that this last beat told. Taking the lease is not said.

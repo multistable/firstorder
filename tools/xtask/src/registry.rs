@@ -3,8 +3,6 @@
 //!
 //! What an entry holds is from <https://github.com/multistable/munus> at e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.
 
-use std::collections::BTreeSet;
-
 use serde::Deserialize;
 use serde::de::Error as _;
 use toml::Table;
@@ -60,7 +58,7 @@ pub(crate) fn rules() -> Result<Vec<(String, Entry)>, toml::de::Error> {
     read(RULES)
 }
 
-/// Reads a list of rules, as [`rules`] returns it. An entry states either `held` or `judged`: one that states both, or neither, is refused, and so is a judged one two of whose scopes `gen` would write to one file.
+/// Reads a list of rules, as [`rules`] returns it. An entry states either `held` or `judged`: one that states both, or neither, is refused, and so is a judged one that [`judged::unfit`] finds unfit.
 pub(crate) fn read(list: &str) -> Result<Vec<(String, Entry)>, toml::de::Error> {
     let table: Table = toml::from_str(list)?;
     let entries = table.into_iter();
@@ -73,12 +71,10 @@ pub(crate) fn read(list: &str) -> Result<Vec<(String, Entry)>, toml::de::Error> 
             match (entry.held.is_empty(), entry.judged.is_empty()) {
                 (false, true) => {}
                 (true, false) => {
-                    entry.held = judged::paths(&id, &entry.judged);
-                    let apart: BTreeSet<&String> = entry.held.iter().collect();
-                    if apart.len() < entry.held.len() {
-                        let why = format!("two scopes of `{id}` have one name: where a rule has several, each states a `context` of its own, which names it");
+                    if let Some(why) = judged::unfit(&id, &entry.judged, &entry.shown) {
                         return Err(toml::de::Error::custom(why));
                     }
+                    entry.held = judged::paths(&id, &entry.judged);
                 }
                 (false, false) => {
                     let why = format!("`{id}` states both `held` and `judged`: a judged rule is held by the files that `gen` writes from its scopes, so its entry states `judged` alone");

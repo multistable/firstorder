@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program twice on one test database: it makes the one organisation that it serves as it starts, once, with the policy's owner named first in it.
+//! `serve`, run by the built program twice on one test database: it makes one organisation as it starts, once, with the policy's owner named first in it.
 
 use std::fs;
 use std::slice;
@@ -19,7 +19,7 @@ fn actor(n: u8) -> ActorId {
     ActorId::numbered(n.into())
 }
 
-/// Returns what access's act makes of the one organisation, asked with Grace named first and ids that no run drew: `Kept` where a run made it.
+/// Returns what access's act makes of the organisation that `serve` makes as it starts, asked with Grace named first and ids that no run drew: `Kept` where a run made it.
 async fn made_again(test: &TestDatabase) -> Made {
     let store = access_infrastructure::PostgresStore::new(local(test));
     let grace = policy::Email::from_str("grace@example.com").unwrap();
@@ -47,7 +47,7 @@ fn served_from(test: &TestDatabase, policy: &std::path::Path) -> (u16, Option<i3
     (ready, exit)
 }
 
-/// `serve` started twice on one database makes the one organisation that it serves once: the first start makes it, with the policy's owner named first in it, and the second finds it kept, and serves.
+/// `serve` started twice on one database makes the organisation that it makes as it starts once: the first start makes it, with the policy's owner named first in it, and the second finds it kept, and serves.
 ///
 /// Scenario: the program serves a made-up policy whose owner is `grace@example.com` on an empty test database, and is stopped once ready; access's act is then asked to make the organisation `local`; the program serves again, and the act is asked again.
 ///

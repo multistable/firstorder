@@ -195,7 +195,7 @@ async fn held(test: &TestDatabase) {
     }
 }
 
-/// Returns the platform's actor that the board's use case answers, asked with `id`, on the board's store and access's bound to the one organisation that the program serves, as `serve` binds them.
+/// Returns the platform's actor that the board's use case answers, asked with `id`, on the board's store and access's bound to the organisation that `serve` makes as it starts, as it binds its engine's.
 async fn platform(test: &TestDatabase, id: ActorId) -> ActorId {
     let board = PostgresStore::new(local(test));
     let access = access_infrastructure::PostgresStore::new(local(test));
