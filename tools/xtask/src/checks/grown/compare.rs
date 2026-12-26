@@ -23,7 +23,7 @@ pub(super) struct Sides<'a> {
 }
 
 /// The keywords that say something of a shape and hold nothing of it.
-const NOTES: [&str; 5] = ["$comment", "$schema", "description", "examples", "title"];
+pub(super) const NOTES: [&str; 5] = ["$comment", "$schema", "description", "examples", "title"];
 
 /// Adds to what `sides` found each way in which a value of `is` may be none that a reader of `was` knows, or a value that a writer of `was` writes is one that `is` refuses, at the place `at`. Each side's reference is read as what it names, unless both make the same one, which names no file, in the contract compared, or the pair, with the same keywords beside each reference but for definitions and notes, was already compared: what it names is then compared where it stands, and what stands beside it here; one of the newer side that names nothing is a loss, and a place of the newer side that it cannot follow is refused, unless the older side held the same place, equal, and could not follow it either; one of the older side that names nothing, or that it cannot follow, is read as it is written.
 pub(super) fn compare(was: Place<'_>, is: Place<'_>, at: &str, sides: &mut Sides<'_>) {
