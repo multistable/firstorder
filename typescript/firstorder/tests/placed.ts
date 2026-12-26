@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 
 import { onTestFinished } from "vitest";
 
-import type { Place } from "../generate.ts";
+import type { Place } from "../references.ts";
 
 /** Returns a place in a folder of its own, removed once the test ends, whose `contracts/` holds the schemas given by their file's names, and whose `modules/` is empty. */
 export async function placed(schemas: Record<string, unknown>): Promise<Place> {

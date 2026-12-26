@@ -5,7 +5,8 @@ import { readdir, readFile } from "node:fs/promises";
 
 import { expect, test } from "vitest";
 
-import { files, named, orphans, stale, written } from "../generate.ts";
+import { files, orphans, stale, written } from "../generate.ts";
+import { named } from "../references.ts";
 import { placed, SIGHTING } from "./placed.ts";
 
 const SCHEMA = "contracts/describe.json";
