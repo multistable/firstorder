@@ -10,7 +10,7 @@ use uuid::Uuid;
 use wire::board::{ActorId, CardId, PolicyNumber, Seq, Spot};
 
 use crate::failures::{of, read};
-use crate::lines::{number, organisation, seq, seq_column};
+use crate::lines::{number, organisation, seq};
 
 /// A row of the log as the check of its chain reads it: its digests in hexadecimal, and its time absent where it is no instant that microseconds count.
 struct Row {
@@ -65,7 +65,7 @@ pub(crate) async fn chained(
             encode(prev, 'hex') AS prev, encode(digest, 'hex') AS "digest!", salt
         FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3"#,
         org,
-        after.map_or(i64::MIN, seq_column),
+        after.map_or(i64::MIN, i64::from),
         i64::from(limit.get())
     )
     .fetch_all(reading.connection())

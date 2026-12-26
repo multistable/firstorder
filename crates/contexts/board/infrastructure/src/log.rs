@@ -13,7 +13,7 @@ use wire::board::{BoardId, CardId, GREATEST_EXACT, Seq, Spot};
 use wire::log::Entry;
 
 use crate::failures::{CARD_ID, of, raced_on, read};
-use crate::lines::{body, creation, number, organisation, read_digest, seq_column, time, via};
+use crate::lines::{body, creation, number, organisation, read_digest, time, via};
 use crate::links;
 use crate::steps::{self, BOARD, CARD, HEAD, TIME};
 
@@ -239,7 +239,7 @@ pub(crate) async fn write(
             $6, $7, $8, $9, $10, $11, $12,
             decode($13, 'hex'), decode($14, 'hex'), $15)",
         line.organisation.as_str(),
-        seq_column(line.seq),
+        i64::from(line.seq),
         line.spot.map(|spot| spot.card.as_uuid()),
         line.spot.map(|spot| i64::from(spot.revision.get())),
         line.at_micros,
@@ -249,7 +249,7 @@ pub(crate) async fn write(
         i32::from(line.v.get()),
         line.payload,
         i64::from(line.policy.get().get()),
-        line.cause.map(seq_column),
+        line.cause.map(i64::from),
         prev.map(LineDigest::as_str),
         digest.as_str(),
         line.salt.0.as_slice()

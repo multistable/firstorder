@@ -59,6 +59,13 @@ impl TryFrom<NonZeroU64> for Seq {
     }
 }
 
+/// A line's number as a store's column holds it, a signed number of 64 bits: a number up to [`GREATEST_EXACT`] is the same number there.
+impl From<Seq> for i64 {
+    fn from(seq: Seq) -> Self {
+        seq.0.get().cast_signed()
+    }
+}
+
 /// The number of a policy that the install took, from 1. A policy with a greater number was taken later.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,

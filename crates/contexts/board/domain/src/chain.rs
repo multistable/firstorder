@@ -162,10 +162,7 @@ pub fn canonical_text(
         ("actor", Canonical::Text(actor.to_string())),
         ("at_micros", whole(at_micros)?),
         ("card", or_null(card.map(Canonical::Text))),
-        (
-            "cause",
-            or_null(cause.map(|seq| whole(seq.get().get())).transpose()?),
-        ),
+        ("cause", or_null(cause.map(whole).transpose()?)),
         ("kind", Canonical::Text(kind.to_owned())),
         ("organisation", Canonical::Text(organisation.to_string())),
         ("payload", payload),
@@ -176,7 +173,7 @@ pub fn canonical_text(
         ),
         ("revision", or_null(revision.map(whole).transpose()?)),
         ("salt", Canonical::Text(hex::encode(salt))),
-        ("seq", whole(seq.get().get())?),
+        ("seq", whole(seq)?),
         ("v", whole(v.get())?),
         ("via", Canonical::Text(via.to_owned())),
     ];
