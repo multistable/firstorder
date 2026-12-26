@@ -8,7 +8,7 @@ mod held;
 use std::collections::BTreeMap;
 
 use wire::board::{CardId, TagName};
-use wire::policy::{Board, Disagreeing, PAUSED, Policy, PolicyFile};
+use wire::policy::{Board, Disagreeing, Policy, PolicyFile};
 use wire::{Location, Problem};
 
 use crate::card::Card;
@@ -39,13 +39,13 @@ const NAMINGS: [Naming; 2] = [
     },
 ];
 
-/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then a tag whose lead no person of the policy is, at its lead, in the order of the tags' names; then a problem at the tag [`PAUSED`] where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, and at its `hold` where it is a hold of writes or of landing, or none. Empty where the policy names each board once, each lead is a person, and it declares a `paused` that holds turns, that no kind of session sets, and that declares no group and no effect but its hold.
+/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then a tag whose lead no person of the policy is, at its lead, in the order of the tags' names; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none. Empty where the policy names each board once, each lead is a person, and it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold.
 #[must_use]
 pub fn problems(policy: &Policy) -> Vec<Problem> {
     boards(policy)
         .into_iter()
         .chain(leads(policy))
-        .chain(held::paused(policy))
+        .chain(held::problems(policy))
         .collect()
 }
 
