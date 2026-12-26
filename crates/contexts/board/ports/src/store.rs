@@ -122,7 +122,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not named by [`Store::lock`], for a card created without its board's lock, for a line other than its creation on a card that the store does not hold and no line before it creates, or for a line that has no canonical text, as one whose payload holds a fraction; [`Failure::Raced`] where another unit kept a card of the same id first, on another board; [`Failure::Corrupt`] for a number past its bound, or where the log lacks the line that its head says is its last; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not named by [`Store::lock`], for a card created without its board's lock, for a line other than its creation on a card that the store does not hold and no line before it creates, or for a line that has no canonical text, as one whose payload holds a fraction; [`Failure::Raced`] where another unit kept a card of the same id first, on another board; [`Failure::Corrupt`] for a number past its bound, where the log lacks the line that its head says is its last, or where the system gives no random bytes for a line's salt; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn append(
         &self,
         unit: Self::Unit,
