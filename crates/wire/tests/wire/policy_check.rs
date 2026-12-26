@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::policy::{BOARDS, PEOPLE, TAGS};
 
 /// Returns the three files of the sample policy, each text under its file's name, with each of `changed` in place of a file of that name, or beside them, and none of `left_out`.
-fn files(changed: &[(&str, &str)], left_out: &[&str]) -> BTreeMap<String, String> {
+pub(crate) fn files(changed: &[(&str, &str)], left_out: &[&str]) -> BTreeMap<String, String> {
     let mut files: BTreeMap<String, String> = [
         ("board.toml", BOARDS),
         ("people.toml", PEOPLE),
@@ -37,7 +37,7 @@ fn written(refusal: &Refusal) -> Value {
 }
 
 /// Returns the message of the policy's refusal, after asserting that its code is `bad_policy` and its class `invalid`, and the problems that its details hold.
-fn refused(files: &BTreeMap<String, String>) -> (String, Value) {
+pub(crate) fn refused(files: &BTreeMap<String, String>) -> (String, Value) {
     let refusal = written(&Policy::read(files).unwrap_err());
     assert_eq!(
         (&refusal["code"], &refusal["class"]),

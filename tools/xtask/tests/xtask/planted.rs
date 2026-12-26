@@ -17,6 +17,8 @@ mod built;
 #[cfg(test)]
 mod census;
 mod places;
+#[cfg(test)]
+mod shells;
 mod stores;
 
 use built::{made_again, seeded};

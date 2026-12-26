@@ -6,8 +6,8 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Channel, Declared, Engineer, Given, OwnedBy, Presence, decide,
-    decide_platform, evolve,
+    Attempt, Author, Card, Channel, Declared, Engineer, Given, Presence, decide, decide_platform,
+    evolve,
 };
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
@@ -72,11 +72,7 @@ pub(crate) fn given() -> Given {
     .unwrap();
     Given {
         board,
-        channels: vec![Channel {
-            id: "direct".parse().unwrap(),
-            owner: Some(steward()),
-            owned_by: OwnedBy::Reporter,
-        }],
+        channels: vec![Channel::direct(Some(steward()))],
         may_own: BTreeSet::from([ada(), grace(), reporter(), steward()]),
         tags: BTreeMap::new(),
         from_reporter: None,
