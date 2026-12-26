@@ -85,7 +85,7 @@ pub enum Code {
     PersonOnly,
     /// No one may waive this check: continuous integration, a sign-off or an approval.
     NeverWaivable,
-    /// The cited words are not an engineer's, and only an engineer's accept a card.
+    /// The actor named, or the author of the cited words, is no engineer of the policy.
     NotAnEngineer,
     /// The actor named as the card's owner may not own a card on its board.
     NotAnOwner,

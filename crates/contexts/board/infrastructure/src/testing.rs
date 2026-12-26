@@ -234,6 +234,8 @@ impl Empty {
     /// Begins a transaction that passes the tables' references, since a write by hand stands for what a store that lost a row would hold.
     async fn by_hand(&self) -> Result<pg::Transaction, Postgres> {
         let mut transaction = self.test.database().begin().await?;
+        // This setting lets a test's database hold a row that breaks a reference, as one that lost a row does. It ends with the transaction, and is not the organisation's.
+        // ast-grep-ignore: ORG-003
         sqlx::raw_sql("SET LOCAL session_replication_role = replica")
             .execute(transaction.connection())
             .await

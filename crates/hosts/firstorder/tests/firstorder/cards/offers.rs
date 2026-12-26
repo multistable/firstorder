@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a card command offers once the server refused it, held to the server's own fix of the refusal: the program is the lowest that may read both.
 
-use board_api::{Endpoint, fix};
+use board_api::fix;
 use cli::Program;
 use cli::testing::{answered, next_lines, program};
 use client::testing::{Answering, response};
 use serde_json::Value;
+use wire::endpoints::COMMAND_AT;
 use wire::{Code, Envelope, Open, Refusal};
 
 /// How a fix of the server's names what `card show` prints.
@@ -35,7 +36,7 @@ fn shows(code: Code) -> bool {
 /// - some fix names it, `no_such_move`'s among them.
 #[test]
 fn the_card_is_offered_exactly_where_the_servers_fix_names_its_view() {
-    let named = |code: Code| fix(&Open::Known(code), Endpoint::Command).contains(CARD_VIEW);
+    let named = |code: Code| fix(&Open::Known(code), COMMAND_AT.method).contains(CARD_VIEW);
     let mut apart = Vec::new();
 
     for code in Code::ALL {
