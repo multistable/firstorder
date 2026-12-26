@@ -246,7 +246,10 @@ fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
             || root.join(case).is_dir(),
             |(file, test)| {
                 let text = fs::read_to_string(root.join(file)).unwrap_or_default();
-                text.contains(&format!("\nfn {test}() {{"))
+                // A test that waits on a store is an `async fn`.
+                ["", "async "]
+                    .iter()
+                    .any(|form| text.contains(&format!("\n{form}fn {test}() {{")))
             },
         );
         assert!(there, "{id}: {case}");

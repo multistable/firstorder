@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The permissions: each one thing that may be done, named once as a noun and a verb, with whether only a person's own act may do it, whether it changes the organisation's configuration, and whether a relation to a card may give it.
 
+use std::fmt::{self, Display, Formatter};
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -234,6 +236,13 @@ pub enum Permission {
 }
 
 impl Grows for Permission {}
+
+/// Writes the permission's name as it is published, `card.accept`, from the one place that names it, its serialized form.
+impl Display for Permission {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        self.serialize(formatter)
+    }
+}
 
 impl Permission {
     /// Every permission, each once, in the order of the list.
