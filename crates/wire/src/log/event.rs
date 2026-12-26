@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The events: what an entry of the log says happened, each a kind with a payload of its own. The log is one, so its sum holds the board's kinds and the flow's, each payload in the module of the context that states it.
+//! The events: what an entry of the log says happened, each a kind with a payload of its own. The log is one, so its sum holds the board's kinds, the flow's and access's, each payload in the module of the context that states it.
 //!
 //! In the code the kinds are one closed sum, so that every fold handles each. Outside, a kind is any text and its payload an object, so that an older reader keeps a line of a kind that it does not know: the schema lists each known kind with its sentence, and gives each kind's payload a definition named for the kind. That form is written from this one list, by [`open_tagged`](crate::open::open_tagged).
 
@@ -8,6 +8,7 @@ use std::num::NonZeroU16;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::access::{GrantGiven, GrantRevoked};
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardReopened, CardSplit,
@@ -132,6 +133,12 @@ pub enum Event {
     /// An attempt of a turn was heard to run.
     #[serde(rename = "attempt.started")]
     AttemptStarted(AttemptStarted),
+    /// A role was given to a member, at the organisation or at one board.
+    #[serde(rename = "grant.given")]
+    GrantGiven(GrantGiven),
+    /// A grant was revoked.
+    #[serde(rename = "grant.revoked")]
+    GrantRevoked(GrantRevoked),
 }
 
 impl Event {
@@ -173,6 +180,8 @@ impl Event {
         ("pull.closed", NonZeroU16::MIN),
         ("attempt.claimed", NonZeroU16::MIN),
         ("attempt.started", NonZeroU16::MIN),
+        ("grant.given", NonZeroU16::MIN),
+        ("grant.revoked", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -226,6 +235,8 @@ impl Event {
             Self::PullClosed(_) => Self::at::<33>(),
             Self::AttemptClaimed(_) => Self::at::<34>(),
             Self::AttemptStarted(_) => Self::at::<35>(),
+            Self::GrantGiven(_) => Self::at::<36>(),
+            Self::GrantRevoked(_) => Self::at::<37>(),
         }
     }
 
@@ -300,6 +311,8 @@ impl Sample for Event {
                 .into_iter()
                 .map(Self::AttemptStarted),
         );
+        all.extend(GrantGiven::samples().into_iter().map(Self::GrantGiven));
+        all.extend(GrantRevoked::samples().into_iter().map(Self::GrantRevoked));
         all
     }
 }

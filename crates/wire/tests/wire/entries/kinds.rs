@@ -67,5 +67,7 @@ const fn placed(event: &Event) -> usize {
         Event::PullClosed(_) => 33,
         Event::AttemptClaimed(_) => 34,
         Event::AttemptStarted(_) => 35,
+        Event::GrantGiven(_) => 36,
+        Event::GrantRevoked(_) => 37,
     }
 }

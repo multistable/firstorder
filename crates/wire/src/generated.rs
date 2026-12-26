@@ -46,7 +46,7 @@ impl Generated {
 #[must_use]
 pub fn generated() -> Vec<Generated> {
     vec![
-        // Not bounded: these two published a scalar's whole number with no bounds before the pass came, and a bound added now would narrow it.
+        // `describe.json` and `dev-cases.json` are written with no call of `bounded`: their one whole number, a scalar's, is published with no bounds, and a bound added now would narrow it.
         Generated {
             path: "contracts/describe.json",
             text: written(said(schema::<Envelope<Description>>(), KEPT)),
