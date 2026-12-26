@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of the grants of its port's suite, each on an empty database of access's shape, as the callers' database role, which will give, revoke and read a grant in production; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of the grants: the rows that a grant and its revocation leave, that a database role that the row rule binds reaches them in their organisation's transactions alone, what each database role is refused of them, and a row that does not read.
+//! The store on Postgres, held to each clause of the grants of its port's suite, each on an empty database of access's shape, as the callers' database role, which will give, revoke and read a grant in production; and the two clauses that keep organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of the grants: the rows that a grant and its revocation leave, that a database role that the row rule binds reaches them in their organisation's transactions alone, what each database role is refused of them, and a row that does not read.
 
 use access_ports::suite::{self, Stores, actor, at, at_board, members};
 use access_ports::{Failure, Store};
@@ -111,6 +111,58 @@ async fn a_grant_to_whom_or_at_a_place_not_known_is_corrupt() {
 async fn of_two_units_that_lock_the_grants_at_once_the_second_waits() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
     suite::of_two_units_that_lock_the_grants_at_once_the_second_waits(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A unit that is not given the grants' lock in time is `Busy`.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_grants_lock_not_given_in_time_is_busy() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::a_grants_lock_not_given_in_time_is_busy(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// An actor who is no member of the organisation has no grants.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_actor_who_is_no_member_has_no_grants() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::an_actor_who_is_no_member_has_no_grants(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A grant that another organisation alone keeps is not revoked, as a database role that the row rule binds revokes it.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_grant_that_another_organisation_keeps_is_not_revoked() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::a_grant_that_another_organisation_keeps_is_not_revoked(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A grant that another organisation alone keeps is not revoked, by the store's own statement, as the migrations' database role runs it, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_grant_that_another_organisation_keeps_is_not_revoked_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::a_grant_that_another_organisation_keeps_is_not_revoked(&empty).await;
     empty.remove().await.unwrap();
 }
 

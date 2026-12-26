@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The permit, which only the check makes, and its refusal, which names its step, what is missing and who can grant it.
 
+use std::fmt::{self, Display, Formatter};
+
 use wire::access::Permission;
 use wire::board::ActorId;
 
@@ -91,6 +93,18 @@ pub enum Step {
     Personal,
     /// A grant or a relation gives the permission.
     Given,
+}
+
+/// Writes the step's one word, as a log line names it.
+impl Display for Step {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Organisation => "organisation",
+            Self::Ceiling => "ceiling",
+            Self::Personal => "personal",
+            Self::Given => "given",
+        })
+    }
 }
 
 /// What a refused caller lacks.
