@@ -17,9 +17,9 @@ macro_rules! rule {
 
 mod across;
 
-/// A role that the test database makes for a name passes no rule by, on a database whose tables the migrations' role owns.
+/// A role that the test database makes for a name passes no rule by, on a database whose tables the migrations' database role owns.
 ///
-/// Scenario: on an empty database, a named role is made, and the migrations' role makes a table; the catalogue is read for that role.
+/// Scenario: on an empty database, a named role is made, and the migrations' database role makes a table; the catalogue is read for that role.
 ///
 /// Expected behavior:
 /// - it finds no flaw.
@@ -36,12 +36,12 @@ async fn a_role_made_for_a_name_passes_no_rule_by() {
     assert_eq!(flaws, Ok(vec![]));
 }
 
-/// Each way that a role passes a rule by is a flaw: a member of the migrations' role, a role that owns a table, one that may bypass every rule, a superuser, and a role that the server does not hold.
+/// Each way that a role passes a rule by is a flaw: a member of the migrations' database role, a role that owns a table, one that may bypass every rule, a superuser, and a role that the server does not hold.
 ///
-/// Scenario: on an empty database, where the migrations' role makes the table `marks` and the superuser the table `theirs`, the superuser plants five roles: a member of the migrations' role, the owner of `theirs`, one that bypasses every rule, a superuser, and one that it then drops. The catalogue is read for the first two, then the next two, then the last and a role that the test database made for a name.
+/// Scenario: on an empty database, where the migrations' database role makes the table `marks` and the superuser the table `theirs`, the superuser plants five roles: a member of the migrations' database role, the owner of `theirs`, one that bypasses every rule, a superuser, and one that it then drops. The catalogue is read for the first two, then the next two, then the last and a role that the test database made for a name.
 ///
 /// Expected behavior:
-/// - the member is a member of the migrations' role, which owns `marks`, and the owner owns `theirs`;
+/// - the member is a member of the migrations' database role, which owns `marks`, and the owner owns `theirs`;
 /// - of the next two, one bypasses, and one is a superuser;
 /// - the dropped role is absent, and the named role has no flaw.
 #[tokio::test]
@@ -181,7 +181,7 @@ async fn a_member_of_a_superuser_or_of_a_role_that_bypasses_is_flawed_as_that_ro
 
 /// A database whose tables each carry the key first in every unique index, exclusion constraint and foreign key, under the row rule, with views and functions that run with their caller's rights, has no gap: a restrictive policy, a partial unique index, an exclusion constraint that compares the key by equality, a view's own definition, Postgres's own triggers of a foreign key and a table named as carrying no key among them.
 ///
-/// Scenario: on an empty database, the migrations' role makes a domain over `text`, as access's organisation's id is one; the list `list`, keyed by the domain and named as carrying no key; `marks`, whose key `org` is of the domain, first in its primary key and in its foreign key to `list`; `notes`, whose `org` is `text`, first in its unique key, its partial unique index, its exclusion constraint, by equality, and its foreign key to `marks`; the row rule on both, with its check on `marks` and none on `notes`, and a restrictive policy on `notes`; a view of `notes` that runs with its caller's rights and a function that runs with them. The catalogue is read for the key `org`, `list` named.
+/// Scenario: on an empty database, the migrations' database role makes a domain over `text`, as access's organisation's id is one; the list `list`, keyed by the domain and named as carrying no key; `marks`, whose key `org` is of the domain, first in its primary key and in its foreign key to `list`; `notes`, whose `org` is `text`, first in its unique key, its partial unique index, its exclusion constraint, by equality, and its foreign key to `marks`; the row rule on both, with its check on `marks` and none on `notes`, and a restrictive policy on `notes`; a view of `notes` that runs with its caller's rights and a function that runs with them. The catalogue is read for the key `org`, `list` named.
 ///
 /// Expected behavior:
 /// - it finds no gap.
@@ -223,7 +223,7 @@ async fn a_database_whose_tables_keep_each_key_apart_has_no_gap() {
     assert_eq!(gaps, Ok(vec![]));
 }
 
-/// What [`each_way_that_a_row_reaches_another_key_is_a_gap`] plants as the migrations' role, as its scenario says.
+/// What [`each_way_that_a_row_reaches_another_key_is_a_gap`] plants as the migrations' database role, as its scenario says.
 const PLANTED: &str = concat!(
     "CREATE EXTENSION btree_gist;
     CREATE TABLE loose (n integer);
@@ -272,7 +272,7 @@ const PLANTED: &str = concat!(
 
 /// Each way that a row of one key reaches a transaction of another through the database's own objects is a gap: a table with no key, a foreign table among them, a table of another schema with the name of one named as carrying none, a keyed table with no row rule, a policy that lets every row through or widens the rule by its expression or its check, a unique index, an exclusion constraint or a foreign key that does not start with the key or crosses it, an exclusion constraint that compares the key by another operator than equality, a rewrite rule, a trigger, a view that reads as its owner, and a function that runs as it.
 ///
-/// Scenario: on an empty database, the migrations' role adds the extension `btree_gist` and makes `loose`, with no column `org`, not named; `list`, with none, named, and `other.list`, with none, in the schema `other`; `bare`, keyed, with no row rule; `checked`, keyed, whose one policy holds the row rule's expression and lets every row be written; `idle`, keyed, with the row rule's policy and the rule not enabled; `open`, keyed, whose row rule is enabled with a policy that lets every row through; `pair`, keyed first in its primary key, under the row rule, a second permissive policy for reads and a third for inserts that lets every row be written, with a rewrite rule that copies its rows into `led` on an insert, and a trigger before a deletion; `led`, keyed and under the row rule, with a unique key on its column `t` alone, a unique index on `t` then `org`, an exclusion constraint on `t` alone, one on `org` by `<>` then `t`, a foreign key by `t` then `org` to `pair`'s `org` then `t`, so that it starts with another column than the key and references the key first, and one by `org` then `t` to `pair`'s `t` then `org`, so that it starts with the key and references another column first; a view of `pair`, one of the same name in `other` and a materialized view of it, none with its caller's rights; and a function that takes an integer and runs with its owner's rights. The superuser then makes a foreign table, keyed. The catalogue is read for the key `org`, `list` named.
+/// Scenario: on an empty database, the migrations' database role adds the extension `btree_gist` and makes `loose`, with no column `org`, not named; `list`, with none, named, and `other.list`, with none, in the schema `other`; `bare`, keyed, with no row rule; `checked`, keyed, whose one policy holds the row rule's expression and lets every row be written; `idle`, keyed, with the row rule's policy and the rule not enabled; `open`, keyed, whose row rule is enabled with a policy that lets every row through; `pair`, keyed first in its primary key, under the row rule, a second permissive policy for reads and a third for inserts that lets every row be written, with a rewrite rule that copies its rows into `led` on an insert, and a trigger before a deletion; `led`, keyed and under the row rule, with a unique key on its column `t` alone, a unique index on `t` then `org`, an exclusion constraint on `t` alone, one on `org` by `<>` then `t`, a foreign key by `t` then `org` to `pair`'s `org` then `t`, so that it starts with another column than the key and references the key first, and one by `org` then `t` to `pair`'s `t` then `org`, so that it starts with the key and references another column first; a view of `pair`, one of the same name in `other` and a materialized view of it, none with its caller's rights; and a function that takes an integer and runs with its owner's rights. The superuser then makes a foreign table, keyed. The catalogue is read for the key `org`, `list` named.
 ///
 /// Expected behavior:
 /// - `loose` and `other.list` are unkeyed; `afar`, the foreign table, `bare`, `checked`, `idle` and `open` are unruled;
