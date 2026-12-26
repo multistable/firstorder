@@ -287,6 +287,14 @@ held = ["tools/xtask/rules/LOG-003.yml"]
 case = "tools/xtask/planted/crates/utils/logged"
 unseen = "That a log line which ends something carries an `outcome`, and that its `event` names what happened, which review holds; `event!`, which names its level as a value; a macro of `tracing` renamed in another file, or reached through a crate that names it again; the line that a span writes when it closes, which carries no `event` and which the check does not read, so that a span opened at `info` or above breaks the rule, by a span's macro or by `#[instrument]`, whose level is `info` where none is given; and the log lines that `err` and `ret` of `#[instrument]` write, which LOG-005 and LOG-006 refuse."
 
+[LOG-004]
+rule = "A log line at `error` says what a person must mend, so one that says that a caller was refused, `outcome = \"refused\"`, is written at `info`, with the refusal's code, and never at `warn` or `error`."
+because = "since whoever is called by an `error` must find something to mend, and a refusal is the program's right answer to its caller"
+fix = "Write the refusal's log line at `info`, with its code as a field."
+held = ["tools/xtask/rules/LOG-004.yml"]
+case = "tools/xtask/planted/crates/utils/logged"
+unseen = "That a line is written for a request that the server refuses, which it does not yet write, and that a refusal's line gives its code; that a line at `error` says what a person must mend, which review holds; a refusal that is said by another outcome, by an outcome that is a value and no literal, or by its code alone; `event!`, which names its level as a value; and a macro of `tracing` renamed in another file, or reached through a crate that names it again."
+
 [LOG-005]
 rule = "A function that hands a failure on does not also log it: the edge that handles the failure logs it once; so `#[instrument]` takes no `err`, which logs what its function returns. A failure is handed on where it is given whole, as itself, an argument of a function, an element of `vec!`, a field's value, a part of a tuple or of an array, or its `into`, `clone` or `to_owned`: in an `Err` after the log line, anywhere in a closure of `map_err` or `or_else` that is given it, or past `inspect_err` in a chain that does not drop it, after any other call; a failure that `drop` ends, by its bare name or by the path of `mem`, is handed on to nobody, and a value made from a part of it, as its code, is the edge's own answer."
 because = "so that one failure is one log line"

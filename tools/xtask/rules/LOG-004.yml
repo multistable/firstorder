@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# A log line at `warn` or `error` that says a refusal, `outcome = "refused"`, its name an
+# identifier or a string, and its value a string or a raw string. The level is the macro's name,
+# by any path or as a `use` of this file renames it, as LOG-003 reads it. `event!` names its
+# level as a value, and is not read.
+id: LOG-004
+language: rust
+severity: error
+message: The log line says at `warn` or `error` that a caller was refused, and nobody has to mend that.
+note: Write a refusal's log line at `info`, with the refusal's code as a field.
+rule:
+  kind: macro_invocation
+  any:
+    - has: { field: macro, regex: '^(::)?(tracing::)?(warn|error)$' }
+    - has: { field: macro, kind: identifier, pattern: $NAME }
+      inside:
+        kind: source_file
+        stopBy: end
+        has:
+          kind: use_as_clause
+          stopBy: end
+          has: { field: alias, pattern: $NAME }
+          any:
+            - has: { field: path, regex: '^(::)?tracing::(warn|error)$' }
+            - has: { field: path, regex: '^(warn|error)$' }
+              inside:
+                kind: use_list
+                inside: { kind: scoped_use_list, has: { field: path, regex: '^(::)?tracing$' } }
+  has:
+    kind: token_tree
+    has:
+      any:
+        - { kind: identifier, regex: '^outcome$' }
+        - { kind: string_literal, regex: '^"outcome"$' }
+      precedes:
+        regex: '^=$'
+        precedes: { regex: '^r?#*"refused"#*$' }
