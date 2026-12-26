@@ -17,6 +17,9 @@ const SHOWN: &str = "/paths/~1v1~1orgs~1{org}~1cards~1{card}/get";
 /// The place past the end of every list.
 const LAST: usize = usize::MAX;
 
+/// One change of the document that passes: its name, and what it does.
+type Growth<'a> = (&'a str, &'a dyn Fn(&mut Value));
+
 /// Returns a parameter named `planted` that stands at `place` in a request, and that a caller may leave out.
 fn optional(place: &str) -> Value {
     json!({ "name": "planted", "in": place, "required": false, "schema": { "type": "integer" } })
@@ -62,7 +65,7 @@ fn an_optional_parameter_added_to_a_published_query_is_no_finding() {
     object(&mut bare, READ).remove("parameters");
     let shapes = format!("{:#}\n", super::shapes());
     let beside = [("contracts/shapes.json", &*shapes)];
-    let cases: [(&str, &dyn Fn(&mut Value)); 6] = [
+    let cases: [Growth<'_>; 6] = [
         ("api-added-first", &|document| {
             plant(document, EDIT, 0, optional("query"));
         }),
@@ -103,14 +106,14 @@ fn an_optional_parameter_added_to_a_published_query_is_no_finding() {
 
 /// Any other parameter that a published endpoint comes to take is refused, and an optional one hides no other change of the list.
 ///
-/// Scenario: each change starts from a document whose edit of a card takes three parameters, and adds one: optional, in a header, a cookie and the path; required, with a word beside its reference that says it is not; by a reference that names nothing, and by one that names itself; and optional in the query, while two published ones change places, and while one is taken away.
+/// Scenario: each change starts from a document whose edit of a card takes three parameters, and adds one: optional, in a header, a cookie and the path; by a reference that names nothing, and by one that names itself; and optional in the query, while two published ones change places, and while one is taken away.
 ///
 /// Expected behavior:
 /// - each is one finding, of the endpoint, which names the parameter, or says that the order is another.
 #[test]
 fn any_other_parameter_added_to_a_published_endpoint_is_refused() {
     let order = "`POST /cards/{card}/edit` lists its parameters in another order, or one of them another number of times";
-    let cases: [Case<'_>; 8] = [
+    let cases: [Case<'_>; 7] = [
         (
             "api-added-header",
             &|document| plant(document, EDIT, LAST, optional("header")),
@@ -125,14 +128,6 @@ fn any_other_parameter_added_to_a_published_endpoint_is_refused() {
             "api-added-path",
             &|document| plant(document, EDIT, LAST, optional("path")),
             "`POST /cards/{card}/edit` now takes the parameter `planted` in `path`",
-        ),
-        (
-            "api-added-said-optional",
-            &|document| {
-                let entry = json!({ "$ref": "#/components/parameters/spare", "required": false });
-                list(document, EDIT, LAST, entry);
-            },
-            "`POST /cards/{card}/edit` now takes the parameter `spare` in `query`",
         ),
         (
             "api-added-nothing",
@@ -167,6 +162,36 @@ fn any_other_parameter_added_to_a_published_endpoint_is_refused() {
                 plant(document, EDIT, LAST, optional("query"));
             },
             "`POST /cards/{card}/edit` no longer takes the parameter `expect` in `query`",
+        ),
+    ];
+
+    assert_each_is_refused(&cases);
+}
+
+/// A word beside a reference makes no parameter optional, and one that is optional is refused where such a word says that it is not.
+///
+/// Scenario: a published endpoint comes to list a reference to a required parameter, beside which stands `required: false`; and then one to an optional parameter, beside which stands `required: true`.
+///
+/// Expected behavior:
+/// - each is one finding, which names the parameter that the endpoint now takes.
+#[test]
+fn a_word_beside_a_reference_makes_no_parameter_optional() {
+    let cases: [Case<'_>; 2] = [
+        (
+            "api-added-said-optional",
+            &|document| {
+                let entry = json!({ "$ref": "#/components/parameters/spare", "required": false });
+                list(document, EDIT, LAST, entry);
+            },
+            "`POST /cards/{card}/edit` now takes the parameter `spare` in `query`",
+        ),
+        (
+            "api-added-said-required",
+            &|document| {
+                let entry = json!({ "$ref": "#/components/parameters/expect", "required": true });
+                list(document, READ, LAST, entry);
+            },
+            "`GET /cards/{card}` now takes the parameter `expect` in `query`",
         ),
     ];
 
