@@ -214,7 +214,7 @@ async fn a_unit_of_another_organisation_or_of_none_is_misused() {
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, and keeps nothing, by the store's own statements, as the migrations' role reads them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -240,7 +240,7 @@ async fn an_organisations_actors_and_tokens_are_not_found_under_another() {
 
 /// An organisation's actors and tokens are not found under another's, by the store's own statements, as the migrations' role reads them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -267,7 +267,7 @@ async fn each_organisation_keeps_a_platform_of_its_own() {
 
 /// Each organisation keeps a platform's actor of its own, by the store's own statements, as the migrations' role reads them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -293,7 +293,7 @@ async fn a_token_is_refused_for_the_platform_of_its_own_organisation() {
 
 /// A token is refused for an organisation's platform by that organisation's own actor alone, by the store's own statements, as the migrations' role reads them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
