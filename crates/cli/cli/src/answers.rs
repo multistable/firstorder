@@ -18,7 +18,7 @@ use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
-use crate::words::{Either, Form, Unread, closest, reading};
+use crate::words::{Form, Unread, closest, reading};
 
 mod listing;
 
@@ -55,7 +55,7 @@ pub struct Program<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Answer {
     /// The envelope, as one line of JSON.
-    line: String,
+    pub(crate) line: String,
     /// The status to exit with, which the envelope's code gives.
     exit: u8,
 }
@@ -291,9 +291,10 @@ pub(crate) fn unread_by<R>(
             format!("Give `{words}` each `{what}` written `{written}`.")
         }
         Unread::Missing(flag) => format!("Give `{words}` `{flag}` and its value."),
-        Unread::Neither(Either { one, other }) | Unread::Both(Either { one, other }) => {
-            format!("Give `{words}` either `{one}` or `{other}`, with its value, and not both.")
-        }
+        Unread::Neither(either) | Unread::Both(either) => format!(
+            "Give `{words}` either `{}` or `{}`, with its value, and not both.",
+            either.one, either.other
+        ),
     };
     let details = unread.details();
     let refusal = Refusal::new(Code::Usage, &unread.message(words));

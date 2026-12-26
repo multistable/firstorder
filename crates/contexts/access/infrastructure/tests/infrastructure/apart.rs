@@ -33,7 +33,7 @@ async fn kept(empty: &Empty, organisation: &str, address: &str, n: u8) {
 }
 
 /// Returns the code of the database's error `error`, where it has one.
-fn code(error: &sqlx::Error) -> Option<String> {
+pub(crate) fn code(error: &sqlx::Error) -> Option<String> {
     error.as_database_error()?.code().map(Cow::into_owned)
 }
 

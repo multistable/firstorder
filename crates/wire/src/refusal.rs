@@ -33,6 +33,8 @@ pub enum Code {
     NoCheck,
     /// The card carries no tag of this name.
     NoTag,
+    /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said.
+    NoOrganisation,
     /// The tag cannot stand beside a tag that the card already has.
     TagConflict,
     /// A hold on the card stops what was asked.
@@ -168,6 +170,7 @@ impl Code {
         Self::NoLink,
         Self::NoCheck,
         Self::NoTag,
+        Self::NoOrganisation,
         Self::TagConflict,
         Self::Held,
         Self::AlreadySettled,
@@ -241,7 +244,8 @@ impl Code {
             | Self::NoAsk
             | Self::NoLink
             | Self::NoCheck
-            | Self::NoTag => Class::NotFound,
+            | Self::NoTag
+            | Self::NoOrganisation => Class::NotFound,
             Self::TagConflict
             | Self::Held
             | Self::AlreadySettled

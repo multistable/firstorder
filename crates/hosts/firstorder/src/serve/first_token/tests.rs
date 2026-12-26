@@ -37,7 +37,7 @@ struct Asked {
     found: Option<Found>,
 }
 
-/// Asks for the first token for `people` on an empty database, migrated as `serve` migrates it, whose stores are bound to the one organisation that the program serves, as `serve` binds them, where the board's store ends the unit as `ends` says, and returns what it found.
+/// Asks for the first token for `people` on an empty database, migrated as `serve` migrates it, whose stores are bound to the organisation that `serve` makes as it starts, as it binds them, where the board's store ends the unit as `ends` says, and returns what it found.
 async fn asked(people: &People, ends: Ends) -> Asked {
     let wait = Duration::from_secs(1);
     let test = TestDatabase::create(Timeouts {
@@ -207,7 +207,7 @@ async fn two_first_tokens_drawn_differ() {
     for token in &tokens {
         assert!(
             token.starts_with("fo_laptop_local_"),
-            "a laptop's token of the one organisation"
+            "a laptop's token of the organisation that `serve` makes"
         );
     }
     let [first, second] = tokens;
