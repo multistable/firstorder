@@ -59,7 +59,7 @@ async fn a_grant_given_is_kept_and_its_line_returned() {
 
 /// A grant that its giver may not give is refused by the check, and nothing is kept: a maintainer gives at no other board and not at the organisation, no role is given that holds what its giver lacks at the place, and an organisation's role is given at no board, by an administrator either.
 ///
-/// Scenario: the grant 11 is given, to a member who holds none: by `factory`'s maintainer, `engineer` at the board `ops`, and then at the organisation; by the organisation's maintainer, `admin` at the organisation; by the administrator, `admin` and then `member` at `factory`; by `factory`'s engineer, `viewer` at `factory`; by the member who holds no grant, the same; and by the administrator's laptop, the same.
+/// Scenario: a member who holds none is given eight grants, 11 to 18: by `factory`'s maintainer, `engineer` at the board `ops`, and then at the organisation; by the organisation's maintainer, `admin` at the organisation; by the administrator, `admin` and then `member` at `factory`; by `factory`'s engineer, `viewer` at `factory`; by the member who holds no grant, the same; and by the administrator's laptop, the same.
 ///
 /// Expected behavior:
 /// - `ops` is refused at Organisation as an unknown resource, asking no one, and so is `factory` to the member who holds no grant;
@@ -67,7 +67,7 @@ async fn a_grant_given_is_kept_and_its_line_returned() {
 /// - the organisation's maintainer would exceed what they hold, by `card.signoff`, which an administrator can grant;
 /// - each of the organisation's roles at a board is refused for its place;
 /// - the laptop is refused at its ceiling;
-/// - the grant 11 is not kept.
+/// - none of the eight is kept.
 #[tokio::test]
 async fn a_grant_that_its_giver_may_not_give_is_refused_and_not_kept() {
     let empty = people().await;
@@ -76,19 +76,19 @@ async fn a_grant_that_its_giver_may_not_give_is_refused_and_not_kept() {
         role: Role::Owner,
     };
     let mut met = Vec::new();
-    for (giver, role, place) in [
-        (person(MAINTAINER), "engineer", board("ops")),
-        (person(MAINTAINER), "engineer", Place::Organisation),
-        (person(EVERY_BOARDS), "admin", Place::Organisation),
-        (person(ADMIN), "admin", board("factory")),
-        (person(ADMIN), "member", board("factory")),
-        (person(ENGINEER), "viewer", board("factory")),
-        (person(NOBODY), "viewer", board("factory")),
-        (laptop, "viewer", board("factory")),
+    for (n, giver, role, place) in [
+        (11, person(MAINTAINER), "engineer", board("ops")),
+        (12, person(MAINTAINER), "engineer", Place::Organisation),
+        (13, person(EVERY_BOARDS), "admin", Place::Organisation),
+        (14, person(ADMIN), "admin", board("factory")),
+        (15, person(ADMIN), "member", board("factory")),
+        (16, person(ENGINEER), "viewer", board("factory")),
+        (17, person(NOBODY), "viewer", board("factory")),
+        (18, laptop, "viewer", board("factory")),
     ] {
-        met.push(gave(&empty, &giver, &new(11, role, place)).await);
+        let given = gave(&empty, &giver, &new(n, role, place)).await;
+        met.push((given, kept(&empty, n).await));
     }
-    let found = kept(&empty, 11).await;
     empty.remove().await.unwrap();
 
     let giving = Permission::GrantGive;
@@ -109,9 +109,8 @@ async fn a_grant_that_its_giver_may_not_give_is_refused_and_not_kept() {
             unknown,
             refused(Step::Ceiling, giving, Missing::Ceiling, &[]),
         ]
-        .map(|refused| Err(NotGiven::Refused(refused)))
+        .map(|refused| (Err(NotGiven::Refused(refused)), FoundGrant::NotKept))
     );
-    assert_eq!(found, FoundGrant::NotKept);
 }
 
 /// A grant is revoked once, by whoever could give it at its place, and is kept, as revoked; the line that the log is owed for it is returned.
