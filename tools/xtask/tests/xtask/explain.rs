@@ -220,8 +220,8 @@ fn a_tool_is_set_to_the_number_that_the_rule_gives() {
 /// Scenario: each entry's files and its planted fault are looked up from the repository's root.
 ///
 /// Expected behavior:
-/// - each file that holds a rule exists;
-/// - each planted fault is a folder, or a test that its file holds.
+/// - each entry states the files that hold it, and each is there; or it is a judged rule's, which states its scopes and no such file, since `gen --check` holds those that are written from them;
+/// - each planted fault is a folder, or a test that its file holds; a judged rule's is the folder of its cases.
 #[test]
 fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -229,7 +229,10 @@ fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
     let rules: Table = toml::from_str(&rules).unwrap();
 
     for (id, entry) in rules {
-        for held in entry["held"].as_array().unwrap() {
+        let stated = |key: &str| entry.get(key).and_then(|key| key.as_array());
+        let (held, judged) = (stated("held"), stated("judged"));
+        assert_eq!(held.is_some(), judged.is_none(), "{id}: what holds it");
+        for held in held.into_iter().flatten() {
             assert!(
                 root.join(held.as_str().unwrap()).is_file(),
                 "{id}: {held:?}"

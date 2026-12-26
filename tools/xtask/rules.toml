@@ -7,6 +7,10 @@
 # - `held` are the files that hold it, the first one first.
 # - `case` is a planted fault that it must refuse: a folder of `tools/xtask/planted/`,
 #   or a test as `<file>::<test>`.
+# - `judged` are the scopes of a judged rule, which a model is asked, through perch, as
+#   advice that gates nothing: `each`, `where`, `sees` and `context` are perch's words. For
+#   such a rule, `case` is its folder under `tools/semantic/`, and it writes no `held`: it is
+#   held by the files that `cargo xtask gen` writes from its scopes, under `.perch/rules/`.
 # - `shown` are the names that its findings carry where another tool's lint holds it: one
 #   that ends with `/` stands for each that opens so.
 # - `most` is the number that the rule allows, which `{most}` stands for in its sentences.
