@@ -13,7 +13,6 @@ mod order;
 mod owed;
 pub mod policy;
 mod pulls;
-mod reviews;
 mod statuses;
 mod touches;
 mod verdict;
