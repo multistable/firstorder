@@ -373,13 +373,14 @@ fn a_rule_that_reaches_a_workload_that_names_no_port_is_refused() {
 
 /// A workload's pods are let out only at ports that each rule names: the resolver's over both protocols, and that of the address that `--database` gives them, Postgres' own where it names none.
 ///
-/// Scenario: seven plants: the front's rule to the database names no port, and then has an entry that names none; that rule names 3354, where the address says 6432; the rule to the resolver leaves out UDP, and then TCP; the front's address names no port; and it names one that is no number.
+/// Scenario: nine plants: the front's rule to the database names no port, and then has an entry that names none; that rule names 3354, where the address says 6432; the rule to the resolver leaves out UDP, and then TCP; the front's address names no port; it names one that is no number; the job is given an address at 3354 by its container's command; and the engine is given one by a container that starts its pods.
 ///
 /// Expected behavior:
 /// - a rule or an entry with no port is refused as letting out at every port, and the database's port, which no rule then names, is refused too;
 /// - the wrong port, and the port that the address leaves to Postgres, are refused as the database's that no rule names;
 /// - the resolver is refused at port 53 over the protocol left out;
-/// - the port that is no number is refused as one that cannot be read.
+/// - the port that is no number is refused as one that cannot be read;
+/// - the job's and the engine's other address is refused at the policy of each, by its port.
 #[test]
 fn a_workload_not_let_out_as_the_rule_says_is_refused() {
     let database = "[{port: 6432, protocol: TCP}] # the front's database";
@@ -393,6 +394,14 @@ fn a_workload_not_let_out_as_the_rule_says_is_refused() {
         planted(names, "[{port: 53, protocol: UDP}]"),
         planted(address, "front@db.invalid"),
         planted(address, "front@db.invalid:port"),
+        planted(
+            "args: [migrate, \"--database=postgres://migrate@db.invalid:6432",
+            "command: [migrate, \"--database=postgres://migrate@db.invalid:3354",
+        ),
+        planted(
+            "containers:\n        - name: engine\n          args: [serve, --database, \"postgres://engine@db.invalid:6432",
+            "initContainers:\n        - name: engine\n          args: [serve, --database, \"postgres://engine@db.invalid:3354",
+        ),
     ];
 
     let found = copies.map(|copy| found(&copy.unwrap()));
@@ -418,6 +427,12 @@ fn a_workload_not_let_out_as_the_rule_says_is_refused() {
             "{pods} 53 over {over}, at which the cluster's resolver of names answers"
         ))
     };
+    let other = |at: &str, policy: &str, workload: &str| {
+        let said = format!(
+            "The network policy `{policy}` does not let the pods of the {workload} out at port 3354, that of the address that `--database` gives them."
+        );
+        vec![(line(at), said)]
+    };
     let unread = "is of the Deployment `front`, whose `--database` is given an address whose port cannot be read";
     assert_eq!(
         found,
@@ -429,6 +444,8 @@ fn a_workload_not_let_out_as_the_rule_says_is_refused() {
             vec![unnamed("TCP")],
             vec![unlet(5432)],
             vec![said(unread.to_owned())],
+            other("# the job's", "migrate", "Job `migrate`"),
+            other("# the engine's", "engine", "Deployment `engine`"),
         ]
     );
 }
