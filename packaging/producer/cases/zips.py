@@ -39,8 +39,10 @@ def zip_cases(release: Release) -> Cases:
         stored = write_zip(Path(folder) / "stored" / name, entries, packed=zipfile.ZIP_STORED)
         results.append(
             (
-                "a wheel whose entries are stored, each as many bytes as it is, holds what the "
-                "list gives",
+                (
+                    "a wheel whose entries are stored, each as many bytes as it is, holds what the "
+                    "list gives"
+                ),
                 wheel_problems(stored, release, platform, notices, program) == [],
             )
         )
@@ -57,7 +59,10 @@ def zip_cases(release: Release) -> Cases:
             (
                 "that bytes stand before, with every place in it counted from them",
                 moved.read_bytes(),
-                f"4 bytes stand before `{places(release).program}` that its directory does not name",
+                (
+                    f"4 bytes stand before `{places(release).program}` that its directory does "
+                    "not name"
+                ),
             ),
         ]
         for index, (what, raw, words) in enumerate(planted):
@@ -73,8 +78,10 @@ def zip_cases(release: Release) -> Cases:
     tracemalloc.stop()
     results.append(
         (
-            "a zip whose entry says 10 bytes and unpacks to 16 MiB is refused with less than "
-            "1 MiB held: it is not unpacked past what the entry says",
+            (
+                "a zip whose entry says 10 bytes and unpacks to 16 MiB is refused with less than "
+                "1 MiB held: it is not unpacked past what the entry says"
+            ),
             only(found, "are not the whole entry and nothing more") and most < HELD,
         )
     )

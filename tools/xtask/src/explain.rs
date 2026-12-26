@@ -14,7 +14,7 @@ use crate::registry::judged::Scope;
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
-const TOOLS: [(&str, &str); 16] = [
+const TOOLS: [(&str, &str); 18] = [
     (
         "betterleaks/",
         "`{rule}` is a rule of https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml",
@@ -45,7 +45,7 @@ const TOOLS: [(&str, &str); 16] = [
     ),
     (
         "ruff/unformatted",
-        "ruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file that the check reads as the settings of `python/pyproject.toml` ask",
+        "ruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file under `python/` as the settings of `python/pyproject.toml` ask, and the same with `--config pyproject.toml ../packaging` every file under `packaging/`",
     ),
     (
         "ruff/invalid-syntax",
@@ -58,6 +58,14 @@ const TOOLS: [(&str, &str); 16] = [
     (
         "tsc/",
         "https://www.typescriptlang.org/tsconfig/, for what `tsconfig.base.json` asks of the compiler: the message of `{rule}` says what does not agree",
+    ),
+    (
+        "ty/invalid-syntax",
+        "ty could not read the file as Python: the message names what did not parse, and where",
+    ),
+    (
+        "ty/",
+        "`uv run --directory python --locked ty explain rule {rule}` says what the rule asks, and why; `python/pyproject.toml` makes every rule of ty's an error",
     ),
     (
         "rustc/E",

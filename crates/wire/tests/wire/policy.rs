@@ -94,6 +94,10 @@ means = "A small change for a newcomer."
 [tag.paused]
 means = "Paused by a person."
 hold = { what = "turns" }
+
+[tag.quarantined]
+means = "Put aside until an engineer has looked."
+hold = { what = "turns" }
 "#;
 
 /// The repositories file that the second sample of [`Repositories`] is.
@@ -302,7 +306,7 @@ fn a_misspelt_key_refuses_its_whole_file() {
 ///
 /// Expected behavior:
 /// - each planting is refused, and its refusal names the planted key;
-/// - the board file holds 14 such tables, the people file 4, the tags file 17, the repositories file 4, the limits file 2 and the settings file 1.
+/// - the board file holds 14 such tables, the people file 4, the tags file 19, the repositories file 4, the limits file 2 and the settings file 1.
 #[test]
 fn a_key_planted_in_any_table_refuses_its_file() {
     assert_eq!(
@@ -314,7 +318,7 @@ fn a_key_planted_in_any_table_refuses_its_file() {
             plant_in_each_table::<Limits>(LIMITS),
             plant_in_each_table::<SettingsSpec>(SETTINGS),
         ],
-        [14, 4, 17, 4, 2, 1]
+        [14, 4, 19, 4, 2, 1]
     );
 }
 

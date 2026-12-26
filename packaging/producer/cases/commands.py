@@ -96,8 +96,10 @@ def command_cases(release: Release) -> Cases:
         ran = command("platform", "--target", mac["target"], *given, tools=wider, root=checkout)
         results.append(
             (
-                "`platform` refuses a folder of notices written when cargo listed other crates "
-                "for its target than it lists now, and writes nothing",
+                (
+                    "`platform` refuses a folder of notices written when cargo listed other crates "
+                    "for its target than it lists now, and writes nothing"
+                ),
                 ran.returncode == 1
                 and f"for the program of `{mac['target']}` than it lists now: 2 then, and 3 now, "
                 "and `tokio 1.0.0` is in one list alone"
@@ -108,8 +110,10 @@ def command_cases(release: Release) -> Cases:
         ran = command("platform", "--target", mac["target"], *given, tools=none, root=checkout)
         results.append(
             (
-                "`platform` refuses, on a machine that finds no cargo, to pack a wheel, and "
-                "writes nothing",
+                (
+                    "`platform` refuses, on a machine that finds no cargo, to pack a wheel, and "
+                    "writes nothing"
+                ),
                 ran.returncode == 1
                 and "this machine finds no `cargo` to run, and `cargo tree` is asked here"
                 in ran.stderr
@@ -120,8 +124,10 @@ def command_cases(release: Release) -> Cases:
         ran = command("platform", "--target", mac["target"], *given, tools=same, root=checkout)
         results.append(
             (
-                "`platform` refuses a folder of notices written from another lock, and writes "
-                "nothing",
+                (
+                    "`platform` refuses a folder of notices written from another lock, and writes "
+                    "nothing"
+                ),
                 ran.returncode == 1
                 and "were written from another `Cargo.lock`" in ran.stderr
                 and not out.exists(),

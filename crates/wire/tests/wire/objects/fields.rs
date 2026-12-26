@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a field of an object states before any contract is written: of a spec's, what it is for and where its default comes from; and of any, no name that Terraform reserves.
+
+use firstorder_wire::object::unstated;
+use firstorder_wire::{Generated, generated};
+use serde_json::{Map, Value, json};
+
+use crate::contracts::{BOARDS, schema};
+
+/// Returns what the contract of a board owes once `plant` has changed it.
+fn planted(plant: impl FnOnce(&mut Value)) -> Vec<String> {
+    let mut root = schema(BOARDS);
+    plant(&mut root);
+    unstated(&[Generated {
+        path: "contracts/boards.json",
+        text: root.to_string(),
+    }])
+}
+
+/// Returns the fields of a board's spec in `root`, to change.
+fn spec(root: &mut Value) -> &mut Map<String, Value> {
+    root["$defs"]["BoardSpec"]["properties"]
+        .as_object_mut()
+        .unwrap()
+}
+
+/// Every contract states what each field of its objects must, and so the contracts are written.
+///
+/// Scenario: the contracts are written from the types, and judged.
+///
+/// Expected behavior:
+/// - a board's contract is among them, and names where the default of each of its spec's five fields comes from;
+/// - no field owes anything.
+#[test]
+fn the_contract_of_a_board_states_what_each_field_must() {
+    let files = generated();
+
+    let boards = files
+        .iter()
+        .find(|file| file.path == "contracts/boards.json")
+        .map(|file| schema(&file.text));
+    let mut boards = boards.unwrap();
+    let from: Vec<&Value> = spec(&mut boards)
+        .values()
+        .map(|field| &field["x-default-from"])
+        .collect();
+    assert_eq!(from, [&json!("binary"); 5]);
+    assert_eq!(unstated(&files), Vec::<String>::new());
+}
+
+/// A field of a spec that does not say what it is for, that does not say where its default comes from, or that names a source that the program does not know, is found, each for its own fault alone; and so is a spec whose fields cannot be read.
+///
+/// Scenario: a board's contract is planted with one fault at a time: `hidden` with no description, and with one of spaces alone; `columns` with no source of its default; `types` with the source `nowhere`; and a `spec` that refers to no definition, and to one that the contract does not hold.
+///
+/// Expected behavior:
+/// - each is found once, by OUT-004, at the contract, with its own sentence and its fix, and nothing else is.
+#[test]
+fn a_spec_field_that_does_not_state_its_purpose_or_its_default_is_found() {
+    let found = [
+        planted(|root| {
+            root["$defs"]["BoardSpec"]["properties"]["hidden"]
+                .as_object_mut()
+                .unwrap()
+                .remove("description");
+        }),
+        planted(|root| spec(root)["hidden"]["description"] = json!(" \n")),
+        planted(|root| {
+            spec(root)["columns"]
+                .as_object_mut()
+                .unwrap()
+                .remove("x-default-from");
+        }),
+        planted(|root| spec(root)["types"]["x-default-from"] = json!("nowhere")),
+        planted(|root| root["properties"]["spec"] = json!({"type": "object"})),
+        planted(|root| root["properties"]["spec"]["$ref"] = json!("#/$defs/Missing")),
+    ];
+
+    let silent = "[OUT-004] contracts/boards.json:1: `Board`'s spec field `hidden` does not say what it is for. — fix: Give the field a doc comment of one sentence or more.";
+    let unread = "[OUT-004] contracts/boards.json:1: `Board`'s `spec` names no definition of its contract, so its fields cannot be judged. — fix: Give the spec a type of its own, whose definition the contract holds.";
+    assert_eq!(
+        found,
+        [
+            [silent],
+            [silent],
+            [
+                "[OUT-004] contracts/boards.json:1: `Board`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists."
+            ],
+            [
+                "[OUT-004] contracts/boards.json:1: `Board`'s spec field `types` takes its default from \"nowhere\", which is no source that the program knows. — fix: Name in `x-default-from` one of the sources that `Source` lists."
+            ],
+            [unread],
+            [unread],
+        ]
+    );
+}
+
+/// A field that takes a name that Terraform reserves in a resource is found, of the spec and of the object alike.
+///
+/// Scenario: for each of the seven names that Terraform reserves, a board's contract is planted with a field of that name in its spec, which is `hidden` whole, and then with one on the object.
+///
+/// Expected behavior:
+/// - each is found once, by OUT-005, at the contract, by its name, and nothing else is.
+#[test]
+fn a_field_that_takes_a_name_that_terraform_reserves_is_found() {
+    for name in [
+        "provider",
+        "provisioner",
+        "connection",
+        "count",
+        "for_each",
+        "depends_on",
+        "lifecycle",
+    ] {
+        let in_spec = planted(|root| {
+            let hidden = spec(root)["hidden"].clone();
+            spec(root).insert(name.to_owned(), hidden);
+        });
+        let on_object = planted(|root| root["properties"][name] = json!({"type": "integer"}));
+
+        let said = [format!(
+            "[OUT-005] contracts/boards.json:1: `Board`'s field `{name}` takes a name that Terraform reserves in a resource. — fix: Give the field another name."
+        )];
+        assert_eq!(in_spec, said, "{name}");
+        assert_eq!(on_object, said, "{name}");
+    }
+}
+
+/// An object that a contract holds as a definition, as an answer or a page does, is judged as one that is a contract itself.
+///
+/// Scenario: a contract of an answer whose `result` refers to a definition `Board`, a board's contract with a spec field `columns` that does not say where its default comes from.
+///
+/// Expected behavior:
+/// - it is found once, by OUT-004, at the answer's contract, with the kind that the definition is named by.
+#[test]
+fn an_object_that_an_answer_holds_is_judged() {
+    let mut board = schema(BOARDS);
+    let mut definitions = board["$defs"].take();
+    definitions["BoardSpec"]["properties"]["columns"]
+        .as_object_mut()
+        .unwrap()
+        .remove("x-default-from");
+    definitions["Board"] = board;
+    let answer = json!({
+        "title": "Answered",
+        "properties": {"result": {"$ref": "#/$defs/Board"}},
+        "$defs": definitions,
+    });
+
+    let found = unstated(&[Generated {
+        path: "contracts/board-answer.json",
+        text: answer.to_string(),
+    }]);
+
+    assert_eq!(
+        found,
+        [
+            "[OUT-004] contracts/board-answer.json:1: `Board`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists."
+        ]
+    );
+}
