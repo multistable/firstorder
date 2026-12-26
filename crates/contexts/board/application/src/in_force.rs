@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use access_application::{Email, owners, roles};
+use access_application::{Email, roles};
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
 use board_ports::{Failure, Store};
 use wire::access::Role as PersonRole;
@@ -109,11 +109,14 @@ fn engineers(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer
         .collect()
 }
 
-/// Returns the first person whom `people` lists as an owner, access's role, and who has an actor. None where no owner has one.
+/// Returns the first person of `people`, in its order, whose role is owner, access's role, and who has an actor. A person whom it lists twice has the role of their first line, as [`roles`] gives it, so that whoever owns a channel may own a card. None where no owner has an actor.
 fn first_owner(people: &People, actors: &BTreeMap<Email, ActorId>) -> Option<ActorId> {
-    owners(people)
+    let roles = roles(people, actors);
+    people
+        .person
         .iter()
-        .find_map(|email| actors.get(email))
+        .filter_map(|person| actors.get(&Email::read(&person.email)))
+        .find(|actor| roles.get(actor) == Some(&PersonRole::Owner))
         .copied()
 }
 

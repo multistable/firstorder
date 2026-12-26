@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ids, the names, a card's key, a board's prefix, the priority and the revision that a command expects, as each is read from text, the schema of a card's key, and the numbers and the amount that a turn's events name, as each is made and read. A channel's id is read in `channels`.
+//! The ids, the names, a card's key, a board's prefix, the priority and the revision that a command expects, as each is read from text, the schema of a card's key, and the numbers and the amount that a turn's events name, as each is made and read. A channel's id is read in `channels`, and the ids that are slugs are held alike in `slugs`.
 
 #[cfg(test)]
 mod channels;
+#[cfg(test)]
+pub(crate) mod slugs;
 
 use std::collections::HashSet;
 use std::num::{NonZeroU32, NonZeroU64};

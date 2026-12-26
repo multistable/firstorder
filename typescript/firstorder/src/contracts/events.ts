@@ -39,7 +39,7 @@ export interface Entry {
    */
   cause?: Seq;
   /**
-   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run. `grant.given`: A role was given to a member, at the organisation or at one board. `grant.revoked`: A grant was revoked.
+   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run. `grant.given`: A role was given to a member, at the organisation or at one board. `grant.revoked`: A grant was revoked. `card.owner_set`: A card was given another owner.
    */
   kind: string;
   /**
@@ -1052,6 +1052,16 @@ export interface GrantRevoked {
    * The grant revoked.
    */
   grant: GrantId;
+}
+
+/**
+ * The payload of `card.owner_set`, whose line says by its actor who set the owner.
+ */
+export interface CardOwnerSet {
+  /**
+   * The person who owns the card from this line on.
+   */
+  owner: ActorId;
 }
 
 /**

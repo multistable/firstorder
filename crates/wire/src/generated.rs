@@ -21,7 +21,7 @@ mod bounds;
 mod nulls;
 mod shared;
 
-use bounds::bounded;
+use bounds::{bounded, own_bounded};
 use nulls::absent;
 use shared::{REFUSAL, refusal, shared};
 
@@ -139,7 +139,7 @@ fn entries() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a command's name is its route.
+/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a request's body holds the arguments alone, and its endpoint says which command they are of.
 fn commands() -> Map<String, Value> {
     let mut root = schema::<Command>();
     by_case(&mut root, "command", "args");
@@ -162,17 +162,12 @@ fn receipt() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what an endpoint of the cards answers, or a listing of the commands, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as `checked` says.
+/// Returns the schema of what an endpoint of the cards answers, or a listing of the commands, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn answered<R: JsonSchema>() -> Map<String, Value> {
     let mut root = schema::<Envelope<R>>();
     open_within(&mut root, "Target", "form", "locator");
     open_inside(&mut root, "Holder", "who");
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        definitions
-            .iter_mut()
-            .filter(|(name, _)| name.as_str() != "Scalar")
-            .for_each(|(_, definition)| bounded(definition));
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 
@@ -195,14 +190,10 @@ fn permissions() -> Map<String, Value> {
     root
 }
 
-/// Returns the schema of what `serve` answers. Its envelope holds the same scalar as `describe`'s, left unbounded, as `checked` says; the definitions of what it served are bounded.
+/// Returns the schema of what `serve` answers, every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn served() -> Map<String, Value> {
     let mut root = schema::<Envelope<Served>>();
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        for name in ["Served", "PolicyNumber"] {
-            definitions.get_mut(name).into_iter().for_each(bounded);
-        }
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 
@@ -221,22 +212,15 @@ fn sayings() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `dev read` answers, whose failure (of the forge) is published as a sum that may grow: its `why` any text, and each case's other fields the definition named for the case. Its envelope holds the same scalar as `describe`'s, left unbounded, as `checked` says; the definitions of what the forge answered are bounded.
+/// Returns the schema of what `dev read` answers, whose failure (of the forge) is published as a sum that may grow: its `why` any text, and each case's other fields the definition named for the case; every definition is bounded but the envelope's scalar, as [`own_bounded`] says.
 fn found() -> Map<String, Value> {
     let mut root = schema::<Envelope<ForgeAnswers>>();
     open_inside(&mut root, "ForgeFailure", "why");
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        definitions
-            .iter_mut()
-            .filter(|(name, _)| name.as_str() != "Scalar")
-            .for_each(|(_, definition)| bounded(definition));
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 
-/// Returns the schema of what `policy check` answers, with the `details` of its refusal `bad_policy` stated as `Problems`.
-///
-/// Its envelope holds the same scalar as `describe` and `dev cases`, whose whole number is any 64-bit one and is left unbounded, since its bounds would pass 2^53 − 1; the definitions of the problems are bounded.
+/// Returns the schema of what `policy check` answers, with the `details` of its refusal `bad_policy` stated as `Problems`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn checked() -> Map<String, Value> {
     let mut root = schema::<Envelope<Checked>>();
     detailed(&mut root, "bad_policy", "Problems", schema::<Problems>());
@@ -252,25 +236,15 @@ fn checked() -> Map<String, Value> {
     ) {
         beside(problem, &own, "location");
     }
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        definitions
-            .iter_mut()
-            .filter(|(name, _)| name.as_str() != "Scalar")
-            .for_each(|(_, definition)| bounded(definition));
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 
-/// Returns the schema of what `doctor --replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as `checked` says.
+/// Returns the schema of what `doctor --replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
     detailed(&mut root, "drifted", "Drifted", schema::<Drifted>());
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        definitions
-            .iter_mut()
-            .filter(|(name, _)| name.as_str() != "Scalar")
-            .for_each(|(_, definition)| bounded(definition));
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 

@@ -23,7 +23,7 @@ fn of_acme(random: &[u8; 32]) -> Token {
 
 /// A token is `fo_`, its type, `_`, its organisation, `_`, 43 characters of the URL-safe alphabet and 6 of a checksum, the first 4 bytes of the sha256 of all that precedes them; a text of any other form, or whose checksum is not that of what precedes it, is not read as one.
 ///
-/// Scenario: a laptop's token of `acme` is made from the bytes 0 to 31 and read back from its text; then texts are read that miss a part; that have a type or an organisation that is none, each with the checksum of what precedes it, so that the part alone is wrong; that have 42 or 50 characters after the organisation, or one outside the alphabet; or that change one character of the checksum, of the random characters or of the organisation and keep the checksum. Every checksum that the test writes was worked out apart from the code, as the first 4 bytes of the sha256 of the text before it.
+/// Scenario: a laptop's token of `acme` is made from the bytes 0 to 31 and read back from its text; then texts are read that miss a part; that have a type or an organisation that is none, each with the checksum of what precedes it, so that the part alone is wrong; that lack one of the 49 characters after the organisation, have one more, or have one outside the alphabet; that have 42 or 44 before the checksum of what precedes it, or one outside the alphabet; or that change one character of the checksum, of the random characters or of the organisation and keep the checksum. Every checksum that the test writes was worked out apart from the code, as the first 4 bytes of the sha256 of the text before it.
 ///
 /// Expected behavior:
 /// - the token is written as `fo_laptop_acme_`, the 43 characters of its bytes and the checksum `eDx5CQ`, and reads back as the same token, of the type `laptop` and of the organisation `acme`;
@@ -44,6 +44,9 @@ fn a_token_is_its_type_its_organisation_its_characters_and_their_checksum() {
         format!("fo_laptop_acme_{}{sum}", characters.get(1..).unwrap()),
         format!("fo_laptop_acme_{characters}{sum}A"),
         format!("fo_laptop_acme_{}+{sum}", characters.get(1..).unwrap()),
+        format!("fo_laptop_acme_{}6Nt9yw", characters.get(1..).unwrap()),
+        format!("fo_laptop_acme_{characters}AJXtwkg"),
+        format!("fo_laptop_acme_{}+1nvdxA", characters.get(1..).unwrap()),
         format!("fo_laptop_acme_{characters}eDx5CR"),
         format!("fo_laptop_acme_B{}{sum}", characters.get(1..).unwrap()),
         format!("fo_laptop_acmf_{characters}{sum}"),
