@@ -408,7 +408,7 @@ case = "tools/xtask/planted/rust/ORG-002"
 unseen = "A cell's database that is held and never named, as one that a function of another file answers and a variable keeps; one named among a macro's tokens; what a file of the list does with the one that it holds; and whether the reason beside a file is true, which review holds. A type of another crate that has the same name is refused as this one. A `pg::Database` that a store is made from is ORG-001's, which refuses it in the files of the list too."
 
 [ORG-003]
-rule = "No code of `crates/` but `crates/utils/pg` sets, resets or discards a setting of the session: no string of it holds a statement `SET`, `RESET` or `DISCARD`, as its first or after a `;`, or a call of `set_config`."
+rule = "No code of `crates/` but `crates/utils/pg` sets, resets or discards a setting of the session: no string of it holds a statement `SET`, `RESET` or `DISCARD`, as its first, after a `;`, or after a word that opens a part of a block, `BEGIN`, `THEN`, `ELSE` or `LOOP`, or a call of `set_config`."
 because = "since a transaction is bound to its organisation by such a setting, and code that could change it could reach another organisation's rows"
 fix = "Take a `pg::Bound` or a `pg::Transaction`, which `crates/utils/pg` binds, and leave the session's settings to it."
 held = ["tools/xtask/rules/ORG-003.yml"]

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # A statement of SQL that sets, resets or discards a setting of the session, in a string of Rust,
-# raw or not: the string's first statement, or one after a `;`; or a call of `set_config`
-# anywhere in it. The statement is in capitals, and what follows its verb tells it from a
-# sentence that begins "Set `…`": another word of SQL in capitals, or, after `SET`, a name and
-# then `=` or `TO`. An `UPDATE … SET` begins with another verb, and passes.
+# raw or not: the string's first statement, one after a `;`, or one after a word that opens a part
+# of a block of PL/pgSQL, `BEGIN`, `THEN`, `ELSE` or `LOOP`; or a call of `set_config` anywhere in
+# it. The statement is in capitals, and what follows its verb tells it from a sentence that begins
+# "Set `…`": another word of SQL in capitals, or, after `SET`, a name and then `=` or `TO`. An
+# `UPDATE … SET` begins with another verb, and passes, also after a `THEN`.
 #
 # `crates/utils/pg` binds a transaction to its organisation by such a setting, and is not read.
 id: ORG-003
@@ -18,7 +19,7 @@ rule:
   regex: |-
     (?x)
       (?i:\bset_config)\s*\(
-    | (^r?\#*" | ;) (\s|\\n|\\)*
+    | (^r?\#*" | ; | \b(BEGIN|THEN|ELSE|LOOP)\b) (\s|\\n|\\)*
       ( SET\s+( [A-Z]{2,}\b | ["\\\w.{}]+\s*(=|TO\b) )
       | RESET\s+["\\\w{]
       | DISCARD\s+[A-Z]{2,}\b
