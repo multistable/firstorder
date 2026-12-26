@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a part of the host answers when it cannot do what a command asks of it: the refusal, and what to do about it, and the one way that the parts and the host make it.
 
-use client::{REPORT, Stop};
+use client::REPORT;
 use serde_json::{Map, Value};
 use wire::{Code, Envelope, NextAction, Refusal};
 
@@ -39,7 +39,7 @@ impl Refused {
         Self::new(Code::Usage, message, fix)
     }
 
-    /// Returns the refusal `bug`, with its `message`, whose fix is to report it, the client's [`REPORT`], as [`Stop::bug`] makes the client's own. A bug that the caller can mend itself, as a machine with no roots of trust, is made by [`new`](Self::new), with its own fix.
+    /// Returns the refusal `bug`, with its `message`, whose fix is to report it, the client's [`REPORT`], as [`Stop::bug`](client::Stop::bug) makes the client's own. A bug that the caller can mend itself, as a machine with no roots of trust, is made by [`new`](Self::new), with its own fix.
     #[must_use]
     pub fn bug(message: &str) -> Box<Self> {
         Self::new(Code::Bug, message, REPORT)
@@ -69,12 +69,5 @@ impl Refused {
         let Self { refusal, fix } = *self;
         let next = offered(&refusal, again);
         Envelope::refused(&command.line(), refusal, &fix, next).with_args(args)
-    }
-}
-
-impl From<Refused> for Stop {
-    /// Gives a part's refusal as the stop of a command whose other refusals are its calls': the same refusal, and its fix.
-    fn from(refused: Refused) -> Self {
-        Self::of(refused.refusal, &refused.fix)
     }
 }
