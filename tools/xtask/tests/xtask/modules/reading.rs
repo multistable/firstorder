@@ -53,6 +53,24 @@ fn a_value_ends_at_the_comment_after_it() {
     assert_eq!(found, Vec::<String>::new());
 }
 
+/// Files of tests that hold no run are no test, and the module is refused at its folder, by no other check.
+///
+/// Scenario: the module's one file of tests holds its licence's line alone.
+///
+/// Expected behavior:
+/// - the one finding is TF-004's, at the module's folder, and says that there is no `run`.
+#[test]
+fn a_module_whose_tests_hold_no_run_is_refused() {
+    let tree = moduled("modules-no-run", |tree| {
+        tree.write(TESTS, "# SPDX-License-Identifier: Apache-2.0\n");
+    });
+
+    let found = found(&tree);
+
+    assert_eq!(placed(&found), [format!("TF-004 {MODULE}:1")], "{found:?}");
+    assert!(found[0].contains("hold no `run`"), "{found:?}");
+}
+
 /// A file in Terraform's language as JSON is refused by its name, wherever it stands, and the module that holds it is neither validated nor tested.
 ///
 /// Scenario: the module gains a file in JSON that calls a module from an address that nothing answers, and a file of tests in JSON whose one run applies; and a folder beside it, which holds nothing else, gains a file in JSON that opens nothing.

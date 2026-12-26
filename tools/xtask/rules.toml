@@ -158,7 +158,7 @@ case = "tools/xtask/tests/xtask/modules/mod.rs::a_test_that_applies_is_refused"
 unseen = "A Terraform provider that a test configures and does not mock, which the checks give no credential."
 
 [TF-004]
-rule = "Every module holds a test: a file `<name>.tftest.hcl` in its folder or in its `tests/`."
+rule = "Every module holds a test: a file `<name>.tftest.hcl` in its folder or in its `tests/`, and in one of them a `run`."
 because = "so that a module's tests are never passed for want of one"
 fix = "Add a file of tests that plans the module and asserts what it makes."
 held = ["tools/xtask/src/checks/modules/rules.rs"]

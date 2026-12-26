@@ -84,22 +84,25 @@ fn calls(root: &Path, module: &Module) -> Result<Vec<Finding>, Failure> {
     Ok(found)
 }
 
-/// Returns a finding of TF-003 for each `run` of the module's tests that holds no `command = plan`, and for each of its files of tests that cannot be read; and of TF-004 where it has no test.
+/// Returns a finding of TF-003 for each `run` of the module's tests that holds no `command = plan`, and for each of its files of tests that cannot be read; and of TF-004 where it has no file of tests, or none of them holds a `run`.
 fn planned(root: &Path, module: &Module) -> Result<Vec<Finding>, Failure> {
     if module.tests.is_empty() {
         let what = "the module holds no test: no file `<name>.tftest.hcl` in its folder or in its `tests/`";
         return Ok(vec![finding("TF-004", (&module.folder, 1), what)?]);
     }
-    let mut found = Vec::new();
+    let (mut found, mut runs) = (Vec::new(), 0_usize);
     for file in &module.tests {
         let blocks = match source::read(&read(root, file)?) {
             Ok(blocks) => blocks,
             Err(refused) => {
                 found.push(unread("TF-003", file, &refused, "whether its runs plan")?);
+                // It may hold one: its own finding says that it cannot be read.
+                runs += 1;
                 continue;
             }
         };
         for block in source::every(&blocks, "run") {
+            runs += 1;
             if block.says("command") != Some(&Value::Word("plan".to_owned())) {
                 let what = format!(
                     "the run `{}` holds no `command = plan`, so it applies what it plans",
@@ -108,6 +111,10 @@ fn planned(root: &Path, module: &Module) -> Result<Vec<Finding>, Failure> {
                 found.push(finding("TF-003", (file, block.line), &what)?);
             }
         }
+    }
+    if runs == 0 {
+        let what = "the module's files of tests hold no `run`, so nothing of the module is planned";
+        found.push(finding("TF-004", (&module.folder, 1), what)?);
     }
     Ok(found)
 }
