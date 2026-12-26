@@ -10,7 +10,7 @@ use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, fold, folded, of_card, readable, seq, seq_column};
+use crate::lines::{Readable, Row, fold, folded, of_card, readable, seq};
 use crate::links::{self, KeptLink};
 
 /// A card as the store keeps it beside its lines.
@@ -100,7 +100,7 @@ pub(crate) async fn follow(
             actor, via, kind, v, body, policy, cause
         FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3"#,
         org,
-        after.map_or(0, seq_column),
+        after.map_or(0, i64::from),
         i64::from(limit.get())
     )
     .fetch_all(reading.connection())

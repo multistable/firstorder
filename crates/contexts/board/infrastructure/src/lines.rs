@@ -218,11 +218,6 @@ pub(crate) fn seq(seq: i64) -> Result<Seq, Failure> {
         .ok_or_else(|| Failure::Corrupt(format!("The `seq` {seq} is no line's number.")))
 }
 
-/// Returns `seq` as a column holds it. A `seq` is at most 2^53 − 1, so every one fits.
-pub(crate) fn seq_column(seq: Seq) -> i64 {
-    i64::try_from(seq.get().get()).unwrap_or(i64::MAX)
-}
-
 /// Returns the name of the door `via`, as a row keeps it and the published language writes it.
 ///
 /// # Errors
