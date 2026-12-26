@@ -7,7 +7,7 @@ use wire::{Code, Envelope, Refusal};
 use super::{answered, recording};
 
 /// The codes whose fix sends the caller to the card, to read what it holds or how it stands before it sends anything more.
-const LOOKS: [Code; 8] = [
+const LOOKS: [Code; 10] = [
     Code::Stale,
     Code::Duplicate,
     Code::NoComment,
@@ -16,6 +16,8 @@ const LOOKS: [Code; 8] = [
     Code::NoTag,
     Code::NotOnCard,
     Code::AlreadySettled,
+    Code::BeforeAcceptance,
+    Code::NoSuchMove,
 ];
 
 /// Returns the lines that `line` offers to run next, in their order, once a server refused it with `code`.
@@ -37,7 +39,7 @@ fn offered(line: &str, code: Code) -> Vec<String> {
 
 /// A refusal whose fix sends the caller to the card offers `card show` of that card first, its name as one word of a shell, and never the same line, which no repeat mends.
 ///
-/// Scenario: a move and a link of the card named `it's;ls`, which a shell would part, and a create under the key `k1`, are each refused with each code whose fix sends the caller to the card: `stale`, `duplicate`, `no_comment`, `no_ask`, `no_link`, `no_tag`, `not_on_card` and `already_settled`.
+/// Scenario: a move and a link of the card named `it's;ls`, which a shell would part, and a create under the key `k1`, are each refused with each code whose fix sends the caller to the card: `stale`, `duplicate`, `no_comment`, `no_ask`, `no_link`, `no_tag`, `not_on_card`, `already_settled`, `before_acceptance` and `no_such_move`.
 ///
 /// Expected behavior:
 /// - the move and the link offer `card show` of the card, between single quotes with its own quote closed, escaped and opened again, and then `describe`;

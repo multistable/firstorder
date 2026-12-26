@@ -203,7 +203,7 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
 ///
 /// Expected behavior:
 /// - the first is the transport's `away`, its sentence and its fix, exit 7, with `card move ABC-1 working --key k1` and then `describe` to run next;
-/// - the second is the server's refusal, its sentence, `since` and its fix, exit 4, with `describe` alone to run next.
+/// - the second is the server's refusal, its sentence, `since` and its fix, exit 4, with `card show ABC-1` and then `describe` to run next, since its fix sends the caller to the card.
 #[test]
 fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     let refused = json!({
@@ -224,6 +224,10 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
         "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+    });
+    let show = json!({
+        "command": "firstorder card show ABC-1",
+        "description": "Give the card named after these words, by its id or its key, as the server answers it.",
     });
     let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
 
@@ -247,7 +251,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "args": args,
         "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "since": 3},
         "fix": "The server's fix.",
-        "next_actions": [describe],
+        "next_actions": [show, describe],
     });
     assert_eq!((exit, said), (4, expected));
 }

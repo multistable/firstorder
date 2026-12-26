@@ -173,7 +173,7 @@ pub(crate) fn again(
 }
 
 /// The codes of the refusals whose fix sends the caller to the card, to read what it holds or how it stands before it sends anything more: no repeat mends one of them.
-const LOOKS: [Code; 8] = [
+const LOOKS: [Code; 10] = [
     Code::Stale,
     Code::Duplicate,
     Code::NoComment,
@@ -182,6 +182,8 @@ const LOOKS: [Code; 8] = [
     Code::NoTag,
     Code::NotOnCard,
     Code::AlreadySettled,
+    Code::BeforeAcceptance,
+    Code::NoSuchMove,
 ];
 
 /// Returns the envelope of `command`, which ran with `args` and called the server for `card`, named by its id or its key, as the server answered it: `result`, with `next`; or the refusal whole, as the server wrote it, with `card show` of the card and then `describe` after it where its code is one of [`LOOKS`], and else with what [`offered`] offers, `again`, the same line, among it. A refusal made before any call is a part's, which [`Refused::envelope`](crate::Refused::envelope) answers.
