@@ -3,7 +3,7 @@
 
 use flow_ports::suite;
 
-use crate::empty::Empty;
+use crate::empty::{DatabaseRole, Empty};
 
 /// A lease is claimed only once the last has run out, numbered past every number given before, until 45 seconds after the unit's time; it is renewed in the same way only by its engine, and only before it runs out.
 ///
@@ -149,6 +149,20 @@ async fn one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time() {
     empty.remove().await.unwrap();
 }
 
+/// One card's id is due in each of two organisations at its own time, by the store's own statements, as the migrations' role reads them, which no row rule binds: `serve` runs the store as that role today, so the store's own filters are what keeps the organisations apart there.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// The engine has a place of its own in each organisation's log: each stands at none until its own first move, and each moves only forward, whatever the other's.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
@@ -162,6 +176,19 @@ async fn the_engine_has_a_place_of_its_own_in_each_organisation() {
     empty.remove().await.unwrap();
 }
 
+/// The engine has a place of its own in each organisation's log, by the store's own statements, as the migrations' role reads them, which no row rule binds: `serve` runs the store as that role today, so the store's own filters are what keeps the organisations apart there.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_engine_has_a_place_of_its_own_in_each_organisation_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::the_engine_has_a_place_of_its_own_in_each_organisation(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, and keeps nothing.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
@@ -171,6 +198,19 @@ async fn the_engine_has_a_place_of_its_own_in_each_organisation() {
 #[tokio::test]
 async fn a_unit_of_another_organisation_or_of_none_is_misused() {
     let empty = Empty::create().await.unwrap();
+    suite::a_unit_of_another_organisation_or_of_none_is_misused(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, and keeps nothing, by the store's own statements, as the migrations' role reads them, which no row rule binds: `serve` runs the store as that role today, so the store's own refusals are what keeps the organisations apart there.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_of_another_organisation_or_of_none_is_misused_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::a_unit_of_another_organisation_or_of_none_is_misused(&empty).await;
     empty.remove().await.unwrap();
 }
