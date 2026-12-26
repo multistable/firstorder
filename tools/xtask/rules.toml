@@ -432,7 +432,7 @@ because = "so that a reader knows what a failure means without reading the code"
 fix = "Open the test with what holds, then `Scenario: <what is done>`, then `Expected behavior:` and a list."
 held = ["tools/xtask/rules/TEST-005.yml", "tools/xtask/rules/TEST-005.typescript.yml"]
 case = "tools/xtask/planted/rust/TEST-005"
-unseen = "Whether the words are true, which for a test in Rust is TEST-028's to ask, and for one in TypeScript is review's to hold; and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
+unseen = "Whether the words are true, which review holds, and which TEST-028 asks of a test under `crates/` alone, so of none of the tool's own; and the body of a `proptest!` or a `macro_rules!`, and a hidden folder."
 
 [TEST-016]
 rule = "No test is skipped, and none is removed or asserts less unless a commit of the change says why."
