@@ -305,6 +305,37 @@ run = "ast-grep scan --json=stream charts"
 report = "ast-grep"
 fix = "Change the chart as `cargo xtask explain {code}` says."
 
+[member.terraform]
+holds = "The Terraform modules."
+
+# Each module, as the pinned Terraform and tflint hold it, with no cloud and no registry.
+[member.terraform.check.layout]
+run = "xtask modules layout --format json"
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+[member.terraform.check.rules]
+run = "xtask modules rules --format json"
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+[member.terraform.check.lint]
+run = "xtask modules lint --format json"
+report = "own"
+fix = "Change the module as `cargo xtask explain {code}` says."
+
+[member.terraform.check.validate]
+run = "xtask modules validate --format json"
+report = "own"
+fix = "Mend the module as `cargo xtask explain {code}` says."
+
+[member.terraform.check.test]
+run = "xtask modules test --format json"
+kind = "test"
+limit = 300
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
 [member.docs]
 holds = "The public prose: what firstorder promises, decides and stands for."
 
