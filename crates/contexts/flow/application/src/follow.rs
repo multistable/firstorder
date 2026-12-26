@@ -24,7 +24,7 @@ pub enum Following {
     Superseded,
 }
 
-/// Follows the log once for the engine whose lease is numbered `lease`, in one unit fenced for that lease: reads the engine's place, reads at most `limit` lines after it through the board's feed, makes the card of each line that names one due at the unit's time, whatever the line's kind, one that this program does not know among them, and moves the place past the last line read, a line that names no card, one about the install, among them. A unit of no line keeps nothing.
+/// Follows the log once for the engine whose lease is numbered `lease`, in one unit fenced for that lease: reads the engine's place, reads at most `limit` lines after it through the board's feed, makes the card of each line that names one due at the unit's time, whatever the line's kind, one that this program does not know among them, and moves the place past the last line read, one that names no card among them. A unit of no line keeps nothing.
 ///
 /// The unit stays open over the board's read, which runs on another connection: for that read, it holds the fleet's lock, so that no engine claims a lease or follows meanwhile, and the read of at most `limit` lines bounds how long. Run again once it followed some lines, it follows none of them: the place is past them. A card that a line makes due again stays due at the earlier time.
 ///

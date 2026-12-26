@@ -36,6 +36,9 @@ mod serve;
 #[cfg(test)]
 mod served_engine;
 #[cfg(test)]
+#[path = "../shared/shaped.rs"]
+mod shaped;
+#[cfg(test)]
 #[path = "../shared/unreached.rs"]
 mod unreached;
 

@@ -3,9 +3,10 @@
 
 use std::borrow::Cow;
 use std::future::Future;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use firstorder_flow_infrastructure::{HISTORY, PostgresCell, PostgresStore, migrate};
+use flow_domain::{LEASE_SECONDS, LeaseNumber};
 use flow_ports::Failure;
 use flow_ports::suite::{ORGANISATION, Stores};
 use jiff::Timestamp;
@@ -168,6 +169,23 @@ impl Stores for Empty {
 
     async fn unbound(&self) -> Transaction {
         self.served().begin().await.unwrap()
+    }
+
+    /// Claims the lease as the store's database role, by the statement of the store's own claim.
+    async fn claiming(&self, at: Time) -> (Transaction, LeaseNumber) {
+        let mut claiming = self.served().begin().await.unwrap();
+        let until = Timestamp::from(at.plus_seconds(LEASE_SECONDS));
+        let engine: i64 = sqlx::query_scalar(
+            "UPDATE fleet SET engine = nextval('leases'),
+                until = timestamptz 'epoch' + $1 * interval '1 microsecond'
+            RETURNING engine",
+        )
+        .bind(until.as_microsecond())
+        .fetch_one(claiming.connection())
+        .await
+        .unwrap();
+        let number = NonZeroU64::new(engine.try_into().unwrap()).unwrap();
+        (claiming, LeaseNumber::new(number))
     }
 
     /// Keeps the place as the store's database role, in a transaction bound to the organisation `id`, as a writer that is not the engine would.
