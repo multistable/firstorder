@@ -9,7 +9,8 @@ The specification is the pages of [`docs/spec/`](../../../../docs/spec/contexts.
 **A page states what the program is and does, in public words, as it holds now,** so that a reader of the repository needs nothing beside it, and never reads a promise for a fact.
 
 - **In the present tense, as a fact:** "A context may use the contexts below it, and never one above it." A permission is written with "may".
-- **As it holds now.** A page holds no date, no history and no plan. What is not there is not stated, or the page says that it states none, as each context's page says of its laws.
+- **As it holds now.** A page holds no date, no history and no plan. What is not there is not stated, or the page says that it states none.
+- **What is designed and is not yet what runs, in one form,** where a reader would else take the one for the other: a sentence that says "designed", with what runs today beside it, and never a promise or a date. It stands in the word's entry or the law's item that it bears on. Exemplar: the entry **database role** of [`docs/spec/access.md`](../../../../docs/spec/access.md#language), where "designed and not built" is followed by what `serve` does today.
 - **What a reader can observe or rely on:** a word and its meaning, an order, what a command answers, a bound. How the code does it, no page states: a page names no function and no type as the place of a behaviour.
 - **With the reason, where a reader needs it to apply the statement:** "access stands at the bottom, because every other context of the work asks it".
 
@@ -51,15 +52,17 @@ Held by review.
 
 **A law is a statement of a context's page that code keeps and a named test holds. It enters the page in the change that brings both,** so that no page promises what nothing holds.
 
-- A law is one numbered item under `## Laws`: its sentence, and with it, in the same item, the name of the test that holds it and the test's file. No page states a law today, so the form is shown with a placeholder for each part:
+- A law is one numbered item under `## Laws`: its number, its sentence, or a few on one matter, and then "Held by", with the name of each test that holds it and the test's file:
 
   ```markdown
-  1. <The law, as one sentence in the present tense.> Held by `<the_name_of_its_test>`, in [`<the test's file>`](<the way to it from the page>).
+  1. <The law, in the present tense.> Held by `<the_name_of_its_test>`, in [`<the test's file>`](<the way to it from the page>).
   ```
 
 - Open the test before you name it, and ask whether it would fail if the law were false: [`planted-faults.md`](../../writing-tests/references/planted-faults.md#a-named-test-is-opened) of `writing-tests`.
-- What code does not keep is no law: it is not written down as one, however sure the design is.
+- What code does not keep is no law: it is not written down as one, however sure the design is. A sentence in a law's item on what is designed, in the form [above](#what-a-page-states), is no part of the law, and "Held by" names no test for it.
 - When the first law enters a page, the sentence that says the page states none goes.
+
+Exemplar: law 16 of [`docs/spec/access.md`](../../../../docs/spec/access.md#laws).
 
 Held by review.
 
