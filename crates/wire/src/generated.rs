@@ -43,7 +43,7 @@ impl Generated {
     }
 }
 
-/// Returns every file that is written from the types of this crate.
+/// Returns every file that is written from the types of this crate, and from its table of the endpoints.
 #[must_use]
 pub fn generated() -> Vec<Generated> {
     vec![
