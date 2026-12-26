@@ -10,6 +10,8 @@ mod lines;
 #[cfg(test)]
 mod organisations;
 #[cfg(test)]
+mod rule;
+#[cfg(test)]
 mod shape;
 #[cfg(test)]
 mod suite;
