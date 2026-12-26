@@ -233,7 +233,8 @@ fn unprinted(command: &Command, line: &str) -> (Vec<String>, usize) {
 /// Expected behavior:
 /// - each answer prints under `args` each argument of its line, and a pair's under the pair's name with the flag that was given;
 /// - no answer holds a value that its form withholds;
-/// - a line of each command at least is sent, and none whose key is no key, so that what is printed is held after a call and before one.
+/// - of each command, an example at least is sent, and, counted apart, a line at least that gives every argument, so that an argument that an example leaves out is held after a call too; and no line is sent whose key is no key, so that what is printed is held before a call as well;
+/// - `--key` stands last in each form that takes it, so that the line whose key is no key loses no other argument.
 #[test]
 fn each_card_command_prints_each_argument_that_its_line_gave() {
     let mut held = Vec::new();
@@ -242,23 +243,91 @@ fn each_card_command_prints_each_argument_that_its_line_gave() {
         if !command.words.starts_with("card ") {
             continue;
         }
-        let mut sent = 0;
         let examples = command.examples.iter().map(|line| (*line).to_owned());
-        for line in examples.chain(whole(command)) {
-            let (faults, calls) = unprinted(command, &line);
-            assert_eq!(faults, [""; 0], "{line}");
-            sent += calls;
+        for (which, lines) in [
+            ("example", examples.collect()),
+            ("line that gives every argument", whole(command)),
+        ] {
+            let mut sent = 0;
+            for line in lines {
+                let (faults, calls) = unprinted(command, &line);
+                assert_eq!(faults, [""; 0], "{line}");
+                sent += calls;
+            }
+            assert!(sent > 0, "no {which} of `{}` is sent", command.words);
         }
+        let mut flags = command.form.flags.iter().map(|flag| flag.name);
+        assert!(
+            !flags.clone().any(|name| name == "--key") || flags.next_back() == Some("--key"),
+            "`--key` is not the last flag of `{}`",
+            command.words
+        );
         for line in whole(command) {
             if let Some((before, _)) = line.split_once(" --key ") {
                 let line = format!("{before} --key é");
                 assert_eq!(unprinted(command, &line), (Vec::new(), 0), "{line}");
             }
         }
-        assert!(sent > 0, "no line of `{}` is sent", command.words);
         held.push(command.words);
     }
     assert!(held.contains(&"card create") && held.contains(&"card link"));
+}
+
+/// Each word by place and each flag of a card command whose value may be any text and holds no words of a card: what names a card, a board, a comment, a kind of link or a thing outside, a revision, and a command's key. What is here is printed and offered again as it was typed; any other is withheld.
+const NO_WORDS: &[&str] = &[
+    "card",
+    "--board",
+    "--kind",
+    "--card",
+    "--address",
+    "--cites",
+    "--expect",
+    "--key",
+];
+
+/// Returns each word by place, by its name, and each flag of `form` whose value may be any text, is not withheld and is not among [`NO_WORDS`].
+fn told_openly(form: &Form) -> Vec<&'static str> {
+    let places = match form.places {
+        Places::These(places) => places.to_vec(),
+        Places::OneOrMore(place) => vec![place],
+    };
+    let places = places.iter().map(|place| (place.name, place.values));
+    let flags = form.flags.iter().filter_map(|flag| match flag.takes {
+        Takes::Nothing => None,
+        Takes::Value(values) => Some((flag.name, values)),
+    });
+    places
+        .chain(flags)
+        .filter(|(name, values)| matches!(values, Values::Any) && !NO_WORDS.contains(name))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// A card command withholds each argument whose value may be any text, since it may be a card's words, but those that are listed as holding none: a new one is withheld, or enters that list on purpose.
+///
+/// Scenario: the form of each command of the list whose words open with `card` is read for its words by place and its flags; and then a planted form that takes any text as its word by place, `text`, and by `--text`, and withholds `--body`.
+///
+/// Expected behavior:
+/// - no card command of the list takes any text that is neither withheld nor listed;
+/// - the planted form does by `text` and by `--text`, and by nothing else.
+#[test]
+fn each_card_command_withholds_any_text_that_may_be_a_cards_words() {
+    const OPEN: Form = Form {
+        places: Places::These(&[Place::any("text")]),
+        flags: &[
+            Flag::required("--text"),
+            Flag::valued("--body").withheld(),
+            Flag::valued("--key"),
+        ],
+        either: None,
+    };
+
+    for command in COMMANDS {
+        if command.words.starts_with("card ") {
+            assert_eq!(told_openly(&command.form), [""; 0], "{}", command.words);
+        }
+    }
+    assert_eq!(told_openly(&OPEN), ["text", "--text"]);
 }
 
 /// The test of what each card command prints refuses a command that leaves out an argument, and one that prints a value that its form withholds.
