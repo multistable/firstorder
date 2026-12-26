@@ -184,9 +184,14 @@ impl Letter {
     }
 }
 
-/// Returns whether `left` and `right` are one letter but for its case, whichever of them is the pattern's: their lower cases are equal, or their upper cases.
+/// Returns whether `left` and `right` may be one letter but for its case, whichever of them is the pattern's: the letter itself, its lower case and its upper case hold a character that those of the other hold. A case may be more than one character, as the upper case of `ß` is, and then each of them counts.
 fn same_but_for_case(left: char, right: char) -> bool {
-    left.to_lowercase().eq(right.to_lowercase()) || left.to_uppercase().eq(right.to_uppercase())
+    let forms = |letter: char| {
+        std::iter::once(letter)
+            .chain(letter.to_lowercase())
+            .chain(letter.to_uppercase())
+    };
+    forms(left).any(|form| forms(right).any(|other| form == other))
 }
 
 impl Piece {
