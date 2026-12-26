@@ -19,8 +19,8 @@ pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
 pub use decide::{NEVER_WAIVED, Written, decide, decide_platform, gate, platform_moves_open};
 pub use evolve::{closing_role, evolve, replay};
 pub use given::{
-    Acceptance, Author, Declared, Engineer, Given, Presence, Required, Route, Setter, Stored,
-    TagType,
+    Acceptance, Author, Channel, Declared, Engineer, Given, OwnedBy, Presence, Required, Route,
+    Setter, Stored, TagType,
 };
 pub use moves::{
     AGENT_MOVES, AgentFacts, AgentRow, Attempt, Citing, Condition, Gate, Held, PLATFORM_MOVES,

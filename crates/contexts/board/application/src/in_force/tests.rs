@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A declared tag as the policy in force gives it: its hold, as the policy writes it. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
+//! What the policy in force gives: a declared tag's hold, as the policy writes it, and its first owner who has an actor. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
-use wire::policy::{Hold, Stops, Tag};
+use access_application::Email;
+use wire::access::Role;
+use wire::board::ActorId;
+use wire::policy::{Hold, People, Person, Reminders, Stops, Tag, Weekday, Working};
 
-use super::one;
+use super::{first_owner, one};
 
 /// Returns a declared tag of the policy that means `means`, whose hold is `hold`, and that gives no other effect.
 fn tag(means: &str, hold: Option<Hold>) -> Tag {
@@ -51,4 +55,55 @@ fn a_declared_tag_carries_its_hold_as_the_policy_writes_it() {
             None
         ]
     );
+}
+
+/// Returns a person of the policy whose address is `email` and whose role is `role`.
+fn person(email: &str, role: Role) -> Person {
+    Person {
+        email: email.parse().unwrap(),
+        name: email.to_owned(),
+        role,
+        github: None,
+        slack: None,
+        linear: None,
+    }
+}
+
+/// The first owner is the first person whom `people.toml` lists as an owner and who has an actor, in its order, never in the order of their ids; and no one where no owner has an actor.
+///
+/// Scenario: the policy lists an engineer, then the owners `away@example.com`, `first@example.com` and `second@example.com`. The engineer has the actor 1, the second owner 2 and the first 3, and `away@example.com` has none; then only the engineer has one.
+///
+/// Expected behavior:
+/// - of the first, it is the actor 3, though the actor 2 is an owner too;
+/// - of the second, there is none.
+#[test]
+fn direct_is_owned_by_the_first_owner_who_has_an_actor() {
+    let people = People {
+        person: vec![
+            person("engineer@example.com", Role::Engineer),
+            person("away@example.com", Role::Owner),
+            person("first@example.com", Role::Owner),
+            person("second@example.com", Role::Owner),
+        ],
+        working: Working {
+            days: vec![Weekday::Monday],
+            zone: "Europe/London".to_owned(),
+        },
+        reminders: Reminders {
+            unseen_after_hours: NonZeroU32::MIN,
+        },
+    };
+    let actor = |email: &str, n| (Email::read(&email.parse().unwrap()), ActorId::numbered(n));
+    let engineer = actor("engineer@example.com", 1);
+    let with_owners = BTreeMap::from([
+        engineer.clone(),
+        actor("second@example.com", 2),
+        actor("first@example.com", 3),
+    ]);
+
+    assert_eq!(
+        first_owner(&people, &with_owners),
+        Some(ActorId::numbered(3))
+    );
+    assert_eq!(first_owner(&people, &BTreeMap::from([engineer])), None);
 }

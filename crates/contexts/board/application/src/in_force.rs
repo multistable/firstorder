@@ -3,12 +3,12 @@
 
 use std::collections::BTreeMap;
 
-use access_application::{Email, roles};
+use access_application::{Email, owners, roles};
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
 use board_ports::{Failure, Store};
 use wire::access::Role as PersonRole;
 use wire::board::{ActorId, TagName};
-use wire::policy::{self, Policy, Requirement, Tag};
+use wire::policy::{self, People, Policy, Requirement, Tag};
 
 use crate::failed::before_finish;
 use crate::judging::Judging;
@@ -29,7 +29,7 @@ pub async fn judging<S: Store, A: access_application::Store>(
 
 /// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address. It keeps nothing between two requests, so that a policy that another program kept since judges the next one.
 ///
-/// A person whom the policy lists and who has no actor yet holds no role, is none of the round robin's engineers, leads no route, sets no tag and accepts no card, until they have one: only an actor shows a token. Every engineer is present, since no one is away until the program is told so.
+/// A person whom the policy lists and who has no actor yet holds no role, is none of the round robin's engineers, leads no route, sets no tag, accepts no card and owns none, until they have one: only an actor shows a token. Every engineer is present, since no one is away until the program is told so.
 ///
 /// # Errors
 ///
@@ -65,6 +65,7 @@ pub async fn read_judging<S: Store, A: access_application::Store>(
         tags: declared(&policy, &actors),
         engineers: engineers(&policy, &actors),
         roles: roles(&policy.people, &actors),
+        first_owner: first_owner(&policy.people, &actors),
     })
 }
 
@@ -106,6 +107,14 @@ fn engineers(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer
             presence: Presence::Present,
         })
         .collect()
+}
+
+/// Returns the first person whom `people` lists as an owner, access's role, and who has an actor. None where no owner has one.
+fn first_owner(people: &People, actors: &BTreeMap<Email, ActorId>) -> Option<ActorId> {
+    owners(people)
+        .iter()
+        .find_map(|email| actors.get(email))
+        .copied()
 }
 
 /// Returns the declared tags of `policy`, each with the effects that the board judges and its hold as written, its people by their actors.
