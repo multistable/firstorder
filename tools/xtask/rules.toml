@@ -581,9 +581,9 @@ case = "tools/xtask/tests/xtask/reports.rs::what_a_tool_prints_of_a_fault_become
 unseen = "A package that no check installs: perch's, in `.perch/`, whose manifest and lock can come apart unseen."
 
 [layout]
-rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out, and every file of Python under `python/` as ruff lays it out."
+rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out; and under `python/` and `packaging/`, every file of Python, and the Python in a Markdown file's code blocks, as ruff lays it out."
 because = "so that a change shows what changed, and nothing else"
-fix = "Lay the file out with the tool of its language: Prettier's for TypeScript, as `typescript/firstorder/node_modules/.bin/prettier --write typescript` does, and ruff's for Python, as `uv run --directory python --locked ruff format` does."
+fix = "Lay the file out with the tool of its language: Prettier's for TypeScript, as `typescript/firstorder/node_modules/.bin/prettier --write typescript` does, and ruff's for Python, as `uv run --directory python --locked ruff format` does for `python/`, and the same with `--config pyproject.toml ../packaging` for `packaging/`."
 held = [".prettierrc.yaml", "members.toml", "python/pyproject.toml"]
 case = "tools/xtask/planted/typescript/layout"
 shown = ["ruff/unformatted"]

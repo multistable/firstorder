@@ -125,7 +125,23 @@ fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
 holds = "What packs the built program into its wheels and its image, and the placeholders that hold the packages' names until the first release."
-reads = ["crates"]
+reads = ["crates", "python"]
+
+# The tools of Python run from `python/`, which holds their lock and the rules of all Python.
+[member.packaging.check.layout]
+run = "uv run --directory python --locked ruff format --check --config pyproject.toml --output-format github ../packaging"
+report = "github"
+fix = "Run `uv run --directory python --locked ruff format --config pyproject.toml ../packaging`."
+
+[member.packaging.check.ruff]
+run = "uv run --directory python --locked ruff check --config pyproject.toml --output-format github ../packaging"
+report = "github"
+fix = "Run `uv run --directory python --locked ruff rule {code}`, and change the code as it says."
+
+[member.packaging.check.ty]
+run = "uv run --directory python --locked ty check --output-format github ../packaging"
+report = "github"
+fix = "Run `uv run --directory python --locked ty explain rule {code}`, and change the code as it says."
 
 # The producer's own cases: each a fault planted in a good wheel, or in an image that a
 # stand-in builds with no container, which it must refuse.
@@ -229,6 +245,8 @@ fix = "Do as `cargo xtask explain test` says. `pnpm --dir ui --recursive run tes
 
 [member.python]
 holds = "The Python tools, and the packages to come."
+# The rules of all Python, and the tools that hold them.
+publishes = ["python/pyproject.toml", "python/uv.lock"]
 
 # First, as the others need: an install that takes the lock as it is, and changes it never.
 # uv names no fault in a form that a report reads, so a lock that the settings do not match is
@@ -242,6 +260,16 @@ fix = "Run `uv lock --directory python`, and commit the lock that it writes."
 run = "uv run --directory python --locked ruff format --check --output-format github"
 report = "github"
 fix = "Run `uv run --directory python --locked ruff format`."
+
+[member.python.check.ruff]
+run = "uv run --directory python --locked ruff check --output-format github"
+report = "github"
+fix = "Run `uv run --directory python --locked ruff rule {code}`, and change the code as it says."
+
+[member.python.check.ty]
+run = "uv run --directory python --locked ty check --output-format github"
+report = "github"
+fix = "Run `uv run --directory python --locked ty explain rule {code}`, and change the code as it says."
 
 [member.charts]
 holds = "The Helm charts that install the program in a cluster."
