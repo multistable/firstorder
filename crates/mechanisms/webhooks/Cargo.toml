@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-webhooks"
-description = "Webhooks as Standard Webhooks states them. Today the crate is empty."
+description = "Webhooks as Standard Webhooks states them, of which the crate holds nothing yet."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
