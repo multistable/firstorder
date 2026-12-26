@@ -29,16 +29,14 @@ impl OnGitHub<'_> {
         let token = match self.token.clone().filter(|token| !token.is_empty()) {
             None => None,
             Some(token) => Some(token.into_string().map_err(|_| {
-                Refused::new(
-                    Code::Usage,
+                Refused::usage(
                     &format!("`{FORGE_TOKEN_VARIABLE}` is no UTF-8 text, and a token is."),
                     &format!("Set `{FORGE_TOKEN_VARIABLE}` to a token that the forge gave, or unset it to ask by no account."),
                 )
             })?),
         };
         GitHub::new(self.address, token).map_err(|unbuilt| match unbuilt {
-            Unbuilt::Token => Refused::new(
-                Code::Usage,
+            Unbuilt::Token => Refused::usage(
                 &format!("`{FORGE_TOKEN_VARIABLE}` holds a character that no header may hold, as a control character or a line's end, and a token holds none."),
                 &format!("Set `{FORGE_TOKEN_VARIABLE}` to the token alone, with no line's end after it, or unset it to ask by no account."),
             ),
