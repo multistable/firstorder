@@ -6,7 +6,6 @@ use std::process::ExitCode;
 /// A stand-in for the crate that reaches the database.
 mod pg {
     /// A database of a test's own.
-    #[derive(Default)]
     pub(crate) struct TestDatabase;
 
     /// The roles that a database is used by.
@@ -23,6 +22,6 @@ const fn owned(_test: &pg::TestDatabase, roles: &pg::DatabaseRoles) -> bool {
 
 fn main() -> ExitCode {
     let owner = std::env::args().nth(1).unwrap_or_default();
-    let test = pg::TestDatabase::default();
-    ExitCode::from(u8::from(owned(&test, &pg::DatabaseRoles { owner })))
+    let roles = pg::DatabaseRoles { owner };
+    ExitCode::from(u8::from(owned(&pg::TestDatabase, &roles)))
 }
