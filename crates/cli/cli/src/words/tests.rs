@@ -211,7 +211,7 @@ fn a_flag_that_stands_alone_is_read_with_and_without_words_after_it() {
     assert_eq!(joined, Some(alone.clone()));
     assert_eq!(
         alone.message("dev planted"),
-        "This line gives `--yes` a value after `=`, and `dev planted` takes it alone."
+        "This line gives `--yes` a value in one word with it, and `dev planted` takes it alone."
     );
 }
 
