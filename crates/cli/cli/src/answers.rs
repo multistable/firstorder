@@ -74,7 +74,7 @@ impl Answer {
     }
 }
 
-/// Answers the `words` that follow the program's name with the parts of `program`: writes one line to `output`, and returns the status to exit with.
+/// Answers the `words` that follow the program's name with the parts of `program`: writes to `output` each line that the command says before its answer and then its answer, one line each, and returns the status to exit with.
 ///
 /// `dev cases` reads its cases from `input`. A caller that closed the output has read all that it wants, so that is no error.
 ///
