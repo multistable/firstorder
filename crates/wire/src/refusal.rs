@@ -87,6 +87,8 @@ pub enum Code {
     NeverWaivable,
     /// The cited words are not an engineer's, and only an engineer's accept a card.
     NotAnEngineer,
+    /// The actor named as the card's owner may not own a card on its board.
+    NotAnOwner,
     /// The cited words are not the reporter's, and only the reporter's drop a card.
     NotTheReporter,
     /// Another manager manages the object, and only it writes the object or hands it over; `details` names it.
@@ -197,6 +199,7 @@ impl Code {
         Self::PersonOnly,
         Self::NeverWaivable,
         Self::NotAnEngineer,
+        Self::NotAnOwner,
         Self::NotTheReporter,
         Self::ManagedElsewhere,
         Self::NotCitable,
@@ -274,6 +277,7 @@ impl Code {
             | Self::PersonOnly
             | Self::NeverWaivable
             | Self::NotAnEngineer
+            | Self::NotAnOwner
             | Self::NotTheReporter
             | Self::ManagedElsewhere => Class::Forbidden,
             Self::NotCitable

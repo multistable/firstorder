@@ -54,6 +54,7 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::CardClosed(_)
         | Event::CardReopened(_)
         | Event::CardSplit(_)
+        | Event::CardOwnerSet(_)
         | Event::CommentEdited(_)
         | Event::CommentWithdrawn(_)
         | Event::NoteAdded(_)

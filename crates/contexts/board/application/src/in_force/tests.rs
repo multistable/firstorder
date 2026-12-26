@@ -69,6 +69,25 @@ fn person(email: &str, role: Role) -> Person {
     }
 }
 
+/// Returns the policy's people, who are `person`, in its order.
+fn people(person: Vec<Person>) -> People {
+    People {
+        person,
+        working: Working {
+            days: vec![Weekday::Monday],
+            zone: "Europe/London".to_owned(),
+        },
+        reminders: Reminders {
+            unseen_after_hours: NonZeroU32::MIN,
+        },
+    }
+}
+
+/// Returns the address `email` as access keeps it, with the actor numbered `n` that it keeps for it.
+fn actor(email: &str, n: u128) -> (Email, ActorId) {
+    (Email::read(&email.parse().unwrap()), ActorId::numbered(n))
+}
+
 /// The first owner is the first person whom `people.toml` lists as an owner and who has an actor, in its order, never in the order of their ids; and no one where no owner has an actor.
 ///
 /// Scenario: the policy lists an engineer, then the owners `away@example.com`, `first@example.com` and `second@example.com`. The engineer has the actor 1, the second owner 2 and the first 3, and `away@example.com` has none; then only the engineer has one.
@@ -78,22 +97,12 @@ fn person(email: &str, role: Role) -> Person {
 /// - of the second, there is none.
 #[test]
 fn direct_is_owned_by_the_first_owner_who_has_an_actor() {
-    let people = People {
-        person: vec![
-            person("engineer@example.com", Role::Engineer),
-            person("away@example.com", Role::Owner),
-            person("first@example.com", Role::Owner),
-            person("second@example.com", Role::Owner),
-        ],
-        working: Working {
-            days: vec![Weekday::Monday],
-            zone: "Europe/London".to_owned(),
-        },
-        reminders: Reminders {
-            unseen_after_hours: NonZeroU32::MIN,
-        },
-    };
-    let actor = |email: &str, n| (Email::read(&email.parse().unwrap()), ActorId::numbered(n));
+    let people = people(vec![
+        person("engineer@example.com", Role::Engineer),
+        person("away@example.com", Role::Owner),
+        person("first@example.com", Role::Owner),
+        person("second@example.com", Role::Owner),
+    ]);
     let engineer = actor("engineer@example.com", 1);
     let with_owners = BTreeMap::from([
         engineer.clone(),
@@ -106,4 +115,26 @@ fn direct_is_owned_by_the_first_owner_who_has_an_actor() {
         Some(ActorId::numbered(3))
     );
     assert_eq!(first_owner(&people, &BTreeMap::from([engineer])), None);
+}
+
+/// A person whom `people.toml` lists twice is the first owner only where their first line says that they are an owner, since that line gives them their role: whoever owns `direct` may own a card.
+///
+/// Scenario: the policy lists `ana@example.com` as a guest, `bo@example.com` as an owner, `Ana@example.com` as an owner, and `bo@example.com` as a guest. Each has an actor, 1 and 2; then only the first has one.
+///
+/// Expected behavior:
+/// - of both, it is the actor 2, whom a later line calls a guest;
+/// - of the first alone, there is none, though a later line calls them an owner.
+#[test]
+fn a_guest_whom_a_later_line_calls_an_owner_is_no_first_owner() {
+    let people = people(vec![
+        person("ana@example.com", Role::Guest),
+        person("bo@example.com", Role::Owner),
+        person("Ana@example.com", Role::Owner),
+        person("bo@example.com", Role::Guest),
+    ]);
+    let ana = actor("ana@example.com", 1);
+    let both = BTreeMap::from([ana.clone(), actor("bo@example.com", 2)]);
+
+    assert_eq!(first_owner(&people, &both), Some(ActorId::numbered(2)));
+    assert_eq!(first_owner(&people, &BTreeMap::from([ana])), None);
 }
