@@ -8,33 +8,8 @@ use std::fmt::{self, Debug, Formatter};
 use wire::Time;
 use wire::access::OrganisationId;
 
-use super::drawn::{Digest, Drawn, NotDrawn};
-
-/// Declares a value of a request: 43 characters that were drawn at random, read back from their text, with no `Display` and a `Debug` that writes the type alone.
-macro_rules! value {
-    ($(#[$doc:meta])* $name:ident) => {
-        $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Eq)]
-        pub struct $name(Drawn);
-
-        impl $name {
-            /// Reads it from `text`, as it was written.
-            ///
-            /// # Errors
-            ///
-            /// [`NotDrawn`] where `text` is not 43 characters of the URL-safe alphabet.
-            pub fn read(text: &str) -> Result<Self, NotDrawn> {
-                Drawn::read(text).map(Self)
-            }
-
-            /// Returns it as it is written, for the one place that it goes to.
-            #[must_use]
-            pub fn written(&self) -> &str {
-                self.0.written()
-            }
-        }
-    };
-}
+use super::invitation::InvitationCode;
+use crate::drawn::{Digest, Drawn, NotDrawn, value};
 
 value!(
     /// The secret (of a request to sign in): what the browser that asked keeps and no address shows, by which a return is known to be that browser's. The program keeps its digest alone.
@@ -152,6 +127,8 @@ pub struct Request {
     pub nonce: Nonce,
     /// Its verifier, whole, since the exchange of the issuer's code sends it.
     pub verifier: Verifier,
+    /// The digest of the invitation's code that the person showed as they asked; none where they showed none. It is kept from then, since a return brings no more than the issuer was sent.
+    pub invitation: Option<Digest>,
     /// When it was asked, from which each of its values lasts [`Request::LASTS`].
     pub asked: Time,
 }
@@ -171,9 +148,16 @@ pub struct Asked {
     pub secret: Secret,
 }
 
-/// Returns a request to sign in to `organisation`, asked at `at`, whose values are written from `draws`.
+/// Returns a request to sign in to `organisation`, asked at `at` by a person who showed `invitation`, the code of their invitation, where they showed one, and whose values are written from `draws`.
+///
+/// Nothing is said of the code here: whether it is the member's is judged once the issuer has said who the person is, so that whoever asks learns nothing of who was invited.
 #[must_use]
-pub fn ask(organisation: &OrganisationId, draws: &Draws, at: Time) -> Asked {
+pub fn ask(
+    organisation: &OrganisationId,
+    invitation: Option<&InvitationCode>,
+    draws: &Draws,
+    at: Time,
+) -> Asked {
     let state = RequestState::made(organisation, &draws.state);
     let secret = Secret(Drawn::made(&draws.secret));
     let nonce = Nonce(Drawn::made(&draws.nonce));
@@ -186,6 +170,7 @@ pub fn ask(organisation: &OrganisationId, draws: &Draws, at: Time) -> Asked {
             secret: Digest::of(secret.written()),
             nonce: nonce.clone(),
             verifier,
+            invitation: invitation.map(InvitationCode::digest),
             asked: at,
         },
         state,
