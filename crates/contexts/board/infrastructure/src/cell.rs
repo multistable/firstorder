@@ -9,7 +9,7 @@ use wire::access::OrganisationId;
 use wire::board::Seq;
 
 use crate::failures::{of, read};
-use crate::lines::seq;
+use crate::lines::head;
 
 /// The cell's side of the board's store on a Postgres database whose shape [`migrate`](crate::migrate) made: its call is a transaction of its own on the database, which is bound to no organisation, and writes nothing. It is designed to run as the platform's database role, whose read of the heads bound to none reaches every organisation's by the row rule's read across organisations; the migrations' role, as which `serve` runs the store of an organisation today, reaches them as the tables' owner, which no row rule binds. No program runs it yet.
 pub struct PostgresCell {
@@ -57,16 +57,4 @@ fn organisation(org: &str) -> Result<OrganisationId, Failure> {
             "A row's organisation, {org:?}, is no organisation's id."
         ))
     })
-}
-
-/// Returns the head that a row's column `seq` holds: none where it is 0, the head of a log that holds no line.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where it is neither 0 nor a line's number.
-fn head(number: i64) -> Result<Option<Seq>, Failure> {
-    match number {
-        0 => Ok(None),
-        number => seq(number).map(Some),
-    }
 }

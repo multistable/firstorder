@@ -8,6 +8,8 @@ use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
 use pg::TestDatabase;
 use sqlx::AssertSqlSafe;
 
+use crate::rule::code;
+
 /// The cell's side reads the head of every organisation's log, by the organisations' ids, of what units kept alone, while each organisation's own store reads its own alone.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the cell's side run as the platform's database role, which reaches every organisation's head by the row rule's read across organisations, and each organisation's store as the callers', which a row rule binds.
@@ -78,12 +80,10 @@ async fn the_platforms_database_role_bound_to_none_writes_no_head() {
     ] {
         let mut unit = database.begin().await.unwrap();
         let ran = sqlx::query(statement).execute(unit.connection()).await;
-        wrote.push(ran.map(|done| done.rows_affected()).map_err(|error| {
-            error
-                .as_database_error()
-                .and_then(sqlx::error::DatabaseError::code)
-                .map(std::borrow::Cow::into_owned)
-        }));
+        wrote.push(
+            ran.map(|done| done.rows_affected())
+                .map_err(|error| code(&error)),
+        );
     }
     empty.remove().await.unwrap();
 
