@@ -6,8 +6,8 @@ use std::num::NonZeroU32;
 
 use firstorder_wire::board::Role;
 use firstorder_wire::policy::{
-    Board, Boards, Column, Hold, PAUSED, People, Policy, Reminders, Repositories, Stops, Tag, Tags,
-    Type, Weekday, Working, default_policy,
+    Board, Boards, Column, Hold, Limits, PAUSED, People, Policy, Reminders, Repositories, Stops,
+    Tag, Tags, Type, Weekday, Working, default_policy,
 };
 
 /// The default policy is three of the policy's own files, and they read.
@@ -34,7 +34,7 @@ fn the_default_policy_is_three_files_of_the_policy_that_read() {
 /// - one board, `main`, with the prefix `FO`, shown, whose columns are Triage to Canceled, one for each role in the roles' order; whose types are `change`, gated, and `question`, not; and whose reopen window is 14 days;
 /// - no person; the days Monday to Friday, the zone `UTC`, and a reminder after 24 hours that no one touched a session;
 /// - the tag `paused`, with its meaning and a hold of turns, no setter and no other effect;
-/// - no repository.
+/// - no repository, and each limit its default.
 #[test]
 fn the_default_policy_holds_one_board_no_person_and_paused() {
     let names = [
@@ -107,6 +107,7 @@ fn the_default_policy_holds_one_board_no_person_and_paused() {
                 tag: BTreeMap::from([(PAUSED.parse().unwrap(), paused)]),
             },
             repositories: Repositories::default(),
+            limits: Limits::default(),
         }
     );
 }

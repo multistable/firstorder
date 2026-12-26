@@ -76,7 +76,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (PLATFORM, "events", "SELECT"),
     // `append`, which makes an organisation's head with its first line.
     (PLATFORM, "head", "INSERT"),
-    // `follow`, and `append`, whose move of the head reads it.
+    // `follow`, `append`, whose move of the head reads it, and the cell's side's `heads`.
     (PLATFORM, "head", "SELECT"),
     // `append`, which moves the head on.
     (PLATFORM, "head", "UPDATE"),
@@ -457,8 +457,8 @@ async fn refusal(bound: Bound, statement: String) -> Option<String> {
     ran.err().and_then(|error| code(&error))
 }
 
-/// Returns the code that Postgres gave `error`, where it gave one.
-fn code(error: &sqlx::Error) -> Option<String> {
+/// Returns the code that Postgres gave `error`, where it gave one. The tests of the cell's side take it too.
+pub(crate) fn code(error: &sqlx::Error) -> Option<String> {
     error
         .as_database_error()
         .and_then(sqlx::error::DatabaseError::code)
