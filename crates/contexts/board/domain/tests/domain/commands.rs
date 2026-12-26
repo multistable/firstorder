@@ -21,7 +21,7 @@ use wire::{Code, Open};
 
 use crate::fixtures::{
     ada, apply, bug, card_id, code_of, create_bug, declared, engineer, given, id, in_role, now,
-    person, refused, reporter, turn,
+    person, refused, reporter, steward, turn,
 };
 
 /// Returns a comment of id `n`.
@@ -40,7 +40,7 @@ fn comment(n: u128) -> Command {
 /// Scenario: an extension creates a card with the tag `form`, which the extension may set, gives the type `question`, is routed with a cap of 3, and lets the extension accept by creating; 2 cards came by it today.
 ///
 /// Expected behavior:
-/// - it writes `card.created` in intake with the type `question`, the number 7, no priority said, the program as holder, the extension as reporter and the present engineer by the round robin; then `tag.added` of `form`, declared; then `card.accepted` with no brief and no citation, all about the new card.
+/// - it writes `card.created` in intake with the type `question`, the number 7, no priority said, the program as holder, the extension as reporter, through `direct`, whose owner owns it, and the present engineer by the round robin; then `tag.added` of `form`, declared; then `card.accepted` with no brief and no citation, all about the new card.
 #[test]
 fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
     let extension = id(60);
@@ -70,6 +70,7 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
         board: None,
         from: None,
         take: None,
+        channel: None,
     });
 
     let written = decide(
@@ -99,6 +100,8 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
                 holder: Open::Known(Holder::Program),
                 role: Open::Known(Role::Intake),
                 from: None,
+                channel: Some("direct".parse().unwrap()),
+                owner: Some(steward()),
             }),
             Event::TagAdded(TagAdded {
                 name: "form".parse().unwrap(),
@@ -147,6 +150,7 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
         board: None,
         from: None,
         take: None,
+        channel: None,
     });
     let mut card = bug().0;
     card.tags.insert(
