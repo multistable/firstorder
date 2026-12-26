@@ -27,12 +27,12 @@ use wire::log::Event;
 async fn the_migrations_run_once_and_a_history_that_does_not_fit_them_is_corrupt() {
     let empty = Empty::create().await.unwrap();
 
-    let again = migrate(empty.database()).await;
+    let again = migrate(empty.database(), TestDatabase::ROLES).await;
     empty
         .kept("UPDATE board_migrations SET checksum = '\\x00' WHERE version = 1")
         .await
         .unwrap();
-    let changed = migrate(empty.database()).await;
+    let changed = migrate(empty.database(), TestDatabase::ROLES).await;
     empty.remove().await.unwrap();
 
     assert_eq!(again, Ok(()));
@@ -56,7 +56,7 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
     empty.kept("CREATE TABLE boards (id text)").await.unwrap();
 
-    let failed = migrate(empty.database()).await;
+    let failed = migrate(empty.database(), TestDatabase::ROLES).await;
     let mut reading = empty.database().begin().await.unwrap();
     let history: Option<String> = sqlx::query_scalar("SELECT to_regclass($1)::text")
         .bind(HISTORY)
@@ -95,8 +95,8 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
     let mut holding = empty.hold_migrations().await.unwrap();
 
     let (first, second, ended) = tokio::join!(
-        migrate(empty.database()),
-        migrate(empty.database()),
+        migrate(empty.database(), TestDatabase::ROLES),
+        migrate(empty.database(), TestDatabase::ROLES),
         async {
             empty.waiting().await;
             let waited = TestDatabase::holds_a_waiter(&mut holding).await;
@@ -108,7 +108,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1, 2, 3, 4, 5]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
 }
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -125,7 +125,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
     empty.kept("CREATE TABLE boards (id text)").await.unwrap();
 
-    let failed = migrate(empty.database()).await;
+    let failed = migrate(empty.database(), TestDatabase::ROLES).await;
     let mut reading = empty.hold_migrations().await.unwrap();
     let held: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid()
@@ -141,7 +141,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(held, 0);
 
     empty.kept("DROP TABLE boards").await.unwrap();
-    let (again, waited) = tokio::join!(migrate(empty.database()), async {
+    let (again, waited) = tokio::join!(migrate(empty.database(), TestDatabase::ROLES), async {
         empty.waiting().await;
         let waited = TestDatabase::holds_a_waiter(&mut reading).await;
         (waited, reading.finish().await)
@@ -151,7 +151,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     let versions = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
-    assert_eq!(versions, [1, 2, 3, 4, 5]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
 }
 
 /// A row that the store must find and does not is `Corrupt`: a line that creates a card that the store keeps; and a replay names such a card as drifted.

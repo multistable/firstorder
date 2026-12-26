@@ -25,9 +25,6 @@ use crate::handed::address;
 use crate::refusals::{unopened, unstored};
 use crate::refused::parts;
 
-/// The table that keeps the board's history of migrations, whose name names the lock that a run of them takes first.
-const BOARDS_HISTORY: &str = "board_migrations";
-
 /// How long a test waits at most, for an answer or for the server to end: under the time that a test may run.
 const WAIT: Duration = Duration::from_secs(2);
 
@@ -193,7 +190,8 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     })
     .await
     .unwrap();
-    let holding = test.hold(BOARDS_HISTORY).await.unwrap();
+    // The board's history names the lock that a run of its migrations takes first.
+    let holding = test.hold(board_infrastructure::HISTORY).await.unwrap();
     let name = test.name().to_owned();
     let settings = Settings {
         timeouts: Timeouts {
@@ -249,6 +247,25 @@ fn the_programs_settings_are_its_own_numbers() {
             stop: seconds(10),
         }
     );
+}
+
+/// `serve`'s published sentence names the seconds that the program's stop waits, so that a change to the setting cannot leave what `describe` lists false.
+///
+/// Scenario: the sentence of `serve` that the commands publish is read for each number of seconds that it says a wait takes at most, in the form `waiting <n> s at most`.
+///
+/// Expected behavior:
+/// - it names one such wait, of whole seconds, which is the stop of the program's own settings.
+#[test]
+fn serves_sentence_names_the_seconds_that_its_stop_waits() {
+    let said: Vec<Duration> = cli::SERVE
+        .says
+        .split("waiting ")
+        .skip(1)
+        .filter_map(|after| after.split_once(" s at most")?.0.parse().ok())
+        .map(Duration::from_secs)
+        .collect();
+
+    assert_eq!(said, [SETTINGS.stop]);
 }
 
 /// A failure of the database or of its store reads as the case that it is: a database that cannot be reached, or whose connections each wait out the pool, is `away`; a lock or a connection not given in time while the tables are brought or the policy kept is `busy`; neither is `usage` nor a `bug`.
