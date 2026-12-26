@@ -301,11 +301,12 @@ pub async fn a_grant_to_whom_or_at_a_place_not_known_is_corrupt<S: Stores>(store
     assert_eq!(found, [FoundGrant::NotKept, FoundGrant::NotKept]);
 }
 
-/// Of two units that lock the grants at once, the second waits until the first ends, and reads what it kept.
+/// Of two units that lock the grants at once, the second waits until the first ends, and reads what it kept; a unit that only reads them waits for none.
 ///
-/// Scenario: Grace is a member; a first unit at 0 s locks the grants, and keeps the grant 1 to her; a second unit at 1 s locks them while the first holds the lock, and the first is kept once the second waits; the second then reads the grant 1.
+/// Scenario: Grace is a member; a first unit at 0 s locks the grants, and keeps the grant 1 to her; while it holds the lock, a unit that locks nothing reads the grant 1 and Grace's grants, and a second unit at 1 s locks the grants, and the first is kept once the second waits; the second then reads the grant 1.
 ///
 /// Expected behavior:
+/// - the unit that only reads answers at once that the grant 1 is not kept, and that she has none, where a wait for the lock would end `Busy`;
 /// - the second unit's lock waits, which the store's tests see;
 /// - it finds the grant 1 live.
 ///
@@ -326,6 +327,8 @@ pub async fn of_two_units_that_lock_the_grants_at_once_the_second_waits<S: Store
     .await;
     let waiting = stores.begin(at(1, 0)).await;
 
+    let read = grant(stores, 1, 1).await;
+    let none = grants(stores, 1, grace).await;
     let (second, ()) = stores
         .both(other.lock_grants(waiting), async {
             stores.waiting().await;
@@ -335,6 +338,7 @@ pub async fn of_two_units_that_lock_the_grants_at_once_the_second_waits<S: Store
     let unit = sure(second, "lock_grants");
     let (_, found) = sure(other.grant(unit, GrantId::numbered(1)).await, "grant");
 
+    assert_eq!((read, none), (FoundGrant::NotKept, vec![]));
     assert_eq!(found, FoundGrant::Live(first));
 }
 

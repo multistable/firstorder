@@ -101,7 +101,7 @@ async fn a_grant_to_whom_or_at_a_place_not_known_is_corrupt() {
     empty.remove().await.unwrap();
 }
 
-/// Of two units that lock the grants at once, the second waits until the first ends, and reads what it kept.
+/// Of two units that lock the grants at once, the second waits until the first ends, and reads what it kept; a unit that only reads them waits for none.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
 ///
