@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a program wrote before a card named its channel and its owner: a line of the log, a command that a key keeps, and a card view, each read and written back as it came.
+//! What an earlier program wrote: before a card named its channel and its owner, a line of the log, a command that a key keeps, and a card view; and before a card view said which of its texts hide something, a card view; each read and written back as it came.
 
 use firstorder_wire::Sample;
 use firstorder_wire::board::{CardView, Command, Create};
@@ -94,4 +94,61 @@ fn a_card_view_with_no_channel_and_no_owner_is_read_as_it_came() {
         "{view}"
     );
     assert_eq!(serde_json::to_value(&read).unwrap(), view);
+}
+
+/// The fields of a card view that say that a text hides something, each with the place of the object that holds it in the sample view that gives them all.
+const HIDES: [(&str, &str); 4] = [
+    ("", "title_hides"),
+    ("", "body_hides"),
+    ("/comments/0", "body_hides"),
+    ("/asks/0", "put_hides"),
+];
+
+/// A card view that an earlier program answered, which says of no text whether it hides something, is read, and nothing is made up of it.
+///
+/// Scenario: the sample view whose title, body, first comment and first ask are each said to hide something is written, the four fields are taken out of it, and it is held to the committed schema, read, and written again.
+///
+/// Expected behavior:
+/// - the sample gives each of the four fields;
+/// - the schema admits the view without them;
+/// - it is written as it was read.
+#[test]
+fn a_card_view_that_says_nothing_of_hidden_text_is_read_as_it_came() {
+    let mut view = serde_json::to_value(CardView::samples().remove(0)).unwrap();
+    for (place, field) in HIDES {
+        let holder = view.pointer_mut(place).unwrap().as_object_mut().unwrap();
+        assert_eq!(holder.remove(field), Some(json!(true)), "{place}/{field}");
+    }
+    let read: CardView = serde_json::from_value(view.clone()).unwrap();
+
+    assert!(
+        admits(&definition(&schema(CARD_VIEW), "CardView"), &view),
+        "{view}"
+    );
+    assert_eq!(serde_json::to_value(&read).unwrap(), view);
+}
+
+/// That a text hides something is written only where it is true: beside a text that hides nothing no field stands, and never false.
+///
+/// Scenario: the sample view that says it of four texts is changed to say it of none, and written; and the sample view that says it of none is written.
+///
+/// Expected behavior:
+/// - neither writes any of the fields, on the card, on a comment or on an ask.
+#[test]
+fn that_a_text_hides_something_is_written_only_where_it_is_true() {
+    let mut said = CardView::samples().remove(0);
+    said.title_hides = false;
+    said.body_hides = false;
+    said.comments[0].body_hides = false;
+    said.asks[0].put_hides = false;
+    let written = serde_json::to_value(&said).unwrap();
+    let open = serde_json::to_value(CardView::samples().remove(1)).unwrap();
+
+    for (place, field) in HIDES {
+        let holder = written.pointer(place).unwrap().as_object().unwrap();
+        assert!(!holder.contains_key(field), "{place}/{field}");
+    }
+    for field in ["title_hides", "body_hides"] {
+        assert!(!open.as_object().unwrap().contains_key(field), "{field}");
+    }
 }
