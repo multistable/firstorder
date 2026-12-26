@@ -105,6 +105,15 @@ pub(super) fn grown(card: CardId, board: &BoardId, number: u32, from: Option<Car
     line(card, Event::CardCreated(made))
 }
 
+/// Returns a line that creates `card` on `board`, numbered `number`, its reporter `reporter`, as [`created`] does.
+pub(super) fn reported(card: CardId, board: &BoardId, number: u32, reporter: ActorId) -> Line {
+    let mut made = created(card, board, number);
+    if let Event::CardCreated(creation) = &mut made.event {
+        creation.reporter = reporter;
+    }
+    made
+}
+
 /// Returns a line that adds the tag `name` to `card`.
 pub(super) fn tagged(card: CardId, name: &str) -> Line {
     line(
