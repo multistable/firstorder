@@ -22,7 +22,6 @@ use wire::board::{ActorId, CardId, PolicyNumber, Spot};
 
 pub use self::ended::{Child, Held, Lock, Run, run};
 use crate::failures::{of, read};
-pub use crate::history::DIGESTS;
 use crate::lines::{number, organisation, seq};
 use crate::log::{self, Salts};
 use crate::{HISTORY, NotMigrated, PostgresCell, PostgresStore, migrate};

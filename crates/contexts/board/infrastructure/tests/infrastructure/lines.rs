@@ -5,8 +5,8 @@ use std::num::NonZeroU16;
 
 use board_ports::suite::{ByHand, Stores, board, card, created, created_on};
 use board_ports::{Failure, Store};
-use firstorder_board_infrastructure::testing::{DIGESTS, Empty};
-use firstorder_board_infrastructure::{HISTORY, NotMigrated, migratable, migrate};
+use firstorder_board_infrastructure::testing::Empty;
+use firstorder_board_infrastructure::{DIGESTS, HISTORY, NotMigrated, migratable, migrate};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
 use wire::board::NoteAdded;
 use wire::log::Event;

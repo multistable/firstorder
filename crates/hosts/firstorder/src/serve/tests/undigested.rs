@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`'s start on a database whose log holds a line that an earlier release kept without a digest.
 
-use board_infrastructure::testing::{DIGESTS, Empty};
+use board_infrastructure::DIGESTS;
+use board_infrastructure::testing::Empty;
 use pg::TestDatabase;
 use serde_json::json;
 use wire::Code;
