@@ -24,7 +24,7 @@ use crate::refusals::unstored;
 #[cfg(test)]
 mod tests;
 
-/// Writes a first token of the one organisation that the program serves to `file`, a new file readable by the user that it belongs to alone, with the server's address, `listened`; then keeps it for the first owner of `people` in `board`'s unit and `access`'s store, where no owner holds a live one. The file stays where the token was kept, and is removed where an owner holds one, which is no refusal. The database is named by `address` in what it says.
+/// Writes a first token of the organisation that `serve` makes as it starts to `file`, a new file readable by the user that it belongs to alone, with the server's address, `listened`; then keeps it for the first owner of `people` in `board`'s unit and `access`'s store, where no owner holds a live one. The file stays where the token was kept, and is removed where an owner holds one, which is no refusal. The database is named by `address` in what it says.
 ///
 /// # Errors
 ///

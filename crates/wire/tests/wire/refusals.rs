@@ -21,6 +21,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::NoLink, "no_link", "not_found"),
     (Code::NoCheck, "no_check", "not_found"),
     (Code::NoTag, "no_tag", "not_found"),
+    (Code::NoOrganisation, "no_organisation", "not_found"),
     (Code::TagConflict, "tag_conflict", "conflict"),
     (Code::Held, "held", "conflict"),
     (Code::AlreadySettled, "already_settled", "conflict"),
