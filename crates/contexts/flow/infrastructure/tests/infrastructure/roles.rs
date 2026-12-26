@@ -31,12 +31,15 @@ const GRANTED: [(&str, &str, &str); 9] = [
     (TestDatabase::ROLES.platform, "places", "SELECT"),
     // `mark_due`, which moves it; and `place`'s lock, which asks it.
     (TestDatabase::ROLES.platform, "places", "UPDATE"),
-    // `mark_due` and `keep_due`, which make a card's due time where it has none.
+    // `mark_due`, `keep_due` and `keep_failing`, which make a card's due time where it
+    // has none.
     (TestDatabase::ROLES.platform, "runs", "INSERT"),
-    // `due_at` and `due`, which read it; `mark_due`, which reads it as it moves it; and the
-    // cell's `organisations_due`, which reads every organisation's.
+    // `due_at` and `due`, which read it; `failing_since`, which reads since when the card
+    // has failed; `mark_due`, which reads the due time as it moves it; and the cell's
+    // `organisations_due`, which reads every organisation's.
     (TestDatabase::ROLES.platform, "runs", "SELECT"),
-    // `mark_due` and `keep_due`, which move it.
+    // `mark_due`, `keep_due` and `keep_failing`, which move it, the last two with since
+    // when the card has failed.
     (TestDatabase::ROLES.platform, "runs", "UPDATE"),
 ];
 

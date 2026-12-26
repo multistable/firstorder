@@ -4,7 +4,8 @@
 use std::num::NonZeroU16;
 
 use flow_application::{
-    Advanced, Engine, Failed, Failure, Following, InOrganisation, Lease, LeaseNumber, Look, Reading,
+    Advanced, Engine, Failed, Failing, Failure, Following, InOrganisation, Lease, LeaseNumber,
+    Look, Reading,
 };
 use wire::Time;
 use wire::access::OrganisationId;
@@ -45,7 +46,7 @@ pub enum Beat {
     Held {
         /// The lease that the engine holds, renewed or claimed by the beat.
         lease: Lease,
-        /// Each organisation whose portion began, in order, with what the engine did there, or the failure that ended its portion: the engine's parts there were not given, or the follow or the read of its cards due failed. A follow or an advance that finds the lease superseded ends the beat, so that no organisation follows it.
+        /// Each organisation whose portion began, in order, with what the engine did there, or the failure that ended its portion: the engine's parts there were not given, or the follow or the read of its cards due failed. A follow, an advance or the keeping of a failure that finds the lease superseded ends the beat, so that no organisation follows it.
         worked: Vec<(OrganisationId, Result<Worked, Failure>)>,
     },
 }
@@ -55,13 +56,22 @@ pub enum Beat {
 pub struct Worked {
     /// What the follow did.
     pub followed: Following,
-    /// Each card that the engine advanced, with what its advance answered, or its look where that failed: a failed advance keeps nothing, and the card is tried again at the next beat.
-    pub advanced: Vec<(CardId, Result<Advanced, Failure>)>,
+    /// Each card that the engine advanced, with what its advance answered, or its look where that failed.
+    pub advanced: Vec<(CardId, Result<Advanced, NotAdvanced>)>,
     /// The card whose reading the forge itself failed, and why, which began the forge's rest: at most one a beat, whatever its organisation, since the beat asks nothing more until the rest ends.
     pub rested: Option<(CardId, Failed)>,
 }
 
-/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations taking their portions in the order of `rotation`: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it follows the log, then advances each card due, one step each. Before each advance it looks at the card, and reads the pulls that are due a read, unless the forge rests by the look's time; a reading that the forge itself failed keeps in `rest` when the rest ends, as [`rest_until`] says, for every organisation, since they share one forge. A failed look or advance does not stop the others, and a failure that ends one organisation's portion does not stop the other organisations'. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] cards' readings.
+/// Why a card was not advanced, and what the engine kept of it: its look or its advance failed, which keeps nothing itself, and a unit of its own then kept the failure.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotAdvanced {
+    /// The failure of the look or of the advance.
+    pub failure: Failure,
+    /// What keeping it answered: since when the card has failed, and the card is tried again after as long; or that the lease is another's, which ends the beat; or the failure of the unit that was to keep it, and the card stays due as it was.
+    pub kept: Result<Failing, Failure>,
+}
+
+/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations taking their portions in the order of `rotation`: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it follows the log, then advances each card due, one step each. Before each advance it looks at the card, and reads the pulls that are due a read, unless the forge rests by the look's time; a reading that the forge itself failed keeps in `rest` when the rest ends, as [`rest_until`] says, for every organisation, since they share one forge. A failed look or advance does not stop the others: it is kept in a unit of its own, so that the card is tried again later the longer it has failed, and never holds the others back for good. A failure that ends one organisation's portion does not stop the other organisations'. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] cards' readings.
 ///
 /// # Errors
 ///
@@ -92,15 +102,18 @@ pub async fn beat<E: Engine>(
 }
 
 impl Worked {
-    /// Returns whether the engine found its lease another's: at the follow, or at the last advance.
+    /// Returns whether the engine found its lease another's: at the follow, at the last advance, or as it kept the last failure.
     fn superseded(&self) -> bool {
         let last = self.advanced.last();
         self.followed == Following::Superseded
-            || last.is_some_and(|(_, answer)| *answer == Ok(Advanced::Superseded))
+            || last.is_some_and(|(_, answer)| match answer {
+                Ok(advanced) => *advanced == Advanced::Superseded,
+                Err(why) => why.kept == Ok(Failing::Superseded),
+            })
     }
 }
 
-/// Works in `organisation` for the lease numbered `lease`, within `portion`: follows its log, then looks at each of its cards due, reads its pulls where they are due a read and the forge does not rest until `rest`, and advances it.
+/// Works in `organisation` for the lease numbered `lease`, within `portion`: follows its log, then looks at each of its cards due, reads its pulls where they are due a read and the forge does not rest until `rest`, and advances it; a look or an advance that fails is kept before the next card is looked at.
 ///
 /// # Errors
 ///
@@ -125,31 +138,48 @@ async fn work<E: Engine>(
     };
     let mut reads = portion.reads;
     for card in due {
-        let look = match within.look(card).await {
-            Ok(look) => look,
-            Err(failure) => {
-                worked.advanced.push((card, Err(failure)));
-                continue;
-            }
+        let stepped = step(&within, lease, card, rest, &mut reads, &mut worked.rested).await;
+        let answer = match stepped {
+            Ok(advanced) => Ok(advanced),
+            Err(failure) => Err(NotAdvanced {
+                failure,
+                kept: within.keep_failure(lease, card).await,
+            }),
         };
-        let reading = if let Some(unread) = unread(&look, *rest, reads) {
-            unread
-        } else {
-            reads -= 1;
-            let read = within.read(&look.links).await;
-            if let Some(failed) = read.failed() {
-                *rest = Some(rest_until(failed, look.at));
-                worked.rested = Some((card, failed));
-            }
-            Reading::Read(read)
-        };
-        let answer = within.advance(lease, card, &reading).await;
         worked.advanced.push((card, answer));
         if worked.superseded() {
             break;
         }
     }
     Ok(worked)
+}
+
+/// Takes the step of `card` for the lease numbered `lease`: looks at it, reads its pulls where they are due a read, the forge does not rest until `rest` and `reads`, what is left of its organisation's readings, are not spent, and advances it. A reading spends one of `reads`; one that the forge itself failed is kept in `rested`, and its rest's end in `rest`.
+///
+/// # Errors
+///
+/// The failure of the look or of the advance, as it is.
+async fn step<W: InOrganisation>(
+    within: &W,
+    lease: LeaseNumber,
+    card: CardId,
+    rest: &mut Option<Time>,
+    reads: &mut u16,
+    rested: &mut Option<(CardId, Failed)>,
+) -> Result<Advanced, Failure> {
+    let look = within.look(card).await?;
+    let reading = if let Some(unread) = unread(&look, *rest, *reads) {
+        unread
+    } else {
+        *reads -= 1;
+        let read = within.read(&look.links).await;
+        if let Some(failed) = read.failed() {
+            *rest = Some(rest_until(failed, look.at));
+            *rested = Some((card, failed));
+        }
+        Reading::Read(read)
+    };
+    within.advance(lease, card, &reading).await
 }
 
 /// Returns the reading of a card that `look` found, where this beat does not read it: unread, to be read at once, where no link of it is due a read, or `reads`, what is left of its organisation's readings, are spent; unread until the end of the forge's rest, `rest`, where that is after the look's time. None where the beat reads it now.
