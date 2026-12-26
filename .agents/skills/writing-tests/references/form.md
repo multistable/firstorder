@@ -65,7 +65,7 @@ Held by review.
 
 **A test names no file system, network, process or environment,** so that it ends the same way on every machine. What the code reads, it takes as a value or as a port, and the test gives it one of its own. `include_str!` reads a file of the repository when the test is compiled, and is no reading of the machine.
 
-Two kinds of crate are what reaches the machine, so their tests may: a host, which is a program, and an `infrastructure` crate, which speaks to an outside system. The tests of a third reach one server: `utils/pg`, the crate of `utils` that the `infrastructure` crates share to reach a database, whose tests reach the server that `cargo xtask verify` starts through the crate's own helper, and name nothing of the machine themselves.
+Two kinds of crate are what reaches the machine, so their tests may: a host, which is a program, and an `infrastructure` crate, which speaks to an outside system. The tests of a third reach a database's server: `utils/pg`, the crate of `utils` that the `infrastructure` crates share to reach a database, whose tests reach the server that `cargo xtask verify` starts through the crate's own helper, or a stand-in of the crate's own, and name nothing of the machine themselves.
 
 Held by TEST-002, for the tests of `crates/`. It reads names and not what a call reaches: `cargo xtask explain TEST-002` says what it does not see.
 

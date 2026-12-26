@@ -3,7 +3,7 @@
 //!
 //! Nothing here reads a clock, the network, a file or randomness: a pull's text, its files as the forge lists them, the pulls as read or as found, what one card's log and the forge give of a pull, the state that the log's last line of a pull holds, the policy, the program's own login, the checks that the board gives and the time come as values. Each rule is a law of `docs/spec/landing.md`.
 //!
-//! Beside the rules stand the values of a delivery (of the forge), its heading and its envelope, which no rule judges yet.
+//! Beside the rules stand the values of a delivery (of the forge), its heading, its envelope and what it says, which no rule judges yet.
 
 mod account;
 mod cards;
@@ -21,7 +21,10 @@ mod who_acts;
 mod whose;
 
 pub use cards::cards;
-pub use delivery::{DeliveryId, Envelope, EventName, Heading, InstallationId};
+pub use delivery::{
+    DeliveryId, Envelope, EnvironmentName, EventName, Heading, InstallationAct, InstallationId,
+    PullAct, PushAct, PushedTo, ReviewAct, Said, ThreadAct,
+};
 pub use flaws::{Flaw, flaws};
 pub use order::Apply;
 pub use owed::owed;
