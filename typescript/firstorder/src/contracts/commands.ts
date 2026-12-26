@@ -35,6 +35,11 @@ export type TagName = string;
 export type BoardId = string;
 
 /**
+ * The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
+ */
+export type ChannelId = string;
+
+/**
  * What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each. A command that holds a value that the program does not know is refused as invalid. Known values: `intake`: Where a card comes in, before anyone sorts it. `waiting_for_yes`: Where a card's brief waits for a person to accept the card or decline it. `waiting_to_start`: Where an accepted card waits for its work to begin. `working`: Where a card's work is done. `needs_person`: Where a card waits on a person. `awaiting_signoff`: Where a card's work waits for a person's sign-off. `landing`: Where a card's work is merged. `done`: Where a card ends once its work is done. `dropped`: Where a card ends that no one will work on.
  */
 export type Role = string;
@@ -217,6 +222,10 @@ export interface Create {
    * Whether the caller takes it at once, so that no agent starts on it. Absent where they do not.
    */
   take?: boolean;
+  /**
+   * The channel of its board that it comes through, by its id. Absent where it comes through `direct`, the board's own.
+   */
+  channel?: ChannelId;
 }
 
 /**
