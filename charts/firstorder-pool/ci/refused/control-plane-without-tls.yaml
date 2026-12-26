@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A control plane over plain HTTP, by which the token that proves the pool would go in the clear.
+# Helm says: at '/controlPlane': 'http://cells.example' does not match pattern
+controlPlane: http://cells.example
