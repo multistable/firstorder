@@ -44,11 +44,18 @@ const HERE: Place = {
   modules: "typescript/firstorder/src/contracts/",
 };
 
-/** Returns each generated file, and the schema that it is written from: one for each schema. */
+/** Returns each generated file, and the schema that it is written from: one for each contract but a document of OpenAPI, which says so in its `openapi` and is no schema. */
 export async function files(place: Place = HERE): Promise<{ path: string; schema: string }[]> {
-  const names = await readdir(new URL(place.schemas, place.root));
-  const schemas = names.filter((name) => name.endsWith(".json")).toSorted();
-  return schemas.map((name) => ({
+  const folder = new URL(place.schemas, place.root);
+  const names = (await readdir(folder)).filter((name) => name.endsWith(".json")).toSorted();
+  const contracts = await Promise.all(
+    names.map(async (name): Promise<[string, unknown]> => [
+      name,
+      JSON.parse(await readFile(new URL(name, folder), "utf8")),
+    ]),
+  );
+  const schemas = contracts.filter(([, read]) => !(isSchema(read) && "openapi" in read));
+  return schemas.map(([name]) => ({
     path: `${place.modules}${name.replace(/\.json$/u, ".ts")}`,
     schema: `${place.schemas}${name}`,
   }));
