@@ -1197,7 +1197,10 @@ dependencies = [
  "firstorder-access-infrastructure",
  "firstorder-access-ports",
  "firstorder-wire",
+ "serde_json",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
