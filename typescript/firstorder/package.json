@@ -13,7 +13,9 @@
     }
   },
   "exports": {
-    "./contracts/*": "./src/contracts/*.ts"
+    "./api/*": "./src/api/*.ts",
+    "./contracts/*": "./src/contracts/*.ts",
+    "./send": "./src/send.ts"
   },
   "scripts": {
     "generate": "node generate.ts",

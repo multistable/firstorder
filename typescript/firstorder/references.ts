@@ -8,11 +8,12 @@ import type { JSONSchema } from "json-schema-to-typescript";
 
 import { isSchema } from "./parts.ts";
 
-/** Where the generator reads and writes: a root, from which every path is named, the folder of the schemas, and the folder of the modules written from them. */
+/** Where the generator reads and writes: a root, from which every path is named, the folder of the contracts, the folder of the modules of their types, and the folder of the modules of the calls. */
 export interface Place {
   root: URL;
   schemas: string;
   modules: string;
+  calls: string;
 }
 
 /** Returns the name of a definition's type: `card.created` is `CardCreated`. */

@@ -45,12 +45,15 @@ held = [
     "tools/semantic",
     "tools/xtask",
     "tsconfig.base.json",
-    # The client's generator, whose `--check` is the check `gen` of its types.
+    # The client's generator, whose `--check` is the check `gen` of its types and its calls.
+    "typescript/firstorder/calls.ts",
     "typescript/firstorder/generate.ts",
     # The client's tools at their versions, the scripts that its checks run, and a test's time.
     "typescript/firstorder/package.json",
     # The age that a release reaches before the client takes it, and that a run never installs.
     "typescript/firstorder/pnpm-workspace.yaml",
+    # What the generator takes a reference into another contract for.
+    "typescript/firstorder/references.ts",
     # The client's settings of the compiler, which can loosen what `tsconfig.base.json` asks.
     "typescript/firstorder/tsconfig.json",
     # The workspace of `ui/`: its tools at their versions and the scripts that its checks run,

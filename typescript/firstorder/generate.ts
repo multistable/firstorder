@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Writes the package's types from the schemas of `contracts/`, a module for each, with a type
-// for the root and for each definition of the schema. It follows kinegraph's at d1a5293.
+// for the root and for each definition of the schema; and the calls from the document of the
+// endpoints, as `calls.ts` says. It follows kinegraph's at d1a5293.
 //
 // Run from the repository's root:
 //
 // - `pnpm --dir typescript/firstorder run generate` writes each file that is stale, and prints `wrote <path>`, and
-//   removes each module that no schema writes, and prints `removed <path>`;
+//   removes each module that no contract writes, and prints `removed <path>`;
 // - with `--check` it changes nothing, prints `stale <path>` with the command that mends it for each, and exits 1.
 //
 // A reference into another contract, `<file>.json` or `<file>.json#/$defs/<Name>`, is written as an
@@ -22,10 +23,11 @@
 // does a reference within a contract to any part but its root or a definition, which the compiler
 // reads where the reference stands.
 import { existsSync } from "node:fs";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 
 import { compile, type JSONSchema } from "json-schema-to-typescript";
 
+import { calls, DOCUMENT } from "./calls.ts";
 import { contained, isSchema, untitled } from "./parts.ts";
 import { type Imported, isElsewhere, named, type Place, resolved, rooted } from "./references.ts";
 
@@ -36,6 +38,7 @@ const HERE: Place = {
   root: new URL("../../", import.meta.url),
   schemas: "contracts/",
   modules: "typescript/firstorder/src/contracts/",
+  calls: "typescript/firstorder/src/api/",
 };
 
 /** Returns each generated file, and the schema that it is written from: one for each contract but a document of OpenAPI, which says so in its `openapi` and is no schema. */
@@ -55,13 +58,20 @@ export async function files(place: Place = HERE): Promise<{ path: string; schema
   }));
 }
 
-/** Returns each module of the folder of generated files that no schema writes now, such as one whose schema moved. */
+/** Returns the path of each module that a folder of a place holds, or none where it has no such folder. */
+async function held(place: Place, folder: string): Promise<string[]> {
+  const at = new URL(folder, place.root);
+  const names = existsSync(at) ? await readdir(at) : [];
+  return names.filter((name) => name.endsWith(".ts")).map((name) => `${folder}${name}`);
+}
+
+/** Returns each module of the two folders of generated files that no contract writes now, such as one whose schema moved. */
 export async function orphans(place: Place = HERE): Promise<string[]> {
-  const owed = new Set((await files(place)).map(({ path }) => path));
-  const names = await readdir(new URL(place.modules, place.root));
-  const modules = names
-    .filter((name) => name.endsWith(".ts"))
-    .map((name) => `${place.modules}${name}`);
+  const owed = new Set([
+    ...(await files(place)).map(({ path }) => path),
+    ...(await calls(place)).keys(),
+  ]);
+  const modules = [...(await held(place, place.modules)), ...(await held(place, place.calls))];
   return modules.filter((path) => !owed.has(path)).toSorted();
 }
 
@@ -237,6 +247,13 @@ function merged(parts: [string, string][], root: string, types: Set<string>): Ma
   return kept;
 }
 
+/** Returns the header of a generated file, which names the contract that it is written from. */
+function banner(contract: string): string {
+  return `// SPDX-License-Identifier: Apache-2.0
+// Written from \`${contract}\`, and never by hand, by:
+//     ${COMMAND}`;
+}
+
 /** Returns the types that a schema states, as its generated file holds them: what it imports from other contracts, its root's type, and a type for each of its definitions, each once. */
 export async function written(schema: string, place: Place = HERE): Promise<string> {
   const raw: unknown = referenced(JSON.parse(await readFile(new URL(schema, place.root), "utf8")));
@@ -280,27 +297,18 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
   for (const { local } of imports.filter((one) => !one.local.includes("."))) {
     kept.delete(local);
   }
-  const banner = `// SPDX-License-Identifier: Apache-2.0
-// Written from \`${schema}\`, and never by hand, by:
-//     ${COMMAND}`;
-  return `${[banner, ...headed(taken), ...kept.values()].join("\n\n")}\n`;
+  return `${[banner(schema), ...headed(taken), ...kept.values()].join("\n\n")}\n`;
 }
 
-/** Returns whether the committed text, or none where the file does not exist, is not what its schema says now. */
+/** Returns whether the committed text, or none where the file does not exist, is not what its contract says now. */
 export function stale(committed: string | undefined, text: string): boolean {
   return committed !== text;
 }
 
 /** Writes a file where it is stale, or with `check` only finds that it is. Returns the line that says so, or none. */
-async function renew(
-  check: boolean,
-  path: string,
-  schema: string,
-  place: Place,
-): Promise<string[]> {
+async function renew(check: boolean, path: string, text: string, place: Place): Promise<string[]> {
   const at = new URL(path, place.root);
   const committed = existsSync(at) ? await readFile(at, "utf8") : undefined;
-  const text = await written(schema, place);
   if (!stale(committed, text)) {
     return [];
   }
@@ -308,11 +316,12 @@ async function renew(
     process.exitCode = 1;
     return [`stale ${path}: run \`${COMMAND}\`, and commit what it writes`];
   }
+  await mkdir(new URL("./", at), { recursive: true });
   await writeFile(at, text);
   return [`wrote ${path}`];
 }
 
-/** Removes a module that no schema writes, or with `check` only finds it. Returns the line that says so. */
+/** Removes a module that no contract writes, or with `check` only finds it. Returns the line that says so. */
 async function removed(check: boolean, path: string, place: Place): Promise<string> {
   if (check) {
     process.exitCode = 1;
@@ -322,12 +331,20 @@ async function removed(check: boolean, path: string, place: Place): Promise<stri
   return `removed ${path}`;
 }
 
-/** Writes each module that is stale and removes each that no schema writes, or with `check` only finds them. Returns the lines that say so. */
+/** Returns each module of the calls, by its path, as its generated file holds it. */
+export async function called(place: Place = HERE): Promise<[string, string][]> {
+  const head = banner(`${place.schemas}${DOCUMENT}`);
+  return [...(await calls(place))].map(([path, text]) => [path, `${head}\n\n${text}`]);
+}
+
+/** Writes each module that is stale and removes each that no contract writes, or with `check` only finds them. Returns the lines that say so. */
 export async function generate(check: boolean, place: Place = HERE): Promise<string[]> {
-  const listed = await files(place);
-  const said = await Promise.all(
-    listed.map(({ path, schema }) => renew(check, path, schema, place)),
-  );
+  const types = (await files(place)).map(async ({ path, schema }): Promise<[string, string]> => [
+    path,
+    await written(schema, place),
+  ]);
+  const modules = [...(await Promise.all(types)), ...(await called(place))];
+  const said = await Promise.all(modules.map(([path, text]) => renew(check, path, text, place)));
   const left = await Promise.all((await orphans(place)).map((path) => removed(check, path, place)));
   return [...said.flat(), ...left];
 }

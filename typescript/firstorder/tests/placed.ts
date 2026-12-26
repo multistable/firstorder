@@ -20,7 +20,7 @@ export async function placed(schemas: Record<string, unknown>): Promise<Place> {
     writeFile(new URL(`contracts/${name}`, root), JSON.stringify(schema)),
   );
   await Promise.all(writes);
-  return { root, schemas: "contracts/", modules: "modules/" };
+  return { root, schemas: "contracts/", modules: "modules/", calls: "calls/" };
 }
 
 /** The header of each module that the generator writes for a contract of a place. */
