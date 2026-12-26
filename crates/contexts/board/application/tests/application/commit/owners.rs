@@ -9,21 +9,13 @@ use wire::{Code, Refusal};
 
 use super::code;
 use crate::act::folded;
-use crate::given::{caller, card, first_owner, judging, kept, key, person, untaken};
+use crate::given::{asked, caller, card, first_owner, judging, kept, key, person, untaken};
 
 /// Returns the create of the card numbered `n` on the policy's one board, through the channel `named`.
 fn through(n: u8, named: &str) -> Command {
     Command::Create(Create {
-        id: card(n),
-        title: format!("The card {n}"),
-        body: None,
-        r#type: None,
-        priority: None,
-        tags: Vec::new(),
-        board: None,
-        from: None,
-        take: None,
         channel: Some(named.parse().unwrap()),
+        ..asked(n)
     })
 }
 

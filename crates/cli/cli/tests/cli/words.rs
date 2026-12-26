@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The reader of words, as a caller meets it: a wrong line is refused with the closest commands, the closest flags or the valid values as data, before anything runs.
 
+use std::ffi::OsString;
+
 use client::testing::Answering;
-use firstorder_cli::{Program, takes};
+use firstorder_cli::{Program, run, takes};
 use serde_json::{Value, json};
 
 use firstorder_cli::testing::{self, program, words};
@@ -85,6 +87,79 @@ fn a_flag_that_a_command_does_not_take_gives_its_closest_flags() {
         "next_actions": describe(),
     });
     assert_eq!((said, exit), (refused, 2));
+    assert_eq!(server.calls(), Vec::<Value>::new());
+}
+
+/// A value given in one word with its flag, as a caller that quotes the two together gives it, is never said back, since it may be a card's words or a database's address: the flag is named up to its first `=` or white space.
+///
+/// Scenario: `card create` is given in one word `--title` and a title, parted by a space, and then by a line's end; in one word `--titel`, which it does not take, and a title; and `doctor --replay` in one word `--database` and an address, by a space and by a tab. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, with the flag alone under `flag` in its details;
+/// - a flag of the command's own is said to have its value in one word with it, and `--titel` to be no flag of `card create`;
+/// - no part of what is printed holds `keeper_s3cret`, and the server is never called.
+#[test]
+fn a_value_in_one_word_with_its_flag_is_never_said_back() {
+    let server = Answering::new(Vec::new());
+    let program = Program {
+        transport: &server,
+        ..program()
+    };
+    let joined = |flag: &str, command: &str| {
+        format!(
+            "This line gives `{flag}` its value in one word with it, and `{command}` takes it as the next word."
+        )
+    };
+    let title = joined("--title", "card create");
+    let database = joined("--database", "doctor --replay");
+    let untaken = "`card create` takes no flag `--titel`.".to_owned();
+    let lines = [
+        (
+            "card create",
+            "--title keeper_s3cret words",
+            "--title",
+            &title,
+        ),
+        (
+            "card create",
+            "--title\nkeeper_s3cret words",
+            "--title",
+            &title,
+        ),
+        (
+            "card create",
+            "--titel keeper_s3cret words",
+            "--titel",
+            &untaken,
+        ),
+        (
+            "doctor --replay",
+            "--database postgresql://db.example/keeper_s3cret",
+            "--database",
+            &database,
+        ),
+        (
+            "doctor --replay",
+            "--database\tpostgresql://db.example/keeper_s3cret",
+            "--database",
+            &database,
+        ),
+    ];
+
+    for (command, word, flag, sentence) in lines {
+        let mut line = words(command);
+        line.push(OsString::from(word));
+        let mut printed = Vec::new();
+
+        let exit = run(&program, &line, std::io::empty(), &mut printed).unwrap();
+
+        let printed = String::from_utf8(printed).unwrap();
+        assert!(!printed.contains("keeper_s3cret"), "{word:?}: {printed}");
+        let said: Value = serde_json::from_str(&printed).unwrap();
+        assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
+        assert_eq!(said["error"]["message"], **sentence, "{word:?}");
+        assert_eq!(said["error"]["details"]["flag"], flag, "{word:?}");
+    }
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
