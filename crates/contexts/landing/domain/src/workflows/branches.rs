@@ -8,10 +8,10 @@ use std::str::Chars;
 
 use wire::landing::BranchName;
 
-/// Which branches a workflow names, so that a push to one of them starts it.
+/// Which branches a workflow that pushes start names, so that a push to one of them starts it. It answers by the branches alone: the files that a push changes, by which a workflow may narrow its starts further, are not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BranchFilter {
-    /// It names none, and so a push to any branch starts it.
+    /// It names no branch and no tag, and so a push to any branch starts it.
     Every,
     /// The branches of these patterns alone, taken in their order: a branch is let through where the last pattern that matches it does not negate.
     Only(Vec<BranchPattern>),
