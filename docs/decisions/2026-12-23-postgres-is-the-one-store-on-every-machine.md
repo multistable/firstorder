@@ -1,6 +1,6 @@
 # Postgres is the one store, on one machine as in a deployment, and no second store is built
 
-Status: accepted
+Status: narrowed by 2026-12-26-the-engine-is-the-programs-own.md
 
 ## Context
 
