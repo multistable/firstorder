@@ -191,7 +191,7 @@
           "items": {
             "$ref": "#/$defs/CommandFlag"
           },
-          "description": "Each flag that it takes, once and anywhere after its words. Empty where it takes none."
+          "description": "Each flag that it takes, once and anywhere after its words, but `--help`, which every command takes. Empty where it takes no other."
         },
         "pair": {
           "$ref": "#/$defs/CommandPair",
@@ -240,7 +240,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "What the word names, as an answer prints it under `args`."
+          "description": "What the word names, as `card`."
         },
         "required": {
           "type": "boolean",
@@ -341,7 +341,7 @@
       }
     },
     "Level": {
-      "description": "Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person on a real repository; 2, a team; 3, those who run the program and study it. The listing of the program or of a group shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one.",
+      "description": "Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person on a real repository; 2, a team; 3, those who run the program and study it. A listing shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one.",
       "type": "integer",
       "minimum": 0,
       "maximum": 3

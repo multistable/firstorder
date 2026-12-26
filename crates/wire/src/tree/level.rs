@@ -25,7 +25,7 @@ macro_rules! met {
 /// Says what a listing does with levels, in the one sentence that the type's doc and the published description of levels both say.
 macro_rules! listed {
     () => {
-        "The listing of the program or of a group shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one."
+        "A listing shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one."
     };
 }
 

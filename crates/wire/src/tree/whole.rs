@@ -17,7 +17,7 @@ pub struct CommandWhole {
     pub given: String,
     /// Each word that it takes by place, in their order. Empty where it takes none.
     pub places: Vec<CommandPlace>,
-    /// Each flag that it takes, once and anywhere after its words. Empty where it takes none.
+    /// Each flag that it takes, once and anywhere after its words, but `--help`, which every command takes. Empty where it takes no other.
     pub flags: Vec<CommandFlag>,
     /// The two of its flags of which a line gives one, and never both. Absent where it takes no such pair.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -76,7 +76,7 @@ impl CommandWhole {
 /// One word that a command takes by place.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct CommandPlace {
-    /// What the word names, as an answer prints it under `args`.
+    /// What the word names, as `card`.
     pub name: String,
     /// Whether a line must give it.
     pub required: bool,

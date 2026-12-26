@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the bare program and a group (of commands) alone answer: their groups and commands, the lowest level first; and what a search answers: the commands that fit it, the best first.
+//! What the bare program and a group (of commands) alone answer: their groups and commands, the lowest level first.
 
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::{Level, Sample};
 
-/// What the program answers when it is run with no command's words, and what a group (of commands) answers alone: each group and each command that it holds, listed once, the lowest level first. A level is listed whole or not at all: the lowest always, and each above it while the listing holds twelve at most; `--detail full` lists every one. A search answers it too, with each command that fits what it was asked, the best first whatever its level, twelve at most.
+/// What the program answers when it is run with no command's words, and what a group (of commands) answers alone: each group and each command that it holds, listed once, the lowest level first. A level is listed whole or not at all: the lowest always, and each above it while the listing holds twelve at most; `--detail full` lists every one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Listing {
-    /// Each group and each command listed, the lowest level first; of a search, each command that fits, the best first.
+    /// Each group and each command listed, the lowest level first.
     pub listed: Vec<Listed>,
-    /// How many more there are: 0 where none is left out. `--detail full` lists them, but for a search's, which a closer search finds.
+    /// How many more `--detail full` lists: 0 where none is left out.
     pub more: u32,
 }
 
 impl Listing {
-    /// The most entries that a listing holds where `--detail full` is not given, but for a lowest level that holds more, and the most that a search lists: twelve, as the type's published sentence says.
+    /// The most entries that a listing holds where `--detail full` is not given, but for a lowest level that holds more: twelve, as the type's published sentence says.
     pub const MOST: usize = 12;
 }
 
