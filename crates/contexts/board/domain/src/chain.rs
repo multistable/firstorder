@@ -116,6 +116,8 @@ pub enum How {
     Prev,
     /// The digest that it carries of itself is not that of what it says, or what it says has no digest.
     Digest,
+    /// Its row does not read as a line: a value of it is past the bounds of its type. [`verify`] takes lines alone and never says it: whoever reads a log's rows for it does.
+    Unreadable,
 }
 
 /// That a line has no canonical text, and so no digest. Its payload is not JSON, or nests deeper than 127 levels; or one of its objects writes a name twice; or one of its numbers is a fraction, or is written with a point, with an exponent or as `-0`; or a number of the line or of its payload is further from 0 than 2^53 − 1.
