@@ -300,6 +300,21 @@ fn a_misspelt_key_refuses_its_whole_file() {
     );
 }
 
+/// A people file says its people, though it be that there are none: one that says nothing of them is refused, and never read as a policy with nobody.
+///
+/// Scenario: a people file that is empty is read, and then one whose `person` is an empty list.
+///
+/// Expected behavior:
+/// - the first is refused, and the refusal names the key that is missing;
+/// - the second reads as no person.
+#[test]
+fn a_people_file_that_says_no_person_is_refused() {
+    let nobody = toml::from_str::<People>("person = []\n").unwrap();
+
+    assert_eq!(refused::<People>(""), "missing field `person`");
+    assert_eq!(nobody, People { person: Vec::new() });
+}
+
 /// A key that no type knows refuses its whole file in every table of it, so that a rule written in the wrong place is never read as no rule.
 ///
 /// Scenario: in each table of the six sample files but the two whose keys are names, a board's types and the declared tags, a key of its own is planted in turn, and the file is read.
