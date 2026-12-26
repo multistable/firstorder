@@ -8,7 +8,7 @@ use firstorder_access_domain::{NotAToken, Token, TokenType};
 use crate::checks::organisation;
 
 /// Returns the 32 bytes 0 to 31, which the tests draw in place of random ones.
-fn counted() -> [u8; 32] {
+pub(crate) fn counted() -> [u8; 32] {
     let mut bytes = [0; 32];
     for (byte, n) in bytes.iter_mut().zip(0..) {
         *byte = n;
@@ -114,7 +114,7 @@ fn a_laptops_token_lasts_30_days() {
 }
 
 /// Returns `bytes` in hexadecimal, two digits to a byte.
-fn hexadecimal(bytes: &[u8]) -> String {
+pub(crate) fn hexadecimal(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut text, byte| {
         write!(text, "{byte:02x}").unwrap();
         text

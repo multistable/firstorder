@@ -59,7 +59,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 
 | Rule | Held by |
 |---|---|
-| A rule of ours, and a lint that the root `Cargo.toml` switches on, enters with a planted fault that it is seen to refuse | the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses`, `every_lint_of_the_workspace_has_a_planted_fault` and `each_planted_fault_is_refused_by_its_own_rule_alone` |
+| A rule of ours, but for a [judged one](../../../tools/AGENTS.md), and a lint that the root `Cargo.toml` switches on, enters with a planted fault that it is seen to refuse | the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses`, `every_lint_of_the_workspace_has_a_planted_fault` and `each_planted_fault_is_refused_by_its_own_rule_alone` |
 | A function that finds faults enters with an input that it passes, and with a planted input for each fault that it can say | review |
 | A list is tested member by member, and a bound on both its sides | review |
 | A statement that names the test which holds it is confirmed by opening the test | review |
@@ -89,7 +89,7 @@ cargo xtask explain TEST-016  # what a rule holds, why, and what it does not see
 
 ## Pointers
 
-- [`tools/xtask/rules.toml`](../../../tools/xtask/rules.toml): each rule of ours, with its reason, its fix, the planted fault that it refuses and what it does not see
+- [`tools/xtask/rules.toml`](../../../tools/xtask/rules.toml): each rule of ours, with its reason, its fix, the planted fault that it refuses, or its cases, and what it does not see
 - [`.config/nextest.toml`](../../../.config/nextest.toml): how the tests run, and how long one may
 - [`clippy.toml`](../../../clippy.toml): what a test may do that other code may not, and the calls that are refused
 - [`CONTRIBUTING.md`](../../../CONTRIBUTING.md): the trailers that a commit may end with

@@ -10,9 +10,10 @@ use std::collections::BTreeSet;
 use wire::access::{Caller, Permission, Turn};
 use wire::board::{ActorId, BoardId};
 
-pub use caller::{At, CallerGrants, Cited, Grant};
+pub use caller::{CallerGrants, Cited, Grant};
 pub use permit::{Allowed, Denied, Missing, Permit, Step};
 pub use resource::{Board, Card, Resource, Target};
+pub use wire::access::At;
 
 use crate::{DefaultRole, Relation};
 
