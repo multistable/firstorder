@@ -205,6 +205,37 @@ fn a_value_that_anything_joins_to_its_flag_is_never_said_back() {
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
+/// The name of a flag that a command lacks ends at the first character that is no lower-case letter and no `-`, as every flag of the program is written, so that a value that such a character joins to it is never said back.
+///
+/// Scenario: `card create` is given `--tokn`, which it does not take, and `keeper_s3cret` in one word with it, joined by `_`, by a capital, by a digit, by a quote and by `/`; a program whose server keeps each call that it is given answers each line.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, saying that `card create` takes no flag `--tokn`, with `--tokn` under `flag` in its details;
+/// - no part of what is printed holds `s3cret`, and the server is never called.
+#[test]
+fn the_name_of_a_flag_that_a_command_lacks_ends_where_no_flags_name_goes_on() {
+    let server = Answering::new(Vec::new());
+
+    for joint in ["_", "A", "2", "\"", "/"] {
+        let line = format!("card create --tokn{joint}keeper_s3cret");
+
+        let (said, exit) = answered(&line, &server);
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert_eq!(
+            said["error"]["message"], "`card create` takes no flag `--tokn`.",
+            "{line}"
+        );
+        assert_eq!(said["error"]["details"]["flag"], "--tokn", "{line}");
+        assert!(!said.to_string().contains("s3cret"), "{line}: {said}");
+    }
+    assert_eq!(server.calls(), Vec::<Value>::new());
+}
+
 /// A card is moved to a role of the declared choice that the published language's roles give: each is taken, and another is refused with them all as data, before the command runs.
 ///
 /// Scenario: `card move ABC-1` is asked with each role of the published language; then answered with `sideways`, which is none, by a program whose server keeps each call that it is given.

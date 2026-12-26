@@ -376,7 +376,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
     Ok(given)
 }
 
-/// Returns why `form` does not take `word`, which opens with `--` and is none of its flags: a flag of the form, the longest that opens the word, in one word with what follows it, whatever parts the two; or a flag that the form lacks, named by its letters, digits, `-` and `_` up to anything else. So no value is said back, but one that nothing parts from a flag that the form lacks, which no reader can tell from the flag's name.
+/// Returns why `form` does not take `word`, which opens with `--` and is none of its flags: a flag of the form, the longest that opens the word, in one word with what follows it, whatever parts the two; or a flag that the form lacks, named up to the first character that is no lower-case letter and no `-`, as every flag of the program is written. So no value is said back, but one that nothing, a lower-case letter or `-` joins to a flag that the form lacks, which cannot be told from the flag's name.
 fn untaken(form: &Form, word: &str) -> Unread {
     let opening = form.flags.iter().filter(|flag| word.starts_with(flag.name));
     if let Some(flag) = opening.max_by_key(|flag| flag.name.len()) {
@@ -388,7 +388,7 @@ fn untaken(form: &Form, word: &str) -> Unread {
             },
         };
     }
-    let ends = |letter: char| !(letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_'));
+    let ends = |letter: char| !(letter.is_ascii_lowercase() || letter == '-');
     let name = word.split_once(ends).map_or(word, |(name, _)| name);
     Unread::NoSuchFlag {
         given: name.to_owned(),
