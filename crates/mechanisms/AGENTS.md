@@ -13,7 +13,7 @@ The row `mechanisms`: `diffs/`, the diffs of git, in the package `firstorder-dif
 - [`diffs/`](diffs/AGENTS.md): the diffs of git, read as git reads them. Today, a diff's two patch ids.
 - [`hidden-text/`](hidden-text/AGENTS.md): text that a reader does not see: the characters that change what a text says without showing themselves, which a person reading it on a screen would not see.
 - [`sessions/`](sessions/AGENTS.md): A session's lines in segments, and its seal: the rules that redact a line, and a seal's transcript, index and manifest, which nothing overwrites.
-- [`webhooks/`](webhooks/AGENTS.md): webhooks as Standard Webhooks states them: a message signed and verified, when its next try is due, and a sender that connects only to an address that it judged.
+- [`webhooks/`](webhooks/AGENTS.md): webhooks as Standard Webhooks states them. Today the crate is empty.
 <!-- end generated map -->
 
 ## Language
