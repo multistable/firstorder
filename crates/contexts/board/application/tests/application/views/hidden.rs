@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 52: which of the texts that a card's view shows hold hidden text, each said beside its text, and nothing said of words that are left out.
+//! Law 53: which of the texts that a card's view shows hold hidden text, each said beside its text, and nothing said of words that are left out.
 
 use board_infrastructure::PostgresStore;
 use firstorder_board_application::{card_named, view};

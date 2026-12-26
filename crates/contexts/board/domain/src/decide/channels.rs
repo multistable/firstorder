@@ -51,7 +51,7 @@ pub(super) fn owner_of(
         refuse(
             Code::Bug,
             &format!(
-                "No one can own the card: its reporter does not, and the channel `{}` of the board `{}` has no owner. List in `people.toml` a person of the role `owner` who has an actor, and create the card again.",
+                "No one can own the card: its reporter does not, and the channel `{}` of the board `{}` has no owner. List in `people.toml` a person of the role `owner` who has an actor, start `serve` again, and create the card again.",
                 channel.id, given.board.id
             ),
         )

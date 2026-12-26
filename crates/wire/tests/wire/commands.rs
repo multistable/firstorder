@@ -20,6 +20,7 @@ const NAMES: &[&str] = &[
     "take",
     "hand-back",
     "assign",
+    "set-owner",
     "comment",
     "edit-comment",
     "withdraw-comment",
@@ -50,6 +51,7 @@ const WRITES: &[(&str, &str)] = &[
     ("take", "card.taken"),
     ("hand-back", "card.handed_back"),
     ("assign", "card.assigned"),
+    ("set-owner", "card.owner_set"),
     ("comment", "comment.added"),
     ("edit-comment", "comment.edited"),
     ("withdraw-comment", "comment.withdrawn"),
@@ -133,7 +135,7 @@ fn the_commands_are_the_briefs_each_with_a_definition() {
 ///
 /// Expected behavior:
 /// - the kind has a field of the same name, of the same definition;
-/// - every command is paired, in the order of the brief, and 24 such arguments are found.
+/// - every command is paired, in the order of the brief, and 25 such arguments are found.
 #[test]
 fn a_command_names_each_thing_as_its_event_does() {
     let commands = schema(COMMANDS);
@@ -165,7 +167,7 @@ fn a_command_names_each_thing_as_its_event_does() {
             named += 1;
         }
     }
-    assert_eq!(named, 24);
+    assert_eq!(named, 25);
 }
 
 /// A command with every argument that it may leave out left out is written with none of them.
