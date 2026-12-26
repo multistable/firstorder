@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a delivery (of the forge) says, as one value of a closed set, each with what was done, its act.
+//!
+//! It is what the forge told when it sent the delivery, and never what the forge holds now: a rule that must know that reads the forge. No value holds the words of a review or a comment, so that nothing takes them for anything but words.
+
+use wire::Open;
+use wire::landing::{
+    Account, BranchName, Commit, PullRef, RepositoryName, StatusName, StatusState,
+};
+
+use super::{EnvironmentName, EventName, InstallationId};
+
+/// What a delivery says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Said {
+    /// Something was done to a pull.
+    Pull {
+        /// The pull.
+        pull: PullRef,
+        /// Its latest commit, as the delivery has it.
+        latest: Commit,
+        /// What was done.
+        act: PullAct,
+    },
+    /// Something was done to a review of a pull.
+    Review {
+        /// The pull.
+        pull: PullRef,
+        /// The account that did it: of a review that was taken back, whoever took it back, and not the reviewer.
+        by: Account,
+        /// What was done.
+        act: ReviewAct,
+    },
+    /// A comment (on a pull) was written or edited.
+    Comment {
+        /// The pull.
+        pull: PullRef,
+        /// The account that did it.
+        by: Account,
+    },
+    /// Something was done to a thread of a pull. Which thread is not said.
+    Thread {
+        /// The pull.
+        pull: PullRef,
+        /// The account that did it.
+        by: Account,
+        /// What was done.
+        act: ThreadAct,
+    },
+    /// A named status reported a run on a commit.
+    Status {
+        /// The repository of the commit.
+        repository: RepositoryName,
+        /// The commit.
+        commit: Commit,
+        /// The status's name.
+        name: StatusName,
+        /// Where the run stands.
+        state: Open<StatusState>,
+    },
+    /// A push reached the forge.
+    Push {
+        /// The repository.
+        repository: RepositoryName,
+        /// What was pushed to.
+        to: PushedTo,
+        /// What the push did to it.
+        act: PushAct,
+        /// The account that pushed, as the forge knows it, and never the name that git writes in a commit.
+        by: Account,
+    },
+    /// A deployment reported its state.
+    Deployment {
+        /// The repository.
+        repository: RepositoryName,
+        /// The environment that it is of.
+        environment: EnvironmentName,
+        /// The commit that it puts there.
+        commit: Commit,
+        /// Where it stands, in the words of a status's state.
+        state: Open<StatusState>,
+    },
+    /// Something was done to an installation (of the forge's app).
+    Installation {
+        /// The installation.
+        installation: InstallationId,
+        /// What was done.
+        act: InstallationAct,
+    },
+    /// The program does not read the delivery's event, or what was done.
+    Unread {
+        /// The name of its event.
+        event: EventName,
+        /// The forge's word for what was done; none where the body has none.
+        action: Option<String>,
+    },
+}
+
+/// What was done to a pull.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullAct {
+    /// It was opened, or opened again.
+    Opened,
+    /// Its commits, its text, its base or its being a draft changed, or it entered or left a merge queue.
+    Updated,
+    /// It merged.
+    Merged,
+    /// It was closed without merging.
+    Closed,
+}
+
+/// What was done to a review.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReviewAct {
+    /// It was given, or edited.
+    Given,
+    /// It was taken back.
+    TakenBack,
+}
+
+/// What was done to a thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThreadAct {
+    /// Words of it were written, edited or removed.
+    Commented,
+    /// It was resolved.
+    Resolved,
+    /// It was opened again, after it was resolved.
+    Reopened,
+}
+
+/// What a push was to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PushedTo {
+    /// A branch.
+    Branch(BranchName),
+    /// Anything else that git names a commit by, such as a tag, by its whole name, as `refs/tags/v1`.
+    Elsewhere(String),
+}
+
+/// What a push did to what it was to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PushAct {
+    /// It made it.
+    Made {
+        /// The commit that it stands at.
+        at: Commit,
+    },
+    /// It moved it, forwards or not.
+    Moved {
+        /// The commit that it stood at.
+        from: Commit,
+        /// The commit that it stands at.
+        to: Commit,
+    },
+    /// It removed it.
+    Removed {
+        /// The commit that it stood at.
+        from: Commit,
+    },
+}
+
+/// What was done to an installation (of the forge's app).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InstallationAct {
+    /// It was made.
+    Made,
+    /// It was suspended, so that the app may do nothing under it.
+    Suspended,
+    /// It was resumed, after it was suspended.
+    Resumed,
+    /// It was removed.
+    Removed,
+    /// The repositories that it covers changed. Both lists may be empty, as where it covered every repository and now covers chosen ones, so what it covers is the forge's to say.
+    Repositories {
+        /// Those that it covers now and did not, in the forge's order.
+        added: Vec<RepositoryName>,
+        /// Those that it covered and does not now, in the forge's order.
+        removed: Vec<RepositoryName>,
+    },
+}
