@@ -12,16 +12,18 @@ use crate::tree::Tree;
 
 mod escapes;
 mod runs;
+mod secrets;
 
 /// The repository's root.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
-/// The files of the repository that the member's checks read beside the charts: ast-grep's settings with the patterns that they name, the rules of ours that read what a chart renders, and the folder of the kept schemas.
-const READ: [&str; 5] = [
+/// The files of the repository that the member's checks read beside the charts: ast-grep's settings with the patterns that they name, the rules of ours that read what a chart gives and what it renders, and the folder of the kept schemas.
+const READ: [&str; 6] = [
     "sgconfig.yml",
     "tools/xtask/patterns",
     "tools/xtask/rules/CHART-005.yml",
     "tools/xtask/rules/CHART-006.yml",
+    "tools/xtask/rules/SEC-002.yml",
     "tools/xtask/kubernetes",
 ];
 
