@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Values with the job before a roll-out left out: helm drops a key that a file of values sets to
+# null, and then judges the values that it merged.
+# Helm says: at '': missing property 'migrate'
+migrate: null

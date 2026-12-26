@@ -11,16 +11,23 @@ mod failure;
 mod key;
 mod migrations;
 mod test_database;
+#[cfg(feature = "test-server")]
+mod test_server;
 mod timeouts;
+mod tls;
 mod transaction;
 
 pub use address::{Address, Asker, Unread};
 pub use bound::Bound;
-pub use catalogue::{Flaw, Gap, catalogue, keyed};
+pub use catalogue::{Across, Flaw, Gap, catalogue, keyed, keyed_across};
 pub use database::Database;
 pub use failure::{Failure, Reading};
 pub use key::{Key, NoKey};
-pub use migrations::{DatabaseRoles, Fit, Misfit, TOLD, Unfit, Unmigrated, fits, migrate};
+pub use migrations::{
+    DatabaseRoles, Fit, Misfit, TOLD, Unfit, Unmigrated, fits, migrate, told_declared, told_read,
+};
 pub use test_database::{NotMade, TestDatabase, Unmade};
+#[cfg(feature = "test-server")]
+pub use test_server::{Met, TestAuthority, TestServer};
 pub use timeouts::Timeouts;
 pub use transaction::{Isolation, Transaction};

@@ -19,6 +19,9 @@ mod killed;
 #[cfg(test)]
 mod logged;
 #[cfg(test)]
+#[path = "../shared/mounts.rs"]
+mod mounts;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod quiet;
@@ -35,6 +38,9 @@ mod schema;
 mod serve;
 #[cfg(test)]
 mod served_engine;
+#[cfg(test)]
+#[path = "../shared/shaped.rs"]
+mod shaped;
 #[cfg(test)]
 #[path = "../shared/unreached.rs"]
 mod unreached;

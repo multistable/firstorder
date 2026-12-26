@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, that its leads are people and that it declares `paused`, whose tests stand in `policy/paused.rs`; and the listing of the open cards whose tags in effect disagree under it.
+//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, that its leads are people and that it declares `paused` and `quarantined`, whose tests stand in `policy/paused.rs` and `policy/quarantined.rs`; and the listing of the open cards whose tags in effect disagree under it.
 
 #[cfg(test)]
 mod paused;
+#[cfg(test)]
+mod quarantined;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program's one logger: each log line one JSON object on the writer that `main` hands it, standard error, of the program's own targets at `warn` and above, unless `FIRSTORDER_LOG` says which targets and levels, and of a dependency only where it names the dependency's target, since a dependency's lines are its own words. The log lines of what the engine tells are in `engine`.
+//! The program's one logger: each log line one JSON object on the writer that `main` hands it, standard error, of the program's own targets at `warn` and above, unless `FIRSTORDER_LOG` says which targets and levels, and of a dependency only where it names the dependency's target, since a dependency's lines are its own words. Each span that the same filter admits is written as one line too, when it closes. The log lines of what the engine tells are in `engine`.
 
 mod engine;
 
@@ -7,19 +7,18 @@ pub(crate) use engine::told;
 
 use std::ffi::OsString;
 
+use cli::LOG_VARIABLE;
 use tracing::Subscriber;
 use tracing_subscriber::Layer as _;
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::fmt::MakeWriter;
+use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt as _;
 
-/// The variable that says which log lines the program writes, in the syntax of `tracing-subscriber`'s filter of targets: a bare level, which is the program's own targets' alone, a `<target>=<level>`, or a list of them, by commas. Empty, it is the default; a bare word that is no level, which the filter would read as a target, is unread.
-pub(crate) const VARIABLE: &str = "FIRSTORDER_LOG";
+/// The opening of the program's own targets: the program's package's name, with which the name of each crate of the workspace, and so its module path, opens.
+const OURS: &str = env!("CARGO_PKG_NAME");
 
-/// The opening of the program's own targets: the module path of each crate of the workspace opens so.
-const OURS: &str = "firstorder";
-
-/// Sets up the program's one logger, for the whole program and once, writing to what `writer` makes, and filtered as `given`, the value of [`VARIABLE`] where it is set, says. A value that is no text, or that [`filter`] does not read, leaves the default in force, and is told by one log line that names the variable and not the value, which may be anything.
+/// Sets up the program's one logger, for the whole program and once, writing to what `writer` makes, and filtered as `given`, the value of [`LOG_VARIABLE`] where it is set, says. A value that is no text, or that [`filter`] does not read, leaves the default in force, and is told by one log line that names the variable and not the value, which may be anything.
 pub(crate) fn set_up<W>(given: Option<OsString>, writer: W)
 where
     W: for<'a> MakeWriter<'a> + Send + Sync + 'static,
@@ -31,7 +30,7 @@ where
         tracing::warn!(
             event = "logging.unread",
             outcome = "default",
-            variable = VARIABLE
+            variable = LOG_VARIABLE
         );
     }
 }
@@ -69,7 +68,7 @@ fn read(text: &str) -> Option<Targets> {
     })
 }
 
-/// Returns the one logger, which writes each log line that `filter` admits to what `writer` makes, as one JSON object with its fields at the top.
+/// Returns the one logger, which writes each log line that `filter` admits to what `writer` makes, as one JSON object with its fields at the top; and each span that `filter` admits as one such line when it closes, at the span's level: `message` is `close`, the span's name and the fields that it recorded stand under `span`, and how long it lived is `time.busy`, while it was entered, and `time.idle`, the rest. The two times are text with a unit, as `6.14ms`, and not numbers: a call's duration as a number is for an export of telemetry to carry, which the program does not have yet.
 pub(crate) fn subscriber<W>(filter: Targets, writer: W) -> impl Subscriber + Send + Sync + 'static
 where
     W: for<'a> MakeWriter<'a> + Send + Sync + 'static,
@@ -77,6 +76,7 @@ where
     let lines = tracing_subscriber::fmt::layer()
         .json()
         .flatten_event(true)
+        .with_span_events(FmtSpan::CLOSE)
         .with_writer(writer)
         .with_filter(filter);
     tracing_subscriber::registry().with(lines)

@@ -22,7 +22,7 @@ The design system, its kit and its tools.
 
 Owns:
 
-- **workspace (of pnpm)**: `ui/`, whose packages pnpm installs together from one lock. The TypeScript client is no package of it, and has a lock of its own. Another sense than Cargo's workspace, which `crates/AGENTS.md` says.
+- **workspace (of pnpm)**: `ui/`, whose packages pnpm installs together from one lock. The TypeScript client is no package of it, and has a lock of its own. Another sense than Cargo's workspace, whose crates `crates/AGENTS.md` states.
 - **package (of the workspace)**: `tools` or `packages/kit`, a folder with a `package.json` of its own that pnpm installs from the workspace's lock, and npm never publishes. Another sense than the TypeScript client's package, which `typescript/AGENTS.md` states.
 - **lock (of the workspace)**: `ui/pnpm-lock.yaml`, which its packages share, and which names everything that they install from the registry, each at one version and by the hash of its bytes. Another sense than a package's lock, which the TypeScript client has.
 - **kit**: the parts that the boards of a canvas and the screens are drawn with; in React, the components of `ui/packages/kit/`.
@@ -36,7 +36,7 @@ Owns:
 
 Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check.
 
-Never says: ledger; board, alone, for a board of a canvas.
+Never says: lane; ledger; board, alone, for a board of a canvas.
 
 ## Commands
 

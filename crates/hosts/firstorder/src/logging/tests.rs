@@ -16,6 +16,7 @@ use wire::Saying;
 use wire::board::CardId;
 
 use super::{filter, subscriber, told};
+use crate::logged::{ENGINE, engine, logged, ours};
 
 /// What the logger wrote, kept in the test's memory.
 #[derive(Clone, Default)]
@@ -32,62 +33,118 @@ impl Write for Kept {
     }
 }
 
-/// Hands each of `told` to the engine's log lines under the program's logger, filtered by its default, and returns what each answered and each log line that it wrote, as JSON, without its time, which it fails the test where a line lacks.
-fn logged(told_each: &[Told]) -> (Vec<Option<Saying>>, Vec<Value>) {
+/// Hands each of `told` to the engine's log lines under the program's logger, filtered by its default, and returns what each answered and each log line that it wrote, as [`logged`] reads it.
+fn written(told_each: &[Told]) -> (Vec<Option<Saying>>, Vec<Value>) {
     let kept = Kept::default();
     let writer = kept.clone();
     let logger = subscriber(filter(None).0, move || writer.clone());
     let answered =
         tracing::subscriber::with_default(logger, || told_each.iter().map(told).collect());
     let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
-    let lines = written.lines().map(|line| {
-        let mut line: Value = serde_json::from_str(line).unwrap();
-        line.as_object_mut().unwrap().remove("timestamp").unwrap();
-        line
-    });
-    (answered, lines.collect())
+    (answered, written.lines().map(logged).collect())
 }
+
+/// Opens a span at `debug` under the program's logger, filtered as `given` says, records a status on it, enters and leaves it, and closes it; and returns each line that the logger wrote, as [`logged`] reads it.
+fn spanned(given: Option<&str>) -> Vec<Value> {
+    let kept = Kept::default();
+    let writer = kept.clone();
+    let logger = subscriber(filter(given.map(OsString::from)).0, move || writer.clone());
+    tracing::subscriber::with_default(logger, || {
+        let span = tracing::debug_span!(
+            "GET /pulls",
+            "http.response.status_code" = tracing::field::Empty
+        );
+        span.in_scope(|| span.record("http.response.status_code", 200_u16));
+    });
+    let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
+    written.lines().map(logged).collect()
+}
+
+/// A span is written as one line when it closes, with its name, the fields that it recorded and how long it lived, where the filter admits its target at its level, and never at the default.
+///
+/// Scenario: a span of this module, at `debug`, is opened, given a status, entered, left and closed under the program's logger: once with no value of its variable, and once with `firstorder::logging::tests=debug`.
+///
+/// Expected behavior:
+/// - at the default, the logger writes nothing;
+/// - at `debug` for the span's target, it writes one line, of the program's own target: at `DEBUG`, `message` `close`, the span's name and its status under `span`, no enclosing span, and `time.busy` and `time.idle`, each a text.
+#[test]
+fn a_span_is_one_line_when_it_closes_where_the_filter_admits_it() {
+    let default = spanned(None);
+    let mut asked = spanned(Some("firstorder::logging::tests=debug"));
+
+    assert_eq!(default, Vec::<Value>::new());
+    let [line] = asked.as_mut_slice() else {
+        panic!("one line: {asked:?}");
+    };
+    assert!(ours(line), "{line}");
+    let fields = line.as_object_mut().unwrap();
+    for time in ["time.busy", "time.idle"] {
+        assert!(
+            fields.remove(time).is_some_and(|it| it.is_string()),
+            "{time}"
+        );
+    }
+    assert_eq!(
+        *line,
+        json!({
+            "level": "DEBUG",
+            "message": "close",
+            "target": "firstorder::logging::tests",
+            "span": {"http.response.status_code": 200, "name": "GET /pulls"},
+            "spans": [],
+        })
+    );
+}
+
+/// The organisation of the engine's log lines in these tests.
+const ORG: &str = "acme";
 
 /// The card of the engine's log lines in these tests.
 const CARD: &str = "00000000-0000-0000-0000-000000000001";
 
-/// The engine's log line names a failure by its event and its code, and a card by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
+/// The engine's log line names a failure by its event and its code, and an organisation and a card each by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
 ///
-/// Scenario: the engine's loop tells that its beat met the board's store lost, that the advance of a card met the flow's store busy, and that it stands by.
+/// Scenario: the engine's loop tells that its beat met the board's store lost, that an organisation's portion met it lost, that the advance of a card there met the flow's store busy, and that it stands by.
 ///
 /// Expected behavior:
-/// - the first two are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code, and `engine.advance` that `failed` with the card's id and the code;
+/// - the first three are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code; `engine.portion` that `failed` with the organisation's id, as `org`, and the code; and `engine.advance` that `failed` with both ids and the code;
 /// - standing by writes no log line, and answers the saying that the engine stands by.
 #[test]
 fn the_engines_line_names_the_failures_code_alone() {
     let card = CardId::from_str(CARD).unwrap();
     let told = [
         Told::Failed(flow_application::Failure::Board(Failure::Lost)),
+        Told::NotWorked {
+            organisation: ORG.parse().unwrap(),
+            failure: flow_application::Failure::Board(Failure::Lost),
+        },
         Told::NotAdvanced {
+            organisation: ORG.parse().unwrap(),
             card,
             failure: flow_application::Failure::Flow(flow_ports::Failure::Busy),
         },
         Told::StandsBy,
     ];
 
-    let (answered, lines) = logged(&told);
+    let (answered, lines) = written(&told);
 
-    assert_eq!(answered, [None, None, Some(Saying::StandingBy)]);
+    assert_eq!(answered, [None, None, None, Some(Saying::StandingBy)]);
     assert_eq!(
         lines,
         [
-            json!({"level": "WARN", "event": "engine.beat", "outcome": "failed", "code": "board_lost", "target": "firstorder::logging::engine"}),
-            json!({"level": "WARN", "event": "engine.advance", "outcome": "failed", "card": CARD, "code": "flow_busy", "target": "firstorder::logging::engine"}),
+            engine("engine.beat", None, None, "board_lost"),
+            engine("engine.portion", Some(ORG), None, "board_lost"),
+            engine("engine.advance", Some(ORG), Some(card), "flow_busy"),
         ]
     );
 }
 
-/// The log line of a reading that the forge itself failed follows a failed beat's: it names the card by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
+/// The log line of a reading that the forge itself failed follows a failed beat's: it names the organisation and the card each by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
 ///
 /// Scenario: the engine's loop tells that the forge failed the reading of a card's pulls, refused, limited until a time, unreachable and unreadable.
 ///
 /// Expected behavior:
-/// - a log line each at `warn`, `engine.read` that `failed`, of the card's id and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`, and nothing else.
+/// - a log line each at `warn`, `engine.read` that `failed`, of the organisation's id, the card's and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`, and nothing else.
 #[test]
 fn a_failed_readings_line_names_the_card_and_the_code_alone() {
     let card = CardId::from_str(CARD).unwrap();
@@ -99,9 +156,13 @@ fn a_failed_readings_line_names_the_card_and_the_code_alone() {
         Failed::Unreadable,
     ];
 
-    let (answered, lines) = logged(&failed.map(|failed| Told::NotRead { card, failed }));
+    let (answered, lines) = written(&failed.map(|failed| Told::NotRead {
+        organisation: ORG.parse().unwrap(),
+        card,
+        failed,
+    }));
 
-    let said = |code: &str| json!({"level": "WARN", "event": "engine.read", "outcome": "failed", "card": CARD, "code": code, "target": "firstorder::logging::engine"});
+    let said = |code: &str| engine("engine.read", Some(ORG), Some(card), code);
     assert_eq!(answered, [None, None, None, None]);
     assert_eq!(
         lines,
@@ -127,7 +188,7 @@ fn the_default_admits_the_programs_own_targets_at_warn() {
     let (read, unread) = filter(None);
 
     let admitted = [
-        ("firstorder::logging::engine", Level::WARN),
+        (ENGINE, Level::WARN),
         ("firstorder_flow_processes::run", Level::ERROR),
         ("firstorder", Level::INFO),
         ("sqlx::query", Level::ERROR),
@@ -182,7 +243,7 @@ fn a_bare_level_is_the_programs_own_targets_alone() {
         .map(|given| filter(Some(OsString::from(given))));
 
     let admitted = [
-        warn.would_enable("firstorder::logging::engine", &Level::WARN),
+        warn.would_enable(ENGINE, &Level::WARN),
         warn.would_enable("firstorder", &Level::INFO),
         trace.would_enable("firstorder_board_api", &Level::TRACE),
         warn.would_enable("sqlx_postgres::options::parse", &Level::WARN),

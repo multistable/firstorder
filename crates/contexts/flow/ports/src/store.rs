@@ -1,50 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's port: the engine's lease, its place in the feed and each card's due time, written in a unit of the board's store, and the cards due by a time, read outside one.
+//! The store's port: the fence for the engine's lease, the engine's place in the feed and each card's due time, in a unit of the board's store, and the cards due by a time, read outside one.
 
 use std::future::Future;
 use std::num::NonZeroU16;
 
-use flow_domain::{Lease, LeaseNumber};
+use flow_domain::LeaseNumber;
 use wire::Time;
 use wire::board::{CardId, Seq};
 
 use crate::Failure;
 
-/// The flow's store: what keeps the engine's lease, its place in the feed and when each card is next due.
+/// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
+pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit is fenced for the lease, and keeps and reads the engine's place and the cards' due times, of its own organisation alone.";
+
+/// The flow's store, of one organisation: what keeps the engine's place in the organisation's feed and when each of the organisation's cards is next due, in units fenced for the engine's lease. It keeps and reads no other organisation's place or due times: one card's id may be due in each of two organisations, each at its own time, and the engine has a place in each.
 ///
-/// What a caller writes, it writes in a unit of the board's store, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it.
+/// What a caller writes, it writes in a unit of the board's store of the same organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
-/// A unit takes its locks in the order that the board's store states, and the fleet's lock comes after the cards' and before the board's time and its head: [`Store::claim`], [`Store::renew`] and [`Store::fence`] each take it, and may follow one another in a unit until `fence`, after which none of the three does. Every other call of a unit comes after `fence`, which checks that the lease is the caller's. `claim` and `renew` read the unit's one time after the fleet's lock, so that a unit that waited for the lock reads the time after its wait; the board's step of the time, which would read it otherwise, comes after the fleet's. A call out of that order fails with [`Failure::Misused`].
+/// The lease is no organisation's, so no call here claims or renews it: the cell's side does, [`Cell`](crate::Cell), in a unit of its own.
+///
+/// ```compile_fail,E0599
+/// async fn claimed<S: firstorder_flow_ports::Store>(store: &S, unit: S::Unit) {
+///     let _ = store.claim(unit).await;
+/// }
+/// ```
+///
+/// A unit takes its locks in the order that the board's store states, and the fleet's lock, which [`Store::fence`] takes, comes after the cards' and before the board's time and its head. Every other call of a unit comes after `fence`, which checks that the lease is the caller's, and which a unit takes once. A call out of that order fails with [`Failure::Misused`].
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
 ///
-/// A store keeps a time to the microsecond, what is finer dropped, and keeps exactly every time from 24 November 4714 BC, 00:00:00 UTC, to the greatest that a time holds. A call given a time before that fails with [`Failure::Misused`], and keeps nothing: what a store keeps, it reads back. So do [`Store::claim`] and [`Store::renew`] in a unit whose time is before it, since they read the unit's time; no other call reads it.
+/// A store keeps a time to the microsecond, what is finer dropped, and keeps exactly every time from 24 November 4714 BC, 00:00:00 UTC, to the greatest that a time holds. A call given a time before that fails with [`Failure::Misused`], and keeps nothing: what a store keeps, it reads back. No call reads the unit's own time.
 ///
 /// [`Store::due`], which needs no unit, takes a connection of its own.
 pub trait Store: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
     type Unit: Send;
-
-    /// Claims the lease where the last ran out, by the unit's time: its number is greater than every number that a claim was given before, kept or not, and is never given again, even where the unit is not kept; it lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time. None where the last still stands. The fleet's lock comes first, and the unit's time after it.
-    ///
-    /// # Errors
-    ///
-    /// [`Failure::Misused`] after `fence`, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-    fn claim(
-        &self,
-        unit: Self::Unit,
-    ) -> impl Future<Output = Result<(Self::Unit, Option<Lease>), Failure>> + Send;
-
-    /// Renews the lease numbered `number` where it is the last that a kept unit claimed and has not run out by the unit's time: it then lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time, which is returned. None where it ran out by then, or where it is not the last claimed. The fleet's lock comes first, and the unit's time after it.
-    ///
-    /// # Errors
-    ///
-    /// [`Failure::Misused`] after `fence`, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-    fn renew(
-        &self,
-        unit: Self::Unit,
-        number: LeaseNumber,
-    ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
 
     /// Fences the unit for the lease numbered `number`, where that lease is the last that a kept unit claimed, whether or not it ran out since: it locks the fleet until the unit ends, so that no lease is claimed meanwhile, and every write of the unit, before the fence or after it, is kept only while the lease is the caller's.
     ///
@@ -59,7 +49,7 @@ pub trait Store: Send + Sync {
         number: LeaseNumber,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Returns the engine's place in the feed: the `seq` of the last line (of the log) that it followed. None where it has followed none.
+    /// Returns the engine's place in the organisation's feed: the `seq` of the last line (of the log) that it followed there. None where it has followed none. A place that the engine has moved stays locked from its read until the unit ends, so that no other unit moves it meanwhile. A place that still stands at none holds no lock: another may make it meanwhile, and [`Store::mark_due`] then moves it only past where that one left it, or is [`Failure::Misused`]; of two units that make it at once, the second waits for the first.
     ///
     /// # Errors
     ///
@@ -105,7 +95,7 @@ pub trait Store: Send + Sync {
         due: Option<Time>,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Returns the cards due by `at`, outside any unit, the earliest due first and, among those due at one time, by ascending id, at most `limit` of them. It reads only what a unit kept.
+    /// Returns the organisation's cards due by `at`, outside any unit, the earliest due first and, among those due at one time, by ascending id, at most `limit` of them. It reads only what a unit kept.
     ///
     /// # Errors
     ///

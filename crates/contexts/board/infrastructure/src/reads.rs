@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed and a replay of the organisation's whole log, which compares each card's fold with its row and its links. Each folds a card's lines as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row and its links, and, in `chain`, a run of lines for the check of the log's chain. Each folds a card's lines as a unit's lock does, by one function.
+
+mod chain;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
@@ -10,8 +12,10 @@ use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, fold, folded, of_card, readable, seq, seq_column};
+use crate::lines::{Readable, Row, fold, folded, head, of_card, readable, seq};
 use crate::links::{self, KeptLink};
+
+pub(crate) use chain::chained;
 
 /// A card as the store keeps it beside its lines.
 struct Kept {
@@ -89,7 +93,7 @@ pub(crate) async fn follow(
 ) -> Result<Followed, Failure> {
     let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
-    let head = sqlx::query_scalar!("SELECT seq FROM head WHERE org = $1", org)
+    let kept = sqlx::query_scalar!("SELECT seq FROM head WHERE org = $1", org)
         .fetch_optional(reading.connection())
         .await
         .map_err(|error| of(&error))?
@@ -100,7 +104,7 @@ pub(crate) async fn follow(
             actor, via, kind, v, body, policy, cause
         FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3"#,
         org,
-        after.map_or(0, seq_column),
+        after.map_or(0, i64::from),
         i64::from(limit.get())
     )
     .fetch_all(reading.connection())
@@ -108,8 +112,10 @@ pub(crate) async fn follow(
     .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
     let lines = rows.into_iter().map(fed).collect::<Result<_, _>>()?;
-    let head = if head == 0 { None } else { Some(seq(head)?) };
-    Ok(Followed { lines, head })
+    Ok(Followed {
+        lines,
+        head: head(kept)?,
+    })
 }
 
 /// Returns `row` as the feed passes it: a line that this program reads, or one that a newer program wrote, with its place.

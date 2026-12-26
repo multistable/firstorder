@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-infrastructure"
-description = "Access's store on Postgres, of one organisation: its actors, each person by their address and the platform by none, and its tokens of ours, each by its hash alone, written in a unit of the board's store."
+description = "Access's store on Postgres, of one organisation: its actors, each person by their address and the platform by none, its tokens of ours, each by its hash alone, and its grants, each by its id, written in a unit of the board's store."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,8 @@ workspace = true
 # The keys of the settings that access's migrations are told, as `migrate` tells
 # them: the names of the callers' database role and of the platform's. The check of
 # the queries' descriptions reads them here, and tells each the role that it runs as.
+# The store's test of its shape holds them, on this one line, to the keys of `pg`'s
+# `DatabaseRoles::told`, their one home.
 [package.metadata.migrations]
 told = ["callers", "platform"]
 

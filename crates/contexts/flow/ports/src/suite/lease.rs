@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the lease: one engine has it at a time, it is claimed only once the last has run out and renewed only before it does, its number is never given twice, and a unit of an engine whose lease another claimed keeps nothing.
+//! The clauses of the lease, which the cell's side claims and renews: one engine has it at a time, it is claimed only once the last has run out and renewed only before it does, its number is never given twice, and a unit of an engine whose lease another claimed keeps nothing.
 
-use crate::Store;
 use crate::suite::Stores;
 use crate::suite::given::{
     at, card, case, claimed, engine, fenced, kept, lease, past, renewed, seq, sure,
 };
+use crate::{Cell, Store};
 
-/// A lease is claimed only once the last has run out, numbered past every number given before, until 45 seconds after the unit's time; it is renewed in the same way only by its engine, and only before it runs out.
+/// A lease is claimed only once the last has run out, numbered past every number given before, until 45 seconds after the claim's time; it is renewed in the same way only by its engine, and only before it runs out.
 ///
-/// Scenario: units, each at its own time, counted from 20 December 2026, 10:00:00 UTC: a claim at 0 s; a claim at 44.999999 s; the first lease renewed at 10 s; a claim at 54.999999 s; a lease numbered one past the first renewed at 20 s; a claim at 55 s; the first lease renewed at 56 s; the second renewed at 99.999999 s, and again at 144.999999 s; a claim at 144.999999 s.
+/// Scenario: calls of the cell's side, each at its own time, counted from 20 December 2026, 10:00:00 UTC: a claim at 0 s; a claim at 44.999999 s; the first lease renewed at 10 s; a claim at 54.999999 s; a lease numbered one past the first renewed at 20 s; a claim at 55 s; the first lease renewed at 56 s; the second renewed at 99.999999 s, and again at 144.999999 s; a claim at 144.999999 s.
 ///
 /// Expected behavior:
 /// - the first claim gives a lease until 45 s;
@@ -54,13 +54,13 @@ pub async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_
     assert_eq!(third.until, at(189, 999_999));
 }
 
-/// A lease's number is never given twice: a claim in a unit that is not kept gives its number to no one, and supersedes no one.
+/// A lease's number is never given twice: a claim that is not kept gives its number to no one, and supersedes no one.
 ///
-/// Scenario: a lease is claimed at 0 s, and runs out at 45 s. A unit at 50 s claims the lease, and is dropped. A unit at 51 s is fenced for the first lease. A lease is claimed at 52 s; then units at 53 s are fenced for the dropped claim's number, and for the last lease's.
+/// Scenario: the cell's side claims a lease at 0 s, which runs out at 45 s. A transaction of the test's own claims the lease at 50 s, and is dropped. A unit at 51 s is fenced for the first lease. The cell's side claims a lease at 52 s; then units at 53 s are fenced for the dropped claim's number, and for the last lease's.
 ///
 /// Expected behavior:
-/// - the dropped unit's claim gives a lease, of a number greater than the first's;
-/// - the fence for the first lease at 51 s is given: it is still the last that a kept unit claimed;
+/// - the dropped claim draws a number greater than the first's;
+/// - the fence for the first lease at 51 s is given: it is still the last that was claimed and kept;
 /// - the claim at 52 s gives a lease of a number greater than the dropped claim's;
 /// - the fence for the dropped claim's number is `Superseded`, and the fence for the last lease is given.
 ///
@@ -70,10 +70,8 @@ pub async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_
 pub async fn a_leases_number_is_never_given_twice<S: Stores>(stores: &S) {
     let store = stores.store();
     let first = engine(stores, at(0, 0)).await;
-    let unit = stores.begin(at(50, 0)).await;
-    let (unit, dropped) = sure(store.claim(unit).await, "claim");
-    drop(unit);
-    let dropped = sure(dropped.ok_or("none"), "claim").number;
+    let (claiming, dropped) = stores.claiming(at(50, 0)).await;
+    drop(claiming);
     let still = fenced(stores, at(51, 0), first).await;
     drop(still);
     let last = engine(stores, at(52, 0)).await;
@@ -89,13 +87,13 @@ pub async fn a_leases_number_is_never_given_twice<S: Stores>(stores: &S) {
     assert_eq!(given, None);
 }
 
-/// Of two units that claim a lease that ran out at once, the second waits for the first's lock, and then finds the lease claimed.
+/// Of two claims at once of a lease that ran out, the second waits for the first's lock, and then finds the lease claimed.
 ///
-/// Scenario: two units, each at 0 s; the first claims the lease and keeps the fleet's lock; the second claims it while the first has the lock, and the first is kept once the second waits.
+/// Scenario: a transaction of the test's own claims the lease at 0 s and keeps the fleet's lock; the cell's side claims it at 0 s while the transaction has the lock, and the transaction is kept once the cell's claim waits. The cell's side then renews the lease that the transaction claimed, at 1 s.
 ///
 /// Expected behavior:
-/// - the second unit's claim waits, which the store's tests see;
-/// - the first gives a lease until 45 s, and the second none.
+/// - the cell's claim waits, which the store's tests see;
+/// - the cell's claim gives none; the transaction's lease stands, and is renewed until 46 s.
 ///
 /// # Panics
 ///
@@ -103,24 +101,23 @@ pub async fn a_leases_number_is_never_given_twice<S: Stores>(stores: &S) {
 pub async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed<S: Stores>(
     stores: &S,
 ) {
-    let (store, other) = (stores.store(), stores.store());
-    let unit = stores.begin(at(0, 0)).await;
-    let (locking, first) = sure(store.claim(unit).await, "claim");
-    let waiting = stores.begin(at(0, 0)).await;
+    let (locking, first) = stores.claiming(at(0, 0)).await;
+    let cell = stores.cell(at(0, 0));
 
     let (second, ()) = stores
-        .both(other.claim(waiting), async {
+        .both(cell.claim(), async {
             stores.waiting().await;
             stores.finish(locking).await;
         })
         .await;
-    let (_, second) = sure(second, "claim");
+    let second = sure(second, "claim");
+    let standing = renewed(stores, at(1, 0), first).await;
 
-    assert_eq!(first.map(|lease| lease.until), Some(at(45, 0)));
     assert_eq!(second, None);
+    assert_eq!(standing, Some(at(46, 0)));
 }
 
-/// A unit is fenced for the lease that a kept unit claimed last, whether or not it ran out since; a unit of an engine whose lease another claimed, or that has none, is `Superseded`, and keeps nothing.
+/// A unit is fenced for the lease that was claimed last and kept, whether or not it ran out since; a unit of an engine whose lease another claimed, or that has none, is `Superseded`, and keeps nothing.
 ///
 /// Scenario: a unit at 0 s is fenced for the lease numbered 1, before any is claimed. A lease is claimed at 0 s; a unit at 1 s is fenced for it and makes the card 1 due at 1 s through the line 1; a unit at 50 s, after the lease ran out, is fenced for it and makes the card 2 due at 50 s through the line 2. A second lease is claimed at 50 s. Units at 51 s are then fenced for the first lease, and for a number one past the second; and a unit of the second lease reads the engine's place and the cards' due times.
 ///

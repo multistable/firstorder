@@ -1,27 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a unit writes its lines: under its organisation's head, each with the organisation's next `seq`, its card's next revision and the unit's time, and with each card's row, each board's next number and each card's links moved on, all in the unit's organisation.
+//! How a unit writes its lines: under its organisation's head, each with the organisation's next `seq`, its card's next revision, the unit's time, a salt of its own, the digest of the line before it and its own digest, and with each card's row, each board's next number and each card's links moved on, all in the unit's organisation.
+
+mod salts;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
+use board_domain::chain::{KeptLine, LineDigest, digest};
 use board_ports::{Failure, Line};
 use pg::Transaction;
 use wire::board::{BoardId, CardId, GREATEST_EXACT, Seq, Spot};
 use wire::log::Entry;
 
 use crate::failures::{CARD_ID, of, raced_on, read};
-use crate::lines::{body, creation, number, seq_column, time, via};
+use crate::lines::{body, creation, number, organisation, read_digest, time, via};
 use crate::links;
 use crate::steps::{self, BOARD, CARD, HEAD, TIME};
 
-/// Writes `lines`, in their order, in the log of the organisation `org`, as the port's `append` says, and returns them as the log holds them.
+pub(crate) use salts::Salts;
+
+/// Writes `lines`, in their order, in the log of the organisation `org`, as the port's `append` says, each with a salt that `salts` gives, and returns them as the log holds them.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the time was read, for a line on a card that the unit did not name by its lock, for a card created without its board's lock, or for a line other than a card's creation on a card that the store does not hold; [`Failure::Raced`] where another unit kept a card of the same id first; [`Failure::Corrupt`] for a number past its bound; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the time was read, for a line on a card that the unit did not name by its lock, for a card created without its board's lock, for a line other than a card's creation on a card that the store does not hold, or for a line that has no canonical text; [`Failure::Raced`] where another unit kept a card of the same id first; [`Failure::Corrupt`] for a number past its bound, where the log lacks the line that its head says is its last, or where the system gives no random bytes; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn append(
     mut unit: Transaction,
     org: &str,
+    salts: &Salts,
     lines: &[Line],
 ) -> Result<(Transaction, Vec<Entry>), Failure> {
     named(&unit, lines)?;
@@ -29,7 +35,8 @@ pub(crate) async fn append(
         .map_err(|_| Failure::Misused("The head was locked out of order."))?;
     let micros = unit.time().await.map_err(read)?;
     let at = time(micros)?;
-    let first = head(&mut unit, org, lines.len()).await?;
+    let organisation = organisation(org)?;
+    let (first, mut prev) = head(&mut unit, org, lines.len()).await?;
     let mut revisions: BTreeMap<CardId, NonZeroU32> = BTreeMap::new();
     let mut created: BTreeMap<BoardId, u32> = BTreeMap::new();
     let mut entries = Vec::with_capacity(lines.len());
@@ -45,14 +52,29 @@ pub(crate) async fn append(
         };
         revisions.insert(line.card, revision);
         let seq = Seq::new(seq.unsigned_abs()).ok_or_else(|| past_seq(seq))?;
-        write(&mut unit, org, line, seq, revision, micros).await?;
+        let spot = Some(Spot {
+            card: line.card,
+            revision,
+        });
+        let kept = KeptLine {
+            organisation: &organisation,
+            seq,
+            spot,
+            at_micros: micros,
+            actor: line.actor,
+            via: &via(line.via)?,
+            kind: line.event.kind(),
+            v: line.event.v(),
+            payload: &body(&line.event)?,
+            policy: line.policy,
+            cause: line.cause,
+            salt: salts.next()?,
+        };
+        prev = Some(write(&mut unit, &kept, prev.as_ref()).await?);
         links::keep(&mut unit, org, line).await?;
         entries.push(Entry {
             seq,
-            spot: Some(Spot {
-                card: line.card,
-                revision,
-            }),
+            spot,
             at,
             actor: line.actor,
             via: line.via.into(),
@@ -100,8 +122,14 @@ fn named(unit: &Transaction, lines: &[Line]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Moves the head of the organisation `org` on by `count` lines, and returns the `seq` of the first of them. An organisation that has no row of the head stands at 0, and the statement that moves its head makes its row, under the row's lock, as it moves one that is there. The row stays locked until the unit ends, so that no other unit of the organisation numbers a line meanwhile, and a unit of another organisation waits for its own row alone; of two units that make an organisation's row at once, the second waits for the first and then moves the row that the first kept. A `seq` past its bound is refused as its line is numbered.
-async fn head(unit: &mut Transaction, org: &str, count: usize) -> Result<i64, Failure> {
+/// Moves the head of the organisation `org` on by `count` lines, and returns the `seq` of the first of them and the digest of the line before it, none where it is the organisation's first. An organisation that has no row of the head stands at 0, and the statement that moves its head makes its row, under the row's lock, as it moves one that is there. The row stays locked until the unit ends, so that no other unit of the organisation numbers a line meanwhile, and a unit of another organisation waits for its own row alone; of two units that make an organisation's row at once, the second waits for the first and then moves the row that the first kept. A `seq` past its bound is refused as its line is numbered.
+///
+/// The digest is read in a statement after the one that locks the row, so that a unit that waited for the lock reads the line that the unit before it kept.
+pub(crate) async fn head(
+    unit: &mut Transaction,
+    org: &str,
+    count: usize,
+) -> Result<(i64, Option<LineDigest>), Failure> {
     let count = i64::try_from(count).unwrap_or(i64::MAX);
     let last = sqlx::query_scalar!(
         "INSERT INTO head AS kept (org, seq) VALUES ($1, $2)
@@ -113,7 +141,25 @@ async fn head(unit: &mut Transaction, org: &str, count: usize) -> Result<i64, Fa
     .fetch_one(unit.connection())
     .await
     .map_err(|error| of(&error))?;
-    Ok(last.saturating_sub(count).saturating_add(1))
+    let before = last.saturating_sub(count);
+    let first = before.saturating_add(1);
+    if before == 0 {
+        return Ok((first, None));
+    }
+    let digest = sqlx::query_scalar!(
+        r#"SELECT encode(digest, 'hex') AS "digest!" FROM events WHERE org = $1 AND seq = $2"#,
+        org,
+        before
+    )
+    .fetch_optional(unit.connection())
+    .await
+    .map_err(|error| of(&error))?
+    .ok_or_else(|| {
+        Failure::Corrupt(format!(
+            "The log's head says that its last line is {before}, and the log holds no such line, so none can be kept after it."
+        ))
+    })?;
+    Ok((first, Some(read_digest(&digest)?)))
 }
 
 /// Says that a line's `seq` would pass its bound.
@@ -174,37 +220,44 @@ async fn next_revision(
     })
 }
 
-/// Writes the row of `line` in the log of the organisation `org`, numbered `seq`, its card at `revision` after it, at the unit's time, `micros` since the Unix epoch, with the board that its card's row says: the card's row is kept before its first line, and a card never moves to another board.
-async fn write(
+/// Writes the row of `line` in its organisation's log, after the line whose digest is `prev`, and returns its digest, which its row keeps beside `prev` and its salt. What its digest covers is what is written: each column but the board, which its card's row says, since the card's row is kept before its first line, and a card never moves to another board.
+pub(crate) async fn write(
     unit: &mut Transaction,
-    org: &str,
-    line: &Line,
-    seq: Seq,
-    revision: NonZeroU32,
-    micros: i64,
-) -> Result<(), Failure> {
+    line: &KeptLine<'_>,
+    prev: Option<&LineDigest>,
+) -> Result<LineDigest, Failure> {
+    let digest = digest(line, prev).map_err(|_| {
+        Failure::Misused(
+            "`append` wrote a line that has no canonical text, and so no digest: a number of its payload is a fraction or past 2^53 − 1 from 0, or its payload nests too deep.",
+        )
+    })?;
     sqlx::query!(
-        "INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
+        "INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause,
+            prev, digest, salt)
         VALUES ($1, $2, $3, $4, (SELECT board FROM cards WHERE org = $1 AND id = $3),
             timestamptz 'epoch' + $5::bigint * interval '1 microsecond',
-            $6, $7, $8, $9, $10, $11, $12)",
-        org,
-        seq_column(seq),
-        line.card.as_uuid(),
-        i64::from(revision.get()),
-        micros,
+            $6, $7, $8, $9, $10, $11, $12,
+            decode($13, 'hex'), decode($14, 'hex'), $15)",
+        line.organisation.as_str(),
+        i64::from(line.seq),
+        line.spot.map(|spot| spot.card.as_uuid()),
+        line.spot.map(|spot| i64::from(spot.revision.get())),
+        line.at_micros,
         line.actor.as_uuid(),
-        via(line.via)?,
-        line.event.kind(),
-        i32::from(line.event.v().get()),
-        body(&line.event)?,
+        line.via,
+        line.kind,
+        i32::from(line.v.get()),
+        line.payload,
         i64::from(line.policy.get().get()),
-        line.cause.map(seq_column)
+        line.cause.map(i64::from),
+        prev.map(LineDigest::as_str),
+        digest.as_str(),
+        line.salt.0.as_slice()
     )
     .execute(unit.connection())
     .await
-    .map(|_| ())
-    .map_err(|error| of(&error))
+    .map_err(|error| of(&error))?;
+    Ok(digest)
 }
 
 /// Moves `board`'s next number on by `count`, the cards that the unit created on it, in the organisation `org`.

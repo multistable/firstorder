@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and the one organisation that it makes as it starts in `organisation`.
+//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and the organisation that it makes as it starts in `organisation`.
 
 mod organisation;
 mod token;
@@ -47,10 +47,10 @@ pub(crate) async fn fresh() -> TestDatabase {
     .unwrap()
 }
 
-/// The id of the one organisation that the program serves, as access names it.
+/// The id of the organisation that `serve` makes as it starts, as access names it.
 pub(crate) const LOCAL: &str = access_infrastructure::LOCAL;
 
-/// Returns `test` as its migrations' role takes it, bound to the one organisation that the program serves, [`LOCAL`]: what a test builds access's store, and the board's units that it hands that store, from.
+/// Returns `test` as its migrations' role takes it, bound to the organisation that `serve` makes as it starts, [`LOCAL`]: what a test builds access's store, and the board's units that it hands that store, from.
 pub(crate) fn local(test: &TestDatabase) -> Bound {
     access_infrastructure::bound(test.database().clone(), &LOCAL.parse().unwrap())
 }
@@ -260,7 +260,7 @@ async fn serve_runs_accesss_migrations_before_the_boards() {
         .installed(access_infrastructure::HISTORY)
         .await
         .unwrap();
-    let board = test.installed("board_migrations").await.unwrap();
+    let board = test.installed(board_infrastructure::HISTORY).await.unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(ready, 200);

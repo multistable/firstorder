@@ -17,6 +17,8 @@ mod built;
 #[cfg(test)]
 mod census;
 mod places;
+#[cfg(test)]
+mod shells;
 mod stores;
 
 use built::{made_again, seeded};
@@ -80,7 +82,7 @@ fn stopped_by_its_own_tool(tree: &Tree) {
 
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
-/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The faults of TypeScript stand beside the code of the client and of the tools of `ui/`, an import across the edge of a package beside the code of each package of `ui/`, an export that does not state its type beside the kit's, and the faults of CSS among the design system's stylesheets. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The packages of the client and of `ui/` come from the store that the checkout's install filled, and the tools of Python from uv's cache, and no registry is asked. The copy starts with what the checkout built of the crates that the workspace takes from outside it, each file with the time that it has in the checkout, which cargo takes as it takes any build that it judges made, so that the copy builds its own crates and no other again. The test hands the run the pinned tools' folder first on its `PATH`, and then a Node of the machine's own, which refuses, before the caller's.
+/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The faults of TypeScript stand beside the code of the client and of the tools of `ui/`, an import across the edge of a package beside the code of each package of `ui/`, an export that does not state its type beside the kit's, the faults of CSS among the design system's stylesheets, and those of Python under `python/` and beside the scripts of `packaging/`. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The packages of the client and of `ui/` come from the store that the checkout's install filled, and the tools of Python from uv's cache, and no registry is asked. The copy starts with what the checkout built of the crates that the workspace takes from outside it, each file with the time that it has in the checkout, which cargo takes as it takes any build that it judges made, so that the copy builds its own crates and no other again. The test hands the run the pinned tools' folder first on its `PATH`, and then a Node of the machine's own, which refuses, before the caller's.
 ///
 /// Expected behavior:
 /// - the copy's build of its own tool makes nothing again of a crate from outside the workspace, or the test names each that it made;
@@ -404,20 +406,45 @@ fn every_lint_of_the_workspace_has_a_planted_fault() {
     }
 }
 
-/// Writes what `gen` writes once the planted crates have joined the workspace, and plants the stale schema again.
+/// Writes what `gen` writes once the planted crates have joined the workspace, and plants the stale schema and the linked one again. `gen` leaves the planted folder, which no type writes, and fails on it as `gen --check` does.
 fn regenerated(tree: &Tree, tool: &str) {
     // The planted crates join the workspace, and so the map of `crates/`'s hub: `gen` writes their lines, as a change that adds a crate would.
     let generated = tree.run(&format!("{tool} gen"));
-    assert_eq!(generated.exit, Some(0), "{}", generated.err);
+    assert_eq!(generated.exit, Some(2), "{}", generated.err);
+    assert!(
+        generated.err.contains("`contracts/planted`"),
+        "{}",
+        generated.err
+    );
     // It writes the schema back too, whose stale copy is planted again.
     let schema = tree.read("contracts/describe.json");
     tree.write("contracts/describe.json", &(schema + "\n"));
+    // In place of the link it writes a file, and what the link pointed at keeps its bytes; the link is planted again.
+    let link = tree.run("test -L contracts/listing.json");
+    assert_eq!(
+        link.exit,
+        Some(1),
+        "`contracts/listing.json` is still a link"
+    );
+    let listing = tree.read("contracts/listing.json");
+    assert_eq!(tree.read("target/listing.json"), listing);
+    linked(tree);
 }
 
-/// Plants the faults that stand outside the code, and returns where each is: a schema changed without the type that it is written from, and an action taken by its tag, which the member's own check of the workflows refuses.
-fn outside(tree: &Tree) -> [String; 4] {
+/// Puts a link at `contracts/listing.json` in place of the file, to a copy of it in `target/`, whose bytes are what the generator writes.
+fn linked(tree: &Tree) {
+    tree.run("cp contracts/listing.json target/listing.json");
+    tree.run("rm contracts/listing.json");
+    tree.run("ln -s ../target/listing.json contracts/listing.json");
+}
+
+/// Plants the faults that stand outside the code, and returns where each is: a schema changed without the type that it is written from, a folder among the schemas that no type writes, a schema held by a link to an equal copy, and an action taken by its tag, which the member's own check of the workflows refuses.
+fn outside(tree: &Tree) -> [String; 6] {
     let schema = tree.read("contracts/describe.json");
     tree.write("contracts/describe.json", &(schema + "\n"));
+    // An empty folder, so that no check but the generator's reads a file in it.
+    tree.run("mkdir contracts/planted");
+    linked(tree);
     let workflow = "name: a\non: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false\n";
     tree.write(".github/workflows/planted.yml", workflow);
     // A page of `docs/`, whose member owes no check, is held by the repository's checks: a secret, and a dead link of its hub.
@@ -433,6 +460,8 @@ fn outside(tree: &Tree) -> [String; 4] {
     );
     [
         "contracts/describe.json:1: gen".to_owned(),
+        "contracts/planted:1: gen".to_owned(),
+        "contracts/listing.json:1: gen".to_owned(),
         ".github/workflows/planted.yml:8: unpinned-uses".to_owned(),
         "docs/planted.md:1: github-pat".to_owned(),
         format!("docs/AGENTS.md:{line}: GUIDE-001"),

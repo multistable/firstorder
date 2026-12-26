@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
-use std::fmt::Write;
+use std::collections::BTreeSet;
 use std::slice;
 
 use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
-use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, PostgresStore, bound, migrate};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed};
 use sqlx::AssertSqlSafe;
@@ -15,21 +15,29 @@ use sqlx::AssertSqlSafe;
 use crate::apart::id;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 6] = [
+const GRANTED: [(&str, &str, &str); 10] = [
     // `actor`, as the first token keeps its person's actor.
-    (ROLES.callers, "actors", "INSERT"),
+    (TestDatabase::ROLES.callers, "actors", "INSERT"),
     // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
     // read a token's actor.
-    (ROLES.callers, "actors", "SELECT"),
+    (TestDatabase::ROLES.callers, "actors", "SELECT"),
+    // `keep_grant`, as a member is given a role.
+    (TestDatabase::ROLES.callers, "grants", "INSERT"),
+    // `grants` and `grant`, as a caller's grants are read, and a grant to revoke.
+    (TestDatabase::ROLES.callers, "grants", "SELECT"),
+    // `revoke_grant`, as a grant is revoked.
+    (TestDatabase::ROLES.callers, "revocations", "INSERT"),
+    // `grants` and `grant`, which read whether a grant is revoked.
+    (TestDatabase::ROLES.callers, "revocations", "SELECT"),
     // `keep_token`, as the first token is kept.
-    (ROLES.callers, "tokens", "INSERT"),
+    (TestDatabase::ROLES.callers, "tokens", "INSERT"),
     // `token`, as a request's token is read; and `live`, as the first token asks whether
     // an owner holds one.
-    (ROLES.callers, "tokens", "SELECT"),
+    (TestDatabase::ROLES.callers, "tokens", "SELECT"),
     // `platform`, as the platform keeps its own actor.
-    (ROLES.platform, "actors", "INSERT"),
+    (TestDatabase::ROLES.platform, "actors", "INSERT"),
     // `platform`, which reads it back; and `actors`, as the platform reads the policy in force.
-    (ROLES.platform, "actors", "SELECT"),
+    (TestDatabase::ROLES.platform, "actors", "SELECT"),
 ];
 
 /// Every grant that the catalogue holds on a table of the schema `public`, or on one of its columns, to anyone but the table's owner: its grantee, `PUBLIC` where it is every role, the table, followed by `.` and the column for a column's, and the privilege, in that order.
@@ -55,7 +63,11 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 async fn the_database_roles_pass_no_row_rule_by() {
     let empty = Empty::create().await.unwrap();
 
-    let flaws = catalogue(empty.database(), &[ROLES.callers, ROLES.platform]).await;
+    let flaws = catalogue(
+        empty.database(),
+        &[TestDatabase::ROLES.callers, TestDatabase::ROLES.platform],
+    )
+    .await;
     empty.remove().await.unwrap();
 
     assert_eq!(flaws, Ok(vec![]));
@@ -101,7 +113,7 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' role alone writes.
+/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' database role alone writes.
 ///
 /// Scenario: on an empty database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history.
 ///
@@ -151,20 +163,23 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
 /// - the third runs, and the callers' database role finds no token kept.
 #[tokio::test]
 async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
-    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.callers, ROLES.platform])
-        .await
-        .unwrap();
+    let test = TestDatabase::create_with(
+        TestDatabase::TIMEOUTS,
+        &[TestDatabase::ROLES.callers, TestDatabase::ROLES.platform],
+    )
+    .await
+    .unwrap();
     let untold = pg::migrate(test.database(), HISTORY, sqlx::migrate!(), &[]).await;
     let half = pg::migrate(
         test.database(),
         HISTORY,
         sqlx::migrate!(),
-        &[("callers", ROLES.callers)],
+        &TestDatabase::ROLES.told()[..1],
     )
     .await;
     let tables = test.tables().await.unwrap();
-    migrate(test.database(), ROLES).await.unwrap();
-    let callers = test.as_role(ROLES.callers).unwrap();
+    migrate(test.database(), TestDatabase::ROLES).await.unwrap();
+    let callers = test.as_role(TestDatabase::ROLES.callers).unwrap();
     let found = PostgresStore::new(bound(callers, &id("test")))
         .token(&token(1).hash())
         .await;
@@ -179,9 +194,32 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
     assert_eq!(found, Ok(Found::NotKept));
 }
 
+/// The manifest of access's store, whose `told` the check of the queries' descriptions reads.
+const MANIFEST: &str = include_str!("../../Cargo.toml");
+
+/// Access's manifest declares, and its migrations read, the keys of its two database roles that `migrate` tells them, and no other: those of `pg`'s `DatabaseRoles::told`, their one home.
+///
+/// Scenario: the keys of `DatabaseRoles::told` are taken; the store's manifest is read for the keys that it declares its migrations are told, and its migrations for the keys that they read.
+///
+/// Expected behavior:
+/// - the manifest declares those keys, and the migrations read those keys.
+#[test]
+fn the_manifest_and_the_migrations_say_the_keys_that_migrate_tells() {
+    let keys: BTreeSet<String> = TestDatabase::ROLES
+        .told()
+        .iter()
+        .map(|&(key, _)| key.to_owned())
+        .collect();
+
+    let declared = pg::told_declared(MANIFEST);
+    let read = pg::told_read(&sqlx::migrate!());
+
+    assert_eq!([declared, read], [keys.clone(), keys]);
+}
+
 /// The store keeps a token by its hash alone: no column of its row, nor of its actor's, holds the token's text.
 ///
-/// Scenario: an owner's token is kept in a unit, and every row of the tables `tokens` and `actors` is read back as the text of its JSON, its bytes in hexadecimal.
+/// Scenario: an owner's token is kept in a unit, and every row of the tables `tokens` and `actors` is read back as the text of its JSON; the token's hash is written by Postgres as it writes the bytes of a row there.
 ///
 /// Expected behavior:
 /// - the token's row holds its hash;
@@ -207,23 +245,19 @@ async fn the_store_keeps_no_token_but_its_hash() {
     .fetch_all(reading.connection())
     .await
     .unwrap();
+    let hash: String = sqlx::query_scalar("SELECT to_json($1::bytea)::text")
+        .bind(token(1).hash().bytes().as_slice())
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
     reading.finish().await.unwrap();
     empty.remove().await.unwrap();
     let written = token(1).written().to_owned();
     let characters = written.strip_prefix("fo_laptop_acme_").unwrap();
-    let hash = hexadecimal(token(1).hash().bytes());
 
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(rows.iter().any(|row| row.contains(&hash)), "{rows:?}");
     assert!(rows.iter().all(|row| !row.contains(characters)), "{rows:?}");
-}
-
-/// Returns `bytes` in hexadecimal, two digits to a byte.
-fn hexadecimal(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        write!(text, "{byte:02x}").unwrap();
-        text
-    })
 }
 
 /// An actor kept as a release before this one keeps it, by its id and address alone, naming no kind and no organisation, is a person of `local`, the one organisation that every release before this one served.

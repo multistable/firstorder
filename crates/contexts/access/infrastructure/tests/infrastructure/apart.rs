@@ -7,7 +7,7 @@ use std::slice;
 use access_domain::TokenType;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Found, Store};
-use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, LOCAL, PostgresStore, bound, migrate};
 use pg::TestDatabase;
 use sqlx::migrate::Migrator;
@@ -33,7 +33,7 @@ async fn kept(empty: &Empty, organisation: &str, address: &str, n: u8) {
 }
 
 /// Returns the code of the database's error `error`, where it has one.
-fn code(error: &sqlx::Error) -> Option<String> {
+pub(crate) fn code(error: &sqlx::Error) -> Option<String> {
     error.as_database_error()?.code().map(Cow::into_owned)
 }
 
@@ -111,9 +111,12 @@ async fn an_actors_and_a_tokens_rows_are_reached_in_their_organisations_transact
 /// - in `beta`, the token 1 is not kept.
 #[tokio::test]
 async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
-    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[ROLES.callers, ROLES.platform])
-        .await
-        .unwrap();
+    let test = TestDatabase::create_with(
+        TestDatabase::TIMEOUTS,
+        &[TestDatabase::ROLES.callers, TestDatabase::ROLES.platform],
+    )
+    .await
+    .unwrap();
     let before: Vec<_> = sqlx::migrate!()
         .iter()
         .filter(|migration| migration.version < 5)
@@ -123,7 +126,7 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
         test.database(),
         HISTORY,
         Migrator::with_migrations(before),
-        &ROLES.told(),
+        &TestDatabase::ROLES.told(),
     )
     .await
     .unwrap();
@@ -146,20 +149,20 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
     .await
     .unwrap();
     writing.finish().await.unwrap();
-    migrate(test.database(), ROLES).await.unwrap();
+    migrate(test.database(), TestDatabase::ROLES).await.unwrap();
     let in_organisation = |role: &str, key: &str| bound(test.as_role(role).unwrap(), &id(key));
     let grace = email("grace@example.com");
 
-    let local = PostgresStore::new(in_organisation(ROLES.callers, LOCAL));
+    let local = PostgresStore::new(in_organisation(TestDatabase::ROLES.callers, LOCAL));
     let found = local.token(&token(1).hash()).await.unwrap();
     let actors = local.actors(slice::from_ref(&grace)).await.unwrap();
-    let platform = in_organisation(ROLES.platform, LOCAL);
+    let platform = in_organisation(TestDatabase::ROLES.platform, LOCAL);
     let unit = platform.begin().await.unwrap();
     let (_, kept) = PostgresStore::new(platform)
         .platform(unit, actor(3))
         .await
         .unwrap();
-    let other = PostgresStore::new(in_organisation(ROLES.callers, "beta"))
+    let other = PostgresStore::new(in_organisation(TestDatabase::ROLES.callers, "beta"))
         .token(&token(1).hash())
         .await
         .unwrap();

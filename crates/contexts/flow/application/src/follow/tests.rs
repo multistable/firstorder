@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the lines that the engine follows make due, held here since no store keeps a line about the install yet: the board's store keeps each line on a card, so a test through it cannot show one.
+//! What the lines that the engine follows make due, held here since no unit of the board's store writes a line that names no card yet, though the store keeps and feeds one, which makes no card due: a test through the store cannot make one to follow.
 
 use std::num::{NonZeroU16, NonZeroU32};
 
@@ -15,7 +15,7 @@ fn card(n: u8) -> CardId {
     CardId::numbered(n.into())
 }
 
-/// Returns the line numbered `seq`, about `card` where one is given, and about the install where none is.
+/// Returns the line numbered `seq`, about `card` where one is given, and about none where none is.
 fn line(seq: u64, card: Option<CardId>) -> Fed {
     let mut entry = Entry::samples().swap_remove(0);
     entry.seq = number(seq);
@@ -41,9 +41,9 @@ fn number(seq: u64) -> Seq {
     Seq::new(seq).unwrap()
 }
 
-/// Each line that names a card makes it due, whatever its kind; a line about the install makes none due; and the place moves past the last line, whichever it is.
+/// Each line that names a card makes it due, whatever its kind; a line that names none makes none due; and the place moves past the last line, whichever it is.
 ///
-/// Scenario: lines 1 to 4 are about card 1, the install, card 2 in a kind that a newer program wrote, and card 1 again; then line 5, about the install, comes last; then line 6, a newer program's, names no card.
+/// Scenario: lines 1 to 4 are about card 1, no card, card 2 in a kind that a newer program wrote, and card 1 again; then line 5, about no card, comes last; then line 6, a newer program's, names no card.
 ///
 /// Expected behavior:
 /// - lines 1 to 4 make cards 1, 2 and 1 due, and the place moves through line 4;

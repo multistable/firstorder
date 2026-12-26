@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of organisations kept apart: a store keeps and reads the actors and the tokens of its own organisation alone, in units bound to it alone, keeps a platform's actor for each, and locks each one's tokens apart.
+//! The clauses of organisations kept apart: a store keeps and reads the actors, the tokens and the grants of its own organisation alone, in units bound to it alone, keeps a platform's actor for each, and locks each one's tokens and grants apart.
 
+use std::future::Future;
 use std::slice;
 
 use access_domain::{Email, TokenType};
+use wire::access::{GrantGiven, GrantId, OrganisationId};
 use wire::board::ActorId;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, actor, at, case, email, kept, organisation, sure, token,
+    ORGANISATION, OTHER, actor, at, at_board, case, email, given, granted, kept, members,
+    organisation, sure, token,
 };
-use crate::{Found, Store};
+use crate::{Failure, Found, FoundGrant, NOT_ITS_ORGANISATIONS, Store};
 
-/// A unit bound to another organisation than the store's, or to none, is misused by each call that writes or reads in a unit, and by its finishing, and keeps nothing.
+/// A unit bound to another organisation than the store's, or to none, is misused by each call that writes or reads in a unit, and by its finishing, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call: it asks for the platform's actor, for Grace's actor, to keep the actor 1 as a member, to lock the tokens, and to keep the token 1 for the actor 1, in a unit whose tokens `beta`'s store has locked; it is then handed units bound to none, one for each call: it asks for Grace's actor, for the platform's, to keep the actor 1 as a member, to lock the tokens and to keep the token 1 for the actor 1; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
+/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call that [`asked_of_each`] lists, then units bound to none, one for each of the same ten; none of them has taken a lock, so that each call that comes only after one would refuse the unit for its order too, were its organisation not asked first; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
 ///
 /// Expected behavior:
-/// - each of the twelve calls is `Misused`;
+/// - each of the twenty-two calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - no actor of Grace's address is kept in either: the unit of `beta` that `acme`'s store was asked to finish keeps nothing.
 ///
 /// # Panics
@@ -27,40 +30,9 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     let store = stores.store();
     let grace = email("grace@example.com");
     let beta = || stores.begin_in(organisation(OTHER), at(0, 0));
-    let hash = token(1).hash();
 
-    let platform = store.platform(beta().await, actor(1)).await.err();
-    let person = store.actor(beta().await, &grace, actor(1)).await.err();
-    let member = store.member(beta().await, actor(1)).await.err();
-    let live = store
-        .live(beta().await, slice::from_ref(&grace))
-        .await
-        .err();
-    let (locked, _) = sure(
-        stores
-            .store_of(&organisation(OTHER))
-            .live(beta().await, slice::from_ref(&grace))
-            .await,
-        "live",
-    );
-    let kept = store
-        .keep_token(locked, &hash, actor(1), TokenType::Laptop)
-        .await
-        .err();
-    let unbound = store
-        .actor(stores.unbound().await, &grace, actor(1))
-        .await
-        .err();
-    let unbound_platform = store.platform(stores.unbound().await, actor(1)).await.err();
-    let unbound_member = store.member(stores.unbound().await, actor(1)).await.err();
-    let unbound_live = store
-        .live(stores.unbound().await, slice::from_ref(&grace))
-        .await
-        .err();
-    let unbound_kept = store
-        .keep_token(stores.unbound().await, &hash, actor(1), TokenType::Laptop)
-        .await
-        .err();
+    let mut met = asked_of_each(&store, beta).await;
+    met.extend(asked_of_each(&store, || stores.unbound()).await);
     let (written, _) = sure(
         stores
             .store_of(&organisation(OTHER))
@@ -68,8 +40,8 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
             .await,
         "actor",
     );
-    let finished = store.finish(written).await.err();
-    let unbound_finished = store.finish(stores.unbound().await).await.err();
+    met.push(store.finish(written).await.err());
+    met.push(store.finish(stores.unbound().await).await.err());
     let in_acme = sure(store.actors(slice::from_ref(&grace)).await, "actors");
     let in_beta = sure(
         stores
@@ -79,24 +51,127 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
         "actors",
     );
 
-    let cases = [
-        &platform,
-        &person,
-        &member,
-        &live,
-        &kept,
-        &unbound,
-        &unbound_platform,
-        &unbound_member,
-        &unbound_live,
-        &unbound_kept,
-        &finished,
-        &unbound_finished,
-    ]
-    .map(|failure| case(failure.as_ref()));
-    assert_eq!(cases, [Some("Misused"); 12]);
+    let refused = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
+    assert_eq!(met, vec![refused; 22]);
     assert!(in_acme.is_empty(), "{in_acme:?}");
     assert!(in_beta.is_empty(), "{in_beta:?}");
+}
+
+/// Returns what each call of a unit but its finishing and an organisation's making fails with, each in a unit of its own that `begun` begins: it asks for the platform's actor and for Grace's, to keep the actor 1 as a member, to lock the tokens, to keep the token 1 for the actor 1, to lock the grants, for the actor 1's grants and for the grant 1, to keep the grant 1 to the actor 1, and to revoke it.
+async fn asked_of_each<S: Store, B: Future<Output = S::Unit>>(
+    store: &S,
+    begun: impl Fn() -> B,
+) -> Vec<Option<Failure>> {
+    let grace = email("grace@example.com");
+    let hash = token(1).hash();
+    let id = GrantId::numbered(1);
+    vec![
+        store.platform(begun().await, actor(1)).await.err(),
+        store.actor(begun().await, &grace, actor(1)).await.err(),
+        store.member(begun().await, actor(1)).await.err(),
+        store
+            .live(begun().await, slice::from_ref(&grace))
+            .await
+            .err(),
+        store
+            .keep_token(begun().await, &hash, actor(1), TokenType::Laptop)
+            .await
+            .err(),
+        store.lock_grants(begun().await).await.err(),
+        store.grants(begun().await, actor(1)).await.err(),
+        store.grant(begun().await, id).await.err(),
+        store
+            .keep_grant(begun().await, &at_board(1, actor(1), "engineer"), actor(1))
+            .await
+            .err(),
+        store.revoke_grant(begun().await, id, actor(1)).await.err(),
+    ]
+}
+
+/// An organisation's grants are not found under another's, and its revocations revoke none of another's: one grant's id, to one actor's id, is a grant of its own in each organisation.
+///
+/// Scenario: the actor 1 is a member of `acme` and of `beta`; in `acme`, the grant 1 of `engineer` to that member is kept; `beta`'s store reads the grant 1 and the member's grants, then keeps a grant 1 of its own, of `viewer`; `acme`'s grant 1 is revoked; each store reads its grant 1 and its member's grants.
+///
+/// Expected behavior:
+/// - `beta` keeps no grant 1 at first, and its member has none;
+/// - `acme`'s grant 1 is then revoked, and its member has none;
+/// - `beta`'s is live, of `viewer`, and its member's one grant.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_organisations_grants_are_not_found_under_another<S: Stores>(stores: &S) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    let (ours, theirs) = (stores.store(), stores.store_of(&beta));
+    let (id, member) = (GrantId::numbered(1), actor(1));
+    members(stores, &acme, &[member]).await;
+    members(stores, &beta, &[member]).await;
+    let engineer = at_board(1, member, "engineer");
+    let viewer = at_board(1, member, "viewer");
+    given(stores, 0, slice::from_ref(&engineer), member).await;
+
+    let before = grants_in(stores, &beta).await;
+    let unit = stores.begin_in(beta.clone(), at(1, 0)).await;
+    let unit = sure(theirs.lock_grants(unit).await, "lock_grants");
+    let unit = granted(&theirs, unit, slice::from_ref(&viewer), member).await;
+    stores.finish(unit).await;
+    let unit = stores.begin(at(2, 0)).await;
+    let unit = sure(ours.lock_grants(unit).await, "lock_grants");
+    let unit = sure(ours.revoke_grant(unit, id, member).await, "revoke_grant");
+    stores.finish(unit).await;
+    let in_acme = grants_in(stores, &acme).await;
+    let in_beta = grants_in(stores, &beta).await;
+
+    assert_eq!(before, (FoundGrant::NotKept, vec![]));
+    assert_eq!(in_acme, (FoundGrant::Revoked(engineer), vec![]));
+    assert_eq!(in_beta, (FoundGrant::Live(viewer.clone()), vec![viewer]));
+}
+
+/// A grant that another organisation alone keeps is not revoked: its revocation is `Corrupt`, as that of a grant that nobody keeps is, and leaves it live.
+///
+/// Scenario: the actor 1 is a member of `acme` and of `beta`, and the grant 1 of `engineer` to that member is kept in `acme`; a unit of `beta`, whose own store has locked its grants, revokes the grant 1; each store reads the grant 1 and its member's grants.
+///
+/// Expected behavior:
+/// - the revocation is `Corrupt`;
+/// - `acme`'s grant 1 is live, and its member's one grant;
+/// - `beta` keeps no grant 1, and its member has none.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_grant_that_another_organisation_keeps_is_not_revoked<S: Stores>(stores: &S) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    let theirs = stores.store_of(&beta);
+    let member = actor(1);
+    members(stores, &acme, &[member]).await;
+    members(stores, &beta, &[member]).await;
+    let engineer = at_board(1, member, "engineer");
+    given(stores, 0, slice::from_ref(&engineer), member).await;
+
+    let unit = stores.begin_in(beta.clone(), at(1, 0)).await;
+    let unit = sure(theirs.lock_grants(unit).await, "lock_grants");
+    let revoked = theirs
+        .revoke_grant(unit, GrantId::numbered(1), member)
+        .await
+        .err();
+    let in_acme = grants_in(stores, &acme).await;
+    let in_beta = grants_in(stores, &beta).await;
+
+    assert_eq!(case(revoked.as_ref()), Some("Corrupt"));
+    assert_eq!(
+        in_acme,
+        (FoundGrant::Live(engineer.clone()), vec![engineer])
+    );
+    assert_eq!(in_beta, (FoundGrant::NotKept, vec![]));
+}
+
+/// Returns what the organisation `id` keeps of the grant 1, and the live grants of the actor 1 there, as a unit of it reads them.
+async fn grants_in<S: Stores>(stores: &S, id: &OrganisationId) -> (FoundGrant, Vec<GrantGiven>) {
+    let store = stores.store_of(id);
+    let unit = stores.begin_in(id.clone(), at(3, 0)).await;
+    let (unit, found) = sure(store.grant(unit, GrantId::numbered(1)).await, "grant");
+    let (_, live) = sure(store.grants(unit, actor(1)).await, "grants");
+    (found, live)
 }
 
 /// An organisation's actors and tokens are not found under another's: its store reads its own alone, and an address is an actor of its own in each organisation.
@@ -259,6 +334,28 @@ pub async fn one_organisations_tokens_lock_keeps_no_other_waiting<S: Stores>(sto
     drop(holding);
 
     assert_eq!(other, Ok(false));
+}
+
+/// One organisation's grants' lock keeps no unit of another waiting: each organisation's grants are locked apart.
+///
+/// Scenario: a unit of `acme` locks its grants, and holds the lock; while it holds it, a unit of `beta` locks its own.
+///
+/// Expected behavior:
+/// - the unit of `beta` takes its lock at once, where a wait for `acme`'s would end `Busy` past the lock's bound.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn one_organisations_grants_lock_keeps_no_other_waiting<S: Stores>(stores: &S) {
+    let beta = organisation(OTHER);
+    let unit = stores.begin(at(0, 0)).await;
+    let holding = sure(stores.store().lock_grants(unit).await, "lock_grants");
+
+    let unit = stores.begin_in(beta.clone(), at(0, 0)).await;
+    let other = stores.store_of(&beta).lock_grants(unit).await.err();
+    drop(holding);
+
+    assert_eq!(other, None);
 }
 
 /// Returns whether Grace holds a live token in `beta`, as a unit of `beta` asks it, with the case of the failure where it fails.

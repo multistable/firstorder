@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # A log line at `info` or above carries `event = "<a>.<b>"`, its name an identifier or a string:
 # a literal of dotted words, so that a line is counted by what happened. The level is the
-# macro's name, by any path or as a `use` of this file renames it. `event!` names its level as
-# a value, and is not read.
+# macro's name, bare, under `tracing::` or `::tracing::`, or as a `use` of this file renames it.
+# `event!` names its level as a value, and is not read.
 id: LOG-003
 language: rust
 severity: error
@@ -12,20 +12,23 @@ rule:
   kind: macro_invocation
   any:
     - has: { field: macro, regex: '^(::)?(tracing::)?(info|warn|error)$' }
-    - has: { field: macro, kind: identifier, pattern: $NAME }
-      inside:
-        kind: source_file
-        stopBy: end
-        has:
-          kind: use_as_clause
-          stopBy: end
-          has: { field: alias, pattern: $NAME }
-          any:
-            - has: { field: path, regex: '^(::)?tracing::(info|warn|error)$' }
-            - has: { field: path, regex: '^(info|warn|error)$' }
-              inside:
-                kind: use_list
-                inside: { kind: scoped_use_list, has: { field: path, regex: '^(::)?tracing$' } }
+    # In this order: the macro's own name first, so that it is looked for among every new name.
+    - all:
+        - has: { field: macro, kind: identifier, pattern: $NAME }
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              kind: use_as_clause
+              stopBy: end
+              all:
+                - has: { field: alias, pattern: $NAME }
+                - any:
+                    - has: { field: path, regex: '^(::)?tracing::(info|warn|error)$' }
+                    - has: { field: path, regex: '^(info|warn|error)$' }
+                      inside:
+                        kind: use_list
+                        inside: { kind: scoped_use_list, has: { field: path, regex: '^(::)?tracing$' } }
   not:
     has:
       kind: token_tree

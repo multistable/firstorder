@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A share of the processor written as a bare number: here the front's. YAML reads `010` as the
+# octal 8, so a share is taken as a string alone, which YAML reads as it is written.
+# Helm says: at '/front/resources/cpu': got number, want string
+front:
+  resources:
+    cpu: 010

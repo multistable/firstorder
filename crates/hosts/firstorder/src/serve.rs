@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs: its runtime, its database and the database's migrations, the one organisation that it serves, the first token where it is asked for one, its health, the board's endpoints, the engine's loop beside them, and its stop on a signal, which waits for the requests that it is answering, and the engine's beat in flight, within a bound.
+//! The server that `serve` runs: its runtime, its database and the database's migrations, the organisation that `serve` makes as it starts, the first token where it is asked for one, its health, the board's endpoints, which answer for each organisation of the database, the engine's loop beside them, which works in each, and its stop on a signal, which waits for the requests that it is answering, and the engine's beat in flight, within a bound.
 
 mod engine;
 mod first_token;
@@ -25,14 +25,21 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot};
+use wire::access::OrganisationId;
 use wire::{Code, Saying, Served};
 
 use crate::machine::runtime;
 use crate::read::OnGitHub;
-use crate::refusals::{unflowed, unkept, unopened, unstored};
+use crate::refusals::{unflowed, unkept, unmigrated, unopened, unstored};
 
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "serve";
+
+/// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
+const HEALTH: &str = "/healthz";
+
+/// The path at which the server answers whether it can serve, which the chart's probe of readiness asks, as a test of the charts' checks holds.
+const READY: &str = "/readyz";
 
 /// What the program sets of `serve`, which its composition gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,7 +81,7 @@ impl Serve for Server<'_> {
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's and the flow's stores on it bound to the one organisation that it serves, makes that organisation where its policy names an owner and it is not kept already, and takes its policy, writes and keeps the first token where it is asked for one, asks access for the platform's actor, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
+/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's store and access's on it bound to the organisation that `serve` makes as it starts, makes that organisation where its policy names an owner and it is not kept already, and takes its policy, writes and keeps the first token where it is asked for one, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
 ///
 /// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says that it listens only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where. The policy was read and judged before it is handed here.
 async fn served<S, F>(
@@ -108,7 +115,7 @@ where
     migrated(&database, &address).await?;
     let bound = crate::database::local(&database)?;
     let store = PostgresStore::new(bound.clone());
-    let access = access_infrastructure::PostgresStore::new(bound.clone());
+    let access = access_infrastructure::PostgresStore::new(bound);
     organisation::made(&access, &database, &people, &address).await?;
     let policy = board_application::keep_policy_files(&store, &files)
         .await
@@ -116,12 +123,8 @@ where
     if let Some(file) = first_token {
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
-    let engine = engine::engine(store.clone(), access.clone(), &bound, &address, landing).await?;
-    let routes = Router::new()
-        .route("/healthz", get(healthz))
-        .route("/readyz", get(readyz))
-        .with_state(database)
-        .merge(board_api::endpoints(store, access));
+    let engine = engine::engine(&database, landing);
+    let routes = router(stores(database.clone())).with_state(database);
     let stop = stops()?;
     let said = saying(&Saying::Listening {
         address: listened.to_string(),
@@ -150,6 +153,39 @@ where
     })
 }
 
+/// Returns the router that the server serves: the two paths of its health, and the board's endpoints, which ask `stores` for each request. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+fn router(
+    stores: impl Fn(
+        &OrganisationId,
+    ) -> board_api::Stores<PostgresStore, access_infrastructure::PostgresStore>
+    + Clone
+    + Send
+    + Sync
+    + 'static,
+) -> Router<Database> {
+    Router::new()
+        .route(HEALTH, get(healthz))
+        .route(READY, get(readyz))
+        .merge(board_api::endpoints(stores).with_state::<Database>(()))
+}
+
+/// Returns what makes an organisation's stores, the board's and access's, on `database` bound to that organisation, as the endpoints ask it for each request. It takes a clone of the pool and asks the database nothing, so that a request for an organisation that there is none of makes nothing there.
+fn stores(
+    database: Database,
+) -> impl Fn(&OrganisationId) -> board_api::Stores<PostgresStore, access_infrastructure::PostgresStore>
++ Clone
++ Send
++ Sync
++ 'static {
+    move |organisation| {
+        let bound = access_infrastructure::bound(database.clone(), organisation);
+        board_api::Stores {
+            board: PostgresStore::new(bound.clone()),
+            access: access_infrastructure::PostgresStore::new(bound),
+        }
+    }
+}
+
 /// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells as a log line; then ends the loop after its beat in flight, which it waits for `bound` at most, and says a stand-by that this last beat told. Taking the lease is not said.
 ///
 /// # Errors
@@ -163,7 +199,7 @@ async fn beside(
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
     let (halt, halted) = oneshot::channel::<()>();
-    let (standing, mut stands) = mpsc::unbounded_channel::<()>();
+    let (standing, mut stands) = mpsc::unbounded_channel::<Saying>();
     let beating = tokio::spawn(async move {
         // The one place that the loop's ticks are made: as its first beat begins, so that each is counted from when the beat before began.
         let mut ticks = Every::new(Duration::from_secs(RENEW_SECONDS.into()));
@@ -171,8 +207,8 @@ async fn beside(
             let _ = halted.await;
         };
         flow_processes::run(&engine, &mut ticks, halted, |told| {
-            if crate::logging::told(&told).is_some() {
-                let _ = standing.send(());
+            if let Some(said) = crate::logging::told(&told) {
+                let _ = standing.send(said);
             }
         })
         .await;
@@ -183,9 +219,9 @@ async fn beside(
         tokio::select! {
             ended = &mut server => break ended.map_err(|error| Refused::bug(&format!("The server stopped: {error}."))),
             () = &mut cut => break Ok(()),
-            Some(()) = stands.recv() => {
+            Some(said) = stands.recv() => {
                 // A line that did not go out is not said again: the next stand-by says it.
-                let _ = saying(&Saying::StandingBy);
+                let _ = saying(&said);
             }
         }
     };
@@ -193,33 +229,36 @@ async fn beside(
     // The loop ends after its beat in flight, and is ended where that beat runs past the bound.
     let _ = tokio::time::timeout(bound, beating).await;
     // What the last beat told is said too: a stand-by that began as the server ended.
-    while stands.try_recv().is_ok() {
-        let _ = saying(&Saying::StandingBy);
+    while let Ok(said) = stands.try_recv() {
+        let _ = saying(&said);
     }
     ended
 }
 
-/// Brings the tables of the database at `address` to the program's: access's migrations first, then the board's, then the flow's, bottom-up, as the contexts import one another, so that a table of the board may name one of access's.
+/// Brings the tables of the database at `address` to the program's: access's migrations first, then the board's, then the flow's, bottom-up, as the contexts import one another, so that a table of the board may name one of access's. A database that the board's would refuse, since its log holds lines kept without a digest, is refused before any of them runs, and is left as it was.
+///
+/// The server runs every context's store today as the one database role that it connects as, the migrations', which owns the tables, and so holds every right on them, whatever is granted, and is bound by no row rule; so each context's migrations are told that role for the callers' and for the platform's alike. That a store is run as either of those two is designed and not built. `doctor --replay` runs the board's store too, as whatever database role the address that it is given names.
 ///
 /// # Errors
 ///
-/// `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
+/// `usage` where the log holds lines kept without a digest; `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
 async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refused>> {
-    // The front serves the callers, and the engine the platform. Both run as the one role
-    // that the server connects as, the migrations' role, until each runs as a database
-    // role of its own, so access's migrations are told that role for each.
     let role = database.role();
     let roles = DatabaseRoles {
         callers: &role,
         platform: &role,
     };
+    let refused = |failure| unmigrated(failure, address, COMMAND);
+    board_infrastructure::migratable(database)
+        .await
+        .map_err(refused)?;
     access_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unkept(failure, address, "Access's migrations", COMMAND))?;
-    board_infrastructure::migrate(database)
+    board_infrastructure::migrate(database, roles)
         .await
-        .map_err(|failure| unstored(failure, address, "The board's migrations", COMMAND))?;
-    flow_infrastructure::migrate(database)
+        .map_err(refused)?;
+    flow_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unflowed(failure, address, "The flow's migrations", COMMAND))
 }

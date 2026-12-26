@@ -9,15 +9,20 @@ use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
 
-use crate::{Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Wanted};
+use crate::{
+    Chained, Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Wanted,
+};
+
+/// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
+pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit writes and reads the log, the cards, the policies and the keys of its own organisation alone.";
 
 /// The board's store, of one organisation: what keeps its log, its cards, its policies and the receipts of its commands' keys. It keeps and reads no other organisation's.
 ///
 /// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order: a policy that it keeps comes before them all; then its command's key, one at most; then its boards', each by ascending id; then its cards', each card that its lines touch by ascending id; then those of the other contexts that write in the unit; then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time; and it keeps its command's receipt last. A call out of that order fails with [`Failure::Misused`], so that two units never wait on each other.
 ///
-/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, [`Store::finish`] among them, is [`Failure::Misused`], and writes nothing.
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, its order among them, and writes nothing.
 ///
-/// The reads that need no unit, [`Store::read_card`], [`Store::follow`] and [`Store::replay`], each take a connection of their own.
+/// The reads that need no unit, [`Store::read_card`], [`Store::follow`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
     /// A unit of the store. Another context's store that names the same unit writes in it, so that what it keeps is kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
     type Unit: Send;
@@ -70,6 +75,17 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Read>), Failure>> + Send;
 
+    /// Locks `card` as kept where no other unit holds its lock, and else answers at once: it never waits for another unit, and meets no failure for a lock that another unit holds. It takes the card's place among the unit's locks, as [`Store::lock`] does, and answers what [`Locking`] says.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] after a card of a greater id, after the time was read, after the head, or for a card that the unit skipped; [`Failure::Corrupt`] as [`Store::lock`]; [`Failure::Busy`] or [`Failure::Lost`] as anywhere, but never for a lock that another unit holds.
+    fn lock_if_free(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> impl Future<Output = Result<Locking<Self::Unit>, Failure>> + Send;
+
     /// Returns every line of `card`, in the card's order, as the unit sees them. Misused without the card's lock.
     ///
     /// # Errors
@@ -102,11 +118,11 @@ pub trait Store: Send + Sync {
         wanted: &Wanted,
     ) -> impl Future<Output = Result<(Self::Unit, Facts), Failure>> + Send;
 
-    /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks, and holds it until the unit finishes; gives each line the next `seq` under it, never one taken from a sequence, the next revision of its card and the unit's time; keeps of each card that the lines touch its board, its number and its revision, since a card is read by folding its lines; and moves each board's next number on by the cards that the lines create.
+    /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks, and holds it until the unit finishes; gives each line the next `seq` under it, never one taken from a sequence, the next revision of its card and the unit's time; keeps with it a salt drawn for it alone, the digest of the line before it, none for an organisation's first, and its own digest, as the board's domain works each out; keeps of each card that the lines touch its board, its number and its revision, since a card is read by folding its lines; and moves each board's next number on by the cards that the lines create.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not named by [`Store::lock`], for a card created without its board's lock, or for a line other than its creation on a card that the store does not hold and no line before it creates; [`Failure::Raced`] where another unit kept a card of the same id first, on another board; [`Failure::Corrupt`] for a number past its bound; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] before the time was read, for a line on a card that the unit has not named by [`Store::lock`], for a card created without its board's lock, for a line other than its creation on a card that the store does not hold and no line before it creates, or for a line that has no canonical text, as one whose payload holds a fraction; [`Failure::Raced`] where another unit kept a card of the same id first, on another board; [`Failure::Corrupt`] for a number past its bound, where the log lacks the line that its head says is its last, or where the system gives no random bytes for a line's salt; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn append(
         &self,
         unit: Self::Unit,
@@ -186,10 +202,32 @@ pub trait Store: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Followed, Failure>> + Send;
 
+    /// Returns the run of the organisation's lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, each as its row keeps it, with its digests and its salt, outside any unit: what the check of the log's chain takes, [`Chained::verify`]. A line of a kind that this program does not know is there as any other. A row that does not read as a line ends the run, which names it, and is never passed over. A caller that reads the log a part at a time asks for the lines after the tip that the part before reached; and one that asks whether a line was taken from the log's end compares the last tip with the head that [`Store::follow`] answers.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where a row's number is no line's; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn chained(
+        &self,
+        after: Option<Seq>,
+        limit: NonZeroU16,
+    ) -> impl Future<Output = Result<Chained, Failure>> + Send;
+
     /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it.
     ///
     /// # Errors
     ///
     /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn replay(&self) -> impl Future<Output = Result<Replay, Failure>> + Send;
+}
+
+/// What [`Store::lock_if_free`] found of a card's lock, each with the unit, `U`, that asked: one of three, none of them a failure.
+#[derive(Debug)]
+pub enum Locking<U> {
+    /// The unit locked the card, and holds it until it ends: the card, folded from its lines, as [`Store::lock`] reads it.
+    Locked(U, Read),
+    /// Another unit holds the card's lock, which the unit skipped: it holds nothing of the card, and may go on to a card of a greater id, or to its end, but never back to this card.
+    Elsewhere(U),
+    /// The store holds no such card: the unit may create it, under its board's lock, as after [`Store::lock`].
+    NoCard(U),
 }

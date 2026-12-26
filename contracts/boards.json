@@ -103,32 +103,37 @@
         "prefix": {
           "type": "string",
           "description": "The letters that open the keys of the board's cards, one or more capitals from A to Z; set when the board is made, and never changed. Absent where it is the id's letters, in capitals.",
-          "pattern": "^[A-Z]+$"
+          "pattern": "^[A-Z]+$",
+          "x-default-from": "binary"
         },
         "hidden": {
           "type": "boolean",
-          "description": "Whether the board is left out of the lists that show every board. Absent where the default board's word holds."
+          "description": "Whether the board is left out of the lists that show every board. Absent where the default board's word holds.",
+          "x-default-from": "binary"
         },
         "columns": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/Column"
           },
-          "description": "The board's columns, each with its name and its role (of a column). Absent where the default board's hold."
+          "description": "The board's columns, each with its name and its role (of a column). Absent where the default board's hold.",
+          "x-default-from": "binary"
         },
         "types": {
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Type"
           },
-          "description": "The types of card that the board takes, each with what the board says of it. Absent where the default board's hold."
+          "description": "The types of card that the board takes, each with what the board says of it. Absent where the default board's hold.",
+          "x-default-from": "binary"
         },
         "reopen_within_days": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0,
           "maximum": 4294967295,
-          "description": "How many whole days after its close a card may be taken back into work; a day is 24 hours. Absent where the default board's holds."
+          "description": "How many whole days after its close a card may be taken back into work; a day is 24 hours. Absent where the default board's holds.",
+          "x-default-from": "binary"
         }
       },
       "description": "What a client writes of a board: each field that it gives, and none that it leaves out."

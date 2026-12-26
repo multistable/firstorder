@@ -10,10 +10,11 @@ use crate::UNJUDGED;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::members;
 use crate::registry::design::{self, INDEX};
+use crate::registry::judged::Scope;
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
-const TOOLS: [(&str, &str); 19] = [
+const TOOLS: [(&str, &str); 21] = [
     (
         "betterleaks/",
         "`{rule}` is a rule of https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml",
@@ -56,7 +57,7 @@ const TOOLS: [(&str, &str); 19] = [
     ),
     (
         "ruff/unformatted",
-        "ruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file that the check reads as the settings of `python/pyproject.toml` ask",
+        "ruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file under `python/` as the settings of `python/pyproject.toml` ask, and the same with `--config pyproject.toml ../packaging` every file under `packaging/`",
     ),
     (
         "ruff/invalid-syntax",
@@ -69,6 +70,14 @@ const TOOLS: [(&str, &str); 19] = [
     (
         "tsc/",
         "https://www.typescriptlang.org/tsconfig/, for what `tsconfig.base.json` asks of the compiler: the message of `{rule}` says what does not agree",
+    ),
+    (
+        "ty/invalid-syntax",
+        "ty could not read the file as Python: the message names what did not parse, and where",
+    ),
+    (
+        "ty/",
+        "`uv run --directory python --locked ty explain rule {rule}` says what the rule asks, and why; `python/pyproject.toml` makes every rule of ty's an error",
     ),
     (
         "rustc/E",
@@ -141,8 +150,18 @@ pub(crate) fn run(
     .map(|()| UNJUDGED)
 }
 
-/// Returns a rule of ours as a finding of it, at the first file that holds it.
+/// Returns a rule of ours as a finding of it, at the first file that holds it: with the fault that it refuses, or, for a judged rule, what a model is asked it of, and its cases.
 fn said(id: &str, entry: &Entry) -> Finding {
+    let case = &entry.case;
+    let case = if entry.judged.is_empty() {
+        format!("A fault that it refuses: `{case}`.")
+    } else {
+        let scopes: Vec<String> = entry.judged.iter().map(Scope::said).collect();
+        let scopes = scopes.join("; of ");
+        format!(
+            "It is for a model to judge, as advice that gates nothing, of {scopes}. Its cases: `{case}`."
+        )
+    };
     let shown = match entry.shown.join("`, `") {
         none if none.is_empty() => none,
         names => format!(" Its findings carry the name of the lint that holds it: `{names}`."),
@@ -155,9 +174,8 @@ fn said(id: &str, entry: &Entry) -> Finding {
         line: 1,
         rule: id.to_owned(),
         message: format!(
-            "{}{shown} A fault that it refuses: `{}`.{unseen}",
-            sentence(&format!("{rule}, {because}")),
-            entry.case
+            "{}{shown} {case}{unseen}",
+            sentence(&format!("{rule}, {because}"))
         ),
         fix: sentence(&entry.fix),
     }

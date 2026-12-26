@@ -3,11 +3,13 @@
 
 #[cfg(test)]
 mod default;
+#[cfg(test)]
+mod limits;
 
 use firstorder_wire::Sample;
 use firstorder_wire::access::Kind;
 use firstorder_wire::policy::{
-    Acceptance, ActorName, Boards, People, Repositories, Requirement, Setter, Tags,
+    Acceptance, ActorName, Boards, Limits, People, Repositories, Requirement, Setter, Tags,
 };
 use serde::de::DeserializeOwned;
 use toml::{Table, Value};
@@ -96,6 +98,10 @@ means = "A small change for a newcomer."
 [tag.paused]
 means = "Paused by a person."
 hold = { what = "turns" }
+
+[tag.quarantined]
+means = "Put aside until an engineer has looked."
+hold = { what = "turns" }
 "#;
 
 /// The repositories file that the second sample of [`Repositories`] is.
@@ -115,6 +121,12 @@ name = "multistable/infrastructure"
 required = ["plan"]
 merge = "direct"
 applied_by = "apply/"
+"#;
+
+/// The limits file that the second sample of [`Limits`] is.
+const LIMITS: &str = r#"
+[turn]
+least_dollars = "1.50"
 "#;
 
 /// Returns the refusal's message of reading `text` as a `T`, which must be refused.
@@ -207,10 +219,10 @@ fn one_tag(line: &str) -> String {
 
 /// Each file of the policy reads as written, and a key left out means what its type says.
 ///
-/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, and a repositories file of three repositories, the last of which names its apply, are each read; then an empty repositories file.
+/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, a repositories file of three repositories, the last of which names its apply, and a limits file that says the least that a turn may start with, are each read; then an empty repositories file.
 ///
 /// Expected behavior:
-/// - each reads as its type's sample, the board shown and the tags that leave out `set_by`, `require` and `fake` with none;
+/// - each reads as its type's sample, the board shown, the tags that leave out `set_by`, `require` and `fake` with none, and the least a dollar and a half;
 /// - the repositories in the file's order, the first merged through a queue and the last applied by the statuses that begin `apply/`; and the empty file as no repository.
 #[test]
 fn each_file_reads_as_written() {
@@ -231,6 +243,10 @@ fn each_file_reads_as_written() {
         People::samples()[0]
     );
     assert_eq!(toml::from_str::<Tags>(TAGS).unwrap(), Tags::samples()[0]);
+    assert_eq!(
+        toml::from_str::<Limits>(LIMITS).unwrap(),
+        Limits::samples()[1]
+    );
 }
 
 /// A misspelt key refuses its whole file, so that a misspelt rule is never read as no rule.
@@ -268,11 +284,11 @@ fn a_misspelt_key_refuses_its_whole_file() {
 
 /// A key that no type knows refuses its whole file in every table of it, so that a rule written in the wrong place is never read as no rule.
 ///
-/// Scenario: in each table of the four sample files but the two whose keys are names, a board's types and the declared tags, a key of its own is planted in turn, and the file is read.
+/// Scenario: in each table of the five sample files but the two whose keys are names, a board's types and the declared tags, a key of its own is planted in turn, and the file is read.
 ///
 /// Expected behavior:
 /// - each planting is refused, and its refusal names the planted key;
-/// - the board file holds 14 such tables, the people file 6, the tags file 17 and the repositories file 4.
+/// - the board file holds 14 such tables, the people file 6, the tags file 19, the repositories file 4 and the limits file 2.
 #[test]
 fn a_key_planted_in_any_table_refuses_its_file() {
     assert_eq!(
@@ -281,8 +297,9 @@ fn a_key_planted_in_any_table_refuses_its_file() {
             plant_in_each_table::<People>(PEOPLE),
             plant_in_each_table::<Tags>(TAGS),
             plant_in_each_table::<Repositories>(REPOSITORIES),
+            plant_in_each_table::<Limits>(LIMITS),
         ],
-        [14, 6, 17, 4]
+        [14, 6, 19, 4, 2]
     );
 }
 

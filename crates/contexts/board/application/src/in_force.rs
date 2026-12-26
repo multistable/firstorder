@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy in force: the last that the store kept, read for each request into what judges it, with each person of the policy by the actor that access keeps for their address.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use access_application::{Email, roles};
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
 use board_ports::{Failure, Store};
 use wire::access::Role as PersonRole;
 use wire::board::{ActorId, TagName};
-use wire::policy::{self, Policy, Requirement, Tag};
+use wire::policy::{self, People, Policy, Requirement, Tag};
 
 use crate::failed::before_finish;
 use crate::judging::Judging;
@@ -29,7 +29,7 @@ pub async fn judging<S: Store, A: access_application::Store>(
 
 /// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address. It keeps nothing between two requests, so that a policy that another program kept since judges the next one.
 ///
-/// A person whom the policy lists and who has no actor yet holds no role, is none of the round robin's engineers, leads no route, sets no tag and accepts no card, until they have one: only an actor shows a token. Every engineer is present, since no one is away until the program is told so.
+/// A person whom the policy lists and who has no actor yet holds no role, is none of the round robin's engineers, leads no route, sets no tag, accepts no card and owns none, until they have one: only an actor shows a token. Every engineer is present, since no one is away until the program is told so.
 ///
 /// # Errors
 ///
@@ -63,8 +63,9 @@ pub async fn read_judging<S: Store, A: access_application::Store>(
         policy: kept.number,
         boards: policy.boards.board.clone(),
         tags: declared(&policy, &actors),
-        engineers: engineers(&policy, &actors),
+        engineers: engineers(&policy.people, &actors),
         roles: roles(&policy.people, &actors),
+        first_owner: first_owner(&policy.people, &actors),
     })
 }
 
@@ -93,18 +94,31 @@ pub fn access_failed(failure: access_application::Failure) -> Failure {
     }
 }
 
-/// Returns the round robin's engineers: the people whom `people.toml` lists as engineers, in its order, each that has an actor, and each present.
-fn engineers(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer> {
-    policy
-        .people
-        .person
-        .iter()
-        .filter(|person| person.role == PersonRole::Engineer)
-        .filter_map(|person| actors.get(&Email::read(&person.email)))
+/// Returns the round robin's engineers: the people of `people` whose role is engineer, as [`of_role`] lists them, each present.
+fn engineers(people: &People, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer> {
+    of_role(people, actors, PersonRole::Engineer)
+        .into_iter()
         .map(|actor| Engineer {
-            actor: *actor,
+            actor,
             presence: Presence::Present,
         })
+        .collect()
+}
+
+/// Returns the first person of `people` whose role is owner, access's role, as [`of_role`] lists them, so that whoever owns a channel may own a card. None where no owner has an actor.
+fn first_owner(people: &People, actors: &BTreeMap<Email, ActorId>) -> Option<ActorId> {
+    of_role(people, actors, PersonRole::Owner).first().copied()
+}
+
+/// Returns the people of `people` whose role is `role` and who have an actor, in its order. A person whom it lists twice has the role of their first line, as [`roles`] gives it, and stands here once, at that line.
+fn of_role(people: &People, actors: &BTreeMap<Email, ActorId>, role: PersonRole) -> Vec<ActorId> {
+    let roles = roles(people, actors);
+    let mut listed = BTreeSet::new();
+    people
+        .person
+        .iter()
+        .filter_map(|person| actors.get(&Email::read(&person.email)).copied())
+        .filter(|actor| roles.get(actor) == Some(&role) && listed.insert(*actor))
         .collect()
 }
 

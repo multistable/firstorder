@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases as one value: what the engine's loop calls, each beat, and the value that fills it, which holds the stores, landing and the platform's actor. It holds no policy: each advance reads the one in force.
+//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, reads which organisations have work and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine follows, looks and advances. Neither holds a policy: each advance reads the one in force.
 
 use std::future::Future;
 use std::num::NonZeroU16;
+use std::sync::Arc;
 
 use board_application::{Store, access};
 use flow_domain::{Lease, LeaseNumber};
 use landing_application::{Asking, Landing};
+use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, LinkAdded};
 
 use crate::{
     Advanced, Failure, Following, Look, Reading, advance, cards_due, follow_once, hold_lease, look,
+    organisations_with_work,
 };
 
-/// The engine's use cases, as one value that holds what they run on: the loop calls it, and knows no store.
+/// The engine's use cases of the whole cell, as one value that holds what they run on: the loop calls it, and knows no store. What the engine does in an organisation goes through the value that [`Engine::in_organisation`] gives of that one, so that no call mixes two organisations' stores.
 pub trait Engine: Send + Sync {
+    /// The engine's use cases in one organisation.
+    type Within: InOrganisation;
+
     /// Holds the engine's lease, as [`hold_lease`](crate::hold_lease) does: renews the lease numbered `mine` where it still stands, or claims one where the last ran out. None where another engine's lease stands.
     ///
     /// # Errors
@@ -25,7 +31,29 @@ pub trait Engine: Send + Sync {
         mine: Option<LeaseNumber>,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send;
 
-    /// Follows the log once for the lease numbered `lease`, at most `limit` lines, as [`follow_once`](crate::follow_once) does.
+    /// Returns each organisation of the cell that has work, once, by ascending id, as [`organisations_with_work`](crate::organisations_with_work) does.
+    ///
+    /// # Errors
+    ///
+    /// As [`organisations_with_work`](crate::organisations_with_work) fails.
+    fn organisations_with_work(
+        &self,
+    ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send;
+
+    /// Returns the engine's use cases in `organisation`, as [`Organisations::parts`] gives them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Organisations::parts`] fails.
+    fn in_organisation(
+        &self,
+        organisation: &OrganisationId,
+    ) -> impl Future<Output = Result<Self::Within, Failure>> + Send;
+}
+
+/// The engine's use cases in one organisation, as one value that holds what they run on, that organisation's alone.
+pub trait InOrganisation: Send + Sync {
+    /// Follows the organisation's log once for the lease numbered `lease`, at most `limit` lines, as [`follow_once`](crate::follow_once) does.
     ///
     /// # Errors
     ///
@@ -36,7 +64,7 @@ pub trait Engine: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Following, Failure>> + Send;
 
-    /// Returns at most `limit` of the cards that are due by the store's time now, the earliest due first, as [`cards_due`] does.
+    /// Returns at most `limit` of the organisation's cards that are due by the store's time now, the earliest due first, as [`cards_due`] does.
     ///
     /// # Errors
     ///
@@ -53,7 +81,7 @@ pub trait Engine: Send + Sync {
     /// Reads the pulls that `links` name, in one asking of the forge, outside any unit, as landing's [`Landing::read`] does.
     fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a;
 
-    /// Advances `card` for the lease numbered `lease`, with what the beat read of its pulls, `reading`, as [`advance`](crate::advance) does, under the policy in force.
+    /// Advances `card` for the lease numbered `lease`, with what the beat read of its pulls, `reading`, as [`advance`](crate::advance) does, under the organisation's policy in force.
     ///
     /// # Errors
     ///
@@ -66,7 +94,62 @@ pub trait Engine: Send + Sync {
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send;
 }
 
-/// The engine's parts, what its use cases run on: the board's store, the flow's, access's, landing over the forge that the program built, and the platform's actor. It is the value that the program hands its loop. It holds no policy, so that each advance is judged by the one in force.
+/// What gives the engine's parts in one organisation. The program fills it, since it alone names each context's store and binds them to one organisation.
+pub trait Organisations: Send + Sync {
+    /// The engine's parts in one organisation.
+    type Parts: InOrganisation;
+
+    /// Returns the engine's parts in `organisation`: its stores, each bound to it, and its platform's actor, which is read here, once for the value.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Board`] where the platform's actor is not read or kept, and [`Failure::NoActor`] where no id is given for one that is not kept yet.
+    fn parts(
+        &self,
+        organisation: &OrganisationId,
+    ) -> impl Future<Output = Result<Self::Parts, Failure>> + Send;
+}
+
+/// The engine's parts in the whole cell: the cell's side of the board's store and of the flow's, each bound to no organisation, and what gives its parts in one organisation. It is the value that the program hands its loop.
+pub struct CellParts<B, F, O> {
+    /// The cell's side of the board's store, which reads every organisation's head.
+    pub board: B,
+    /// The cell's side of the flow's store, which keeps the lease, and reads every organisation's place and which hold cards due.
+    pub flow: F,
+    /// What gives the engine's parts in one organisation.
+    pub organisations: O,
+}
+
+impl<B, F, O> Engine for CellParts<B, F, O>
+where
+    B: board_application::Cell,
+    F: flow_ports::Cell,
+    O: Organisations,
+{
+    type Within = O::Parts;
+
+    fn hold(
+        &self,
+        mine: Option<LeaseNumber>,
+    ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
+        hold_lease(&self.flow, mine)
+    }
+
+    fn organisations_with_work(
+        &self,
+    ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send {
+        organisations_with_work(&self.board, &self.flow)
+    }
+
+    fn in_organisation(
+        &self,
+        organisation: &OrganisationId,
+    ) -> impl Future<Output = Result<O::Parts, Failure>> + Send {
+        self.organisations.parts(organisation)
+    }
+}
+
+/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's and access's, each of that organisation, landing over the forge that the program built, which every organisation's parts share, and the organisation's platform's actor. It holds no policy, so that each advance is judged by the one in force.
 pub struct EngineParts<B, F, A> {
     /// The board's store.
     pub board: B,
@@ -75,24 +158,17 @@ pub struct EngineParts<B, F, A> {
     /// Access's store, which keeps the actor of each person of the policy.
     pub access: A,
     /// Landing, over the forge that the program built.
-    pub landing: Landing,
-    /// The platform's actor, which the platform's moves are made by.
+    pub landing: Arc<Landing>,
+    /// The organisation's platform's actor, which the platform's moves are made by.
     pub actor: ActorId,
 }
 
-impl<B, F, A> Engine for EngineParts<B, F, A>
+impl<B, F, A> InOrganisation for EngineParts<B, F, A>
 where
     B: Store,
     F: flow_ports::Store<Unit = B::Unit>,
     A: access::Store,
 {
-    fn hold(
-        &self,
-        mine: Option<LeaseNumber>,
-    ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
-        hold_lease(&self.board, &self.flow, mine)
-    }
-
     fn follow(
         &self,
         lease: LeaseNumber,

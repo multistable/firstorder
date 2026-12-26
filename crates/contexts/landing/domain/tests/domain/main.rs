@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Landing's rules against the laws of `docs/spec/landing.md`: the cards that a pull is for, what an open pull touches, what keeps an open pull from merging, the flaws of a change, the order of its repositories, the verdict on it, the state of a pull that its card's log is owed, and what landing refuses in a policy.
+//! Landing's rules against the laws of `docs/spec/landing.md`: the cards that a pull is for, what an open pull touches, what keeps an open pull from merging, the flaws of a change, the order of its repositories, the verdict on it, the state of a pull that its card's log is owed, what landing refuses in a policy, whether a push to a branch starts a repository's workflow, and the names of a delivery (of the forge).
 
 #[cfg(test)]
 mod cards;
+#[cfg(test)]
+mod delivery;
 #[cfg(test)]
 mod fixtures;
 #[cfg(test)]
@@ -23,3 +25,5 @@ mod touches;
 mod verdict;
 #[cfg(test)]
 mod whose;
+#[cfg(test)]
+mod workflows;

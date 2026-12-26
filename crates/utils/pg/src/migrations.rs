@@ -1,31 +1,70 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A context's history of migrations: each context runs its own through one function, and keeps their history in a table of its own, so that each numbers its migrations from 1.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use sqlx::migrate::{Migrate, MigrateError, Migrator};
 
-use crate::{Database, Failure, Reading, Transaction};
+use crate::{Bound, Database, Failure, Reading, Transaction};
 
 /// The start of each setting under which a run of migrations tells them a role's name: the caller's key follows it.
 pub const TOLD: &str = "firstorder.";
 
-/// Two roles' names that a run of migrations is told together, under the keys `callers` and `platform`, each as [`TOLD`] and its key, by [`DatabaseRoles::told`]. What each role may do is its caller's to say.
+/// The names of the callers' role and of the platform's, which a run of migrations is told together, each as [`TOLD`] and its key, under the keys that [`DatabaseRoles::told`] says. What each role may do is its caller's to say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DatabaseRoles<'a> {
-    /// The name told under the key `callers`.
+    /// The callers' role: the role under which a request for one key runs.
     pub callers: &'a str,
-    /// The name told under the key `platform`.
+    /// The platform's role: the role under which a program's own work runs, which may read across keys where it is bound to none.
     pub platform: &'a str,
 }
 
 impl<'a> DatabaseRoles<'a> {
-    /// Returns each name under its key, `callers` and `platform`, as [`migrate`] tells them: the keys that a crate whose migrations grant to both declares as `told` under `[package.metadata.migrations]`.
+    /// Returns each name under its key, `callers` and `platform`, as [`migrate`] tells them: the one home of the two keys. A crate whose migrations grant to both declares the same keys as `told` under `[package.metadata.migrations]`, and its migrations read each as [`TOLD`] and its key; its test holds both to these, by [`told_declared`] and [`told_read`].
     #[must_use]
     pub const fn told(self) -> [(&'static str, &'a str); 2] {
         [("callers", self.callers), ("platform", self.platform)]
     }
+}
+
+/// The table of a manifest under which a crate declares the keys that its migrations are told.
+const DECLARED: &str = "[package.metadata.migrations]";
+
+/// Returns the keys that `manifest`, a crate's manifest, declares that its migrations are told, in the order of their names: each quoted key of the line `told = [...]` of the table `[package.metadata.migrations]`, where the list stands on that one line; none where the table holds no such line. A key written otherwise, or a list over several lines, reads as another key or as none, so that a test that holds them to [`DatabaseRoles::told`] fails.
+#[must_use]
+pub fn told_declared(manifest: &str) -> BTreeSet<String> {
+    let mut declaring = false;
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') {
+            declaring = line == DECLARED;
+            continue;
+        }
+        let list = line
+            .strip_prefix("told = [")
+            .and_then(|rest| rest.strip_suffix(']'));
+        if let (true, Some(list)) = (declaring, list) {
+            return list
+                .split(',')
+                .map(|key| key.trim().trim_matches('"').to_owned())
+                .filter(|key| !key.is_empty())
+                .collect();
+        }
+    }
+    BTreeSet::new()
+}
+
+/// Returns the keys under which `migrations` read a told role's name, each once, in the order of their names: the text after [`TOLD`] in each `current_setting('firstorder.` of their statements, up to its quote, but the key's own setting, [`Bound::SETTING`], which a row rule reads and no run is told. A test holds them to [`DatabaseRoles::told`], so that a migration that reads another key is named by its key, and not only by its failure as it runs.
+#[must_use]
+pub fn told_read(migrations: &Migrator) -> BTreeSet<String> {
+    let opening = format!("current_setting('{TOLD}");
+    migrations
+        .iter()
+        .flat_map(|migration| migration.sql.as_str().split(opening.as_str()).skip(1))
+        .filter_map(|after| after.split_once('\'').map(|(key, _)| key))
+        .filter(|key| format!("{TOLD}{key}") != Bound::SETTING)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Why a context's migrations did not run, or why [`fits`] could not say whether they fit, from a closed set. A run that did not end well kept nothing: no migration, and no history of one.

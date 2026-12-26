@@ -33,6 +33,8 @@ pub enum Code {
     NoCheck,
     /// The card carries no tag of this name.
     NoTag,
+    /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said.
+    NoOrganisation,
     /// The tag cannot stand beside a tag that the card already has.
     TagConflict,
     /// A hold on the card stops what was asked.
@@ -83,8 +85,10 @@ pub enum Code {
     PersonOnly,
     /// No one may waive this check: continuous integration, a sign-off or an approval.
     NeverWaivable,
-    /// The cited words are not an engineer's, and only an engineer's accept a card.
+    /// The actor named, or the author of the cited words, is no engineer of the policy.
     NotAnEngineer,
+    /// The actor named as the card's owner may not own a card on its board.
+    NotAnOwner,
     /// The cited words are not the reporter's, and only the reporter's drop a card.
     NotTheReporter,
     /// Another manager manages the object, and only it writes the object or hands it over; `details` names it.
@@ -133,7 +137,7 @@ pub enum Code {
     PieceCycle,
     /// A milestone follows an id that is no piece of the plan, nor a piece already cut.
     MilestoneFollowsUnknown,
-    /// A milestone's signer is no person of the organisation, or is the project's owner where the project has none.
+    /// A milestone's signer is a person, named by their id, who is none of the organisation's.
     SignerUnknown,
     /// A piece or a milestone takes an id that an earlier revision of the plan held and a later one dropped.
     PieceIdReused,
@@ -168,6 +172,7 @@ impl Code {
         Self::NoLink,
         Self::NoCheck,
         Self::NoTag,
+        Self::NoOrganisation,
         Self::TagConflict,
         Self::Held,
         Self::AlreadySettled,
@@ -194,6 +199,7 @@ impl Code {
         Self::PersonOnly,
         Self::NeverWaivable,
         Self::NotAnEngineer,
+        Self::NotAnOwner,
         Self::NotTheReporter,
         Self::ManagedElsewhere,
         Self::NotCitable,
@@ -241,7 +247,8 @@ impl Code {
             | Self::NoAsk
             | Self::NoLink
             | Self::NoCheck
-            | Self::NoTag => Class::NotFound,
+            | Self::NoTag
+            | Self::NoOrganisation => Class::NotFound,
             Self::TagConflict
             | Self::Held
             | Self::AlreadySettled
@@ -270,6 +277,7 @@ impl Code {
             | Self::PersonOnly
             | Self::NeverWaivable
             | Self::NotAnEngineer
+            | Self::NotAnOwner
             | Self::NotTheReporter
             | Self::ManagedElsewhere => Class::Forbidden,
             Self::NotCitable

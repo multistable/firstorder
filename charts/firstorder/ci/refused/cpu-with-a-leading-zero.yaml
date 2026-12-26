@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A share of the processor with a leading zero, which YAML reads as the octal 8 where it is not
+# quoted: here the engine's, as a string.
+# Helm says: at '/engine/resources/cpu': '010' does not match pattern
+engine:
+  resources:
+    cpu: "010"

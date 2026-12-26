@@ -1,4 +1,171 @@
 ---
+# Source: firstorder/templates/networkpolicy.yaml
+# SPDX-License-Identifier: Apache-2.0
+# Who reaches each part's pods, and what each reaches. Each policy names both ways, so that a pod
+# that it selects is reached by nothing, and reaches nothing, that it does not name.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: front
+  policyTypes:
+    - Ingress
+    - Egress
+  # The way in, at the front's port alone; what scrapes its metrics, at their port alone.
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "ingress"
+          podSelector:
+            matchLabels:
+              "app.kubernetes.io/name": "ingress"
+      ports:
+        - port: http
+          protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "monitoring"
+          podSelector:
+            matchLabels:
+              "app.kubernetes.io/name": "metrics"
+      ports:
+        - port: metrics
+          protocol: TCP
+  egress:
+    - to:
+        - ipBlock:
+            cidr: "192.0.2.0/24"
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "kube-system"
+          podSelector:
+            matchLabels:
+              "k8s-app": "kube-dns"
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+
+---
+# Source: firstorder/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firstorder-engine
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: engine
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: engine
+  # No rule of `ingress`: nothing reaches the engine.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: "192.0.2.0/24"
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "kube-system"
+          podSelector:
+            matchLabels:
+              "k8s-app": "kube-dns"
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # What it calls outside, over HTTPS.
+    - to:
+        - ipBlock:
+            cidr: "0.0.0.0/0"
+            except:
+              - "10.0.0.0/8"
+              - "100.64.0.0/10"
+              - "169.254.0.0/16"
+              - "172.16.0.0/12"
+              - "192.168.0.0/16"
+      ports:
+        - port: 443
+          protocol: TCP
+
+---
+# Source: firstorder/templates/poddisruptionbudget.yaml
+# SPDX-License-Identifier: Apache-2.0
+# A disruption budget for each part, so that a drain of the cluster's nodes takes one front and
+# one engine at a time, and never the last of either where two run. A pod that is not ready may
+# be taken all the same, so that one that never starts holds up no drain.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: front
+
+---
+# Source: firstorder/templates/poddisruptionbudget.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: firstorder-engine
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: engine
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: engine
+
+---
 # Source: firstorder/templates/serviceaccount.yaml
 # SPDX-License-Identifier: Apache-2.0
 # A service account for each part, so that each is given its own role of the cloud, and its own
@@ -102,6 +269,18 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: firstorder
+              app.kubernetes.io/instance: firstorder
+              app.kubernetes.io/component: engine
+          matchLabelKeys:
+            - pod-template-hash
       containers:
         - name: engine
           image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -109,10 +288,18 @@ spec:
             - serve
             - --part
             - engine
+            - --client-secret
+            - /etc/firstorder/secrets/client-secret
             - --database
             - "postgres://firstorder_engine@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
             - password
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              memory: "256Mi"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -129,6 +316,9 @@ spec:
             - name: database-authority
               mountPath: /etc/firstorder/database
               readOnly: true
+            - name: secrets
+              mountPath: /etc/firstorder/secrets
+              readOnly: true
       volumes:
         - name: database-authority
           configMap:
@@ -136,6 +326,12 @@ spec:
             items:
               - key: "ca.pem"
                 path: authority.pem
+        - name: secrets
+          secret:
+            secretName: "firstorder-engine"
+            items:
+              - key: "client-secret"
+                path: client-secret
 
 ---
 # Source: firstorder/templates/deployment-front.yaml
@@ -173,17 +369,34 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: firstorder
+              app.kubernetes.io/instance: firstorder
+              app.kubernetes.io/component: front
+          matchLabelKeys:
+            - pod-template-hash
       containers:
         - name: front
           image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
           # The front alone, listening on every IPv4 address of the pod: the program listens on the
-          # loopback address where it is not told, which nothing outside the pod reaches.
+          # loopback address where it is not told, which nothing outside the pod reaches. Its
+          # metrics are on a port of their own.
           args:
             - serve
             - --part
             - front
             - --listen
             - "0.0.0.0:7171"
+            - --metrics
+            - "0.0.0.0:7172"
+            - --delivery-secret
+            - /etc/firstorder/secrets/delivery-secret
             - --database
             - "postgres://firstorder_front@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
@@ -192,6 +405,40 @@ spec:
             - name: http
               containerPort: 7171
               protocol: TCP
+            - name: metrics
+              containerPort: 7172
+              protocol: TCP
+          # The program binds its port before it opens its database, and answers a request that
+          # comes meanwhile once it serves: a start may take the 30 seconds that it waits for its
+          # database, and the start's probe waits 60. Whether it lives asks nothing of the
+          # database, so a database that is away restarts no front; whether it is ready does, so
+          # a front that cannot reach it is given no request.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              memory: "256Mi"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -208,6 +455,9 @@ spec:
             - name: database-authority
               mountPath: /etc/firstorder/database
               readOnly: true
+            - name: secrets
+              mountPath: /etc/firstorder/secrets
+              readOnly: true
       volumes:
         - name: database-authority
           configMap:
@@ -215,6 +465,94 @@ spec:
             items:
               - key: "ca.pem"
                 path: authority.pem
+        - name: secrets
+          secret:
+            secretName: "firstorder-front"
+            items:
+              - key: "delivery-secret"
+                path: delivery-secret
+
+---
+# Source: firstorder/templates/ingress.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The way in from outside the cluster: the host, over TLS, to the front's Service at its port
+# `http` alone, so that the port of the front's metrics is reached by no way in. A cluster that
+# publishes hosts in its own way turns it off.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  tls:
+    - hosts:
+        - "firstorder.invalid"
+      secretName: "firstorder-tls"
+  rules:
+    - host: "firstorder.invalid"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: firstorder-front
+                port:
+                  name: http
+---
+# Source: firstorder/templates/networkpolicy-migrate.yaml
+# SPDX-License-Identifier: Apache-2.0
+# What the job before a roll-out reaches: the database and the resolver of names, and nothing
+# reaches it. It is made before the job, at each install and upgrade, as its service account is,
+# since on a first install nothing of the release exists before its hooks run.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firstorder-migrate
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: migrate
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: "192.0.2.0/24"
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "kube-system"
+          podSelector:
+            matchLabels:
+              "k8s-app": "kube-dns"
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+
 ---
 # Source: firstorder/templates/serviceaccount-migrate.yaml
 # SPDX-License-Identifier: Apache-2.0
@@ -305,20 +643,26 @@ spec:
       containers:
         - name: migrate
           image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          # The migrations make the tables' rules on rows for the front's database role and the
-          # engine's, which it names.
+          # The migrations make the tables' row rules for the callers' database role, the
+          # front's, and the platform's, the engine's, which it names.
           args:
             - migrate
             - --database
             - "postgres://firstorder_migrations@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
             - password
-            - --front-role
+            - --callers-role
             - "firstorder_front"
-            - --engine-role
+            - --platform-role
             - "firstorder_engine"
             - --organisations
             - /etc/firstorder/organisations/organisations.json
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              memory: "256Mi"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

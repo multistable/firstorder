@@ -1,38 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The lease's numbers across the database's sessions: a lease claimed later has a greater number, whichever session claims it, which only a sequence that gives one number at a time gives.
 
-use firstorder_flow_infrastructure::PostgresStore;
+use firstorder_flow_infrastructure::PostgresCell;
 use flow_domain::LeaseNumber;
-use flow_ports::Store;
-use flow_ports::suite::{Stores, at};
+use flow_ports::Cell;
+use flow_ports::suite::at;
 use jiff::Timestamp;
-use pg::{Database, Transaction};
+use pg::Database;
 use wire::Time;
 
 use crate::empty::Empty;
 
 /// A lease claimed later has a greater number than every lease claimed before it, through whichever of the database's sessions it is claimed.
 ///
-/// Scenario: a handle on the database of one connection of its own is opened. A unit of it at 0 s claims the lease, and is kept. A unit at 50 s of the database's other handle claims the lease, and is kept. A unit at 100 s of the handle of one connection then claims the lease, and is kept.
+/// Scenario: a handle on the database of one connection of its own is opened, so that every call of it runs on one session. The cell's side on it claims the lease at 0 s; on the database's other handle, at 50 s; and on the handle of one connection again, at 100 s. The session of each handle is read, the first's before its first claim and after its second.
 ///
 /// Expected behavior:
-/// - the second claim runs on another session than the first, and the third on the first's;
+/// - the other handle runs on another session than the first, whose session is the same throughout;
 /// - each claim gives a lease, and each number is greater than the one before.
 #[tokio::test]
 async fn a_lease_claimed_later_on_another_session_has_a_greater_number() {
     let empty = Empty::create().await.unwrap();
-    let store = empty.store();
     let alone = empty.alone().await.unwrap();
 
-    let mut unit = on(&alone, at(0, 0)).await;
-    let first_session = session(&mut unit).await;
-    let first = claimed(&store, unit).await;
-    let mut unit = empty.begin(at(50, 0)).await;
-    let second_session = session(&mut unit).await;
-    let second = claimed(&store, unit).await;
-    let mut unit = on(&alone, at(100, 0)).await;
-    let third_session = session(&mut unit).await;
-    let third = claimed(&store, unit).await;
+    let first_session = session(&alone).await;
+    let first = claimed(&alone, at(0, 0)).await;
+    let second_session = session(empty.served()).await;
+    let second = claimed(empty.served(), at(50, 0)).await;
+    let third = claimed(&alone, at(100, 0)).await;
+    let third_session = session(&alone).await;
     drop(alone);
     empty.remove().await.unwrap();
 
@@ -42,23 +38,18 @@ async fn a_lease_claimed_later_on_another_session_has_a_greater_number() {
     assert!(third > second, "{third:?} after {second:?}");
 }
 
-/// Claims the lease in `unit`, keeps it, and returns the lease's number.
-async fn claimed(store: &PostgresStore, unit: Transaction) -> LeaseNumber {
-    let (unit, lease) = store.claim(unit).await.unwrap();
-    unit.finish().await.unwrap();
-    lease.unwrap().number
-}
-
-/// Begins a unit of `database` whose time is `at`.
-async fn on(database: &Database, at: Time) -> Transaction {
+/// Claims the lease at `at` by the cell's side on `database`, and returns the lease's number.
+async fn claimed(database: &Database, at: Time) -> LeaseNumber {
     let micros = Timestamp::from(at).as_microsecond();
-    database.fixed(micros).begin().await.unwrap()
+    let cell = PostgresCell::new(database.fixed(micros));
+    cell.claim().await.unwrap().unwrap().number
 }
 
-/// Returns the database session that `unit` runs on.
-async fn session(unit: &mut Transaction) -> i32 {
+/// Returns the database session that a unit of `database` runs on.
+async fn session(database: &Database) -> i32 {
+    let mut reading = database.begin().await.unwrap();
     sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(unit.connection())
+        .fetch_one(reading.connection())
         .await
         .unwrap()
 }

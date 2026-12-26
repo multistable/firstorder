@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`. A start on a log kept without digests is in `undigested`.
 
 mod forge;
+mod mounted;
+/// What a router mounts, which these tests and the built program's both read: one file, which both reach.
+#[path = "../../tests/shared/mounts.rs"]
+mod mounts;
 /// The made-up policy that these tests serve and the engine's tests keep: one file, which both reach. The built program's tests serve one of their own.
 #[path = "../../tests/shared/policy.rs"]
 mod policy;
+mod undigested;
 
 use std::cell::Cell;
 use std::io::{Read, Write};
@@ -17,16 +22,14 @@ use cli::Serving;
 use landing_application::Landing;
 use landing_infrastructure::GitHub;
 use pg::{Address, TestDatabase, Timeouts};
+use serde_json::json;
 use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
 use super::{SETTINGS, Settings, served};
-use crate::handed::address;
+use crate::handed::{Handed, address};
 use crate::refusals::{unopened, unstored};
 use crate::refused::parts;
-
-/// The table that keeps the board's history of migrations, whose name names the lock that a run of them takes first.
-const BOARDS_HISTORY: &str = "board_migrations";
 
 /// How long a test waits at most, for an answer or for the server to end: under the time that a test may run.
 const WAIT: Duration = Duration::from_secs(2);
@@ -54,7 +57,7 @@ async fn fresh() -> TestDatabase {
 const LOOPBACK: &str = "127.0.0.1:0";
 
 /// Returns what `serve` is asked to serve: the test database, under the tests' made-up policy, listening on `listen`.
-fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
+fn serving(test: &impl Handed, listen: SocketAddr) -> Serving {
     let files = policy::policy();
     Serving {
         database: address(test),
@@ -128,6 +131,37 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
     assert!(then.starts_with("If it does, report the refusal"), "{fix}");
 }
 
+/// A server whose certificate was refused is told as one: the refusal says certificate, and its fix speaks of the certificates and of the host, and never of a password.
+///
+/// Scenario: the database at an address fails to open since its server's certificate was refused, with the TLS library's words for one that no believed authority signed.
+///
+/// Expected behavior:
+/// - the refusal is `usage`, and says that the database was not opened, since the server's certificate was refused;
+/// - its fix says to see that `sslrootcert` names the certificate of the authority that signed the server's, that the server's names the address's host, and that it is in date;
+/// - its details give the database alone, by its host and its name;
+/// - no part of it holds the library's words.
+#[test]
+fn a_server_whose_certificate_was_refused_is_told_as_one() {
+    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
+    let failure = pg::Failure::Unbelieved {
+        words: "invalid peer certificate: UnknownIssuer".to_owned(),
+    };
+
+    let refused = unopened(&failure, &address, "serve");
+
+    let (code, message, fix, details) = parts(&refused);
+    assert_eq!(code, Code::Usage);
+    assert_eq!(
+        message,
+        "The database at `db.example/served` was not opened. The server's certificate was refused, so no connection was made."
+    );
+    assert_eq!(
+        fix,
+        "See that `sslrootcert`, in the database's address, names the certificate of the authority that signed the server's; that the address names the server by a host that the server's certificate names; and that the server's certificate is in date."
+    );
+    assert_eq!(details, json!({ "database": "db.example/served" }));
+}
+
 /// A stop ends within its bound, whatever a client holds open, and the program answers where it listened.
 ///
 /// Scenario: the server serves a test database under settings whose stop waits 300 ms, on a port that the system chooses; once it says where it listens, a client connects there and sends part of a request's head, `GET /he`, and holds the connection open; `/healthz` is asked on another, so that both were accepted; then the server is told to stop.
@@ -193,7 +227,8 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     })
     .await
     .unwrap();
-    let holding = test.hold(BOARDS_HISTORY).await.unwrap();
+    // The board's history names the lock that a run of its migrations takes first.
+    let holding = test.hold(board_infrastructure::HISTORY).await.unwrap();
     let name = test.name().to_owned();
     let settings = Settings {
         timeouts: Timeouts {
@@ -249,6 +284,25 @@ fn the_programs_settings_are_its_own_numbers() {
             stop: seconds(10),
         }
     );
+}
+
+/// `serve`'s published sentence names the seconds that the program's stop waits, so that a change to the setting cannot leave what `describe` lists false.
+///
+/// Scenario: the sentence of `serve` that the commands publish is read for each number of seconds that it says a wait takes at most, in the form `waiting <n> s at most`.
+///
+/// Expected behavior:
+/// - it names one such wait, of whole seconds, which is the stop of the program's own settings.
+#[test]
+fn serves_sentence_names_the_seconds_that_its_stop_waits() {
+    let said: Vec<Duration> = cli::SERVE
+        .says
+        .split("waiting ")
+        .skip(1)
+        .filter_map(|after| after.split_once(" s at most")?.0.parse().ok())
+        .map(Duration::from_secs)
+        .collect();
+
+    assert_eq!(said, [SETTINGS.stop]);
 }
 
 /// A failure of the database or of its store reads as the case that it is: a database that cannot be reached, or whose connections each wait out the pool, is `away`; a lock or a connection not given in time while the tables are brought or the policy kept is `busy`; neither is `usage` nor a `bug`.

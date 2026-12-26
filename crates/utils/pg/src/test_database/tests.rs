@@ -130,6 +130,7 @@ async fn a_test_database_whose_settings_are_refused_is_dropped() {
             | Failure::Lost
             | Failure::OutOfOrder
             | Failure::BoundAgain
+            | Failure::Unbelieved { words: _ }
             | Failure::Unique { constraint: _ },
         ) => None,
     };

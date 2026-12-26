@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A context's migrations, run under a history of its own: the tests' two migrations, in the folder `history` beside this file.
+//! A context's migrations, run under a history of its own: the tests' two migrations, in the folder `history` beside this file; and the keys of the roles that a crate's migrations are told, as its manifest declares them and as they read them.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, Misfit, TOLD, TestDatabase, Unfit, Unmigrated, migrate};
+use firstorder_pg::{
+    Database, Failure, Misfit, TOLD, TestDatabase, Unfit, Unmigrated, migrate, told_declared,
+    told_read,
+};
 use sqlx::migrate::Migrator;
 
 use crate::fresh;
@@ -274,7 +278,8 @@ fn reported(run: Result<(), Unmigrated>) -> Option<String> {
                 | Failure::Lost
                 | Failure::Unique { constraint: _ }
                 | Failure::OutOfOrder
-                | Failure::BoundAgain,
+                | Failure::BoundAgain
+                | Failure::Unbelieved { words: _ },
             )
             | Unmigrated::Unfit(_),
         )
@@ -337,4 +342,41 @@ async fn a_run_tells_its_migrations_the_roles_by_their_keys_for_its_transaction_
         )
     );
     assert_eq!(after, ["", ""]);
+}
+
+/// A manifest that names the keys of `told` under the table of migrations on one line, after another table's `told`, as [`the_keys_told_are_read_from_a_manifest_and_from_migrations`] reads it.
+const MANIFEST: &str = r#"[package]
+name = "store"
+
+[package.metadata.other]
+told = ["elsewhere"]
+
+[package.metadata.migrations]
+told = ["platform", "callers"]
+"#;
+
+/// The keys that a crate declares its migrations are told, and those that they read, are each read as they are written: a manifest's from its one line under the table of migrations alone, and a migration's from each told setting that it reads, but the key's own.
+///
+/// Scenario: the manifest [`MANIFEST`] is read, and a manifest that writes that list over two lines; then the migration of the folder `told`, which reads the settings `bound`, `other` and `untold`, and the key's own.
+///
+/// Expected behavior:
+/// - the manifest declares `callers` and `platform`, and none of the other table's; the one over two lines declares none;
+/// - the migration reads `bound`, `other` and `untold`, and not the key's own setting.
+#[test]
+fn the_keys_told_are_read_from_a_manifest_and_from_migrations() {
+    let over_two = "[package.metadata.migrations]\ntold = [\n    \"callers\", \"platform\"]\n";
+
+    let declared = told_declared(MANIFEST);
+    let split = told_declared(over_two);
+    let read = told_read(&sqlx::migrate!("tests/pg/told"));
+
+    assert_eq!(
+        declared,
+        BTreeSet::from(["callers", "platform"].map(str::to_owned))
+    );
+    assert_eq!(split, BTreeSet::new());
+    assert_eq!(
+        read,
+        BTreeSet::from(["bound", "other", "untold"].map(str::to_owned))
+    );
 }

@@ -13,7 +13,6 @@ use wire::{Envelope, Location, NextAction, Problem, Refusal};
 
 use crate::answers::misread;
 use crate::commands::POLICY_CHECK;
-use crate::shell::quoted;
 use crate::words::{Given, Unread};
 
 /// The judgements by which the program checks a policy that read, each a context's. The host fills it, and hands it to [`run`](crate::run).
@@ -31,7 +30,7 @@ pub(crate) fn answer(judgements: &dyn Judgements, given: &Given<'_>) -> Envelope
     let &[folder] = given.places.as_slice() else {
         return misread(&POLICY_CHECK, &Unread::Places(given.places.len()));
     };
-    let args = Map::from_iter([("folder".to_owned(), Value::from(folder))]);
+    let args = POLICY_CHECK.args(given);
     match checked(judgements, folder) {
         Ok(checked) => Envelope::answered(&command, checked, Vec::new()).with_args(args),
         Err(refused) => self::refused(&command, *refused, folder, args),
@@ -45,7 +44,7 @@ pub(crate) fn refused<R>(
     folder: &str,
     args: Map<String, Value>,
 ) -> Envelope<R> {
-    let check = format!("{} {}", POLICY_CHECK.line(), quoted(folder));
+    let check = POLICY_CHECK.with(&[folder]);
     let next = vec![NextAction::literal(&check, POLICY_CHECK.says)];
     Envelope::refused(command, refusal, MEND, next).with_args(args)
 }

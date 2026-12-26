@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each of the 34 kinds of entry folds into: one test for each of the board's 26 kinds, and one over the flow's eight, each a card written by hand, one line, and the card that the fold must give, written by hand too.
+//! What each kind of entry folds into: one test for each of the board's 27 kinds, and one over the flow's ten, each a card written by hand, one line, and the card that the fold must give, written by hand too; and the replay of whole logs.
 
 #[cfg(test)]
 mod card;
 #[cfg(test)]
 mod marks;
+#[cfg(test)]
+mod replay;
 #[cfg(test)]
 mod roles;
 #[cfg(test)]
@@ -33,7 +35,7 @@ pub(crate) fn revision(n: u32) -> NonZeroU32 {
     NonZeroU32::new(n).unwrap()
 }
 
-/// The card that each fold starts from, written by hand: the reporter's bug, number 7 on the board `fo`, in intake, held by the program, with nothing on it, at its first revision.
+/// The card that each fold starts from, written by hand: the reporter's bug, which they own, number 7 on the board `fo`, through `direct`, in intake, held by the program, with nothing on it, at its first revision.
 pub(crate) fn card() -> Card {
     Card {
         id: card_id(),
@@ -45,6 +47,8 @@ pub(crate) fn card() -> Card {
         priority: Priority::try_from(0).unwrap(),
         reporter: reporter(),
         creator: reporter(),
+        channel: "direct".parse().unwrap(),
+        owner: reporter(),
         engineer: None,
         holder: Open::Known(Holder::Program),
         role: Open::Known(Role::Intake),

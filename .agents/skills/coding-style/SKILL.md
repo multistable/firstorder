@@ -49,7 +49,7 @@ A rule states its principle once, in words that hold for any language, and its m
 
 | Rule | Held by |
 |---|---|
-| No panic that input can reach | `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `unreachable`, `indexing_slicing`, `string_slice` |
+| No panic that input can reach | LOG-009 (`unwrap_used`, `expect_used`, `panic`); `todo`, `unimplemented`, `unreachable`, `indexing_slicing`, `string_slice`, each for the forms that it names; review, for a suppression's reason and a panic that no lint names, as [`failure.md`](references/failure.md#no-panic-that-input-can-reach) says |
 | A failure is told by its type, never by its words | review |
 | A refusal is whole where it is made: its code, its sentence, its fix and what to run next | the types of `crates/wire`; the test `a_refusal_holds_its_error_and_its_fix` |
 | The exit status and whether to retry follow from the code alone | the types of `crates/wire` |
@@ -64,7 +64,7 @@ A rule states its principle once, in words that hold for any language, and its m
 |---|---|
 | The workspace's lints are set once, each is denied, and every crate takes them | LINTS-001 |
 | A suppression is `#[expect(lint, reason = "…")]` on the one item: never an `allow`, never for a file or a module | LINTS-002 |
-| A rule of ours is turned off for one rule on one line, under a comment that says why, in Rust alone | LINTS-002 |
+| A rule of ours is turned off for one rule on one line, under a comment that says why, in Rust and in a workflow's or a chart's YAML alone | LINTS-002 |
 | A function holds at most 80 lines, a file 500, and a folder 15 files of code | `too_many_lines`, STRUCT-001, STRUCT-006 |
 | A tool lays out every file | the check `rustfmt` |
 | A rule or a lint enters with a fault that it must refuse | the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses` and `every_lint_of_the_workspace_has_a_planted_fault` |

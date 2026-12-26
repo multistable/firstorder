@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres: the port's calls, each in a unit of the board's store or on a connection of its own.
+//! The store on Postgres: the port's calls, each in a unit of the board's store of its organisation or in a transaction of its own, bound to that organisation.
 
 use std::num::NonZeroU16;
 
-use flow_domain::{Lease, LeaseNumber};
-use flow_ports::{Failure, Store};
+use flow_domain::LeaseNumber;
+use flow_ports::{Failure, NOT_ITS_ORGANISATIONS, Store};
 use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::{CardId, Seq};
 
-use crate::{fleet, runs};
+use crate::{fleet, places, runs};
 
-/// The flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made, each unit a transaction of the database that the board's store begins and finishes.
+/// The flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction of the database that the board's store of that organisation begins and finishes, and each read outside a unit one of its own, bound to it too. Every statement on the engine's place or on a card's due time names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. The lease is the fleet's, which no organisation owns: a unit of the store's organisation is fenced for it, and [`PostgresCell`](crate::PostgresCell) alone claims and renews it, bound to none.
 pub struct PostgresStore {
-    /// The database, bound to one key, whose connections the reads outside a unit take.
+    /// The database, bound to the store's organisation by its id as its key, whose connections the reads outside a unit take.
     database: Bound,
 }
 
 impl PostgresStore {
-    /// Returns the store on `database`, bound to one key, so that each of its reads outside a unit sets that key first. It is built from a bound database alone: one bound to none is refused as it is built.
+    /// Returns the store of the organisation that `database` is bound to, by its id as its key, so that each of its reads outside a unit sets that key first. It is built from a bound database alone: one bound to none is refused as it is built.
     ///
     /// ```compile_fail,E0308
     /// fn built(database: pg::Database) -> firstorder_flow_infrastructure::PostgresStore {
@@ -29,29 +29,31 @@ impl PostgresStore {
     pub const fn new(database: Bound) -> Self {
         Self { database }
     }
+
+    /// Returns the store's organisation's id, as its key, where `unit` is bound to it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`] where `unit` is bound to no organisation, or to another.
+    fn ours(&self, unit: &Transaction) -> Result<&str, Failure> {
+        if !self.database.binds(unit) {
+            return Err(Failure::Misused(NOT_ITS_ORGANISATIONS));
+        }
+        Ok(self.database.key().as_str())
+    }
 }
 
 impl Store for PostgresStore {
     type Unit = Transaction;
 
-    async fn claim(&self, unit: Transaction) -> Result<(Transaction, Option<Lease>), Failure> {
-        fleet::claim(unit).await
-    }
-
-    async fn renew(
-        &self,
-        unit: Transaction,
-        number: LeaseNumber,
-    ) -> Result<(Transaction, Option<Time>), Failure> {
-        fleet::renew(unit, number).await
-    }
-
     async fn fence(&self, unit: Transaction, number: LeaseNumber) -> Result<Transaction, Failure> {
+        self.ours(&unit)?;
         fleet::fence(unit, number).await
     }
 
     async fn place(&self, unit: Transaction) -> Result<(Transaction, Option<Seq>), Failure> {
-        fleet::followed(unit).await
+        let org = self.ours(&unit)?;
+        places::followed(unit, org).await
     }
 
     async fn mark_due(
@@ -61,7 +63,8 @@ impl Store for PostgresStore {
         at: Time,
         through: Seq,
     ) -> Result<Transaction, Failure> {
-        runs::mark(unit, cards, at, through).await
+        let org = self.ours(&unit)?;
+        runs::mark(unit, org, cards, at, through).await
     }
 
     async fn due_at(
@@ -69,7 +72,8 @@ impl Store for PostgresStore {
         unit: Transaction,
         card: CardId,
     ) -> Result<(Transaction, Option<Time>), Failure> {
-        runs::due_at(unit, card).await
+        let org = self.ours(&unit)?;
+        runs::due_at(unit, org, card).await
     }
 
     async fn keep_due(
@@ -78,7 +82,8 @@ impl Store for PostgresStore {
         card: CardId,
         due: Option<Time>,
     ) -> Result<Transaction, Failure> {
-        runs::keep(unit, card, due).await
+        let org = self.ours(&unit)?;
+        runs::keep(unit, org, card, due).await
     }
 
     async fn due(&self, at: Time, limit: NonZeroU16) -> Result<Vec<CardId>, Failure> {

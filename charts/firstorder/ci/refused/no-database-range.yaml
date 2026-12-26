@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# No range of the database's, which a policy would render as a rule that names nothing to reach,
+# and so reaches every address at the database's port.
+# Helm says: at '/network/database': minItems: got 0, want 1
+network:
+  database: []

@@ -10,11 +10,88 @@ image:
   repository: ghcr.io/multistable/firstorder
   digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
-# The front, which answers requests: how many of it run, and the port that it listens on, on
-# every IPv4 address of its pod.
+# The host that the cell is reached at from outside the cluster, which the Ingress names. It
+# ends in `.invalid`, which never resolves.
+host: firstorder.invalid
+
+# The front, which answers requests: how many of it run, the port that it listens on, and the
+# port of its metrics, each on every IPv4 address of its pod. Neither its Service nor the
+# Ingress names the port of its metrics. Each part's `resources` is the share of the processor
+# and the memory that its pod asks for, and memory asked for is memory's limit.
 front:
   replicas: 2
   port: 7171
+  metricsPort: 7172
+  resources:
+    cpu: 100m
+    memory: 256Mi
+  # The secret that the forge's app signs each of its deliveries with, from a Secret that exists:
+  # the front alone is given it, to check each delivery by.
+  deliverySecret:
+    secret: firstorder-front
+    key: delivery-secret
+
+# The engine, which advances cards and acts outside, and the job before a roll-out: what each
+# pod asks for. The forge's app's client secret, from a Secret that exists, is given to the
+# engine alone, to trade a consent's code.
+engine:
+  resources:
+    cpu: 100m
+    memory: 256Mi
+  clientSecret:
+    secret: firstorder-engine
+    key: client-secret
+migrate:
+  resources:
+    cpu: 100m
+    memory: 256Mi
+
+# The way in from outside the cluster: an Ingress for the host, over TLS, to the front's port.
+# A cluster that publishes hosts in its own way turns it off. No Secret named here exists until
+# a deployment makes it.
+ingress:
+  enabled: true
+  # `className`, where it is given, names the IngressClass that takes it: where it is not, the
+  # cluster's default class does.
+  # The Secret, of type `kubernetes.io/tls`, that holds the host's certificate and its key.
+  secret: firstorder-tls
+
+# Who reaches each part's pods, and what each reaches, as a network policy for each: nothing that
+# is not named here. Nothing reaches the engine or the job before a roll-out. Pods of the cluster
+# are named by the labels of their namespace and of their own, one of each at least.
+network:
+  # The pods of the cluster's way in, which alone reach the front's port.
+  wayIn:
+    namespace:
+      kubernetes.io/metadata.name: ingress
+    pods:
+      app.kubernetes.io/name: ingress
+  # The pods that scrape the front's metrics, which alone reach their port.
+  metrics:
+    namespace:
+      kubernetes.io/metadata.name: monitoring
+    pods:
+      app.kubernetes.io/name: metrics
+  # The cluster's resolver of names, which each part asks on port 53.
+  resolver:
+    namespace:
+      kubernetes.io/metadata.name: kube-system
+    pods:
+      k8s-app: kube-dns
+  # The ranges that the database's addresses lie in, which each part reaches at the database's
+  # port alone. This one is kept for documentation, and nothing answers in it.
+  database:
+    - 192.0.2.0/24
+  # What the engine reaches over HTTPS, at port 443 alone: every IPv4 address but the ranges that
+  # are private, shared or of a link, in which a cluster's own pods and nodes lie.
+  outside:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 100.64.0.0/10
+        - 169.254.0.0/16
+        - 172.16.0.0/12
+        - 192.168.0.0/16
 
 # The database: its address, the authority that its server's certificate is checked against,
 # and the three database roles of the cell, each with its name and how it logs in. The chart

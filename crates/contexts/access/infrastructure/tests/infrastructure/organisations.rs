@@ -6,8 +6,8 @@ use std::borrow::Cow;
 use access_ports::suite::{Stores, actor, email};
 use access_ports::{Organisation, Store};
 use firstorder_access_infrastructure::bound;
-use firstorder_access_infrastructure::testing::{DatabaseRole, Empty, ROLES};
-use pg::Key;
+use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
+use pg::{Key, TestDatabase};
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
@@ -29,7 +29,7 @@ const EDGES: [&str; 14] = [
     "aé",
 ];
 
-/// Makes the organisation `id` in a unit bound to none, by its own store, run as the migrations' role, with the person at `address`, the actor `n`, as its member.
+/// Makes the organisation `id` in a unit bound to none, by its own store, run as the migrations' database role, with the person at `address`, the actor `n`, as its member.
 async fn made(empty: &Empty, id: &str, address: &str, n: u8) -> ActorId {
     let id: OrganisationId = id.parse().unwrap();
     let store = empty.store_of(&id);
@@ -97,7 +97,7 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
     let mut granting = empty.database().begin().await.unwrap();
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "GRANT SELECT, INSERT ON members TO {}",
-        ROLES.callers
+        TestDatabase::ROLES.callers
     )))
     .execute(granting.connection())
     .await

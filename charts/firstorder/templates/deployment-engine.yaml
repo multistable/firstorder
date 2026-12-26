@@ -29,6 +29,7 @@ spec:
     spec:
       serviceAccountName: {{ include "firstorder.name" $engine }}
       {{- include "firstorder.pod" . | nindent 6 }}
+      {{- include "firstorder.spread" $engine | nindent 6 }}
       containers:
         - name: engine
           image: {{ include "firstorder.image" . }}
@@ -36,12 +37,17 @@ spec:
             - serve
             - --part
             - engine
+            - --client-secret
+            - {{ printf "%s/client-secret" (include "firstorder.secrets" .) }}
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.engine) | nindent 12 }}
+          {{- include "firstorder.resources" .Values.engine.resources | nindent 10 }}
           {{- include "firstorder.container" . | nindent 10 }}
           {{- with include "firstorder.database.env" .Values.database.roles.engine }}
           {{- . | nindent 10 }}
           {{- end }}
           volumeMounts:
             {{- include "firstorder.database.mount" . | nindent 12 }}
+            {{- include "firstorder.secret.mount" . | nindent 12 }}
       volumes:
         {{- include "firstorder.database.volume" . | nindent 8 }}
+        {{- include "firstorder.secret.volume" (dict "ref" .Values.engine.clientSecret "name" "client-secret") | nindent 8 }}

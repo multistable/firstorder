@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A host that is an IPv6 address, with its colons: an Ingress takes a name of the DNS, and never
+# an address.
+# Helm says: at '/host': 'fd00::1' does not match pattern
+host: "fd00::1"

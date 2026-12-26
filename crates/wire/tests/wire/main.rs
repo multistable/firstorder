@@ -8,6 +8,8 @@ mod commands;
 #[cfg(test)]
 mod contracts;
 #[cfg(test)]
+mod endpoints;
+#[cfg(test)]
 mod entries;
 #[cfg(test)]
 mod envelopes;
@@ -24,6 +26,7 @@ mod map;
 #[cfg(test)]
 mod objects {
     mod board;
+    mod fields;
     mod write;
 }
 #[cfg(test)]

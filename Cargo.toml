@@ -8,6 +8,7 @@ resolver = "3"
 members = [
     "crates/cli/cli",
     "crates/cli/client",
+    "crates/cli/runner",
     "crates/contexts/access/application",
     "crates/contexts/access/domain",
     "crates/contexts/access/infrastructure",
@@ -28,11 +29,13 @@ members = [
     "crates/contexts/landing/ports",
     "crates/hosts/firstorder",
     "crates/mechanisms/diffs",
+    "crates/mechanisms/hidden-text",
     "crates/mechanisms/sessions",
     "crates/mechanisms/webhooks",
     "crates/utils/aws",
     "crates/utils/objects",
     "crates/utils/pg",
+    "crates/utils/postgres-server",
     "crates/wire",
     "tools/xtask",
 ]
@@ -73,6 +76,7 @@ flow-domain = { package = "firstorder-flow-domain", path = "crates/contexts/flow
 flow-infrastructure = { package = "firstorder-flow-infrastructure", path = "crates/contexts/flow/infrastructure" }
 flow-ports = { package = "firstorder-flow-ports", path = "crates/contexts/flow/ports" }
 flow-processes = { package = "firstorder-flow-processes", path = "crates/contexts/flow/processes" }
+hidden-text = { package = "firstorder-hidden-text", path = "crates/mechanisms/hidden-text" }
 landing-application = { package = "firstorder-landing-application", path = "crates/contexts/landing/application" }
 landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
 landing-infrastructure = { package = "firstorder-landing-infrastructure", path = "crates/contexts/landing/infrastructure" }
@@ -85,9 +89,12 @@ serde_json = { version = "1.0.154", default-features = false, features = ["prese
 # Postgres's driver, which only the crates that its line of `deny.toml` lists may name:
 # `postgres`, the one database; `runtime-tokio`, the runtime that it runs on; `macros`,
 # the queries that are checked against the schema as they are built; `migrate`, each
-# context's history of migrations; and `uuid`, the type of an id's column. No TLS
-# until its first user.
-sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
+# context's history of migrations; `uuid`, the type of an id's column; and
+# `tls-rustls-ring-native-roots`, TLS by rustls over `ring`, the build's one crypto library,
+# which believes the system's roots and the authority's that an address names. Left out: the
+# same with `webpki`, a list of roots built into the program, and with `aws-lc-rs`, a second
+# crypto library, whose build compiles C.
+sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "tls-rustls-ring-native-roots", "uuid"] }
 # The object-store library, which only the crates that its line of `deny.toml` lists may
 # name: `fs`, a folder of the machine's; a store in memory needs no feature. Left out: the
 # clouds' stores (`aws`, `azure`, `gcp`) and `http`, with the client, TLS and bases that
@@ -131,7 +138,7 @@ allow_attributes_without_reason = "deny"
 # A closed set of cases is matched in full.
 wildcard_enum_match_arm = "deny"
 match_wildcard_for_single_variants = "deny"
-# No panic outside tests; `clippy.toml` admits them in tests.
+# These forms of a panic are refused, but under an `#[expect]` that says why no input reaches it, and in a test where `clippy.toml` admits them: `.agents/skills/coding-style/references/failure.md`.
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"

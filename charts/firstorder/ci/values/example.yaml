@@ -1,8 +1,46 @@
 # SPDX-License-Identifier: Apache-2.0
-# An image of another registry, three fronts, and another port. Every name is an example.
+# An image of another registry, three fronts, other ports, another host, an IngressClass of its
+# own, more of the processor and the memory, the two parts' secrets in other Secrets, other peers,
+# a database in two ranges, and a range for the engine beside the internet's. Every name is an
+# example.
 image:
   repository: registry.example/firstorder
   digest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+host: cells.example
 front:
   replicas: 3
   port: 8080
+  metricsPort: 9090
+  resources:
+    cpu: "0.5"
+    memory: 1Gi
+  deliverySecret:
+    secret: cells-example-app
+    key: webhook
+engine:
+  clientSecret:
+    secret: cells-example-app
+    key: client
+ingress:
+  className: example
+  secret: cells-example-tls
+network:
+  wayIn:
+    namespace:
+      kubernetes.io/metadata.name: edge
+    pods:
+      app.kubernetes.io/name: controller
+      app.kubernetes.io/instance: edge
+  metrics:
+    namespace:
+      kubernetes.io/metadata.name: edge
+    pods:
+      app.kubernetes.io/name: scraper
+  database:
+    - 198.51.100.0/25
+    - 198.51.100.128/25
+  outside:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+    - cidr: 10.0.8.0/24

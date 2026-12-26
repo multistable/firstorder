@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the four card commands share: the key that each run makes or is given, the revision of its card that `card move` and `card link` may expect, the answer of a call, whole whether the server did what was asked or refused it, and what each offers to run next.
+//! What the card commands share: the key that each run makes or is given, the one way to send a command to one card, [`Sending::sent`], the answer of a call, whole whether the server did what was asked or refused it, and what each offers to run next.
 //!
-//! Each leaf knows no server: the program hands it the transport that carries its calls, and the keys that it makes, as values.
+//! Each leaf's file holds its command's entry first, which the list names, and then what answers it. A leaf knows no server: the program hands it the transport that carries its calls, and the keys that it makes, as values.
 
 pub(crate) mod create;
 pub(crate) mod link;
@@ -11,15 +11,19 @@ pub(crate) mod show;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use client::Stop;
+use client::{Client, Read, Stop};
 use serde_json::{Map, Value};
-use wire::board::{CommandKey, Role};
-use wire::{Envelope, NextAction, Param, Refusal};
+use wire::board::{CommandKey, Committed, Role};
+use wire::{Code, Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
-use crate::commands::{CARD_LINK, CARD_MOVE, CARD_SHOW, Command};
-use crate::describe::offered;
-use crate::shell::quoted;
+use crate::answers::Program;
+use crate::card::link::CARD_LINK;
+use crate::card::moves::CARD_MOVE;
+use crate::card::show::CARD_SHOW;
+use crate::commands::Command;
+use crate::describe::{describe, offered};
+use crate::words::Given;
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
 pub trait Keys {
@@ -59,24 +63,104 @@ const EXPECT: &str = "Give `--expect` the revision of the card that you read, a 
 ///
 /// # Errors
 ///
-/// The refusal of a value of `--expect` that is no revision, `usage`, with what to do about it.
-pub(crate) fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Refused>> {
+/// The refusal of a value of `--expect` that is no revision, `usage`, with what to do about it, which sends the caller to the card.
+fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Unsent> {
     let Some(given) = given else {
         return Ok(None);
     };
     wire::endpoints::revision(given)
         .map(Some)
         .ok_or_else(|| {
-            Refused::usage(
+            Unsent::Look(Refused::usage(
                 &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
                 EXPECT,
-            )
+            ))
         })
 }
 
-/// Returns the envelope of `command`, which ran with `args` and called the server, as the server answered it: `result`, with `next`; or the refusal whole, as the server wrote it, with what [`offered`] offers after it, `again`, the same line, among it. A refusal made before any call is a part's, which [`Refused::envelope`](crate::Refused::envelope) answers.
+/// Why a command to one card was refused before any call: the refusal of a value of its line, by where its fix sends the caller. A refusal turned into one by `?` is of the line.
+pub(crate) enum Unsent {
+    /// The fix sends the caller to the card of the line, to read there what the value names, as a comment's id: `card show` of the card is offered, and then `describe`.
+    Look(Box<Refused>),
+    /// The fix says all that the caller needs, or sends it elsewhere, as to another card: `describe` alone is offered.
+    Line(Box<Refused>),
+}
+
+impl From<Box<Refused>> for Unsent {
+    fn from(refused: Box<Refused>) -> Self {
+        Self::Line(refused)
+    }
+}
+
+/// A command to one card, as its leaf reads its line, but for what the leaf makes once the run has its key, [`Made`]. A leaf says nothing here of what is printed: the command's form does.
+pub(crate) struct Sending<'a> {
+    /// The leaf's entry of the list, whose form takes `--expect` and `--key`.
+    pub(crate) entry: &'a Command,
+    /// What the form read of the line.
+    pub(crate) given: &'a Given<'a>,
+    /// The card, by its id or its key.
+    pub(crate) card: &'a str,
+}
+
+/// What a leaf makes of its words once the run has its key.
+pub(crate) struct Made {
+    /// The command to send.
+    pub(crate) command: wire::board::Command,
+    /// Each id that the leaf made from the key, under the name that it is printed by; none where the command makes nothing.
+    pub(crate) ids: Vec<(&'static str, Value)>,
+}
+
+impl Sending<'_> {
+    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints its arguments as they were typed, and no key or id that the run would have made; it offers what its [`Unsent`] says.
+    pub(crate) fn sent(
+        self,
+        program: &Program<'_>,
+        make: impl FnOnce(&CommandKey) -> Result<Made, Unsent>,
+    ) -> Envelope<Read<Committed>> {
+        let Self { entry, given, card } = self;
+        let read = key(given.value("--key"), program.keys)
+            .map_err(Unsent::Line)
+            .and_then(|key| {
+                let built = make(&key)?;
+                Ok((key, built, expect(given.value("--expect"))?))
+            });
+        let (key, Made { command, ids }, expect) = match read {
+            Ok(read) => read,
+            Err(Unsent::Look(refused)) => {
+                return refused.offering(entry, entry.args(given), looking(card));
+            }
+            Err(Unsent::Line(refused)) => return refused.envelope(entry, entry.args(given), None),
+        };
+        let given = given.clone().with("--key", key.as_str());
+        let mut args = entry.args(&given);
+        args.extend(ids.into_iter().map(|(name, id)| (name.to_owned(), id)));
+        if let Some(expect) = expect {
+            args.insert("expect".to_owned(), Value::from(expect.get()));
+        }
+        let sent = Client::new(program.transport).send(card, &command, &key, expect);
+        let next = vec![show(card)];
+        called(entry, card, sent, args, next, entry.again(&given))
+    }
+}
+
+/// The codes of the refusals whose fix sends the caller to the card, to read what it holds or how it stands before it sends anything more: no repeat mends one of them. The server's fix of each names the card view, and no other code's does, which the program's test of what it offers holds.
+const LOOKS: &[Code] = &[
+    Code::Stale,
+    Code::Duplicate,
+    Code::NoComment,
+    Code::NoAsk,
+    Code::NoLink,
+    Code::NoTag,
+    Code::NotOnCard,
+    Code::AlreadySettled,
+    Code::BeforeAcceptance,
+    Code::NoSuchMove,
+];
+
+/// Returns the envelope of `command`, which ran with `args` and called the server for `card`, named by its id or its key, as the server answered it: `result`, with `next`; or the refusal whole, as the server wrote it, with `card show` of the card and then `describe` after it where its code is one of [`LOOKS`], and else with what [`offered`] offers, `again`, the same line, among it. A refusal made before any call is a part's, which [`Refused::envelope`](crate::Refused::envelope) answers, or one of [`Unsent`].
 pub(crate) fn called<R>(
     command: &Command,
+    card: &str,
     result: Result<R, Box<Stop>>,
     args: Map<String, Value>,
     next: Vec<NextAction>,
@@ -87,18 +171,24 @@ pub(crate) fn called<R>(
         Ok(result) => Envelope::answered(&line, result, next).with_args(args),
         Err(stop) => {
             let Stop { refusal, fix } = *stop;
-            let next = offered(&refusal, Some(again));
+            let next = if LOOKS.iter().any(|code| refusal.code() == *code) {
+                looking(card)
+            } else {
+                offered(&refusal, Some(again))
+            };
             Envelope::passed(&line, refusal, fix, next).with_args(args)
         }
     }
 }
 
+/// Returns what a refusal whose fix sends its caller to `card` offers to run next, whether the server refused or the line did not read: `card show` of it, and then `describe`.
+fn looking(card: &str) -> Vec<NextAction> {
+    vec![show(card), describe()]
+}
+
 /// Returns `card show` of `card`, as a next action.
 pub(crate) fn show(card: &str) -> NextAction {
-    NextAction::literal(
-        &format!("{} {}", CARD_SHOW.line(), quoted(card)),
-        CARD_SHOW.says,
-    )
+    NextAction::literal(&CARD_SHOW.with(&[card]), CARD_SHOW.says)
 }
 
 /// Returns `card move` of `card` to a role that its caller chooses among the roles, as a next action.
@@ -111,7 +201,7 @@ pub(crate) fn moving(card: &str) -> NextAction {
     NextAction {
         params: Some(BTreeMap::from([("role".to_owned(), role)])),
         ..NextAction::literal(
-            &format!("{} {} <role>", CARD_MOVE.line(), quoted(card)),
+            &format!("{} <role>", CARD_MOVE.with(&[card])),
             CARD_MOVE.says,
         )
     }
@@ -123,16 +213,10 @@ pub(crate) fn linking(card: &str) -> NextAction {
         description: Some("The pull request's address, written `owner/name#number`.".to_owned()),
         ..Param::default()
     };
+    let line = CARD_LINK.with(&[card, "--kind", "pull", "--address"]);
     NextAction {
         params: Some(BTreeMap::from([("address".to_owned(), address)])),
-        ..NextAction::literal(
-            &format!(
-                "{} {} --kind pull --address <address>",
-                CARD_LINK.line(),
-                quoted(card)
-            ),
-            CARD_LINK.says,
-        )
+        ..NextAction::literal(&format!("{line} <address>"), CARD_LINK.says)
     }
 }
 
@@ -143,3 +227,6 @@ pub(crate) fn roles() -> Vec<String> {
         .map(|role| role.name().to_owned())
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
