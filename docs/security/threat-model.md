@@ -165,5 +165,6 @@ What a build of firstorder, or this repository, does today. Each item names the 
 - A turn acts on its own card alone: a command of a turn to another card is refused, and so is one sent after its attempt has ended ([`board.md`](../spec/board.md#laws), law 1).
 - The board's command table says who may send each command, and what a build's turn and an investigation's turn, the two built-in kinds of session, may send ([`board.md`](../spec/board.md#laws), law 15).
 - Every entry of the log names the actor that acted, and the door that it came through ([`entry.rs`](../../crates/wire/src/log/entry.rs)).
+- A test sends one request with another organisation's token to each of the three addresses that the cards' endpoints are mounted at, a create, a comment and a read, and each refuses it; no test does so over every endpoint yet ([`organisations.rs`](../../crates/hosts/firstorder/tests/firstorder/endpoints/organisations.rs)).
 
-Nothing else in this document is built.
+Nothing else in this document is built; [`architecture.md`](architecture.md) says under each of its parts, at **Built today**, what is built of that part.

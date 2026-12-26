@@ -286,11 +286,11 @@ pub(crate) enum Chosen<'a> {
 
 /// Returns what `words`, those after a command's own, give as `form` reads them; or, where it does not take them, why not.
 ///
-/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form joined to a value by `=` among them, and the rest are words by place: a path that opens with `--` is given as `./--…`.
+/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form in one word with a value, after `=` or white space, among them, and the rest are words by place: a path that opens with `--` is given as `./--…`.
 ///
 /// # Errors
 ///
-/// Why `form` does not take `words`: a word that is no UTF-8 text, a flag that it does not take, a flag joined to its value by `=`, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, neither or both of its pair, or fewer or more words by place than it takes.
+/// Why `form` does not take `words`: a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, neither or both of its pair, or fewer or more words by place than it takes.
 pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a>, Unread> {
     let words: Vec<&str> = words
         .iter()
@@ -302,7 +302,8 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
     while let Some(word) = rest.next() {
         let Some(flag) = form.flags.iter().find(|flag| flag.name == word) else {
             if word.starts_with("--") {
-                let name = word.split_once('=').map_or(word, |(name, _)| name);
+                let ends = |letter: char| letter == '=' || letter.is_whitespace();
+                let name = word.split_once(ends).map_or(word, |(name, _)| name);
                 if let Some(flag) = form.flags.iter().find(|flag| flag.name == name) {
                     return Err(Unread::Joined {
                         flag: flag.name,

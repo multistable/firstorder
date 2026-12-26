@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census of what each command offers to run next: each line that it offers, its placeholders filled, is one that the program takes, its command and its flags, so that no command is offered that the list does not name.
 
+use client::testing::response;
 use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
@@ -45,10 +46,7 @@ impl Server {
 
 impl Transport for Server {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
-        Ok(Response {
-            body: self.body(call),
-            unread: Stop::new(Code::Usage, "No envelope.", "Mend the address."),
-        })
+        Ok(response(self.body(call)))
     }
 }
 

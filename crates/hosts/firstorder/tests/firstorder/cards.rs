@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod http;
 #[cfg(test)]
+mod offers;
+#[cfg(test)]
 pub(crate) mod served;
 
 use std::fs::{self, OpenOptions};

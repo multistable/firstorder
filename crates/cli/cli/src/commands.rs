@@ -63,6 +63,13 @@ impl Command {
         format!("{PROGRAM} {}", self.words)
     }
 
+    /// Returns the line that runs this command with `words` after its own, in their order, each one word of a shell: the one way that a next action is made of an entry and of words that the program holds. The line that its caller typed is run again by [`again`](Self::again), and a placeholder is added after what this returns, since a shell's quotes would hide it.
+    pub(crate) fn with(&self, words: &[impl AsRef<str>]) -> String {
+        words.iter().fold(self.line(), |line, word| {
+            format!("{line} {}", quoted(word.as_ref()))
+        })
+    }
+
     /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of a pair under the pair's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
     pub(crate) fn args(&self, given: &Given<'_>) -> Map<String, Value> {
         let mut args = Map::new();
