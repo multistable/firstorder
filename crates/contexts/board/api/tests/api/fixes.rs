@@ -65,7 +65,12 @@ const READ: &[Code] = &[
 ];
 
 /// The endpoints.
-const ENDPOINTS: [Endpoint; 3] = [Endpoint::Create, Endpoint::Command, Endpoint::Read];
+const ENDPOINTS: [Endpoint; 4] = [
+    Endpoint::Create,
+    Endpoint::Command,
+    Endpoint::Read,
+    Endpoint::Object,
+];
 
 /// A code that no endpoint refuses with today says so, at each endpoint, and no other code's fix does: each has its own.
 ///
@@ -93,10 +98,11 @@ fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
 
 /// A read's fix asks for no command's key, since a read takes none, though the same code's fix at a command asks for one.
 ///
-/// Scenario: the fix of each code that a read can meet is read at `GET /v1/orgs/{org}/cards/{card}` and at `POST /v1/orgs/{org}/cards/{card}/{command}`.
+/// Scenario: the fix of each code that a read can meet is read at `GET /v1/orgs/{org}/cards/{card}`, at `GET /v1/orgs/{org}/settings` and at `POST /v1/orgs/{org}/cards/{card}/{command}`.
 ///
 /// Expected behavior:
-/// - no fix of the read says `under a new key`, `under the same key` or `Idempotency-Key`;
+/// - no fix of either read says `under a new key`, `under the same key` or `Idempotency-Key`;
+/// - the fixes of `no_card`, `bad_ref`, `bad_request` and `busy` at the settings name no card;
 /// - the fixes of `no_card`, `bad_ref`, `bad_request` and `busy` at the command each say one of them.
 #[test]
 fn a_reads_fix_asks_for_no_key() {
@@ -108,14 +114,18 @@ fn a_reads_fix_asks_for_no_key() {
 
     for &code in READ {
         let read = fix(&Open::Known(code), Endpoint::Read);
+        let object = fix(&Open::Known(code), Endpoint::Object);
         let sent = fix(&Open::Known(code), Endpoint::Command);
+        let by_endpoint =
+            [Code::NoCard, Code::BadRef, Code::BadRequest, Code::Busy].contains(&code);
 
         assert!(!keyed(read), "{code:?}: {read}");
-        assert_eq!(
-            keyed(sent),
-            [Code::NoCard, Code::BadRef, Code::BadRequest, Code::Busy].contains(&code),
-            "{code:?}: {sent}"
+        assert!(!keyed(object), "{code:?}: {object}");
+        assert!(
+            !(by_endpoint && object.contains("card")),
+            "{code:?}: {object}"
         );
+        assert_eq!(keyed(sent), by_endpoint, "{code:?}: {sent}");
     }
 }
 

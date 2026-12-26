@@ -11,7 +11,7 @@ use firstorder_wire::board::{
 };
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::Entry;
-use firstorder_wire::object::{BoardSpec, Object};
+use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
 use firstorder_wire::policy::{self, Checked};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Param,
@@ -243,6 +243,10 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         (
             "contracts/boards.json",
             json_of(Object::<BoardSpec>::samples()),
+        ),
+        (
+            "contracts/settings.json",
+            envelopes(Object::<SettingsSpec>::samples(), vec![usage()]),
         ),
         ("contracts/plan.json", json_of(Plan::samples())),
         (

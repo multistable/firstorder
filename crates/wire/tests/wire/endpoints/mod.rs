@@ -9,8 +9,8 @@ use firstorder_wire::board::Command;
 use firstorder_wire::endpoints::{Asks, Endpoint, Method, Query, Shape, Takes, declared};
 use serde_json::json;
 
-/// Each endpoint by its name, its method, its path below `/v1/orgs/{org}/cards`, and the one permission that it asks, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 28] = [
+/// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the one permission that it asks, or none.
+const ROWS: [(&str, &str, &str, Option<&str>); 29] = [
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
     ("cards.move", "POST", "/{card}/move", Some("card.move")),
@@ -99,6 +99,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 28] = [
     ("cards.check", "POST", "/{card}/check", Some("card.check")),
     ("cards.waive", "POST", "/{card}/waive", Some("card.waive")),
     ("cards.read", "GET", "/{card}", Some("card.read")),
+    ("settings.read", "GET", "", Some("settings.read")),
 ];
 
 /// The table declares each endpoint with its address and the one permission that a caller needs to call it.
@@ -106,7 +107,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 28] = [
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are the 28 of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are the 29 of the list, in its order, each with its name, its method, its path and its permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()
@@ -123,10 +124,11 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
         })
         .collect();
     let listed = ROWS.map(|(name, method, path, permission)| {
+        let (collection, _) = name.split_once('.').unwrap();
         (
             name.to_owned(),
             method,
-            format!("/v1/orgs/{{org}}/cards{path}"),
+            format!("/v1/orgs/{{org}}/{collection}{path}"),
             permission.map(|permission| json!(permission)),
         )
     });
