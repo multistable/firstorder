@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The reading of the cards' pulls in a beat: at most the beat's reads, none of a card whose look finds no pull due a read, and the forge's rest after an asking that it failed, which the loop keeps beside its lease and tells once.
 
-use firstorder_flow_processes::{Beat, READS_A_BEAT, REST_SECONDS, Told, beat, rest_until, run};
+use firstorder_flow_processes::{
+    READS_A_BEAT, REST_SECONDS, Rotation, Told, beat, rest_until, run,
+};
 use flow_application::{Advanced, Failed};
 use wire::landing::ForgeFailure;
 
-use crate::stand_in::{BUSY, StandIn, Ticking, at, card, lease, open, pull};
+use crate::stand_in::{BUSY, StandIn, acme, at, card, lease, open, pull, worked};
+use crate::ticking::Ticking;
 
 /// The rest ends when the forge said that it takes questions again, where it said, and else [`REST_SECONDS`] after the asking.
 ///
@@ -45,7 +48,13 @@ async fn a_beat_reads_at_most_its_reads_and_no_card_with_no_pull_due() {
         engine.pull(card(n), n, Ok(open(n)))
     });
 
-    let _ = beat(&engine, &mut Some(lease(1).number), &mut None).await;
+    let _ = beat(
+        &engine,
+        &mut Some(lease(1).number),
+        &mut None,
+        &mut Rotation::default(),
+    )
+    .await;
 
     assert_eq!(READS_A_BEAT.get(), 10);
     let asked: Vec<_> = (2..=11).map(|n| vec![pull(n)]).collect();
@@ -72,21 +81,13 @@ async fn a_failed_asking_rests_the_forge_until_the_rest_ends() {
     let mut mine = Some(lease(1).number);
     let mut rest = None;
 
-    let first = beat(&engine, &mut mine, &mut rest).await;
+    let first = beat(&engine, &mut mine, &mut rest, &mut Rotation::default()).await;
     engine.at(59);
-    let _ = beat(&engine, &mut mine, &mut rest).await;
+    let _ = beat(&engine, &mut mine, &mut rest, &mut Rotation::default()).await;
     engine.at(60);
-    let _ = beat(&engine, &mut mine, &mut rest).await;
+    let _ = beat(&engine, &mut mine, &mut rest, &mut Rotation::default()).await;
 
-    let rested = match first {
-        Ok(Beat::Held {
-            lease: _,
-            followed: _,
-            advanced: _,
-            rested,
-        }) => rested,
-        other => panic!("the first beat did not hold: {other:?}"),
-    };
+    let rested = worked(first).rested;
     assert_eq!(rested, Some((card(1), Failed::Unreachable)));
     assert_eq!(engine.asked(), [vec![pull(1)], vec![pull(1)]]);
     let ends = Some(at(60));
@@ -120,17 +121,15 @@ async fn a_limit_whose_time_has_passed_rests_the_forge_a_minute() {
     engine.at(60);
     let mut rest = None;
 
-    let beaten = beat(&engine, &mut Some(lease(1).number), &mut rest).await;
+    let beaten = beat(
+        &engine,
+        &mut Some(lease(1).number),
+        &mut rest,
+        &mut Rotation::default(),
+    )
+    .await;
 
-    let rested = match beaten {
-        Ok(Beat::Held {
-            lease: _,
-            followed: _,
-            advanced: _,
-            rested,
-        }) => rested,
-        other => panic!("the beat did not hold: {other:?}"),
-    };
+    let rested = worked(beaten).rested;
     assert_eq!(rested, Some((card(1), Failed::Limited { until: passed })));
     assert_eq!(engine.asked(), [vec![pull(1)]]);
     assert_eq!(
@@ -140,12 +139,12 @@ async fn a_limit_whose_time_has_passed_rests_the_forge_a_minute() {
     assert_eq!(rest, Some(at(120)));
 }
 
-/// The loop tells the failure that began each rest once, with its card, and nothing of the beats that the rest holds back.
+/// The loop tells the failure that began each rest once, with its organisation and its card, and nothing of the beats that the rest holds back.
 ///
 /// Scenario: the loop runs three beats, each at the tests' first instant, of an engine holding lease 1, with card 1 due, whose pull the forge answers refused.
 ///
 /// Expected behavior:
-/// - one telling: card 1 not read, refused.
+/// - one telling: the organisation's card 1 not read, refused.
 #[tokio::test]
 async fn the_loop_tells_the_failure_that_began_a_rest_once() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None).pull(
@@ -162,6 +161,7 @@ async fn the_loop_tells_the_failure_that_began_a_rest_once() {
     assert_eq!(
         told,
         [Told::NotRead {
+            organisation: acme(),
             card: card(1),
             failed: Failed::Refused,
         }]
@@ -180,17 +180,15 @@ async fn a_failed_look_is_answered_as_a_failed_advance() {
     let engine =
         StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None).unlooked_at(card(2));
 
-    let beaten = beat(&engine, &mut Some(lease(1).number), &mut None).await;
+    let beaten = beat(
+        &engine,
+        &mut Some(lease(1).number),
+        &mut None,
+        &mut Rotation::default(),
+    )
+    .await;
 
-    let advanced = match beaten {
-        Ok(Beat::Held {
-            lease: _,
-            followed: _,
-            advanced,
-            rested: _,
-        }) => advanced,
-        other => panic!("the beat did not hold: {other:?}"),
-    };
+    let advanced = worked(beaten).advanced;
     assert_eq!(
         advanced,
         [
