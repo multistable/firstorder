@@ -113,7 +113,7 @@ fn read_and_create() -> Vec<Met> {
         (
             "bad_ref",
             "POST",
-            "/v1/cards".to_owned(),
+            "/v1/orgs/local/cards".to_owned(),
             json!({ "id": OTHER, "title": "By chat", "board": "fo", "tags": [], "channel": "chat" })
                 .to_string(),
             NAMES_NOTHING,
@@ -215,7 +215,7 @@ fn unlisted_owner() -> Vec<Met> {
     vec![(
         "not_an_owner",
         "POST",
-        format!("/v1/cards/{CARD}/set-owner"),
+        format!("/v1/orgs/local/cards/{CARD}/set-owner"),
         json!({ "owner": "00000000-0000-4000-8000-0000000000d1" }).to_string(),
         "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, never a `guest`, and send the command again under a new key.",
     )]
