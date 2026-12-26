@@ -11,7 +11,7 @@ use wire::board::Seq;
 use crate::failures::{of, read};
 use crate::lines::head;
 
-/// The cell's side of the board's store on a Postgres database whose shape [`migrate`](crate::migrate) made: its call is a transaction of its own on the database, which is bound to no organisation, and writes nothing. It is designed to run as the platform's database role, whose read of the heads bound to none reaches every organisation's by the row rule's read across organisations; the migrations' role, as which `serve` runs it today, reaches them as the tables' owner, which no row rule binds.
+/// The cell's side of the board's store on a Postgres database whose shape [`migrate`](crate::migrate) made: its call is a transaction of its own on the database, which is bound to no organisation, and writes nothing. It is designed to run as the platform's database role, whose read of the heads bound to none reaches every organisation's by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds.
 pub struct PostgresCell {
     /// The database, bound to no organisation, whose connections its transactions take.
     database: Database,

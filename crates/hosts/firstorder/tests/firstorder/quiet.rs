@@ -1,37 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `serve` prints while its endpoints answer: no header's value and no body, on either stream, at any level.
+//! What `serve` prints while its endpoints answer: no header's value and no body, on either stream, in any line of its own, at any level.
 
 use std::net::SocketAddr;
+use std::str::FromStr;
 
-use serde_json::json;
+use cli::LOG_VARIABLE;
+use serde_json::{Value, json};
+use wire::board::CardId;
 
 use crate::calls::{
-    CARD, First, Served, by, create, ended_token, http, pairs, read, read_in, served,
+    CARD, First, Served, by, create, ended_token, http, made_up, pairs, read, read_in, served,
 };
+use crate::logged::{logged, ours};
 use crate::policy::folder;
-use crate::serve::fresh;
+use crate::serve::{LOCAL, fresh};
+use crate::served_engine::due_long_ago;
 
 /// The server prints no token and no words of a request, at its most talkative level, whether it answers the request or refuses it.
 ///
-/// Scenario: the program serves on an empty test database with `RUST_LOG=trace`, and a token of the reporter's that has ended is kept; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; then are refused: a comment whose body is no JSON, and one whose body is JSON of another shape, each of marked words; a command whose name is a marked word; a read whose `{card}` is a marked word, and a comment to a `{card}` that is another; a read by a made-up token, and one by the ended token; reads, and comments, whose `{card}` is the made-up token, and the ended one; and reads whose `{org}` is the made-up token, the ended one, and a marked word; the program is stopped.
+/// Scenario: a test database is brought to the program's tables with a card due long ago that the board does not hold, so that the engine writes a log line; the program serves on it with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, and a token of the reporter's that has ended is kept; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; then are refused: a comment whose body is no JSON, and one whose body is JSON of another shape, each of marked words; a command whose name is a marked word; a read whose `{card}` is a marked word, and a comment to a `{card}` that is another; a read by a made-up token, and one by the ended token; reads, and comments, whose `{card}` is the made-up token, and the ended one; and reads whose `{org}` is the made-up token, the ended one, and a marked word; the program is stopped.
 ///
 /// Expected behavior:
 /// - neither stream holds the first token, the made-up one, the ended one, or any marked word;
-/// - standard output holds the program's two lines, where it listens and its answer, and standard error nothing.
+/// - standard output holds the program's two lines, where it listens and its answer;
+/// - standard error holds at least one line, and each is a log line of the program's own targets.
 #[tokio::test]
 async fn the_server_prints_no_token_and_no_words() {
     let test = fresh().await;
+    let due = CardId::from_str("00000000-0000-0000-0000-000000000097").unwrap();
+    due_long_ago(&test, &[(LOCAL, due)]).await;
     let policy = folder("endpoints quiet", "OPS", "grace@example.com");
     let server = served(
         &test,
         &policy,
         "quiet",
         First::Token,
-        &[("RUST_LOG", "trace")],
+        &[(LOG_VARIABLE, "trace")],
     );
     let token = server.token.clone().unwrap();
     let listen = server.listen;
-    let made_up = "fo_laptop_madeupmadeupmadeupmadeupmadeupmadeupmad";
+    let made_up = made_up(LOCAL);
     let ended = ended_token(&test).await;
 
     create(
@@ -50,7 +58,7 @@ async fn the_server_prints_no_token_and_no_words() {
         &pairs(&by(&token, Some("comment-1"))),
         &json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Okapiwords in the comment." }).to_string(),
     );
-    refused(listen, &token, &[made_up, ended.as_str()]);
+    refused(listen, &token, &[made_up.as_str(), ended.as_str()]);
     let output = {
         let Served { running, .. } = server;
         let sent = std::process::Command::new("kill")
@@ -69,7 +77,7 @@ async fn the_server_prints_no_token_and_no_words() {
     .concat();
     for secret in [
         token.as_str(),
-        made_up,
+        made_up.as_str(),
         ended.as_str(),
         "Tapirwords",
         "Okapiwords",
@@ -88,7 +96,10 @@ async fn the_server_prints_no_token_and_no_words() {
         2,
         "{printed}"
     );
-    assert!(output.stderr.is_empty(), "{printed}");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let lines: Vec<Value> = errors.lines().map(logged).collect();
+    assert!(!lines.is_empty(), "{printed}");
+    assert!(lines.iter().all(ours), "{printed}");
 }
 
 /// Sends by `token` the requests that each endpoint refuses, each of marked words: a comment whose body is no JSON, and one whose body is JSON of another shape; a command whose name is a marked word; a read whose `{card}` is a marked word, and one whose `{org}` is; and, for each of `shown`, a read by it, one whose `{card}` it is, and one whose `{org}` it is.

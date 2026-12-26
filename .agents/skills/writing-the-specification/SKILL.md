@@ -38,7 +38,7 @@ All seven are one pull request. A change to the contexts, their order or the tab
 | Rule | Held by |
 |---|---|
 | A page states what the program is and does, in public words, as it holds now | review |
-| A statement is one numbered sentence of a section, or one row of a table, and its number never names a second | review |
+| A statement is one numbered item of a section, on one matter, or one row of a table, and its number never names a second | review |
 | A law is a statement of a context's page that code keeps and a named test holds, and it enters the page in the change that brings both | review |
 | The page of an area says what it does not state, and its last section names what holds each statement | review |
 | An example on a page runs | review |
