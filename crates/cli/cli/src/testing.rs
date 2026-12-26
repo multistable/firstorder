@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The values that stand in for the program's parts when a test runs the commands, each written once, and the program made of them, which a test gives the parts that it asks in place of. The crate hands them up under the feature `testing`, for its own tests and its unit tests.
+//! The values that stand in for the program's parts when a test runs the commands, each written once, and the program made of them, which a test gives the parts that it asks in place of. The crate hands them up under the feature `testing`, for its own tests, its unit tests and the program's.
 
 use std::ffi::OsString;
 use std::io::BufRead;
@@ -148,6 +148,20 @@ pub fn answered(
     let printed = String::from_utf8(output)
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
     Ok((exit, printed))
+}
+
+/// Returns the lines that the answer `said` offers to run next, in their order: an empty one for a next action that holds no line, so that a test which expects each line sees it.
+#[must_use]
+pub fn next_lines(said: &Value) -> Vec<&str> {
+    let actions = said.get("next_actions").and_then(Value::as_array);
+    actions
+        .into_iter()
+        .flatten()
+        .map(|action| {
+            let line = action.get("command").and_then(Value::as_str);
+            line.unwrap_or_default()
+        })
+        .collect()
 }
 
 /// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, and keys that make `k1`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.

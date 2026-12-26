@@ -29,7 +29,7 @@ holds = "crates"
 may_import = ["desks", "mechanisms", "wire", "utils"]
 
 [row.cli]
-says = "The commands, and the typed client."
+says = "The commands, the typed client, and the programs of a pool: its runner, a turn's host and its egress."
 holds = "crates"
 may_import = ["cli", "wire", "utils"]
 

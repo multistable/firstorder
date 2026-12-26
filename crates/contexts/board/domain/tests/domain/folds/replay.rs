@@ -4,21 +4,21 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Attempt, Card, Given, Stored, decide, evolve, replay};
+use firstorder_board_domain::{Attempt, Card, Given, decide, evolve, replay};
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Bytes, Check, CheckState,
-    Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack,
-    Link, LinkKind, Move, Need, Note, Piece, Priority, Reopen, SetOwner, Split, Subject, Tag, Take,
+    Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Check, CheckState, Close,
+    Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack, Link,
+    LinkKind, Move, Need, Note, Piece, Priority, Reopen, SetOwner, Split, Subject, Tag, Take,
     Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Entry;
 
 use crate::fixtures::{
-    ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,
+    a_bug, a_file, ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,
 };
 
 /// The board's 27 kinds of entry, as the published language writes them.
@@ -55,13 +55,7 @@ const KINDS: [&str; 27] = [
 /// Returns the given facts of the logs: the tests' board, with file 500 in the store.
 fn stored() -> Given {
     Given {
-        file: Some(Stored {
-            file: id(500),
-            name: "export.csv".to_owned(),
-            media_type: "text/csv".to_owned(),
-            bytes: Bytes::new(120).unwrap(),
-            sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08".to_owned(),
-        }),
+        file: Some(a_file()),
         ..given()
     }
 }
@@ -81,16 +75,10 @@ fn create() -> impl Strategy<Value = (Command, usize)> {
     let card_type = proptest::sample::select(vec![Some("bug"), Some("question"), None]);
     (card_type, 0_u8..5, 0_usize..2).prop_map(|(card_type, priority, caller)| {
         let create = Command::Create(Create {
-            id: card_id(),
-            title: "The export drops the last line".to_owned(),
             body: Some("Every file loses it.".to_owned()),
             r#type: card_type.map(|name| name.parse().unwrap()),
             priority: Some(Priority::try_from(priority).unwrap()),
-            tags: Vec::new(),
-            board: None,
-            from: None,
-            take: None,
-            channel: None,
+            ..a_bug()
         });
         (create, caller)
     })
