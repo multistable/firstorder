@@ -93,8 +93,8 @@ pub(crate) fn answer(
 fn listen(listening: &str) -> Result<SocketAddr, Box<Refused>> {
     listening.parse().map_err(|_| {
         Refused::usage(
-            "`--listen` takes an address of a host and a port, as `127.0.0.1:7171`, and this one is none.",
-            "Give `--listen` an address and a port of this machine, or leave it out to listen on `127.0.0.1:7171`.",
+            &format!("`--listen` takes an address of a host and a port, as `{LISTEN}`, and this one is none."),
+            &format!("Give `--listen` an address and a port of this machine, or leave it out to listen on `{LISTEN}`."),
         )
     })
 }
