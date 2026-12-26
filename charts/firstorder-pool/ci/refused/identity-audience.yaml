@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# An audience of the token's own: it is the pool's, which the chart writes.
+# Helm says: at '/identity/workload': additional properties 'audience' not allowed
+identity:
+  workload:
+    audience: example
