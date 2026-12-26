@@ -151,12 +151,13 @@ fn unmet(said: &str) -> Vec<String> {
 
 /// The published sentence of levels says who meets a command of each level first, as the field that holds a command's level does, and says the order of a listing once.
 ///
-/// Scenario: the descriptions of `Level` and of the field `level` of `Listed` are read in the committed listing contract, and the first is cut into its opening, each level's clause and the sentence after them; then a description is planted that says of each level only its place in a listing.
+/// Scenario: the descriptions of `Level` and of the field `level` of `Listed` are read in the committed listing contract, and the first is cut into its opening, each level's clause and the sentence after them; then three descriptions are planted: one that says of each level only its place in a listing, and the committed one twice, once with level 2 left out and once with level 2's reader left out.
 ///
 /// Expected behavior:
 /// - the description of `Level` opens by saying that a level is who meets a command first; it holds a clause for each level, from 0 to 3, in order, each with its reader and none with a place in a listing; and it ends with the one sentence that says the order;
 /// - the field's description opens with "Who meets it first", the same sense;
-/// - the planted description is refused for its opening, for each place that its clauses say and for its last sentence.
+/// - the first planted description is refused for its opening, for each place that its clauses say and for its last sentence;
+/// - the one that leaves out level 2 is refused for its levels alone, and the one that leaves out level 2's reader for that alone.
 #[test]
 fn the_levels_sentence_says_who_meets_each_first_as_the_field_does() {
     let root = schema(LISTING);
@@ -182,6 +183,14 @@ fn the_levels_sentence_says_who_meets_each_first_as_the_field_does() {
             "level 3: last",
             "order: A listing shows the lowest level first."
         ]
+    );
+    assert_eq!(
+        unmet(&said.replace("; 2, a team", "")),
+        [r#"levels: ["0", "1", "3"]"#]
+    );
+    assert_eq!(
+        unmet(&said.replace("; 2, a team", "; 2, ")),
+        ["level 2: no reader"]
     );
 }
 
