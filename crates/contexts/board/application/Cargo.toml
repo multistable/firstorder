@@ -16,6 +16,7 @@ workspace = true
 access-application.workspace = true
 board-domain.workspace = true
 board-ports.workspace = true
+hidden-text.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
