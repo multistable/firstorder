@@ -25,7 +25,7 @@ pub use limits::{LeastToStart, Limits, TurnLimits};
 pub use people::{Email, Identity, People, Person};
 pub use problems::refusal;
 pub use repositories::{Merge, Repositories, Repository};
-pub use settings::{Weekday, WorkingDays};
+pub use settings::{Settings, Weekday, WorkingDays};
 pub use tags::{
     Acceptance, ActorName, GroupName, Hold, Requirement, Route, Runner, Scope, Setter, Stops, Tag,
     TagType, Tags,

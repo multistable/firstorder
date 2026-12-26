@@ -1,16 +1,59 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The days that an organisation works, as its settings give them.
+//! An organisation's settings: a value of each, and the program's own, which hold where the organisation writes none.
 //!
-//! What an organisation writes of its settings, in the policy's file `settings.toml`, is [`SettingsSpec`](crate::object::SettingsSpec), which leaves out whatever the organisation leaves to the program. The default policy holds no such file: values written there would read as the organisation's.
+//! What an organisation writes of them, in the policy's file `settings.toml`, is [`SettingsSpec`](crate::object::SettingsSpec), which leaves out whatever the organisation leaves to the program. The program's own values stand here alone, so the default policy holds no such file: values written there would read as the organisation's.
+
+use std::num::NonZeroU32;
 
 use serde::Deserialize;
 
+use crate::access::OrganisationId;
 use crate::{Code, Refusal};
+
+/// The settings of an organisation, a value of each.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// The organisation's name, as people read it.
+    pub name: String,
+    /// The days of the week that are worked.
+    pub working_days: WorkingDays,
+    /// The time zone in which a working day begins and ends, by its name in the time zone database.
+    pub zone: String,
+    /// After how many hours an ask that nobody was shown passes to the card's engineer.
+    pub unseen_ask_after_hours: NonZeroU32,
+}
+
+impl Settings {
+    /// Returns the program's own settings for `organisation`, which hold where it writes none: its id as its name; a week worked from Monday to Friday, in UTC; and an ask that nobody was shown passed on after 24 hours.
+    #[must_use]
+    pub fn of_the_program(organisation: &OrganisationId) -> Self {
+        Self {
+            name: organisation.to_string(),
+            working_days: WorkingDays(vec![
+                Weekday::Monday,
+                Weekday::Tuesday,
+                Weekday::Wednesday,
+                Weekday::Thursday,
+                Weekday::Friday,
+            ]),
+            zone: "UTC".to_owned(),
+            unseen_ask_after_hours: NonZeroU32::MIN.saturating_add(23),
+        }
+    }
+}
 
 /// The days of the week that are worked, in the order in which they are written: one at least, and each once.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "Vec<Weekday>")]
 pub struct WorkingDays(Vec<Weekday>);
+
+impl WorkingDays {
+    /// Returns the days, as they are written.
+    #[must_use]
+    pub fn days(&self) -> &[Weekday] {
+        &self.0
+    }
+}
 
 impl TryFrom<Vec<Weekday>> for WorkingDays {
     type Error = Refusal;
