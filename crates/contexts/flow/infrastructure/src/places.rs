@@ -6,7 +6,7 @@ use pg::Transaction;
 use wire::access::OrganisationId;
 use wire::board::Seq;
 
-use crate::columns::{organisation, place, seq_column};
+use crate::columns::{organisation, place};
 use crate::failures::of;
 use crate::steps::fenced;
 
@@ -67,7 +67,7 @@ pub(crate) async fn follow_to(
         WHERE kept.followed < EXCLUDED.followed
         RETURNING followed",
         org,
-        seq_column(through)
+        i64::from(through)
     )
     .fetch_optional(unit.connection())
     .await

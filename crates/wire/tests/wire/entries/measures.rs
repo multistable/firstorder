@@ -42,6 +42,22 @@ fn a_seq_and_a_size_are_made_within_their_bounds_and_a_time_passes_to_and_from_j
     );
 }
 
+/// A line's number is the same number as a store's column holds it, a signed one of 64 bits, from the least to the greatest.
+///
+/// Scenario: the numbers 1, 3 and 2^53 − 1 are each turned into a column's number.
+///
+/// Expected behavior:
+/// - they are 1, 3 and 9007199254740991.
+#[test]
+fn a_seq_is_the_same_number_in_a_stores_column() {
+    let column = |n: u64| i64::from(Seq::new(n).unwrap());
+
+    assert_eq!(
+        [column(1), column(3), column(GREATEST_EXACT)],
+        [1, 3, 9_007_199_254_740_991]
+    );
+}
+
 /// A wait is measured between two instants in whole seconds, either way round.
 ///
 /// Scenario: a card is closed at one instant; the wait is measured from it to a day and half a second later, and from that later instant back to it.
