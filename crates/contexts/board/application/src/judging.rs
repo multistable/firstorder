@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command is judged by that its caller holds: the policy's number, and what the policy states of the boards, the tags, the engineers and the people, as ids.
+//! What a command is judged by that its caller holds: the policy's number, and what the policy states of the boards, the tags, the engineers and the people, as ids, the first owner who has an actor among them.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use board_domain::{Author, Card, Declared, Engineer, Gate, Given};
+use board_domain::{Author, Card, Channel, Declared, Engineer, Gate, Given, may_own};
 use board_ports::Facts;
 use wire::Open;
 use wire::access::Role as PersonRole;
@@ -24,6 +24,8 @@ pub struct Judging {
     pub engineers: Vec<Engineer>,
     /// The role (of a person) of each person of the policy.
     pub roles: BTreeMap<ActorId, PersonRole>,
+    /// The first person whom the policy lists as an owner, access's role, and who has an actor: until a board records a channel of its own, they own the channel `direct` of each. Access's first owner, whom the first token is kept for, is the first whom the policy lists as an owner, with an actor or without. Absent where no owner has an actor.
+    pub first_owner: Option<ActorId>,
 }
 
 impl Judging {
@@ -32,7 +34,7 @@ impl Judging {
         self.boards.iter().find(|board| &board.id == id)
     }
 
-    /// Returns the given facts of a decision on `board`: the policy's, the store's `facts`, the number that the board's next card takes, and the author of the cited words.
+    /// Returns the given facts of a decision on `board`: the policy's, the board's one channel, `direct`, whose rule gives a card to its reporter, the people who may own a card, the store's `facts`, the number that the board's next card takes, and the author of the cited words.
     pub(crate) fn given(
         &self,
         board: &Board,
@@ -42,6 +44,8 @@ impl Judging {
     ) -> Given {
         Given {
             board: board.clone(),
+            channels: vec![Channel::direct(self.first_owner)],
+            may_own: may_own(&self.roles),
             tags: self.tags.clone(),
             from_reporter: facts.from_reporter,
             number,

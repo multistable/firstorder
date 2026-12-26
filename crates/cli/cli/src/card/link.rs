@@ -1,119 +1,91 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `card link`: a card tied to another card or to a thing outside the board, under the run's key, expecting the card's revision where it is given, as the server answers it.
 
-use client::{Client, Read};
-use serde_json::{Map, Value};
-use wire::board::{CardId, Command, Committed, Link, LinkKind, Target};
-use wire::{Envelope, NextAction};
+use client::Read;
+use serde_json::Value;
+use wire::board::{CardId, Committed, Link, LinkKind, Target};
+use wire::{Envelope, Level};
 
 use crate::Refused;
-use crate::answers::{Program, misread};
-use crate::card::{called, expect, key, refusing, show};
-use crate::commands::{CARD_LINK, LINK_TARGET};
-use crate::shell::quoted;
-use crate::words::{Chosen, Given, Unread};
+use crate::answers::{Answer, Program, misread};
+use crate::card::{Made, Sending, refusing};
+use crate::commands::{Command, Effect};
+use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread};
 
-/// What a link points at, as the words give it.
-enum Pointed<'a> {
-    /// Another card, by its id: the value of `--card`.
-    Card(&'a str),
-    /// A thing outside the board, by its address: the value of `--address`.
-    Address(&'a str),
-}
+/// A card linked to another card or to a thing outside the board, on the server.
+pub(crate) const CARD_LINK: Command = Command {
+    words: "card link",
+    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
+    effect: Effect::Writes,
+    reversible: false,
+    external: false,
+    level: Level::Zero,
+    examples: &[
+        "card link ABC-1 --kind pull --address example/widgets#12",
+        "card link --kind duplicate --card 0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f ABC-1",
+    ],
+    given: "and one card with `--kind` and `--card` or `--address`",
+    form: Form {
+        places: Places::These(&[Place::any("card")]),
+        flags: &[
+            Flag::required("--kind"),
+            Flag::valued("--card"),
+            Flag::valued("--address"),
+            Flag::valued("--expect"),
+            Flag::valued("--key"),
+        ],
+        either: Some(LINK_TARGET),
+    },
+    run: |program, given, _, _| Answer::of(&answer(program, given)),
+};
 
-/// The words of `card link` after its own, as its form read them.
-struct Words<'a> {
-    /// The card, by its id or its key.
-    card: &'a str,
-    /// The value of `--kind`.
-    kind: &'a str,
-    /// What the link points at.
-    target: Pointed<'a>,
-    /// The value of `--expect`, where it is given.
-    expect: Option<&'a str>,
-    /// The value of `--key`, where it is given.
-    key: Option<&'a str>,
-}
+/// What a link points at: another card, by `--card`, or a thing outside the board, by `--address`, of which a line gives one, printed as the link's target.
+const LINK_TARGET: Either = Either {
+    name: "target",
+    one: "--card",
+    other: "--address",
+};
 
 /// Answers `card link` with what its form read of the words after its own: the card, `--kind`, one of `--card` and `--address`, and `--expect` and `--key` where they are given. It answers what the link wrote, or the refusal whole. The link's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
-pub(crate) fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
+fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
     let &[card] = given.places.as_slice() else {
         return misread(&CARD_LINK, &Unread::Places(given.places.len()));
     };
     let Some(kind) = given.value("--kind") else {
         return misread(&CARD_LINK, &Unread::Missing("--kind"));
     };
-    let target = match given.either(LINK_TARGET) {
-        Some(Chosen::One(card)) => Pointed::Card(card),
-        Some(Chosen::Other(address)) => Pointed::Address(address),
-        None => return misread(&CARD_LINK, &Unread::Neither(LINK_TARGET)),
+    let Some(target) = given.either(LINK_TARGET) else {
+        return misread(&CARD_LINK, &Unread::Neither(LINK_TARGET));
     };
-    let given = Words {
+    let sending = Sending {
+        entry: &CARD_LINK,
+        given,
         card,
-        kind,
-        target,
-        expect: given.value("--expect"),
-        key: given.value("--key"),
     };
-    let mut args = Map::from_iter([
-        ("card".to_owned(), Value::from(given.card)),
-        ("kind".to_owned(), Value::from(given.kind)),
-    ]);
-    let made = key(given.key, program.keys)
-        .and_then(|key| Ok((key, link(&given)?, expect(given.expect)?)));
-    let (key, (kind, target), expect) = match made {
-        Ok(made) => made,
-        Err(refused) => return refused.envelope(&CARD_LINK, args, None),
-    };
-    let id = client::link(&key);
-    args.insert("link".to_owned(), Value::from(id.to_string()));
-    if let Some(expect) = expect {
-        args.insert("expect".to_owned(), Value::from(expect.get()));
-    }
-    args.insert("key".to_owned(), Value::from(key.as_str()));
-    let linked = Command::Link(Link {
-        link: id,
-        kind,
-        target,
-    });
-    let sent = Client::new(program.transport).send(given.card, &linked, &key, expect);
-    let again = again(&given, key.as_str());
-    called(&CARD_LINK, sent, args, vec![show(given.card)], again)
+    sending.sent(program, |key| {
+        let (kind, target) = tied(kind, target)?;
+        let link = client::link(key);
+        Ok(Made {
+            command: wire::board::Command::Link(Link { link, kind, target }),
+            ids: vec![("link", Value::from(link.to_string()))],
+        })
+    })
 }
 
-/// Returns the kind and the target that `given` names.
+/// Returns the kind that `kind`, the value of `--kind`, names, and what the link points at, `target`: another card, by its id, or a thing outside the board, by its address.
 ///
 /// # Errors
 ///
 /// The refusal of a kind that is none, or of a card's id that is none, with what to do about it.
-fn link(given: &Words<'_>) -> Result<(LinkKind, Target), Box<Refused>> {
-    let kind = LinkKind::try_from(given.kind.to_owned()).map_err(refusing(
+fn tied(kind: &str, target: Chosen<'_>) -> Result<(LinkKind, Target), Box<Refused>> {
+    let kind = LinkKind::try_from(kind.to_owned()).map_err(refusing(
         "Give `--kind` a kind of link, as `pull` or `duplicate`.",
     ))?;
-    let target = match given.target {
-        Pointed::Card(card) => Target::Card(card.parse::<CardId>().map_err(refusing(
+    let target = match target {
+        Chosen::One(card) => Target::Card(card.parse::<CardId>().map_err(refusing(
             "Give `--card` the id of the card to link to, as its card view gives it under `id`.",
         ))?),
-        Pointed::Address(address) => Target::Address(address.to_owned()),
+        Chosen::Other(address) => Target::Address(address.to_owned()),
     };
     Ok((kind, target))
-}
-
-/// Returns `card link` as `given` ran it, under `key`, to be run again.
-fn again(given: &Words<'_>, key: &str) -> NextAction {
-    let target = match given.target {
-        Pointed::Card(card) => format!("--card {}", quoted(card)),
-        Pointed::Address(address) => format!("--address {}", quoted(address)),
-    };
-    let mut line = format!(
-        "{} {} --kind {} {target}",
-        CARD_LINK.line(),
-        quoted(given.card),
-        quoted(given.kind)
-    );
-    if let Some(expect) = given.expect {
-        line = format!("{line} --expect {}", quoted(expect));
-    }
-    line = format!("{line} --key {}", quoted(key));
-    NextAction::literal(&line, CARD_LINK.says)
 }

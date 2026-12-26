@@ -7,9 +7,9 @@ use firstorder_wire::{Generated, Listing, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, DOCTOR_REPLAY, EVENTS,
-    LISTING, ORGANISATION_ID, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, RECEIPT, REFUSAL,
-    SERVE, SERVE_SAYINGS, WORK_ORDER, admits, schema,
+    API, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, DOCTOR_REPLAY,
+    EVENTS, LISTING, ORGANISATION_ID, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, RECEIPT,
+    REFUSAL, SERVE, SERVE_SAYINGS, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -57,7 +57,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the twenty contracts, at their paths;
+/// - the crate generates the twenty-one contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -81,6 +81,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/plan.json", PLAN),
         ("contracts/work-order.json", WORK_ORDER),
         ("contracts/pool-runner.json", POOL_RUNNER),
+        ("contracts/api.json", API),
         ("contracts/refusal.json", REFUSAL),
     ];
     let files = generated();
@@ -117,73 +118,82 @@ fn the_listings_sentence_says_the_most_that_it_holds() {
     );
 }
 
-/// Returns the faults of the clause in which the published description of levels says where a listing shows level `level`: each word that says no place in a listing's order, and each place that is not true of the level.
-fn misplaced(level: u8, clause: &str) -> Vec<String> {
-    let mut faults = Vec::new();
-    let mut after = None;
-    for word in clause.split([' ', ',']).filter(|word| !word.is_empty()) {
-        let true_of = match word {
-            "after" | "before" => {
-                after = Some(word == "after");
-                true
-            }
-            "first" => level == 0,
-            "last" => level == 3,
-            "below" => after == Some(true),
-            "above" => after == Some(false),
-            "listed" | "and" | "every" | "level" | "levels" | "it" => true,
-            other => match (other.parse::<u8>(), after) {
-                (Ok(named), Some(true)) => named < level,
-                (Ok(named), Some(false)) => named > level,
-                _ => false,
-            },
-        };
-        if !true_of {
-            faults.push(format!("level {level}: {word}"));
-        }
-    }
-    if !clause.starts_with("listed ") {
-        faults.push(format!("level {level}: not listed"));
-    }
-    faults
-}
-
-/// Each level's published sentence says where a listing shows the level among the others, and nothing else: not what its commands need, which the command line's census holds of each command under CLI-003, nor what they reach, which is each command's own declaration and never its level's.
-///
-/// Scenario: the description of `Level` in the committed listing contract is cut into each level's clause, and each word of a clause is read as a place in a listing's order; then a clause is planted that says what a level's commands need.
-///
-/// Expected behavior:
-/// - the description holds a clause for each level, from 0 to 3, in order;
-/// - each word of a clause says that the level is listed: first, last, after or before a level that it names by number, or after every level below it or before every level above it;
-/// - each place is true of its level: only level 0 is listed first and only level 3 last, and each level that it is listed after is below it and each that it is listed before above it;
-/// - the planted clause is refused for its words.
-#[test]
-fn each_levels_sentence_says_only_where_a_listing_shows_it() {
-    let root = schema(LISTING);
-    let said = root["$defs"]["Level"]["description"].as_str().unwrap();
-    let (_, levels) = said.split_once(": ").unwrap();
-    let (levels, _) = levels.split_once(". ").unwrap();
+/// Returns the faults of `said`, a published description of levels: an opening that does not say who meets a command first; levels other than 0 to 3, in order; a level with no reader; each word of a level's clause that says a place in a listing, which the sentence after the clauses says once for all; and another sentence there than that one.
+fn unmet(said: &str) -> Vec<String> {
+    let (levels, order) = said.split_once(". ").unwrap_or((said, ""));
+    let (opening, levels) = levels.split_once(": ").unwrap_or((levels, ""));
     let clauses: Vec<(&str, &str)> = levels
         .split("; ")
         .map(|clause| clause.split_once(", ").unwrap_or((clause, "")))
         .collect();
-
-    assert_eq!(
-        clauses.iter().map(|(level, _)| *level).collect::<Vec<_>>(),
-        ["0", "1", "2", "3"],
-        "{said}"
-    );
-    for (level, clause) in (0..).zip(&clauses) {
-        assert_eq!(misplaced(level, clause.1), Vec::<String>::new(), "{said}");
+    let numbers: Vec<&str> = clauses.iter().map(|(level, _)| *level).collect();
+    let mut faults = Vec::new();
+    if opening != "Who meets a command first, from 0 to 3" {
+        faults.push(format!("opening: {opening}"));
     }
+    if numbers != ["0", "1", "2", "3"] {
+        faults.push(format!("levels: {numbers:?}"));
+    }
+    for (level, reader) in clauses {
+        if reader.is_empty() {
+            faults.push(format!("level {level}: no reader"));
+        }
+        for word in reader.split([' ', ',']) {
+            if ["listed", "first", "last", "after", "before"].contains(&word) {
+                faults.push(format!("level {level}: {word}"));
+            }
+        }
+    }
+    if order
+        != "A listing shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one."
+    {
+        faults.push(format!("order: {order}"));
+    }
+    faults
+}
+
+/// The published sentence of levels says who meets a command of each level first, as the field that holds a command's level does, and says the order of a listing once.
+///
+/// Scenario: the descriptions of `Level` and of the field `level` of `Listed` are read in the committed listing contract, and the first is cut into its opening, each level's clause and the sentence after them; then three descriptions are planted: one that says of each level only its place in a listing, and the committed one twice, once with level 2 left out and once with level 2's reader left out.
+///
+/// Expected behavior:
+/// - the description of `Level` opens by saying that a level is who meets a command first; it holds a clause for each level, from 0 to 3, in order, each with its reader and none with a place in a listing; and it ends with the one sentence that says the order;
+/// - the field's description opens with "Who meets it first", the same sense;
+/// - the first planted description is refused for its opening, for each place that its clauses say and for its last sentence;
+/// - the one that leaves out level 2 is refused for its levels alone, and the one that leaves out level 2's reader for that alone.
+#[test]
+fn the_levels_sentence_says_who_meets_each_first_as_the_field_does() {
+    let root = schema(LISTING);
+    let said = root["$defs"]["Level"]["description"].as_str().unwrap();
+    let field = root["$defs"]["Listed"]["properties"]["level"]["description"]
+        .as_str()
+        .unwrap();
+    let placed = "Where a listing shows a command, from 0 to 3: 0, listed first; 1, listed after level 0; 2, listed before level 3; 3, listed last. A listing shows the lowest level first.";
+
+    assert_eq!(unmet(said), Vec::<String>::new(), "{said}");
+    assert!(field.starts_with("Who meets it first"), "{field}");
     assert_eq!(
-        misplaced(0, "listed first, who needs a server"),
+        unmet(placed),
         [
-            "level 0: who",
-            "level 0: needs",
-            "level 0: a",
-            "level 0: server"
+            "opening: Where a listing shows a command, from 0 to 3",
+            "level 0: listed",
+            "level 0: first",
+            "level 1: listed",
+            "level 1: after",
+            "level 2: listed",
+            "level 2: before",
+            "level 3: listed",
+            "level 3: last",
+            "order: A listing shows the lowest level first."
         ]
+    );
+    assert_eq!(
+        unmet(&said.replace("; 2, a team", "")),
+        [r#"levels: ["0", "1", "3"]"#]
+    );
+    assert_eq!(
+        unmet(&said.replace("; 2, a team", "; 2, ")),
+        ["level 2: no reader"]
     );
 }
 
@@ -235,7 +245,7 @@ fn past_exact(root: &Value) -> Vec<String> {
 /// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number; then a line's card revision and its seq are each given at their greatest and past it.
 ///
 /// Expected behavior:
-/// - in the events', the commands', the receipt's, `serve`'s sayings', a board's as an object, the plan's, a work order's, a pool's calls' and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
+/// - in the events', the commands', the receipt's, `serve`'s sayings', a board's as an object, the plan's, a work order's, a pool's calls', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
 /// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' two, `doctor --replay` and the listing, only the scalar's number has neither;
 /// - each planted number is found;
 /// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
@@ -261,6 +271,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         POOL_RUNNER,
         REFUSAL,
         LISTING,
+        API,
     ]
     .map(schema);
     let mut planted = schema(COMMANDS);
@@ -299,6 +310,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
             Vec::new(),
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
+            Vec::new(),
         ]
     );
     assert_eq!(

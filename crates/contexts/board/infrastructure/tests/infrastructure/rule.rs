@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head, where its transaction is bound to none; each database role is granted what its calls need and nothing else, and is refused the rest, the history of migrations among it; the callers' keep the kinds of the board's own commands alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told.
+//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head, where its transaction is bound to none; each database role is granted what its calls need and nothing else, and is refused the rest, the history of migrations among it; the callers' keep the kinds of the board's own commands, and a grant's two, alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,7 +30,7 @@ const TABLES: [&str; 7] = [
 const GRANTED: [(&str, &str, &str); 27] = [
     // `keep_policy`, which keeps a board that the policy names.
     (CALLERS, "boards", "INSERT"),
-    // `lock_board`, which locks the row.
+    // `lock_board`, which locks the row, `keep_policy`, which finds a board kept already, and `append`, whose move of the next number reads it.
     (CALLERS, "boards", "SELECT"),
     // `lock_board`, which locks the row, and `append`, which moves its next number on.
     (CALLERS, "boards", "UPDATE"),
@@ -40,7 +40,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (CALLERS, "cards", "SELECT"),
     // `lock`, which locks the row, and `append`, which moves its revision on.
     (CALLERS, "cards", "UPDATE"),
-    // `append`, of the kinds of the board's own commands alone.
+    // `append`, of the kinds of the board's own commands, and a grant's two, alone.
     (CALLERS, "events", "INSERT"),
     // `lock`, `lines`, `facts`, `read_card` and `follow`.
     (CALLERS, "events", "SELECT"),
@@ -64,7 +64,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (CALLERS, "links", "UPDATE"),
     // `keep_policy`.
     (CALLERS, "policies", "INSERT"),
-    // `policy`, as a request reads the policy in force.
+    // `policy`, as a request reads the policy in force, and `keep_policy`, which numbers the next.
     (CALLERS, "policies", "SELECT"),
     // `lock`, which locks a card's row, and `append`, which reads its revision and names its board in each line.
     (PLATFORM, "cards", "SELECT"),
@@ -76,7 +76,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (PLATFORM, "events", "SELECT"),
     // `append`, which makes an organisation's head with its first line.
     (PLATFORM, "head", "INSERT"),
-    // `follow`, and `append`, whose move of the head reads it.
+    // `follow`, `append`, whose move of the head reads it, and the cell's side's `heads`.
     (PLATFORM, "head", "SELECT"),
     // `append`, which moves the head on.
     (PLATFORM, "head", "UPDATE"),
@@ -268,7 +268,7 @@ async fn a_row_is_reached_in_its_organisations_transactions_alone() {
     );
 }
 
-/// The callers' database role keeps the lines of the board's own commands alone: a line of a kind that only the engine writes, or of a kind that the program does not know, is refused it by the row rule; the platform's keeps a line of every kind.
+/// The callers' database role keeps a line of a kind of the board's own commands, or a grant's two, alone: a line of a kind that only the engine writes, or of a kind that the program does not know, is refused it by the row rule; the platform's keeps a line of every kind.
 ///
 /// Scenario: for each kind that the program writes, and the kind `org.unknown`, each database role keeps a line of it that names no card, in a transaction of its own bound to `acme`.
 ///
@@ -457,8 +457,8 @@ async fn refusal(bound: Bound, statement: String) -> Option<String> {
     ran.err().and_then(|error| code(&error))
 }
 
-/// Returns the code that Postgres gave `error`, where it gave one.
-fn code(error: &sqlx::Error) -> Option<String> {
+/// Returns the code that Postgres gave `error`, where it gave one. The tests of the cell's side take it too.
+pub(crate) fn code(error: &sqlx::Error) -> Option<String> {
     error
         .as_database_error()
         .and_then(sqlx::error::DatabaseError::code)

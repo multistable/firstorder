@@ -126,7 +126,7 @@ fn a_database_name_of_more_than_plain_characters_is_not_read() {
 
 /// Whatever text it is given, the reader refuses it with one of its sentences, or writes a host or a socket's folder of plain characters alone, then a database's name of plain characters.
 ///
-/// Scenario: texts of any characters are read; then texts of `postgresql://` and pieces of an address put together in any order: users, passwords, `@` and `:` as they are, percent-encoded and encoded twice, hosts, folders, the parameters `host`, `user` and `dbname`, `?`, `#`, `&`, `/`, `%` and `%` encoded.
+/// Scenario: texts of any characters are read; then texts of `postgresql://` and pieces of an address put together in any order: users, passwords, `@` and `:` as they are, percent-encoded and encoded twice, hosts, folders, the parameters `host`, `user`, `dbname`, `sslmode` and `sslrootcert`, `?`, `#`, `&`, `/`, `%` and `%` encoded.
 ///
 /// Expected behavior:
 /// - a text that is not read is refused with the sentence of a case of `Unread`, which holds nothing of it;
@@ -135,8 +135,12 @@ fn a_database_name_of_more_than_plain_characters_is_not_read() {
 fn whatever_text_is_read_what_is_written_of_it_is_plain() {
     let sentences = [
         Unread::NotAnAddress,
-        Unread::Tls(Asker::Address),
-        Unread::Tls(Asker::Environment),
+        Unread::Unchecked(Asker::Address),
+        Unread::Unchecked(Asker::Environment),
+        Unread::NoAuthority(Asker::Address),
+        Unread::NoAuthority(Asker::Environment),
+        Unread::AuthorityUnread,
+        Unread::AuthorityUnasked,
     ]
     .map(|unread| unread.to_string());
     let piece = prop_oneof![
@@ -164,6 +168,9 @@ fn whatever_text_is_read_what_is_written_of_it_is_plain() {
         Just("user="),
         Just("dbname="),
         Just("sslmode=disable"),
+        Just("sslmode=require"),
+        Just("sslmode=verify-full"),
+        Just("sslrootcert="),
     ];
     let built = proptest::collection::vec(piece, 0..12)
         .prop_map(|pieces| format!("postgresql://{}", pieces.concat()));
@@ -236,44 +243,6 @@ fn an_address_that_names_no_database_is_written_as_its_host_alone() {
     assert_eq!(
         written,
         ["127.0.0.1".to_owned(), "/var/run/postgresql".to_owned()]
-    );
-}
-
-/// An address that asks for TLS is not read, since this build speaks none to its database, and one that does not ask for it is.
-///
-/// Scenario: addresses are read whose `sslmode` is `require`, `verify-ca` and `verify-full`, then `prefer` and `disable`.
-///
-/// Expected behavior:
-/// - the first three are `Unread::Tls`, asked by the address, whose sentence says that the address asks by its `sslmode` and that this build speaks no TLS, and whose fix says to leave `sslmode` out of the address or to set it to `disable` or `prefer`;
-/// - the last two are read.
-#[test]
-fn an_address_that_asks_for_tls_is_not_read() {
-    let read = ["require", "verify-ca", "verify-full", "prefer", "disable"].map(|mode| {
-        Address::read(&format!(
-            "postgresql://keeper@db.example/firstorder?sslmode={mode}"
-        ))
-        .err()
-    });
-
-    assert_eq!(
-        read,
-        [
-            Some(Unread::Tls(Asker::Address)),
-            Some(Unread::Tls(Asker::Address)),
-            Some(Unread::Tls(Asker::Address)),
-            None,
-            None
-        ]
-    );
-    let tls = Unread::Tls(Asker::Address);
-    let said = tls.to_string();
-    assert!(said.contains("by its `sslmode`"), "{said}");
-    assert!(said.contains("speaks no TLS"), "{said}");
-    assert_eq!(
-        tls.fix(),
-        Some(
-            "Leave `sslmode` out of the database's address, or set it to `disable` or `prefer` there."
-        )
     );
 }
 

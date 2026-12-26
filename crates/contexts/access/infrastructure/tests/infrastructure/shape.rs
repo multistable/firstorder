@@ -2,7 +2,6 @@
 //! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::collections::BTreeSet;
-use std::fmt::Write;
 use std::slice;
 
 use access_domain::TokenType;
@@ -16,12 +15,20 @@ use sqlx::AssertSqlSafe;
 use crate::apart::id;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 6] = [
+const GRANTED: [(&str, &str, &str); 10] = [
     // `actor`, as the first token keeps its person's actor.
     (TestDatabase::ROLES.callers, "actors", "INSERT"),
     // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
     // read a token's actor.
     (TestDatabase::ROLES.callers, "actors", "SELECT"),
+    // `keep_grant`, as a member is given a role.
+    (TestDatabase::ROLES.callers, "grants", "INSERT"),
+    // `grants` and `grant`, as a caller's grants are read, and a grant to revoke.
+    (TestDatabase::ROLES.callers, "grants", "SELECT"),
+    // `revoke_grant`, as a grant is revoked.
+    (TestDatabase::ROLES.callers, "revocations", "INSERT"),
+    // `grants` and `grant`, which read whether a grant is revoked.
+    (TestDatabase::ROLES.callers, "revocations", "SELECT"),
     // `keep_token`, as the first token is kept.
     (TestDatabase::ROLES.callers, "tokens", "INSERT"),
     // `token`, as a request's token is read; and `live`, as the first token asks whether
@@ -106,7 +113,7 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' role alone writes.
+/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' database role alone writes.
 ///
 /// Scenario: on an empty database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history.
 ///
@@ -212,7 +219,7 @@ fn the_manifest_and_the_migrations_say_the_keys_that_migrate_tells() {
 
 /// The store keeps a token by its hash alone: no column of its row, nor of its actor's, holds the token's text.
 ///
-/// Scenario: an owner's token is kept in a unit, and every row of the tables `tokens` and `actors` is read back as the text of its JSON, its bytes in hexadecimal.
+/// Scenario: an owner's token is kept in a unit, and every row of the tables `tokens` and `actors` is read back as the text of its JSON; the token's hash is written by Postgres as it writes the bytes of a row there.
 ///
 /// Expected behavior:
 /// - the token's row holds its hash;
@@ -238,23 +245,19 @@ async fn the_store_keeps_no_token_but_its_hash() {
     .fetch_all(reading.connection())
     .await
     .unwrap();
+    let hash: String = sqlx::query_scalar("SELECT to_json($1::bytea)::text")
+        .bind(token(1).hash().bytes().as_slice())
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
     reading.finish().await.unwrap();
     empty.remove().await.unwrap();
     let written = token(1).written().to_owned();
     let characters = written.strip_prefix("fo_laptop_acme_").unwrap();
-    let hash = hexadecimal(token(1).hash().bytes());
 
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(rows.iter().any(|row| row.contains(&hash)), "{rows:?}");
     assert!(rows.iter().all(|row| !row.contains(characters)), "{rows:?}");
-}
-
-/// Returns `bytes` in hexadecimal, two digits to a byte.
-fn hexadecimal(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        write!(text, "{byte:02x}").unwrap();
-        text
-    })
 }
 
 /// An actor kept as a release before this one keeps it, by its id and address alone, naming no kind and no organisation, is a person of `local`, the one organisation that every release before this one served.

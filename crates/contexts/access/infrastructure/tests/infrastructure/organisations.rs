@@ -29,7 +29,7 @@ const EDGES: [&str; 14] = [
     "aé",
 ];
 
-/// Makes the organisation `id` in a unit bound to none, by its own store, run as the migrations' role, with the person at `address`, the actor `n`, as its member.
+/// Makes the organisation `id` in a unit bound to none, by its own store, run as the migrations' database role, with the person at `address`, the actor `n`, as its member.
 async fn made(empty: &Empty, id: &str, address: &str, n: u8) -> ActorId {
     let id: OrganisationId = id.parse().unwrap();
     let store = empty.store_of(&id);

@@ -2,8 +2,8 @@
 //! What only Postgres shows of organisations kept apart: the platform's database role reaches an organisation's places and due times in that organisation's transactions alone, and reads every organisation's, and writes none, in a transaction bound to none; and the engine's place and the cards' due times that a release before this one kept are the organisation `local`'s, and that release keeps no due time on a database that this one migrated.
 
 use firstorder_flow_infrastructure::HISTORY;
-use flow_ports::Store;
 use flow_ports::suite::{Stores, at, card};
+use flow_ports::{Cell, Store};
 use pg::{TestDatabase, Transaction};
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
@@ -94,7 +94,7 @@ async fn written(mut writing: Transaction) -> (u64, u64, Option<String>) {
 
 /// The engine's place and a card's due time that a release before this one kept are the organisation `local`'s, and no other's; and the statement by which that release keeps a due time is refused on a database that this one migrated.
 ///
-/// Scenario: an empty database runs the flow's migrations of the release before this one alone, and is given by hand, as that release keeps them, the engine's place at the line 7 and the card 1 due at 5 s. It then runs every migration of the flow's. A unit of `local` claims the lease at 0 s; units of `local` and of `beta`, fenced for it, read their places and when their card 1 is due. Last, a transaction of the test's runs the statement by which the release before this one keeps the card 2 due.
+/// Scenario: an empty database runs the flow's migrations of the release before this one alone, and is given by hand, as that release keeps them, the engine's place at the line 7 and the card 1 due at 5 s. It then runs every migration of the flow's. The cell's side claims the lease at 0 s; units of `local` and of `beta`, fenced for it, read their places and when their card 1 is due. Last, a transaction of the test's runs the statement by which the release before this one keeps the card 2 due.
 ///
 /// Expected behavior:
 /// - in `local`, the place is the line 7, and the card 1 is due at 5 s;
@@ -128,14 +128,7 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
         .await
         .unwrap();
 
-    let local = id("local");
-    let store = empty.store_of(&local);
-    let (unit, lease) = store
-        .claim(empty.begin_in(local.clone(), at(0, 0)).await)
-        .await
-        .unwrap();
-    unit.finish().await.unwrap();
-    let number = lease.unwrap().number;
+    let number = empty.cell(at(0, 0)).claim().await.unwrap().unwrap().number;
     let mut read = Vec::new();
     for org in [id("local"), id("beta")] {
         let store = empty.store_of(&org);

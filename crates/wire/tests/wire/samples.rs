@@ -179,7 +179,7 @@ fn case_answers() -> CaseAnswers {
     ])
 }
 
-/// Returns, for each file that the crate generates, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
+/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
 fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let usage = || Refusal::new(Code::Usage, "This line names no command.");
     let bad_policy = Problems::samples()
@@ -267,13 +267,17 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
 /// Scenario: for each file that the crate generates, each sample of its root is written, or each sample of its envelope's result, in an answer that gives its arguments and in one that gives none, each with a next action that leaves out a placeholder's default, beside a refusal of the envelope that holds the details that the contract states, or none; then every value written is searched for null.
 ///
 /// Expected behavior:
-/// - the files are those that the crate generates, in its order, so that a new root is written here or this fails;
+/// - the files are those that the crate generates, in its order, but the API's document, which is no shape and so has no value, so that a new root is written here or this fails;
 /// - each root has a value written;
 /// - no value written holds null, at any depth.
 #[test]
 fn every_published_root_writes_no_null() {
     let roots = written_roots();
-    let generated: Vec<&str> = generated().iter().map(|file| file.path).collect();
+    let generated: Vec<&str> = generated()
+        .iter()
+        .map(|file| file.path)
+        .filter(|path| *path != "contracts/api.json")
+        .collect();
 
     assert_eq!(
         roots.iter().map(|(path, _)| *path).collect::<Vec<_>>(),

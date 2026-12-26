@@ -10,16 +10,19 @@ use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
-use crate::Store;
+use crate::{Cell, Store};
 
 pub use twisted::{Twist, Twisted};
 
-/// What a store's tests hand each clause: a fresh database with the store's shape, and no row of the board's in it, the store of its organisation over it, the store of another, and a unit bound to none. A clause that names another organisation names `beta`, which the store of [`Stores::store`] is not.
+/// What a store's tests hand each clause: a fresh database with the store's shape, and no row of the board's in it, the store of its organisation over it, the store of another, the cell's side over it, and a unit bound to none. A clause that names another organisation names `beta`, which the store of [`Stores::store`] is not.
 pub trait Stores {
     /// The store under test, over the fresh database.
     type Store<'a>: Store
     where
         Self: 'a;
+
+    /// The cell's side of the store under test, over the same database.
+    type Cell: Cell;
 
     /// Returns a handle on the store: each call another handle, over the same database.
     fn store(&self) -> Self::Store<'_>;
@@ -27,11 +30,17 @@ pub trait Stores {
     /// Returns a handle on the store of the organisation `id`, over the same database, whose units and reads are in that organisation and read the database's clock: each call another handle.
     fn store_of(&self, id: &OrganisationId) -> Self::Store<'_>;
 
+    /// Returns a handle on the cell's side of the store, over the same database, bound to no organisation: each call another handle.
+    fn cell(&self) -> Self::Cell;
+
     /// Begins a unit bound to no organisation, on the same database, as no store begins one: what a caller that began its unit on a database bound to none hands a store.
     fn unbound(&self) -> impl Future<Output = <Self::Store<'_> as Store>::Unit>;
 
     /// Returns a handle on the store whose clock is fixed at `at`, to the microsecond, over the same database: each unit of it reads `at` as its time, where a unit of [`Stores::store`] reads the database's clock. Two of its units on one card carry one time, as no two units of a running clock do.
     fn fixed(&self, at: Time) -> Self::Store<'_>;
+
+    /// Returns a handle on the store of the organisation `id`, as [`Stores::store_of`] does, whose clock is fixed at `at`, as [`Stores::fixed`] fixes it: with it, units of two organisations carry one time.
+    fn fixed_of(&self, id: &OrganisationId, at: Time) -> Self::Store<'_>;
 
     /// Runs `first` and `second` at once, until both end, and returns what each answered.
     fn both<A: Future, B: Future>(

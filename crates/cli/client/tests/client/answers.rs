@@ -24,11 +24,6 @@ fn unread() -> Stop {
     )
 }
 
-/// Returns the first of the samples of `T`.
-fn sample<T: Sample>() -> T {
-    T::samples().remove(0)
-}
-
 /// Returns the codes that the published language knows, as its contract lists them.
 fn codes() -> Vec<Code> {
     let contract: Value =
@@ -97,7 +92,7 @@ fn a_reader_keeps_what_it_does_not_know() {
     let written = serde_json::to_value(&stop.refusal).unwrap();
     assert_eq!(written, refused["error"]);
 
-    let mut view = serde_json::to_value(sample::<CardView>()).unwrap();
+    let mut view = serde_json::to_value(CardView::sample()).unwrap();
     view["role"] = json!("reviewing");
     view["newer"] = json!({"what": "a field of a newer program"});
     let answered = json!({"ok": true, "command": "card", "result": view, "next_actions": []});
@@ -121,7 +116,7 @@ fn a_reader_keeps_what_it_does_not_know() {
 /// - the call that nothing answered is the transport's refusal of it.
 #[test]
 fn what_is_no_envelope_is_what_the_transport_says() {
-    let committed = serde_json::to_value(sample::<Committed>()).unwrap();
+    let committed = serde_json::to_value(Committed::sample()).unwrap();
     let error =
         json!({"code": "no_card", "class": "not_found", "message": "No card.", "retryable": false});
     let pages = [

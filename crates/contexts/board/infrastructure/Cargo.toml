@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-board-infrastructure"
-description = "The board's store on Postgres: the log, its head, the boards, the cards and the policies, kept by one unit at a time."
+description = "The board's store on Postgres: the log, its head, the boards, the cards and the policies, kept by one unit at a time, and its side bound to no organisation."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -9,12 +9,14 @@ Each folder here that holds a `Chart.yaml` is a chart. No check of this member r
 - **Each chart renders with each file of its values, and keeps, under `ci/rendered/`, what it renders with each, and the rules that read manifests read those rendered copies,** so that a change to a template shows in review what it changes in every manifest. Held by CHART-004; `cargo xtask charts rendered --write` writes them.
 - **Every manifest that a chart renders passes the strict schema of its kind, at each version of Kubernetes whose schemas are kept,** so that what a cluster would refuse is found with no cluster. Held by CHART-003, and `cargo xtask explain CHART-003` says what it does not see.
 - **No chart renders a Secret, and every image is named by its digest,** so that no value of a release is a secret, and no tag moves under an install. Held by CHART-005 and CHART-006.
+- **No chart gives a secret as a text, in its values or in what it renders of them:** a value names the Secret of the cluster and its key, as `secret` and `key`, so that no install runs on a secret that the chart shipped. Held by SEC-002, by the names of keys; `cargo xtask explain SEC-002` says what it does not see.
+- **Each Deployment's and Job's pods are selected by one network policy of their namespace, by exactly their labels, which names both ways: in at the ports that their containers name alone, from peers named by labels, and nothing where they name none; out at named ports, the resolver's and the database's among them, to named destinations,** so that who reaches what, as a chart's page says it, is held of what it renders. Held by CHART-007, over the rendered copies; `cargo xtask explain CHART-007` says what it does not see.
 
 ## Map
 
 <!-- begin generated map -->
 <!-- end generated map -->
-- [`../tools/xtask/kubernetes/`](../tools/xtask/kubernetes/): the kept schemas, a folder for each version of Kubernetes and a file for each kind that a chart renders, `<kind>[-<group>]-<version>.json`. Add a kind's schema at every version, from the commit of the schema project that [`../REUSE.toml`](../REUSE.toml) names.
+- [`../tools/xtask/kubernetes/`](../tools/xtask/kubernetes/): the kept schemas, a folder for each version of Kubernetes and a file for each kind that a chart may render, `<kind>[-<the first label of its group>]-<version>.json`, as `role-rbac-v1.json`. Add a kind's schema at every version, from the commit of the schema project that [`../REUSE.toml`](../REUSE.toml) names.
 
 ## Language
 
@@ -26,6 +28,13 @@ Owns:
 - **rendered copy**: the file under a chart's `ci/rendered/`, by the name of a file of values, that holds what the chart renders with it.
 - **manifest**: one object of Kubernetes that a chart renders, of one kind; a rendered copy holds the chart's manifests, and the check `manifests` holds each to its kept schema.
 - **kept schema**: the strict JSON schema of one kind of manifest at one version of Kubernetes, under `tools/xtask/kubernetes/`.
+- **cell**: one deployment of the control plane with its database, as [the threat model](../docs/security/threat-model.md) states it: "One deployment of it, with its database, is a cell, and whoever runs a cell is its operator." Built today: `serve`, run on its database, is one. The chart [`firstorder/`](firstorder/README.md) renders a cell's control plane, on a database that the deployment makes, and the program does not run under it.
+- **part (of `serve`)**: one of the two parts that the control plane is, as [the record of the two planes](../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) states them: "The control plane is two parts, each with its own database role." They are the front and the engine (as a part), each a Deployment of the chart. The front is designed to log in as the callers' database role, and the engine as the platform's. Built today: `serve` takes no `--part`, and runs both in one process, as the database role that [`serve.rs`](../crates/hosts/firstorder/src/serve.rs) says.
+- **the front**: the part that answers requests, as the same record states it: "The front answers requests." It is `serve --part front`, the one part that the way in reaches. Built today: the chart renders it, and the program does not run it alone.
+- **the engine (as a part)**: the part in which the engine runs, as the same record states it: "The engine advances cards and acts outside, and nothing reaches it." It is `serve --part engine`, and each pod of its Deployment runs one engine, flow's. Built today: the chart renders it, and the program does not run it alone.
+- **the job before a roll-out**: the Job `migrate`, which a release runs at each install and upgrade, before any Deployment changes, under a service account of its own: it brings the database's tables to the program's shape, and makes each organisation of `organisations` that is missing, with its first admin, as [the chart's page](firstorder/README.md) says. Built today: the chart renders it, and the program has no `migrate`: `serve` runs the migrations as it starts.
+
+Reads from [`flow.md`](../docs/spec/flow.md): engine, which a part runs; and from [`pg`'s hub](../crates/utils/pg/AGENTS.md): database role, with its three: the migrations', the callers' and the platform's. Each keeps its owner's sense.
 
 ## Commands
 

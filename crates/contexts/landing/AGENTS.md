@@ -1,6 +1,6 @@
 Whether a change may merge, and merging it.
 
-The context `landing`, which holds four crates today, each in the package `firstorder-landing-<folder>`: `domain/`, its rules; `ports/`, the forge as a port; `infrastructure/`, the forge read on GitHub; and `application/`, its use cases. What landing does, in its words and its laws, is its page's: [`docs/spec/landing.md`](../../../docs/spec/landing.md). This hub says where the code of it stands. The shapes that it reads and answers are the published language's, in [`crates/wire`](../../wire/AGENTS.md).
+The context `landing`, which holds four crates today, each in the package `firstorder-landing-<folder>`: `domain/`, its rules; `ports/`, the forge as a port; `infrastructure/`, the forge read on GitHub, and its deliveries told from anyone else's and read into what they say; and `application/`, its use cases. What landing does, in its words and its laws, is its page's: [`docs/spec/landing.md`](../../../docs/spec/landing.md). This hub says where the code of it stands. The shapes that it reads and answers are the published language's, in [`crates/wire`](../../wire/AGENTS.md).
 
 ## Rules
 
