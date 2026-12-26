@@ -125,10 +125,18 @@ function elsewhere(node: unknown, found: Set<string> = new Set()): Set<string> {
   return found;
 }
 
-/** Returns the schema with each reference into another contract written as the name of the type that it imports. */
+/** Returns whether a part of a schema is a description alone, which states no shape. A map of fields whose one field is named `description` is none, since what it holds there is a schema and no text. */
+function isShapeless(node: unknown): node is JSONSchema {
+  return isSchema(node) && Object.keys(node).length === 1 && typeof node.description === "string";
+}
+
+/** Returns the schema with each reference into another contract written as the name of the type that it imports, and each part that states no shape as `unknown`, which the compiler would take for an object. */
 function imported(node: unknown, names: Map<string, string>): unknown {
   if (isElsewhere(node)) {
     return { tsType: names.get(node.$ref) };
+  }
+  if (isShapeless(node)) {
+    return { ...node, tsType: "unknown" };
   }
   if (Array.isArray(node)) {
     return node.map((item) => imported(item, names));

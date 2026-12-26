@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 
 import { files, orphans, stale, written } from "../generate.ts";
 import { named } from "../references.ts";
-import { placed, SIGHTING } from "./placed.ts";
+import { header as opened, placed, SIGHTING } from "./placed.ts";
 
 const SCHEMA = "contracts/describe.json";
 
@@ -116,6 +116,53 @@ test("every definition of every contract is a type of the TypeScript client", as
   );
   expect(wrong).toEqual([]);
   expect(counted.length).toBeGreaterThan(0);
+});
+
+/**
+ * A part of a schema that says what it is and states no shape may be any value, so it is of no type that would refuse one.
+ *
+ * Scenario: the types are written of a schema with a field that is a description alone, a field that is an object of any fields, and a field named `description`; and with a definition that is a description alone.
+ *
+ * Expected behavior:
+ * - the field and the definition that are descriptions alone are `unknown`, each under its sentence;
+ * - the object of any fields stays an object, and the field named `description` keeps its type.
+ */
+test("a part that states no shape may be any value", async () => {
+  const place = await placed({
+    "seen.json": {
+      title: "Seen",
+      type: "object",
+      required: ["any", "open", "described"],
+      properties: {
+        any: { description: "Whatever was seen." },
+        open: { type: "object", additionalProperties: true },
+        described: { type: "object", properties: { description: { type: "string" } } },
+      },
+      $defs: { Other: { description: "Whatever else was seen." } },
+    },
+  });
+
+  const text = await written("contracts/seen.json", place);
+
+  expect(text).toBe(`${opened("seen.json")}
+export interface Seen {
+  /**
+   * Whatever was seen.
+   */
+  any: unknown;
+  open: {
+    [k: string]: unknown;
+  };
+  described: {
+    description?: string;
+  };
+}
+
+/**
+ * Whatever else was seen.
+ */
+export type Other = unknown;
+`);
 });
 
 /** Returns the strings of a constant of two that the shape check, `tools/xtask/src/checks/shape.rs`, declares, as `const HEADER: [&str; 2] = ["…", "…"];`. */
