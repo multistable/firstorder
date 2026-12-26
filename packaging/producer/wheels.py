@@ -104,7 +104,7 @@ def hatchling_build(
     return out / done.stdout.strip().splitlines()[-1]
 
 
-def wheel(
+def wheel(  # noqa: PLR0913 -- a wheel's four parts and its folder, and what the cases stand in for
     release: Release,
     platform: Platform,
     binary: bytes,
@@ -130,7 +130,7 @@ def wheel(
     if refused:
         refuse(f"PyPI refuses the platform tag `{refused[0]}`, so no wheel is written")
     unfit = unmet(platform, binary)
-    if unfit:
+    if unfit is not None:
         refuse(f"{unfit}, so no wheel is written")
     unnamed = notices.unnamed(platform["target"])
     if unnamed:
@@ -203,12 +203,12 @@ def pypi_accepts(tag: str) -> bool:
         return True
     mac = PYPI_MACOS.fullmatch(tag)
     if mac and mac["arch"] in PYPI_MACOS_ARCHES:
-        return mac["major"] == "10" or (mac["major"] in PYPI_MACOS_MAJORS and mac["minor"] == "0")
+        major, minor = str(mac["major"]), str(mac["minor"])
+        return major == "10" or (major in PYPI_MACOS_MAJORS and minor == "0")
     linux = PYPI_LINUX.fullmatch(tag)
     if linux:
-        return linux["arch"] in PYPI_LINUX_ARCHES or (
-            linux["libc"] == "many" and linux["arch"] == "ppc64"
-        )
+        libc, arch = str(linux["libc"]), str(linux["arch"])
+        return arch in PYPI_LINUX_ARCHES or (libc == "many" and arch == "ppc64")
     return False
 
 
@@ -378,7 +378,7 @@ def wheel_problems(
     problems += licence_problems(licences, data, platform, notices)
     if script in data:
         unfit = unmet(platform, data[script])
-        if unfit:
+        if unfit is not None:
             problems.append(unfit)
         if binary is not None and data[script] != binary:
             problems.append("its program is not the binary it was made from, byte for byte")
@@ -396,9 +396,11 @@ def check_wheels(release: Release, notices: Notices, files: list[Path]) -> None:
         if platform:
             problems, held = (
                 wheel_problems(file, release, platform, notices),
-                "holds a program of its platform, its metadata, its licence files and the "
-                "notices of what the program links, the standard library's account, and no other "
-                "file, at tags PyPI accepts",
+                (
+                    "holds a program of its platform, its metadata, its licence files and the "
+                    "notices of what the program links, the standard library's account, and no "
+                    "other file, at tags PyPI accepts"
+                ),
             )
         else:
             problems, held = [f"no platform of `{RELEASE.name}` names it"], ""

@@ -9,7 +9,7 @@ use wire::{Location, Problem, Sample};
 use super::{BY_ID, BY_PREFIX, tag, twice};
 
 /// Returns the default policy, read from the files that the program carries.
-fn carried() -> Policy {
+pub(super) fn carried() -> Policy {
     Policy::read(&default_policy()).unwrap()
 }
 
@@ -19,13 +19,18 @@ fn paused(policy: &mut Policy) -> &mut Tag {
 }
 
 /// Returns the problem of the tag `paused` at `steps` below it, saying `message`.
-fn of_paused(steps: &[&str], message: &str) -> Problem {
-    let pointer = [["tag", "paused"].as_slice(), steps].concat();
+pub(super) fn of_paused(steps: &[&str], message: &str) -> Problem {
+    problem_of("paused", steps, message)
+}
+
+/// Returns the problem of the tag `name` at `steps` below it, saying `message`.
+pub(super) fn problem_of(name: &str, steps: &[&str], message: &str) -> Problem {
+    let pointer = [["tag", name].as_slice(), steps].concat();
     Problem::new("tags.toml", Location::value(&pointer), message)
 }
 
 /// What the board says of a policy that declares no tag `paused`.
-const UNDECLARED: &str = "`tags.toml` declares no tag `paused`, and every policy declares it, so that a person can stop a card's turns: add `[tag.paused]`, with its `means` and `hold = { what = \"turns\" }`.";
+pub(super) const UNDECLARED: &str = "`tags.toml` declares no tag `paused`, and every policy declares it, so that a person can stop a card's turns: add `[tag.paused]`, with its `means` and `hold = { what = \"turns\" }`.";
 
 /// What the board says of a tag `paused` that a kind of session sets.
 const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no agent lifts it: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.";
