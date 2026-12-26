@@ -4,6 +4,7 @@
 # missing, as the migrations' database role. Where it fails, the release fails, and nothing that
 # serves is replaced. It runs once: the next roll-out runs it again.
 {{- include "firstorder.database.own-logins" . }}
+{{- include "firstorder.secrets.own" . }}
 {{- $migrate := dict "root" . "part" "migrate" }}
 {{- $roles := .Values.database.roles }}
 apiVersion: batch/v1

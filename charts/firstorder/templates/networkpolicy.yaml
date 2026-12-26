@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# Who reaches each part's pods, and what each reaches. Each policy names both ways, so that a pod
+# that it selects is reached by nothing, and reaches nothing, that it does not name.
+{{- include "firstorder.network.metrics-apart" . }}
+{{- $front := dict "root" . "part" "front" }}
+{{- $engine := dict "root" . "part" "engine" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "firstorder.name" $front }}
+  labels:
+    {{- include "firstorder.labels" $front | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "firstorder.selector" $front | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  # The way in, at the front's port alone; what scrapes its metrics, at their port alone.
+  ingress:
+    - from:
+        {{- include "firstorder.network.peer" .Values.network.wayIn | nindent 8 }}
+      ports:
+        - port: http
+          protocol: TCP
+    - from:
+        {{- include "firstorder.network.peer" .Values.network.metrics | nindent 8 }}
+      ports:
+        - port: metrics
+          protocol: TCP
+  egress:
+    {{- include "firstorder.network.database" . | nindent 4 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "firstorder.name" $engine }}
+  labels:
+    {{- include "firstorder.labels" $engine | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "firstorder.selector" $engine | nindent 6 }}
+  # No rule of `ingress`: nothing reaches the engine.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    {{- include "firstorder.network.database" . | nindent 4 }}
+    # What it calls outside, over HTTPS.
+    - to:
+        {{- range .Values.network.outside }}
+        - ipBlock:
+            cidr: {{ .cidr | quote }}
+            {{- with .except }}
+            except:
+              {{- range . }}
+              - {{ . | quote }}
+              {{- end }}
+            {{- end }}
+        {{- end }}
+      ports:
+        - port: 443
+          protocol: TCP

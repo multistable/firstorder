@@ -36,6 +36,8 @@ spec:
             - {{ printf "0.0.0.0:%d" (int .Values.front.port) | quote }}
             - --metrics
             - {{ printf "0.0.0.0:%d" (int .Values.front.metricsPort) | quote }}
+            - --delivery-secret
+            - {{ printf "%s/delivery-secret" (include "firstorder.secrets" .) }}
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.front) | nindent 12 }}
           ports:
             - name: http
@@ -76,5 +78,7 @@ spec:
           {{- end }}
           volumeMounts:
             {{- include "firstorder.database.mount" . | nindent 12 }}
+            {{- include "firstorder.secret.mount" . | nindent 12 }}
       volumes:
         {{- include "firstorder.database.volume" . | nindent 8 }}
+        {{- include "firstorder.secret.volume" (dict "ref" .Values.front.deliverySecret "name" "delivery-secret") | nindent 8 }}
