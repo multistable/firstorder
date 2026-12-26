@@ -32,8 +32,8 @@ fn planted() -> Vec<(&'static str, String, String)> {
     vec![
         (
             "firstorder-token",
-            key(["fo_", "laptop_"], 43),
-            key(["fo_", "laptop_"], 42),
+            key(["fo_", "laptop_acme_"], 49),
+            key(["fo_", "laptop_acme_"], 42),
         ),
         ("github-token", key(["gh", "p_"], 36), key(["gh", "p_"], 35)),
         (
@@ -138,6 +138,37 @@ fn no_rule_blanks_a_near_miss() {
         let text = format!("before {near} after");
         assert_eq!(rules.redact(&text), text, "{name}");
     }
+}
+
+/// This program's own token is blanked wherever its secret is whole, with as much of its checksum as is there, and is left where its secret is cut short.
+///
+/// Scenario: a made-up token between two words, cut after 42, 43 and 48 of its 49 characters, the first 43 of which are its secret, then whole, then with one letter more; and one cut after 43 with a whole one written against it, nothing between them.
+///
+/// Expected behavior:
+/// - cut after 42, it stays as it was;
+/// - cut after 43 or 48, and whole, it becomes `[redacted:firstorder-token]`, and the words stay;
+/// - with one letter more, that letter alone is left after the blank;
+/// - the cut one and the whole one written against it are one blank.
+#[test]
+fn a_token_is_blanked_wherever_its_secret_is_whole() {
+    let rules = Rules::binary();
+    let token = |count: usize| format!("{}{}{}", "fo_", "laptop_acme_", made_up(count));
+    let redacted = |text: &str| rules.redact(&format!("before {text} after")).into_owned();
+
+    let left = [42, 43, 48, 49, 50].map(|count| redacted(&token(count)));
+    let against = redacted(&(token(43) + &token(49)));
+
+    assert_eq!(
+        left,
+        [
+            format!("before {} after", token(42)).as_str(),
+            "before [redacted:firstorder-token] after",
+            "before [redacted:firstorder-token] after",
+            "before [redacted:firstorder-token] after",
+            "before [redacted:firstorder-token]o after",
+        ]
+    );
+    assert_eq!(against, "before [redacted:firstorder-token] after");
 }
 
 /// Every match is blanked, and a text with none is given back as it is.
@@ -271,7 +302,10 @@ fn the_digest_moves_with_any_change_to_the_set() {
     let mut renamed = binary.clone();
     renamed[0] = Rule::new("renamed", binary[0].pattern());
     let mut repatterned = binary.clone();
-    repatterned[0] = Rule::new(binary[0].name(), "fo_[a-z]+_[A-Za-z0-9_-]{44}");
+    repatterned[0] = Rule::new(
+        binary[0].name(),
+        "fo_[a-z]+_[a-z][a-z0-9-]{1,38}_[A-Za-z0-9_-]{43,50}",
+    );
     let mut swapped = binary.clone();
     swapped.swap(0, 1);
     let taken = binary[1..].to_vec();
