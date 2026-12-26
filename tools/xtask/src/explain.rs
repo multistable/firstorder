@@ -10,6 +10,7 @@ use crate::UNJUDGED;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::members;
 use crate::registry::design::{self, INDEX};
+use crate::registry::judged::Scope;
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
@@ -129,8 +130,18 @@ pub(crate) fn run(
     .map(|()| UNJUDGED)
 }
 
-/// Returns a rule of ours as a finding of it, at the first file that holds it.
+/// Returns a rule of ours as a finding of it, at the first file that holds it: with the fault that it refuses, or, for a judged rule, what a model is asked it of, and its cases.
 fn said(id: &str, entry: &Entry) -> Finding {
+    let case = &entry.case;
+    let case = if entry.judged.is_empty() {
+        format!("A fault that it refuses: `{case}`.")
+    } else {
+        let scopes: Vec<String> = entry.judged.iter().map(Scope::said).collect();
+        let scopes = scopes.join("; of ");
+        format!(
+            "It is for a model to judge, as advice that gates nothing, of {scopes}. Its cases: `{case}`."
+        )
+    };
     let shown = match entry.shown.join("`, `") {
         none if none.is_empty() => none,
         names => format!(" Its findings carry the name of the lint that holds it: `{names}`."),
@@ -143,9 +154,8 @@ fn said(id: &str, entry: &Entry) -> Finding {
         line: 1,
         rule: id.to_owned(),
         message: format!(
-            "{}{shown} A fault that it refuses: `{}`.{unseen}",
-            sentence(&format!("{rule}, {because}")),
-            entry.case
+            "{}{shown} {case}{unseen}",
+            sentence(&format!("{rule}, {because}"))
         ),
         fix: sentence(&entry.fix),
     }

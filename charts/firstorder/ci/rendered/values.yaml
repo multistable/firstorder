@@ -643,7 +643,7 @@ spec:
       containers:
         - name: migrate
           image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          # The migrations make the tables' rules on rows for the callers' database role, the
+          # The migrations make the tables' row rules for the callers' database role, the
           # front's, and the platform's, the engine's, which it names.
           args:
             - migrate
