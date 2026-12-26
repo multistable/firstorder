@@ -30,6 +30,8 @@ pub trait Store: Send + Sync {
 
     /// Claims the lease where the last ran out, by the unit's time: its number is greater than every number that a claim was given before, kept or not, and is never given again, even where the unit is not kept; it lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time. None where the last still stands. The fleet's lock comes first, and the unit's time after it.
     ///
+    /// It is the same claim as [`Cell::claim`](crate::Cell::claim)'s, on the same lease, and stands until the engine holds the lease through the cell's side.
+    ///
     /// # Errors
     ///
     /// [`Failure::Misused`] after `fence`, or after the board's time or head; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
@@ -39,6 +41,8 @@ pub trait Store: Send + Sync {
     ) -> impl Future<Output = Result<(Self::Unit, Option<Lease>), Failure>> + Send;
 
     /// Renews the lease numbered `number` where it is the last that a kept unit claimed and has not run out by the unit's time: it then lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time, which is returned. None where it ran out by then, or where it is not the last claimed. The fleet's lock comes first, and the unit's time after it.
+    ///
+    /// It is the same renewal as [`Cell::renew`](crate::Cell::renew)'s, on the same lease, and stands until the engine holds the lease through the cell's side.
     ///
     /// # Errors
     ///

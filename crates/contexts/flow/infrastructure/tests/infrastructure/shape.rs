@@ -3,7 +3,7 @@
 
 use firstorder_flow_infrastructure::migrate;
 use flow_ports::suite::{Stores, at, card, lease};
-use flow_ports::{Failure, Store};
+use flow_ports::{Cell, Failure, Store};
 use pg::TestDatabase;
 
 use crate::empty::Empty;
@@ -157,12 +157,12 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(versions, [1, 2, 3]);
 }
 
-/// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike.
+/// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike, and for the cell's side's claim and renewal.
 ///
-/// Scenario: the fleet's row is deleted by hand; units at 0 s claim the lease, renew the lease 1, and are fenced for it.
+/// Scenario: the fleet's row is deleted by hand; units at 0 s claim the lease, renew the lease 1, and are fenced for it; the cell's side at 0 s claims the lease and renews the lease 1.
 ///
 /// Expected behavior:
-/// - each of the three is `Corrupt`, saying that the fleet's row is missing.
+/// - each of the five is `Corrupt`, saying that the fleet's row is missing.
 #[tokio::test]
 async fn the_fleets_row_missing_is_corrupt() {
     let empty = Empty::create().await.unwrap();
@@ -175,28 +175,28 @@ async fn the_fleets_row_missing_is_corrupt() {
     let renew = store.renew(unit, lease(1)).await.err();
     let unit = empty.begin(at(0, 0)).await;
     let fence = store.fence(unit, lease(1)).await.err();
+    let cell = empty.cell(at(0, 0));
+    let (cell_claim, cell_renew) = (cell.claim().await.err(), cell.renew(lease(1)).await.err());
     empty.remove().await.unwrap();
 
     let missing = Some(Failure::Corrupt("The fleet's row is missing.".to_owned()));
     assert_eq!((&claim, &renew, &fence), (&missing, &missing, &missing));
+    assert_eq!((&cell_claim, &cell_renew), (&missing, &missing));
 }
 
 /// A value that does not read as its type is `Corrupt`: a place that is no line's number, a lease's number below 1, and a due time past what a time holds.
 ///
-/// Scenario: a lease is claimed at 0 s. In a transaction of the suite's organisation, as the platform's database role, the engine's place is set by hand to −1 and the card 1's due time to the year 20000. A unit of the lease reads the place, and another the due time. Then the sequence of the leases is set by hand to give −1 next, and a unit at 100 s claims the lease.
+/// Scenario: the cell's side claims a lease at 0 s. In a transaction of the suite's organisation, as the platform's database role, the engine's place is set by hand to −1 and the card 1's due time to the year 20000. A unit of the lease reads the place, and another the due time, and the cell's side reads every place. Then the sequence of the leases is set by hand to give −1 next, and the cell's side at 100 s claims the lease.
 ///
 /// Expected behavior:
-/// - the place is `Corrupt`, saying that −1 is no line's number;
+/// - the place is `Corrupt`, saying that −1 is no line's number, as the unit reads it and as the cell's side reads it;
 /// - the due time, as `due_at` reads it, is `Corrupt`, saying that it is past what a time holds;
 /// - the claim is `Corrupt`, saying that −1 numbers no lease.
 #[tokio::test]
 async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    let unit = empty.begin(at(0, 0)).await;
-    let (unit, claimed) = store.claim(unit).await.unwrap();
-    let number = claimed.unwrap().number;
-    empty.finish(unit).await;
+    let number = empty.cell(at(0, 0)).claim().await.unwrap().unwrap().number;
     empty
         .kept_in(
             "acme",
@@ -212,20 +212,18 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
     let unit = empty.begin(at(1, 0)).await;
     let unit = store.fence(unit, number).await.unwrap();
     let due = store.due_at(unit, card(1)).await.err();
+    let places = empty.cell(at(1, 0)).places().await.err();
     empty
         .kept("ALTER SEQUENCE leases MINVALUE -1 RESTART WITH -1")
         .await
         .unwrap();
-    let unit = empty.begin(at(100, 0)).await;
-    let claim = store.claim(unit).await.err();
+    let claim = empty.cell(at(100, 0)).claim().await.err();
     empty.remove().await.unwrap();
 
-    assert_eq!(
-        place,
-        Some(Failure::Corrupt(
-            "The engine's place, -1, is no line's number.".to_owned()
-        ))
-    );
+    let no_line = Some(Failure::Corrupt(
+        "The engine's place, -1, is no line's number.".to_owned(),
+    ));
+    assert_eq!((&place, &places), (&no_line, &no_line));
     assert_eq!(
         due,
         Some(Failure::Corrupt(
