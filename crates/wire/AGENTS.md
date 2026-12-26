@@ -46,7 +46,7 @@ Owns:
 - **forge answer**: `dev read`'s answer for one pull: `ForgeAnswer`.
 - **next action**: a command to run next: its `command`, a one-sentence `description`, and its `params` where it has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` and a `default` are each a **scalar**: one word of a command line, a whole number or a text.
-- **description (of the program)**: what `describe` answers, the program's own `name`, `version`, `rows`, `contexts` and `layers`. `Description`; a `description` in small letters is a next action's or a placeholder's sentence.
+- **description (of the program)**: what `describe` answers: `name`, `version`, `rows`, `contexts`, `layers` and any `command` asked about. `Description`; `description` in small letters is a next action's or a placeholder's.
 - **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past `Listing::MOST`. Flow's page owns **listed (of a claim)** and flow's `Listing`, another sense.
 - **served**: what `serve` answers last, `Served`: `listened` and `policy`. A **saying** is a line before it, `Saying`, sorted under `said`: where it listens, then each stand-by.
 - **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.

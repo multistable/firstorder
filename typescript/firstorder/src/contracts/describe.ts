@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * What the program says of itself.
+ * What the program says of itself, and of the command that it is asked about.
  */
 export interface Description {
   /**
@@ -63,6 +63,10 @@ export interface Description {
    * The layers that each context's code is laid out in, from the top down. One is listed before it has code. Absent from the answer of an older program.
    */
   layers?: Layer[];
+  /**
+   * The command asked about, whole. Absent where none was.
+   */
+  command?: CommandWhole;
 }
 
 /**
@@ -79,6 +83,136 @@ export type Context = string;
  * A level inside a context, whose code imports only from the layers below it. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `api`: What callers come in by. It adapts a transport, and never decides. `processes`: Long coordination that keeps state. `application`: The use cases: they apply what the domain decides, and talk to ports. `infrastructure`: The adapters: they implement the ports, and speak to outside systems. `ports`: The traits that the layers above call and infrastructure implements. `domain`: The pure core: no clock, no network, no file and no randomness.
  */
 export type Layer = string;
+
+/**
+ * One command, whole: all that a caller reads of it before running it.
+ */
+export interface CommandWhole {
+  /**
+   * The words that a caller types after the program's name to run it.
+   */
+  words: string;
+  /**
+   * What running it does, in one sentence.
+   */
+  says: string;
+  /**
+   * What it takes after its words, in a phrase that goes on from them, as `and one folder`.
+   */
+  given: string;
+  /**
+   * Each word that it takes by place, in their order. Empty where it takes none.
+   */
+  places: CommandPlace[];
+  /**
+   * Each flag that it takes, once and anywhere after its words. Empty where it takes none.
+   */
+  flags: CommandFlag[];
+  /**
+   * The two of its flags of which a line gives one, and never both. Absent where it takes no such pair.
+   */
+  pair?: CommandPair;
+  /**
+   * What it does to what it reaches.
+   */
+  effect: Effect;
+  /**
+   * Whether what it does can be undone.
+   */
+  reversible: boolean;
+  /**
+   * Whether it reaches outside the program's own: a system that another runs, or a person.
+   */
+  external: boolean;
+  /**
+   * Who meets it first.
+   */
+  level: Level;
+  /**
+   * Lines that run it, each whole, the program's name first.
+   */
+  examples: string[];
+}
+
+/**
+ * One word that a command takes by place.
+ */
+export interface CommandPlace {
+  /**
+   * What the word names, as an answer prints it under `args`.
+   */
+  name: string;
+  /**
+   * Whether a line must give it.
+   */
+  required: boolean;
+  /**
+   * Whether a line may give more than one word for it.
+   */
+  repeated: boolean;
+  /**
+   * The only values that it takes, in their order. Absent where it takes others.
+   */
+  valid?: string[];
+  /**
+   * How it must be written, as `owner/name#number`. Absent where no one way is held.
+   */
+  written?: string;
+}
+
+/**
+ * One flag that a command takes.
+ */
+export interface CommandFlag {
+  /**
+   * The flag, as a caller types it, with its two dashes.
+   */
+  name: string;
+  /**
+   * Whether the word after it is its value; else it stands alone.
+   */
+  takes_value: boolean;
+  /**
+   * Whether a line must give it.
+   */
+  required: boolean;
+  /**
+   * The only values that it takes, in their order. Absent where it takes others, or none.
+   */
+  valid?: string[];
+  /**
+   * How its value must be written, as `owner/name#number`. Absent where no one way is held.
+   */
+  written?: string;
+}
+
+/**
+ * Two flags of a command, of which a line gives one, and never both.
+ */
+export interface CommandPair {
+  /**
+   * What the two say between them, as an answer prints the one given under `args`.
+   */
+  name: string;
+  /**
+   * The first of the two, by its name.
+   */
+  one: string;
+  /**
+   * The other, by its name.
+   */
+  other: string;
+}
+
+/**
+ * What a command does to what it reaches, said of the worst that it can do. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `reads`: It changes nothing. `writes`: It makes or changes something, and removes nothing. `destroys`: It removes something that was there.
+ */
+export type Effect = string;
+
+/**
+ * Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person on a real repository; 2, a team; 3, those who run the program and study it. The listing of the program or of a group shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one.
+ */
+export type Level = number;
 
 /**
  * A command that can be run next.

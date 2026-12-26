@@ -6,23 +6,12 @@ use std::io::{self, BufRead};
 
 use serde_json::{Map, Value, json};
 use wire::landing::PullRef;
-use wire::{Level, NextAction, Param, Saying};
+use wire::{Effect, Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program};
 use crate::shell::quoted;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, doctor, policy, read, serve};
-
-/// What a command does to what it reaches. A command cannot be listed without one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Effect {
-    /// It changes nothing.
-    Reads,
-    /// It makes or changes something, and removes nothing.
-    Writes,
-    /// It removes something that was there.
-    Destroys,
-}
 
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only `serve` says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(

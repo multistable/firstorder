@@ -5,11 +5,11 @@ use client::testing::{Answering, response};
 use client::{Read, Stop};
 use serde_json::{Map, Value, json};
 use wire::board::{CommentId, Committed, Note};
-use wire::{Code, Envelope, Level, Sample};
+use wire::{Code, Effect, Envelope, Level, Sample};
 
 use super::{Made, Sending};
 use crate::answers::{Answer, Program};
-use crate::commands::{COMMANDS, Command, Effect};
+use crate::commands::{COMMANDS, Command};
 use crate::testing::{program, words};
 use crate::words::{Flag, Form, Given, Need, Place, Places, Takes, Values, reading};
 

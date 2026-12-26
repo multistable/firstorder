@@ -40,15 +40,15 @@ export interface Answered {
 }
 
 /**
- * What the program answers when it is run with no command's words, and what a group (of commands) answers alone: each group and each command that it holds, listed once, the lowest level first. A level is listed whole or not at all: the lowest always, and each above it while the listing holds twelve at most; `--detail full` lists every one.
+ * What the program answers when it is run with no command's words, and what a group (of commands) answers alone: each group and each command that it holds, listed once, the lowest level first. A level is listed whole or not at all: the lowest always, and each above it while the listing holds twelve at most; `--detail full` lists every one. A search answers it too, with each command that fits what it was asked, the best first whatever its level, twelve at most.
  */
 export interface Listing {
   /**
-   * Each group and each command listed, the lowest level first.
+   * Each group and each command listed, the lowest level first; of a search, each command that fits, the best first.
    */
   listed: Listed[];
   /**
-   * How many more `--detail full` lists: 0 where none is left out.
+   * How many more there are: 0 where none is left out. `--detail full` lists them, but for a search's, which a closer search finds.
    */
   more: number;
 }
@@ -76,7 +76,7 @@ export interface Listed {
 }
 
 /**
- * Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person on a real repository; 2, a team; 3, those who run the program and study it. A listing shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one.
+ * Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person on a real repository; 2, a team; 3, those who run the program and study it. The listing of the program or of a group shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one.
  */
 export type Level = number;
 

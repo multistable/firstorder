@@ -4,10 +4,10 @@
 use std::cell::RefCell;
 use std::ffi::OsString;
 
-use firstorder_cli::{AddressRead, COMMANDS, DoctorReplay, Effect, Program, Refused};
+use firstorder_cli::{AddressRead, COMMANDS, DoctorReplay, Program, Refused};
 use serde_json::{Value, json};
-use wire::Code;
 use wire::board::{CardId, Replayed};
+use wire::{Code, Effect};
 
 use firstorder_cli::testing::{self, Named, program};
 

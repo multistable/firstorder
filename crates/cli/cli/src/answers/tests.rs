@@ -4,10 +4,10 @@
 use std::io::{self, ErrorKind, Write};
 
 use serde_json::{Value, json};
-use wire::{Envelope, Level, Saying};
+use wire::{Effect, Envelope, Level, Saying};
 
 use super::{Answer, after, answered, sayer, taken};
-use crate::commands::{COMMANDS, Command, Effect};
+use crate::commands::{COMMANDS, Command};
 use crate::testing::{program, words};
 use crate::words::{Flag, Form, Need, Place, Places, Takes};
 

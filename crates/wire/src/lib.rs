@@ -96,13 +96,17 @@ mod serve {
     pub use served::Served;
 }
 
-/// How the command line tells its commands: a command's level, and the listing that the bare program and a group (of commands) alone answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
+/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program, a group (of commands) alone and a search answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
 mod tree {
+    mod effect;
     mod level;
     mod listing;
+    mod whole;
 
+    pub use effect::Effect;
     pub use level::Level;
     pub use listing::{Listed, Listing};
+    pub use whole::{CommandFlag, CommandPair, CommandPlace, CommandWhole};
 }
 
 pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
@@ -117,4 +121,6 @@ pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{Credentials, Saying, Served, organisation_of};
 pub use time::Time;
-pub use tree::{Level, Listed, Listing};
+pub use tree::{
+    CommandFlag, CommandPair, CommandPlace, CommandWhole, Effect, Level, Listed, Listing,
+};

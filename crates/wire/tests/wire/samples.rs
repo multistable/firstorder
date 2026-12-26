@@ -197,7 +197,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     vec![
         (
             "contracts/describe.json",
-            envelopes(vec![Description::of("0.1.0")], vec![usage()]),
+            envelopes(Description::samples(), vec![usage()]),
         ),
         (
             "contracts/listing.json",
