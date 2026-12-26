@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The folds of a card's own facts: its creation, its edits, its yes or no, its split, its holder and its engineer.
+//! The folds of a card's own facts: its creation, its edits, its yes or no, its split, its holder, its engineer and its owner.
 
 use firstorder_board_domain::{Card, Decision};
 use wire::Open;
 use wire::access::Role as PersonRole;
 use wire::board::{
     Assignment, CardAccepted, CardAssigned, CardCreated, CardDeclined, CardEdited, CardHandedBack,
-    CardSplit, CardTaken, Holder, Piece, Priority, Role,
+    CardOwnerSet, CardSplit, CardTaken, Holder, Piece, Priority, Role,
 };
 use wire::log::Event;
 
@@ -293,6 +293,26 @@ fn card_assigned_gives_the_card_its_engineer() {
         fold(Some(start), &engineer(), &assigned),
         Some(Card {
             engineer: Some(grace()),
+            revision: revision(2),
+            ..card()
+        })
+    );
+}
+
+/// `card.owner_set` gives the card its owner, in place of the one that it had, and changes nothing else of it.
+///
+/// Scenario: ada's line gives grace the card that its reporter owns.
+///
+/// Expected behavior:
+/// - grace is its owner, at revision 2, and its reporter is who it was.
+#[test]
+fn card_owner_set_gives_the_card_its_owner() {
+    let set = Event::CardOwnerSet(CardOwnerSet { owner: grace() });
+
+    assert_eq!(
+        fold(Some(card()), &engineer(), &set),
+        Some(Card {
+            owner: grace(),
             revision: revision(2),
             ..card()
         })

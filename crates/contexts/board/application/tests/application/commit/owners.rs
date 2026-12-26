@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The channel and the owner that a committed create gives its card, by the policy in force: the one channel that each board has, who may own a card, and what a create meets where no one can.
+//! The channel and the owner that a committed create gives its card, and the owner that a card is given after it, by the policy in force: the one channel that each board has, who may own a card, and what a create meets where no one can.
 
 use board_infrastructure::PostgresStore;
 use firstorder_board_application::{Card, Judging, Store, commit};
 use wire::access::{Caller, Role, Surface};
-use wire::board::{ActorId, Command, Committed, Create};
+use wire::board::{ActorId, Command, Committed, Create, SetOwner};
 use wire::{Code, Refusal};
 
 use super::code;
 use crate::act::folded;
-use crate::given::{card, first_owner, judging, kept, key, person, untaken};
+use crate::given::{caller, card, first_owner, judging, kept, key, person, untaken};
 
 /// Returns the create of the card numbered `n` on the policy's one board, through the channel `named`.
 fn through(n: u8, named: &str) -> Command {
@@ -94,6 +94,63 @@ async fn whoever_has_a_role_but_a_guests_may_own_a_card() {
             people[2].0,
             first_owner(),
             first_owner()
+        ]
+    );
+}
+
+/// A card's owner is set to whoever has a role but a guest's, as the policy in force gives it; to a guest, or a person whom the policy does not list, it is refused, and the card keeps its owner.
+///
+/// Scenario: the policy gives an owner, an engineer, a reporter and a guest their roles. An engineer creates a card and gives it to each of them in turn, and then to a person whom the policy does not list; the card is read after each.
+///
+/// Expected behavior:
+/// - the owner, the engineer and the reporter each own the card once it is given to them;
+/// - given to the guest, and to the unlisted person, it is refused `not_an_owner`, and the reporter still owns it.
+#[tokio::test]
+async fn a_cards_owner_is_set_to_whoever_has_a_role_but_a_guests() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let people = [
+        (ActorId::numbered(0xe011), Role::Owner),
+        (ActorId::numbered(0xe012), Role::Engineer),
+        (ActorId::numbered(0xe013), Role::Reporter),
+        (ActorId::numbered(0xe014), Role::Guest),
+    ];
+    let mut judging = judging(&["main"]);
+    judging.roles.extend(people);
+    let engineer = (person(), Role::Engineer);
+    sent_by(&store, &judging, (1, &untaken(1)), engineer)
+        .await
+        .unwrap();
+
+    let mut met = Vec::new();
+    for owner in people
+        .map(|(actor, _)| actor)
+        .into_iter()
+        .chain([ActorId::numbered(0xe015)])
+    {
+        let given = commit(
+            &store,
+            &judging,
+            card(1),
+            &Command::SetOwner(SetOwner { owner }),
+            &caller(),
+            &key(&format!("give-{owner}")),
+            None,
+        )
+        .await;
+        met.push((code(&given), made(&store, 1).await.owner));
+    }
+    empty.remove().await.unwrap();
+
+    let reporter = people[2].0;
+    assert_eq!(
+        met,
+        [
+            (None, people[0].0),
+            (None, people[1].0),
+            (None, reporter),
+            (Some(Code::NotAnOwner), reporter),
+            (Some(Code::NotAnOwner), reporter),
         ]
     );
 }
