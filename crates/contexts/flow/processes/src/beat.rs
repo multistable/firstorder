@@ -45,7 +45,7 @@ pub enum Beat {
     Held {
         /// The lease that the engine holds, renewed or claimed by the beat.
         lease: Lease,
-        /// Each organisation whose turn came, in order, with what the engine did there, or the failure that ended its portion: the engine's parts there were not given, or the follow or the read of its cards due failed. A follow or an advance that finds the lease superseded ends the beat, so that no organisation follows it.
+        /// Each organisation whose portion began, in order, with what the engine did there, or the failure that ended its portion: the engine's parts there were not given, or the follow or the read of its cards due failed. A follow or an advance that finds the lease superseded ends the beat, so that no organisation follows it.
         worked: Vec<(OrganisationId, Result<Worked, Failure>)>,
     },
 }
@@ -61,7 +61,7 @@ pub struct Worked {
     pub rested: Option<(CardId, Failed)>,
 }
 
-/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations' turns coming as `rotation` says: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it follows the log, then advances each card due, one step each. Before each advance it looks at the card, and reads the pulls that are due a read, unless the forge rests by the look's time; a reading that the forge itself failed keeps in `rest` when the rest ends, as [`rest_until`] says, for every organisation, since they share one forge. A failed look or advance does not stop the others, and a failure that ends one organisation's portion does not stop the other organisations'. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] cards' readings.
+/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations taking their portions in the order of `rotation`: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it follows the log, then advances each card due, one step each. Before each advance it looks at the card, and reads the pulls that are due a read, unless the forge rests by the look's time; a reading that the forge itself failed keeps in `rest` when the rest ends, as [`rest_until`] says, for every organisation, since they share one forge. A failed look or advance does not stop the others, and a failure that ends one organisation's portion does not stop the other organisations'. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] cards' readings.
 ///
 /// # Errors
 ///

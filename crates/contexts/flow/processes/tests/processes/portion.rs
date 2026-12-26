@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a beat is divided among the organisations that have work: each one's portion of its lines, cards and readings, whose turn comes first, and what of one organisation's portion reaches the others'.
+//! How a beat is divided among the organisations that have work: each one's portion of its lines, cards and readings, the order in which they take them, and what of one organisation's portion reaches the others'.
 
 use std::num::NonZeroU16;
 
@@ -21,7 +21,7 @@ fn each_with_a_card(many: u32) -> impl Iterator<Item = (OrganisationId, Vec<Card
     (1..=many).map(|n| (numbered(n), vec![card(n)]))
 }
 
-/// Beats once for `engine`, with no lease and no rest before, and the organisations' turns coming as `rotation` says.
+/// Beats once for `engine`, with no lease and no rest before, and the organisations taking their portions in the order of `rotation`.
 async fn once(engine: &StandIn, rotation: &mut Rotation) -> Result<Beat, Failure> {
     beat(engine, &mut None, &mut None, rotation).await
 }
@@ -122,7 +122,7 @@ async fn the_organisations_past_a_beats_cards_come_first_in_the_next() {
     assert_eq!(names(second), after);
 }
 
-/// An advance that finds the lease another's ends the beat for every organisation, and the next beat takes up the turn where this one stopped.
+/// An advance that finds the lease another's ends the beat for every organisation, and the organisation after the last that it worked in comes first in the next beat.
 ///
 /// Scenario: organisations 1, 2 and 3 have work, each a card due, and every advance of organisation 2's finds the lease another's; an engine beats twice.
 ///
@@ -130,7 +130,7 @@ async fn the_organisations_past_a_beats_cards_come_first_in_the_next() {
 /// - the first beat works in organisations 1 and 2, and not in 3;
 /// - the second works in organisation 3, then in 1 and 2.
 #[tokio::test]
-async fn a_beat_that_ends_early_leaves_the_turn_to_the_organisation_after() {
+async fn after_a_beat_that_ends_early_the_organisation_after_comes_first() {
     let engine = StandIn::among(each_with_a_card(3)).superseded_at(card(2));
     let mut rotation = Rotation::default();
 
@@ -196,7 +196,7 @@ async fn a_follow_that_finds_the_lease_anothers_ends_the_beat_for_every_organisa
 /// - of the two, five pulls of each are read, and the sixth card of each is advanced unread;
 /// - of the twelve, the first beat reads the pulls of organisations 1 to 10, and the second those of 1 to 8, 11 and 12.
 #[tokio::test]
-async fn a_beats_readings_are_divided_and_each_organisation_has_its_turn_of_them() {
+async fn a_beats_readings_are_divided_and_those_that_had_none_come_first_in_the_next() {
     let two = StandIn::among([
         (numbered(1), (1..=6).map(card).collect()),
         (numbered(2), (7..=12).map(card).collect()),

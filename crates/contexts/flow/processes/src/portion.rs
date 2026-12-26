@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a beat is divided among the organisations that have work: each one's portion, and whose turn comes first.
+//! How a beat is divided among the organisations that have work: each one's portion, and the rotation, the order in which they take them.
 
 use std::num::NonZeroU16;
 
@@ -18,7 +18,7 @@ pub(crate) struct Portion {
     pub(crate) reads: u16,
 }
 
-/// Whose turn comes first in a beat, which the loop keeps from one beat to the next: the organisations that had a portion before, and those whose portion held a reading, each in the order that they last had one, the longest ago first. Empty as the engine starts, so that the first beat goes by the organisations' ids.
+/// The order in which the organisations take their portions of a beat, and its readings, which the loop keeps from one beat to the next: the organisations that had a portion before, and those whose portion held a reading, each in the order that they last had one, the longest ago first. Empty as the engine starts, so that the first beat goes by the organisations' ids.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rotation {
     /// The organisations that had a portion.
@@ -53,7 +53,7 @@ impl Rotation {
             .collect()
     }
 
-    /// Keeps that `organisation` has its turn now, with `portion`, so that every other comes before it.
+    /// Keeps that `organisation` takes `portion` now, so that every other comes before it.
     pub(crate) fn takes(&mut self, organisation: &OrganisationId, portion: Portion) {
         to_the_end(&mut self.portions, organisation);
         if portion.reads > 0 {
