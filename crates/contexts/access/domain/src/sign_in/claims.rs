@@ -18,10 +18,16 @@ const AHEAD: u32 = 60;
 pub struct Issuer(String);
 
 impl Issuer {
-    /// Returns the issuer of `name`.
-    #[must_use]
-    pub fn named(name: &str) -> Self {
-        Self(name.to_owned())
+    /// Reads an issuer from `name`, as a configuration or a token writes it.
+    ///
+    /// # Errors
+    ///
+    /// [`NotAnIssuer`] where `name` is empty, so that a configuration that names none trusts none, and never a token that names none.
+    pub fn read(name: &str) -> Result<Self, NotAnIssuer> {
+        if name.is_empty() {
+            return Err(NotAnIssuer);
+        }
+        Ok(Self(name.to_owned()))
     }
 
     /// Returns its name.
@@ -30,6 +36,10 @@ impl Issuer {
         &self.0
     }
 }
+
+/// Why a text is no issuer's name: it is empty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotAnIssuer;
 
 /// The subject (of an identity): the issuer's own id for a person, which it gives nobody else, 1 to 255 characters of ASCII, its case kept: `OpenID` Connect Core 1.0, section 2.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -76,12 +86,22 @@ pub struct Identity {
 pub struct Client(String);
 
 impl Client {
-    /// Returns the client whose id is `id`.
-    #[must_use]
-    pub fn named(id: &str) -> Self {
-        Self(id.to_owned())
+    /// Reads a client from `id`, as a configuration or a token writes it.
+    ///
+    /// # Errors
+    ///
+    /// [`NotAClient`] where `id` is empty, so that a configuration that names none takes no token that names none.
+    pub fn read(id: &str) -> Result<Self, NotAClient> {
+        if id.is_empty() {
+            return Err(NotAClient);
+        }
+        Ok(Self(id.to_owned()))
     }
 }
+
+/// Why a text is no client's id: it is empty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotAClient;
 
 /// What an identity token claims of its person's address.
 #[derive(Clone, Debug, PartialEq, Eq)]
