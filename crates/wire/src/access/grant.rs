@@ -12,8 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::board::{ActorId, BoardId, id};
-use crate::object::Id;
+use crate::board::{ActorId, BoardId, id, slug_id};
 use crate::sample::Sample;
 use crate::{Code, Grows, Open, Refusal};
 
@@ -23,43 +22,11 @@ id!(
     "grant"
 );
 
-/// A role, by its id: the default roles' today, and an organisation's own later. A role is an object of the policy, so its id is an object's id: a slug of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most. It is a type of its own, so that a role's id is never taken for a board's.
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(try_from = "String")]
-pub struct RoleId(#[schemars(pattern(r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"))] String);
-
-impl RoleId {
-    /// Returns the id as it is written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for RoleId {
-    type Error = Refusal;
-
-    /// Reads a role's id as an object's id is read, and refuses any text that is not a slug of 1 to 63 characters, ending with a letter or a digit.
-    fn try_from(text: String) -> Result<Self, Refusal> {
-        let id = Id::try_from(text).map_err(|_| {
-            Refusal::new(
-                Code::BadRef,
-                "A role's id is a slug, as an object's id is: a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most.",
-            )
-        })?;
-        Ok(Self(id.as_str().to_owned()))
-    }
-}
-
-impl FromStr for RoleId {
-    type Err = Refusal;
-
-    fn from_str(text: &str) -> Result<Self, Refusal> {
-        Self::try_from(text.to_owned())
-    }
-}
+slug_id!(
+    /// A role, by its id: the default roles' today, and an organisation's own later. A role is an object of the policy, so its id is an object's id: a slug of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most. It is a type of its own, so that a role's id is never taken for a board's.
+    RoleId,
+    "role"
+);
 
 /// Where a grant gives its role, from a set that may grow: at the organisation, and so on every board of it, or at one board alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

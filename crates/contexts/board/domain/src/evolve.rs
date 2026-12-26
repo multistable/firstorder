@@ -103,6 +103,7 @@ fn fold(card: &mut Card, entry: &Entry) {
         Event::CardTaken(_) => card.holder = Open::Known(Holder::Person { actor: entry.actor }),
         Event::CardHandedBack(_) => card.holder = Open::Known(Holder::Program),
         Event::CardAssigned(assigned) => card.engineer = Some(assigned.engineer),
+        Event::CardOwnerSet(set) => card.owner = set.owner,
         Event::TagAdded(tag) => {
             card.tags.insert(tag.name.clone(), tag.clone());
         }
@@ -302,6 +303,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::CardTaken(_)
         | Event::CardHandedBack(_)
         | Event::CardAssigned(_)
+        | Event::CardOwnerSet(_)
         | Event::NoteAdded(_)
         | Event::TagAdded(_)
         | Event::TagRemoved(_)

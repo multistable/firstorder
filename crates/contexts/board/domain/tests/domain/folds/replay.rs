@@ -12,8 +12,8 @@ use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Bytes, Check, CheckState,
     Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack,
-    Link, LinkKind, Move, Need, Note, Piece, Priority, Reopen, Split, Subject, Tag, Take, Target,
-    Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    Link, LinkKind, Move, Need, Note, Piece, Priority, Reopen, SetOwner, Split, Subject, Tag, Take,
+    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Entry;
 
@@ -21,8 +21,8 @@ use crate::fixtures::{
     ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,
 };
 
-/// The board's 26 kinds of entry, as the published language writes them.
-const KINDS: [&str; 26] = [
+/// The board's 27 kinds of entry, as the published language writes them.
+const KINDS: [&str; 27] = [
     "card.created",
     "card.edited",
     "card.moved",
@@ -34,6 +34,7 @@ const KINDS: [&str; 26] = [
     "card.taken",
     "card.handed_back",
     "card.assigned",
+    "card.owner_set",
     "comment.added",
     "comment.edited",
     "comment.withdrawn",
@@ -95,7 +96,7 @@ fn create() -> impl Strategy<Value = (Command, usize)> {
     })
 }
 
-/// Returns the commands of a card's own facts: edit, move, accept, decline, close, reopen, split, take, hand back and assign.
+/// Returns the commands of a card's own facts: edit, move, accept, decline, close, reopen, split, take, hand back, assign and set owner.
 fn card_commands() -> impl Strategy<Value = Command> {
     let role = proptest::sample::select(firstorder_board_domain::ROLES.to_vec());
     let how = proptest::sample::select(vec![
@@ -139,6 +140,8 @@ fn card_commands() -> impl Strategy<Value = Command> {
         Just(Command::HandBack(HandBack {})),
         proptest::sample::select(vec![ada(), grace()])
             .prop_map(|engineer| Command::Assign(Assign { engineer })),
+        proptest::sample::select(vec![ada(), grace(), reporter()])
+            .prop_map(|owner| Command::SetOwner(SetOwner { owner })),
     ]
 }
 
@@ -313,12 +316,12 @@ proptest! {
     }
 }
 
-/// The property's logs write every one of the board's 26 kinds of entry, so that each kind is written to the store, read back and replayed.
+/// The property's logs write every one of the board's 27 kinds of entry, so that each kind is written to the store, read back and replayed.
 ///
 /// Scenario: 300 logs are drawn by the property's generator with a fixed seed, and decided as the property decides them.
 ///
 /// Expected behavior:
-/// - the kinds of the lines that they write about their card are, between them, the board's 26.
+/// - the kinds of the lines that they write about their card are, between them, the board's 27.
 #[test]
 fn the_propertys_logs_write_every_kind_of_entry() {
     let mut runner = TestRunner::deterministic();

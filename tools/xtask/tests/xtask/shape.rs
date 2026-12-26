@@ -91,6 +91,80 @@ fn the_shape_is_read_from_what_is_there() {
     tree.says_explained(&shape.out, "[LINTS-001]", "LINTS-001");
 }
 
+/// A comment that turns ast-grep off in a workflow or in a chart names the one rule that it turns off, under a comment that says why, or is refused.
+///
+/// Scenario: in a repository with one crate, a workflow and a chart's rendered copy each turn off one rule on the line below, under a comment that says why. Beside them, a workflow of each suffix and a chart's file of each hold a comment that names no rule; and other workflows hold one that names a rule and gives no reason, one that names two rules, one that names LINTS-002, one that no line follows, and one at the end of a line. A file of YAML that no rule of ours reads holds a comment that names no rule.
+///
+/// Expected behavior:
+/// - each comment but the first two and the last is a finding of LINTS-002, at its line, which says to put a comment of YAML's that names its rule; and there is no other finding.
+#[test]
+fn a_comment_in_yaml_that_turns_a_rule_off_names_it_and_says_why() {
+    let tree = Tree::new("shape-yaml", "");
+    tree.run("git init --quiet");
+    tree.write(
+        "Cargo.toml",
+        "[package]\nname = \"one\"\nedition = \"2024\"\n[lints]\nworkspace = true\n[workspace]\n[workspace.lints]\n",
+    );
+    tree.write("src/lib.rs", "");
+    tree.run("cargo generate-lockfile --offline");
+    let word = concat!("ast-grep", "-ignore");
+    let whole = format!("a: a\n# It is planted.\n# {word}: SEC-003\nb: b\n");
+    let bare = format!("a: a\n# It is planted.\n# {word}\nb: b\n");
+    let held = [
+        (".github/workflows/whole.yml", whole.clone()),
+        ("charts/a/ci/rendered/whole.yaml", whole),
+        ("docs/a.yml", bare.clone()),
+    ];
+    let refused = [
+        (".github/workflows/bare.yaml", bare.clone()),
+        (".github/workflows/bare.yml", bare.clone()),
+        (
+            ".github/workflows/end.yml",
+            format!("a: a\n# It is planted.\nb: b # {word}: SEC-003\nc: c\n"),
+        ),
+        (
+            ".github/workflows/itself.yml",
+            format!("a: a\n# It is planted.\n# {word}: LINTS-002\nb: b\n"),
+        ),
+        (
+            ".github/workflows/last.yml",
+            format!("a: a\n# It is planted.\n# {word}: SEC-003\n"),
+        ),
+        (
+            ".github/workflows/silent.yml",
+            format!("a: a\nb: b\n# {word}: SEC-003\nc: c\n"),
+        ),
+        (
+            ".github/workflows/two.yml",
+            format!("a: a\n# It is planted.\n# {word}: SEC-002, SEC-003\nb: b\n"),
+        ),
+        ("charts/a/values.yaml", bare.clone()),
+        ("charts/a/values.yml", bare),
+    ];
+    for (file, text) in held.iter().chain(&refused) {
+        tree.write(file, text);
+    }
+
+    let shape = tree.xtask("shape");
+
+    let owed = refused
+        .each_ref()
+        .map(|(file, _)| format!("[LINTS-002] {file}:3"));
+    assert_eq!(
+        (shape.exit, shape.placed()),
+        (Some(1), owed.each_ref().map(String::as_str).to_vec()),
+        "{}{}",
+        shape.out,
+        shape.err
+    );
+    let form = format!("Or put `# {word}: <rule>` on its own line");
+    assert!(
+        shape.out.lines().all(|line| line.contains(&form)),
+        "{}",
+        shape.out
+    );
+}
+
 /// The shape is a check of the repository, which every change owes: it counts the files of code of Rust and of TypeScript wherever they stand, so a change to one member's alone, as to TypeScript's, runs it.
 ///
 /// Scenario: the repository's `members.toml` is read.
