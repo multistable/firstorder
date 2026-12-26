@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The contract of the API, a document of OpenAPI 3.1 put together from the table of the endpoints and from the other contracts, each shape of which it refers to by its file and never repeats.
+
+use serde_json::{Map, Value, json};
+
+use crate::endpoints::{Asks, EXPECT, Endpoint, KEY, LIMIT, Method, Query, Shape, Takes, declared};
+
+/// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
+const VERSION: &str = "v1";
+
+/// The one security scheme, under which each endpoint lists the permission that it asks.
+const SCHEME: &str = "token";
+
+/// Returns the document: a path for each endpoint of the table, in its order, the parameters that they share, and how a caller shows who they are.
+pub(super) fn api() -> Value {
+    let mut paths = Map::new();
+    for endpoint in declared() {
+        let method = match endpoint.address.method {
+            Method::Get => "get",
+            Method::Post => "post",
+        };
+        if let Value::Object(path) = paths
+            .entry(endpoint.path())
+            .or_insert_with(|| Value::Object(Map::new()))
+        {
+            path.insert(method.to_owned(), operation(endpoint).into());
+        }
+    }
+    json!({
+        "openapi": "3.1.0",
+        "info": {
+            "title": "firstorder",
+            "version": VERSION,
+            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+        },
+        "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+        "paths": paths,
+        "components": {
+            "parameters": parameters(),
+            "securitySchemes": {
+                SCHEME: {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. No endpoint is judged by its permission yet: `docs/spec/access.md` says what judges who may act on a card until then.",
+                },
+            },
+        },
+    })
+}
+
+/// Returns what the document says of `endpoint`.
+fn operation(endpoint: &Endpoint) -> Map<String, Value> {
+    let (permissions, says) = match endpoint.asks {
+        Asks::Permission(permission) => (json!([permission]), endpoint.says.to_owned()),
+        Asks::Connector => (
+            json!([]),
+            format!(
+                "{} A connector alone calls it, or the platform, and it asks no permission.",
+                endpoint.says
+            ),
+        ),
+    };
+    let path = endpoint.path();
+    let mut names: Vec<&str> = path
+        .split('{')
+        .skip(1)
+        .filter_map(|part| part.split_once('}'))
+        .map(|(name, _)| name)
+        .collect();
+    let body = match endpoint.takes {
+        Takes::Nothing => None,
+        Takes::Command(shape) => {
+            names.push("key");
+            Some(json!({
+                "description": format!("The command's arguments, in {LIMIT} bytes at most: a longer body is refused before it is read whole."),
+                "required": true,
+                "content": content(shape),
+            }))
+        }
+    };
+    names.extend(endpoint.query.iter().map(|name| match name {
+        Query::Expect => "expect",
+    }));
+    let answer = |definition| {
+        content(Shape {
+            contract: endpoint.answers,
+            definition,
+        })
+    };
+    let mut operation = Map::from_iter([
+        ("operationId".to_owned(), endpoint.name().into()),
+        ("description".to_owned(), says.into()),
+        ("security".to_owned(), json!([{ SCHEME: permissions }])),
+        (
+            "parameters".to_owned(),
+            names
+                .iter()
+                .map(|name| json!({ "$ref": format!("#/components/parameters/{name}") }))
+                .collect(),
+        ),
+    ]);
+    if let Some(body) = body {
+        operation.insert("requestBody".to_owned(), body);
+    }
+    operation.insert(
+        "responses".to_owned(),
+        json!({
+            "200": {
+                "description": "It did what was asked.",
+                "content": answer("Answered"),
+            },
+            "default": {
+                "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+                "content": answer("Refused"),
+            },
+        }),
+    );
+    operation
+}
+
+/// Returns a body of JSON that `shape` is the shape of, by a reference to it.
+fn content(shape: Shape) -> Value {
+    let Shape {
+        contract,
+        definition,
+    } = shape;
+    json!({
+        "application/json": {
+            "schema": { "$ref": format!("{contract}#/$defs/{definition}") },
+        },
+    })
+}
+
+/// Returns each parameter that an endpoint may take, by the name that its path, or [`operation`], refers to it by.
+fn parameters() -> Value {
+    json!({
+        "org": {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "description": "The organisation, by its id: the one that the caller's token names.",
+            "schema": { "$ref": "organisation-id.json" },
+        },
+        "card": {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "description": "The card, by its id or its key.",
+            "schema": { "type": "string" },
+        },
+        "key": {
+            "name": KEY,
+            "in": "header",
+            "required": true,
+            "description": "The command's key, which the caller makes at random for each command: 1 to 255 visible ASCII characters. The same command sent again under it is answered as it was the first time, and writes nothing.",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[!-~]*$" },
+        },
+        "expect": {
+            "name": EXPECT,
+            "in": "query",
+            "required": false,
+            "description": "The revision of the card that the caller read. The command is refused `stale` where the card is at another.",
+            "schema": { "type": "integer", "minimum": 1, "maximum": u32::MAX },
+        },
+    })
+}

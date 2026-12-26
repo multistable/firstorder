@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The committed files that are written from the types of this crate.
+//! The committed files that are written from the types of this crate, and from its table of the endpoints.
 //!
 //! Other languages read these files and never the Rust source, so a committed file that differs from its type would tell them something false. Writing and checking share one answer, [`Generated::stale`]: the example `schemas` writes the files, and the tests ask whether one is stale.
 
@@ -17,6 +17,7 @@ use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
 use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Served};
 
+mod api;
 mod bounds;
 mod nulls;
 mod shared;
@@ -114,6 +115,10 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: "contracts/plan.json",
             text: written(plan()),
+        },
+        Generated {
+            path: "contracts/api.json",
+            text: format!("{:#}\n", api::api()),
         },
         Generated {
             path: REFUSAL,

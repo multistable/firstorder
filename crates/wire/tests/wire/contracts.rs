@@ -54,6 +54,9 @@ pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json"
 /// The schema of a plan, as the repository holds it.
 pub(crate) const PLAN: &str = include_str!("../../../../contracts/plan.json");
 
+/// The contract of the API, a document of OpenAPI and no schema, as the repository holds it.
+pub(crate) const API: &str = include_str!("../../../../contracts/api.json");
+
 /// The contract of a refusal, which every other contract that holds one refers to, as the repository holds it.
 pub(crate) const REFUSAL: &str = include_str!("../../../../contracts/refusal.json");
 
