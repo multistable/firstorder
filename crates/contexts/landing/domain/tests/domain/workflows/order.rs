@@ -11,8 +11,8 @@ use proptest::prelude::*;
 
 use super::{given, job, job_name, path, secrets, workflow};
 
-/// Returns a repository of four files: two workflows that are each warned of at the workflow and at two jobs, one whose branches did not read, and one file that did not read.
-fn repository() -> Vec<WorkflowRead> {
+/// Returns the workflow at `name`, which `starts` start: its token's rights are not said, one job of it is warned of for its token and its secret and calls another workflow, and the other takes a pull request's code and asks to fill the cache.
+fn open(name: &str, starts: &[Start]) -> Workflow {
     let jobs = [
         Job {
             token: TokenRights::WritesEverything,
@@ -26,34 +26,43 @@ fn repository() -> Vec<WorkflowRead> {
             ..job("test")
         },
     ];
-    let open = |name: &str, starts: &[Start]| {
-        WorkflowRead::Whole(Workflow {
-            path: path(name),
-            token: TokenRights::NotSaid,
-            ..workflow(starts, &jobs)
-        })
-    };
+    Workflow {
+        path: path(name),
+        token: TokenRights::NotSaid,
+        ..workflow(starts, &jobs)
+    }
+}
+
+/// Returns the workflow `a.yml`, which a pull request and two things that outsiders can do start.
+fn first() -> Workflow {
     let issue = Start::Outsiders(OutsiderStart::Issue);
     let comment = Start::Outsiders(OutsiderStart::Comment);
+    open("a.yml", &[Start::Pull, issue, comment])
+}
+
+/// Returns a repository of four files: `first`; `b.yml`, which the same things start; `c.yml`, whose branches did not read; and `d.yml`, which did not read.
+fn repository(first: Workflow) -> Vec<WorkflowRead> {
+    let mut starts = first.starts.clone();
+    starts.reverse();
     let unread = Start::Push(BranchFilter::Unread);
     vec![
-        open("a.yml", &[Start::Pull, issue.clone(), comment.clone()]),
-        open("b.yml", &[comment, Start::Pull, issue]),
-        open("c.yml", &[unread, Start::Other]),
+        WorkflowRead::Whole(first),
+        WorkflowRead::Whole(open("b.yml", &starts)),
+        WorkflowRead::Whole(open("c.yml", &[unread, Start::Other])),
         WorkflowRead::Unread(path("d.yml")),
     ]
 }
 
 /// The warnings of a repository come by the workflow's path, what holds of a whole workflow before its jobs, then by the job's name, and then in the order of the kinds of warning; and what was not judged by the path, and then in the order of its own kinds.
 ///
-/// Scenario: a repository with one workflow that a pull request and an outsider's issue start, whose token is not said and whose jobs are each warned of twice, given in the order `b.yml`, `a.yml`, and with files that could not be judged.
+/// Scenario: a repository of two workflows that a pull request, an outsider's issue and an outsider's comment start, whose token is not said and whose two jobs are each warned of twice; one whose branches did not read; and a file that did not read; given from the last to the first.
 ///
 /// Expected behavior:
 /// - each workflow's warnings come whole, `a.yml`'s first: at the workflow, that outsiders can start it, and then its token; at `deploy`, its token and then its secret; and at `test`, the pull request's code and then the cache;
 /// - what was not judged comes `a.yml`, `b.yml`, `c.yml`'s branches and then its call, and `d.yml`.
 #[test]
 fn the_warnings_come_in_one_order() {
-    let mut read = repository();
+    let mut read = repository(first());
     read.reverse();
     let (warned, not_judged) = given(&read);
 
@@ -97,20 +106,15 @@ fn the_warnings_come_in_one_order() {
 
 /// Draws [`repository`] with its files in an order of their own, and the starts and the jobs of its first workflow in theirs.
 fn shuffled() -> impl Strategy<Value = Vec<WorkflowRead>> {
-    let mut read = repository();
-    let WorkflowRead::Whole(first) = read.remove(0) else {
-        panic!("the first file is a workflow");
-    };
-    let starts = Just(first.starts.clone()).prop_shuffle();
-    let jobs = Just(first.jobs.clone()).prop_shuffle();
-    (starts, jobs).prop_flat_map(move |(starts, jobs)| {
-        let mut all = read.clone();
-        all.push(WorkflowRead::Whole(Workflow {
+    let starts = Just(first().starts).prop_shuffle();
+    let jobs = Just(first().jobs).prop_shuffle();
+    (starts, jobs).prop_flat_map(|(starts, jobs)| {
+        let first = Workflow {
             starts,
             jobs,
-            ..first.clone()
-        }));
-        Just(all).prop_shuffle()
+            ..first()
+        };
+        Just(repository(first)).prop_shuffle()
     })
 }
 
@@ -123,6 +127,6 @@ proptest! {
     /// - the warnings, and what was not judged, are those of the repository as written.
     #[test]
     fn the_warnings_are_the_same_in_any_order(read in shuffled()) {
-        prop_assert_eq!(given(&read), given(&repository()));
+        prop_assert_eq!(given(&read), given(&repository(first())));
     }
 }
