@@ -2,13 +2,16 @@
 //! A line of the log as its row holds it, the reads of a card's lines and the card that they fold into, and the numbers, the ids and the time as Postgres holds them.
 
 use std::num::{NonZeroU16, NonZeroU32};
+use std::str::FromStr as _;
 
+use board_domain::chain::LineDigest;
 use board_ports::{Failure, Read};
 use jiff::Timestamp;
 use pg::Transaction;
 use serde_json::{Value, json};
 use uuid::Uuid;
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::{CardCreated, Seq, Via};
 use wire::log::{Entry, Event};
 
@@ -240,6 +243,29 @@ pub(crate) fn via(via: Via) -> Result<String, Failure> {
         .ok()
         .and_then(|written| written.as_str().map(str::to_owned))
         .ok_or_else(|| Failure::Corrupt(format!("The door `{via:?}` is written as no name.")))
+}
+
+/// Returns the organisation whose key is `org`, as a line's digest names it.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where the key is no organisation's id.
+pub(crate) fn organisation(org: &str) -> Result<OrganisationId, Failure> {
+    OrganisationId::from_str(org).map_err(|_| {
+        Failure::Corrupt(format!(
+            "The store's database is bound to the key `{org}`, which is no organisation's id."
+        ))
+    })
+}
+
+/// Returns the digest that `text` holds, as a statement writes a column's bytes.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no line's digest.
+pub(crate) fn read_digest(text: &str) -> Result<LineDigest, Failure> {
+    LineDigest::read(text)
+        .ok_or_else(|| Failure::Corrupt(format!("The digest `{text}` is no line's digest.")))
 }
 
 /// Returns `number`, as a column holds it, as a number of the program from 1, where it is one.

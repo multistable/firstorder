@@ -86,13 +86,17 @@ def notice_cases(release: Release) -> Cases:
             == ["they name `serde 1.0.0`, which the program of no platform links"],
         ),
         (
-            "cargo-about is configured with the licences of `deny.toml` and the targets of "
-            "`release.toml`",
+            (
+                "cargo-about is configured with the licences of `deny.toml` and the targets of "
+                "`release.toml`"
+            ),
             policy_gaps(*policy(release)) == [],
         ),
         (
-            "a configuration of cargo-about that accepts another licence than `deny.toml` "
-            "allows is named",
+            (
+                "a configuration of cargo-about that accepts another licence than `deny.toml` "
+                "allows is named"
+            ),
             policy_gaps({"accepted": ["MIT", "ISC"], "targets": [target]}, ["MIT"], [target])
             == ["`accepted` is not `allow` of `deny.toml`"],
         ),
@@ -120,13 +124,17 @@ def kept_cases() -> Cases:
             refusal(lambda: kept_files(kept_records())) == "" and len(kept_records()) > 0,
         ),
         (
-            "each kept file, and the standard library's account, was read for the compiler "
-            "that `rust-toolchain.toml` pins",
+            (
+                "each kept file, and the standard library's account, was read for the compiler "
+                "that `rust-toolchain.toml` pins"
+            ),
             unread([*kept_records(), library_record()], toolchain()) == [],
         ),
         (
-            "the template names each kept file once, on a line of its own, and no file that "
-            "is not kept",
+            (
+                "the template names each kept file once, on a line of its own, and no file that "
+                "is not kept"
+            ),
             sorted(unplaced(TEMPLATE.read_bytes()))
             == sorted(kept["file"] for kept in kept_records()),
         ),
@@ -195,16 +203,20 @@ def library_cases() -> Cases:
         bare.mkdir()
         results.append(
             (
-                "the standard library's account in the pinned toolchain, of the bytes that its "
-                "record sums, is read whole for the wheel",
+                (
+                    "the standard library's account in the pinned toolchain, of the bytes that its "
+                    "record sums, is read whole for the wheel"
+                ),
                 toolchain_library(record, at_sysroot(whole)) == held,
             )
         )
         said = refusal(lambda: toolchain_library(record, at_sysroot(changed)))
         results.append(
             (
-                "the standard library's account in the toolchain, with one byte changed, is "
-                "refused before a wheel is packed",
+                (
+                    "the standard library's account in the toolchain, with one byte changed, is "
+                    "refused before a wheel is packed"
+                ),
                 f"`{changed / record['path']}` is not the file that "
                 "`packaging/notices/linked.toml` records for Rust 1.0.0" in said,
             )
@@ -212,8 +224,11 @@ def library_cases() -> Cases:
         said = refusal(lambda: toolchain_library(record, at_sysroot(bare)))
         results.append(
             (
-                "a toolchain that does not hold the standard library's account is refused, with "
-                "the path it was looked for at, the pinned toolchain and the move that installs it",
+                (
+                    "a toolchain that does not hold the standard library's account is refused, "
+                    "with the path it was looked for at, the pinned toolchain and the move that "
+                    "installs it"
+                ),
                 f"`{bare / record['path']}` is not there" in said
                 and f"Rust {toolchain()}" in said
                 and "`rustup toolchain install` at the repository's root" in said,
@@ -243,9 +258,11 @@ def making_cases(release: Release) -> Cases:
     uneven = Notices(written.text, {**written.linked, first: written.linked[second] | {"tokio 1"}})
     results: Cases = [
         (
-            "the notices are made of what cargo-about writes, with each kept file whole where "
-            "the template names it, and of what cargo lists for each target, with no command "
-            "after the locked fetch that could reach the network",
+            (
+                "the notices are made of what cargo-about writes, with each kept file whole where "
+                "the template names it, and of what cargo lists for each target, with no command "
+                "after the locked fetch that could reach the network"
+            ),
             made(release, kept, stand_in_run(written)) == whole,
         ),
         (
@@ -266,8 +283,10 @@ def making_cases(release: Release) -> Cases:
             ),
         ),
         (
-            "notices whose template names a file that no record keeps are refused, and the "
-            "line that names it is not left in them",
+            (
+                "notices whose template names a file that no record keeps are refused, and the "
+                "line that names it is not left in them"
+            ),
             "holds the line `<<< another >>>`, and `packaging/notices/linked.toml` records no "
             "kept file of that name"
             in str(
@@ -322,15 +341,19 @@ def writing_cases(release: Release) -> Cases:
         )
         results: Cases = [
             (
-                "a cargo-about of other bytes than the pinned is refused before it is run, "
-                "and no notices are written",
+                (
+                    "a cargo-about of other bytes than the pinned is refused before it is run, "
+                    "and no notices are written"
+                ),
                 f"`{tools / 'cargo-about'}` is not the `cargo-about`" in unpinned
                 and ran == []
                 and not out.exists(),
             ),
             (
-                "a kept file of other bytes than its record sums is refused before a command "
-                "is run, and no notices are written",
+                (
+                    "a kept file of other bytes than its record sums is refused before a command "
+                    "is run, and no notices are written"
+                ),
                 f"`{other / records[0]['file']}` is not the file that" in changed
                 and ran == []
                 and not out.exists(),
@@ -342,8 +365,10 @@ def writing_cases(release: Release) -> Cases:
         got = read_notices(out, release) if said == "" else notices
         results.append(
             (
-                "the notices are written into their folder by the pinned cargo-about, with "
-                "each file that `linked.toml` records whole in them, once",
+                (
+                    "the notices are written into their folder by the pinned cargo-about, with "
+                    "each file that `linked.toml` records whole in them, once"
+                ),
                 len(kept) > 0
                 and got.linked == notices.linked
                 and got.text.startswith(notices.text)

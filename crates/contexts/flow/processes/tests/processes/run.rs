@@ -10,7 +10,8 @@ use tokio::time::timeout;
 use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, Told, run};
 use flow_application::Failure;
 
-use crate::stand_in::{BUSY, Call, StandIn, Step, Ticking, card, lease};
+use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease};
+use crate::ticking::Ticking;
 
 /// The loop tells once that it stands by, however many beats it stands by, and each failed advance each time; each beat holds the lease that the last one held.
 ///
@@ -37,6 +38,7 @@ async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time
     .await;
 
     let not_advanced = Told::NotAdvanced {
+        organisation: acme(),
         card: card(1),
         failure: Failure::NoSuchCard(card(1)),
     };
@@ -57,23 +59,25 @@ async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time
     );
 }
 
-/// A failure to hold the lease, to follow the log or to read the cards due ends its beat and is told, each time; the next beat tries again.
+/// A failure to hold the lease, or to read which organisations have work, ends its beat and is told, each time; one to give the engine's parts in an organisation, to follow its log or to read its cards due ends that organisation's portion and is told with it, each time; the next beat tries again.
 ///
-/// Scenario: an engine loops on ticks that come at once; its holds answer lease 1; card 1 is due; its first beat holds and advances, its second's hold fails, its third's follow, its fourth's read of the cards due; the loop is stopped after its fifth beat.
+/// Scenario: an engine loops on ticks that come at once; its holds answer lease 1; card 1 is due; its first beat holds and advances, its second's hold fails, its third's read of which organisations have work, its fourth's giving of the engine's parts in the one that has, its fifth's follow, its sixth's read of the cards due; the loop is stopped after its seventh beat.
 ///
 /// Expected behavior:
-/// - the loop tells each of the three failures, and nothing more;
-/// - each failed beat ends at its failure, and the first and the fifth advance card 1.
+/// - the loop tells each of the five failures, the last three with their organisation, and nothing more;
+/// - each failed beat ends at its failure, and the first and the seventh advance card 1.
 #[tokio::test]
 async fn a_failed_beat_ends_and_is_told_each_time() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None).failing_in(&[
         None,
         Some(Step::Hold),
+        Some(Step::Working),
+        Some(Step::Within),
         Some(Step::Follow),
         Some(Step::Due),
     ]);
     let stop = poll_fn(|_| {
-        if engine.beats() >= 5 {
+        if engine.beats() >= 7 {
             Poll::Ready(())
         } else {
             Poll::Pending
@@ -86,9 +90,19 @@ async fn a_failed_beat_ends_and_is_told_each_time() {
     })
     .await;
 
+    let not_worked = Told::NotWorked {
+        organisation: acme(),
+        failure: BUSY,
+    };
     assert_eq!(
         told,
-        [Told::Failed(BUSY), Told::Failed(BUSY), Told::Failed(BUSY)]
+        [
+            Told::Failed(BUSY),
+            Told::Failed(BUSY),
+            not_worked.clone(),
+            not_worked.clone(),
+            not_worked,
+        ]
     );
     let number = lease(1).number;
     let (hold, follow, due) = (
@@ -96,21 +110,29 @@ async fn a_failed_beat_ends_and_is_told_each_time() {
         Call::Follow(number, LINES_A_BEAT),
         Call::Due(CARDS_A_BEAT),
     );
-    let advance = Call::Advance(number, card(1));
+    let (working, advance) = (Call::Working, Call::Advance(number, card(1)));
     assert_eq!(
         engine.calls(),
         [
             Call::Hold(None),
+            working,
             follow,
             due,
             advance,
             hold,
             hold,
+            working,
+            hold,
+            working,
+            hold,
+            working,
             follow,
             hold,
+            working,
             follow,
             due,
             hold,
+            working,
             follow,
             due,
             advance,

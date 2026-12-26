@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# Nothing said of the pool's runner.
+# Helm says: at '': missing property 'runner'
+runner: null

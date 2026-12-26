@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Neither form of the identity.
+# Helm says: at '/identity': 'oneOf' failed, none matched
+identity:
+  workload: null

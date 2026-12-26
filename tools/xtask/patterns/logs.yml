@@ -7,17 +7,20 @@ rule:
   kind: macro_invocation
   any:
     - has: { field: macro, regex: '^(::)?(tracing::)?(trace|debug|info|warn|error|event)$' }
-    - has: { field: macro, kind: identifier, pattern: $NAME }
-      inside:
-        kind: source_file
-        stopBy: end
-        has:
-          kind: use_as_clause
-          stopBy: end
-          has: { field: alias, pattern: $NAME }
-          any:
-            - has: { field: path, regex: '^(::)?tracing::(trace|debug|info|warn|error|event)$' }
-            - has: { field: path, regex: '^(trace|debug|info|warn|error|event)$' }
-              inside:
-                kind: use_list
-                inside: { kind: scoped_use_list, has: { field: path, regex: '^(::)?tracing$' } }
+    # In this order: the macro's own name first, so that it is looked for among every new name.
+    - all:
+        - has: { field: macro, kind: identifier, pattern: $NAME }
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              kind: use_as_clause
+              stopBy: end
+              all:
+                - has: { field: alias, pattern: $NAME }
+                - any:
+                    - has: { field: path, regex: '^(::)?tracing::(trace|debug|info|warn|error|event)$' }
+                    - has: { field: path, regex: '^(trace|debug|info|warn|error|event)$' }
+                      inside:
+                        kind: use_list
+                        inside: { kind: scoped_use_list, has: { field: path, regex: '^(::)?tracing$' } }

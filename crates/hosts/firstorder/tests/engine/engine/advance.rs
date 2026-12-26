@@ -4,6 +4,7 @@
 mod clauses;
 mod reads;
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
@@ -23,6 +24,7 @@ use wire::object::Id;
 use wire::{Open, Sample, Time};
 
 use super::{Both, at, card, line};
+use crate::policy::policy;
 
 /// What an advance reads of a card's pulls where the test reads none.
 const UNREAD: Reading = Reading::Unread { until: None };
@@ -48,6 +50,16 @@ impl Both {
         .await
     }
 
+    /// Advances `card` as [`Both::advance`] does, with no reading of its pulls, and returns what it answered.
+    pub(super) async fn advance_unread(
+        &self,
+        seconds: u32,
+        lease: LeaseNumber,
+        card: CardId,
+    ) -> Advanced {
+        self.advance(seconds, lease, card, &UNREAD).await.unwrap()
+    }
+
     /// Returns `card` as the board reads it now.
     async fn read(&self, card: CardId) -> Card {
         match read_card(&self.board(0), card).await.unwrap() {
@@ -58,7 +70,7 @@ impl Both {
 }
 
 /// Returns the platform's actor.
-fn platform() -> ActorId {
+pub(super) fn platform() -> ActorId {
     ActorId::from_str("00000000-0000-0000-0000-0000000000e0").unwrap()
 }
 
@@ -72,7 +84,7 @@ fn engine_line(card: CardId, event: Event) -> Line {
 }
 
 /// Returns the person's yes on `card`.
-fn accepted(card: CardId) -> Line {
+pub(super) fn accepted(card: CardId) -> Line {
     line(
         card,
         Event::CardAccepted(CardAccepted::samples().swap_remove(0)),
@@ -127,7 +139,7 @@ fn investigation(card: CardId, how: Ending) -> [Line; 2] {
 }
 
 /// Returns the answer that leaves the beginning of a card's investigation, its first turn in session 1, since no runner (of a pool) runs.
-fn left_investigation() -> Advanced {
+pub(super) fn left_investigation() -> Advanced {
     left_first(Kind::Investigate)
 }
 
@@ -420,4 +432,14 @@ async fn a_card_that_the_board_does_not_hold_is_an_error() {
 /// Returns the whole seconds from the tests' epoch to `time`.
 fn seconds(time: Time) -> u32 {
     u32::try_from(time.seconds_since(at(0))).unwrap()
+}
+
+/// Returns the files of the tests' policy, but that its tag `paused` holds nothing.
+pub(super) fn unheld() -> BTreeMap<String, String> {
+    let mut files = policy();
+    files.insert(
+        "tags.toml".to_owned(),
+        "[tag.paused]\nmeans = \"Paused.\"\n".to_owned(),
+    );
+    files
 }

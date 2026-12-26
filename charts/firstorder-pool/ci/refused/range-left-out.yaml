@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A range that leaves something out, and names no range to leave it out of.
+# Helm says: at '/network/controlPlane/0': missing property 'cidr'
+network:
+  controlPlane:
+    - except:
+        - 10.0.0.0/8

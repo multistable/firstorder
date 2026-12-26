@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU16;
 
-use flow_domain::{Lease, LeaseNumber};
+use flow_domain::LeaseNumber;
 use flow_ports::{Failure, NOT_ITS_ORGANISATIONS, Store};
 use pg::{Bound, Transaction};
 use wire::Time;
@@ -11,7 +11,7 @@ use wire::board::{CardId, Seq};
 
 use crate::{fleet, places, runs};
 
-/// The flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction of the database that the board's store of that organisation begins and finishes, and each read outside a unit one of its own, bound to it too. Every statement on the engine's place or on a card's due time names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. The lease is the fleet's, which no organisation owns: a unit of the store's organisation is fenced for it, and claims and renews it by the same statements as [`PostgresCell`](crate::PostgresCell), which claims and renews it bound to none.
+/// The flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction of the database that the board's store of that organisation begins and finishes, and each read outside a unit one of its own, bound to it too. Every statement on the engine's place or on a card's due time names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. The lease is the fleet's, which no organisation owns: a unit of the store's organisation is fenced for it, and [`PostgresCell`](crate::PostgresCell) alone claims and renews it, bound to none.
 pub struct PostgresStore {
     /// The database, bound to the store's organisation by its id as its key, whose connections the reads outside a unit take.
     database: Bound,
@@ -45,20 +45,6 @@ impl PostgresStore {
 
 impl Store for PostgresStore {
     type Unit = Transaction;
-
-    async fn claim(&self, unit: Transaction) -> Result<(Transaction, Option<Lease>), Failure> {
-        self.ours(&unit)?;
-        fleet::claim(unit).await
-    }
-
-    async fn renew(
-        &self,
-        unit: Transaction,
-        number: LeaseNumber,
-    ) -> Result<(Transaction, Option<Time>), Failure> {
-        self.ours(&unit)?;
-        fleet::renew(unit, number).await
-    }
 
     async fn fence(&self, unit: Transaction, number: LeaseNumber) -> Result<Transaction, Failure> {
         self.ours(&unit)?;

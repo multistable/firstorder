@@ -9,7 +9,7 @@ use std::time::Duration;
 use board_ports::suite::{Stores, board, card, created, incompressible};
 use board_ports::{Failure, Line, Replay, Store};
 use firstorder_board_infrastructure::testing::Empty;
-use firstorder_board_infrastructure::{HISTORY, PostgresStore, migrate};
+use firstorder_board_infrastructure::{HISTORY, NotMigrated, PostgresStore, migrate};
 use pg::{TestDatabase, Timeouts};
 use serde_json::json;
 use wire::Open;
@@ -38,9 +38,9 @@ async fn the_migrations_run_once_and_a_history_that_does_not_fit_them_is_corrupt
     assert_eq!(again, Ok(()));
     assert_eq!(
         changed,
-        Err(Failure::Corrupt(
+        Err(NotMigrated::Failed(Failure::Corrupt(
             "A history of migrations does not fit them: migration 1 of the history `board_migrations` ran and has since changed.".to_owned()
-        ))
+        )))
     );
 }
 
@@ -68,7 +68,9 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 
     assert_eq!(
         failed,
-        Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
+        Err(NotMigrated::Failed(Failure::Corrupt(
+            "Postgres failed with `42P07`.".to_owned()
+        )))
     );
     assert_eq!(history, None);
 }
@@ -108,7 +110,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
 }
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -136,7 +138,9 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .unwrap();
     assert_eq!(
         failed,
-        Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
+        Err(NotMigrated::Failed(Failure::Corrupt(
+            "Postgres failed with `42P07`.".to_owned()
+        )))
     );
     assert_eq!(held, 0);
 
@@ -151,7 +155,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     let versions = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
 }
 
 /// A row that the store must find and does not is `Corrupt`: a line that creates a card that the store keeps; and a replay names such a card as drifted.
@@ -316,8 +320,8 @@ async fn beside_a_kept_line<F: Future>(empty: &Empty, read: F) -> F::Output {
     let keep = async move {
         empty.waiting().await;
         sqlx::raw_sql(
-            "INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
-            SELECT org, 2, card, 2, board, at, actor, via, kind, v, body, policy, cause FROM events
+            "INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause, prev, digest, salt)
+            SELECT org, 2, card, 2, board, at, actor, via, kind, v, body, policy, cause, digest, digest, salt FROM events
             WHERE org = 'test' AND seq = 1;
             UPDATE cards SET revision = 2 WHERE org = 'test';
             UPDATE head SET seq = 2 WHERE org = 'test';",

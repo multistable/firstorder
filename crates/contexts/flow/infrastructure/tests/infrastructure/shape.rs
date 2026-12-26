@@ -157,31 +157,25 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(versions, [1, 2, 3]);
 }
 
-/// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike, and for the cell's side's claim and renewal.
+/// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike.
 ///
-/// Scenario: the fleet's row is deleted by hand; units at 0 s claim the lease, renew the lease 1, and are fenced for it; the cell's side at 0 s claims the lease and renews the lease 1.
+/// Scenario: the fleet's row is deleted by hand; the cell's side at 0 s claims the lease and renews the lease 1; a unit at 0 s is fenced for it.
 ///
 /// Expected behavior:
-/// - each of the five is `Corrupt`, saying that the fleet's row is missing.
+/// - each of the three is `Corrupt`, saying that the fleet's row is missing.
 #[tokio::test]
 async fn the_fleets_row_missing_is_corrupt() {
     let empty = Empty::create().await.unwrap();
-    let store = empty.store();
     empty.kept("DELETE FROM fleet").await.unwrap();
 
-    let unit = empty.begin(at(0, 0)).await;
-    let claim = store.claim(unit).await.err();
-    let unit = empty.begin(at(0, 0)).await;
-    let renew = store.renew(unit, lease(1)).await.err();
-    let unit = empty.begin(at(0, 0)).await;
-    let fence = store.fence(unit, lease(1)).await.err();
     let cell = empty.cell(at(0, 0));
-    let (cell_claim, cell_renew) = (cell.claim().await.err(), cell.renew(lease(1)).await.err());
+    let (claim, renew) = (cell.claim().await.err(), cell.renew(lease(1)).await.err());
+    let unit = empty.begin(at(0, 0)).await;
+    let fence = empty.store().fence(unit, lease(1)).await.err();
     empty.remove().await.unwrap();
 
     let missing = Some(Failure::Corrupt("The fleet's row is missing.".to_owned()));
     assert_eq!((&claim, &renew, &fence), (&missing, &missing, &missing));
-    assert_eq!((&cell_claim, &cell_renew), (&missing, &missing));
 }
 
 /// A value that does not read as its type is `Corrupt`: a place that is no line's number, a lease's number below 1, and a due time past what a time holds.
@@ -240,10 +234,10 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
 
 /// A unit whose connection the server ended is `Lost`.
 ///
-/// Scenario: a unit begins; a session of the tests' superuser, who may end another role's, ends the unit's connection; the unit claims the lease.
+/// Scenario: a unit begins; a session of the tests' superuser, who may end another role's, ends the unit's connection; the unit is fenced for the lease 1.
 ///
 /// Expected behavior:
-/// - the claim is `Lost`.
+/// - the fence is `Lost`.
 #[tokio::test]
 async fn a_unit_whose_connection_went_is_lost() {
     let empty = Empty::create().await.unwrap();
@@ -261,7 +255,7 @@ async fn a_unit_whose_connection_went_is_lost() {
         .unwrap();
     ending.finish().await.unwrap();
 
-    let lost = store.claim(unit).await.err();
+    let lost = store.fence(unit, lease(1)).await.err();
     empty.remove().await.unwrap();
 
     assert!(ended);

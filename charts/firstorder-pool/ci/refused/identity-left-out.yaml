@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A pool whose runner has no way to prove it.
+# Helm says: at '': missing property 'identity'
+identity: null

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# No resolver of names.
+# Helm says: at '/network': missing property 'resolver'
+network:
+  resolver: null

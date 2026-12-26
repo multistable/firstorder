@@ -1307,6 +1307,7 @@ dependencies = [
  "firstorder-board-ports",
  "firstorder-pg",
  "firstorder-wire",
+ "getrandom 0.4.3",
  "jiff",
  "serde_json",
  "sqlx",
@@ -1488,8 +1489,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-postgres-server"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "firstorder-runner"
 version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-runner",
+ "firstorder-wire",
+ "serde_json",
+]
 
 [[package]]
 name = "firstorder-sessions"

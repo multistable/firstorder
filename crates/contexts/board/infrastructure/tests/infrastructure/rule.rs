@@ -42,7 +42,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (CALLERS, "cards", "UPDATE"),
     // `append`, of the kinds of the board's own commands, and a grant's two, alone.
     (CALLERS, "events", "INSERT"),
-    // `lock`, `lines`, `facts`, `read_card` and `follow`.
+    // `lock`, `lines`, `facts`, `read_card`, `follow`, and `append`, which reads the digest of the line before its own.
     (CALLERS, "events", "SELECT"),
     // `append`, which makes an organisation's head with its first line.
     (CALLERS, "head", "INSERT"),
@@ -72,7 +72,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (PLATFORM, "cards", "UPDATE"),
     // `append`, of the platform's own commands and the engine's kinds.
     (PLATFORM, "events", "INSERT"),
-    // `lock` and `lines`, which read a card's lines, and `follow`.
+    // `lock` and `lines`, which read a card's lines, `follow`, and `append`, which reads the digest of the line before its own.
     (PLATFORM, "events", "SELECT"),
     // `append`, which makes an organisation's head with its first line.
     (PLATFORM, "head", "INSERT"),
@@ -118,9 +118,11 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 const ACME: &str = "INSERT INTO boards (org, id, next_number) VALUES ('acme', 'main', 2);
     INSERT INTO cards (org, id, board, number, revision)
         VALUES ('acme', '00000000-0000-0000-0000-000000000001', 'main', 1, 1);
-    INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy)
+    INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy,
+            digest, salt)
         VALUES ('acme', 1, '00000000-0000-0000-0000-000000000001', 1, 'main', now(),
-            '00000000-0000-0000-0000-000000000009', 'laptop', 'card.created', 1, '{}', 1);
+            '00000000-0000-0000-0000-000000000009', 'laptop', 'card.created', 1, '{}', 1,
+            decode(repeat('00', 32), 'hex'), decode(repeat('00', 16), 'hex'));
     INSERT INTO head (org, seq) VALUES ('acme', 1);
     INSERT INTO keys (org, actor, key, card, command, receipt, at)
         VALUES ('acme', '00000000-0000-0000-0000-000000000009', 'k',
@@ -292,8 +294,10 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
         for (seq, kind) in seqs.by_ref().zip(&kinds) {
             let mut unit = bound.begin().await.unwrap();
             let kept = sqlx::query(
-                "INSERT INTO events (org, seq, at, actor, via, kind, v, body, policy)
-                VALUES ('acme', $1, now(), '00000000-0000-0000-0000-000000000009', 'engine', $2, 1, '{}', 1)",
+                "INSERT INTO events (org, seq, at, actor, via, kind, v, body, policy, prev, digest, salt)
+                VALUES ('acme', $1, now(), '00000000-0000-0000-0000-000000000009', 'engine', $2, 1, '{}', 1,
+                    CASE WHEN $1 > 1 THEN decode(repeat('00', 32), 'hex') END,
+                    decode(repeat('00', 32), 'hex'), decode(repeat('00', 16), 'hex'))",
             )
             .bind(seq)
             .bind(*kind)

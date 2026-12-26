@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A tag where the digest goes.
+# Helm says: at '/image/digest': 'latest' does not match pattern
+image:
+  digest: latest

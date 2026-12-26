@@ -42,7 +42,7 @@ def hiding(raw: bytes, name: bytes, data: bytes) -> bytes:
     return raw[:start] + hidden + raw[start : -END.size] + end
 
 
-def rebuilt(
+def rebuilt(  # noqa: PLR0913 -- a keyword for each part of the zip that a case plants a fault in
     raw: bytes,
     *,
     own_name: bytes | None = None,
@@ -149,8 +149,10 @@ def ill_said(good: bytes) -> list[tuple[str, bytes, str]]:
         (
             "whose first entry is said to be made on another system than Unix",
             row_restated(good, 5, b"\0"),
-            "was made at 20 on the system 0, for a reader at 20, in the part 0, with the "
-            "attributes 0x0 and 0x0;",
+            (
+                "was made at 20 on the system 0, for a reader at 20, in the part 0, with the "
+                "attributes 0x0 and 0x0;"
+            ),
         ),
         (
             "whose first entry is said to be made in a later version of the zip's form",

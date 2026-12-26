@@ -127,10 +127,10 @@ pub async fn the_engine_has_a_place_of_its_own_in_each_organisation<S: Stores>(s
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: a lease is claimed at 0 s. `acme`'s store is handed units of `beta` at 1 s, one for each call: to claim the lease, to renew it and to be fenced for it, each a unit that nothing fenced; and to read the place, to make the card 1 due through the line 1, to read when the card 1 is due and to keep it due, each a unit that `beta`'s store fenced for the lease. It is then handed units bound to none, one for each of the same seven calls; these cannot be fenced, so that each call after the fence would refuse one for its order too, were its organisation not asked first. Last, each organisation reads its place and when its card 1 is due, fenced for the lease claimed at 0 s.
+/// Scenario: a lease is claimed at 0 s. `acme`'s store is handed units of `beta` at 1 s, one for each call: to be fenced for the lease, a unit that nothing fenced; and to read the place, to make the card 1 due through the line 1, to read when the card 1 is due and to keep it due, each a unit that `beta`'s store fenced for the lease. It is then handed units bound to none, one for each of the same five calls; these cannot be fenced, so that each call after the fence would refuse one for its order too, were its organisation not asked first. Last, each organisation reads its place and when its card 1 is due, fenced for the lease claimed at 0 s.
 ///
 /// Expected behavior:
-/// - each of the fourteen calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the ten calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - each organisation's place is none, and its card 1 due at no time, and the lease claimed at 0 s is still the last claimed.
 ///
 /// # Panics
@@ -140,13 +140,11 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
     let store = stores.store_of(&acme);
     let number = engine(stores, at(0, 0)).await;
-    let other = || stores.begin_in(beta.clone(), at(1, 0));
+    let other = stores.begin_in(beta.clone(), at(1, 0)).await;
     let fenced = || fenced_in(stores, &beta, at(1, 0), number);
 
     let mut met = vec![
-        store.claim(other().await).await.err(),
-        store.renew(other().await, number).await.err(),
-        store.fence(other().await, number).await.err(),
+        store.fence(other, number).await.err(),
         store.place(fenced().await).await.err(),
         store
             .mark_due(fenced().await, &[card(1)], at(1, 0), seq(1))
@@ -159,8 +157,6 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
             .err(),
     ];
     met.extend([
-        store.claim(stores.unbound().await).await.err(),
-        store.renew(stores.unbound().await, number).await.err(),
         store.fence(stores.unbound().await, number).await.err(),
         store.place(stores.unbound().await).await.err(),
         store
@@ -177,6 +173,6 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     let in_beta = kept_in(stores, &beta, at(2, 0), number, &[card(1)]).await;
 
     let refused = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 14]);
+    assert_eq!(met, vec![refused; 10]);
     assert_eq!((in_acme, in_beta), ((None, vec![None]), (None, vec![None])));
 }

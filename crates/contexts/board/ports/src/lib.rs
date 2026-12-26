@@ -4,6 +4,7 @@
 //! A database meets [`Store`], of one organisation, and [`Cell`], of the whole cell, in an `infrastructure`; the application and the contexts above call them. Nothing here knows a database, and the suite that every store is held to, with the store that twists one call of another for the tests of a store's callers, is the feature `suite`.
 
 mod cell;
+mod chained;
 mod facts;
 mod failure;
 mod lines;
@@ -14,6 +15,7 @@ mod store;
 pub mod suite;
 
 pub use cell::Cell;
+pub use chained::{Chained, LineAsKept};
 pub use facts::{Facts, Wanted};
 pub use failure::Failure;
 pub use lines::{Fed, Followed, Line, Read, Replay};

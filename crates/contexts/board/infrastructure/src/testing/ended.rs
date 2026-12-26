@@ -11,7 +11,7 @@ use std::time::Duration;
 use pg::{Failure as Postgres, NotMade, TestDatabase, Timeouts};
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
-use super::{Empty, store_on};
+use super::{Empty, bound_on};
 use crate::{PostgresStore, steps};
 
 /// The variable that names the database that a child opens; a process of the tests started with it is a child.
@@ -176,7 +176,7 @@ pub async fn run() -> Run {
         return Run::Parent;
     };
     match TestDatabase::open(&name, CHILD_TIMEOUTS).await {
-        Ok(database) => Run::Child(store_on(database, TestDatabase::key())),
+        Ok(database) => Run::Child(PostgresStore::new(bound_on(database, TestDatabase::key()))),
         Err(unopened) => Run::Unopened(unopened),
     }
 }

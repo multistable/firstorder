@@ -121,8 +121,10 @@ def metadata_faults(release: Release) -> list[tuple[str, Change, str]]:
         (
             "names another project",
             other(fields, swap(name, "Name: another\n")),
-            "it says `Name: another`, which the project does not, "
-            f"and it does not say `{name[:-1]}`",
+            (
+                "it says `Name: another`, which the project does not, "
+                f"and it does not say `{name[:-1]}`"
+            ),
         ),
         (
             "is of another version",
@@ -218,8 +220,10 @@ def early_faults(release: Release) -> list[tuple[str, Change, str]]:
         (
             "holds a standard library's account with one byte changed",
             other(f"/licenses/{LIBRARY}", swap("own", "owN")),
-            f"its `{LIBRARY}` is not the standard library's account that "
-            "`packaging/notices/linked.toml` records, byte for byte",
+            (
+                f"its `{LIBRARY}` is not the standard library's account that "
+                "`packaging/notices/linked.toml` records, byte for byte"
+            ),
         ),
     ]
 

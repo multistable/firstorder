@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A resolver of no pods.
+# Helm says: at '/network/resolver': missing property 'pods'
+network:
+  resolver:
+    pods: null

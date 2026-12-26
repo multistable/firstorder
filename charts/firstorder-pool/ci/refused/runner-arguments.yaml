@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Arguments for the pool's runner, which the chart writes itself.
+# Helm says: at '/runner': additional properties 'args' not allowed
+runner:
+  args:
+    - pool

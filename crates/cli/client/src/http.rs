@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 use ureq::Agent;
-use wire::endpoints::{CARD, COMMAND, CREATE, EXPECT, KEY, TOKEN};
+use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT, EXPECT, KEY, Method, TOKEN};
 use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
@@ -43,8 +43,13 @@ impl Http {
 impl Transport for Http {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
         let server = self.server.as_ref().map_err(Clone::clone)?;
-        let (path, key, body) = match *call {
-            Call::Create { create, key } => (of(server, CREATE), Some(key), Some(json(create)?)),
+        let (method, path, key, body) = match *call {
+            Call::Create { create, key } => (
+                CREATE_AT.method,
+                of(server, CREATE_AT),
+                Some(key),
+                json(create)?,
+            ),
             Call::Send {
                 card,
                 command,
@@ -52,33 +57,34 @@ impl Transport for Http {
                 expect,
             } => {
                 let (name, args) = named(command)?;
-                let mut path = of(server, COMMAND)
+                let mut path = of(server, COMMAND_AT)
                     .replace("{card}", &segment(card))
                     .replace("{command}", &segment(&name));
                 if let Some(expect) = expect {
                     path = format!("{path}?{EXPECT}={expect}");
                 }
-                (path, Some(key), Some(args))
+                (COMMAND_AT.method, path, Some(key), args)
             }
             Call::Read { card } => {
-                let path = of(server, CARD).replace("{card}", &segment(card));
-                (path, None, None)
+                let path = of(server, CARD_AT).replace("{card}", &segment(card));
+                (CARD_AT.method, path, None, Vec::new())
             }
         };
         let url = format!("{}{path}", server.url());
         let token = format!("Bearer {}", server.token());
-        let answered = if let Some(body) = body {
-            let mut request = self
-                .agent
-                .post(&url)
-                .header("content-type", "application/json")
-                .header(TOKEN, &token);
-            if let Some(key) = key {
-                request = request.header(KEY, key.as_str());
+        let answered = match method {
+            Method::Post => {
+                let mut request = self
+                    .agent
+                    .post(&url)
+                    .header("content-type", "application/json")
+                    .header(TOKEN, &token);
+                if let Some(key) = key {
+                    request = request.header(KEY, key.as_str());
+                }
+                request.send(&body[..])
             }
-            request.send(&body[..])
-        } else {
-            self.agent.get(&url).header(TOKEN, &token).call()
+            Method::Get => self.agent.get(&url).header(TOKEN, &token).call(),
         };
         let response = answered.map_err(|error| Box::new(unanswered(&error, call, server)))?;
         let status = response.status().as_u16();
@@ -96,9 +102,11 @@ impl Transport for Http {
     }
 }
 
-/// Returns `endpoint`, a path of `wire::endpoints`, with its `{org}` filled in: the organisation that `server`'s token names, so that no call asks one organisation with another's token.
-fn of(server: &Server, endpoint: &str) -> String {
-    endpoint.replace("{org}", &segment(server.organisation().as_str()))
+/// Returns the path of `address`, one of `wire::endpoints`, with its `{org}` filled in: the organisation that `server`'s token names, so that no call asks one organisation with another's token.
+fn of(server: &Server, address: Address) -> String {
+    address
+        .path
+        .replace("{org}", &segment(server.organisation().as_str()))
 }
 
 /// Returns `value` written as JSON.
