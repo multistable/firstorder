@@ -9,13 +9,13 @@ use std::str::FromStr;
 
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
-use board_infrastructure::testing::Empty;
+use board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
 use board_ports::{Line, Store as _};
 use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
 use flow_infrastructure::PostgresStore as FlowStore;
-use pg::TestDatabase;
+use pg::{Bound, TestDatabase};
 use serde_json::json;
 use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
 use wire::log::{Entry, Event};
@@ -66,7 +66,7 @@ impl Both {
 
     /// Keeps the policy that `files` state as the next, the last kept from then on, and returns its number.
     async fn keep(&self, files: &BTreeMap<String, String>) -> PolicyNumber {
-        let board = self.empty.store();
+        let board = BoardStore::new(self.bound());
         let unit = board.begin().await.unwrap();
         let (unit, number) = board.keep_policy(unit, files).await.unwrap();
         board.finish(unit).await.unwrap();
@@ -75,7 +75,7 @@ impl Both {
 
     /// Returns every line of `card`, in the card's order, as the log holds them.
     async fn entries(&self, card: CardId) -> Vec<Entry> {
-        let board = self.empty.store();
+        let board = BoardStore::new(self.bound());
         let (unit, _) = board
             .lock(board.begin().await.unwrap(), card)
             .await
@@ -83,6 +83,12 @@ impl Both {
         let (unit, entries) = board.lines(unit, card).await.unwrap();
         board.finish(unit).await.unwrap();
         entries
+    }
+
+    /// Returns the database as each store here runs on it: bound to the organisation `test`, as the migrations' database role, which [`Both::create`] tells the migrations is the callers' and the platform's too, since one unit runs through the board's store, the flow's and access's, and no other database role reaches the tables of all three.
+    fn bound(&self) -> Bound {
+        let database = self.empty.as_role(DatabaseRole::Migrations);
+        bound_to(database, &"test".parse().unwrap())
     }
 
     /// Drops the database from the server.
@@ -93,17 +99,17 @@ impl Both {
     /// Returns the board's store, whose units each take `seconds` as their time.
     fn board(&self, seconds: u32) -> BoardStore {
         let micros = (EPOCH + i64::from(seconds)) * 1_000_000;
-        BoardStore::new(self.empty.bound().fixed(micros))
+        BoardStore::new(self.bound().fixed(micros))
     }
 
     /// Returns the flow's store.
     fn flow(&self) -> FlowStore {
-        FlowStore::new(self.empty.bound())
+        FlowStore::new(self.bound())
     }
 
     /// Returns access's store, of the organisation that the board's units are bound to.
     fn access(&self) -> AccessStore {
-        AccessStore::new(self.empty.bound())
+        AccessStore::new(self.bound())
     }
 
     /// Holds the lease numbered `mine`, or none, in a unit at `seconds`.
