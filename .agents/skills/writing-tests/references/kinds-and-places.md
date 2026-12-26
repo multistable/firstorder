@@ -55,7 +55,7 @@ Exemplar: [`engine.rs`](../../../../crates/hosts/firstorder/tests/engine/engine.
 
 The second is a transport's, over a socket of the test's own, since a row below the hosts may open none: [`http.rs`](../../../../crates/hosts/firstorder/tests/firstorder/cards/http.rs) holds the client's transport against listeners that answer as each test writes.
 
-The third is of what a context's router mounts, which a host alone may make over the stores that the program gives it: [`mounted.rs`](../../../../crates/hosts/firstorder/tests/firstorder/endpoints/mounted.rs) holds the board's router to the table of the endpoints.
+The third is of what a context's router mounts, which a host alone may make over the stores that the program gives it: [`mounted.rs`](../../../../crates/hosts/firstorder/tests/firstorder/endpoints/mounted.rs) holds the board's router to the table of the endpoints. The router that `serve` puts together is private to the program, so its test stands beside it: [`src/serve/tests/mounted.rs`](../../../../crates/hosts/firstorder/src/serve/tests/mounted.rs).
 
 Held by review.
 
