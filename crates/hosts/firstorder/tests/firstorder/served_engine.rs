@@ -230,5 +230,13 @@ async fn migrated(test: &TestDatabase) {
     board_infrastructure::migrate(test.database(), roles)
         .await
         .unwrap();
-    flow_infrastructure::migrate(test.database()).await.unwrap();
+    flow_infrastructure::migrate(
+        test.database(),
+        pg::DatabaseRoles {
+            callers: &role,
+            platform: &role,
+        },
+    )
+    .await
+    .unwrap();
 }
