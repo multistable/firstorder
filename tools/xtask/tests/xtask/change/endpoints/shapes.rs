@@ -10,7 +10,7 @@ use super::{
 /// A published endpoint takes the parameters that it took, each as it was.
 ///
 /// Scenario: each change starts from a document whose edit of a card takes three parameters, each a reference to a component:
-/// - in the endpoint's list, a required one is added, and an optional one; the optional one is taken away; one is listed twice; and two change places;
+/// - in the endpoint's list, a required one is added; the optional one is taken away; one is listed twice; and two change places;
 /// - in the components, the optional one comes to be required, or a required one not to be; one has another name on the wire; one's schema gains a bound; and one is taken away.
 ///
 /// Expected behavior:
@@ -21,9 +21,7 @@ fn a_published_endpoint_takes_the_parameters_that_it_took() {
     let list = |document: &mut Value, change: &dyn Fn(&mut Vec<Value>)| {
         change(place(document, &listed).as_array_mut().unwrap());
     };
-    let optional =
-        json!({ "name": "note", "in": "query", "required": false, "schema": { "type": "string" } });
-    let cases: [Case<'_>; 10] = [
+    let cases: [Case<'_>; 9] = [
         (
             "api-parameter-required",
             &|document| {
@@ -32,11 +30,6 @@ fn a_published_endpoint_takes_the_parameters_that_it_took() {
                 });
             },
             "`POST /cards/{card}/edit` now takes the parameter `spare` in `query`",
-        ),
-        (
-            "api-parameter-optional",
-            &|document| list(document, &|parameters| parameters.push(optional.clone())),
-            "`POST /cards/{card}/edit` now takes the parameter `note` in `query`",
         ),
         (
             "api-parameter-gone",

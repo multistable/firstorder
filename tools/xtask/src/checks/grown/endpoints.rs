@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The published endpoints, compared: one may be added, and what a caller of a published one relies on stays.
+//! The published endpoints, compared: one may be added, an optional parameter in the query of a published one too, and what its caller relies on stays.
 //!
 //! A document of `OpenAPI` states them. An endpoint is known by its method and its path. Everything that the document says is held as it is written, its sentences to a reader apart, wherever they stand: the endpoint's name, what its `security` asks, its parameters, its body and its answers. So whatever this comparison does not know is refused, and never passed over. A component that parameters refer to is compared once, where it stands, and an endpoint's own list as it refers to them. What a shape refers to in another contract is compared as every published shape is.
 
@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use super::Broken;
 use super::compare::{NOTES, Sides, compare as shapes};
-use super::references::{self, Folder, Place, followed};
+use super::references::{self, Folder, HOPS, Place, followed};
 
 /// The keys of a path under which an endpoint stands.
 const METHODS: [&str; 8] = [
@@ -111,7 +111,7 @@ fn endpoint(was: &Value, is: &Value, at: &str, sides: &mut Sides<'_>) {
     }
 }
 
-/// Compares the parameters that the endpoint `at` lists, each as it is written, its sentences to a reader apart: a reference to another component is another parameter.
+/// Compares the parameters that the endpoint `at` lists, each as it is written, its sentences to a reader apart: a reference to another component is another parameter. One that is [`optional`] may be added, anywhere in the list, and those that were published are compared among themselves.
 fn parameters(was: Option<&Value>, is: Option<&Value>, at: &str, sides: &mut Sides<'_>) {
     let listed = |value: Option<&Value>| match value {
         None => Some(Vec::new()),
@@ -128,7 +128,11 @@ fn parameters(was: Option<&Value>, is: Option<&Value>, at: &str, sides: &mut Sid
     let (was, is) = (bare(&old), bare(&new));
     let gone = was.iter().filter(|entry| !is.contains(entry));
     let gone = gone.map(|entry| (entry, sides.was, "no longer takes"));
-    let taken = is.iter().filter(|entry| !was.contains(entry));
+    let (added, taken): (Vec<_>, Vec<_>) = is
+        .iter()
+        .filter(|entry| !was.contains(entry))
+        .partition(|entry| optional(entry, sides.is.get(sides.file)));
+    let taken = taken.into_iter();
     let taken = taken.map(|entry| (entry, sides.is, "now takes"));
     let mut found: Vec<String> = gone
         .chain(taken)
@@ -137,18 +141,48 @@ fn parameters(was: Option<&Value>, is: Option<&Value>, at: &str, sides: &mut Sid
             format!("{at} {says} the parameter {name}")
         })
         .collect();
-    if found.is_empty() && was != is {
+    let kept = new.iter().zip(&is).filter(|(_, bare)| was.contains(bare));
+    let (kept, order): (Vec<_>, Vec<_>) = kept.unzip();
+    if found.is_empty() && !order.into_iter().eq(&was) {
         found.push(format!(
             "{at} lists its parameters in another order, or one of them another number of times"
         ));
     }
     if found.is_empty() {
-        for (old, new) in old.iter().zip(&new) {
+        for (old, new) in old.iter().zip(kept) {
             let name = called(new, sides.file, sides.is);
             parameter(old, new, &format!("{at}, the parameter {name}"), sides);
         }
     }
+    for entry in added {
+        let at = format!(
+            "{at}, the parameter {}",
+            called(entry, sides.file, sides.is)
+        );
+        let blind = unread(entry, sides.file, &at, sides.is);
+        sides.broken.uncompared.extend(blind);
+    }
     sides.broken.calls.extend(found);
+}
+
+/// Returns whether a caller of the older endpoint may pass over the parameter `entry`, which `document` lists: it stands in the query, and is not required. Its reference is followed in the document. `OpenAPI` reads nothing beside a reference but a sentence, so one that says more there is not taken at its word.
+fn optional(entry: &Value, document: Option<&Value>) -> bool {
+    let mut read = entry;
+    for _ in 0..HOPS {
+        let Some(named) = read.get("$ref") else {
+            let required = read.get("required");
+            return read.get("in").is_some_and(|place| place == "query")
+                && required.is_none_or(|required| required == false);
+        };
+        let pointer = named.as_str().and_then(|named| named.strip_prefix('#'));
+        let target = pointer.and_then(|pointer| document?.pointer(pointer));
+        let alone = held(read).as_object().is_some_and(|said| said.len() == 1);
+        let Some(target) = target.filter(|_| alone) else {
+            return false;
+        };
+        read = target;
+    }
+    false
 }
 
 /// Returns how a finding names the parameter `entry`, which the document `file` lists: its name and where in a request it stands, its reference followed in `folder`, or the entry as it is written where it says neither.

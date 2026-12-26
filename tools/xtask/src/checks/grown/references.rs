@@ -25,7 +25,7 @@ pub(super) const DEEPER: [&str; 7] = [
 ];
 
 /// How many references in a row are followed before the chain is taken for a loop.
-const HOPS: usize = 32;
+pub(super) const HOPS: usize = 32;
 
 /// The contracts of the folder as one side of the change holds them, by their paths below it.
 pub(super) type Folder = BTreeMap<String, Value>;

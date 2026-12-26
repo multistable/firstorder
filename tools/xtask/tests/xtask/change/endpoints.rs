@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::{branch, commit};
 
+mod added;
 mod shapes;
 
 /// The contract that states the endpoints.
@@ -94,13 +95,24 @@ fn object<'a>(document: &'a mut Value, pointer: &str) -> &'a mut serde_json::Map
     place(document, pointer).as_object_mut().expect(pointer)
 }
 
-/// Returns the exit of the check, and what each finding says between its opening and its fix, where `main` holds the document and its shapes, and a change writes what `change` makes of the document; it asserts that the change alters it, and that each finding opens as one of an endpoint does and gives the rule's fix.
+/// Returns what [`said_over`] does, of the document [`api`] and its shapes.
 fn said(name: &str, change: &dyn Fn(&mut Value)) -> (Option<i32>, Vec<String>) {
-    let mut changed = api();
+    let shapes = format!("{:#}\n", shapes());
+    said_over(name, &api(), &[("contracts/shapes.json", &shapes)], change)
+}
+
+/// Returns the exit of the check, and what each finding says between its opening and its fix, where `main` holds `document` and the contracts `beside` it, and a change writes what `change` makes of the document; it asserts that the change alters it, and that each finding opens as one of an endpoint does and gives the rule's fix.
+fn said_over(
+    name: &str,
+    document: &Value,
+    beside: &[(&str, &str)],
+    change: &dyn Fn(&mut Value),
+) -> (Option<i32>, Vec<String>) {
+    let mut changed = document.clone();
     change(&mut changed);
-    assert_ne!(changed.to_string(), api().to_string(), "{name}");
-    let (was, shapes) = (format!("{:#}\n", api()), format!("{:#}\n", shapes()));
-    let tree = branch(name, &[(PATH, &was), ("contracts/shapes.json", &shapes)]);
+    let was = format!("{document:#}\n");
+    assert_ne!(format!("{changed:#}\n"), was, "{name}");
+    let tree = branch(name, &[&[(PATH, &*was)], beside].concat());
     tree.write(PATH, &format!("{changed:#}\n"));
     let said = tree.xtask("schemas");
     if !said.out.is_empty() {
@@ -406,17 +418,20 @@ fn the_document_keeps_what_it_says_beside_its_endpoints() {
     assert_each_is_refused(&cases);
 }
 
-/// An endpoint that a change adds is refused where the check could not compare its shape later, and so is a document that is new.
+/// An endpoint that a change adds is refused where the check could not compare its shape later, and so are a parameter and a document that are new.
 ///
-/// Scenario: an endpoint whose answer refers to another contract, with an `anyOf` beside the reference whose own reference names no file, is added to a published document, at a path of its own, and then at a published path under another method; then the first document is added whole.
+/// Scenario: an endpoint whose answer refers to another contract, with an `anyOf` beside the reference whose own reference names no file, is added to a published document, at a path of its own, and then at a published path under another method; a published endpoint gains an optional parameter of such a shape; then the first document is added whole.
 ///
 /// Expected behavior:
 /// - each is one finding, which says that the check cannot compare the shape, and names the place.
 #[test]
 fn an_added_endpoint_whose_shape_cannot_be_followed_is_refused() {
-    let (mut grown, mut beside) = (api(), api());
+    let (mut grown, mut beside, mut taken) = (api(), api(), api());
     let shape = json!({ "$ref": "shapes.json#/$defs/Card", "anyOf": [{ "$ref": "#/components/schemas/X" }] });
     let answers = json!({ "200": { "description": "", "content": { "application/json": { "schema": shape } } } });
+    let listed = place(&mut taken, &format!("{READ}/parameters"));
+    let more = json!({ "name": "more", "in": "query", "schema": shape });
+    listed.as_array_mut().unwrap().push(more);
     object(&mut grown, "/paths").insert(
         "/more".to_owned(),
         json!({ "get": { "responses": answers } }),
@@ -424,19 +439,21 @@ fn an_added_endpoint_whose_shape_cannot_be_followed_is_refused() {
     object(&mut beside, "/paths/~1cards~1{card}")
         .insert("delete".to_owned(), json!({ "responses": answers }));
     let (was, shapes) = (format!("{:#}\n", api()), format!("{:#}\n", shapes()));
-    let standing = branch(
-        "api-unread",
-        &[(PATH, &was), ("contracts/shapes.json", &shapes)],
-    );
-    let method = branch(
-        "api-unread-method",
-        &[(PATH, &was), ("contracts/shapes.json", &shapes)],
-    );
+    let standing = |name: &str| branch(name, &[(PATH, &was), ("contracts/shapes.json", &shapes)]);
     let new = branch("api-unread-new", &[("contracts/shapes.json", &shapes)]);
 
     for (tree, document, at) in [
-        (standing, &grown, "the path `/more`"),
-        (method, &beside, "`DELETE /cards/{card}`"),
+        (standing("api-unread"), &grown, "the path `/more`"),
+        (
+            standing("api-unread-method"),
+            &beside,
+            "`DELETE /cards/{card}`",
+        ),
+        (
+            standing("api-unread-parameter"),
+            &taken,
+            "`GET /cards/{card}`, the parameter `more` in `query`",
+        ),
         (new, &grown, "the document"),
     ] {
         tree.write(PATH, &format!("{document:#}\n"));
