@@ -9,15 +9,15 @@ use crate::suite::given::{
 };
 use crate::{Cell, Store};
 
-/// The cell's side reads the engine's place in every organisation where it has followed a line, and each organisation that holds a card due by a time, once and by id, of what units kept alone; beside it, each organisation's own store reads its own place and cards due alone, though the three share cards' ids.
+/// The cell's side reads the engine's place in every organisation where it has followed a line, by id, and each organisation that holds a card due by a time, once and by id, of what units kept alone; beside it, each organisation's own store reads its own place and cards due alone, though the three share cards' ids.
 ///
 /// The cell's side reads across organisations by design, so what it returns does not hang on a row rule; what it must still not return is a place at none, a move that no unit kept, or an organisation twice. Each organisation's store, beside it, must return nothing of another's, whichever database role runs it.
 ///
-/// Scenario: the cell's side reads the places, and claims a lease at 0 s. A unit of `acme` at 1 s makes its card 1 due at 5 s through the line 3; one of `beta` at 2 s makes its card 1 due at 20 s through the line 1, and keeps its card 2 due at no time; one of `gamma` at 3 s keeps its cards 1 and 2 due at 8 s, and moves no place. Units of `beta` and of `gamma` at 4 s read their place and when their cards 1 and 2 are due. A unit of `acme` at 4 s then makes its card 2 due at 1 s through the line 9, and is not kept while the cell's side reads the places, and which organisations hold cards due by 4 s, by 5 s, by 10 s and by 20 s, and while each organisation's store reads its cards due by 20 s.
+/// Scenario: the cell's side reads the places, and claims a lease at 0 s. A unit of `beta` at 1 s makes its card 1 due at 20 s through the line 1, and keeps its card 2 due at no time; one of `acme` at 2 s makes its card 1 due at 5 s through the line 3, so that `beta`'s place is kept before `acme`'s, against the order of their ids; one of `gamma` at 3 s keeps its cards 1 and 2 due at 8 s, and moves no place. Units of `beta` and of `gamma` at 4 s read their place and when their cards 1 and 2 are due. A unit of `acme` at 4 s then makes its card 2 due at 1 s through the line 9, and is not kept while the cell's side reads the places, and which organisations hold cards due by 4 s, by 5 s, by 10 s and by 20 s, and while each organisation's store reads its cards due by 20 s.
 ///
 /// Expected behavior:
 /// - before any unit, no organisation has a place;
-/// - the places are `acme`'s at the line 3 and `beta`'s at the line 1, and `gamma` has none: the unit that is not kept moved none;
+/// - the places are `acme`'s at the line 3 and then `beta`'s at the line 1, by id and not as they were kept, and `gamma` has none: the unit that is not kept moved none;
 /// - by 4 s no organisation holds a card due, the unit not kept having made none due; by 5 s `acme`; by 10 s `acme` and `gamma`, each once; by 20 s `acme`, `beta` and `gamma`;
 /// - by 20 s, `acme`'s store reads its card 1 due, `beta`'s its card 1, and `gamma`'s its cards 1 and 2;
 /// - `beta`'s place is the line 1, with its card 1 due at 20 s and its card 2 at no time; `gamma` has no place, and its two cards are due at 8 s.
@@ -36,7 +36,15 @@ pub async fn the_cells_side_reads_every_organisations_place_and_which_hold_cards
     let cell = stores.cell(at(0, 0));
     let before = sure(cell.places().await, "places");
     let number = engine(stores, at(0, 0)).await;
-    let unit = fenced_in(stores, &acme, at(1, 0), number).await;
+    let theirs = stores.store_of(&beta);
+    let unit = fenced_in(stores, &beta, at(1, 0), number).await;
+    let unit = sure(
+        theirs.mark_due(unit, &[card(1)], at(20, 0), seq(1)).await,
+        "mark_due",
+    );
+    let unit = sure(theirs.keep_due(unit, card(2), None).await, "keep_due");
+    stores.finish(unit).await;
+    let unit = fenced_in(stores, &acme, at(2, 0), number).await;
     let unit = sure(
         stores
             .store_of(&acme)
@@ -44,14 +52,6 @@ pub async fn the_cells_side_reads_every_organisations_place_and_which_hold_cards
             .await,
         "mark_due",
     );
-    stores.finish(unit).await;
-    let theirs = stores.store_of(&beta);
-    let unit = fenced_in(stores, &beta, at(2, 0), number).await;
-    let unit = sure(
-        theirs.mark_due(unit, &[card(1)], at(20, 0), seq(1)).await,
-        "mark_due",
-    );
-    let unit = sure(theirs.keep_due(unit, card(2), None).await, "keep_due");
     stores.finish(unit).await;
     let third = stores.store_of(&gamma);
     let unit = fenced_in(stores, &gamma, at(3, 0), number).await;
