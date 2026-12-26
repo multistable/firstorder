@@ -19,6 +19,9 @@ mod killed;
 #[cfg(test)]
 mod logged;
 #[cfg(test)]
+#[path = "../shared/mounts.rs"]
+mod mounts;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod quiet;
