@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The table of the endpoints: each row's name, address and permission, and the commands that it holds.
+
+mod api;
+
+use std::collections::BTreeSet;
+
+use firstorder_wire::board::Command;
+use firstorder_wire::endpoints::{Asks, Method, Query, Shape, Takes, declared};
+use serde_json::json;
+
+/// Each endpoint by its name, its method, its path below `/v1/orgs/{org}/cards`, and the one permission that it asks, or none.
+const ROWS: [(&str, &str, &str, Option<&str>); 27] = [
+    ("cards.create", "POST", "", Some("card.create")),
+    ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
+    ("cards.move", "POST", "/{card}/move", Some("card.move")),
+    (
+        "cards.accept",
+        "POST",
+        "/{card}/accept",
+        Some("card.accept"),
+    ),
+    (
+        "cards.decline",
+        "POST",
+        "/{card}/decline",
+        Some("card.decline"),
+    ),
+    ("cards.close", "POST", "/{card}/close", Some("card.close")),
+    (
+        "cards.reopen",
+        "POST",
+        "/{card}/reopen",
+        Some("card.reopen"),
+    ),
+    ("cards.split", "POST", "/{card}/split", Some("card.split")),
+    ("cards.take", "POST", "/{card}/take", Some("card.take")),
+    (
+        "cards.hand-back",
+        "POST",
+        "/{card}/hand-back",
+        Some("card.take"),
+    ),
+    (
+        "cards.assign",
+        "POST",
+        "/{card}/assign",
+        Some("card.assign"),
+    ),
+    (
+        "cards.comment",
+        "POST",
+        "/{card}/comment",
+        Some("card.comment"),
+    ),
+    (
+        "cards.edit-comment",
+        "POST",
+        "/{card}/edit-comment",
+        Some("card.comment"),
+    ),
+    (
+        "cards.withdraw-comment",
+        "POST",
+        "/{card}/withdraw-comment",
+        Some("card.comment"),
+    ),
+    ("cards.note", "POST", "/{card}/note", Some("card.note")),
+    ("cards.tag", "POST", "/{card}/tag", Some("card.tag")),
+    ("cards.untag", "POST", "/{card}/untag", Some("card.tag")),
+    ("cards.link", "POST", "/{card}/link", Some("card.link")),
+    ("cards.unlink", "POST", "/{card}/unlink", Some("card.link")),
+    (
+        "cards.attach",
+        "POST",
+        "/{card}/attach",
+        Some("card.attach"),
+    ),
+    ("cards.ask", "POST", "/{card}/ask", Some("card.ask")),
+    (
+        "cards.answer",
+        "POST",
+        "/{card}/answer",
+        Some("card.answer"),
+    ),
+    (
+        "cards.withdraw-ask",
+        "POST",
+        "/{card}/withdraw-ask",
+        Some("card.ask"),
+    ),
+    ("cards.confirm-shown", "POST", "/{card}/confirm-shown", None),
+    ("cards.check", "POST", "/{card}/check", Some("card.check")),
+    ("cards.waive", "POST", "/{card}/waive", Some("card.waive")),
+    ("cards.read", "GET", "/{card}", Some("card.read")),
+];
+
+/// The table declares each endpoint with its address and the one permission that a caller needs to call it.
+///
+/// Scenario: each row of the table is read beside the list of this file.
+///
+/// Expected behavior:
+/// - the rows are the 27 of the list, in its order, each with its name, its method, its path and its permission.
+#[test]
+fn each_endpoint_is_declared_with_its_address_and_its_permission() {
+    let rows: Vec<_> = declared()
+        .map(|endpoint| {
+            let method = match endpoint.address.method {
+                Method::Get => "GET",
+                Method::Post => "POST",
+            };
+            let asks = match endpoint.asks {
+                Asks::Permission(permission) => Some(json!(permission)),
+                Asks::Connector => None,
+            };
+            (endpoint.name(), method, endpoint.path(), asks)
+        })
+        .collect();
+    let listed = ROWS.map(|(name, method, path, permission)| {
+        (
+            name.to_owned(),
+            method,
+            format!("/v1/orgs/{{org}}/cards{path}"),
+            permission.map(|permission| json!(permission)),
+        )
+    });
+
+    assert_eq!(rows, listed);
+}
+
+/// Every endpoint asks a permission but those that one sort of caller alone calls, which are named here, so that another that asks none is seen.
+///
+/// Scenario: the endpoints of the table that ask no permission are listed.
+///
+/// Expected behavior:
+/// - they are `cards.confirm-shown` alone.
+#[test]
+fn one_endpoint_alone_asks_no_permission() {
+    let none: Vec<String> = declared()
+        .filter(|endpoint| match endpoint.asks {
+            Asks::Permission(_) => false,
+            Asks::Connector => true,
+        })
+        .map(|endpoint| endpoint.name())
+        .collect();
+
+    assert_eq!(none, ["cards.confirm-shown"]);
+}
+
+/// Every command has an endpoint, which takes the arguments of that command and no other's, and no two endpoints go by one name or by one method and path.
+///
+/// Scenario: the rows that take a command are read beside the one list of the commands, and each row's name, and its method and path, are counted.
+///
+/// Expected behavior:
+/// - the acts of the rows that take a command are the commands' names, each once, in the commands' order;
+/// - each takes the definition of its own name in the commands' contract, and each but `create`'s may be given the revision that its caller expects;
+/// - each name, and each method and path, is of one row.
+#[test]
+fn every_command_has_an_endpoint_of_its_own() {
+    let commands: Vec<_> = declared()
+        .filter_map(|endpoint| match endpoint.takes {
+            Takes::Nothing => None,
+            Takes::Command(shape) => Some((endpoint.act, shape, endpoint.query)),
+        })
+        .collect();
+    let names: BTreeSet<String> = declared().map(|endpoint| endpoint.name()).collect();
+    let places: BTreeSet<String> = declared()
+        .map(|endpoint| format!("{:?} {}", endpoint.address.method, endpoint.path()))
+        .collect();
+
+    assert_eq!(
+        commands.iter().map(|(act, _, _)| *act).collect::<Vec<_>>(),
+        Command::NAMES
+    );
+    for (act, shape, query) in commands {
+        let own = Shape {
+            contract: "commands.json",
+            definition: act,
+        };
+        let expects: &[Query] = if act == "create" {
+            &[]
+        } else {
+            &[Query::Expect]
+        };
+        assert_eq!((shape, query), (own, expects), "{act}");
+    }
+    assert_eq!(names.len(), declared().count());
+    assert_eq!(places.len(), declared().count());
+}
