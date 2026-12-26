@@ -3,7 +3,7 @@
 //!
 //! A module is a folder below `terraform/` that holds a file `<name>.tf`, as git lists it. Its tests are the files `<name>.tftest.hcl` in its folder and in its `tests/`. Terraform reads each kind in JSON too, as `<name>.tf.json` and `<name>.tftest.json`, which the rules of ours do not read: so a file of such a name is refused, wherever it stands (TF-005).
 //!
-//! Terraform and tflint run over a copy, in a folder of this run's own, of the files that git lists below `terraform/`, each at its own path ([`Over`]): so a file that git ignores, as a person's own values of a module's variables, changes no verdict, and what Terraform installs for a module lands in no other's folder. They run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting and no plugin of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Each module is initialised with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. A module that a rule of `rules` refuses for what it calls, for a file in JSON or for its lock is neither validated nor tested, since its initialising would reach outside: that rule's finding is its finding.
+//! Terraform and tflint run over a copy, in a folder of this run's own, of the files that git lists below `terraform/`, each at its own path ([`Over`]): so a file that git ignores, as a person's own values of a module's variables, changes no verdict, and what Terraform installs for a module lands in no other's folder. They run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting and no plugin of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Each module is initialised with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. A module that a rule of `rules` refuses for what it calls, for a run that applies, for a file in JSON or for its lock is neither validated nor tested, since its initialising would reach outside, or its test would make something: that rule's finding is its finding.
 
 mod rules;
 mod source;
@@ -250,7 +250,7 @@ fn lint(root: &Path, sealed: &Sealed, modules: &[Module]) -> Result<Vec<Finding>
     Ok(found)
 }
 
-/// Returns a finding for each fault that `terraform <command>`, `validate` or `test`, names of a module, once it is initialised; or each that its initialising names. A module that `rules` refuses for what it calls, for a file in JSON or for its lock is passed over.
+/// Returns a finding for each fault that `terraform <command>`, `validate` or `test`, names of a module, once it is initialised; or each that its initialising names. A module that [`rules::ready`] does not pass is passed over.
 fn planned(
     root: &Path,
     sealed: &Sealed,

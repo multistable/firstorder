@@ -39,13 +39,16 @@ pub(super) fn check(
     Ok(found)
 }
 
-/// Returns whether a module can be initialised with no registry: it is closed, and its lock pins each Terraform provider that it requires.
+/// Returns whether a module can be initialised with no registry, and its tests run with nothing made: it is closed, each of its runs plans, and its lock pins each Terraform provider that it requires.
 pub(super) fn ready(
     root: &Path,
     sealed: &Sealed,
     (listed, module): (&Listed, &Module),
 ) -> Result<bool, Failure> {
-    Ok(closed(root, (listed, module))? && pinned(root, sealed, module)?.is_empty())
+    let applies = planned(root, module)?
+        .iter()
+        .any(|one| one.rule == "TF-003");
+    Ok(!applies && closed(root, (listed, module))? && pinned(root, sealed, module)?.is_empty())
 }
 
 /// Returns whether Terraform can read a module and reach nothing outside its folder: the rules of ours read each of its files, and it calls no module elsewhere.

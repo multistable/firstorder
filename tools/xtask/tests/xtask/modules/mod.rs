@@ -380,12 +380,13 @@ fn a_module_that_calls_another_outside_its_folder_is_refused() {
     );
 }
 
-/// A run of a test that applies what it plans is refused, at the run, and by no other check.
+/// A run of a test that applies what it plans is refused, at the run, and by no other check, and no check applies it.
 ///
-/// Scenario: the run gives up its `command = plan`, so that it applies by default.
+/// Scenario: the module would write a file as it is applied; and its run gives up its `command = plan`, so that it applies by default.
 ///
 /// Expected behavior:
-/// - the one finding is TF-003's, at the line of the `run`.
+/// - the one finding is TF-003's, at the line of the `run`;
+/// - the file is not there.
 #[test]
 fn a_test_that_applies_is_refused() {
     let tree = moduled("modules-applies", |tree| {
@@ -395,6 +396,9 @@ fn a_test_that_applies_is_refused() {
             "  command = plan\n\n",
             "",
         );
+        let main = format!("{MODULE}/main.tf");
+        let makes = "\nresource \"terraform_data\" \"made\" {\n  provisioner \"local-exec\" {\n    command = \"touch '{root}/made'\"\n  }\n}\n";
+        tree.write(&main, &format!("{}{makes}", tree.read(&main)));
     });
 
     let found = found(&tree);
@@ -404,6 +408,7 @@ fn a_test_that_applies_is_refused() {
         [format!("TF-003 {MODULE}/tests/plan.tftest.hcl:7")],
         "{found:?}"
     );
+    assert_eq!(tree.listed("made"), Vec::<String>::new());
 }
 
 /// A module with no test is refused, at its folder, and by no other check.
