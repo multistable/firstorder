@@ -31,6 +31,7 @@ mod map;
 #[cfg(test)]
 mod objects {
     mod board;
+    mod fields;
     mod write;
 }
 #[cfg(test)]
