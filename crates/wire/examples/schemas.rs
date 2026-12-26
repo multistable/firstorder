@@ -6,7 +6,7 @@
 //! - `cargo run --package firstorder-wire --example schemas` removes each entry of `contracts/` that is neither a folder nor a file at a name that a type writes, such as a link at any name, and prints `removed <path>`, never touching what a link points at; then it writes each file that is stale, and prints `wrote <path>`; a folder there it leaves, prints `stale <path>` for, and exits 6;
 //! - with `-- --check` it changes nothing, prints `stale <path>` with what mends it for each such entry and each stale file, and exits 6 where there is one.
 //!
-//! Where it fails, as on a file that it cannot read, it exits 1, whatever it printed before: what it did not reach is not judged.
+//! Where a field of an object does not state what it must (OUT-004, OUT-005), it says each on standard error, one to a line, writes and judges nothing, and exits 1. Where it fails, as on a file that it cannot read, it exits 1 too, whatever it printed before: what it did not reach is not judged.
 
 use std::io::{ErrorKind, Write as _};
 use std::path::Path;
@@ -32,6 +32,15 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mut stdout = std::io::stdout().lock();
     let mut exit = ExitCode::SUCCESS;
     let files = firstorder_wire::generated();
+    // Asked before anything is written, so that no contract is published with a field that does not state what it must.
+    let owed = firstorder_wire::object::unstated(&files);
+    if !owed.is_empty() {
+        let mut stderr = std::io::stderr().lock();
+        for line in owed {
+            writeln!(stderr, "{line}")?;
+        }
+        return Ok(ExitCode::FAILURE);
+    }
     // Each entry that is not a file at a name that a type writes, whatever its kind and whatever it points at, as the folder holds it: a link is never followed. A folder sorts first, so that a write says it before it removes anything.
     let mut left = Vec::new();
     for entry in std::fs::read_dir(root.join(FOLDER))? {
