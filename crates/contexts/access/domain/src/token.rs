@@ -13,7 +13,7 @@ const OPENING: &str = "fo_";
 /// The type (of a token): whom a token is given to, which says how long it lasts. A laptop's is the one type today.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TokenType {
-    /// A person's own machine, which acts as that person: the type that the first token is, and that a sign-in will give.
+    /// A person's own machine, which acts as that person: the type that the first token is.
     Laptop,
 }
 

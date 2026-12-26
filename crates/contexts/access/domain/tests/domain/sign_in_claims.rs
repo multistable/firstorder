@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_access_domain::Email;
 use firstorder_access_domain::sign_in::{
-    ClaimedAddress, Claims, Client, Expected, Identity, Issuer, Nonce, NotASubject, NotProven,
-    Proven, Required, Subject, Use, judge,
+    ClaimedAddress, Claims, Client, Expected, Identity, Issuer, Nonce, NotAClient, NotASubject,
+    NotAnIssuer, NotProven, Proven, Required, Subject, Use, judge,
 };
 use wire::policy;
 
@@ -15,7 +15,7 @@ use crate::sign_in_requests::{NINES, after, asked, own};
 /// Returns the claims of an identity token that answers the tests' request: from the issuer `https://issuer.example` for its subject `Person-1`, for the client `program` alone, issued 30 seconds after noon and ending 5 minutes later, with the request's nonce, a verified address, and the group `makers` among two.
 pub(crate) fn right() -> Claims {
     Claims {
-        issuer: Issuer::named("https://issuer.example"),
+        issuer: Issuer::read("https://issuer.example").unwrap(),
         subject: Subject::read("Person-1").unwrap(),
         audiences: clients(&["program"]),
         authorised_party: None,
@@ -32,7 +32,7 @@ pub(crate) fn right() -> Claims {
 
 /// Returns the clients whose ids are `ids`.
 fn clients(ids: &[&str]) -> BTreeSet<Client> {
-    ids.iter().map(|id| Client::named(id)).collect()
+    ids.iter().map(|id| Client::read(id).unwrap()).collect()
 }
 
 /// Returns `texts`, as a claim holds them.
@@ -57,8 +57,8 @@ fn required(name: &str, value: &str) -> Required {
 /// Returns what the tests' cell expects: its issuer, its client, and the region `north` and then the group `makers` of everyone, which is not the order of the two names.
 fn expected() -> Expected {
     Expected {
-        issuer: Issuer::named("https://issuer.example"),
-        client: Client::named("program"),
+        issuer: Issuer::read("https://issuer.example").unwrap(),
+        client: Client::read("program").unwrap(),
         required: vec![required("region", "north"), required("groups", "makers")],
     }
 }
@@ -87,11 +87,11 @@ pub(crate) fn judged(claims: Claims) -> Result<Proven, NotProven> {
 #[test]
 fn claims_that_answer_the_request_prove_an_identity() {
     let identity = Identity {
-        issuer: Issuer::named("https://issuer.example"),
+        issuer: Issuer::read("https://issuer.example").unwrap(),
         subject: Subject::read("Person-1").unwrap(),
     };
     let party = Claims {
-        authorised_party: Some(Client::named("program")),
+        authorised_party: Some(Client::read("program").unwrap()),
         ..right()
     };
 
@@ -114,7 +114,7 @@ fn claims_that_answer_the_request_prove_an_identity() {
 #[test]
 fn claims_that_differ_in_one_thing_are_refused_for_it() {
     let issuer = |name: &str| Claims {
-        issuer: Issuer::named(name),
+        issuer: Issuer::read(name).unwrap(),
         ..right()
     };
     let audiences = |ids: &[&str]| Claims {
@@ -138,7 +138,7 @@ fn claims_that_differ_in_one_thing_are_refused_for_it() {
         (audiences(&[]), NotProven::Audience),
         (
             Claims {
-                authorised_party: Some(Client::named("other")),
+                authorised_party: Some(Client::read("other").unwrap()),
                 ..right()
             },
             NotProven::Audience,
@@ -195,7 +195,7 @@ fn claims_that_differ_in_one_thing_are_refused_for_it() {
 #[test]
 fn claims_are_refused_for_the_first_thing_that_is_wrong() {
     let mut claims = Claims {
-        issuer: Issuer::named("https://other.example"),
+        issuer: Issuer::read("https://other.example").unwrap(),
         audiences: clients(&["other"]),
         issued: after(121),
         ends: after(60),
@@ -297,6 +297,23 @@ fn a_cell_that_requires_no_claim_takes_a_token_that_states_none() {
     };
 
     assert!(judged_as(claims, &nothing, 60).is_ok());
+}
+
+/// An empty text names no issuer and no client, so that a configuration that leaves one empty never matches a token that leaves it empty too.
+///
+/// Scenario: an empty text and one of 1 character are each read as an issuer and as a client.
+///
+/// Expected behavior:
+/// - the empty text is `NotAnIssuer` and `NotAClient`;
+/// - the text of 1 character is read as either.
+#[test]
+fn an_issuer_and_a_client_with_no_name_are_none() {
+    let issuer = |name: &str| Issuer::read(name).map(|issuer| issuer.as_str().to_owned());
+
+    assert_eq!(issuer(""), Err(NotAnIssuer));
+    assert_eq!(issuer("a"), Ok("a".to_owned()));
+    assert_eq!(Client::read(""), Err(NotAClient));
+    assert!(Client::read("a").is_ok());
 }
 
 /// A subject is 1 to 255 characters of ASCII, as the standard bounds it, and keeps its case.

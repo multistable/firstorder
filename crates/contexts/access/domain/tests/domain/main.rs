@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Access's rules against the statements of `docs/spec/access.md`: a token's text and its hash, a person's address and the owners, the default roles and the relations against the list of permissions, and the check of a permission and of a grant's giving.
+//! Access's rules against the statements of `docs/spec/access.md`: a token's text and its hash; a person's address and the owners; the default roles and the relations against the list of permissions; the check of a permission, of a turn's among them, and of a grant's giving; and the judgements of who is signed in, from the request to sign in to the member's binding.
 
 #[cfg(test)]
 mod checks;

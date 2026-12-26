@@ -29,7 +29,7 @@ fn address(text: &str) -> Email {
 /// Returns the identity by which the issuer named `issuer` knows its subject `subject`.
 fn identity(issuer: &str, subject: &str) -> Identity {
     Identity {
-        issuer: Issuer::named(issuer),
+        issuer: Issuer::read(issuer).unwrap(),
         subject: Subject::read(subject).unwrap(),
     }
 }
@@ -140,7 +140,7 @@ fn a_member_is_bound_once_and_is_then_signed_in_by_their_identity() {
             binding: Binding::Bound(proved()),
             owed: Linked {
                 member: actor(2),
-                issuer: Issuer::named("https://issuer.example"),
+                issuer: Issuer::read("https://issuer.example").unwrap(),
             },
         })
     );
@@ -384,7 +384,7 @@ fn an_unbinding_takes_a_member_to_a_new_invitation() {
             binding: Binding::Invited(new),
             owed: Unlinked {
                 member: actor(2),
-                issuer: Issuer::named("https://issuer.example"),
+                issuer: Issuer::read("https://issuer.example").unwrap(),
             },
         }
     );
@@ -405,7 +405,7 @@ fn an_unbinding_takes_a_member_to_a_new_invitation() {
                 binding: Binding::Bound(identity("https://issuer.example", subject)),
                 owed: Linked {
                     member: actor(2),
-                    issuer: Issuer::named("https://issuer.example"),
+                    issuer: Issuer::read("https://issuer.example").unwrap(),
                 },
             }),
             "{subject}"

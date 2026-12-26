@@ -13,8 +13,8 @@ pub use binding::{
     Admitted, Binding, Linked, Member, NotAdmitted, NotBound, Unbound, Unlinked, admit, unbind,
 };
 pub use claims::{
-    ClaimedAddress, Claims, Client, Expected, Identity, Issuer, NotASubject, NotProven, Proven,
-    Required, Subject, judge,
+    ClaimedAddress, Claims, Client, Expected, Identity, Issuer, NotAClient, NotASubject,
+    NotAnIssuer, NotProven, Proven, Required, Subject, judge,
 };
 pub use invitation::{Invitation, InvitationCode};
 pub use request::{
