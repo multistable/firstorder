@@ -188,6 +188,28 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
+/// An answer that is no envelope, as a proxy's page, is refused as the client says of it, and none of it is printed.
+///
+/// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that answers a page of HTML, of which the client says `usage`.
+///
+/// Expected behavior:
+/// - the command prints the client's `usage`, its sentence and its fix, exit 2, with `describe` alone to run next;
+/// - it prints the line's arguments and the run's key, and no word of the page.
+#[test]
+fn an_answer_that_is_no_envelope_is_refused_as_the_client_says() {
+    let server = recording(vec![Ok(b"<html>Planned works</html>".to_vec())]);
+
+    let (exit, said) = answered("card move ABC-1 working", &server);
+
+    let refused = (&said["error"]["code"], &said["error"]["message"]);
+    assert_eq!(refused, (&json!("usage"), &json!("No envelope.")));
+    assert_eq!((exit, &said["fix"]), (2, &json!("Mend the address.")));
+    assert_eq!(next_lines(&said), ["firstorder describe"]);
+    let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
+    assert_eq!(said["args"], args);
+    assert!(!said.to_string().contains("Planned works"), "{said}");
+}
+
 /// A refusal is printed whole, a field that a newer server wrote inside it too, with the same line under its key to run first where trying again may help.
 ///
 /// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that nothing answered, and then against one that refuses it `no_such_move`, with a field `since` inside its error that this program does not know.
