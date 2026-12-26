@@ -96,22 +96,30 @@ fn a_span_is_one_line_when_it_closes_where_the_filter_admits_it() {
     );
 }
 
+/// The organisation of the engine's log lines in these tests.
+const ORG: &str = "acme";
+
 /// The card of the engine's log lines in these tests.
 const CARD: &str = "00000000-0000-0000-0000-000000000001";
 
-/// The engine's log line names a failure by its event and its code, and a card by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
+/// The engine's log line names a failure by its event and its code, and an organisation and a card each by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
 ///
-/// Scenario: the engine's loop tells that its beat met the board's store lost, that the advance of a card met the flow's store busy, and that it stands by.
+/// Scenario: the engine's loop tells that its beat met the board's store lost, that an organisation's portion met it lost, that the advance of a card there met the flow's store busy, and that it stands by.
 ///
 /// Expected behavior:
-/// - the first two are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code, and `engine.advance` that `failed` with the card's id and the code;
+/// - the first three are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code; `engine.portion` that `failed` with the organisation's id, as `org`, and the code; and `engine.advance` that `failed` with both ids and the code;
 /// - standing by writes no log line, and answers the saying that the engine stands by.
 #[test]
 fn the_engines_line_names_the_failures_code_alone() {
     let card = CardId::from_str(CARD).unwrap();
     let told = [
         Told::Failed(flow_application::Failure::Board(Failure::Lost)),
+        Told::NotWorked {
+            organisation: ORG.parse().unwrap(),
+            failure: flow_application::Failure::Board(Failure::Lost),
+        },
         Told::NotAdvanced {
+            organisation: ORG.parse().unwrap(),
             card,
             failure: flow_application::Failure::Flow(flow_ports::Failure::Busy),
         },
@@ -120,22 +128,23 @@ fn the_engines_line_names_the_failures_code_alone() {
 
     let (answered, lines) = written(&told);
 
-    assert_eq!(answered, [None, None, Some(Saying::StandingBy)]);
+    assert_eq!(answered, [None, None, None, Some(Saying::StandingBy)]);
     assert_eq!(
         lines,
         [
-            engine("engine.beat", None, "board_lost"),
-            engine("engine.advance", Some(card), "flow_busy"),
+            engine("engine.beat", None, None, "board_lost"),
+            engine("engine.portion", Some(ORG), None, "board_lost"),
+            engine("engine.advance", Some(ORG), Some(card), "flow_busy"),
         ]
     );
 }
 
-/// The log line of a reading that the forge itself failed follows a failed beat's: it names the card by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
+/// The log line of a reading that the forge itself failed follows a failed beat's: it names the organisation and the card each by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
 ///
 /// Scenario: the engine's loop tells that the forge failed the reading of a card's pulls, refused, limited until a time, unreachable and unreadable.
 ///
 /// Expected behavior:
-/// - a log line each at `warn`, `engine.read` that `failed`, of the card's id and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`, and nothing else.
+/// - a log line each at `warn`, `engine.read` that `failed`, of the organisation's id, the card's and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`, and nothing else.
 #[test]
 fn a_failed_readings_line_names_the_card_and_the_code_alone() {
     let card = CardId::from_str(CARD).unwrap();
@@ -147,9 +156,13 @@ fn a_failed_readings_line_names_the_card_and_the_code_alone() {
         Failed::Unreadable,
     ];
 
-    let (answered, lines) = written(&failed.map(|failed| Told::NotRead { card, failed }));
+    let (answered, lines) = written(&failed.map(|failed| Told::NotRead {
+        organisation: ORG.parse().unwrap(),
+        card,
+        failed,
+    }));
 
-    let said = |code: &str| engine("engine.read", Some(card), code);
+    let said = |code: &str| engine("engine.read", Some(ORG), Some(card), code);
     assert_eq!(answered, [None, None, None, None]);
     assert_eq!(
         lines,

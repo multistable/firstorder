@@ -11,7 +11,7 @@ use wire::board::CardId;
 use crate::policy::folder;
 use crate::running::{Running, program};
 use crate::schema::admitted;
-use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, halted, on, serve, started};
+use crate::serve::{LOCAL, LOOPBACK, SCHEMA, VARIABLE, asked, fresh, halted, on, serve, started};
 use crate::served_engine::due_long_ago;
 
 /// A log line read, and the engine's expected: one file, which the program's own unit tests reach too.
@@ -20,12 +20,13 @@ mod shared;
 
 pub(crate) use shared::{engine, logged, ours};
 
-/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost: the board's store's, or the flow's.
+/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, or of the portion of one in the organisation that `serve` makes: the board's store's, or the flow's.
 pub(crate) fn lost(line: &str) -> bool {
     let line = logged(line);
-    ["board_lost", "flow_lost"]
-        .iter()
-        .any(|code| line == engine("engine.beat", None, code))
+    ["board_lost", "flow_lost"].iter().any(|code| {
+        line == engine("engine.beat", None, None, code)
+            || line == engine("engine.portion", Some(LOCAL), None, code)
+    })
 }
 
 /// A served program at its loudest logging prints its sayings and its answer on standard output, and nothing else, and each of its log lines is a JSON object on standard error, of its own targets alone.
@@ -46,7 +47,7 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
         .unwrap();
     let test = runtime.block_on(fresh());
     let card = CardId::from_str("00000000-0000-0000-0000-000000000098").unwrap();
-    runtime.block_on(due_long_ago(&test, card));
+    runtime.block_on(due_long_ago(&test, &[(LOCAL, card)]));
     let policy = folder("served at its loudest", "OPS", "grace@example.com");
     let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     command.env(LOG_VARIABLE, "trace");
@@ -64,7 +65,7 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
         lines.iter().all(|line| line["level"].is_string()),
         "{errors:?}"
     );
-    let advanced = engine("engine.advance", Some(card), "no_such_card");
+    let advanced = engine("engine.advance", Some(LOCAL), Some(card), "no_such_card");
     assert!(lines.contains(&advanced), "{errors:?}");
     assert!(lines.iter().all(ours), "{errors:?}");
 }

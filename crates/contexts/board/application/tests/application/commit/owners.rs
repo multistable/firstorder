@@ -48,78 +48,32 @@ async fn made(store: &PostgresStore, n: u8) -> Card {
     folded(store.read_card(card(n)).await.unwrap())
 }
 
-/// Whoever has a role but a guest's may own a card, so that each owns the card that they ask for through `direct`; a guest's card, and that of a person whom the policy does not list, is the first owner's.
+/// A commit judges who may own a card by the roles of the policy in force: a card is its asker's where they may own it, its owner is set to whoever has a role but a guest's, and to a guest it is refused, and the card keeps its owner. The domain's tests hold the rule for each role.
 ///
-/// Scenario: the policy gives an owner, an engineer, a reporter and a guest their roles, and its first owner is another; each of them, and a person whom it does not list, creates a card.
-///
-/// Expected behavior:
-/// - the owner, the engineer and the reporter each own their card;
-/// - the first owner owns the guest's and the unlisted person's.
-#[tokio::test]
-async fn whoever_has_a_role_but_a_guests_may_own_a_card() {
-    let empty = kept(&["main"]).await;
-    let store = empty.store();
-    let people = [
-        (ActorId::numbered(0xe011), Role::Owner),
-        (ActorId::numbered(0xe012), Role::Engineer),
-        (ActorId::numbered(0xe013), Role::Reporter),
-        (ActorId::numbered(0xe014), Role::Guest),
-    ];
-    let mut judging = judging(&["main"]);
-    judging.roles.extend(people);
-    let unlisted = (ActorId::numbered(0xe015), Role::Guest);
-
-    let mut owners = Vec::new();
-    for (n, asker) in (1..).zip(people.into_iter().chain([unlisted])) {
-        sent_by(&store, &judging, (n, &untaken(n)), asker)
-            .await
-            .unwrap();
-        owners.push(made(&store, n).await.owner);
-    }
-    empty.remove().await.unwrap();
-
-    assert_eq!(
-        owners,
-        [
-            people[0].0,
-            people[1].0,
-            people[2].0,
-            first_owner(),
-            first_owner()
-        ]
-    );
-}
-
-/// A card's owner is set to whoever has a role but a guest's, as the policy in force gives it; to a guest, or a person whom the policy does not list, it is refused, and the card keeps its owner.
-///
-/// Scenario: the policy gives an owner, an engineer, a reporter and a guest their roles. An engineer creates a card and gives it to each of them in turn, and then to a person whom the policy does not list; the card is read after each.
+/// Scenario: the policy gives a reporter and a guest their roles. An engineer creates a card, and gives it to the reporter and then to the guest; the card is read after each of the three.
 ///
 /// Expected behavior:
-/// - the owner, the engineer and the reporter each own the card once it is given to them;
-/// - given to the guest, and to the unlisted person, it is refused `not_an_owner`, and the reporter still owns it.
+/// - the engineer owns the card once it is created;
+/// - the reporter owns it once it is given to them;
+/// - given to the guest, it is refused `not_an_owner`, and the reporter still owns it.
 #[tokio::test]
 async fn a_cards_owner_is_set_to_whoever_has_a_role_but_a_guests() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
-    let people = [
-        (ActorId::numbered(0xe011), Role::Owner),
-        (ActorId::numbered(0xe012), Role::Engineer),
-        (ActorId::numbered(0xe013), Role::Reporter),
-        (ActorId::numbered(0xe014), Role::Guest),
-    ];
+    let reporter = ActorId::numbered(0xe013);
+    let guest = ActorId::numbered(0xe014);
     let mut judging = judging(&["main"]);
-    judging.roles.extend(people);
+    judging
+        .roles
+        .extend([(reporter, Role::Reporter), (guest, Role::Guest)]);
     let engineer = (person(), Role::Engineer);
     sent_by(&store, &judging, (1, &untaken(1)), engineer)
         .await
         .unwrap();
+    let created = made(&store, 1).await.owner;
 
     let mut met = Vec::new();
-    for owner in people
-        .map(|(actor, _)| actor)
-        .into_iter()
-        .chain([ActorId::numbered(0xe015)])
-    {
+    for owner in [reporter, guest] {
         let given = commit(
             &store,
             &judging,
@@ -134,17 +88,8 @@ async fn a_cards_owner_is_set_to_whoever_has_a_role_but_a_guests() {
     }
     empty.remove().await.unwrap();
 
-    let reporter = people[2].0;
-    assert_eq!(
-        met,
-        [
-            (None, people[0].0),
-            (None, people[1].0),
-            (None, reporter),
-            (Some(Code::NotAnOwner), reporter),
-            (Some(Code::NotAnOwner), reporter),
-        ]
-    );
+    assert_eq!(created, person());
+    assert_eq!(met, [(None, reporter), (Some(Code::NotAnOwner), reporter)]);
 }
 
 /// A board has the channel `direct` alone, since none records another yet: a create through it makes its card there, and one through another is refused, and its key keeps the refusal.

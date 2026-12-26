@@ -6,3 +6,6 @@ mod engine;
 #[cfg(test)]
 #[path = "../shared/policy.rs"]
 mod policy;
+#[cfg(test)]
+#[path = "../shared/shaped.rs"]
+mod shaped;

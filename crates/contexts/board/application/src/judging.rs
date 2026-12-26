@@ -24,7 +24,7 @@ pub struct Judging {
     pub engineers: Vec<Engineer>,
     /// The role (of a person) of each person of the policy.
     pub roles: BTreeMap<ActorId, PersonRole>,
-    /// The first person whom the policy lists as an owner, access's role, and who has an actor: until a board records a channel of its own, they own the channel `direct` of each. Access's first owner, whom the first token is kept for, is the first whom the policy lists as an owner, with an actor or without. Absent where no owner has an actor.
+    /// The first owner, who owns the channel `direct` of each board: law 49 of `docs/spec/board.md` says who that is, and how access's first owner differs. Absent where no owner has an actor.
     pub first_owner: Option<ActorId>,
 }
 

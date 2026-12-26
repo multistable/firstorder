@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-infrastructure"
-description = "The flow's store on Postgres: the engine's lease, its place in the feed and each card's due time, kept in a unit of the board's store, and its side bound to no organisation."
+description = "The flow's store on Postgres: the engine's lease, kept in a unit of its own, and its place in each organisation's feed and each card's due time, kept in a unit of the board's store."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

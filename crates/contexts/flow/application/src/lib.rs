@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The flow's use cases, over the board's store and the flow's: the flow's store writes in a unit of the board's store, which it names as its own unit, so that what the flow keeps is kept or lost with the board's lines.
 //!
-//! [`hold_lease`] renews the engine's own lease where it still stands, and claims one where the last ran out. [`follow_once`] follows the log once for the engine's lease: each line after the engine's place makes its card due at the unit's time, and the place moves past the last line read. [`cards_due`] reads the cards that are due by the store's time. [`look`] finds which of a card's links are due a read, in a unit of its own, so that the engine asks the forge through landing's [`Landing`] outside any unit. [`advance`] writes what that reading owes the card's log, takes the one step that the flow decides of a card that is due, where the program can take it, and keeps when the card is next due; no run is stored, since each advance folds the card's whole history. [`Engine`] offers them as one value, which the engine's loop calls and [`EngineParts`] fills, holding the stores, landing and the platform's actor; it holds no policy, since each advance reads the one in force. Each answers [`Failure`], which carries the board's store's failure or the flow's as it is. The lease's types, the step, the floor of a card's reads, landing's asking (of the forge), [`Asking`], and the flow's [`Store`] pass from the layers below, so that a caller reaches them without naming those layers.
+//! [`hold_lease`] renews the engine's own lease where it still stands, and claims one where the last ran out. [`organisations_with_work`] reads which organisations of the cell have a line past the engine's place, or a card due. Both are of the whole cell, and every other of one organisation. [`follow_once`] follows the log once for the engine's lease: each line after the engine's place makes its card due at the unit's time, and the place moves past the last line read. [`cards_due`] reads the cards that are due by the store's time. [`look`] finds which of a card's links are due a read, in a unit of its own, so that the engine asks the forge through landing's [`Landing`] outside any unit. [`advance`] writes what that reading owes the card's log, takes the one step that the flow decides of a card that is due, where the program can take it, and keeps when the card is next due; no run is stored, since each advance folds the card's whole history. [`Engine`] offers the cell's as one value, which the engine's loop calls and [`CellParts`] fills, and which gives those of one organisation as another, [`InOrganisation`], which [`EngineParts`] fills, holding that organisation's stores and platform's actor, and landing; the program makes it, as [`Organisations`]. Neither holds a policy, since each advance reads the one in force. Each answers [`Failure`], which carries the board's store's failure or the flow's as it is. The lease's types, the step, the floor of a card's reads, landing's asking (of the forge), [`Asking`], and the flow's [`Store`] and [`Cell`] pass from the layers below, so that a caller reaches them without naming those layers.
 
 mod advance;
 mod due;
@@ -10,15 +10,16 @@ mod failure;
 mod follow;
 mod lease;
 mod look;
+mod working;
 
 pub use advance::{Advanced, Unable, advance};
 pub use due::cards_due;
-pub use engine::{Engine, EngineParts};
+pub use engine::{CellParts, Engine, EngineParts, InOrganisation, Organisations};
 pub use failure::{Failure, read_code};
 pub use flow_domain::{
     Begin, LEASE_SECONDS, Lease, LeaseNumber, READ_EVERY_MINUTES, RENEW_SECONDS, Step,
 };
-pub use flow_ports::Store;
+pub use flow_ports::{Cell, Store};
 pub use follow::{Following, follow_once};
 /// Landing's stand-in for the forge, under the feature `testing`, for the tests of the flow's parts.
 #[cfg(feature = "testing")]
@@ -26,3 +27,4 @@ pub use landing_application::testing;
 pub use landing_application::{Asking, Failed, Landing};
 pub use lease::hold_lease;
 pub use look::{Look, Reading, look};
+pub use working::organisations_with_work;

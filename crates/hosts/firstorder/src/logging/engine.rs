@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its card where it has one, and its code, and never by what a store or the forge said.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, and never by what a store or the forge said.
 
 use flow_application::read_code;
 use flow_processes::Told;
@@ -9,11 +9,28 @@ use wire::Saying;
 pub(crate) fn told(told: &Told) -> Option<Saying> {
     match told {
         Told::StandsBy => Some(Saying::StandingBy),
-        Told::NotAdvanced { card, failure } => {
+        Told::NotAdvanced {
+            organisation,
+            card,
+            failure,
+        } => {
             tracing::warn!(
                 event = "engine.advance",
                 outcome = "failed",
+                org = %organisation,
                 card = %card,
+                code = failure.code()
+            );
+            None
+        }
+        Told::NotWorked {
+            organisation,
+            failure,
+        } => {
+            tracing::warn!(
+                event = "engine.portion",
+                outcome = "failed",
+                org = %organisation,
                 code = failure.code()
             );
             None
@@ -26,10 +43,15 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
             );
             None
         }
-        Told::NotRead { card, failed } => {
+        Told::NotRead {
+            organisation,
+            card,
+            failed,
+        } => {
             tracing::warn!(
                 event = "engine.read",
                 outcome = "failed",
+                org = %organisation,
                 card = %card,
                 code = read_code(*failed)
             );

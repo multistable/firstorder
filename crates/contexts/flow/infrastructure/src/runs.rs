@@ -103,16 +103,15 @@ pub(crate) async fn keep(
     Ok(unit)
 }
 
-/// Returns each organisation that holds a card due by `at`, once, by ascending id, as the cell's `organisations_due` says, in `reading`, which is bound to no organisation, so that it gives every organisation's due times to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
+/// Returns each organisation that holds a card due by the time of `reading`, once, by ascending id, as the cell's `organisations_due` says: `reading` is bound to no organisation, so that it gives every organisation's due times to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where a row's organisation is no organisation's id; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] where that time is before the least that the store keeps; [`Failure::Corrupt`] where the clock reads past what a time holds, or a row's organisation is no organisation's id; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn organisations_due(
     reading: &mut Transaction,
-    at: Time,
 ) -> Result<Vec<OrganisationId>, Failure> {
-    let at = written(at)?;
+    let at = written(time(reading.time().await.map_err(read)?)?)?;
     let orgs = sqlx::query_scalar!(
         "SELECT DISTINCT org FROM runs
         WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'

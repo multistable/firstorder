@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree.
+//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or the engine has no actor to act by.
 
 use landing_application::Failed;
 use wire::Refusal;
@@ -8,7 +8,7 @@ use wire::board::CardId;
 /// Why a use case of the flow did not do what it was asked: each case of a store's failure carries it as it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// The board's store failed: beginning or finishing the unit, reading its time, or reading the feed.
+    /// The board's store failed: beginning or finishing the unit, reading its time, the feed or every organisation's head, or keeping the platform's actor.
     Board(board_application::Failure),
     /// The flow's store failed.
     Flow(flow_ports::Failure),
@@ -16,6 +16,8 @@ pub enum Failure {
     NoSuchCard(CardId),
     /// The board refused the platform's move that it offered on the card in the same unit: the offer and the board's decision disagree. Out of reach while board's offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move.
     Refused(Box<Refusal>),
+    /// The engine has no actor to act by in an organisation: the program could draw no id for the organisation's platform's actor, which it needs where access keeps none yet.
+    NoActor,
 }
 
 impl Failure {
@@ -39,6 +41,7 @@ impl Failure {
             },
             Self::NoSuchCard(_) => "no_such_card",
             Self::Refused(_) => "refused",
+            Self::NoActor => "no_actor",
         }
     }
 }

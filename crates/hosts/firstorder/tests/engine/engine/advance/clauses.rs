@@ -8,7 +8,8 @@ use std::sync::Mutex;
 use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
 use flow_application::{
-    Advanced, Engine as _, EngineParts, Failure, LeaseNumber, Reading, Step, Unable, advance,
+    Advanced, EngineParts, Failure, InOrganisation as _, LeaseNumber, Reading, Step, Unable,
+    advance,
 };
 use landing_application::Landing;
 use landing_application::testing::Scripted;
@@ -23,7 +24,7 @@ use wire::flow::{Ending, TurnNumber};
 use wire::log::Event;
 
 use super::super::{Both, line};
-use super::{UNREAD, accepted, investigation, left_first, left_investigation, platform};
+use super::{UNREAD, accepted, investigation, left_first, left_investigation, platform, unheld};
 use crate::policy::{policy, typed};
 
 /// Returns a person's move of `card` from intake into working, by their own right.
@@ -46,16 +47,6 @@ fn elsewhere() -> BTreeMap<String, String> {
         "id = \"ot\"\nprefix = \"OT\"",
     );
     files.insert("board.toml".to_owned(), board);
-    files
-}
-
-/// Returns the files of the tests' policy, but that its tag `paused` holds nothing.
-fn unheld() -> BTreeMap<String, String> {
-    let mut files = policy();
-    files.insert(
-        "tags.toml".to_owned(),
-        "[tag.paused]\nmeans = \"Paused.\"\n".to_owned(),
-    );
     files
 }
 
@@ -328,7 +319,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),
-        landing: Landing::new(Scripted::default()),
+        landing: Landing::new(Scripted::default()).into(),
         actor: platform(),
     };
     let [made] = both.created(5, 1).await[..] else {
@@ -365,7 +356,7 @@ async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_se
         board: both.board(10),
         flow: both.flow(),
         access: both.access(),
-        landing: Landing::new(Scripted::default()),
+        landing: Landing::new(Scripted::default()).into(),
         actor: platform(),
     };
     let [first, yes] = both.created(5, 2).await[..] else {
