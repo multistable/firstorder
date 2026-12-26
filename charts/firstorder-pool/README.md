@@ -44,6 +44,8 @@ A network policy names both ways, so that nothing that it does not name reaches 
 
 The resolver is named by the labels of its namespace and of its pods, one of each at least, since a selector of none selects every namespace or every pod. A cluster that resolves names on each node, and not in pods, may answer none under this policy. The control plane and the cluster's API are named by ranges of IPv4 addresses. Some clusters judge a call to their API by the address and port of the API's Service, and others by those of the server behind it: `network.clusterApi` holds what the cluster judges by, and only a call from the cluster shows which it is.
 
+The same is so of a control plane in the pool's own cluster, which is called at that cluster's way in: some clusters judge the call by the address and port of the way in's Service, and others by those of the pod behind it. `network.controlPlane` can hold either's addresses, but the policy opens the port of `controlPlane` alone. So where the cluster judges by the pod, such a pool works only where the two ports are one, or where the way in's Service also answers at its pods' port and `controlPlane` names that port.
+
 ## The values
 
 `values.schema.json` refuses any other key, and `ci/refused/` keeps what it refuses. Whoever deploys the pool sets each value but the image's digest.
