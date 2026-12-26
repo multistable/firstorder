@@ -14,6 +14,7 @@ use board_ports::suite::Stores;
 use firstorder_board_application::{
     Declared, Failure, Followed, Judging, Read, Replay, Store, commit, follow, linked,
 };
+use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::strategy::ValueTree;
@@ -29,10 +30,7 @@ use crate::act::split;
 use crate::given::{asked, board, card, comment, files, first_owner, judging, key, person};
 
 /// How many cases each test draws and runs.
-const CASES: usize = 3;
-
-/// How many commands of any kind each organisation sends in a case, past those that open its part.
-const LATER: usize = 12;
+const CASES: usize = 4;
 
 /// The kinds of command that a case draws, by their names.
 const KINDS: [&str; 6] = ["create", "comment", "move", "split", "link", "unlink"];
@@ -44,7 +42,7 @@ const CAPPED: &str = "import";
 const ADDRESS: &str = "https://example.com/threads/1";
 
 /// The greatest number that a card's id has in a case, of a card created or of a split's piece.
-const LAST_CARD: u8 = 5;
+const LAST_CARD: u8 = 4;
 
 /// What empties the board's tables, but its history of migrations, between two cases.
 const EMPTIED: &str = "TRUNCATE boards, cards, events, head, policies, keys, links";
@@ -285,13 +283,8 @@ async fn run(empty: &Empty, organisations: &[Whose], steps: &[Step]) -> BTreeMap
             .await,
         );
     }
-    // The organisations are read at once, for the time that it saves.
-    let reading: Vec<_> = running
-        .into_iter()
-        .map(|(whose, (store, _, answers))| (whose, tokio::spawn(read(store, answers))))
-        .collect();
-    for (whose, read) in reading {
-        let read = read.await.unwrap().unwrap_or_else(|failure| {
+    for (whose, (store, _, answers)) in running {
+        let read = read(&store, answers).await.unwrap_or_else(|failure| {
             panic!("{whose:?} is not read, {failure:?}:\n{}", told(steps))
         });
         left.insert(whose, read);
@@ -318,7 +311,7 @@ async fn policies_kept(store: &PostgresStore, whose: Whose) -> Judging {
 
 /// Returns what the organisation of `store` was left by the commands that `answers` answered, or the first failure of the store that reads it.
 async fn read(
-    store: PostgresStore,
+    store: &PostgresStore,
     answers: Vec<Result<Committed, Box<Refusal>>>,
 ) -> Result<Left, Failure> {
     let mut cards = Vec::new();
@@ -333,10 +326,10 @@ async fn read(
     let (_, policy) = store.policy(store.begin().await?).await?;
     Ok(Left {
         answers,
-        followed: follow(&store, None, NonZeroU16::MAX).await?,
+        followed: follow(store, None, NonZeroU16::MAX).await?,
         cards,
         numbered,
-        linked: linked(&store, ADDRESS).await?,
+        linked: linked(store, ADDRESS).await?,
         policy,
         replay: store.replay().await?,
     })
@@ -366,7 +359,7 @@ fn capped() -> Declared {
 
 /// Draws the steps of a case: each organisation's commands in their order, the two organisations' in any order between them.
 fn steps() -> impl Strategy<Value = Vec<Step>> {
-    (commands(), commands()).prop_flat_map(|(first, other)| {
+    (commands(person()), commands(second())).prop_flat_map(|(first, other)| {
         let turns = [
             vec![Whose::First; first.len()],
             vec![Whose::Other; other.len()],
@@ -388,37 +381,33 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     })
 }
 
-/// Draws the commands of one organisation, in their order: a create of its card 1 on `main`, in half of the draws a move of it past the gate, without which no split of it is committed, and then [`LATER`] of any kind.
-fn commands() -> impl Strategy<Value = Vec<Sent>> {
-    let first = sent(
-        "create",
-        tagged().prop_map(|tagged| (1, creation(1, "main", tagged, None))),
-    );
-    let past_the_gate = prop::option::weighted(0.5, sent("move", moves(Just(1))));
-    let later = prop_oneof![
-        2 => sent("create", creations()),
-        1 => sent("comment", comments()),
-        1 => sent("move", moves(cards())),
-        2 => sent("split", splits()),
-        3 => sent("link", links()),
-        3 => sent("unlink", unlinks()),
-    ];
-    (first, past_the_gate, prop::collection::vec(later, LATER)).prop_map(
-        |(first, past_the_gate, later)| {
-            std::iter::once(first)
-                .chain(past_the_gate)
-                .chain(later)
-                .collect()
-        },
+/// Draws the commands of one organisation: a create of its card 1 on `main`, by `reporter` and with no tag, which leaves the cap to the later creates, a move of it past the gate, without which no split of it is committed, and then a few of each kind, in any order.
+fn commands(reporter: ActorId) -> impl Strategy<Value = Vec<Sent>> {
+    let first = Just((1, creation(1, "main", None, None)));
+    let first = sent("create", first).prop_map(move |sent| Sent {
+        actor: reporter,
+        ..sent
+    });
+    let later = (
+        vec(sent("create", creations()), 3),
+        vec(sent("comment", comments()), 1),
+        vec(sent("move", moves(cards())), 1),
+        vec(sent("split", splits()), 2),
+        vec(sent("link", links()), 2),
+        vec(sent("unlink", unlinks()), 2),
     )
+        .prop_map(|(a, b, c, d, e, f)| [a, b, c, d, e, f].concat())
+        .prop_shuffle();
+    (first, sent("move", moves(Just(1))), later)
+        .prop_map(|(first, past_the_gate, later)| [vec![first, past_the_gate], later].concat())
 }
 
-/// Draws a command of the kind `kind`, from `command`, which draws it with the number of its card: under one of three keys of its kind, so that a key comes twice in an organisation and lives in both, by one of the two engineers.
+/// Draws a command of the kind `kind`, from `command`, which draws it with the number of its card: under one of four keys of its kind, so that a key comes twice in an organisation and lives in both, by one of the two engineers.
 fn sent(
     kind: &'static str,
     command: impl Strategy<Value = (u8, Command)>,
 ) -> impl Strategy<Value = Sent> {
-    (0_u8..3, select(vec![person(), second()]), command).prop_map(
+    (0_u8..4, select(vec![person(), second()]), command).prop_map(
         move |(key, actor, (card, command))| Sent {
             kind,
             key,
@@ -435,19 +424,19 @@ fn creations() -> impl Strategy<Value = (u8, Command)> {
         2_u8..=3,
         select(vec!["main", "main", "main", "side"]),
         tagged(),
-        select(vec![None, Some(1)]),
+        select(vec![None, Some(1), Some(1)]),
     )
         .prop_map(|(n, on, tagged, from)| (n, creation(n, on, tagged, from)))
 }
 
-/// Draws whether a create carries the tag [`CAPPED`].
+/// Draws whether a create carries the tag [`CAPPED`], as most do.
 fn tagged() -> impl Strategy<Value = Option<&'static str>> {
-    select(vec![None, Some(CAPPED)])
+    select(vec![None, Some(CAPPED), Some(CAPPED), Some(CAPPED)])
 }
 
 /// Draws the number of the card that a command is sent to: the card 1, which every organisation has, more often than another.
 fn cards() -> impl Strategy<Value = u8> {
-    select(vec![1, 1, 1, 2])
+    select(vec![1, 1, 1, 1, 2])
 }
 
 /// Draws a comment, of one of three ids.
@@ -461,9 +450,9 @@ fn moves(cards: impl Strategy<Value = u8>) -> impl Strategy<Value = (u8, Command
         .prop_map(|(card, to)| (card, Command::Move(Move { to, cites: None })))
 }
 
-/// Draws a split into the card 4, the card 5 or both.
+/// Draws a split into the card 3, which a create may make too, the card 4 or both.
 fn splits() -> impl Strategy<Value = (u8, Command)> {
-    (cards(), select(vec![vec![4], vec![5], vec![4, 5]]))
+    (cards(), select(vec![vec![3], vec![4], vec![3, 4]]))
         .prop_map(|(card, pieces)| (card, split(&pieces)))
 }
 
@@ -486,7 +475,7 @@ fn unlinks() -> impl Strategy<Value = (u8, Command)> {
 
 /// Draws a link's id, one of two, the one more often than the other, so that both organisations often hold it at once.
 fn link_ids() -> impl Strategy<Value = LinkId> {
-    select(vec![1, 1, 1, 2]).prop_map(LinkId::numbered)
+    select(vec![1, 1, 1, 1, 2]).prop_map(LinkId::numbered)
 }
 
 /// Returns a create of the card numbered `n` on the board `on`, with the tag `tagged`, grown out of the card numbered `from`, each where it is given.
