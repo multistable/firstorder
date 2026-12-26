@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each network policy of a rendered copy, held to the workload whose pods it selects (CHART-007): what a chart's page says of who reaches each workload, and of what each reaches, held of the manifests that the chart renders, which a template that breaks it changes once its rendered copies are written again.
 //!
-//! A workload is a Deployment or a Job. Its pods carry the labels of its pod template, and its ports are those that its containers name. A policy is a workload's where its pod selector holds exactly those labels, and nothing else.
+//! A workload is a Deployment or a Job. Its pods carry the labels of its pod template, and its ports are those that its containers name. A policy is a workload's where it is in the workload's namespace, since it selects no pod of another, and its pod selector holds exactly those labels, and nothing else.
 
 use serde_json::{Map, Value};
 use serde_saphyr::Spanned;
@@ -34,6 +34,8 @@ struct Workload<'a> {
     said: String,
     /// The line at which its manifest begins.
     line: u32,
+    /// The namespace that it names, or none where it leaves that to the release.
+    namespace: Option<&'a Value>,
     /// The labels of its pod template, which its pods carry, where it gives one at least.
     labels: Option<&'a Map<String, Value>>,
     /// Each port that a container of its pods names, by its name and its protocol.
@@ -48,6 +50,8 @@ struct Policy<'a> {
     name: &'a str,
     /// The line at which its manifest begins.
     line: u32,
+    /// The namespace that it names, or none where it leaves that to the release.
+    namespace: Option<&'a Value>,
     /// Its `spec`, where it gives one.
     spec: Option<&'a Value>,
 }
@@ -94,7 +98,7 @@ pub(super) fn check(path: &str, copy: &str, fix: &str) -> Vec<Finding> {
         let mut own = workloads.iter().filter(|one| policy.is_of(one)).peekable();
         if own.peek().is_none() {
             said.push(
-                "holds in its pod selector the labels of no Deployment's or Job's pod template, exactly"
+                "holds in its pod selector the labels of no pod template of a Deployment or a Job in its namespace, exactly"
                     .to_owned(),
             );
         }
@@ -135,6 +139,7 @@ fn workload(manifest: &Manifest) -> Option<Workload<'_>> {
     Some(Workload {
         said: format!("{kind} `{}`", name(value)),
         line: manifest.line,
+        namespace: value.pointer("/metadata/namespace"),
         labels: labels(value.pointer("/spec/template/metadata/labels")),
         ports,
         databases,
@@ -148,20 +153,21 @@ fn policy(manifest: &Manifest) -> Option<Policy<'_>> {
     is.then(|| Policy {
         name: name(value),
         line: manifest.line,
+        namespace: value.pointer("/metadata/namespace"),
         spec: value.get("spec"),
     })
 }
 
 impl Policy<'_> {
-    /// Whether its pod selector holds exactly the labels of the pods of `workload`, and nothing else.
+    /// Whether it is in the namespace of `workload`, and its pod selector holds exactly the labels of the pods of `workload`, and nothing else.
     fn is_of(&self, workload: &Workload) -> bool {
         let selector = self.spec.and_then(|spec| spec.get("podSelector"));
         let alone = selector.and_then(Value::as_object).map(Map::len) == Some(1);
         let held = labels(selector.and_then(|selector| selector.get("matchLabels")));
-        alone && held.is_some() && held == workload.labels
+        self.namespace == workload.namespace && alone && held.is_some() && held == workload.labels
     }
 
-    /// Whether the labels of its pod selector are all carried by the pods of `workload`, so that it selects them, as a selector of no label does.
+    /// Whether it is in the namespace of `workload`, and the labels of its pod selector are all carried by the pods of `workload`, so that it selects them, as a selector of no label does.
     fn selects(&self, workload: &Workload) -> bool {
         let held = self
             .spec
@@ -169,7 +175,8 @@ impl Policy<'_> {
         let carried = |(label, value): (&String, &Value)| {
             workload.labels.and_then(|labels| labels.get(label)) == Some(value)
         };
-        labels(held).is_none_or(|held| held.iter().all(carried))
+        self.namespace == workload.namespace
+            && labels(held).is_none_or(|held| held.iter().all(carried))
     }
 }
 
@@ -183,7 +190,7 @@ fn unselected(workload: &Workload, policies: &[Policy]) -> Option<String> {
     }
     if !policies.iter().any(|policy| policy.is_of(workload)) {
         return Some(format!(
-            "no network policy holds in its pod selector exactly the labels of the pod template of the {said}"
+            "no network policy in the namespace of the {said} holds in its pod selector exactly the labels of its pod template"
         ));
     }
     let selecting: Vec<&str> = policies
@@ -286,11 +293,13 @@ fn egress(policy: &Policy, workload: &Workload) -> Vec<String> {
     // Each port that a rule names, with its protocol.
     let mut open: Vec<(u64, &str)> = Vec::new();
     for (rule, number) in listed(policy.spec, "egress").into_iter().zip(1..) {
+        let by = format!("lets out, by rule {number} of its `egress`,");
         let ports = listed(Some(rule), "ports");
         if ports.is_empty() || ports.iter().any(|port| port.get("port").is_none()) {
-            said.push(format!(
-                "lets out, by rule {number} of its `egress`, at every port, since it does not name each"
-            ));
+            said.push(format!("{by} at every port, since it does not name each"));
+        }
+        if listed(Some(rule), "to").is_empty() {
+            said.push(format!("{by} to everywhere, since it names no destination"));
         }
         let number_of = |port: &&Value| port.get("port").and_then(Value::as_u64);
         open.extend(

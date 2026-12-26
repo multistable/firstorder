@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each network policy of a rendered copy, held to the workload whose pods it selects; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
+//! Each network policy of a rendered copy, held to the workload whose pods it selects, and, in `egress`, to what it lets them out to; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
 
 use super::{check, manifests};
 
+mod egress;
 mod health;
 
 /// A rendered copy that holds the rule: a front that names two ports and is given its database by `--database`; an engine and a job that name none, the job given its database by `--database=`; and a policy for each, the front's let in from two peers, each at one of its ports, and each let out at the database's port and at the resolver's.
@@ -105,6 +106,22 @@ fn line(text: &str) -> u32 {
     at.map_or(0, |at| u32::try_from(at + 1).unwrap_or_default())
 }
 
+/// Returns the finding, at the line of `at`, that no policy is `workload`'s own.
+fn alone(at: &str, workload: &str) -> (u32, String) {
+    let said = format!(
+        "No network policy in the namespace of the {workload} holds in its pod selector exactly the labels of its pod template."
+    );
+    (line(at), said)
+}
+
+/// Returns the finding, at the line of `at`, that `policy` is no workload's own.
+fn nobodys(at: &str, policy: &str) -> (u32, String) {
+    let said = format!(
+        "The network policy `{policy}` holds in its pod selector the labels of no pod template of a Deployment or a Job in its namespace, exactly."
+    );
+    (line(at), said)
+}
+
 /// A rendered copy that holds the rule has no finding, and one that does not read as YAML has one, at its first line; and each manifest is read with the line at which it begins.
 ///
 /// Scenario: the copy whose policies each select their workload's labels, set both types, and let in and out as the rule says; then the same copy with a mapping left open.
@@ -140,21 +157,27 @@ fn a_copy_that_holds_the_rule_has_no_finding() {
 
 /// A workload's pods are selected by one policy, its own, whose pod selector holds exactly the labels of its pod template; and each policy is a workload's.
 ///
-/// Scenario: five plants in the copy: the front's selector is misspelt; the job's policy is left out; the front's selector holds one label alone, which every pod carries; the engine's template carries the front's labels and one more; and the front's template gives no label.
+/// Scenario: seven plants in the copy: the front's selector is misspelt; it holds `matchExpressions` beside the right labels; the job's policy is left out; the front's selector holds one label alone, which every pod carries, and then no label; the engine's template carries the front's labels and one more; and the front's template gives no label.
 ///
 /// Expected behavior:
-/// - the misspelt selector is refused at the front, which has no policy of its own, and at the policy, which is no workload's;
+/// - the misspelt selector, and the one that `matchExpressions` narrows, are refused at the front, which has no policy of its own, and at the policy, which is no workload's;
 /// - the job left with no policy is refused at the job alone;
-/// - the selector of one label is refused as the misspelt one is, and at the engine and the job, whose pods it selects beside their own policies;
+/// - the selector of one label and that of none are refused as the misspelt one is, and at the engine and the job, whose pods each selects beside their own policies;
 /// - the engine whose template carries more is refused with its policy, whose labels are no longer its own;
 /// - the front with no label is refused for that, with its policy.
 #[test]
 fn a_policy_that_selects_no_workload_by_its_labels_is_refused() {
     let misspelt = planted("{part: front, app: cell}", "{part: frnot, app: cell}").unwrap();
+    let narrowed = planted(
+        "{part: front, app: cell}",
+        "{part: front, app: cell}, matchExpressions: [{key: app, operator: Exists}]",
+    )
+    .unwrap();
     let (left_out, _) = COPY
         .split_once("---\nkind: NetworkPolicy # the job's")
         .unwrap();
     let one = planted("{part: front, app: cell}", "{app: cell}").unwrap();
+    let every = planted("{matchLabels: {part: front, app: cell}}", "{}").unwrap();
     let more = planted(
         "labels: {app: cell, part: engine}",
         "labels: {app: cell, part: front, more: engine}",
@@ -162,16 +185,17 @@ fn a_policy_that_selects_no_workload_by_its_labels_is_refused() {
     .unwrap();
     let none = planted("labels: {app: cell, part: front}", "labels: {}").unwrap();
 
-    let found = [misspelt.as_str(), left_out, &one, &more, &none].map(found);
+    let copies = [
+        misspelt.as_str(),
+        &narrowed,
+        left_out,
+        &one,
+        &every,
+        &more,
+        &none,
+    ];
+    let found = copies.map(found);
 
-    let alone = |at: &str, workload: &str| {
-        (
-            line(at),
-            format!(
-                "No network policy holds in its pod selector exactly the labels of the pod template of the {workload}."
-            ),
-        )
-    };
     let twice = |at: &str, workload: &str, own: &str| {
         (
             line(at),
@@ -180,28 +204,24 @@ fn a_policy_that_selects_no_workload_by_its_labels_is_refused() {
             ),
         )
     };
-    let nobodys = |at: &str, policy: &str| {
-        (
-            line(at),
-            format!(
-                "The network policy `{policy}` holds in its pod selector the labels of no Deployment's or Job's pod template, exactly."
-            ),
-        )
-    };
     let front = alone("# the front", "Deployment `front`");
     let fronts = nobodys("# the front's", "front");
+    let both = vec![front.clone(), fronts.clone()];
+    let shared = vec![
+        front,
+        twice("# the engine", "Deployment `engine`", "engine"),
+        twice("# the job", "Job `migrate`", "migrate"),
+        fronts.clone(),
+    ];
     let unlabelled = "The pod template of the Deployment `front` gives no label, so no network policy is its own.";
     assert_eq!(
         found,
         [
-            vec![front.clone(), fronts.clone()],
+            both.clone(),
+            both,
             vec![alone("# the job", "Job `migrate`")],
-            vec![
-                front,
-                twice("# the engine", "Deployment `engine`", "engine"),
-                twice("# the job", "Job `migrate`", "migrate"),
-                fronts.clone(),
-            ],
+            shared.clone(),
+            shared,
             vec![
                 alone("# the engine", "Deployment `engine`"),
                 nobodys("# the engine's", "engine"),
@@ -209,6 +229,32 @@ fn a_policy_that_selects_no_workload_by_its_labels_is_refused() {
             vec![(line("# the front"), unlabelled.to_owned()), fronts],
         ]
     );
+}
+
+/// A policy selects pods of its own namespace alone, so it is a workload's own only where the two are in one namespace: where neither names one, or both name the same.
+///
+/// Scenario: four plants: the front's policy names a namespace that the front does not; that policy also holds one label alone, which every pod carries; the front names a namespace that its policy does not; and both name the same.
+///
+/// Expected behavior:
+/// - each of the first three is refused at the front and at its policy, and nowhere else, so that the policy of another namespace is not counted among those of the engine's pods or the job's;
+/// - the last has no finding.
+#[test]
+fn a_policy_of_another_namespace_is_no_workloads_own() {
+    let workload = "# the front\nmetadata: {name: front";
+    let policy = "# the front's\nmetadata: {name: front";
+    let elsewhere = |text: &str| format!("{text}, namespace: elsewhere");
+    let away = planted(policy, &elsewhere(policy)).unwrap();
+    let wide = away.replacen("{part: front, app: cell}", "{app: cell}", 1);
+    let left = planted(workload, &elsewhere(workload)).unwrap();
+    let together = away.replacen(workload, &elsewhere(workload), 1);
+
+    let found = [away, wide, left, together].map(|copy| found(&copy));
+
+    let apart = vec![
+        alone("# the front", "Deployment `front`"),
+        nobodys("# the front's", "front"),
+    ];
+    assert_eq!(found, [apart.clone(), apart.clone(), apart, Vec::new()]);
 }
 
 /// A policy that does not set both types is refused, by the type that it lacks.
@@ -240,7 +286,7 @@ fn a_policy_that_lacks_a_type_is_refused() {
 
 /// A rule of `ingress` lets in at one port, by a name that a container of its workload gives and that no other rule names, from peers that each name labels of a namespace and of its pods.
 ///
-/// Scenario: eight plants in the second rule of the front's policy: it names no port; its one entry names none; it names two; it names a port that no container names; it gives a port by its number; it names the port of the first rule; its peer selects every pod; and it names no peer.
+/// Scenario: ten plants in the second rule of the front's policy: it names no port; its one entry names none; it names two; it names a port that no container names; it gives a port by its number; it names a container's port over another protocol; it names the port of the first rule; its peer selects every pod, and then every namespace; and it names no peer.
 ///
 /// Expected behavior:
 /// - each is refused at the front's policy, by that rule, and nothing else is.
@@ -270,6 +316,11 @@ fn a_rule_that_lets_in_more_than_a_port_from_its_peers_is_refused() {
         ),
         (
             ports,
+            "[{port: metrics, protocol: UDP}]",
+            "at the port \"metrics\" over UDP, which no container of the Deployment `front` names",
+        ),
+        (
+            ports,
             "[{port: http}]",
             "at the port `http`, which its rule 1 names too",
         ),
@@ -277,6 +328,11 @@ fn a_rule_that_lets_in_more_than_a_port_from_its_peers_is_refused() {
             peer,
             "podSelector: {}",
             "from its peer 1, which names no label of its pods",
+        ),
+        (
+            "namespaceSelector: {matchLabels: {name: monitoring}}",
+            "namespaceSelector: {}",
+            "from its peer 1, which names no label of a namespace",
         ),
         (from, "from: []", "from everywhere, since it names no peer"),
     ];
@@ -321,85 +377,6 @@ fn a_rule_that_reaches_a_workload_that_names_no_port_is_refused() {
         [
             reached("# the engine's", "engine", "Deployment `engine`"),
             reached("# the job's", "migrate", "Job `migrate`"),
-        ]
-    );
-}
-
-/// A workload's pods are let out only at ports that each rule names: the resolver's over both protocols, and that of the address that `--database` gives them, Postgres' own where it names none.
-///
-/// Scenario: nine plants: the front's rule to the database names no port, and then has an entry that names none; that rule names 3354, where the address says 6432; the rule to the resolver leaves out UDP, and then TCP; the front's address names no port; it names one that is no number; the job is given an address at 3354 by its container's command; and the engine is given one by a container that starts its pods.
-///
-/// Expected behavior:
-/// - a rule or an entry with no port is refused as letting out at every port, and the database's port, which no rule then names, is refused too;
-/// - the wrong port, and the port that the address leaves to Postgres, are refused as the database's that no rule names;
-/// - the resolver is refused at port 53 over the protocol left out;
-/// - the port that is no number is refused as one that cannot be read;
-/// - the job's and the engine's other address is refused at the policy of each, by its port.
-#[test]
-fn a_workload_not_let_out_as_the_rule_says_is_refused() {
-    let database = "[{port: 6432, protocol: TCP}] # the front's database";
-    let names = "[{port: 53, protocol: UDP}, {port: 53, protocol: TCP}] # the front's names";
-    let address = "front@db.invalid:6432";
-    let copies = [
-        planted(database, "[]"),
-        planted(database, "[{protocol: TCP}]"),
-        planted(database, "[{port: 3354, protocol: TCP}]"),
-        planted(names, "[{port: 53, protocol: TCP}]"),
-        planted(names, "[{port: 53, protocol: UDP}]"),
-        planted(address, "front@db.invalid"),
-        planted(address, "front@db.invalid:port"),
-        planted(
-            "args: [migrate, \"--database=postgres://migrate@db.invalid:6432",
-            "command: [migrate, \"--database=postgres://migrate@db.invalid:3354",
-        ),
-        planted(
-            "containers:\n        - name: engine\n          args: [serve, --database, \"postgres://engine@db.invalid:6432",
-            "initContainers:\n        - name: engine\n          args: [serve, --database, \"postgres://engine@db.invalid:3354",
-        ),
-    ];
-
-    let found = copies.map(|copy| found(&copy.unwrap()));
-
-    let said = |what: String| {
-        (
-            line("# the front's"),
-            format!("The network policy `front` {what}."),
-        )
-    };
-    let every = said(
-        "lets out, by rule 1 of its `egress`, at every port, since it does not name each"
-            .to_owned(),
-    );
-    let pods = "does not let the pods of the Deployment `front` out at port";
-    let unlet = |port: u32| {
-        said(format!(
-            "{pods} {port}, that of the address that `--database` gives them"
-        ))
-    };
-    let unnamed = |over: &str| {
-        said(format!(
-            "{pods} 53 over {over}, at which the cluster's resolver of names answers"
-        ))
-    };
-    let other = |at: &str, policy: &str, workload: &str| {
-        let said = format!(
-            "The network policy `{policy}` does not let the pods of the {workload} out at port 3354, that of the address that `--database` gives them."
-        );
-        vec![(line(at), said)]
-    };
-    let unread = "is of the Deployment `front`, whose `--database` is given an address whose port cannot be read";
-    assert_eq!(
-        found,
-        [
-            vec![every.clone(), unlet(6432)],
-            vec![every, unlet(6432)],
-            vec![unlet(6432)],
-            vec![unnamed("UDP")],
-            vec![unnamed("TCP")],
-            vec![unlet(5432)],
-            vec![said(unread.to_owned())],
-            other("# the job's", "migrate", "Job `migrate`"),
-            other("# the engine's", "engine", "Deployment `engine`"),
         ]
     );
 }
