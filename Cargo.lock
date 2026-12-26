@@ -1277,6 +1277,7 @@ dependencies = [
  "firstorder-board-infrastructure",
  "firstorder-board-ports",
  "firstorder-wire",
+ "proptest",
  "serde_json",
  "tokio",
 ]
