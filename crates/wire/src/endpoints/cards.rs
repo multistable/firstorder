@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoints of the cards: the path of each, the headers that each reads, the name that a command's query may hold and the one reader of its value, and the most bytes of body that each reads.
+//!
+//! Each path begins `/v1/orgs/{org}`, where `{org}` is the id of the organisation whose cards they are, the one that the caller's token names.
 
 use std::num::NonZeroU32;
 
 use crate::board::{Command, Create};
 
 /// The endpoint that creates a card: `POST`, with the arguments of `create` as its body.
-pub const CREATE: &str = "/v1/cards";
+pub const CREATE: &str = "/v1/orgs/{org}/cards";
 
 /// The endpoint that sends a command to a card, named by its id or its key: `POST`, with the command's name in the path and its arguments as its body. `create` is sent to [`CREATE`].
-pub const COMMAND: &str = "/v1/cards/{card}/{command}";
+pub const COMMAND: &str = "/v1/orgs/{org}/cards/{card}/{command}";
 
 /// The endpoint that reads a card, named by its id or its key: `GET`, with no body.
-pub const CARD: &str = "/v1/cards/{card}";
+pub const CARD: &str = "/v1/orgs/{org}/cards/{card}";
 
 /// The header that holds the caller's token, as `Bearer <token>`.
 pub const TOKEN: &str = "authorization";

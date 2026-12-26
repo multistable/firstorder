@@ -10,7 +10,7 @@ use wire::endpoints::{COMMAND, CREATE, EXPECT};
 use crate::calls::{CARD, First, Served, by, http, pairs, read, served};
 use crate::policy::folder;
 use crate::running::{WAIT, ended, program};
-use crate::serve::fresh;
+use crate::serve::{LOCAL, fresh};
 
 /// The fix of `stale`, as every endpoint that takes a command words it.
 const STALE: &str = "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.";
@@ -194,6 +194,7 @@ async fn a_query_that_is_not_one_expect_is_refused_and_writes_nothing() {
     };
     let sent = |n: usize, query: &str| {
         let path = COMMAND
+            .replace("{org}", LOCAL)
             .replace("{card}", CARD)
             .replace("{command}", "comment");
         let key = format!("comment-{n}");
@@ -209,7 +210,7 @@ async fn a_query_that_is_not_one_expect_is_refused_and_writes_nothing() {
     let created = http(
         listen,
         "POST",
-        &format!("{CREATE}?{EXPECT}=9"),
+        &format!("{}?{EXPECT}=9", CREATE.replace("{org}", LOCAL)),
         &pairs(&by(&token, Some("create-1"))),
         &create.to_string(),
     );
@@ -269,9 +270,11 @@ async fn what_the_served_programs_http_itself_answers_is_no_envelope() {
     let server = served(&test, &policy, "commands http", First::Token, &[]);
     let listen = server.listen;
     let path = COMMAND
+        .replace("{org}", LOCAL)
         .replace("{card}", CARD)
         .replace("{command}", "comment");
-    let card = CREATE.to_owned() + "/" + CARD;
+    let cards = CREATE.replace("{org}", LOCAL);
+    let card = format!("{cards}/{CARD}");
     let headers = (0..120).fold(String::new(), |headers, n| {
         headers + &format!("X-Filler-{n}: {n}\r\n")
     });
@@ -293,7 +296,7 @@ async fn what_the_served_programs_http_itself_answers_is_no_envelope() {
         raw(
             listen,
             &format!(
-                "GET {CREATE}/{long} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\n\r\n"
+                "GET {cards}/{long} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\n\r\n"
             ),
         ),
     ];
