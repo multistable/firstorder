@@ -7,6 +7,7 @@ The module `object/` of the crate `wire/`, whose [hub](../../AGENTS.md) its rule
 Owns:
 
 - **object**: a thing that is configured, of one shape in any **collection**, which its address names: an `id`, a slug its maker chooses; an opaque `etag`, which a write sends back; a `generation`, which a write to the `spec` raises; `managed_by`; the `spec`, what a client wrote; the **defaults (of an object)**, each value in force that the spec leaves out, with its source; and the **status (of an object)**, the server's alone: the generation it `observed` and its conditions. A **write** of one may hold what a read answered, and **expects (of a write)** it absent or at an etag, as a command (to the board) does a revision; one that does not hold is refused once, with each problem of it, in no file.
+- **settings (of an organisation)**: what an organisation sets for all its boards, in the policy's file `settings.toml`: its name, its **working days**, the days of a week on which it works; its **zone**, the time zone in which its days begin and end; and after how many hours an **unseen ask**, one that nobody was shown, passes to its card's engineer. No program obeys them yet.
 - **manager**: who manages an object, from a set that may grow, with its own id: absent while managed by hand; only it writes the object or hands it over.
 - **condition**: what an object waits on or fails at: its `type` and its `reason`, a word each; whether it `holds`, true, false or unknown; its `message`; `since` when.
 

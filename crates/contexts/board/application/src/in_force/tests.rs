@@ -11,7 +11,7 @@ use wire::Sample;
 use wire::access::{Caller, Role, Surface};
 use wire::board::{ActorId, CardId, Command, Create, PolicyNumber};
 use wire::log::Entry;
-use wire::policy::{Boards, Hold, People, Person, Reminders, Stops, Tag, Weekday, Working};
+use wire::policy::{Boards, Hold, People, Person, Stops, Tag};
 
 use super::{engineers, first_owner, one};
 use crate::judging::Judging;
@@ -76,16 +76,7 @@ fn person(email: &str, role: Role) -> Person {
 
 /// Returns the policy's people, who are `person`, in its order.
 fn people(person: Vec<Person>) -> People {
-    People {
-        person,
-        working: Working {
-            days: vec![Weekday::Monday],
-            zone: "Europe/London".to_owned(),
-        },
-        reminders: Reminders {
-            unseen_after_hours: NonZeroU32::MIN,
-        },
-    }
+    People { person }
 }
 
 /// Returns the address `email` as access keeps it, with the actor numbered `n` that it keeps for it.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The default policy: the policy that the program carries, as the files of a folder that a person would write, each kept in the program as its text.
 //!
-//! It holds one board, `main`, with the prefix `FO`; no person, and a week of Monday to Friday in UTC; and the one tag [`PAUSED`], whose hold is of turns, which only an engineer sets. A file that the default comes to hold is one more entry of its list, beside the file's own text in `default/`.
+//! It holds one board, `main`, with the prefix `FO`; no person; and the one tag [`PAUSED`], whose hold is of turns, which only an engineer sets. A file that the default comes to hold is one more entry of its list, beside the file's own text in `default/`.
 
 use std::collections::BTreeMap;
 

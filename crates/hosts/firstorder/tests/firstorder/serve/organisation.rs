@@ -85,11 +85,7 @@ async fn serve_started_twice_makes_the_one_organisation_once() {
 async fn serve_on_a_policy_with_no_owner_makes_no_organisation() {
     let test = fresh().await;
     let policy = folder("served no owner", "OPS", "grace@example.com");
-    fs::write(
-        policy.join("people.toml"),
-        "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n",
-    )
-    .unwrap();
+    fs::write(policy.join("people.toml"), "person = []\n").unwrap();
     fs::write(
         policy.join("tags.toml"),
         "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n",

@@ -7,7 +7,7 @@ use crate::{Code, Problem, Problems, Refusal};
 
 /// Returns the refusal `bad_policy` that says each of `problems`, in their order, or none where there is none.
 ///
-/// The reading's problems come in the order of the policy files, `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml`, and then each name that is no policy file, in the byte order of the names; a context's check's in the order that it gives them. Its message says the first problem, for a person, and its `details` are [`Problems`], for a program.
+/// The reading's problems come in the order of the policy files, `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml`, `settings.toml`, and then each name that is no policy file, in the byte order of the names; a context's check's in the order that it gives them. Its message says the first problem, for a person, and its `details` are [`Problems`], for a program.
 #[must_use]
 pub fn refusal(problems: &[Problem]) -> Option<Refusal> {
     problems

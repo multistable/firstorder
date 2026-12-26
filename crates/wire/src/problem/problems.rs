@@ -197,7 +197,7 @@ impl Sample for Problems {
                 problem(
                     "kinds.toml",
                     Location::Whole,
-                    "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml` and `limits.toml`.",
+                    "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`.",
                 ),
                 problem(
                     "board.toml",

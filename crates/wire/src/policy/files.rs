@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::object::SettingsSpec;
 use crate::policy::problems::bad_policy;
 use crate::policy::{Boards, Limits, People, Repositories, Tags};
 use crate::sample::Sample;
@@ -21,7 +22,7 @@ pub enum PolicyFile {
     /// The boards.
     #[serde(rename = "board.toml")]
     Board,
-    /// The people, the working week and the reminders.
+    /// The people.
     #[serde(rename = "people.toml")]
     People,
     /// The declared tags.
@@ -33,6 +34,9 @@ pub enum PolicyFile {
     /// The policy's limits, which no program obeys yet. It may be absent, and then each limit is its default.
     #[serde(rename = "limits.toml")]
     Limits,
+    /// The organisation's settings, which no program obeys yet. It may be absent, and so may each setting, and then the program's own value holds.
+    #[serde(rename = "settings.toml")]
+    Settings,
 }
 
 impl PolicyFile {
@@ -43,6 +47,7 @@ impl PolicyFile {
         Self::Tags,
         Self::Repositories,
         Self::Limits,
+        Self::Settings,
     ];
 
     /// Returns the file's name.
@@ -54,6 +59,7 @@ impl PolicyFile {
             Self::Tags => "tags.toml",
             Self::Repositories => "repositories.toml",
             Self::Limits => "limits.toml",
+            Self::Settings => "settings.toml",
         }
     }
 }
@@ -71,6 +77,8 @@ pub struct Policy {
     pub repositories: Repositories,
     /// What `limits.toml` says; each limit its default where the file is absent.
     pub limits: Limits,
+    /// What `settings.toml` says, and none of what it leaves out: nothing where the file is absent.
+    pub settings: SettingsSpec,
 }
 
 /// What is wrong with the files: one problem at least, the first and the rest.
@@ -88,6 +96,7 @@ impl Policy {
         let read = and(read, one(files, PolicyFile::Tags));
         let read = and(read, maybe(files, PolicyFile::Repositories));
         let read = and(read, maybe(files, PolicyFile::Limits));
+        let read = and(read, maybe(files, PolicyFile::Settings));
         let names: Vec<String> = PolicyFile::ALL
             .iter()
             .map(|file| format!("`{}`", file.name()))
@@ -107,16 +116,19 @@ impl Policy {
             })
             .collect();
         match read {
-            Ok(((((boards, people), tags), repositories), limits)) => match unknown.split_first() {
-                None => Ok(Self {
-                    boards,
-                    people,
-                    tags,
-                    repositories,
-                    limits,
-                }),
-                Some((first, rest)) => Err(Box::new(bad_policy(first, rest))),
-            },
+            Ok((((((boards, people), tags), repositories), limits), settings)) => {
+                match unknown.split_first() {
+                    None => Ok(Self {
+                        boards,
+                        people,
+                        tags,
+                        repositories,
+                        limits,
+                        settings,
+                    }),
+                    Some((first, rest)) => Err(Box::new(bad_policy(first, rest))),
+                }
+            }
             Err((first, rest)) => Err(Box::new(bad_policy(&first, &[rest, unknown].concat()))),
         }
     }
@@ -175,13 +187,17 @@ impl Sample for Policy {
             .zip(Tags::samples())
             .zip(Repositories::samples())
             .zip(Limits::samples())
-            .map(|((((boards, people), tags), repositories), limits)| Self {
-                boards,
-                people,
-                tags,
-                repositories,
-                limits,
-            })
+            .zip(SettingsSpec::samples())
+            .map(
+                |(((((boards, people), tags), repositories), limits), settings)| Self {
+                    boards,
+                    people,
+                    tags,
+                    repositories,
+                    limits,
+                    settings,
+                },
+            )
             .collect()
     }
 }
