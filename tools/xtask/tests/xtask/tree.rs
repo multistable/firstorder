@@ -22,6 +22,16 @@ pub(crate) struct Said {
     pub(crate) err: String,
 }
 
+impl Said {
+    /// Returns the rule and the place of each finding, as `[<rule>] <path>:<line>`, in order.
+    pub(crate) fn placed(&self) -> Vec<&str> {
+        let place = |line| str::split_once(line, ": ").map_or(line, |(place, _)| place);
+        let mut placed: Vec<&str> = self.out.lines().map(place).collect();
+        placed.sort_unstable();
+        placed
+    }
+}
+
 impl Tree {
     /// Returns a new repository for the test `name`, with `members` in its `members.toml`.
     pub(crate) fn new(name: &str, members: &str) -> Self {
@@ -56,6 +66,34 @@ impl Tree {
             fs::copy(here.join(file), to).unwrap();
         }
         tree.tools();
+        tree
+    }
+
+    /// Returns a repository of the test `name` with one check, the check `check` of the member `member` as this repository's `members.toml` runs it, with the pinned tools and the files `settings` that it reads.
+    pub(crate) fn checked(name: &str, [member, check]: [&str; 2], settings: &[&str]) -> Self {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let read = |path: &str| fs::read_to_string(here.join(path)).unwrap();
+        let members: toml::Table = toml::from_str(&read("members.toml")).unwrap();
+        let own = &members["member"][member]["check"][check];
+        let [run, report] = ["run", "report"].map(|key| own[key].as_str().unwrap());
+        let members = format!(
+            "[member.one]\nholds = \"\"\n[member.one.check.{check}]\nrun = \"{run}\"\nreport = \"{report}\"\nfix = \"x\"\n"
+        );
+        let tree = Self::new(name, &members);
+        for file in ["tools/xtask/tools.toml"].iter().chain(settings) {
+            tree.write(file, &read(file));
+        }
+        tree.tools();
+        tree
+    }
+
+    /// Returns a repository of the test `name` with one check, the member `member`'s of our rules, which reads the rule of the file `rule` alone, and with each folder that the check names.
+    pub(crate) fn ruled(name: &str, member: &str, rule: &str) -> Self {
+        let rule = format!("tools/xtask/rules/{rule}.yml");
+        let tree = Self::checked(name, [member, "rules"], &["sgconfig.yml", &rule]);
+        tree.run(
+            "mkdir -p .github charts crates tools/xtask/src tools/xtask/tests tools/xtask/patterns",
+        );
         tree
     }
 

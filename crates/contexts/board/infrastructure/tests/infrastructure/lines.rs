@@ -20,7 +20,7 @@ fn noted() -> Event {
 }
 
 /// The migration from which a line is kept with its digest, which refuses a database that holds a line.
-const DIGESTS: i64 = 8;
+const DIGESTS: i64 = 9;
 
 /// Runs the board's migrations below `first` on `empty`, under their history, as a release before did.
 async fn migrated_below(empty: &Empty, first: i64) -> Result<(), Unmigrated> {
