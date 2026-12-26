@@ -27,7 +27,7 @@ pub struct TurnLimits {
     pub least: LeastToStart,
 }
 
-/// The least money that a turn may start with, which is more than nothing: under a least of nothing no budget would ever be at its limit, and a turn could begin with nothing to spend.
+/// The least money that a turn may start with, which is more than nothing: under a least of nothing no level would ever be at its budget, and a turn could begin with nothing to spend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LeastToStart(UsdMicros);
 
@@ -55,7 +55,7 @@ impl Default for LeastToStart {
 }
 
 impl<'de> Deserialize<'de> for LeastToStart {
-    /// Reads the amount as a policy file writes one, and refuses nothing at all.
+    /// Reads the amount as a policy file writes one, and refuses an amount of nothing.
     fn deserialize<D: Deserializer<'de>>(written: D) -> Result<Self, D::Error> {
         Self::new(dollars(written)?).ok_or_else(|| {
             D::Error::custom(
