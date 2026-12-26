@@ -1419,7 +1419,7 @@ dependencies = [
  "firstorder-pg",
  "proptest",
  "rcgen",
- "rustls-pki-types",
+ "rustls",
  "sqlx",
  "tokio",
  "tokio-rustls",

@@ -7,11 +7,15 @@ use pg::Address;
 use serde_json::Value;
 use wire::Code;
 
-/// Reads why the database at `address` could not be opened for `command`: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
+/// Reads why the database at `address` could not be opened for `command`: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; refused by the program, since the server's certificate was not believed, `usage` too, with a fix that speaks of the certificates and the host; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
 pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) -> Box<Refused> {
     let database = ("database", Value::from(address.to_string()));
     let unopened = match failure {
         pg::Failure::Busy | pg::Failure::Lost => away(address, command),
+        pg::Failure::Unbelieved { words: _ } => Refused::usage(
+            &format!("The database at `{address}` was not opened. {failure}"),
+            "See that `sslrootcert`, in the database's address, names the certificate of the authority that signed the server's; that the address names the server by a host that the server's certificate names; and that the server's certificate is in date.",
+        ),
         pg::Failure::Reported {
             code: None,
             words: _,

@@ -19,9 +19,12 @@ workspace = true
 test-server = ["dep:tokio-rustls", "tokio/io-util", "tokio/net", "tokio/sync"]
 
 [dependencies]
-# `std`: the reader of an authority's certificate, a text of PEM, which the driver would take
-# without a word where it holds none.
-rustls-pki-types = { version = "1.16.0", default-features = false, features = ["std"] }
+# The TLS library that the driver speaks, at the driver's own release, since a type of another
+# release is another type: the judge of an authority's certificate, which the driver would take
+# without a word where its file holds none, and the failure that says that a server's was
+# refused. `std`, its reader of PEM. Left out: `ring`, which the driver turns on, and
+# `aws_lc_rs`, a second crypto library; `tls12`, an older TLS; and `logging`.
+rustls = { version = "0.23.49", default-features = false, features = ["std"] }
 sqlx.workspace = true
 # `join!`: a test's two units, run at once on one task.
 tokio.workspace = true

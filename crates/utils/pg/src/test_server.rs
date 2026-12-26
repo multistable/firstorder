@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A stand-in for a database's server, with a certificate that a test made: it speaks TLS and Postgres's opening of a connection, and nothing after it.
+//! A stand-in for a database's server, with a certificate that a test made: it speaks TLS and Postgres's opening of a connection, and nothing of Postgres's after it.
 //!
 //! A test cannot give a certificate to the server that `cargo xtask verify` starts, which every test shares. This one listens on the loopback address for its test alone, and tells it how each connection went.
 
@@ -8,8 +8,8 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rustls_pki_types::pem::PemObject;
-use rustls_pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -17,6 +17,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio_rustls::TlsAcceptor;
 use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::ring;
+use tokio_rustls::server::TlsStream;
 use uuid::Uuid;
 
 /// The body of the message by which a client asks for TLS, in place of its opening of a connection: Postgres's code for it.
@@ -24,6 +25,18 @@ const ASKS_FOR_TLS: [u8; 4] = 80_877_103_u32.to_be_bytes();
 
 /// What answers a client that opens a connection: that it is let in, with no password, and that the server is ready for its first statement.
 const OPEN: &[u8] = b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I";
+
+/// A record of TLS that does not decrypt, as one that was spoiled on its way: the head of a record of data that holds 32 bytes, and 32 bytes that no key wrote.
+const SPOILED: &[u8] = b"\x17\x03\x03\0\x20no key of the connection made it";
+
+/// What a [`TestServer`] does with what a client says once its connection is opened over TLS.
+#[derive(Clone, Copy)]
+enum Then {
+    /// It reads it, and answers nothing.
+    Silent,
+    /// It answers the first of it with [`SPOILED`].
+    Spoils,
+}
 
 /// How a connection went that a client made to a [`TestServer`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,14 +67,27 @@ impl TestServer {
     ///
     /// The machine's error where no port is free, and one that says that the data is not valid where `proof` is no certificate with its key.
     pub async fn start(proof: Option<&str>) -> io::Result<Self> {
-        let acceptor = proof.map(acceptor).transpose()?;
+        Self::listen(proof.map(acceptor).transpose()?, Then::Silent).await
+    }
+
+    /// Starts a server that shows `proof`, as [`TestServer::start`] does, and answers what a client says once its connection is opened over TLS with a record that does not decrypt, so that the connection breaks after its client believed the server.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`TestServer::start`].
+    pub async fn spoiling(proof: &str) -> io::Result<Self> {
+        Self::listen(Some(acceptor(proof)?), Then::Spoils).await
+    }
+
+    /// Starts a server that speaks TLS by `acceptor`, or none, and does `then` with what a client says over it.
+    async fn listen(acceptor: Option<TlsAcceptor>, then: Then) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let port = listener.local_addr()?.port();
         let (tell, met) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
             let mut connections = JoinSet::new();
             while let Ok((stream, _)) = listener.accept().await {
-                connections.spawn(serve(stream, acceptor.clone(), tell.clone()));
+                connections.spawn(serve(stream, acceptor.clone(), then, tell.clone()));
             }
         });
         Ok(Self { port, met, task })
@@ -111,6 +137,7 @@ fn acceptor(proof: &str) -> io::Result<TlsAcceptor> {
 async fn serve(
     mut stream: TcpStream,
     acceptor: Option<TlsAcceptor>,
+    then: Then,
     tell: UnboundedSender<Met>,
 ) -> io::Result<()> {
     if message(&mut stream).await? != ASKS_FOR_TLS {
@@ -127,7 +154,7 @@ async fn serve(
         Some(acceptor) => {
             stream.write_all(b"S").await?;
             match greeted(&acceptor, stream).await {
-                Ok(stream) => return open(stream, Met::Tls, &tell).await,
+                Ok(stream) => return over_tls(stream, then, &tell).await,
                 Err(ended) => ended,
             }
         }
@@ -138,24 +165,54 @@ async fn serve(
 }
 
 /// Returns `stream` over TLS, once its client has taken the server's certificate and asked for its connection.
-async fn greeted(
-    acceptor: &TlsAcceptor,
-    stream: TcpStream,
-) -> io::Result<impl AsyncRead + AsyncWrite + Unpin> {
+async fn greeted(acceptor: &TlsAcceptor, stream: TcpStream) -> io::Result<TlsStream<TcpStream>> {
     let mut stream = acceptor.accept(stream).await?;
     message(&mut stream).await?;
     Ok(stream)
 }
 
-/// Lets the client of `stream` in, tells that it was as `met`, and reads what it says, unanswered, until it goes.
+/// Opens the connection of `stream` over TLS, does `then` with what its client says, and reads the rest, unanswered, until it goes.
+async fn over_tls(
+    mut stream: TlsStream<TcpStream>,
+    then: Then,
+    tell: &UnboundedSender<Met>,
+) -> io::Result<()> {
+    let_in(&mut stream, Met::Tls, tell).await?;
+    match then {
+        Then::Silent => {}
+        Then::Spoils => {
+            stream.read_u8().await?;
+            // Under the TLS, whose own writer would encrypt it.
+            stream.get_mut().0.write_all(SPOILED).await?;
+        }
+    }
+    unanswered(stream).await
+}
+
+/// Opens the connection of `stream`, which is as `met`, and reads what its client says, unanswered, until it goes.
 async fn open(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
+    met: Met,
+    tell: &UnboundedSender<Met>,
+) -> io::Result<()> {
+    let_in(&mut stream, met, tell).await?;
+    unanswered(stream).await
+}
+
+/// Lets the client of `stream` in, and tells that it was as `met`.
+async fn let_in(
+    stream: &mut (impl AsyncWrite + Unpin),
     met: Met,
     tell: &UnboundedSender<Met>,
 ) -> io::Result<()> {
     stream.write_all(OPEN).await?;
     stream.flush().await?;
     let _ = tell.send(met);
+    Ok(())
+}
+
+/// Reads what the client of `stream` says, and answers nothing, until it goes.
+async fn unanswered(mut stream: impl AsyncRead + Unpin) -> io::Result<()> {
     tokio::io::copy(&mut stream, &mut tokio::io::sink()).await?;
     Ok(())
 }

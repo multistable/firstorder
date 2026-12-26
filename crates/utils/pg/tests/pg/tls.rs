@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A connection over TLS: which addresses ask for one that is taken, and which server it then believes.
+//!
+//! One case has no test here: a server whose certificate names the address's own host and is signed by a root of the system's, another than the address names. It is not refused, since this version of the driver believes the system's roots too, as `src/tls.rs` says; so no test can hold that it is.
 
 use std::time::Duration;
 
@@ -48,13 +50,18 @@ fn checked(file: &TestAuthority) -> String {
     format!("&sslmode=verify-full&sslrootcert={}", file.path().display())
 }
 
-/// Opens the database at `address`, and returns why it was not opened.
-async fn unopened(address: &Address) -> Option<Failure> {
+/// Opens the database at `address`.
+async fn opened(address: &Address) -> Result<Database, Failure> {
     let timeouts = Timeouts {
         lock: Duration::from_secs(1),
         idle: Duration::from_secs(1),
     };
-    Database::open(address, timeouts).await.err()
+    Database::open(address, timeouts).await
+}
+
+/// Opens the database at `address`, and returns why it was not opened.
+async fn unopened(address: &Address) -> Option<Failure> {
+    opened(address).await.err()
 }
 
 /// Returns why a text of [`HOST`] with the parameters `asked` is not read.
@@ -83,12 +90,12 @@ async fn a_server_is_believed_by_the_named_authority_and_its_own_name() {
     assert_eq!(server.met().await, Some(Met::Tls));
 }
 
-/// A server is refused whose certificate another authority signed than the one that the address names, though that other takes its name.
+/// A server is refused whose certificate is signed by an authority that neither the address nor the system names, though that authority takes the name of the one that the address names.
 ///
-/// Scenario: a stand-in server shows a certificate for `db.example`, signed by an authority of another name than the one whose certificate the address names; then one signed by an authority of the same name, with a key of its own.
+/// Scenario: a stand-in server shows a certificate for `db.example`, signed by an authority that the test made, of another name than the one whose certificate the address names; then one signed by an authority of the same name, with a key of its own.
 ///
 /// Expected behavior:
-/// - neither opens the database: `Failure::Reported` with no code, since a server was reached, whose words say of the first that who issued the certificate is not known, and of the second that its signature is bad;
+/// - neither opens the database: `Failure::Unbelieved`, since a server was reached and its certificate refused, whose words say of the first that who issued the certificate is not known, and of the second that its signature is bad;
 /// - each server was refused before a connection was opened.
 #[tokio::test]
 async fn a_server_of_another_authority_is_refused() {
@@ -105,8 +112,7 @@ async fn a_server_of_another_authority_is_refused() {
 
         assert_eq!(
             failure,
-            Some(Failure::Reported {
-                code: None,
+            Some(Failure::Unbelieved {
                 words: format!(
                     "error communicating with database: invalid peer certificate: {why}"
                 ),
@@ -121,7 +127,7 @@ async fn a_server_of_another_authority_is_refused() {
 /// Scenario: a stand-in server shows a certificate for `other.example`, signed by the authority whose certificate the address of `db.example` names.
 ///
 /// Expected behavior:
-/// - the database is not opened: `Failure::Reported` with no code, whose words say that the certificate is not valid for the name `db.example`;
+/// - the database is not opened: `Failure::Unbelieved`, whose words say that the certificate is not valid for the name `db.example`;
 /// - the server was refused before a connection was opened.
 #[tokio::test]
 async fn a_server_whose_certificate_names_another_host_is_refused() {
@@ -135,13 +141,34 @@ async fn a_server_whose_certificate_names_another_host_is_refused() {
 
     assert_eq!(
         failure,
-        Some(Failure::Reported {
-            code: None,
+        Some(Failure::Unbelieved {
             words: "error communicating with database: invalid peer certificate: certificate not valid for name \"db.example\"; certificate is only valid for DnsName(\"other.example\")"
                 .to_owned(),
         })
     );
     assert_eq!(server.met().await, Some(Met::Refused));
+}
+
+/// A connection that breaks over TLS once its server was believed is lost, and is no refused certificate, so that a caller tries again, or says that it does not know what was kept.
+///
+/// Scenario: a stand-in server shows a certificate for `db.example` that the authority named by the address signed, opens the connection, and answers what is said over it with a record that does not decrypt; a database is opened there, and a transaction begun on it.
+///
+/// Expected behavior:
+/// - the database is opened, over TLS;
+/// - the transaction is not begun: `Failure::Lost`.
+#[tokio::test]
+async fn a_connection_that_breaks_once_its_server_was_believed_is_lost() {
+    let authority = authority();
+    let file = TestAuthority::write(&authority.pem()).unwrap();
+    let mut server = TestServer::spoiling(&proof(HOST, &authority))
+        .await
+        .unwrap();
+
+    let database = opened(&address(&server, &checked(&file))).await.unwrap();
+    let failure = database.begin().await.err();
+
+    assert_eq!(server.met().await, Some(Met::Tls));
+    assert_eq!(failure, Some(Failure::Lost));
 }
 
 /// A server that speaks no TLS is refused where the address asks for a server that is checked, and is never spoken to plain in its place.
@@ -254,7 +281,7 @@ fn an_address_that_names_no_authority_to_check_the_server_against_is_not_read() 
 
 /// An address whose authority's file is not there, or holds no certificate that reads, is not read, so that the server is never checked against the system's roots alone.
 ///
-/// Scenario: addresses are read that ask for `verify-full` and name a file that is not there, one that holds nothing, one that holds words, and one that holds an authority's certificate and then one that is cut short; then one that names a file of a certificate that reads and, after it, by each other name that the driver reads it by, the file that is not there.
+/// Scenario: addresses are read that ask for `verify-full` and name a file that is not there, one that holds nothing, one that holds words, and one that holds an authority's certificate and then one that is cut short; then files whose PEM is whole and whose content is no certificate: a few bytes between the two marks, the two marks alone, an authority's certificate that lost one of its lines, and one that reads with the few bytes after it; then one that names a file of a certificate that reads and, after it, by each other name that the driver reads it by, the file that is not there.
 ///
 /// Expected behavior:
 /// - each is `Unread::AuthorityUnread`;
@@ -264,7 +291,17 @@ fn an_address_whose_authority_does_not_read_is_not_read() {
     let absent = "/firstorder-no-such-folder/authority.pem";
     let certificate = authority().pem();
     let cut = format!("{certificate}-----BEGIN CERTIFICATE-----\nMIIB\n");
-    let files = ["", "no certificate", &cut].map(|text| TestAuthority::write(text).unwrap());
+    let framed = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+    let marks = "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n";
+    let lost: String = certificate
+        .split_inclusive('\n')
+        .enumerate()
+        .filter(|(line, _)| *line != 2)
+        .map(|(_, text)| text)
+        .collect();
+    let followed = format!("{certificate}{framed}");
+    let files = ["", "no certificate", &cut, framed, marks, &lost, &followed]
+        .map(|text| TestAuthority::write(text).unwrap());
     let good = TestAuthority::write(&certificate).unwrap();
     let good = good.path().display();
     let mut asked = vec![format!("sslrootcert={absent}")];
