@@ -36,7 +36,7 @@ where
                     Ok(Path(org)) => {
                         whole(
                             "settings".to_owned(),
-                            Endpoint::Object,
+                            Endpoint::Read,
                             settings_of(stores, org, headers),
                         )
                         .await
@@ -62,6 +62,6 @@ async fn settings_of<S: Store, A: access::Store>(
     };
     match work.await {
         Ok(object) => answered("settings", object),
-        Err(stop) => refused("settings", Endpoint::Object, stop),
+        Err(stop) => refused("settings", Endpoint::Read, stop),
     }
 }

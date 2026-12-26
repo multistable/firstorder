@@ -53,6 +53,13 @@ impl SettingsSpec {
     /// A value that the spec gives is in force as it is, and is no default, though it be the program's own.
     #[must_use]
     pub fn in_force(&self, default: &Settings) -> (Settings, BTreeMap<String, InForce>) {
+        // Taken apart whole, so that a field that the spec gains is told as a default too.
+        let Self {
+            name,
+            working_days,
+            zone,
+            unseen_ask_after_hours,
+        } = self.clone();
         let mut defaults = BTreeMap::new();
         let mut taken = |name: &str, value: Value| {
             defaults.insert(
@@ -63,21 +70,21 @@ impl SettingsSpec {
                 },
             );
         };
-        let name = self.name.clone().unwrap_or_else(|| {
+        let name = name.unwrap_or_else(|| {
             taken("name", Value::from(default.name.as_str()));
             default.name.clone()
         });
-        let working_days = self.working_days.clone().unwrap_or_else(|| {
+        let working_days = working_days.unwrap_or_else(|| {
             // Days are names, which are always written; the default is never taken.
             let days = serde_json::to_value(&default.working_days).unwrap_or_default();
             taken("working_days", days);
             default.working_days.clone()
         });
-        let zone = self.zone.clone().unwrap_or_else(|| {
+        let zone = zone.unwrap_or_else(|| {
             taken("zone", Value::from(default.zone.as_str()));
             default.zone.clone()
         });
-        let unseen_ask_after_hours = self.unseen_ask_after_hours.unwrap_or_else(|| {
+        let unseen_ask_after_hours = unseen_ask_after_hours.unwrap_or_else(|| {
             let hours = default.unseen_ask_after_hours;
             taken("unseen_ask_after_hours", Value::from(hours.get()));
             hours
