@@ -4,24 +4,18 @@
 mod refused;
 mod sent;
 
-use client::testing::Answering;
-use client::{Filed, Response, Stop, found};
+use client::testing::{Answering, response};
+use client::{Filed, Stop, found};
 use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Sample};
 
-use firstorder_cli::testing::{self, program};
+use firstorder_cli::testing::{self, next_lines, program};
 
 /// Returns the server that answers `answers`, in their order, each body with `usage` as what the client says where it is no envelope.
 fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Answering {
-    let unread = Stop::new(Code::Usage, "No envelope.", "Mend the address.");
-    let answers = answers.into_iter().map(|answer| {
-        answer.map(|body| Response {
-            body,
-            unread: unread.clone(),
-        })
-    });
+    let answers = answers.into_iter().map(|answer| answer.map(response));
     Answering::new(answers.collect())
 }
 
@@ -72,14 +66,8 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
     assert_eq!(said["command"], "firstorder card create");
     assert_eq!(said["args"], json!({"card": card, "key": "k1"}));
     assert_eq!(said["result"], committed);
-    let next: Vec<&str> = said["next_actions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|action| action["command"].as_str().unwrap())
-        .collect();
     assert_eq!(
-        next,
+        next_lines(&said),
         [
             format!("firstorder card show {card}"),
             format!("firstorder card move {card} <role>")
@@ -176,13 +164,7 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
         if let Some(fix) = fix {
             let given = said["fix"].as_str().unwrap_or_default();
             assert!(given.starts_with(fix), "{line}: {given}");
-            let next: Vec<&str> = said["next_actions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|action| action["command"].as_str().unwrap())
-                .collect();
-            assert_eq!(next, ["firstorder describe"], "{line}");
+            assert_eq!(next_lines(&said), ["firstorder describe"], "{line}");
         }
     }
     assert_eq!(server.calls(), Vec::<Value>::new());

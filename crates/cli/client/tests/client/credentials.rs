@@ -7,15 +7,29 @@ use std::ffi::OsString;
 use firstorder_client::{Filed, Source, Stop, found};
 use wire::{Code, Credentials};
 
-/// Returns the credentials file at `/home/ada/.config/firstorder/credentials.toml`, read, naming the server at port 7171 and the token `fo_laptop_acme_file`.
-fn read() -> Filed {
+/// Where these tests' credentials file stands.
+const PATH: &str = "/home/ada/.config/firstorder/credentials.toml";
+
+/// The address that these tests' credentials file names, where the address is not what is tested.
+const ADDRESS: &str = "http://127.0.0.1:7171";
+
+/// The token that these tests' credentials file holds, where the token is not what is tested.
+const TOKEN: &str = "fo_laptop_acme_file";
+
+/// Returns the credentials file at [`PATH`], read, naming the server at `url` and holding `token`.
+fn filed(url: &str, token: &str) -> Filed {
     Filed::Read {
-        path: "/home/ada/.config/firstorder/credentials.toml".to_owned(),
+        path: PATH.to_owned(),
         credentials: Credentials {
-            url: "http://127.0.0.1:7171".to_owned(),
-            token: "fo_laptop_acme_file".to_owned(),
+            url: url.to_owned(),
+            token: token.to_owned(),
         },
     }
+}
+
+/// Returns the credentials file at [`PATH`], read, naming the server at [`ADDRESS`] and holding [`TOKEN`].
+fn read() -> Filed {
+    filed(ADDRESS, TOKEN)
 }
 
 /// Returns the code and the sentence of `stop`.
@@ -74,11 +88,11 @@ fn the_address_and_the_token_come_from_one_place() {
         )
     );
 
-    let filed = found(None, None, file).unwrap();
+    let no_variable = found(None, None, file).unwrap();
     let token_alone = found(None, variable("fo_laptop_beta_env"), file).unwrap();
 
-    let from_file = Source::File("/home/ada/.config/firstorder/credentials.toml".to_owned());
-    for server in [filed, token_alone] {
+    let from_file = Source::File(PATH.to_owned());
+    for server in [no_variable, token_alone] {
         assert_eq!(
             (server.url(), server.token(), server.source()),
             ("http://127.0.0.1:7171", "fo_laptop_acme_file", &from_file)
@@ -96,14 +110,13 @@ fn the_address_and_the_token_come_from_one_place() {
 /// - each address is `usage`, naming its variable or its file.
 #[test]
 fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
-    let path = "/home/ada/.config/firstorder/credentials.toml";
     let variable = |text: &str| Some(OsString::from(text));
     let refused = [
-        found(None, None, || Filed::Missing(Some(path.to_owned()))),
+        found(None, None, || Filed::Missing(Some(PATH.to_owned()))),
         found(None, None, || Filed::Missing(None)),
-        found(None, None, || Filed::Open(path.to_owned())),
+        found(None, None, || Filed::Open(PATH.to_owned())),
         found(None, None, || Filed::Unread {
-            path: path.to_owned(),
+            path: PATH.to_owned(),
             why: "it is a folder.".to_owned(),
         }),
         found(variable("http://user@10.0.0.1:7000"), None, read),
@@ -113,13 +126,7 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
         found(variable("http://host"), None, read),
         found(variable("http://127.0.0.1:0"), None, read),
         found(variable("http://127.0.0.1:7171?at=1"), None, read),
-        found(None, None, || Filed::Read {
-            path: path.to_owned(),
-            credentials: Credentials {
-                url: "http://127.0.0.1:7171/v1".to_owned(),
-                token: "fo_laptop_acme_file".to_owned(),
-            },
-        }),
+        found(None, None, || filed("http://127.0.0.1:7171/v1", TOKEN)),
     ];
     let said: Vec<(Code, String)> = refused
         .iter()
@@ -129,10 +136,10 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
     assert_eq!(
         said,
         [
-            (Code::NotSignedIn, format!("No server is named: `FIRSTORDER_URL` is not set, and no credentials file is at `{path}`.")),
+            (Code::NotSignedIn, format!("No server is named: `FIRSTORDER_URL` is not set, and no credentials file is at `{PATH}`.")),
             (Code::NotSignedIn, "No server is named: `FIRSTORDER_URL` is not set, and the environment names no folder to look for a credentials file in.".to_owned()),
-            (Code::NotSignedIn, format!("The credentials file at `{path}` may be read or written by others than its owner, so it is not read.")),
-            (Code::NotSignedIn, format!("The credentials file at `{path}` is not read: it is a folder.")),
+            (Code::NotSignedIn, format!("The credentials file at `{PATH}` may be read or written by others than its owner, so it is not read.")),
+            (Code::NotSignedIn, format!("The credentials file at `{PATH}` is not read: it is a folder.")),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
@@ -140,7 +147,7 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
-            (Code::Usage, format!("The address that the credentials file at `{path}` holds is no `http://<host>:<port>`.")),
+            (Code::Usage, format!("The address that the credentials file at `{PATH}` holds is no `http://<host>:<port>`.")),
         ]
     );
 }
@@ -153,22 +160,14 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
 /// - each is `usage`, saying that the token cannot be carried in a header, naming `FIRSTORDER_TOKEN` or the file.
 #[test]
 fn a_token_that_no_header_can_carry_is_refused_before_any_call() {
-    let path = "/home/ada/.config/firstorder/credentials.toml";
-    let filed = |token: &str| Filed::Read {
-        path: path.to_owned(),
-        credentials: Credentials {
-            url: "http://127.0.0.1:7171".to_owned(),
-            token: token.to_owned(),
-        },
-    };
     let refused = [
         found(
             Some("http://10.0.0.1:7000".into()),
             Some("fo_laptop\nxxxx".into()),
             read,
         ),
-        found(None, None, || filed("fo_laptop\rxxxx")),
-        found(None, None, || filed("fo_laptop\0xxxx")),
+        found(None, None, || filed(ADDRESS, "fo_laptop\rxxxx")),
+        found(None, None, || filed(ADDRESS, "fo_laptop\0xxxx")),
     ];
     let said: Vec<(Code, String)> = refused
         .iter()
@@ -178,7 +177,7 @@ fn a_token_that_no_header_can_carry_is_refused_before_any_call() {
     let file = (
         Code::Usage,
         format!(
-            "The token that the credentials file at `{path}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
+            "The token that the credentials file at `{PATH}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
         ),
     );
     assert_eq!(
@@ -201,7 +200,6 @@ fn a_token_that_no_header_can_carry_is_refused_before_any_call() {
 /// - neither holds `d3bug`, whatever its case.
 #[test]
 fn a_token_that_names_no_organisation_is_refused_before_any_call() {
-    let path = "/home/ada/.config/firstorder/credentials.toml";
     let sentence = |whence: &str| {
         format!(
             "The token that {whence} holds is no token of ours: its text names no organisation."
@@ -214,9 +212,9 @@ fn a_token_that_names_no_organisation_is_refused_before_any_call() {
                 .to_owned(),
         ),
         (
-            sentence(&format!("the credentials file at `{path}`")),
+            sentence(&format!("the credentials file at `{PATH}`")),
             format!(
-                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or write the credentials file with `firstorder serve --policy <folder> --first-token <path>`, `<path>` being `{path}`."
+                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or write the credentials file with `firstorder serve --policy <folder> --first-token <path>`, `<path>` being `{PATH}`."
             ),
         ),
     ];
@@ -233,13 +231,7 @@ fn a_token_that_names_no_organisation_is_refused_before_any_call() {
                 Some(token.into()),
                 read,
             ),
-            found(None, None, || Filed::Read {
-                path: path.to_owned(),
-                credentials: Credentials {
-                    url: "http://127.0.0.1:7171".to_owned(),
-                    token: token.to_owned(),
-                },
-            }),
+            found(None, None, || filed(ADDRESS, token)),
         ];
 
         for (found, (sentence, fix)) in refused.iter().zip(&places) {
@@ -261,15 +253,10 @@ fn a_token_that_names_no_organisation_is_refused_before_any_call() {
 /// - neither fix names a scheme.
 #[test]
 fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
-    let path = "/home/ada/.config/firstorder/credentials.toml";
     let refused = [
         found(Some("https://board.example.com".into()), None, read),
-        found(None, None, || Filed::Read {
-            path: path.to_owned(),
-            credentials: Credentials {
-                url: "HTTPS://board.example.com:7443".to_owned(),
-                token: "fo_laptop_acme_file".to_owned(),
-            },
+        found(None, None, || {
+            filed("HTTPS://board.example.com:7443", TOKEN)
         }),
     ];
 
@@ -280,7 +267,7 @@ fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
     };
     for (found, whence) in refused.iter().zip([
         "`FIRSTORDER_URL`".to_owned(),
-        format!("the credentials file at `{path}`"),
+        format!("the credentials file at `{PATH}`"),
     ]) {
         let stop = found.as_ref().unwrap_err();
         assert_eq!(said(stop), (Code::Usage, sentence(&whence)));
@@ -297,29 +284,22 @@ fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
 /// - each holds the address or the path, and no byte of either token.
 #[test]
 fn no_debug_writes_the_token() {
-    let path = "/home/ada/.config/firstorder/credentials.toml";
-    let filed = || Filed::Read {
-        path: path.to_owned(),
-        credentials: Credentials {
-            url: "http://127.0.0.1:7171".to_owned(),
-            token: "fo_laptop_acme_d3bugfilexxxx".to_owned(),
-        },
-    };
+    let holding = || filed(ADDRESS, "fo_laptop_acme_d3bugfilexxxx");
     let from_variables = found(
         Some("http://10.0.0.1:7000".into()),
         Some("fo_laptop_acme_d3bugenvxxxx".into()),
-        filed,
+        holding,
     )
     .unwrap();
-    let from_file = found(None, None, filed).unwrap();
+    let from_file = found(None, None, holding).unwrap();
 
     let written = [
         (format!("{from_variables:?}"), "http://10.0.0.1:7000"),
         (format!("{from_variables:#?}"), "http://10.0.0.1:7000"),
         (format!("{from_file:?}"), "http://127.0.0.1:7171"),
         (format!("{from_file:#?}"), "http://127.0.0.1:7171"),
-        (format!("{:?}", filed()), path),
-        (format!("{:#?}", filed()), path),
+        (format!("{:?}", holding()), PATH),
+        (format!("{:#?}", holding()), PATH),
     ];
 
     for (text, holds) in written {

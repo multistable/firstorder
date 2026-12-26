@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a card command offers to run next once the server refused it, code by code.
 
-use serde_json::Value;
+use firstorder_cli::testing::next_lines;
 use wire::{Code, Envelope, Refusal};
 
 use super::{answered, recording};
@@ -31,9 +31,9 @@ fn offered(line: &str, code: Code) -> Vec<String> {
         serde_json::to_value(code).unwrap(),
         "{line}"
     );
-    let next: &Vec<Value> = said["next_actions"].as_array().unwrap();
-    next.iter()
-        .map(|action| action["command"].as_str().unwrap().to_owned())
+    next_lines(&said)
+        .into_iter()
+        .map(ToOwned::to_owned)
         .collect()
 }
 

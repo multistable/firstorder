@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a card command prints of its line, and its line to run again: held for each card command of the list, whose form says what is owed and no caller can read; and for one of the test's own that takes a card's words, a flag alone and a value that a shell would part, since no command of the list takes all three.
 
-use client::testing::Answering;
-use client::{Read, Response, Stop};
+use client::testing::{Answering, response};
+use client::{Read, Stop};
 use serde_json::{Map, Value, json};
 use wire::board::{CommentId, Committed, Note};
 use wire::{Code, Envelope, Level, Sample};
@@ -201,10 +201,7 @@ fn unprinted(command: &Command, line: &str) -> (Vec<String>, usize) {
         .unwrap_or_else(|unread| panic!("{line:?}: {unread:?}"));
     let committed = Committed::samples().remove(0);
     let body = Envelope::answered("card", committed, Vec::new());
-    let server = Answering::new(vec![Ok(Response {
-        body: serde_json::to_vec(&body).unwrap(),
-        unread: Stop::new(Code::Usage, "No envelope.", "Mend the address."),
-    })]);
+    let server = Answering::new(vec![Ok(response(serde_json::to_vec(&body).unwrap()))]);
     let program = Program {
         transport: &server,
         ..program()
