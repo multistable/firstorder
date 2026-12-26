@@ -172,8 +172,10 @@ def unfit_for_macos(target: str) -> Unfit:
         ),
         *(
             (
-                f"a Mach-O program whose first load command states a size of {size}, less "
-                "than its own two fields take",
+                (
+                    f"a Mach-O program whose first load command states a size of {size}, less "
+                    "than its own two fields take"
+                ),
                 mach_o(cpu, [struct.pack("<II", 1, size), whole, oldest, main]),
                 f"holds a load command whose stated size is {size}, and",
             )
@@ -256,8 +258,10 @@ def binary_cases(release: Release) -> Cases:
             unmet(mac, stand_in_binary(mac["target"], (10, 12))) is None,
         ),
         (
-            "a macOS program with a load command of 8 bytes, its own two fields and nothing "
-            "more, is held",
+            (
+                "a macOS program with a load command of 8 bytes, its own two fields and nothing "
+                "more, is held"
+            ),
             unmet(
                 mac,
                 mach_o(
