@@ -134,7 +134,7 @@ allow_attributes_without_reason = "deny"
 # A closed set of cases is matched in full.
 wildcard_enum_match_arm = "deny"
 match_wildcard_for_single_variants = "deny"
-# No panic outside tests; `clippy.toml` admits them in tests.
+# These forms of a panic are refused, but under an `#[expect]` that says why no input reaches it, and in a test where `clippy.toml` admits them: `.agents/skills/coding-style/references/failure.md`.
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
