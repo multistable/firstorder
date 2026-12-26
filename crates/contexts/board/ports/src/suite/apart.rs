@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; an organisation's lines wait for its own head alone; and the lock that waits for no other unit finds its own organisation's card alone.
+//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; an organisation's lines wait for its own head alone; the lock that waits for no other unit finds its own organisation's card alone; and, in `reads`, what a unit reads of its own organisation alone.
+
+mod reads;
 
 use std::num::{NonZeroU16, NonZeroU32};
 use std::slice;
@@ -8,12 +10,14 @@ use wire::board::{BoardId, CommandKey, Target};
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    OTHER, board, card, case, created, created_on, kept_policy, linked, linked_to, organisation,
-    policy, read, sure, unlinked, written,
+    OTHER, board, card, created, created_on, kept_policy, linked, linked_to, organisation, policy,
+    read, sure, unlinked, written,
 };
 use crate::suite::receipts::{actor, kept, key, sent, under};
 use crate::suite::waits::answered;
-use crate::{Failure, Fed, Read, Replay, Store, Wanted};
+use crate::{Failure, Fed, NOT_ITS_ORGANISATIONS, Read, Replay, Store, Wanted};
+
+pub use reads::each_organisations_policy_facts_and_revisions_are_its_own;
 
 /// One card's id lives in two organisations, each with its own head, its own numbers of lines, cards and policies, and its own links.
 ///
@@ -161,10 +165,10 @@ pub async fn a_commands_key_is_its_organisations_alone<S: Stores>(stores: &S) {
 
 /// A unit of another organisation's store, or of a database bound to none, is `Misused` by the store, at every call that takes a unit, and writes nothing.
 ///
-/// Scenario: on one database, the store's organisation and `beta` each keep a policy of the board `main`. For each call of the store that takes a unit, two units are handed to `beta`'s store: one that the store's own began and brought, through its own calls, to the step at which the call takes a unit (its card locked before `lines`; its time read before `facts`; its board and its card locked and its time read before `append`; its key locked and its time read before `keep_receipt`), so that the one thing wrong with it is whose it is; and one begun on the database bound to no organisation, which no store brings to a step, so that `lines`, `facts`, `append` and `keep_receipt` refuse it for its order as well. Then each follows its log.
+/// Scenario: on one database, the store's organisation and `beta` each keep a policy of the board `main`. For each call of the store that takes a unit, two units are handed to `beta`'s store: one that the store's own began and brought, through its own calls, to the step at which the call takes a unit (its card locked before `lines`; its time read before `facts`; its board and its card locked and its time read before `append`; its key locked and its time read before `keep_receipt`), so that the one thing wrong with it is whose it is; and one begun on the database bound to no organisation, which no store brings to a step, so that `lines`, `facts`, `append` and `keep_receipt` could refuse it for its order as well. Then each follows its log.
 ///
 /// Expected behavior:
-/// - every call, with either unit, is `Misused`;
+/// - every call, with either unit, is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - neither log holds a line.
 ///
 /// # Panics
@@ -209,12 +213,13 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
                 10 => theirs.lock_if_free(unit, card(1)).await.err(),
                 _ => theirs.policy(unit).await.err(),
             };
-            refused.push(case(failure.as_ref()));
+            refused.push(failure);
         }
     }
     let logs = (logged(&ours).await, logged(&theirs).await);
 
-    assert_eq!(refused, [Some("Misused"); 24]);
+    let not_its = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
+    assert_eq!(refused, vec![not_its; 24]);
     assert_eq!(logs, ((Vec::new(), None), (Vec::new(), None)));
 }
 

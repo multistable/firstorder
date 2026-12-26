@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer and whom they are for alone, the card's engineer among them.
+//! A card's view, as each caller reads it: private words for their writer and whom they are for alone, the card's engineer among them; and the card's channel and its owner, for everyone.
 
 use firstorder_board_application::{Engineer, Presence, card_named, commit, view};
 use wire::Sample;
@@ -183,6 +183,47 @@ async fn private_words_for_the_engineer_are_the_cards_engineers() {
             (&comment.to, comment.private),
             (&Addressee::Engineer.into(), true)
         );
+    }
+}
+
+/// A card's view shows the channel that the card came through and its owner, to whoever reads the card.
+///
+/// Scenario: a guest creates the card 1 through `direct`, whose owner is the policy's first; then the card is read, and viewed by an engineer and by the guest.
+///
+/// Expected behavior:
+/// - each sees `direct`, and the first owner as the card's owner, where its reporter is the guest.
+#[tokio::test]
+async fn a_card_shows_its_channel_and_its_owner() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let judging = judging(&["main"]);
+    let guest = Caller::Person {
+        actor: ActorId::numbered(0xe003),
+        role: Role::Guest,
+        surface: Surface::Page,
+    };
+    commit(
+        &store,
+        &judging,
+        given::card(1),
+        &given::untaken(1),
+        &guest,
+        &given::key("create-1"),
+        None,
+    )
+    .await
+    .unwrap();
+
+    let read = card_named(&store, &judging, &given::card(1).to_string())
+        .await
+        .unwrap();
+    empty.remove().await.unwrap();
+
+    for reader in [given::caller(), guest.clone()] {
+        let view = view(read.clone(), &judging, &reader).unwrap();
+        assert_eq!(view.channel.unwrap().as_str(), "direct");
+        assert_eq!(view.owner, Some(given::first_owner()));
+        assert_eq!(view.reporter, *guest.actor());
     }
 }
 

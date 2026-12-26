@@ -18,7 +18,7 @@ mod refusal;
 mod sample;
 mod time;
 
-/// The log's shapes: an entry, one line of the log, and the one sum of its events, each case the payload of the context that states it. The module stands above the contexts' modules: it reads the board's and the flow's, and none of them reads it. Its files stand in `src/log/`, and it has no file of its own, since this folder holds as many files as a folder may.
+/// The log's shapes: an entry, one line of the log, and the one sum of its events, each case the payload of the context that states it. The module stands above the contexts' modules: it reads the board's, the flow's and access's, and none of them reads it. Its files stand in `src/log/`, and it has no file of its own, since this folder holds as many files as a folder may.
 pub mod log {
     mod entry;
     mod event;
@@ -46,13 +46,16 @@ pub mod landing {
     };
 }
 
-/// The endpoints that `serve` answers for the cards: each one's path, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads; and the commands that it takes, read from the one list of them. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
 pub mod endpoints {
     mod cards;
+    mod table;
 
     pub use cards::{
-        CARD, COMMAND, CREATE, EXPECT, KEY, LIMIT, TOKEN, commands, create, read, revision,
+        CARD, CARD_AT, COMMAND, COMMAND_AT, CREATE, CREATE_AT, EXPECT, KEY, LIMIT, TOKEN, commands,
+        create, read, revision,
     };
+    pub use table::{Address, Asks, Endpoint, Method, Query, Shape, Takes, declared};
 }
 
 /// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, and how it is judged; and a board as an object, the first collection. Their files stand in `src/object/`, and it has no file of its own, as the log has none.
@@ -82,13 +85,13 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
     mod saying;
     mod served;
 
-    pub use credentials::Credentials;
+    pub use credentials::{Credentials, organisation_of};
     pub use saying::Saying;
     pub use served::Served;
 }
@@ -112,6 +115,6 @@ pub use open::{Grows, Open};
 pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
-pub use serve::{Credentials, Saying, Served};
+pub use serve::{Credentials, Saying, Served, organisation_of};
 pub use time::Time;
 pub use tree::{Level, Listed, Listing};

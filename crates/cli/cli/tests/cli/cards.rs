@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
+//! The card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
+
+mod refused;
+mod sent;
 
 use client::testing::Answering;
 use client::{Filed, Response, Stop, found};
@@ -31,11 +34,6 @@ fn nothing_answered() -> Stop {
     )
 }
 
-/// Returns the first of the samples of `T`.
-fn sample<T: Sample>() -> T {
-    T::samples().remove(0)
-}
-
 /// Returns the server's envelope that answers `result`.
 fn answering<R: serde::Serialize>(result: R) -> Vec<u8> {
     serde_json::to_vec(&Envelope::answered("card", result, Vec::new())).unwrap()
@@ -60,7 +58,7 @@ fn answered(line: &str, server: &Answering) -> (u8, Value) {
 /// - the line printed is what the create wrote, `newer` with it, with the card's id and `k1` as its arguments, and `card show` of it to run first, then `card move`; exit 0.
 #[test]
 fn card_create_creates_the_card_of_its_key_and_prints_it() {
-    let mut committed = serde_json::to_value(sample::<Committed>()).unwrap();
+    let mut committed = serde_json::to_value(Committed::sample()).unwrap();
     committed["newer"] = json!({"what": "a field of a newer server"});
     let server = recording(vec![Ok(answering(committed.clone()))]);
     let card = "8606a6b6-44e6-8a90-b72b-d0ff8958d04a";
@@ -99,11 +97,7 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
 /// - the two links under `k9` are the same command.
 #[test]
 fn the_same_line_under_the_same_key_is_the_same_command() {
-    let server = recording(
-        (0..5)
-            .map(|_| Ok(answering(sample::<Committed>())))
-            .collect(),
-    );
+    let server = recording((0..5).map(|_| Ok(answering(Committed::sample()))).collect());
     let create = "card create --title Flaky --key k9";
     let linking = "card link ABC-1 --kind pull --address multistable/firstorder#12 --key k9";
 
@@ -200,7 +194,7 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
 ///
 /// Expected behavior:
 /// - the first is the transport's `away`, its sentence and its fix, exit 7, with `card move ABC-1 working --key k1` and then `describe` to run next;
-/// - the second is the server's refusal, its sentence, `since` and its fix, exit 4, with `describe` alone to run next.
+/// - the second is the server's refusal, its sentence, `since` and its fix, exit 4, with `card show ABC-1` and then `describe` to run next, since its fix sends the caller to the card.
 #[test]
 fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     let refused = json!({
@@ -221,6 +215,10 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
         "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+    });
+    let show = json!({
+        "command": "firstorder card show ABC-1",
+        "description": "Give the card named after these words, by its id or its key, as the server answers it.",
     });
     let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
 
@@ -244,7 +242,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "args": args,
         "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "since": 3},
         "fix": "The server's fix.",
-        "next_actions": [describe],
+        "next_actions": [show, describe],
     });
     assert_eq!((exit, said), (4, expected));
 }
@@ -273,12 +271,14 @@ fn move_and_link_send_the_revision_that_they_expect() {
         assert_eq!(call["expect"], 3, "{call}");
     }
     assert_eq!(moved.0, 7);
+    assert_eq!(moved.1["error"]["code"], "away");
     assert_eq!(moved.1["args"]["expect"], 3);
     assert_eq!(
         first(&moved.1),
         "firstorder card move ABC-1 working --expect 3 --key k5"
     );
     assert_eq!(linked.0, 7);
+    assert_eq!(linked.1["error"]["code"], "away");
     assert_eq!(linked.1["args"]["expect"], 3);
     assert_eq!(
         first(&linked.1),

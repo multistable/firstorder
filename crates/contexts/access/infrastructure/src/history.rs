@@ -12,7 +12,7 @@ pub const HISTORY: &str = "access_migrations";
 /// The id of the organisation whose rows a release before this one kept, which named no organisation: the one organisation that each such release served. The migration that gave access's tables the key gives each of those rows this id.
 pub const LOCAL: &str = "local";
 
-/// Runs each migration of access, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again. The migrations grant the database roles of `roles`, the callers' and the platform's, what each may do of access's tables, as access's page states it. A server that runs as one role, as the migrations' role, names that role for both, as the role that its database names.
+/// Runs each migration of access, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again. The migrations grant the database roles of `roles`, the callers' and the platform's, what each may do of access's tables, as access's page states it. A server that runs as one role, as the migrations' database role, names that role for both, as the role that its database names.
 ///
 /// # Errors
 ///

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The card view: a card as the endpoint `GET /v1/cards/{card}` answers it, folded from its lines.
+//! The card view: a card as the endpoint `GET /v1/orgs/{org}/cards/{card}` answers it, folded from its lines.
 //!
 //! It holds all of the card but what a person, or a rule a person set, decided of it, which it shows as the gate that the card's board gives it: whether its work waits for a person's yes.
 
@@ -9,9 +9,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{
-    ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, CheckSet,
-    Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority, Role,
-    TagAdded, Via,
+    ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, ChannelId,
+    CheckSet, Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority,
+    Role, TagAdded, Via,
 };
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
@@ -75,6 +75,12 @@ pub struct CardView {
     /// Its latest brief. Absent until one is handed in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief: Option<BriefView>,
+    /// The channel that it came through. Absent from the answer of an earlier program, which said none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<ChannelId>,
+    /// Who answers for what it asks, and for whether the outcome is right. Absent from the answer of an earlier program, which said none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<ActorId>,
 }
 
 /// Whether a card's work waits for a person's yes, as its board judges it, from a set that may grow.
@@ -229,6 +235,8 @@ impl Sample for CardView {
             asks: Vec::new(),
             checks: Vec::new(),
             brief: None,
+            channel: None,
+            owner: None,
         };
         let closed = Self {
             r#type: Some(CardType::named("feature")),
@@ -257,6 +265,8 @@ impl Sample for CardView {
                 revision: NonZeroU32::MIN,
                 at: Time::sample(),
             }),
+            channel: Some(ChannelId::direct()),
+            owner: Some(ActorId::numbered(5)),
             ..open.clone()
         };
         vec![closed, open]

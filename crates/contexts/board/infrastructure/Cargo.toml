@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-board-infrastructure"
-description = "The board's store on Postgres: the log, its head, the boards, the cards and the policies, kept by one unit at a time."
+description = "The board's store on Postgres: the log, its head, the boards, the cards and the policies, kept by one unit at a time, and its side bound to no organisation."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,14 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+# The keys of the settings that the board's migrations are told, as `migrate` tells
+# them: the names of the callers' database role and of the platform's. The check of
+# the queries' descriptions reads them here, and tells each the role that it runs as.
+# The store's test of the row rule holds them, on this one line, to the keys of `pg`'s
+# `DatabaseRoles::told`, their one home.
+[package.metadata.migrations]
+told = ["callers", "platform"]
 
 [features]
 # An empty database of the board's shape, held to the port's suite, and the means to

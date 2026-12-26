@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The committed files that are written from the types of this crate.
+//! The committed files that are written from the types of this crate, and from its table of the endpoints.
 //!
 //! Other languages read these files and never the Rust source, so a committed file that differs from its type would tell them something false. Writing and checking share one answer, [`Generated::stale`]: the example `schemas` writes the files, and the tests ask whether one is stale.
 
@@ -17,8 +17,13 @@ use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
 use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Served};
 
+mod api;
+mod bounds;
+mod nulls;
 mod shared;
 
+use bounds::{bounded, own_bounded};
+use nulls::absent;
 use shared::{REFUSAL, refusal, shared};
 
 /// A file that is written from a type.
@@ -38,11 +43,11 @@ impl Generated {
     }
 }
 
-/// Returns every file that is written from the types of this crate.
+/// Returns every file that is written from the types of this crate, and from its table of the endpoints.
 #[must_use]
 pub fn generated() -> Vec<Generated> {
     vec![
-        // Not bounded: these two published a scalar's whole number with no bounds before the pass came, and a bound added now would narrow it.
+        // `describe.json` and `dev-cases.json` are written with no call of `bounded`: their one whole number, a scalar's, is published with no bounds, and a bound added now would narrow it.
         Generated {
             path: "contracts/describe.json",
             text: written(said(schema::<Envelope<Description>>(), KEPT)),
@@ -112,6 +117,10 @@ pub fn generated() -> Vec<Generated> {
             text: written(plan()),
         },
         Generated {
+            path: "contracts/api.json",
+            text: format!("{:#}\n", api::api()),
+        },
+        Generated {
             path: REFUSAL,
             text: format!("{:#}\n", Value::Object(refusal())),
         },
@@ -135,7 +144,7 @@ fn entries() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a command's name is its route.
+/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a request's body holds the arguments alone, and its endpoint says which command they are of.
 fn commands() -> Map<String, Value> {
     let mut root = schema::<Command>();
     by_case(&mut root, "command", "args");
@@ -158,17 +167,12 @@ fn receipt() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what an endpoint of the cards answers, or a listing of the commands, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as `checked` says.
+/// Returns the schema of what an endpoint of the cards answers, or a listing of the commands, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn answered<R: JsonSchema>() -> Map<String, Value> {
     let mut root = schema::<Envelope<R>>();
     open_within(&mut root, "Target", "form", "locator");
     open_inside(&mut root, "Holder", "who");
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        definitions
-            .iter_mut()
-            .filter(|(name, _)| name.as_str() != "Scalar")
-            .for_each(|(_, definition)| bounded(definition));
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 
@@ -191,14 +195,10 @@ fn permissions() -> Map<String, Value> {
     root
 }
 
-/// Returns the schema of what `serve` answers. Its envelope holds the same scalar as `describe`'s, left unbounded, as `checked` says; the definitions of what it served are bounded.
+/// Returns the schema of what `serve` answers, every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn served() -> Map<String, Value> {
     let mut root = schema::<Envelope<Served>>();
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        for name in ["Served", "PolicyNumber"] {
-            definitions.get_mut(name).into_iter().for_each(bounded);
-        }
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 
@@ -217,22 +217,15 @@ fn sayings() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `dev read` answers, whose failure (of the forge) is published as a sum that may grow: its `why` any text, and each case's other fields the definition named for the case. Its envelope holds the same scalar as `describe`'s, left unbounded, as `checked` says; the definitions of what the forge answered are bounded.
+/// Returns the schema of what `dev read` answers, whose failure (of the forge) is published as a sum that may grow: its `why` any text, and each case's other fields the definition named for the case; every definition is bounded but the envelope's scalar, as [`own_bounded`] says.
 fn found() -> Map<String, Value> {
     let mut root = schema::<Envelope<ForgeAnswers>>();
     open_inside(&mut root, "ForgeFailure", "why");
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        definitions
-            .iter_mut()
-            .filter(|(name, _)| name.as_str() != "Scalar")
-            .for_each(|(_, definition)| bounded(definition));
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 
-/// Returns the schema of what `policy check` answers, with the `details` of its refusal `bad_policy` stated as `Problems`.
-///
-/// Its envelope holds the same scalar as `describe` and `dev cases`, whose whole number is any 64-bit one and is left unbounded, since its bounds would pass 2^53 − 1; the definitions of the problems are bounded.
+/// Returns the schema of what `policy check` answers, with the `details` of its refusal `bad_policy` stated as `Problems`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn checked() -> Map<String, Value> {
     let mut root = schema::<Envelope<Checked>>();
     detailed(&mut root, "bad_policy", "Problems", schema::<Problems>());
@@ -248,25 +241,15 @@ fn checked() -> Map<String, Value> {
     ) {
         beside(problem, &own, "location");
     }
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        definitions
-            .iter_mut()
-            .filter(|(name, _)| name.as_str() != "Scalar")
-            .for_each(|(_, definition)| bounded(definition));
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 
-/// Returns the schema of what `doctor --replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as `checked` says.
+/// Returns the schema of what `doctor --replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
     detailed(&mut root, "drifted", "Drifted", schema::<Drifted>());
-    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
-        definitions
-            .iter_mut()
-            .filter(|(name, _)| name.as_str() != "Scalar")
-            .for_each(|(_, definition)| bounded(definition));
-    }
+    own_bounded(&mut root);
     said(root, KEPT)
 }
 
@@ -388,109 +371,8 @@ fn schema_by<T: JsonSchema>(settings: SchemaSettings) -> Map<String, Value> {
     }
 }
 
-/// Gives each whole number of `value`, at any depth, the bounds of what its type reads, where the schema leaves one out: an unsigned number's least is 0, a `NonZero` one's is 1 already, and each one's greatest is its width's.
-///
-/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does. `dev read`, `policy check`, `serve` and `doctor --replay` keep the same scalar's unbounded, and bound their own definitions.
-fn bounded(value: &mut Value) {
-    match value {
-        Value::Object(object) => {
-            if let Some((least, greatest)) =
-                object.get("format").and_then(Value::as_str).and_then(width)
-            {
-                let least = object.shift_remove("minimum").unwrap_or(least);
-                let greatest = object.shift_remove("maximum").unwrap_or(greatest);
-                let mut ordered = Map::new();
-                for (name, field) in std::mem::take(object) {
-                    let format = name == "format";
-                    ordered.insert(name, field);
-                    if format {
-                        ordered.insert("minimum".to_owned(), least.clone());
-                        ordered.insert("maximum".to_owned(), greatest.clone());
-                    }
-                }
-                *object = ordered;
-            }
-            object.values_mut().for_each(bounded);
-        }
-        Value::Array(values) => values.iter_mut().for_each(bounded),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
-    }
-}
-
-/// Returns the least and the greatest whole number of `format`, as the schema names a Rust integer's type; none for a format of another sort.
-fn width(format: &str) -> Option<(Value, Value)> {
-    let bounds = match format {
-        "uint8" => (0.into(), u8::MAX.into()),
-        "uint16" => (0.into(), u16::MAX.into()),
-        "uint32" => (0.into(), u32::MAX.into()),
-        "uint64" => (0.into(), u64::MAX.into()),
-        "int8" => (i8::MIN.into(), i8::MAX.into()),
-        "int16" => (i16::MIN.into(), i16::MAX.into()),
-        "int32" => (i32::MIN.into(), i32::MAX.into()),
-        "int64" => (i64::MIN.into(), i64::MAX.into()),
-        _ => return None,
-    };
-    Some(bounds)
-}
-
 /// Returns the text of a file that holds `schema`, its refusal written as a reference to [`REFUSAL`], as [`shared`] says.
 fn written(mut schema: Map<String, Value>) -> String {
     shared(&mut schema);
     format!("{:#}\n", Value::Object(schema))
-}
-
-/// Gives each field of `value` that a shape may leave out the schema of its value alone, without null.
-///
-/// This crate leaves out a field that has no value, and never writes it as null, so an optional field's null is no value that a reader meets. A field that the schema requires keeps whatever its type says.
-fn absent(value: &mut Value) {
-    match value {
-        Value::Object(object) => {
-            let required = object
-                .get("required")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            if let Some(Value::Object(properties)) = object.get_mut("properties") {
-                for (name, property) in properties.iter_mut() {
-                    if !required.iter().any(|field| field == name.as_str()) {
-                        without_null(property);
-                    }
-                }
-            }
-            for inner in object.values_mut() {
-                absent(inner);
-            }
-        }
-        Value::Array(values) => {
-            for inner in values {
-                absent(inner);
-            }
-        }
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
-    }
-}
-
-/// Takes null out of what the schema `property` admits: from a choice between a schema and null, and from a list of types.
-fn without_null(property: &mut Value) {
-    let Some(schema) = property.as_object_mut() else {
-        return;
-    };
-    let null = json!({ "type": "null" });
-    if let Some(Value::Array(cases)) = schema.get("anyOf")
-        && cases.len() == 2
-        && cases.contains(&null)
-        && let Some(Value::Object(kept)) = cases.iter().find(|case| **case != null).cloned()
-    {
-        schema.remove("anyOf");
-        let mut merged = kept;
-        merged.append(schema);
-        *schema = merged;
-    }
-    if let Some(Value::Array(types)) = schema.get_mut("type") {
-        types.retain(|kind| kind != "null");
-        if let [only] = types.as_slice() {
-            let only = only.clone();
-            schema.insert("type".to_owned(), only);
-        }
-    }
 }

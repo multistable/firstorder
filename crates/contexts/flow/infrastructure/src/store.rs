@@ -11,7 +11,7 @@ use wire::board::{CardId, Seq};
 
 use crate::{fleet, places, runs};
 
-/// The flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction of the database that the board's store of that organisation begins and finishes, and each read outside a unit one of its own, bound to it too. Every statement on the engine's place or on a card's due time names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. The lease is the fleet's, which no organisation owns, and a unit of the store's organisation claims, renews and is fenced for it.
+/// The flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction of the database that the board's store of that organisation begins and finishes, and each read outside a unit one of its own, bound to it too. Every statement on the engine's place or on a card's due time names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. The lease is the fleet's, which no organisation owns: a unit of the store's organisation is fenced for it, and claims and renews it by the same statements as [`PostgresCell`](crate::PostgresCell), which claims and renews it bound to none.
 pub struct PostgresStore {
     /// The database, bound to the store's organisation by its id as its key, whose connections the reads outside a unit take.
     database: Bound,

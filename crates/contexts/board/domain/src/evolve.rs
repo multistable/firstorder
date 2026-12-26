@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    ActorId, CardClosed, CardCreated, CardEdited, CardMoved, CheckSet, CheckState, Closing,
-    CommentAdded, Grounds, Holder, Role,
+    ActorId, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet, CheckState,
+    Closing, CommentAdded, Grounds, Holder, Role,
 };
 use wire::log::{Entry, Event};
 
@@ -31,7 +31,7 @@ pub fn replay<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> Option<Card> 
     entries.into_iter().fold(None, evolve)
 }
 
-/// Returns the card that `card.created` makes, which `creator` created.
+/// Returns the card that `card.created` makes, which `creator` created. A line that an earlier program wrote, with no channel and no owner, makes a card of `direct`, which its reporter owns.
 pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
     Card {
         id: created.id,
@@ -43,6 +43,8 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
         priority: created.priority,
         reporter: created.reporter,
         creator,
+        channel: created.channel.clone().unwrap_or_else(ChannelId::direct),
+        owner: created.owner.unwrap_or(created.reporter),
         engineer: created.engineer,
         holder: created.holder.clone(),
         role: created.role.clone(),
@@ -75,7 +77,9 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::PullMerged(_)
         | Event::PullClosed(_)
         | Event::AttemptClaimed(_)
-        | Event::AttemptStarted(_) => {}
+        | Event::AttemptStarted(_)
+        | Event::GrantGiven(_)
+        | Event::GrantRevoked(_) => {}
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {
@@ -99,6 +103,7 @@ fn fold(card: &mut Card, entry: &Entry) {
         Event::CardTaken(_) => card.holder = Open::Known(Holder::Person { actor: entry.actor }),
         Event::CardHandedBack(_) => card.holder = Open::Known(Holder::Program),
         Event::CardAssigned(assigned) => card.engineer = Some(assigned.engineer),
+        Event::CardOwnerSet(set) => card.owner = set.owner,
         Event::TagAdded(tag) => {
             card.tags.insert(tag.name.clone(), tag.clone());
         }
@@ -298,6 +303,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::CardTaken(_)
         | Event::CardHandedBack(_)
         | Event::CardAssigned(_)
+        | Event::CardOwnerSet(_)
         | Event::NoteAdded(_)
         | Event::TagAdded(_)
         | Event::TagRemoved(_)
@@ -315,6 +321,8 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::PullMerged(_)
         | Event::PullClosed(_)
         | Event::AttemptClaimed(_)
-        | Event::AttemptStarted(_) => {}
+        | Event::AttemptStarted(_)
+        | Event::GrantGiven(_)
+        | Event::GrantRevoked(_) => {}
     }
 }

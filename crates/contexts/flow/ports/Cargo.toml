@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-ports"
-description = "The flow's store, as a port that each database meets: the engine's lease, its place in the feed and each card's due time, written in a unit of the board's store."
+description = "The flow's store, as ports that each database meets: the engine's lease, its place in the feed and each card's due time, written in a unit of the board's store, and its side bound to no organisation."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

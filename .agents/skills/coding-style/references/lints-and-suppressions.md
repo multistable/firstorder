@@ -58,7 +58,7 @@ fn main() -> std::io::Result<ExitCode> {
 
 Exemplar: [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs).
 
-**In Rust, a rule of ours that reads code is turned off for one rule on one line.** ast-grep reads those rules, and a comment of its own lifts one: `// ast-grep-ignore: <RULE>`, on the line above the code, under a line comment whose words say why.
+**In Rust, and in the YAML of a workflow or a chart, a rule of ours that reads code is turned off for one rule on one line.** ast-grep reads those rules, and a comment of its own lifts one: `// ast-grep-ignore: <RULE>`, on the line above the code, under a line comment whose words say why. In YAML the comment opens with `#`.
 
 ```rust
 // It reads what this machine holds, which is what it is about.
@@ -66,7 +66,7 @@ Exemplar: [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/first
 assert!(std::env::var("NO_SUCH_VARIABLE").is_err());
 ```
 
-In a file of Rust those words stand in that form alone: a line that holds them in any other, a mention in a doc comment or in a string among them, is a finding. LINTS-002 itself is never turned off, since it holds every other rule's way out. In TypeScript no rule of ours is turned off: a line that holds those words is a finding wherever it stands, since at the end of a line of code they turn off every rule of ours on that line.
+In a file of Rust, a workflow or a chart, those words stand in that form alone: a line that holds them in any other, a mention in a doc comment or in a string among them, is a finding. LINTS-002 itself is never turned off, since it holds every other rule's way out. In TypeScript no rule of ours is turned off: a line that holds those words is a finding wherever it stands, since at the end of a line of code they turn off every rule of ours on that line.
 
 Exemplar: [`tools/xtask/planted/rust/LINTS-002/kept.rs`](../../../../tools/xtask/planted/rust/LINTS-002/kept.rs), the one file of that folder that holds no fault.
 
@@ -92,9 +92,9 @@ Held by the check `rustfmt`.
 
 ## A rule enters with a fault that it must refuse
 
-**A lint or a rule is added with a planted fault,** code that breaks it and that it must find, so that a rule which finds nothing is not taken for a tree that is clean.
+**A lint or a rule, but for a [judged one](../../../../tools/AGENTS.md), is added with a planted fault,** code that breaks it and that it must find, so that a rule which finds nothing is not taken for a tree that is clean.
 
 - A lint of the workspace has its fault in a folder of its name, beside [`tools/xtask/planted/rust/SUM-001/`](../../../../tools/xtask/planted/rust/SUM-001/main.rs).
-- A rule of ours has a line in [`tools/xtask/rules.toml`](../../../../tools/xtask/rules.toml): what holds, why, the fix, the files that hold it, its `case`, and what it does not see.
+- A rule of ours has a line in [`tools/xtask/rules.toml`](../../../../tools/xtask/rules.toml): what holds, why, the fix, the files that hold it, or a judged rule's scopes, its `case`, and what it does not see.
 
 Held by the tests `every_lint_of_the_workspace_has_a_planted_fault`, `every_rule_names_what_holds_it_and_a_fault_that_it_refuses` and `each_planted_fault_is_refused_by_its_own_rule_alone`.

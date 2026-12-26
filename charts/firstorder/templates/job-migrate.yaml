@@ -31,14 +31,14 @@ spec:
       containers:
         - name: migrate
           image: {{ include "firstorder.image" . }}
-          # The migrations make the tables' rules on rows for the front's database role and the
-          # engine's, which it names.
+          # The migrations make the tables' row rules for the callers' database role, the
+          # front's, and the platform's, the engine's, which it names.
           args:
             - migrate
             {{- include "firstorder.database.args" (dict "root" . "role" $roles.migrations) | nindent 12 }}
-            - --front-role
+            - --callers-role
             - {{ $roles.front.name | quote }}
-            - --engine-role
+            - --platform-role
             - {{ $roles.engine.name | quote }}
             - --organisations
             - /etc/firstorder/organisations/organisations.json
