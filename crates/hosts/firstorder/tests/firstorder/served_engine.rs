@@ -220,16 +220,14 @@ pub(crate) async fn due_long_ago(test: &TestDatabase, card: CardId) {
 /// Brings the test database to the program's tables, access's, the board's and the flow's, as `serve` does, each migrated as the role that the test connects as.
 async fn migrated(test: &TestDatabase) {
     let role = test.database().role();
-    access_infrastructure::migrate(
-        test.database(),
-        pg::DatabaseRoles {
-            callers: &role,
-            platform: &role,
-        },
-    )
-    .await
-    .unwrap();
-    board_infrastructure::migrate(test.database())
+    let roles = pg::DatabaseRoles {
+        callers: &role,
+        platform: &role,
+    };
+    access_infrastructure::migrate(test.database(), roles)
+        .await
+        .unwrap();
+    board_infrastructure::migrate(test.database(), roles)
         .await
         .unwrap();
     flow_infrastructure::migrate(
