@@ -161,7 +161,7 @@ fn a_list_that_only_takes_away_is_not_judged() {
 /// Expected behavior:
 /// - with a folder, `**/` lets the branch in, and with none it is not judged;
 /// - in the same case the branch is let in, in the other it is not judged, and one of other letters is kept out;
-/// - the same holds of a pattern that takes away.
+/// - the same holds of a pattern that takes away, and of one that a later pattern would overrule.
 #[test]
 fn what_the_forge_leaves_open_is_not_judged_where_it_matters() {
     for (pattern, branch, reach) in [
@@ -185,6 +185,7 @@ fn what_the_forge_leaves_open_is_not_judged_where_it_matters() {
         assert_eq!(only(&[pattern], branch), reach, "{pattern} and {branch}");
     }
     assert_eq!(only(&["**", "!Robots/*"], "robots/mend"), NotJudged);
+    assert_eq!(only(&["Robots/*", "**"], "robots/mend"), NotJudged);
 }
 
 /// A pattern of many wildcards is judged in no more work than its length times the name's.
