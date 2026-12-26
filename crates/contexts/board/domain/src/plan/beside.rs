@@ -170,23 +170,19 @@ pub(super) fn card_of(piece: &Piece, index: usize, given: &PlanGiven) -> Vec<Fou
     found
 }
 
-/// Returns the `signer_unknown` of a milestone, at `index` of the plan, whose signer is no person of the organisation, or is the project's owner where the project has none, at its signer.
+/// Returns the `signer_unknown` of a milestone, at `index` of the plan, whose signer is a person, named by their id, who is none of the organisation's, at its signer. The project's owner never is, since every project has one.
 pub(super) fn signer(milestone: &Milestone, index: usize, given: &PlanGiven) -> Option<Found> {
-    let message = match &milestone.signs {
-        Signer::Owner if given.owner.is_some() => return None,
-        Signer::Owner => format!(
-            "The milestone `{}` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.",
-            milestone.id
-        ),
-        Signer::Person(actor) if given.people.contains(actor) => return None,
-        Signer::Person(actor) => format!(
-            "The milestone `{}` is signed by `{actor}`, who is no person of the organisation: name one by their id, or `owner`.",
-            milestone.id
-        ),
-    };
-    Some(at(
-        Code::SignerUnknown,
-        &message,
-        &["milestone", &index.to_string(), "signs"],
-    ))
+    match &milestone.signs {
+        Signer::Owner => None,
+        Signer::Person(actor) => (!given.people.contains(actor)).then(|| {
+            at(
+                Code::SignerUnknown,
+                &format!(
+                    "The milestone `{}` is signed by `{actor}`, who is no person of the organisation: name one by their id, or `owner`.",
+                    milestone.id
+                ),
+                &["milestone", &index.to_string(), "signs"],
+            )
+        }),
+    }
 }

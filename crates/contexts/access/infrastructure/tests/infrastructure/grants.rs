@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of the grants of its port's suite, each on an empty database of access's shape, as the callers' database role, which will give, revoke and read a grant in production; and the clause that keeps organisations apart a second time as the migrations' database role, as `serve` runs the store today. Then what only Postgres shows of the grants: the rows that a grant and its revocation leave, that a database role that the row rule binds reaches them in their organisation's transactions alone, what each database role is refused of them, and a row that does not read.
+//! The store on Postgres, held to each clause of the grants of its port's suite, each on an empty database of access's shape, as the callers' database role, which will give, revoke and read a grant in production; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of the grants: the rows that a grant and its revocation leave, that a database role that the row rule binds reaches them in their organisation's transactions alone, what each database role is refused of them, and a row that does not read.
 
 use access_ports::suite::{self, Stores, actor, at, at_board, members};
 use access_ports::{Failure, Store};
@@ -142,7 +142,7 @@ async fn an_organisations_grants_are_not_found_under_another() {
 
 /// An organisation's grants are not found under another's, by the store's own statements, as the migrations' database role reads them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.

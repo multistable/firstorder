@@ -6,7 +6,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use crate::{Address, Failure, Timeouts, Transaction};
 
-/// A Postgres database, and the connections that its transactions take: each connection is in UTC, as the driver sets it, and waits for a lock and lets a transaction sit idle as its user's own settings say, or as the [`Timeouts`] that it was opened with say over them. It is bound to no key: its transactions set none, so a table's row rule gives them none of its rows where the rule binds their role, one that owns no table under it, is a member of no role that does, is no superuser and may not pass it by; the table's owner, a member of its role and a superuser read every row. [`Bound`](crate::Bound) is the same database bound to one.
+/// A Postgres database, and the connections that its transactions take: each connection is in UTC, as the driver sets it, and waits for a lock and lets a transaction sit idle as its user's own settings say, or as the [`Timeouts`] that it was opened with say over them. It is bound to no key: its transactions set none, so a table's row rule gives them none of its rows where the rule binds their role, one that owns no table under it, is a member of no role that does, is no superuser and may not pass it by, but where a policy of the table lets that role read across keys, as [`Across`](crate::Across) says; the table's owner, a member of its role and a superuser read every row. [`Bound`](crate::Bound) is the same database bound to one.
 ///
 /// A clone is another handle on the same connections, with the same clock.
 #[derive(Clone)]
