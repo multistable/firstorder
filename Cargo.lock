@@ -1205,6 +1205,7 @@ name = "firstorder-access-domain"
 version = "0.1.0-alpha.1"
 dependencies = [
  "base64 0.23.1",
+ "firstorder-sessions",
  "firstorder-wire",
  "proptest",
  "serde_json",

@@ -90,13 +90,13 @@ fn each_sort_of_caller_comes_through_one_door() {
 ///
 /// Expected behavior:
 /// - each holds the address;
-/// - neither holds the token, nor its 43 characters after its type.
+/// - neither holds the token, nor its 49 characters after its organisation.
 #[test]
 fn the_debug_of_credentials_writes_the_address_alone() {
-    let secret = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE";
+    let secret = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdEfGhIjK";
     let credentials = Credentials {
         url: "http://127.0.0.1:7171".to_owned(),
-        token: format!("fo_laptop_{secret}"),
+        token: format!("fo_laptop_acme_{secret}"),
     };
 
     let written = [format!("{credentials:?}"), format!("{credentials:#?}")];
