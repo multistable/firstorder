@@ -6,6 +6,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
 
 import { files, named, orphans, stale, written } from "../generate.ts";
+import { placed, SIGHTING } from "./placed.ts";
 
 const SCHEMA = "contracts/describe.json";
 
@@ -44,15 +45,16 @@ const committed = await readFile(new URL("../src/contracts/describe.ts", import.
 /**
  * Each schema of `contracts/` is written to a module of its own, named as the schema is.
  *
- * Scenario: the generated files are listed beside the schemas that the repository holds.
+ * Scenario: the generated files are listed beside the contracts that the repository holds.
  *
  * Expected behavior:
- * - each schema, and nothing else, is listed, in the order of its name;
+ * - each contract but `api.json`, which is no schema, and nothing else, is listed, in the order of its name;
  * - the schema `describe.json` is written to `src/contracts/describe.ts`.
  */
 test("each schema has a module of its own", async () => {
   const names = await readdir(new URL("../../../contracts/", import.meta.url));
-  const schemas = names.filter((name) => name.endsWith(".json")).toSorted();
+  const contracts = names.filter((name) => name.endsWith(".json")).toSorted();
+  const schemas = contracts.filter((name) => name !== "api.json");
 
   const listed = await files();
 
@@ -60,6 +62,26 @@ test("each schema has a module of its own", async () => {
   expect(listed.find(({ schema }) => schema === SCHEMA)?.path).toBe(
     "typescript/firstorder/src/contracts/describe.ts",
   );
+});
+
+/**
+ * A document of OpenAPI is told from a schema by what it says, and not by its file's name.
+ *
+ * Scenario: a folder holds two schemas, one of them with a field named `openapi`, and a document that says its version of OpenAPI, each under a name of no meaning.
+ *
+ * Expected behavior:
+ * - the two schemas are listed, and the document is not.
+ */
+test("a document of OpenAPI has no module", async () => {
+  const place = await placed({
+    "a.json": SIGHTING,
+    "b.json": { openapi: "3.1.0", paths: {} },
+    "c.json": { type: "object", properties: { openapi: { type: "string" } } },
+  });
+
+  const listed = await files(place);
+
+  expect(listed.map(({ schema }) => schema)).toEqual(["contracts/a.json", "contracts/c.json"]);
 });
 
 /**
