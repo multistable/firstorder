@@ -34,6 +34,12 @@ use crate::refusals::{unflowed, unkept, unopened, unstored};
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "serve";
 
+/// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as the charts' checks hold.
+const HEALTH: &str = "/healthz";
+
+/// The path at which the server answers whether it can serve, which the chart's probe of readiness asks, as the charts' checks hold.
+const READY: &str = "/readyz";
+
 /// What the program sets of `serve`, which its composition gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Settings {
@@ -118,8 +124,8 @@ where
     }
     let engine = engine::engine(store.clone(), access.clone(), &bound, &address, landing).await?;
     let routes = Router::new()
-        .route("/healthz", get(healthz))
-        .route("/readyz", get(readyz))
+        .route(HEALTH, get(healthz))
+        .route(READY, get(readyz))
         .with_state(database)
         .merge(board_api::endpoints(store, access));
     let stop = stops()?;
