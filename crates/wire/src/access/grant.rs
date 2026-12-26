@@ -7,7 +7,8 @@ use std::fmt::{self, Display, Formatter};
 use std::str::FromStr;
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -61,13 +62,34 @@ impl FromStr for RoleId {
 }
 
 /// Where a grant gives its role, from a set that may grow: at the organisation, and so on every board of it, or at one board alone.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(transform = crate::open::open_keyed)]
 pub enum At {
     /// The organisation, and so every board of it.
     Organisation,
     /// One board, and no other.
+    Board(BoardId),
+}
+
+/// Reads the organisation from its word alone, and a board from one field named `board`, and refuses every other value, so that [`Open`] keeps as unknown each place that the published form leaves to a newer program. The reader that serde derives would take `{"organisation": null}` for the word.
+impl<'de> Deserialize<'de> for At {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        if value == "organisation" {
+            return Ok(Self::Organisation);
+        }
+        match Keyed::deserialize(value).map_err(D::Error::custom)? {
+            Keyed::Board(board) => Ok(Self::Board(board)),
+        }
+    }
+}
+
+/// A place as it is written where it is one field named for its case, as each case but the organisation is.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Keyed {
+    /// One board, by its id.
     Board(BoardId),
 }
 

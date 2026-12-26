@@ -370,7 +370,7 @@ fn a_grants_lines_are_written_in_their_published_forms_and_read_back() {
 
 /// Whom a grant is to and its place, each of a case that the program does not know, are kept as they came, and malformed ones are refused.
 ///
-/// Scenario: the first sample grant is given `{"automation": "deploys"}` as whom it is to, then `"everywhere"` and `{"group": "night"}` as its place, none of which a program knows yet, and is read and written again; then, as whom, a member whose id is words, no field, and two fields; and, as its place, a board whose id is empty, no field, two fields, and a number.
+/// Scenario: the first sample grant is given `{"automation": "deploys"}` as whom it is to, then `"everywhere"`, `{"group": "night"}` and `{"organisation": null}`, a field of the name that is a place as a word alone, as its place, none of which the program knows, and is read and written again; then, as whom, a member whose id is words, no field, and two fields; and, as its place, a board whose id is empty, no field, two fields, and a number.
 ///
 /// Expected behavior:
 /// - the definition of `grant.given` admits each newer grant, which reads with the newer value kept as unknown, and is written back as it was read;
@@ -390,7 +390,11 @@ fn whom_a_grant_is_to_and_its_place_are_kept_when_newer_and_refused_when_malform
     assert!(admits(&published, &whom), "{whom}");
     assert_eq!(kept.to, Open::Unknown(whom["to"].clone()));
     assert_eq!(serde_json::to_value(&kept).unwrap(), whom);
-    for place in [json!("everywhere"), json!({"group": "night"})] {
+    for place in [
+        json!("everywhere"),
+        json!({"group": "night"}),
+        json!({"organisation": null}),
+    ] {
         let line = with("at", place.clone());
         let kept = read(&line).unwrap();
         assert!(admits(&published, &line), "{line}");
