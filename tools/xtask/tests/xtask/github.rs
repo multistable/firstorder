@@ -140,7 +140,17 @@ artifact | - | {} | {contents: write} | actions/download-artifact@v8
 ";
 
 /// The workflows of the same test that are written in another form than its cases are: the file, the line of its finding or `-` for none, and its text.
-const WRITTEN: [(&str, &str, &str); 5] = [
+const WRITTEN: [(&str, &str, &str); 7] = [
+    (
+        "anchored-jobs.yml",
+        "3",
+        "permissions: {}\n&j jobs:\n  a: {permissions: {contents: write}, steps: [{uses: actions/cache@v6}]}\n",
+    ),
+    (
+        "jobs-key.yml",
+        "4",
+        "name: &j jobs\npermissions: {}\n*j :\n  a: {permissions: {contents: write}, steps: [{uses: actions/cache@v6}]}\n",
+    ),
     (
         "suffix.yaml",
         "5",
@@ -168,12 +178,29 @@ const WRITTEN: [(&str, &str, &str); 5] = [
     ),
 ];
 
-/// A cache that a job restores is refused where the job holds a right to write or an identity token, whichever action restores it, and however the job publishes; and so is such a job whose steps an alias gives.
+/// The cases of the same test with an alias or an anchor of YAML, a line each: the file, the line of its finding or `-` for none, the workflow's own rights, and its two jobs, of which `a` stands on line 3 and `b` on line 4.
+const ALIASED: &str = "\
+step | 4 | {} | {permissions: {}, steps: [&c {uses: actions/cache@v6}]} | {permissions: {contents: write}, steps: [*c]}
+inputs | 4 | {} | {permissions: {}, steps: [{uses: actions/setup-java@v5, with: &w {cache: maven}}]} | {permissions: {contents: write}, steps: [{uses: actions/setup-java@v5, with: *w}]}
+name | 4 | {} | {permissions: {}, steps: [{uses: &c actions/cache@v6}]} | {permissions: {contents: write}, steps: [{uses: *c}]}
+rights | 4 | {} | {permissions: &p {contents: read}, steps: [{run: a}]} | {permissions: *p, steps: [{run: a}]}
+right | 4 | {} | {permissions: {}, env: {A: &w write}, steps: [{run: a}]} | {permissions: {contents: *w}, steps: [{run: a}]}
+rights-key | 4 | {} | {permissions: {}, env: {A: &p permissions}, steps: [{run: a}]} | {*p : {contents: write}, steps: [{run: a}]}
+anchored-name | 4 | {} | {permissions: {}, steps: [{run: a}]} | {permissions: {contents: write}, steps: [{uses: &c actions/cache@v6}]}
+anchored-right | 4 | {} | {permissions: {}, steps: [{run: a}]} | {permissions: {contents: &w write}, steps: [{run: a}]}
+anchored-all | 4 | {} | {permissions: {}, steps: [{run: a}]} | {permissions: &w write-all, steps: [{run: a}]}
+anchored-key | 4 | {} | {permissions: {}, steps: [{run: a}]} | {&p permissions: {contents: write}, steps: [{run: a}]}
+anchored-top | 4 | &w write-all | {permissions: {}, steps: [{run: a}]} | {steps: [{uses: actions/cache@v6}]}
+whole | 3 | {} | &a {permissions: {contents: write}, steps: [{run: a}]} | *a
+aliased-reads | - | {} | {permissions: {}, env: &e {A: a}, steps: [&c {uses: actions/cache@v6}]} | {permissions: {contents: &r read}, env: *e, steps: [*c, {uses: &n actions/setup-java@v5, with: {cache: maven}}]}
+";
+
+/// A cache that a job restores is refused where the job holds a right to write or an identity token, whichever action restores it, and however the job publishes; and so is each alias and each anchor of YAML in such a job, through which a cache could pass unread.
 ///
-/// Scenario: the check of our rules, as `members.toml` runs it, reads one workflow for each case, started by hand, whose one job gives its rights and holds one step. In the refused ones the job may write, by its own rights or by the workflow's, and the step restores a cache: by a cache action, by each input that turns on an action's own, or by a set-up action that restores one by itself, the name of the action or of the input in small letters or in others. In the others the job may only read, or the step saves a cache, turns off a set-up action's own, or takes an artifact. Beside them stand a workflow whose file ends in `.yaml`, one in YAML's flow style and one with its keys in quotes, each with such a cache, and two whose second job takes the steps of the first by an alias: in the one it may write, and in the other it may only read.
+/// Scenario: the check of our rules, as `members.toml` runs it, reads one workflow for each case, started by hand, whose one job gives its rights and holds one step. In the refused ones the job may write, by its own rights or by the workflow's, and the step restores a cache: by a cache action, by each input that turns on an action's own, or by a set-up action that restores one by itself, the name of the action or of the input in small letters or in others. In the others the job may only read, or the step saves a cache, turns off a set-up action's own, or takes an artifact. Beside them stand a workflow whose file ends in `.yaml`, one in YAML's flow style, one with its keys in quotes, one with an anchor before the key `jobs` and one whose key `jobs` an alias gives, each with such a cache, and two whose second job takes the steps of the first by an alias: in the one it may write, and in the other it may only read. Last come workflows of two jobs. In the refused ones a job that may write takes one step, an action's inputs, an action's name, its rights, one right or the key of its rights by an alias; or holds an anchor before a name, a right, its rights or their key, or before the whole job, which the second then is; or takes its rights from a workflow that gives them after an anchor. In the other, two jobs that may only read share a step and an environment, and hold anchors before a right and a name.
 ///
 /// Expected behavior:
-/// - each refused workflow holds one finding, SEC-003's, at the line of the action, of the input or of the alias, which says what `explain SEC-003` says to do;
+/// - each refused workflow holds one finding, SEC-003's, at the line of the action, of the input, of the alias or of the anchor, which says what `explain SEC-003` says to do;
 /// - no other workflow holds one.
 #[test]
 fn a_cache_in_a_job_that_may_write_is_refused() {
@@ -182,6 +209,18 @@ fn a_cache_in_a_job_that_may_write_is_refused() {
     for (file, line, text) in WRITTEN {
         let path = format!(".github/workflows/{file}");
         tree.write(&path, text);
+        if line != "-" {
+            refused.push(format!("[SEC-003] {path}:{line}"));
+        }
+    }
+    for case in ALIASED.lines() {
+        let [file, line, top, a, b] =
+            <[&str; 5]>::try_from(case.split(" | ").collect::<Vec<_>>()).unwrap();
+        let path = format!(".github/workflows/{file}.yml");
+        tree.write(
+            &path,
+            &format!("permissions: {top}\njobs:\n  a: {a}\n  b: {b}\n"),
+        );
         if line != "-" {
             refused.push(format!("[SEC-003] {path}:{line}"));
         }

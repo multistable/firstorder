@@ -6,28 +6,30 @@
 # turns it off. The name of an action and that of an input are read in any case, as GitHub
 # reads them.
 #
-# Steps that an alias gives stand where their anchor is, in a job that may hold no right. So
-# what they restore is not seen here, and a job that holds one is refused for them.
+# What an alias gives stands where its anchor is, which may be a job that holds no right, and an
+# anchor stands in front of the name or the right that is read here. So a cache could pass by
+# either, and a job that holds a right is refused for each that it holds. A right that an alias
+# gives, or whose key one gives, counts as a right to write.
 #
 # zizmor's audit of caches reads what starts a workflow and the publishing actions that it
 # knows, so it passes a job that publishes by a command of its own.
 id: SEC-003
 language: yaml
 severity: error
-message: The job holds a right to write or an identity token, and restores a cache, which a run of less trust can have filled, or takes its steps by an alias, in which no cache is seen.
-note: Take the cache out of the job, and turn off the set-up action's own by its input; and write in place the steps that an alias gives. Or do the work in a job that holds no right, and hand what it makes to this one as an artifact.
+message: The job holds a right to write or an identity token, and restores a cache, which a run of less trust can have filled, or holds an alias or an anchor of YAML, by which one could pass unseen.
+note: Take the cache out of the job, and turn off the set-up action's own by its input; and write in place what an alias gives, and take each anchor out. Or do the work in a job that holds no right, and hand what it makes to this one as an artifact.
 files: [".github/workflows/*.yml", ".github/workflows/*.yaml"]
 utils:
   pair: { any: [{ kind: block_mapping_pair }, { kind: flow_pair }] }
   mapping: { any: [{ kind: block_mapping }, { kind: flow_mapping }] }
-  permissions: { matches: pair, has: { field: key, regex: '^["'']?permissions["'']?$' } }
+  permissions: { matches: pair, has: { field: key, regex: '^(&\S+\s+)?["'']?permissions["'']?$' } }
   writes:
-    matches: permissions
-    has: { field: value, regex: ':\s*["'']?write\b|^["'']?write-all\b' }
+    any: [{ matches: permissions }, { matches: pair, has: { field: key, regex: '^\*' } }]
+    has: { field: value, regex: ':\s*(&\S+\s+)?["'']?write\b|^(&\S+\s+)?["'']?write-all\b|(^|:\s*)\*' }
   # A pair whose key is the job's name: right under `jobs`.
   job:
     matches: pair
-    inside: { matches: mapping, inside: { inside: { matches: pair, has: { field: key, regex: '^["'']?jobs["'']?$' } } } }
+    inside: { matches: mapping, inside: { inside: { matches: pair, has: { field: key, regex: '^(&\S+\s+)?["'']?jobs["'']?$|^\*' } } } }
   trusted:
     matches: job
     any:
@@ -60,8 +62,5 @@ rule:
     - matches: uses
       has: { field: value, regex: '^["'']?(?i:docker/setup-buildx-action)@' }
       not: { inside: { has: { stopBy: end, matches: input, has: { field: key, regex: '^["'']?(?i:cache-binary)["'']?$' } } } }
-    - matches: pair
-      all:
-        - has: { field: key, regex: '^["'']?steps["'']?$' }
-        - has: { field: value, regex: '^\*' }
-      inside: { matches: mapping, inside: { inside: { matches: job } } }
+    - kind: alias
+    - kind: anchor
