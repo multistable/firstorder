@@ -219,7 +219,7 @@ async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refu
     board_infrastructure::migrate(database)
         .await
         .map_err(|failure| unstored(failure, address, "The board's migrations", COMMAND))?;
-    flow_infrastructure::migrate(database)
+    flow_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unflowed(failure, address, "The flow's migrations", COMMAND))
 }

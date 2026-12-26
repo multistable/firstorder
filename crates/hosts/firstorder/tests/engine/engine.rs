@@ -52,9 +52,15 @@ impl Both {
         board_infrastructure::migrate(empty.database())
             .await
             .unwrap();
-        flow_infrastructure::migrate(empty.database())
-            .await
-            .unwrap();
+        flow_infrastructure::migrate(
+            empty.database(),
+            pg::DatabaseRoles {
+                callers: &role,
+                platform: &role,
+            },
+        )
+        .await
+        .unwrap();
         let both = Self { empty, next: 1 };
         both.keep(&crate::policy::policy()).await;
         both
