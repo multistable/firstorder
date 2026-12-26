@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of its port's suite, each on an empty database of access's shape, as the database role that will run the clause's calls in production: the platform's for its actor, the migrations' role, which owns the tables, for an organisation's making, and the callers' for the rest. The program does not run as either of access's database roles yet. What the platform's is refused is the shape's test.
+//! The store on Postgres, held to each clause of its port's suite, each on an empty database of access's shape, as the database role that is designed to run the clause's calls: the platform's for its actor, the migrations' role, which owns the tables, for an organisation's making, and the callers' for the rest. What the platform's is refused is the shape's test.
 
 use access_ports::suite;
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
@@ -214,7 +214,7 @@ async fn a_unit_of_another_organisation_or_of_none_is_misused() {
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, and keeps nothing, by the store's own statements, as the migrations' role reads them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -240,7 +240,7 @@ async fn an_organisations_actors_and_tokens_are_not_found_under_another() {
 
 /// An organisation's actors and tokens are not found under another's, by the store's own statements, as the migrations' role reads them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -267,7 +267,7 @@ async fn each_organisation_keeps_a_platform_of_its_own() {
 
 /// Each organisation keeps a platform's actor of its own, by the store's own statements, as the migrations' role reads them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -293,7 +293,7 @@ async fn a_token_is_refused_for_the_platform_of_its_own_organisation() {
 
 /// A token is refused for an organisation's platform by that organisation's own actor alone, by the store's own statements, as the migrations' role reads them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.

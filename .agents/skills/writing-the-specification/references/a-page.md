@@ -10,7 +10,7 @@ The specification is the pages of [`docs/spec/`](../../../../docs/spec/contexts.
 
 - **In the present tense, as a fact:** "A context may use the contexts below it, and never one above it." A permission is written with "may".
 - **As it holds now.** A page holds no date, no history and no plan. What is not there is not stated, but where a reader would else think it there, and then as a plain fact of today, or as the next item says where it is designed; or the page says that it states none.
-- **What is designed and not built, in one form,** where a reader would else take it for what runs: a sentence that says "designed", with what runs today beside it, and never a promise or a date. It stands in the word's entry or the law's item that it bears on. Exemplar: the entry **database role** of [`docs/spec/access.md`](../../../../docs/spec/access.md#language), where "designed and not built" is followed by what `serve` does today. What is built and tested, and that nothing uses yet, is no such case: the page says that as a plain fact of today, without "designed", as law 24 of [`docs/spec/flow.md`](../../../../docs/spec/flow.md#laws) does: "No program calls `allowance` yet."
+- **What is designed and not built, in one form,** where a reader would else take it for what runs: a sentence that says "designed", with what runs today beside it, or, where several pages would say it, the one place that does, and never a promise or a date. It stands in the word's entry or the law's item that it bears on. Exemplar: the entry **database role** of [`docs/spec/access.md`](../../../../docs/spec/access.md#language), where "designed and not built" is followed by the file that says what the program does today. What is built and tested, and that nothing uses yet, is no such case: the page says that as a plain fact of today, without "designed", as law 24 of [`docs/spec/flow.md`](../../../../docs/spec/flow.md#laws) does: "No program calls `allowance` yet."
 - **What a reader can observe or rely on:** a word and its meaning, an order, what a command answers, a bound. How the code does it, no page states: a page names no function and no type as the place of a behaviour.
 - **With the reason, where a reader needs it to apply the statement:** "access stands at the bottom, because every other context of the work asks it".
 
@@ -36,11 +36,11 @@ The page of an area states one thing that runs across contexts, or that belongs 
 
 ## A statement
 
-**A statement is one numbered sentence of a section, or one row of a table,** so that it is cited, held and removed alone.
+**A statement is one numbered item of a section, on one matter, most often one sentence, or one row of a table,** so that it is cited, held and removed alone.
 
 - **A section has a number, and its statements theirs.** The second statement of section 3 is cited `3.2`.
 - **A number names one statement, and never a second.** The pages cite it, and so do the hubs, each folder's `AGENTS.md`. So a statement that goes stays at its number as one line, the last of its section too, and a new statement is added last in its section, never between two: [`a-change.md`](a-change.md#a-statement-that-no-longer-holds).
-- **One fact to a statement.** A sentence that states two is two statements.
+- **One matter to a statement.** An item on two is two statements.
 - **A table is for members that have the same parts:** the contexts, the words that change meaning. Each row is a statement.
 - **A statement is one that could be shown false.** If you cannot name what a reader would see where it did not hold, it states nothing: say what the reader would see.
 
@@ -52,7 +52,7 @@ Held by review.
 
 **A law is a statement of a context's page that code keeps and a named test holds. It enters the page in the change that brings both,** so that no page promises what nothing holds.
 
-- A law is the one statement that may take several sentences, all on one matter. It is one numbered item under `## Laws`: its number, its sentence or sentences, and then "Held by", with the name of each test that holds it and the test's file:
+- A law is one numbered item under `## Laws`, on one matter, as any statement is: its number, its sentence or sentences, and then "Held by", with the name of each test that holds it and the test's file:
 
   ```markdown
   1. <The law, in the present tense.> Held by `<the_name_of_its_test>`, in [`<the test's file>`](<the way to it from the page>).
