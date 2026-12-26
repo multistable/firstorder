@@ -108,7 +108,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8]);
 }
 
 /// A run of the board's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -151,7 +151,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     let versions = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8]);
 }
 
 /// A row that the store must find and does not is `Corrupt`: a line that creates a card that the store keeps; and a replay names such a card as drifted.

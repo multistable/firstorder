@@ -10,6 +10,7 @@ use firstorder_wire::{Code, Credentials, Open, Sample};
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, ORGANISATION_ID, PERMISSIONS, admits, definition, schema};
+use crate::ids::slugs::{NO_SLUGS, SLUGS};
 
 /// Returns the actor whose id is `last` in its final group.
 fn actor(last: &str) -> ActorId {
@@ -411,38 +412,14 @@ fn whom_a_grant_is_to_and_its_place_are_kept_when_newer_and_refused_when_malform
     }
 }
 
-/// The texts that are a role's id: the shortest, the longest, a default role's, and ones with a hyphen and a digit inside or last.
-const ROLE_IDS: [&str; 5] = [
-    "a",
-    "a12345678901234567890123456789012345678901234567890123456789012",
-    "maintainer",
-    "night-ops",
-    "ops2",
-];
-
-/// The texts that are no role's id: the empty text, one character past the longest, a digit, a hyphen or a capital first, a hyphen last, a capital, an underscore or a space later, a line feed after it, and a letter of another script.
-const NO_ROLE_IDS: [&str; 11] = [
-    "",
-    "a123456789012345678901234567890123456789012345678901234567890123",
-    "1admin",
-    "-admin",
-    "Admin",
-    "admin-",
-    "adMin",
-    "ad_min",
-    "ad min",
-    "admin\n",
-    "adm\u{ed}n",
-];
-
 /// A role's id is a slug, as an object's id is, and the published definition admits each text that the type reads as one, and no other.
 ///
-/// Scenario: each of [`ROLE_IDS`] and of [`NO_ROLE_IDS`] is read as a role's id, from text and from JSON; then each text `a?c`, `?bc` and `ab?`, with `?` each character of the Basic Multilingual Plane in turn, is read by the type and held to the committed definition `RoleId`.
+/// Scenario: each of [`SLUGS`] and of [`NO_SLUGS`] is read as a role's id, from text and from JSON; then each text `a?c`, `?bc` and `ab?`, with `?` each character of the Basic Multilingual Plane in turn, is read by the type and held to the committed definition `RoleId`.
 ///
 /// Expected behavior:
-/// - each of [`ROLE_IDS`] is read, and written back as it came;
-/// - each of [`NO_ROLE_IDS`] is refused with `bad_ref`, from text and from JSON;
-/// - the type reads each text exactly where the definition admits it, and the definition admits each of [`ROLE_IDS`], none of [`NO_ROLE_IDS`], and no number.
+/// - each of [`SLUGS`] is read, and written back as it came;
+/// - each of [`NO_SLUGS`] is refused with `bad_ref`, from text and from JSON;
+/// - the type reads each text exactly where the definition admits it, and the definition admits each of [`SLUGS`], none of [`NO_SLUGS`], and no number.
 #[test]
 fn a_roles_id_is_a_slug_as_an_objects_id_is() {
     let published = jsonschema::options()
@@ -455,7 +432,7 @@ fn a_roles_id_is_a_slug_as_an_objects_id_is() {
         )
     };
 
-    for text in ROLE_IDS {
+    for text in SLUGS {
         let id: RoleId = text.parse().unwrap();
 
         assert_eq!(id.as_str(), text);
@@ -463,7 +440,7 @@ fn a_roles_id_is_a_slug_as_an_objects_id_is() {
         assert_eq!(serde_json::from_value::<RoleId>(json!(text)).unwrap(), id);
         assert_eq!(both(text), (true, true), "{text}");
     }
-    for text in NO_ROLE_IDS {
+    for text in NO_SLUGS {
         assert_eq!(
             text.parse::<RoleId>().unwrap_err().code(),
             Code::BadRef,

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-domain"
-description = "Access's rules: a token of ours, its type and its hash; a person's address as access keeps it; the owners, to whom the first token goes; the default roles and what each relation gives; and a request to sign in, with what its return and its identity token are judged by."
+description = "Access's rules: a token of ours, its type and its hash; a person's address as access keeps it; the owners, to whom the first token goes; the default roles and what each relation gives; a request to sign in, with what its return and its identity token are judged by; and a member's invitation and binding, by which they sign in."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,10 +14,11 @@ workspace = true
 
 [dependencies]
 # A token's 43 characters and its checksum's 6: its 32 random bytes and the checksum's 4,
-# in the URL-safe alphabet; and the 43 of each value of a request to sign in.
+# in the URL-safe alphabet; and the 43 of each value of a request to sign in and of an
+# invitation's code.
 base64.workspace = true
-# A token's hash, the one thing of it that is kept, and its checksum; and the digests and
-# the challenge of a request to sign in.
+# A token's hash, the one thing of it that is kept, and its checksum; the digests and the
+# challenge of a request to sign in; and the digest of an invitation's code.
 sha2 = { version = "0.11.3", default-features = false }
 wire.workspace = true
 
