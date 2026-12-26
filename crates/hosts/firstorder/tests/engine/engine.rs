@@ -3,6 +3,7 @@
 
 mod advance;
 mod organisations;
+mod stalled;
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -16,7 +17,7 @@ use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
 use flow_infrastructure::{PostgresCell as FlowCell, PostgresStore as FlowStore};
-use pg::{Bound, TestDatabase};
+use pg::{Bound, TestDatabase, Timeouts};
 use serde_json::json;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
@@ -40,9 +41,14 @@ struct Both {
 }
 
 impl Both {
-    /// Makes the database, brings it to the program's tables, as `serve` does, and keeps a policy of one board in the organisation `local`.
+    /// Makes the database, as [`Both::create_with`] does, whose units wait for a lock and sit idle as every test's do.
     async fn create() -> Self {
-        let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+        Self::create_with(TestDatabase::TIMEOUTS).await
+    }
+
+    /// Makes the database, whose units wait for a lock and sit idle as `timeouts` say, brings it to the program's tables, as `serve` does, and keeps a policy of one board in the organisation `local`.
+    async fn create_with(timeouts: Timeouts) -> Self {
+        let empty = Empty::unshaped(timeouts).await.unwrap();
         crate::shaped::shaped(empty.database()).await;
         let both = Self {
             empty,

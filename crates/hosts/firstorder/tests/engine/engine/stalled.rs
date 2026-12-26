@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The engine killed and frozen in process: stores that pass every call to the real ones, and make the engine wait at one that the test names, so that a beat dropped there is an engine killed there, and one let go later is an engine that froze there. The stores are in `stores`, the clauses of the engine killed in `killed`, and those of the engine frozen in `frozen`; each asserts on what the database kept, and none on what a beat answered.
+//!
+//! An instant is one between two calls. The engine writes nothing of its own between them, so for the database the instant after a call is the one before the next. An engine that dies while a statement runs is not made here.
+
+mod frozen;
+mod killed;
+mod stores;
+
+use std::future::Future;
+use std::num::NonZeroU16;
+use std::ops::Range;
+
+use board_application::{Read, read_card};
+use board_infrastructure::PostgresCell as BoardCell;
+use board_ports::Store as _;
+use flow_application::{Cell as _, CellParts, LeaseNumber};
+use flow_infrastructure::PostgresCell as FlowCell;
+use flow_processes::{Rotation, beat};
+use landing_application::testing::Scripted;
+use wire::Open;
+use wire::board::{CardId, Role};
+
+use self::stores::{Stall, Stalled, Stop};
+use super::advance::accepted;
+use super::organisations::Within;
+use super::{Both, MANY};
+
+/// A time, in seconds after the tests' epoch, that is after every time of a test: a card due at any time is due by it.
+const EVER: u32 = 1_000_000;
+
+/// A part of the beat that moves an accepted card: the three together hold each of the beat's calls once, so that a clause of every call is as many tests as it has parts, each inside its time.
+#[derive(Clone, Copy, Debug)]
+enum Part {
+    /// From the beat's first call until the follow is kept: the lease held, the organisations with work read, their parts given and the log followed.
+    Follow,
+    /// From there until the last unit before the advance is kept: the cards due read, and the card looked at.
+    Look,
+    /// The rest: the card advanced.
+    Advance,
+}
+
+/// The names of the calls that an engine makes of its stores, in order, in the beat that follows an accepted card's two lines and moves the card. A call is numbered from 1.
+struct Moving(Vec<&'static str>);
+
+impl Moving {
+    /// Returns the name of the call `number`.
+    fn name(&self, number: usize) -> &'static str {
+        self.0[number - 1]
+    }
+
+    /// Returns the numbers of the calls that keep a unit: the follow's, those of the look, and the advance's, which is the beat's last call.
+    fn kept_units(&self) -> (usize, usize, usize) {
+        let finishes = self
+            .0
+            .iter()
+            .zip(1..)
+            .filter(|(call, _)| **call == "finish");
+        let ends: Vec<usize> = finishes.map(|(_, number)| number).collect();
+        let [followed, .., looked, moved] = ends[..] else {
+            panic!("the beat keeps fewer units than three: {:?}", self.0)
+        };
+        assert_eq!(moved, self.0.len(), "{:?}", self.0);
+        (followed, looked, moved)
+    }
+
+    /// Returns the numbers of the calls of `part`.
+    fn part(&self, part: Part) -> Range<usize> {
+        let (followed, looked, moved) = self.kept_units();
+        match part {
+            Part::Follow => 1..followed + 1,
+            Part::Look => followed + 1..looked + 1,
+            Part::Advance => looked + 1..moved + 1,
+        }
+    }
+
+    /// Returns what is kept once the store has acted in the call `number`, and before the next: only the end of a unit keeps anything.
+    fn kept_at(&self, number: usize) -> Kept {
+        let (followed, _, moved) = self.kept_units();
+        if number < followed {
+            UNFOLLOWED
+        } else if number < moved {
+            FOLLOWED
+        } else {
+            MOVED
+        }
+    }
+
+    /// Returns what is kept once another engine has beaten after one that kept what it did up to the call `number`: the card moved, by the one engine or by the other, which then follows the move's line.
+    fn kept_after_the_next(&self, number: usize) -> Kept {
+        if number < self.0.len() {
+            MOVED
+        } else {
+            FINISHED
+        }
+    }
+}
+
+/// What the database keeps of one card and of the engine's place, which a test compares: read outside any unit and with no lock, so that it is read beside a frozen engine that holds the card's row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Kept {
+    /// The card's role.
+    role: Open<Role>,
+    /// How many lines the card has.
+    lines: u32,
+    /// Whether the card is due at some time.
+    due: bool,
+    /// How many lines of the organisation's log stand past the engine's place.
+    unfollowed: usize,
+}
+
+/// What is kept of an accepted card that no engine followed: its two lines, past the place.
+const UNFOLLOWED: Kept = Kept {
+    role: Open::Known(Role::Intake),
+    lines: 2,
+    due: false,
+    unfollowed: 2,
+};
+
+/// What is kept of an accepted card whose lines were followed: it is due.
+const FOLLOWED: Kept = Kept {
+    role: Open::Known(Role::Intake),
+    lines: 2,
+    due: true,
+    unfollowed: 0,
+};
+
+/// What is kept of an accepted card once it has moved: the move's line, which none followed, and no due time.
+const MOVED: Kept = Kept {
+    role: Open::Known(Role::WaitingToStart),
+    lines: 3,
+    due: false,
+    unfollowed: 1,
+};
+
+/// What is kept of an accepted card that the engine finished: it moved once, the move's line was followed, and nothing more is due, since the program cannot begin its build yet.
+const FINISHED: Kept = Kept {
+    role: Open::Known(Role::WaitingToStart),
+    lines: 3,
+    due: false,
+    unfollowed: 0,
+};
+
+impl Both {
+    /// Creates a card in intake at `seconds`, which a person accepts a second later, and returns it.
+    async fn yes(&mut self, seconds: u32) -> CardId {
+        let [made] = self.created(seconds, 1).await[..] else {
+            panic!("one card")
+        };
+        self.written(seconds + 1, &[accepted(made)]).await;
+        made
+    }
+
+    /// Returns what the database keeps of `card` and of the engine's place.
+    async fn kept(&self, card: CardId) -> Kept {
+        let (board, cell) = (self.board(0), self.cell(0));
+        let unfollowed = async {
+            let places = cell.places().await.unwrap();
+            let place = places
+                .into_iter()
+                .find(|(organisation, _)| *organisation == self.organisation)
+                .map(|(_, place)| place);
+            let limit = NonZeroU16::new(MANY).unwrap();
+            board.follow(place, limit).await.unwrap().lines.len()
+        };
+        let (read, due, unfollowed) = tokio::join!(
+            Box::pin(read_card(&board, card)),
+            Box::pin(self.due(EVER)),
+            Box::pin(unfollowed),
+        );
+        let Some(Read::Card(read)) = read.unwrap() else {
+            panic!("the card does not read")
+        };
+        Kept {
+            role: read.role,
+            lines: read.revision.get(),
+            due: due.contains(&card),
+            unfollowed,
+        }
+    }
+
+    /// Settles every card made so far, by hand: the engine's place is at the log's head, and no card is due, so that the next beat does nothing for any of them. A clause that goes through a beat's calls, with a card of its own for each, has so each card alone in the beat that it is made for.
+    async fn settled(&self) {
+        self.empty
+            .kept(
+                "UPDATE places SET followed = head.seq FROM head WHERE head.org = places.org;
+                UPDATE runs SET due_at = NULL",
+            )
+            .await
+            .unwrap();
+    }
+
+    /// Returns the engine whose units are each at `seconds`, each of whose stores' calls passes through `stall`.
+    fn stalled(
+        &self,
+        seconds: u32,
+        stall: &Stall,
+    ) -> CellParts<BoardCell, Stalled<FlowCell>, Stalled<Within<'_>>> {
+        let parts = self.engine(seconds, &Scripted::default());
+        CellParts {
+            board: parts.board,
+            flow: stall.over(parts.flow),
+            organisations: stall.over(parts.organisations),
+        }
+    }
+
+    /// Has one engine, whose lease is numbered `mine` or that has none, beat at each of `beats`, in seconds, to the end of each, and returns the calls that its last beat made of its stores. What a beat answers is not asked: the test reads what was kept.
+    async fn works(&self, mut mine: Option<LeaseNumber>, beats: &[u32]) -> Vec<&'static str> {
+        let (rest, rotation) = (&mut None, &mut Rotation::default());
+        let mut calls = Vec::new();
+        for &seconds in beats {
+            let stall = Stall::at(Stop::Nowhere);
+            let engine = self.stalled(seconds, &stall);
+            let beating = Box::pin(beat(&engine, &mut mine, rest, rotation));
+            drop(beating.await.unwrap());
+            calls = stall.calls();
+        }
+        calls
+    }
+
+    /// Returns the calls of the beat that moves an accepted card, as an engine makes them at 10 s for a card made for it, which is then settled. Every such beat of a test makes the same, except that an engine with a lease renews it where this one claims one.
+    async fn moving(&mut self) -> Moving {
+        let card = self.yes(0).await;
+        let calls = self.works(None, &[10]).await;
+        assert_eq!(self.kept(card).await, MOVED, "{calls:?}");
+        self.settled().await;
+        Moving(calls)
+    }
+
+    /// Has an engine with no lease beat at `seconds`, and kills it at `stop`: its beat is dropped there, with every unit that it holds. Returns the last call that it made, or none where its beat ended before the stop.
+    async fn killed(&self, seconds: u32, stop: Stop) -> Option<&'static str> {
+        let stall = Stall::at(stop);
+        let engine = self.stalled(seconds, &stall);
+        let (mine, rest, rotation) = (&mut None, &mut None, &mut Rotation::default());
+        tokio::select! {
+            biased;
+            () = stall.reached() => stall.calls().pop(),
+            _ = beat(&engine, mine, rest, rotation) => None,
+        }
+    }
+
+    /// Has an engine, whose lease is numbered `mine` or that has none, beat at `seconds`, freezes it at `stop`, lets it go once `meanwhile` has ended, waits for the end of its beat, and returns what `meanwhile` answered. What the beat answers is not asked: the test reads what was kept.
+    async fn frozen<T>(
+        &self,
+        seconds: u32,
+        mut mine: Option<LeaseNumber>,
+        stop: Stop,
+        meanwhile: impl Future<Output = T>,
+    ) -> T {
+        let stall = Stall::at(stop);
+        let engine = self.stalled(seconds, &stall);
+        let (rest, rotation) = (&mut None, &mut Rotation::default());
+        let mut beating = Box::pin(beat(&engine, &mut mine, rest, rotation));
+        tokio::select! {
+            biased;
+            () = stall.reached() => {}
+            _ = &mut beating => panic!("the beat ended before {stop:?}: {:?}", stall.calls()),
+        }
+        let answer = meanwhile.await;
+        stall.let_go();
+        let _ = beating.await;
+        answer
+    }
+}
