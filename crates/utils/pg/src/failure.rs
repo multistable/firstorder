@@ -3,6 +3,7 @@
 
 use std::error::Error;
 use std::fmt;
+use std::io;
 
 /// The code of a lock that was not given within the connection's wait.
 const LOCK_NOT_AVAILABLE: &str = "55P03";
@@ -49,7 +50,7 @@ pub enum Failure {
     OutOfOrder,
     /// A [`Transaction`](crate::Transaction) bound to a key already, by its first statement or by an earlier [`bind_to`](crate::Transaction::bind_to), was asked to be bound again. Postgres was asked nothing, and the transaction, which the ask took, was dropped and keeps nothing: the caller broke the bound of a transaction to one key.
     BoundAgain,
-    /// Any other failure, with the code that the server reported, where it reported one. With a code, Postgres failed the statement, and the transaction is over as for the cases above; with none, the failure is the driver's own, such as no row where one was asked, and the transaction stands.
+    /// Any other failure, with the code that the server reported, where it reported one. With a code, Postgres failed the statement, and the transaction is over as for the cases above; with none, the failure is the driver's own, such as no row where one was asked, and the transaction stands. A server whose certificate the connection refused, as one that names another host or that no believed authority signed, is one with none too: no connection was made.
     Reported {
         /// The server's code for it, where the server reported it.
         code: Option<String>,
@@ -78,7 +79,11 @@ impl Failure {
         }
         if matches!(error, sqlx::Error::PoolTimedOut) {
             Self::Busy
-        } else if matches!(error, sqlx::Error::Io(_)) {
+        } else if let sqlx::Error::Io(broken) = error
+            // The TLS library says a certificate that it refuses as data that is not valid: a
+            // server was reached, and it was not believed.
+            && broken.kind() != io::ErrorKind::InvalidData
+        {
             Self::Lost
         } else {
             Self::Reported {
