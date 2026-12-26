@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the board's store, of the contexts above and of the host take of it, under the feature `testing`: an empty database of the board's shape, or of none, made by the test database of `firstorder-pg` and held to the port's suite, and the means to end a process of the tests in the middle of a unit.
-//!
-//! A test that ends a process inside a unit runs twice: once as the test runner starts it, the parent, and once as the parent starts it again, its child, the same test binary running the same test alone with the database's name in its environment. The test asks [`run`] first. In the child it answers the store on the parent's database, and the test commits there until it is ended. The parent holds one of the store's locks ([`Lock`]), starts the child ([`Empty::spawn`]), waits until a session waits for that lock ([`Empty::waiter`]), ends the child by a signal that it cannot catch ([`Child::kill`]), lets the lock go, and waits until the server has ended the child's session ([`Empty::ended`]), which ends the child's unit with nothing kept. The instant between a unit's last statement and the server's answer to its `COMMIT` is not reached so, and a killed server is not held here.
+//! What the tests of the board's store, of the contexts above and of the host take of it, under the feature `testing`: an empty database of the board's shape, or of none, made by the test database of `firstorder-pg` with the board's two database roles and held to the port's suite, whose store runs as the migrations' role or as the callers' database role, and which either database role takes too; and the means to end a process of the tests in the middle of a unit ([`ended`]).
 //!
 //! The statements here are the tests' own, sent as text and not checked as the crate is built, as those of the store's own tests are.
 
-use std::env;
+mod ended;
+
 use std::future::Future;
-use std::io;
-use std::process::{Child as Process, Command, Stdio};
-use std::time::Duration;
+use std::process::Command;
 
 use board_ports::suite::{ByHand, Stores};
 use jiff::Timestamp;
 use pg::{Bound, Failure as Postgres, Key, NotMade, TestDatabase, Timeouts, Transaction, Unmade};
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
-use crate::{HISTORY, PostgresStore, migrate, steps};
-
-/// The variable that names the database that a child opens; a process of the tests started with it is a child.
-const DATABASE: &str = "FIRSTORDER_TEST_CHILD_DATABASE";
+pub use self::ended::{Child, Held, Lock, Run, run};
+use crate::{HISTORY, PostgresStore, migrate};
 
 /// A line kept by hand about the card `$2`, or about the organisation where `$2` is null, of the kind `$3` in its shape `$4`, in the organisation `$1`: it moves the organisation's head, or makes its row at 1, and the card's revision, and says the card's board, as the store's append does; a line about the organisation names no card, no revision and no board.
 const LINE: &str = "WITH head AS (INSERT INTO head AS kept (org, seq) VALUES ($1, 1)
@@ -34,79 +28,72 @@ const LINE: &str = "WITH head AS (INSERT INTO head AS kept (org, seq) VALUES ($1
     FROM head LEFT JOIN card ON true
     WHERE $2::uuid IS NULL OR card.id IS NOT NULL";
 
-/// How long a child's unit waits for a lock, and how long it may sit idle: past any test's time, so that the child still waits at the parent's lock when the parent ends it.
-const CHILD_TIMEOUTS: Timeouts = Timeouts {
-    lock: Duration::from_secs(60),
-    idle: Duration::from_secs(60),
-};
-
-/// An empty database of its own on the tests' server, brought to the board's shape or, made [`Empty::unshaped`], to none, with the store on it.
+/// An empty database of its own on the tests' server, brought to the board's shape or, made [`Empty::unshaped`], to none, with the store on it, which runs as the migrations' role or as the callers' database role.
 pub struct Empty {
     /// The database.
     test: TestDatabase,
+    /// The database as the database role that the store runs as takes it.
+    served: pg::Database,
 }
 
-/// Which process of a test that ends a process this one is.
-pub enum Run {
-    /// The parent, which the test runner started.
-    Parent,
-    /// The child, with the store on the parent's database.
-    Child(PostgresStore),
-    /// A child that could not open the parent's database, which ends its test at once.
-    Unopened(NotMade),
-}
-
-/// One of the store's locks, which a parent holds so that its child's unit waits at it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Lock {
-    /// An actor's command key: the child's unit waits at `receipt`, before any other lock.
-    Key(ActorId, CommandKey),
-    /// A board's row: the child's unit waits at `lock_board`.
-    Board(BoardId),
-    /// The row of a card that the store keeps: the child's unit waits at `lock`.
-    Card(CardId),
-    /// The log's head: the child's unit waits at `append`, before it writes anything.
-    Head,
-    /// The log's lines: the child's unit waits at `append`, once it has moved the head on and kept a new card's row, before it writes a line.
-    Lines,
-    /// The receipts: the child's unit waits at `keep_receipt`, once it has written its lines, before it keeps its receipt.
-    Receipts,
-}
-
-/// A lock that a parent holds, in a transaction of its own, until [`Held::release`].
-pub struct Held {
-    /// The transaction that holds it.
-    transaction: pg::Transaction,
-}
-
-/// A child process of the tests, which is ended where it is dropped.
-pub struct Child {
-    /// The process.
-    process: Process,
+/// Which database role a store runs as: the callers', which a row rule binds, or the migrations' role, the test database's owner, which no row rule binds. A clause that holds organisations apart runs as each, as access's do: as the first, it holds that the grants serve the store's calls and that the rule keeps the rows apart; as the second, that the store's own statements do, which name their organisation, since there no rule does.
+#[derive(Clone, Copy, Debug)]
+pub enum DatabaseRole {
+    /// The callers', which serves every caller but the platform, and keeps and reads all that the clauses of organisations kept apart keep and read; a clause that keeps a line of the engine's kinds is refused it. The platform's keeps no card or policy, and so runs no clause that makes one.
+    Callers,
+    /// The migrations' role, the test database's owner.
+    Migrations,
 }
 
 impl Empty {
-    /// Makes an empty database on the tests' server, and runs the board's migrations on it.
+    /// Makes an empty database on the tests' server, and runs the board's migrations on it as the migrations' role, told the board's two database roles; the store runs as the migrations' role.
     ///
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
     pub async fn create() -> Result<Self, Unmade<board_ports::Failure>> {
-        let empty = Self::unshaped(TestDatabase::TIMEOUTS)
+        Self::create_as(DatabaseRole::Migrations).await
+    }
+
+    /// Makes an empty database on the tests' server, and runs the board's migrations on it as the migrations' role, told the board's two database roles; the store runs as `role`, its units, those of the store of another organisation and those bound to none alike.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
+    ///
+    /// # Panics
+    ///
+    /// Never: the test database is made with both of the board's database roles.
+    #[expect(
+        clippy::expect_used,
+        reason = "the test database is made with the board's two database roles, so it gives the database as each"
+    )]
+    pub async fn create_as(role: DatabaseRole) -> Result<Self, Unmade<board_ports::Failure>> {
+        let mut empty = Self::unshaped(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
-        migrate(empty.database()).await.map_err(Unmade::Shape)?;
+        migrate(empty.database(), TestDatabase::ROLES)
+            .await
+            .map_err(Unmade::Shape)?;
+        if let DatabaseRole::Callers = role {
+            empty.served = empty
+                .test
+                .as_role(TestDatabase::ROLES.callers)
+                .expect("The test database is made with the board's two database roles.");
+        }
         Ok(empty)
     }
 
-    /// Makes an empty database on the tests' server, whose units wait for a lock and sit idle as `timeouts` say, and runs none of the board's migrations on it.
+    /// Makes an empty database on the tests' server, with the board's two database roles, whose units wait for a lock and sit idle as `timeouts` say, and runs none of the board's migrations on it. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
     ///
     /// # Errors
     ///
     /// Where the tests' server is not named or fails, as the sentence of `firstorder-pg` says.
     pub async fn unshaped(timeouts: Timeouts) -> Result<Self, NotMade> {
-        let test = TestDatabase::create(timeouts).await?;
-        Ok(Self { test })
+        let roles = TestDatabase::ROLES;
+        let test = TestDatabase::create_with(timeouts, &[roles.callers, roles.platform]).await?;
+        let served = test.database().clone();
+        Ok(Self { test, served })
     }
 
     /// Returns the database, for what only Postgres shows.
@@ -115,16 +102,22 @@ impl Empty {
         self.test.database()
     }
 
-    /// Returns the database bound to the tests' key, as the store is built from it: for a store whose units take a time that the test fixes.
+    /// Returns the database bound to the tests' key, as the store is built from it, as the database role that the store runs as: for a store whose units take a time that the test fixes.
     #[must_use]
     pub fn bound(&self) -> Bound {
-        self.test.bound()
+        bound_on(self.served.clone(), TestDatabase::key())
     }
 
     /// Returns the store on the database, whose units read the server's clock.
     #[must_use]
     pub fn store(&self) -> PostgresStore {
-        PostgresStore::new(self.test.bound())
+        PostgresStore::new(self.bound())
+    }
+
+    /// Returns the database as the database role `role` takes it, bound to no organisation, as [`TestDatabase::as_role`] does: none where the database was not made with that role, as one of the board's two, which `TestDatabase::ROLES` names.
+    #[must_use]
+    pub fn as_role(&self, role: &str) -> Option<pg::Database> {
+        self.test.as_role(role)
     }
 
     /// Gives `command` the database's whole address as the variable `variable` of the program's environment, as [`TestDatabase::hand_to`] does, so that a program that a test starts opens it.
@@ -175,80 +168,6 @@ impl Empty {
     /// The server's failure, where it could not drop it.
     pub async fn remove(self) -> Result<(), Postgres> {
         self.test.remove().await
-    }
-
-    /// Starts this process's own program again, running the test `test` alone, by its exact name as the test runner gives it, as a child that opens this database: the child's run of the test finds itself one by [`run`]. Its output is thrown away.
-    ///
-    /// # Errors
-    ///
-    /// Where the program cannot be found or started.
-    pub fn spawn(&self, test: &str) -> io::Result<Child> {
-        let process = Command::new(env::current_exe()?)
-            .args([test, "--exact", "--test-threads=1"])
-            .env(DATABASE, self.test.name())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-        Ok(Child { process })
-    }
-
-    /// Holds `lock`, in a transaction of its own, until the hold is released.
-    ///
-    /// # Errors
-    ///
-    /// The server's failure, where the lock could not be taken.
-    pub async fn hold(&self, lock: &Lock) -> Result<Held, Postgres> {
-        let mut transaction = self.test.database().begin().await?;
-        let org = TestDatabase::key().as_str().to_owned();
-        let statement = match lock {
-            Lock::Key(actor, key) => {
-                sqlx::query("SELECT FROM pg_advisory_xact_lock(hashtextextended($1, 0))")
-                    .bind(steps::key(&org, *actor, key))
-            }
-            Lock::Board(board) => {
-                sqlx::query("SELECT FROM boards WHERE org = $1 AND id = $2 FOR UPDATE")
-                    .bind(org)
-                    .bind(board.as_str().to_owned())
-            }
-            Lock::Card(card) => {
-                sqlx::query("SELECT FROM cards WHERE org = $1 AND id = $2::uuid FOR UPDATE")
-                    .bind(org)
-                    .bind(card.to_string())
-            }
-            // The organisation's row of the head, made here where the organisation has none
-            // yet, so that a unit's own making of it waits for this one.
-            Lock::Head => sqlx::query(
-                "INSERT INTO head AS kept (org, seq) VALUES ($1, 0)
-                ON CONFLICT (org) DO UPDATE SET seq = kept.seq",
-            )
-            .bind(org),
-            Lock::Lines => sqlx::query("LOCK TABLE events IN EXCLUSIVE MODE"),
-            Lock::Receipts => sqlx::query("LOCK TABLE keys IN EXCLUSIVE MODE"),
-        };
-        statement
-            .execute(transaction.connection())
-            .await
-            .map_err(|error| Postgres::of(&error))?;
-        Ok(Held { transaction })
-    }
-
-    /// Returns the process id that the server gives the session that waits for a lock, once one does, as [`TestDatabase::waiter`] asks it: none where no session came to wait within its asks.
-    ///
-    /// # Errors
-    ///
-    /// The server's failure, where it could not be asked.
-    pub async fn waiter(&self) -> Result<Option<i32>, Postgres> {
-        self.test.waiter().await
-    }
-
-    /// Returns whether the server has ended the session of the process id `pid`, once it has, as [`TestDatabase::ended`] asks it: a session whose program was ended lives until the server next speaks to it, as when the lock that it waited for is let go.
-    ///
-    /// # Errors
-    ///
-    /// The server's failure, where it could not be asked.
-    pub async fn ended(&self, pid: i32) -> Result<bool, Postgres> {
-        self.test.ended(pid).await
     }
 
     /// Begins a transaction that passes the tables' references, since a write by hand stands for what a store that lost a row would hold.
@@ -349,19 +268,17 @@ impl Stores for Empty {
     type Store<'a> = PostgresStore;
 
     fn store(&self) -> PostgresStore {
-        PostgresStore::new(self.test.bound())
+        Empty::store(self)
     }
 
-    /// Returns the store of the organisation `id` on the database, as the migrations' role takes it, bound to `id` by its id as its key, as `store_on` binds it.
+    /// Returns the store of the organisation `id` on the database, as the database role that the store runs as takes it, bound to `id` by its id as its key, as `store_on` binds it.
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
-        let key = Key::read(id.as_str()).expect("An organisation's id is a key.");
-        store_on(self.test.database().clone(), key)
+        store_on(self.served.clone(), key_of(id))
     }
 
-    /// Begins a unit on the database, as the migrations' role takes it, bound to no organisation.
+    /// Begins a unit on the database, as the database role that the store runs as takes it, bound to no organisation.
     async fn unbound(&self) -> Transaction {
-        self.test
-            .database()
+        self.served
             .begin()
             .await
             .expect("The server did not begin a unit bound to none.")
@@ -369,7 +286,7 @@ impl Stores for Empty {
 
     fn fixed(&self, at: Time) -> PostgresStore {
         let micros = Timestamp::from(at).as_microsecond();
-        PostgresStore::new(self.test.bound().fixed(micros))
+        PostgresStore::new(self.bound().fixed(micros))
     }
 
     fn both<A: Future, B: Future>(
@@ -392,52 +309,29 @@ impl Stores for Empty {
     }
 }
 
-impl Held {
-    /// Lets the lock go.
-    ///
-    /// # Errors
-    ///
-    /// The server's failure, where the transaction that held it could not end.
-    pub async fn release(self) -> Result<(), Postgres> {
-        self.transaction.finish().await
-    }
-}
-
-impl Child {
-    /// Ends the child by a signal that it cannot catch, and waits until it has ended.
-    ///
-    /// # Errors
-    ///
-    /// Where the signal could not be sent, or the child not waited for.
-    pub fn kill(mut self) -> io::Result<()> {
-        self.process.kill()?;
-        self.process.wait().map(drop)
-    }
-}
-
-impl Drop for Child {
-    /// Ends a child that its test did not end, as when the test failed first, so that no child outlives its test.
-    fn drop(&mut self) {
-        // A child that has ended already refuses the signal, which is no failure here.
-        let _ = self.process.kill();
-        let _ = self.process.wait();
-    }
-}
-
-/// Returns which process of a test that ends a process this one is: the child, with the store on the database that its parent named, where its environment names one; else the parent.
-pub async fn run() -> Run {
-    let Ok(name) = env::var(DATABASE) else {
-        return Run::Parent;
-    };
-    match TestDatabase::open(&name, CHILD_TIMEOUTS).await {
-        Ok(database) => Run::Child(store_on(database, TestDatabase::key())),
-        Err(unopened) => Run::Unopened(unopened),
-    }
-}
-
-/// Returns the store on `database`, bound to `key`: the one place where the board's tests bind a database themselves. The test database of `firstorder-pg` binds the database that it made, to its own key alone, which [`Empty::store`] takes; and the map lets no crate of the board name access's, whose `bound` binds an organisation's database for the program. So the store of another organisation, and a child's store on the database that its parent made, are bound here.
+/// Returns the store on `database`, bound to `key`, as [`bound_on`] binds it.
 fn store_on(database: pg::Database, key: Key) -> PostgresStore {
-    PostgresStore::new(Bound::new(database, key))
+    PostgresStore::new(bound_on(database, key))
+}
+
+/// Returns `database` bound to `key`: the one place where the board's tests bind a database themselves. The test database of `firstorder-pg` binds the database that it made, to its own key alone, which [`Empty::store`] takes; and the map lets no crate of the board name access's, whose `bound` binds an organisation's database for the program. So the store of another organisation, a child's store on the database that its parent made, and the database as a database role takes it, bound to an organisation, are bound here.
+fn bound_on(database: pg::Database, key: Key) -> Bound {
+    Bound::new(database, key)
+}
+
+/// Returns `database` bound to the organisation `id`, as the store of that organisation is built from it: for the database as a database role takes it, which [`Empty::as_role`] returns.
+#[must_use]
+pub fn bound_to(database: pg::Database, id: &OrganisationId) -> Bound {
+    bound_on(database, key_of(id))
+}
+
+/// Returns the key of the organisation `id`, as the store of that organisation is bound to it.
+#[expect(
+    clippy::expect_used,
+    reason = "every organisation's id is a key, and a test fails where one is not"
+)]
+fn key_of(id: &OrganisationId) -> Key {
+    Key::read(id.as_str()).expect("An organisation's id is a key.")
 }
 
 /// Returns `number` as a column of Postgres's `bigint` holds it: a number that a clause writes by hand and that no such column holds fails the clause where it stands.

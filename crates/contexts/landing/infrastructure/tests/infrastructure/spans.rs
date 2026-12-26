@@ -12,7 +12,7 @@ use serde_json::json;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::subscriber::DefaultGuard;
-use tracing::{Subscriber, subscriber};
+use tracing::{Level, Subscriber, subscriber};
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::{Context, SubscriberExt as _};
 use tracing_subscriber::registry::LookupSpan;
@@ -59,8 +59,8 @@ impl Asked {
     }
 }
 
-/// One span as it was opened, given its fields and closed: its name; each field that holds a value, by its name, as text; and the questions answered at each of its steps.
-type Kept = (String, BTreeMap<String, String>, Asked);
+/// One span as it was opened, given its fields and closed: its name; each field that holds a value, by its name, as text; the questions answered at each of its steps; and its level, at which the program's logger writes it.
+type Kept = (String, BTreeMap<String, String>, Asked, Level);
 
 /// A layer that keeps each span of the crate's own target, in the order opened, with the count of the questions that the stand-in answered at each of its steps.
 #[derive(Clone, Default)]
@@ -117,7 +117,13 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Spans {
             closed: None,
         };
         let mut kept = self.kept.lock().unwrap();
-        kept.push((attributes.metadata().name().to_owned(), fields, opened));
+        let metadata = attributes.metadata();
+        kept.push((
+            metadata.name().to_owned(),
+            fields,
+            opened,
+            *metadata.level(),
+        ));
         context
             .span(id)
             .unwrap()
@@ -180,7 +186,7 @@ fn counted(spans: &Spans, answers: Vec<(String, ResponseTemplate)>) -> Vec<(Stri
         .collect()
 }
 
-/// Returns the span that one call to the forge at port `port` of the local machine is expected to open: its fields, those that the call knew before it asked, with `more`; and the questions answered at each of its steps.
+/// Returns the span that one call to the forge at port `port` of the local machine is expected to open: its fields, those that the call knew before it asked, with `more`; the questions answered at each of its steps; and its level, `debug`, since a call outward is detail that an operator asks for, and a log line at `info` or above names what happened by an `event`, which a closed span's line does not carry.
 fn called(port: u16, more: &[(&str, &str)], asked: Asked) -> Kept {
     let mut fields: BTreeMap<String, String> = [
         ("http.request.method", "GET"),
@@ -196,6 +202,7 @@ fn called(port: u16, more: &[(&str, &str)], asked: Asked) -> Kept {
         "GET /repos/{owner}/{repo}/pulls/{pull_number}".to_owned(),
         fields,
         asked,
+        Level::DEBUG,
     )
 }
 
@@ -204,7 +211,7 @@ fn called(port: u16, more: &[(&str, &str)], asked: Asked) -> Kept {
 /// Scenario: the stand-in answers the recorded open pull 18 and a 404 for the pull 2, counting each question; the forge is asked both in one call, while the test keeps the crate's spans.
 ///
 /// Expected behavior:
-/// - two spans, each named by its method and the template of the pull's path, `GET /repos/{owner}/{repo}/pulls/{pull_number}`, with the method, the stand-in's name and port, and that template;
+/// - two spans, each at `debug`, named by its method and the template of the pull's path, `GET /repos/{owner}/{repo}/pulls/{pull_number}`, with the method, the stand-in's name and port, and that template;
 /// - each is opened and first entered before its question is answered, and last left and closed after it;
 /// - the first records the status 200 and no failure; the second the status 404, and `404` as the failure's type.
 #[tokio::test]

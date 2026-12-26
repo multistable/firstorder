@@ -18,7 +18,7 @@ use crate::served_engine::due_long_ago;
 #[path = "../../shared/logged.rs"]
 mod shared;
 
-pub(crate) use shared::{engine, logged};
+pub(crate) use shared::{engine, logged, ours};
 
 /// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost: the board's store's, or the flow's.
 pub(crate) fn lost(line: &str) -> bool {
@@ -67,13 +67,6 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
     let advanced = engine("engine.advance", Some(card), "no_such_card");
     assert!(lines.contains(&advanced), "{errors:?}");
     assert!(lines.iter().all(ours), "{errors:?}");
-}
-
-/// Whether the target of `line`, a log line read as JSON, is the program's own: its module path opens with the program's package's name, as the host's logger reads its own targets.
-fn ours(line: &Value) -> bool {
-    line["target"]
-        .as_str()
-        .is_some_and(|target| target.starts_with(env!("CARGO_PKG_NAME")))
 }
 
 /// At a bare level, the program writes no log line of a dependency, so nothing that its database's address gave the database's driver reaches standard error.
