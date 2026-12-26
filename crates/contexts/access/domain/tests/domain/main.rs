@@ -14,6 +14,10 @@ mod properties;
 #[cfg(test)]
 mod roles;
 #[cfg(test)]
+mod sign_in_claims;
+#[cfg(test)]
+mod sign_in_requests;
+#[cfg(test)]
 mod tokens;
 #[cfg(test)]
 mod turns;
