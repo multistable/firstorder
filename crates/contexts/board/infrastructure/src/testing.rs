@@ -6,27 +6,23 @@
 mod ended;
 
 use std::future::Future;
+use std::num::{NonZeroU16, NonZeroU32};
 use std::process::Command;
 
+use board_domain::chain::KeptLine;
+use board_ports::Failure;
 use board_ports::suite::{ByHand, Stores};
 use jiff::Timestamp;
 use pg::{Bound, Failure as Postgres, Key, NotMade, TestDatabase, Timeouts, Transaction, Unmade};
 use wire::Time;
 use wire::access::OrganisationId;
+use wire::board::{ActorId, CardId, PolicyNumber, Spot};
 
 pub use self::ended::{Child, Held, Lock, Run, run};
+use crate::failures::{of, read};
+use crate::lines::{number, organisation, seq};
+use crate::log::{self, Salts};
 use crate::{HISTORY, PostgresStore, migrate};
-
-/// A line kept by hand about the card `$2`, or about the organisation where `$2` is null, of the kind `$3` in its shape `$4`, in the organisation `$1`: it moves the organisation's head, or makes its row at 1, and the card's revision, and says the card's board, as the store's append does; a line about the organisation names no card, no revision and no board.
-const LINE: &str = "WITH head AS (INSERT INTO head AS kept (org, seq) VALUES ($1, 1)
-        ON CONFLICT (org) DO UPDATE SET seq = kept.seq + 1 RETURNING seq),
-    card AS (UPDATE cards SET revision = revision + 1 WHERE org = $1 AND id = $2::uuid
-        RETURNING id, revision, board)
-    INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
-    SELECT $1, head.seq, card.id, card.revision, card.board, now(),
-        coalesce(card.id, '00000000-0000-0000-0000-000000000000'), 'engine', $3, $4, '{}', 1, NULL
-    FROM head LEFT JOIN card ON true
-    WHERE $2::uuid IS NULL OR card.id IS NOT NULL";
 
 /// An empty database of its own on the tests' server, brought to the board's shape or, made [`Empty::unshaped`], to none, with the store on it, which runs as the migrations' role or as the callers' database role.
 pub struct Empty {
@@ -34,6 +30,8 @@ pub struct Empty {
     test: TestDatabase,
     /// The database as the database role that the store runs as takes it.
     served: pg::Database,
+    /// The salts of the lines that its stores write, counted across them all, so that no two lines of a test carry one.
+    salts: Salts,
 }
 
 /// Which database role a store runs as: the callers', which a row rule binds, or the migrations' role, the test database's owner, which no row rule binds. A clause that holds organisations apart runs as each, as access's do: as the first, it holds that the grants serve the store's calls and that the rule keeps the rows apart; as the second, that the store's own statements do, which name their organisation, since there no rule does.
@@ -93,7 +91,11 @@ impl Empty {
         let roles = TestDatabase::ROLES;
         let test = TestDatabase::create_with(timeouts, &[roles.callers, roles.platform]).await?;
         let served = test.database().clone();
-        Ok(Self { test, served })
+        Ok(Self {
+            test,
+            served,
+            salts: Salts::counted(),
+        })
     }
 
     /// Returns the database, for what only Postgres shows.
@@ -111,7 +113,12 @@ impl Empty {
     /// Returns the store on the database, whose units read the server's clock.
     #[must_use]
     pub fn store(&self) -> PostgresStore {
-        PostgresStore::new(self.bound())
+        self.store_on(self.bound())
+    }
+
+    /// Returns the store on `bound`, whose lines take their salts from the database's count.
+    fn store_on(&self, bound: Bound) -> PostgresStore {
+        PostgresStore::new(bound).salted(self.salts.clone())
     }
 
     /// Returns the database as the database role `role` takes it, bound to no organisation, as [`TestDatabase::as_role`] does: none where the database was not made with that role, as one of the board's two, which `TestDatabase::ROLES` names.
@@ -181,51 +188,48 @@ impl Empty {
     }
 
     /// Writes `row` in a transaction that passes the tables' references, as [`Empty::by_hand`] begins it, and keeps it.
-    async fn written(&self, row: ByHand) -> Result<(), Postgres> {
-        let mut transaction = self.by_hand().await?;
+    async fn written(&self, row: ByHand) -> Result<(), Failure> {
+        let mut transaction = self.by_hand().await.map_err(read)?;
         let connection = transaction.connection();
         // Each row is the organisation's that the store's database is bound to, its first parameter.
         let org = TestDatabase::key().as_str().to_owned();
-        let of = |sql| sqlx::query(sql).bind(org.clone());
+        let ours = |sql| sqlx::query(sql).bind(org.clone());
         match row {
-            ByHand::Head(seq) => of("INSERT INTO head (org, seq) VALUES ($1, $2)
-                ON CONFLICT (org) DO UPDATE SET seq = EXCLUDED.seq")
-            .bind(bigint(seq))
-            .execute(connection),
+            ByHand::Head(seq) => ours(HEAD).bind(bigint(seq)).execute(connection),
             ByHand::NextNumber(board, next) => {
-                of("UPDATE boards SET next_number = $3 WHERE org = $1 AND id = $2")
+                ours("UPDATE boards SET next_number = $3 WHERE org = $1 AND id = $2")
                     .bind(board.to_string())
                     .bind(bigint(next))
                     .execute(connection)
             }
             ByHand::Revision(card, revision) => {
-                of("UPDATE cards SET revision = $3 WHERE org = $1 AND id = $2::uuid")
+                ours("UPDATE cards SET revision = $3 WHERE org = $1 AND id = $2::uuid")
                     .bind(card.to_string())
                     .bind(bigint(revision))
                     .execute(connection)
             }
             ByHand::Board(card, board) => {
-                of("UPDATE cards SET board = $3 WHERE org = $1 AND id = $2::uuid")
+                ours("UPDATE cards SET board = $3 WHERE org = $1 AND id = $2::uuid")
                     .bind(card.to_string())
                     .bind(board.to_string())
                     .execute(connection)
             }
             ByHand::Number(card, number) => {
-                of("UPDATE cards SET number = $3 WHERE org = $1 AND id = $2::uuid")
+                ours("UPDATE cards SET number = $3 WHERE org = $1 AND id = $2::uuid")
                     .bind(card.to_string())
                     .bind(bigint(number))
                     .execute(connection)
             }
             ByHand::Locator(card, locator) => {
-                of("UPDATE links SET locator = $3 WHERE org = $1 AND card = $2::uuid")
+                ours("UPDATE links SET locator = $3 WHERE org = $1 AND card = $2::uuid")
                     .bind(card.to_string())
                     .bind(locator)
                     .execute(connection)
             }
-            ByHand::Unlinked(card) => of("DELETE FROM links WHERE org = $1 AND card = $2::uuid")
+            ByHand::Unlinked(card) => ours("DELETE FROM links WHERE org = $1 AND card = $2::uuid")
                 .bind(card.to_string())
                 .execute(connection),
-            ByHand::Unkept(card) => of(
+            ByHand::Unkept(card) => ours(
                 "WITH unlinked AS (DELETE FROM links WHERE org = $1 AND card = $2::uuid)
                 DELETE FROM cards WHERE org = $1 AND id = $2::uuid",
             )
@@ -237,7 +241,7 @@ impl Empty {
                 card,
                 command,
                 receipt,
-            } => of(
+            } => ours(
                 "INSERT INTO keys (org, actor, key, card, command, receipt, at)
                 VALUES ($1, $2::uuid, $3, $4::uuid, $5, $6, now())",
             )
@@ -247,15 +251,14 @@ impl Empty {
             .bind(command)
             .bind(receipt)
             .execute(connection),
-            ByHand::Line { card, kind, v } => of(LINE)
-                .bind(card.map(|card| card.to_string()))
-                .bind(kind)
-                .bind(i32::from(v.get()))
-                .execute(connection),
+            ByHand::Line { card, kind, v } => {
+                line(&mut transaction, &self.salts, card, (&kind, v)).await?;
+                return transaction.finish().await.map_err(read);
+            }
         }
         .await
-        .map_err(|error| Postgres::of(&error))?;
-        transaction.finish().await
+        .map_err(|error| of(&error))?;
+        transaction.finish().await.map_err(read)
     }
 }
 
@@ -271,9 +274,9 @@ impl Stores for Empty {
         Empty::store(self)
     }
 
-    /// Returns the store of the organisation `id` on the database, as the database role that the store runs as takes it, bound to `id` by its id as its key, as `store_on` binds it.
+    /// Returns the store of the organisation `id` on the database, as the database role that the store runs as takes it, bound to `id` by its id as its key, as [`bound_to`] binds it.
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
-        store_on(self.served.clone(), key_of(id))
+        self.store_on(bound_to(self.served.clone(), id))
     }
 
     /// Begins a unit on the database, as the database role that the store runs as takes it, bound to no organisation.
@@ -285,12 +288,12 @@ impl Stores for Empty {
     }
 
     fn fixed(&self, at: Time) -> PostgresStore {
-        fixed_on(&self.bound(), at)
+        self.store_on(fixed(&self.bound(), at))
     }
 
     /// Returns the store of the organisation `id`, bound as `store_of` binds it, its clock fixed at `at`.
     fn fixed_of(&self, id: &OrganisationId, at: Time) -> PostgresStore {
-        fixed_on(&bound_to(self.served.clone(), id), at)
+        self.store_on(fixed(&bound_to(self.served.clone(), id), at))
     }
 
     fn both<A: Future, B: Future>(
@@ -313,14 +316,63 @@ impl Stores for Empty {
     }
 }
 
-/// Returns the store on `database`, bound to `key`, as [`bound_on`] binds it.
-fn store_on(database: pg::Database, key: Key) -> PostgresStore {
-    PostgresStore::new(bound_on(database, key))
+/// Moves the head of the organisation `$1` to `$2`, and with it the line that it says is the last, where the log holds one: the append reads that line's digest.
+const HEAD: &str = "WITH last AS (UPDATE events SET seq = $2,
+            prev = CASE WHEN $2 = 1 THEN NULL ELSE coalesce(prev, digest) END
+        WHERE org = $1 AND seq = (SELECT seq FROM head WHERE org = $1))
+    INSERT INTO head (org, seq) VALUES ($1, $2)
+    ON CONFLICT (org) DO UPDATE SET seq = EXCLUDED.seq";
+
+/// Keeps in `unit` a line about `card`, or about the organisation where it names none, of the kind and the shape `(kind, v)`, with an empty payload, as a newer program's store would: it moves the organisation's head and the card's revision, says the card's board, and carries its digest, the digest of the line before it and a salt of `salts`, as each line that the store appends does; a line about the organisation names no card, no revision and no board.
+async fn line(
+    unit: &mut Transaction,
+    salts: &Salts,
+    card: Option<CardId>,
+    (kind, v): (&str, NonZeroU16),
+) -> Result<(), Failure> {
+    let organisation = organisation(TestDatabase::key().as_str())?;
+    let spot = match card {
+        Some(card) => {
+            let revision: i64 = sqlx::query_scalar(
+                "UPDATE cards SET revision = revision + 1 WHERE org = $1 AND id = $2::uuid
+                RETURNING revision",
+            )
+            .bind(organisation.as_str())
+            .bind(card.to_string())
+            .fetch_one(unit.connection())
+            .await
+            .map_err(|error| of(&error))?;
+            let revision = number(revision).ok_or(Failure::Misused(
+                "A line was written by hand on a card at its last revision.",
+            ))?;
+            Some(Spot { card, revision })
+        }
+        None => None,
+    };
+    let at_micros = unit.time().await.map_err(read)?;
+    let (first, prev) = log::head(unit, organisation.as_str(), 1).await?;
+    let kept = KeptLine {
+        organisation: &organisation,
+        seq: seq(first)?,
+        spot,
+        at_micros,
+        actor: card.map_or(ActorId::numbered(0), |card| {
+            ActorId::from_uuid(card.as_uuid())
+        }),
+        via: "engine",
+        kind,
+        v,
+        payload: "{}",
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+        cause: None,
+        salt: salts.next()?,
+    };
+    log::write(unit, &kept, prev.as_ref()).await.map(drop)
 }
 
-/// Returns the store on `bound`, whose units each take `at`, to the microsecond, as their time.
-fn fixed_on(bound: &Bound, at: Time) -> PostgresStore {
-    PostgresStore::new(bound.fixed(Timestamp::from(at).as_microsecond()))
+/// Returns `bound` with its clock fixed, so that each unit takes `at`, to the microsecond, as its time.
+fn fixed(bound: &Bound, at: Time) -> Bound {
+    bound.fixed(Timestamp::from(at).as_microsecond())
 }
 
 /// Returns `database` bound to `key`: the one place where the board's tests bind a database themselves. The test database of `firstorder-pg` binds the database that it made, to its own key alone, which [`Empty::store`] takes; and the map lets no crate of the board name access's, whose `bound` binds an organisation's database for the program. So the store of another organisation, a child's store on the database that its parent made, and the database as a database role takes it, bound to an organisation, are bound here.

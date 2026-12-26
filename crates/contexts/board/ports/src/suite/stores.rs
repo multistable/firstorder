@@ -53,7 +53,7 @@ pub trait Stores {
 /// What a clause writes by hand into the store: a number brought near its bound, which no store reaches in a test's time, a line that a newer program wrote, or what a key holds, as a program may have written it or not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ByHand {
-    /// The log's head, the `seq` of its last line.
+    /// The log's head, the `seq` of its last line, and the last line moved there with it.
     Head(u64),
     /// The number that a board's next card takes.
     NextNumber(BoardId, u64),
@@ -69,7 +69,7 @@ pub enum ByHand {
     Unlinked(CardId),
     /// What the store keeps of a card beside its lines, its links among it, gone, and its lines left: what a store that lost the card's row holds.
     Unkept(CardId),
-    /// A line, of a kind and a shape that this program may not know, with the next `seq` and an empty payload: on a card, at the card's next revision and with its board, or, where it names none, about the organisation, with no card, no revision and no board.
+    /// A line, of a kind and a shape that this program may not know, with the next `seq`, an empty payload and its place in the log's chain, as the store that a newer program runs keeps it: on a card, at the card's next revision and with its board, or, where it names none, about the organisation, with no card, no revision and no board.
     Line {
         /// The card that it is about, where it is about one.
         card: Option<CardId>,
