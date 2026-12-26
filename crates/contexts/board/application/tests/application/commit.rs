@@ -2,6 +2,8 @@
 //! A command committed under its key: once, and answered the same each time that the key is given again.
 
 #[cfg(test)]
+mod apart;
+#[cfg(test)]
 mod owners;
 
 use board_infrastructure::PostgresStore;
