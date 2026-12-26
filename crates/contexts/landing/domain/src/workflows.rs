@@ -1,8 +1,219 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A repository's workflows, as far as whether a push to a branch starts one, as law 20 of landing's page states.
+//! A repository's workflows, as values, and what they would hand to an agent's branch, as laws 20 and 21 of landing's page state.
+//!
+//! A workflow runs outside every boundary of the program: what the team set up for branches that it trusts, an agent's branch gets too. The judgement warns of that, and refuses nothing. Each thing that a workflow may leave unsaid is a case of its own here, never folded into a good one, since the repository's settings then decide, which nobody read.
 //!
 //! No word of the forge's for a part of a workflow is in a name here: whatever reads a workflow's text turns the forge's words into these values.
 
 mod branches;
 
+use std::collections::BTreeSet;
+
+use wire::landing::FilePath;
+
+use crate::delivery::EnvironmentName;
+
 pub use branches::{BranchFilter, BranchPattern, Reach};
+
+/// The workflows of one repository.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Workflows {
+    /// They were not read, so that nothing is known of them, not even that there is none.
+    NotRead,
+    /// They were read, one by one; empty where the repository has none.
+    Read(Vec<WorkflowRead>),
+}
+
+/// One workflow's file, once it was looked at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorkflowRead {
+    /// It says this.
+    Whole(Workflow),
+    /// The file at this path did not read, and so nothing is known of what it says.
+    Unread(FilePath),
+}
+
+/// A workflow (of a repository), as its file says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Workflow {
+    /// The path of its file.
+    pub path: FilePath,
+    /// What starts it.
+    pub starts: Vec<Start>,
+    /// What the token of a job that does not say may do.
+    pub token: TokenRights,
+    /// What a job that does not say may do to the repository's cache.
+    pub cache: CacheAccess,
+    /// Its jobs.
+    pub jobs: Vec<Job>,
+}
+
+/// A start (of a workflow): one thing that sets it running.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// A push to a branch that this filter lets through. A filter by path is not kept: a branch meets one by touching such a path.
+    Push(BranchFilter),
+    /// A pull request, or a review of one, run as the pull request has the repository, whatever branches it is limited to: those are the branches that it may go to, and whoever opens it chooses among them.
+    Pull,
+    /// A branch was made.
+    BranchMade,
+    /// Something that people who may not write to the repository can do.
+    Outsiders(OutsiderStart),
+    /// Anything else that the program knows, such as a timer or a call by another workflow: no branch starts it by itself, and nobody from outside does.
+    Other,
+}
+
+/// A start that is open to people who may not write to the repository, and that runs the workflow as the default branch has it, with the repository's secrets and its token. In the order in which they are said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum OutsiderStart {
+    /// A pull request, a fork's among them.
+    Pull,
+    /// The run of another workflow, whoever set it going.
+    RunOfAnother,
+    /// A comment on an issue or on a pull request.
+    Comment,
+    /// An issue.
+    Issue,
+    /// A discussion.
+    Discussion,
+    /// A comment on a discussion.
+    DiscussionComment,
+}
+
+/// What a workflow or a job says that the token of its run may do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TokenRights {
+    /// It does not say. For a job, what its workflow says holds; for a workflow, the repository's own default, which is not read.
+    NotSaid,
+    /// It says each right, and every other is refused: the rights to write are these, none of them where it may read alone or do nothing.
+    Stated {
+        /// The rights to write that it gives.
+        writes: BTreeSet<RightName>,
+    },
+    /// It gives every right to write.
+    WritesEverything,
+}
+
+/// What a workflow or a job says that its run may do to the repository's cache.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CacheAccess {
+    /// It does not say. For a job, what its workflow says holds; for a workflow, what the forge gives by the start.
+    NotSaid,
+    /// It asks for no right to fill it.
+    NotFilled,
+    /// It asks for the right to fill it, with or without the right to read it.
+    Filled,
+}
+
+/// A job (of a workflow).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Job {
+    /// Its name in the workflow.
+    pub name: JobName,
+    /// What its token may do. What it states takes the place of what its workflow states, and adds nothing to it.
+    pub token: TokenRights,
+    /// What it may do to the cache, which takes the place of what its workflow says.
+    pub cache: CacheAccess,
+    /// The environment that it runs in.
+    pub environment: JobEnvironment,
+    /// The secrets that it is given, those that its workflow gives to every job among them.
+    pub secrets: BTreeSet<Secret>,
+    /// Whether it checks out the code of the pull request that started it, or that started the run before it.
+    pub takes_pull: bool,
+    /// Whether it calls another workflow, and does no more by itself.
+    pub calls: bool,
+}
+
+/// The environment that a job names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JobEnvironment {
+    /// It names none.
+    NotSaid,
+    /// It names this one.
+    Named(EnvironmentName),
+    /// It names one that is worked out as the job starts, and so is not known.
+    WorkedOut,
+}
+
+/// What a job is given of the secrets (of a repository's CI). In the order in which they are said.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Secret {
+    /// The secret of this name.
+    Named(SecretName),
+    /// One whose name is worked out as the job runs, and so is not known.
+    WorkedOut,
+    /// Every one, read at once.
+    Every,
+    /// Every one, handed on to the workflow that the job calls.
+    HandedOn,
+}
+
+/// A job's name in its workflow: a letter of ASCII or `_`, and then letters and digits of ASCII, `-` and `_`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct JobName(String);
+
+impl JobName {
+    /// Returns the name `text`, or none where it is of another form.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let opens = text.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_');
+        let whole = text
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || ['-', '_'].contains(&letter));
+        (opens && whole).then(|| Self(text.to_owned()))
+    }
+
+    /// Returns the name as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The name of the token that the forge makes for each run. It is no secret of the repository: what it may do is the token's rights.
+const RUN_TOKEN: &str = "GITHUB_TOKEN";
+
+/// A secret's name, in capitals, since the forge keeps it so and takes it in any case: letters and digits of ASCII and `_`, the first no digit.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SecretName(String);
+
+impl SecretName {
+    /// Returns the name `text`, or none where it names no secret of the repository: it is of another form, or it is the run's own token, in any case.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let name = text.to_ascii_uppercase();
+        let opens = name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_');
+        let whole = name
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '_');
+        (opens && whole && name != RUN_TOKEN).then_some(Self(name))
+    }
+
+    /// Returns the name in capitals.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The name of a right of a run's token, as the forge writes it: small letters of ASCII and `-`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RightName(String);
+
+impl RightName {
+    /// Returns the name `text`, or none where it is of another form.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let whole = !text.is_empty()
+            && text
+                .chars()
+                .all(|letter| letter.is_ascii_lowercase() || letter == '-');
+        whole.then(|| Self(text.to_owned()))
+    }
+
+    /// Returns the name as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
