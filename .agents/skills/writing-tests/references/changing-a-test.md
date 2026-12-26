@@ -89,6 +89,6 @@ Shape-Change: <path> <reason>
 
 `<path>` is the contract's file from the repository's root, as the finding's own line begins with it, such as `contracts/describe.json`. The reason names the release that holds the older shape, or says that none does. A trailer with no reason admits nothing. Any commit of the change may carry it, and one trailer answers for one file, whatever the change takes from it.
 
-`cargo xtask schemas` compares each contract under `contracts/` with what it was where the change left `main`, each reference read as what it names. `cargo xtask explain OUT-003` says what it does not see.
+`cargo xtask schemas` compares each contract under `contracts/` with what it was where the change left `main`, each reference read as what it names, and each endpoint that a document of OpenAPI states as it is written there. `cargo xtask explain OUT-003` says what it holds of each, and what it does not see.
 
-Held by OUT-003, in the check `schemas`: `a_shape_changed_on_purpose_says_so`, in [`tools/xtask/tests/xtask/change.rs`](../../../../tools/xtask/tests/xtask/change.rs), and `a_reference_to_another_contract_is_judged_under_the_file_that_makes_it`, in [`change/grown.rs`](../../../../tools/xtask/tests/xtask/change/grown.rs) beside it.
+Held by OUT-003, in the check `schemas`: `a_shape_changed_on_purpose_says_so`, in [`tools/xtask/tests/xtask/change.rs`](../../../../tools/xtask/tests/xtask/change.rs), and `a_reference_to_another_contract_is_judged_under_the_file_that_makes_it`, in [`change/grown.rs`](../../../../tools/xtask/tests/xtask/change/grown.rs) beside it; for an endpoint, the tests of [`change/endpoints.rs`](../../../../tools/xtask/tests/xtask/change/endpoints.rs) and of its folder.
