@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::policy::problems::bad_policy;
-use crate::policy::{Boards, People, Repositories, Tags};
+use crate::policy::{Boards, Limits, People, Repositories, Tags};
 use crate::sample::Sample;
 use crate::{Location, Problem, Refusal};
 
@@ -30,11 +30,20 @@ pub enum PolicyFile {
     /// The repositories that a change may touch, in their order. It may be absent, and then names none.
     #[serde(rename = "repositories.toml")]
     Repositories,
+    /// The limits that hold with nobody watching. It may be absent, and then each limit is its default.
+    #[serde(rename = "limits.toml")]
+    Limits,
 }
 
 impl PolicyFile {
     /// Every file of the policy, in the order in which it is read.
-    pub const ALL: &[Self] = &[Self::Board, Self::People, Self::Tags, Self::Repositories];
+    pub const ALL: &[Self] = &[
+        Self::Board,
+        Self::People,
+        Self::Tags,
+        Self::Repositories,
+        Self::Limits,
+    ];
 
     /// Returns the file's name.
     #[must_use]
@@ -44,6 +53,7 @@ impl PolicyFile {
             Self::People => "people.toml",
             Self::Tags => "tags.toml",
             Self::Repositories => "repositories.toml",
+            Self::Limits => "limits.toml",
         }
     }
 }
@@ -59,6 +69,8 @@ pub struct Policy {
     pub tags: Tags,
     /// What `repositories.toml` says; no repository where the file is absent.
     pub repositories: Repositories,
+    /// What `limits.toml` says; each limit its default where the file is absent.
+    pub limits: Limits,
 }
 
 /// What is wrong with the files: one problem at least, the first and the rest.
@@ -71,12 +83,11 @@ impl Policy {
     ///
     /// Refuses the policy with `bad_policy`, saying each problem, where one of the three required files of [`PolicyFile::ALL`] is missing, a name is none of them, or a text is no TOML of its file's shape.
     pub fn read(files: &BTreeMap<String, String>) -> Result<Self, Box<Refusal>> {
-        let read = all(
-            one(files, PolicyFile::Board),
-            one(files, PolicyFile::People),
-            one(files, PolicyFile::Tags),
-            maybe(files, PolicyFile::Repositories),
-        );
+        let read = one(files, PolicyFile::Board).map_err(|wrong| (wrong, Vec::new()));
+        let read = and(read, one(files, PolicyFile::People));
+        let read = and(read, one(files, PolicyFile::Tags));
+        let read = and(read, maybe(files, PolicyFile::Repositories));
+        let read = and(read, maybe(files, PolicyFile::Limits));
         let names: Vec<String> = PolicyFile::ALL
             .iter()
             .map(|file| format!("`{}`", file.name()))
@@ -96,12 +107,13 @@ impl Policy {
             })
             .collect();
         match read {
-            Ok((boards, people, tags, repositories)) => match unknown.split_first() {
+            Ok(((((boards, people), tags), repositories), limits)) => match unknown.split_first() {
                 None => Ok(Self {
                     boards,
                     people,
                     tags,
                     repositories,
+                    limits,
                 }),
                 Some((first, rest)) => Err(Box::new(bad_policy(first, rest))),
             },
@@ -110,28 +122,16 @@ impl Policy {
     }
 }
 
-/// Returns the four files as read, or the problem of each that is wrong, in their order.
-fn all<A, B, C, D>(
-    first: Result<A, Problem>,
-    second: Result<B, Problem>,
-    third: Result<C, Problem>,
-    fourth: Result<D, Problem>,
-) -> Result<(A, B, C, D), Wrong> {
-    match (first, second, third, fourth) {
-        (Ok(first), Ok(second), Ok(third), Ok(fourth)) => Ok((first, second, third, fourth)),
-        (Err(wrong), second, third, fourth) => Err((
-            wrong,
-            [second.err(), third.err(), fourth.err()]
-                .into_iter()
-                .flatten()
-                .collect(),
-        )),
-        (Ok(_), Err(wrong), third, fourth) => Err((
-            wrong,
-            [third.err(), fourth.err()].into_iter().flatten().collect(),
-        )),
-        (Ok(_), Ok(_), Err(wrong), fourth) => Err((wrong, fourth.err().into_iter().collect())),
-        (Ok(_), Ok(_), Ok(_), Err(wrong)) => Err((wrong, Vec::new())),
+/// Returns what was read of the files `before` beside the file after them, `next`, or the problem of each that is wrong, in their order.
+fn and<A, B>(before: Result<A, Wrong>, next: Result<B, Problem>) -> Result<(A, B), Wrong> {
+    match (before, next) {
+        (Ok(before), Ok(next)) => Ok((before, next)),
+        (Ok(_), Err(wrong)) => Err((wrong, Vec::new())),
+        (Err(wrong), Ok(_)) => Err(wrong),
+        (Err((first, mut rest)), Err(wrong)) => {
+            rest.push(wrong);
+            Err((first, rest))
+        }
     }
 }
 
@@ -174,11 +174,13 @@ impl Sample for Policy {
             .zip(People::samples())
             .zip(Tags::samples())
             .zip(Repositories::samples())
-            .map(|(((boards, people), tags), repositories)| Self {
+            .zip(Limits::samples())
+            .map(|((((boards, people), tags), repositories), limits)| Self {
                 boards,
                 people,
                 tags,
                 repositories,
+                limits,
             })
             .collect()
     }
