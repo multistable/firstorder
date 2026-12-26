@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# The Python tools, and the one home of the rules that the Python under `python/` is held to:
-# each tool at its exact version, which `uv.lock` holds by the hashes of its files.
-# `members.toml`, at the repository's top, lists the commands that run them. It holds no package
-# yet. It follows kinegraph's at d1a5293.
+# The Python tools, and the one home of the rules that the repository's Python is held to: that
+# under `python/`, and that of `packaging/`, which packs the program. Each tool stands at its
+# exact version, which `uv.lock` holds by the hashes of its files. `members.toml`, at the
+# repository's top, lists the commands that run them. It holds no package yet. It follows
+# kinegraph's at d1a5293.
 [tool.uv]
 # The oldest that will do. The one that the checks run is in `tools/xtask/tools.toml`.
 required-version = ">=0.13.6"
@@ -13,8 +14,69 @@ exclude-newer = "14 days"
 # A tool is locked once a check runs it, at one version, so that a new lock moves no tool that
 # judges a change.
 [dependency-groups]
-dev = ["ruff==0.17.6"]
+dev = ["ruff==0.17.6", "ty==1.3.0"]
 
 [tool.ruff]
 # The length of a line in the other languages here.
 line-length = 100
+
+# Every family of rules, and a short list of exceptions, each with its reason.
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    # The formatter decides the trailing comma, and this rule disagrees with it.
+    "COM812",
+    # A docstring's first line is in the third person, present tense, as the doc comments of the
+    # Rust crates are.
+    "D401",
+    # It refuses each call of a program whose words are not all written out. No shell reads the
+    # words here, which the other rules of the family see to.
+    "S603",
+]
+
+# Every file states its licence on a line of its own, which this rule reads in place of a
+# copyright notice. The colon is written as a class, so that the licence tool does not read this
+# line as this file's own licence.
+[tool.ruff.lint.flake8-copyright]
+notice-rgx = "SPDX-License-Identifier[:] Apache-2\\.0"
+
+[tool.ruff.lint.per-file-ignores]
+"../packaging/**" = [
+    # A script says what it did on its output.
+    "T201",
+    # A docstring is one paragraph: its first sentence may run over more than one line, and its
+    # quotes close on its last.
+    "D205",
+    "D209",
+]
+"../packaging/package.py" = [
+    # It loads the modules beside it by their paths, so it imports them below the code that does.
+    "E402",
+    # CI and a person may run it with any Python, and it says itself which are too old.
+    "UP036",
+    # A branch for each of its commands.
+    "C901",
+    "PLR0912",
+    "PLR0915",
+]
+"../packaging/producer/cases/**" = [
+    # A case compares with the very number that it planted.
+    "PLR2004",
+    # A case runs the git that the machine finds, as the producer does.
+    "S607",
+]
+# hatchling loads the hook by its path, from a folder that is no package.
+"../packaging/wheel/hatch_build.py" = ["INP001"]
+
+[tool.ty.environment]
+# The oldest Python that `packaging/package.py` runs on, by its own header.
+python-version = "3.11"
+# Where the modules of `packaging/` are found: `package.py` loads `producer`, the folder beside
+# it, by its path.
+extra-paths = ["../packaging"]
+
+# Every rule, those among them that ty leaves off or only warns of, a suppression that silences
+# nothing included: `cargo xtask verify` reads errors alone. A suppression names its rule and says
+# why, `# ty: ignore[<rule>] -- <reason>`.
+[tool.ty.rules]
+all = "error"
