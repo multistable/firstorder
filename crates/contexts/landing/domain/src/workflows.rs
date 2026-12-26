@@ -6,6 +6,8 @@
 //! No word of the forge's for a part of a workflow is in a name here: whatever reads a workflow's text turns the forge's words into these values.
 
 mod branches;
+mod warnings;
+mod words;
 
 use std::collections::BTreeSet;
 
@@ -14,6 +16,8 @@ use wire::landing::FilePath;
 use crate::delivery::EnvironmentName;
 
 pub use branches::{BranchFilter, BranchPattern, Reach};
+pub use warnings::{NotJudged, Unjudged, Warned, Warning, Warnings, Writes, warnings};
+pub use words::Words;
 
 /// The workflows of one repository.
 #[derive(Clone, Debug, PartialEq, Eq)]
