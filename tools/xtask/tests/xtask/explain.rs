@@ -8,6 +8,8 @@ use toml::Table;
 
 use crate::tree::Tree;
 
+mod judged;
+
 /// `explain` prints a rule of ours as a finding of it, points to a tool's own page for a tool's rule, and refuses one that nothing names.
 ///
 /// Scenario: one of ours by its id, the same by the lint that holds it, a lint of clippy's that no rule of ours is held by, the finding of ruff's formatter, ruff's name of code that does not parse, no rule at all, and a word that is no rule.
