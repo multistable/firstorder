@@ -3,7 +3,7 @@
 //!
 //! A module is a folder below `terraform/` that holds a file `<name>.tf`, as git lists it. Its tests are the files `<name>.tftest.hcl` in its folder and in its `tests/`. Terraform reads each kind in JSON too, as `<name>.tf.json` and `<name>.tftest.json`, which the rules of ours do not read: so a file of such a name is refused, wherever it stands (TF-005).
 //!
-//! Terraform and tflint run over a copy, in a folder of this run's own, of the files that git lists below `terraform/`, each at its own path ([`Over`]): so a file that git ignores, as a person's own values of a module's variables, changes no verdict, and what Terraform installs for a module lands in no other's folder. They run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting and no plugin of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Each module is initialised with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. A module that a rule of `rules` refuses for what it calls, for a state that it reads, for a run that applies, for a file in JSON or for its lock is neither validated nor tested, since its initialising would reach outside, or its test would make something: that rule's finding is its finding.
+//! Terraform and tflint run over a copy, in a folder of this run's own, of the files that git lists below `terraform/`, each at its own path ([`Over`]): so a file that git ignores, as a person's own values of a module's variables, changes no verdict, and what Terraform installs for a module lands in no other's folder. They run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting and no plugin of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Every proxy that they are told of leads nowhere ([`NOWHERE`]), so that an address which the rules of ours passed over is not reached. Each module is initialised with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. A module that a rule of `rules` refuses for what it calls, for a state that it reads, for a run that applies, for a file in JSON or for its lock is neither validated nor tested, since its initialising would reach outside, or its test would make something: that rule's finding is its finding.
 
 mod rules;
 mod source;
@@ -56,6 +56,18 @@ pub(crate) struct Module {
 
 /// The folder, within a run's own, that tflint looks for plugins in, which holds none.
 const PLUGINS: &str = "plugins";
+
+/// The proxy that the programs are told to ask for every address, but one of the machine itself: port 0, which no program can answer at.
+const NOWHERE: &str = "http://127.0.0.1:0";
+
+/// The variables by which Terraform, tflint and the programs that they start are told of a proxy.
+const PROXIES: [&str; 5] = [
+    "ALL_PROXY",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "http_proxy",
+    "https_proxy",
+];
 
 /// A copy of what git lists below `terraform/`, which Terraform and tflint run over.
 #[derive(Clone, Copy)]
@@ -180,6 +192,7 @@ impl Sealed {
             .env("TF_INPUT", "0")
             .env("TF_CLI_CONFIG_FILE", "/dev/null")
             .env("TFLINT_PLUGIN_DIR", own.join(PLUGINS))
+            .envs(PROXIES.map(|name| (name, NOWHERE)))
             .stdin(Stdio::null());
         tool.output().map_err(|error| {
             let what = format!("`{program} {}` did not start: {error}", words.join(" "));
@@ -322,3 +335,6 @@ fn said(told: Told, within: &str, fix: &str) -> Finding {
         fix: sentence(&fix),
     }
 }
+
+#[cfg(test)]
+mod tests;
