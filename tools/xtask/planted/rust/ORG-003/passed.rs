@@ -9,7 +9,7 @@ fn main() {
         "SET is a verb of SQL; Reset the clock, and discard the rest.",
         "UPDATE cards SET revision = 1; UPDATE cards\n    SET hidden = true",
         "MERGE INTO cards USING moved ON true WHEN MATCHED THEN UPDATE SET revision = 1",
-        "SELECT current_setting('firstorder.org', true)",
+        "SELECT current_setting('firstorder.key', true)",
     ];
     let _ = Command::new("psql").args(sentences).status();
 }
