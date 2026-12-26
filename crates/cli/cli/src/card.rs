@@ -23,7 +23,6 @@ use crate::card::moves::CARD_MOVE;
 use crate::card::show::CARD_SHOW;
 use crate::commands::Command;
 use crate::describe::{describe, offered};
-use crate::shell::quoted;
 use crate::words::Given;
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
@@ -165,10 +164,7 @@ pub(crate) fn called<R>(
 
 /// Returns `card show` of `card`, as a next action.
 pub(crate) fn show(card: &str) -> NextAction {
-    NextAction::literal(
-        &format!("{} {}", CARD_SHOW.line(), quoted(card)),
-        CARD_SHOW.says,
-    )
+    NextAction::literal(&CARD_SHOW.with(&[card]), CARD_SHOW.says)
 }
 
 /// Returns `card move` of `card` to a role that its caller chooses among the roles, as a next action.
@@ -181,7 +177,7 @@ pub(crate) fn moving(card: &str) -> NextAction {
     NextAction {
         params: Some(BTreeMap::from([("role".to_owned(), role)])),
         ..NextAction::literal(
-            &format!("{} {} <role>", CARD_MOVE.line(), quoted(card)),
+            &format!("{} <role>", CARD_MOVE.with(&[card])),
             CARD_MOVE.says,
         )
     }
@@ -193,16 +189,10 @@ pub(crate) fn linking(card: &str) -> NextAction {
         description: Some("The pull request's address, written `owner/name#number`.".to_owned()),
         ..Param::default()
     };
+    let line = CARD_LINK.with(&[card, "--kind", "pull", "--address"]);
     NextAction {
         params: Some(BTreeMap::from([("address".to_owned(), address)])),
-        ..NextAction::literal(
-            &format!(
-                "{} {} --kind pull --address <address>",
-                CARD_LINK.line(),
-                quoted(card)
-            ),
-            CARD_LINK.says,
-        )
+        ..NextAction::literal(&format!("{line} <address>"), CARD_LINK.says)
     }
 }
 
