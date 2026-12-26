@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry here and its leaf's file, which answers it from what its form read; its group (of commands) is read from its words.
+//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, and each other's here. Its group (of commands) is read from its words.
 
 use std::io::{self, BufRead};
 
@@ -7,9 +7,8 @@ use wire::landing::PullRef;
 use wire::{Level, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program};
-use crate::card::{create, link, moves, roles, show};
-use crate::words::{Choice, Either, Flag, Form, Given, Place, Places, Written};
-use crate::{cases, describe, doctor, policy, read, serve};
+use crate::words::{Flag, Form, Given, Place, Places, Written};
+use crate::{card, cases, describe, doctor, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,10 +69,10 @@ pub const COMMANDS: &[Command] = &[
     DOCTOR_REPLAY,
     POLICY_CHECK,
     SERVE,
-    CARD_CREATE,
-    CARD_SHOW,
-    CARD_MOVE,
-    CARD_LINK,
+    card::create::CARD_CREATE,
+    card::show::CARD_SHOW,
+    card::moves::CARD_MOVE,
+    card::link::CARD_LINK,
 ];
 
 /// The program, described.
@@ -209,114 +208,6 @@ pub const SERVE: Command = Command {
             say,
         ))
     },
-};
-
-/// A new card, made on the server.
-pub(crate) const CARD_CREATE: Command = Command {
-    words: "card create",
-    says: "Create a card titled as `--title` says, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give what the create wrote.",
-    effect: Effect::Writes,
-    reversible: false,
-    external: false,
-    level: Level::Zero,
-    examples: &[
-        "card create --title Mend",
-        "card create --title Mend --body Why --board ABC --key k1",
-    ],
-    given: "and `--title` with its title",
-    form: Form {
-        places: Places::These(&[]),
-        flags: &[
-            Flag::required("--title"),
-            Flag::valued("--body"),
-            Flag::valued("--board"),
-            Flag::valued("--key"),
-        ],
-        either: None,
-    },
-    run: |program, given, _, _| Answer::of(&create::answer(program, given)),
-};
-
-/// A card, as the server answers it.
-pub(crate) const CARD_SHOW: Command = Command {
-    words: "card show",
-    says: "Give the card named after these words, by its id or its key, as the server answers it.",
-    effect: Effect::Reads,
-    reversible: true,
-    external: false,
-    level: Level::Zero,
-    examples: &["card show ABC-1"],
-    given: "and one card",
-    form: Form {
-        places: Places::These(&[Place::any("card")]),
-        flags: &[],
-        either: None,
-    },
-    run: |program, given, _, _| Answer::of(&show::answer(program, given)),
-};
-
-/// The roles that a card may be moved to: each role of the published language, so that the choice and the move that reads its value cannot disagree.
-const ROLE: Choice = Choice { valid: roles };
-
-/// The role that `card move` moves a card to, its second word by place, held to the roles: the one statement of it, which the move's leaf reads too.
-pub(crate) const MOVED_TO: Place = Place::one_of("role", ROLE);
-
-/// A card moved to a role, on the server.
-pub(crate) const CARD_MOVE: Command = Command {
-    words: "card move",
-    says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
-    effect: Effect::Writes,
-    reversible: false,
-    external: false,
-    level: Level::Zero,
-    examples: &[
-        "card move ABC-1 working",
-        "card move --key k1 ABC-1 done --cites 7",
-    ],
-    given: "and one card and a role",
-    form: Form {
-        places: Places::These(&[Place::any("card"), MOVED_TO]),
-        flags: &[
-            Flag::valued("--cites"),
-            Flag::valued("--expect"),
-            Flag::valued("--key"),
-        ],
-        either: None,
-    },
-    run: |program, given, _, _| Answer::of(&moves::answer(program, given)),
-};
-
-/// What a link points at: another card, by `--card`, or a thing outside the board, by `--address`, of which a line gives one.
-pub(crate) const LINK_TARGET: Either = Either {
-    one: "--card",
-    other: "--address",
-};
-
-/// A card linked to another card or to a thing outside the board, on the server.
-pub(crate) const CARD_LINK: Command = Command {
-    words: "card link",
-    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
-    effect: Effect::Writes,
-    reversible: false,
-    external: false,
-    level: Level::Zero,
-    examples: &[
-        "card link ABC-1 --kind pull --address example/widgets#12",
-        "card link --kind duplicate --card 0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f ABC-1",
-    ],
-    given: "and one card with `--kind` and `--card` or `--address`",
-    form: Form {
-        places: Places::These(&[Place::any("card")]),
-        flags: &[
-            Flag::required("--kind"),
-            Flag::valued("--card"),
-            Flag::valued("--address"),
-            Flag::valued("--expect"),
-            Flag::valued("--key"),
-        ],
-        either: Some(LINK_TARGET),
-    },
-    run: |program, given, _, _| Answer::of(&link::answer(program, given)),
 };
 
 #[cfg(test)]

@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT org, followed FROM places ORDER BY org",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "org",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "org"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "followed",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "followed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "4bd162b7d5a8e2261b973a80115397d6fe05a8ecdc6248312870c25dd4b07c61"
+}

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the lease: one engine has it at a time, it is claimed only once the last has run out and renewed only before it does, its number is never given twice, and a unit of an engine whose lease another claimed keeps nothing.
+//! The clauses of the lease, which the cell's side claims and renews: one engine has it at a time, it is claimed only once the last has run out and renewed only before it does, its number is never given twice, a unit of an engine whose lease another claimed keeps nothing, and an organisation's store claims and renews it as the cell's side does.
 
-use crate::Store;
+use flow_domain::{Lease, LeaseNumber};
+use wire::Time;
+
 use crate::suite::Stores;
 use crate::suite::given::{
     at, card, case, claimed, engine, fenced, kept, lease, past, renewed, seq, sure,
 };
+use crate::{Cell, Store};
 
 /// A lease is claimed only once the last has run out, numbered past every number given before, until 45 seconds after the unit's time; it is renewed in the same way only by its engine, and only before it runs out.
 ///
-/// Scenario: units, each at its own time, counted from 20 December 2026, 10:00:00 UTC: a claim at 0 s; a claim at 44.999999 s; the first lease renewed at 10 s; a claim at 54.999999 s; a lease numbered one past the first renewed at 20 s; a claim at 55 s; the first lease renewed at 56 s; the second renewed at 99.999999 s, and again at 144.999999 s; a claim at 144.999999 s.
+/// Scenario: calls of the cell's side, each at its own time, counted from 20 December 2026, 10:00:00 UTC: a claim at 0 s; a claim at 44.999999 s; the first lease renewed at 10 s; a claim at 54.999999 s; a lease numbered one past the first renewed at 20 s; a claim at 55 s; the first lease renewed at 56 s; the second renewed at 99.999999 s, and again at 144.999999 s; a claim at 144.999999 s.
 ///
 /// Expected behavior:
 /// - the first claim gives a lease until 45 s;
@@ -56,7 +59,7 @@ pub async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_
 
 /// A lease's number is never given twice: a claim in a unit that is not kept gives its number to no one, and supersedes no one.
 ///
-/// Scenario: a lease is claimed at 0 s, and runs out at 45 s. A unit at 50 s claims the lease, and is dropped. A unit at 51 s is fenced for the first lease. A lease is claimed at 52 s; then units at 53 s are fenced for the dropped claim's number, and for the last lease's.
+/// Scenario: the cell's side claims a lease at 0 s, which runs out at 45 s. A unit of the suite's organisation at 50 s claims the lease, and is dropped. A unit at 51 s is fenced for the first lease. The cell's side claims a lease at 52 s; then units at 53 s are fenced for the dropped claim's number, and for the last lease's.
 ///
 /// Expected behavior:
 /// - the dropped unit's claim gives a lease, of a number greater than the first's;
@@ -91,11 +94,11 @@ pub async fn a_leases_number_is_never_given_twice<S: Stores>(stores: &S) {
 
 /// Of two units that claim a lease that ran out at once, the second waits for the first's lock, and then finds the lease claimed.
 ///
-/// Scenario: two units, each at 0 s; the first claims the lease and keeps the fleet's lock; the second claims it while the first has the lock, and the first is kept once the second waits.
+/// Scenario: a unit of the suite's organisation at 0 s claims the lease and keeps the fleet's lock; the cell's side claims it at 0 s while the unit has the lock, and the unit is kept once the cell's claim waits.
 ///
 /// Expected behavior:
-/// - the second unit's claim waits, which the store's tests see;
-/// - the first gives a lease until 45 s, and the second none.
+/// - the cell's claim waits, which the store's tests see;
+/// - the unit's claim gives a lease until 45 s, and the cell's none.
 ///
 /// # Panics
 ///
@@ -103,18 +106,18 @@ pub async fn a_leases_number_is_never_given_twice<S: Stores>(stores: &S) {
 pub async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed<S: Stores>(
     stores: &S,
 ) {
-    let (store, other) = (stores.store(), stores.store());
+    let store = stores.store();
     let unit = stores.begin(at(0, 0)).await;
     let (locking, first) = sure(store.claim(unit).await, "claim");
-    let waiting = stores.begin(at(0, 0)).await;
+    let cell = stores.cell(at(0, 0));
 
     let (second, ()) = stores
-        .both(other.claim(waiting), async {
+        .both(cell.claim(), async {
             stores.waiting().await;
             stores.finish(locking).await;
         })
         .await;
-    let (_, second) = sure(second, "claim");
+    let second = sure(second, "claim");
 
     assert_eq!(first.map(|lease| lease.until), Some(at(45, 0)));
     assert_eq!(second, None);
@@ -163,4 +166,61 @@ pub async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing<S: St
     assert_eq!(case(ahead.as_ref()), Some("Superseded"));
     assert_eq!(place, Some(seq(2)));
     assert_eq!(due, [Some(at(1, 0)), Some(at(50, 0))]);
+}
+
+/// An organisation's store claims and renews the one lease that the cell's side claims and renews, alike: each renews and finds standing what the other claimed and renewed.
+///
+/// Scenario: the cell's side claims a lease at 0 s. A unit of the suite's organisation renews it at 10 s, and the cell's side at 20 s; each claims at 30 s. A unit claims at 70 s, once the lease ran out; the cell's side renews that lease and the first at 80 s, and claims at 90 s and at 130 s, once the unit's lease ran out. Last, units at 140 s renew the unit's lease and the cell's last. Each unit is kept.
+///
+/// Expected behavior:
+/// - the unit's renewal makes the cell's lease last until 55 s, and the cell's own until 65 s;
+/// - neither claims a lease at 30 s;
+/// - the unit claims a lease of a greater number at 70 s, until 115 s, which the cell's side renews at 80 s until 125 s, where it renews the first no more, and claims none at 90 s;
+/// - the cell's side claims a lease of a greater number again at 130 s, until 175 s, which the unit renews at 140 s until 185 s, where it renews its own no more.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_organisations_store_claims_and_renews_the_cells_lease_alike<S: Stores>(stores: &S) {
+    let first = sure(claimed(stores, at(0, 0)).await.ok_or("none"), "claim");
+    let by_the_unit = unit_renewed(stores, 10, first.number).await;
+    let by_the_cell = renewed(stores, at(20, 0), first.number).await;
+    let unit_early = unit_claimed(stores, 30).await;
+    let cell_early = claimed(stores, at(30, 0)).await;
+    let second = sure(unit_claimed(stores, 70).await.ok_or("none"), "claim");
+    let second_renewed = renewed(stores, at(80, 0), second.number).await;
+    let first_again = renewed(stores, at(80, 0), first.number).await;
+    let standing = claimed(stores, at(90, 0)).await;
+    let third = sure(claimed(stores, at(130, 0)).await.ok_or("none"), "claim");
+    let second_late = unit_renewed(stores, 140, second.number).await;
+    let third_renewed = unit_renewed(stores, 140, third.number).await;
+
+    assert_eq!(
+        (by_the_unit, by_the_cell),
+        (Some(at(55, 0)), Some(at(65, 0)))
+    );
+    assert_eq!((unit_early, cell_early), (None, None));
+    assert!(second.number > first.number, "{second:?} after {first:?}");
+    assert_eq!(second.until, at(115, 0));
+    assert_eq!((second_renewed, first_again), (Some(at(125, 0)), None));
+    assert_eq!(standing, None);
+    assert!(third.number > second.number, "{third:?} after {second:?}");
+    assert_eq!(third.until, at(175, 0));
+    assert_eq!((second_late, third_renewed), (None, Some(at(185, 0))));
+}
+
+/// Claims the lease in a unit of the suite's organisation at `seconds`, keeps the unit, and returns what the organisation's store's `claim` answered.
+async fn unit_claimed<S: Stores>(stores: &S, seconds: i64) -> Option<Lease> {
+    let unit = stores.begin(at(seconds, 0)).await;
+    let (unit, lease) = sure(stores.store().claim(unit).await, "claim");
+    stores.finish(unit).await;
+    lease
+}
+
+/// Renews the lease numbered `number` in a unit of the suite's organisation at `seconds`, keeps the unit, and returns what the organisation's store's `renew` answered.
+async fn unit_renewed<S: Stores>(stores: &S, seconds: i64, number: LeaseNumber) -> Option<Time> {
+    let unit = stores.begin(at(seconds, 0)).await;
+    let (unit, until) = sure(stores.store().renew(unit, number).await, "renew");
+    stores.finish(unit).await;
+    until
 }

@@ -82,7 +82,9 @@ impl<'a> Said<'a> {
             | Event::AskAnswered(_)
             | Event::AskWithdrawn(_)
             | Event::CheckSet(_)
-            | Event::CheckWaived(_) => Self::Nothing,
+            | Event::CheckWaived(_)
+            | Event::GrantGiven(_)
+            | Event::GrantRevoked(_) => Self::Nothing,
         }
     }
 }
