@@ -443,7 +443,7 @@ shown = ["clippy/wildcard_enum_match_arm", "clippy/match_wildcard_for_single_var
 unseen = "A case of ours that a `use` names alone, without its set, and a form inside a macro but `matches!`. Nor a set of ours named through the name that a crate imports ours by, such as `wire::Code::Usage` in an `if let … else` or a `let … else`: that name is the manifest's, and the rule reads the code alone, so it takes it for another crate's. And inside `matches!`, a set of ours named by any path, such as `crate::Code::Usage` or `firstorder_wire::Code::Usage`."
 
 [TEST-002]
-rule = "A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate; those of `utils/pg`, the crate of `utils` that the `infrastructure` crates share to reach a database, reach the server that `verify` starts through its own helper, and name nothing of the machine themselves."
+rule = "A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate; those of `utils/pg`, the crate of `utils` that the `infrastructure` crates share to reach a database, reach the server that `verify` starts through its own helper, or a stand-in of its own, and name nothing of the machine themselves."
 because = "so that it ends the same way on every machine"
 fix = "Take what the code reads as a value or as a port, and give the test one of its own. `include_str!` reads a file of the repository."
 held = ["tools/xtask/rules/TEST-002.yml", "tools/xtask/rules/TEST-002.beside.yml", "tools/xtask/patterns/names-the-machine.yml"]

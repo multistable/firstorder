@@ -250,7 +250,7 @@ fn a_reported_failures_text_gives_its_code_and_never_its_words() {
 /// Expected behavior:
 /// - busy and lost are themselves, and a database that is not there is lost;
 /// - a step out of order, and a transaction bound again, are misused, each with its own sentence;
-/// - a unique key and a reported code are corrupt, with the case and the code, and no word that Postgres said;
+/// - a unique key, a server whose certificate was refused and a reported code are corrupt, with the case and the code, and no word that Postgres or the driver said;
 /// - the history is corrupt, naming the migration 2 of `tests_migrations`, which failed partway.
 #[test]
 fn a_store_reads_each_failure_as_one_of_its_four_cases() {
@@ -266,6 +266,9 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
         Failure::BoundAgain,
         Failure::Unique {
             constraint: Some("tokens_pkey".to_owned()),
+        },
+        Failure::Unbelieved {
+            words: "certificate not valid for name \"db.example\"".to_owned(),
         },
         reported("42P01"),
     ]
@@ -287,6 +290,9 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
             Reading::Corrupt(
                 "A row of the unique key `tokens_pkey` is already kept. The store's rows break a bound of its own shape."
                     .to_owned()
+            ),
+            Reading::Corrupt(
+                "The server's certificate was refused, so no connection was made.".to_owned()
             ),
             Reading::Corrupt("Postgres failed with `42P01`.".to_owned()),
         ]

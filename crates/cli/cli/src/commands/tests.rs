@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an entry of the list says twice: what its command takes, as its form reads a line and as `given` says it in a refusal's fix. Nothing else holds the two to agree, so each entry is held here, as the census holds what a command answers.
 
-use super::{CARD_LINK, CARD_SHOW, COMMANDS, Command, DESCRIBE, DOCTOR_REPLAY, SERVE};
+use super::{COMMANDS, Command, DESCRIBE, DOCTOR_REPLAY, SERVE};
+use crate::card::link::CARD_LINK;
+use crate::card::show::CARD_SHOW;
 use crate::words::{Need, Places};
 
 /// What `given` says of a command that takes nothing after its words.
