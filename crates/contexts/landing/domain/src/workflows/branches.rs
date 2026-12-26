@@ -23,7 +23,7 @@ pub enum BranchFilter {
     Unread,
 }
 
-/// A pattern of a branch's name, as a workflow writes it: any text but the empty one.
+/// A pattern (of a branch), as a workflow writes it: any text but the empty one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BranchPattern(String);
 
