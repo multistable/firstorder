@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A limit of memory of its own, which could be below the memory asked for.
+# Helm says: at '/runner/resources': additional properties 'limits' not allowed
+runner:
+  resources:
+    limits:
+      memory: 128Mi

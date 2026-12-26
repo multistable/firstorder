@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A pool token itself, where the Secret that holds it is named: no value of a release is a secret.
+# Helm says: at '/identity/token': got string, want object
+identity:
+  workload: null
+  token: example
