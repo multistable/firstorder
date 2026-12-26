@@ -298,7 +298,10 @@ fn told_openly(form: &Form) -> Vec<&'static str> {
     });
     places
         .chain(flags)
-        .filter(|(name, values)| matches!(values, Values::Any) && !NO_WORDS.contains(name))
+        .filter(|(name, values)| match values {
+            Values::Any => !NO_WORDS.contains(name),
+            Values::OneOf(_) | Values::Path | Values::Withheld | Values::Written(_) => false,
+        })
         .map(|(name, _)| name)
         .collect()
 }
