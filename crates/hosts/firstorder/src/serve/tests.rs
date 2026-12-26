@@ -17,6 +17,7 @@ use cli::Serving;
 use landing_application::Landing;
 use landing_infrastructure::GitHub;
 use pg::{Address, TestDatabase, Timeouts};
+use serde_json::json;
 use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
@@ -123,6 +124,37 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
         "{fix}"
     );
     assert!(then.starts_with("If it does, report the refusal"), "{fix}");
+}
+
+/// A server whose certificate was refused is told as one: the refusal says certificate, and its fix speaks of the certificates and of the host, and never of a password.
+///
+/// Scenario: the database at an address fails to open since its server's certificate was refused, with the TLS library's words for one that no believed authority signed.
+///
+/// Expected behavior:
+/// - the refusal is `usage`, and says that the database was not opened, since the server's certificate was refused;
+/// - its fix says to see that `sslrootcert` names the certificate of the authority that signed the server's, that the server's names the address's host, and that it is in date;
+/// - its details give the database alone, by its host and its name;
+/// - no part of it holds the library's words.
+#[test]
+fn a_server_whose_certificate_was_refused_is_told_as_one() {
+    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
+    let failure = pg::Failure::Unbelieved {
+        words: "invalid peer certificate: UnknownIssuer".to_owned(),
+    };
+
+    let refused = unopened(&failure, &address, "serve");
+
+    let (code, message, fix, details) = parts(&refused);
+    assert_eq!(code, Code::Usage);
+    assert_eq!(
+        message,
+        "The database at `db.example/served` was not opened. The server's certificate was refused, so no connection was made."
+    );
+    assert_eq!(
+        fix,
+        "See that `sslrootcert`, in the database's address, names the certificate of the authority that signed the server's; that the address names the server by a host that the server's certificate names; and that the server's certificate is in date."
+    );
+    assert_eq!(details, json!({ "database": "db.example/served" }));
 }
 
 /// A stop ends within its bound, whatever a client holds open, and the program answers where it listened.
