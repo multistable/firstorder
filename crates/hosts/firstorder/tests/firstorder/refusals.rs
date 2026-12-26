@@ -252,6 +252,9 @@ fn met() -> Vec<Met> {
     [read_and_create(), sent(), stale()].concat()
 }
 
+/// The fix of a command that names what is not there: a board that the policy does not state, and a channel that the board does not have.
+const NAMES_NOTHING: &str = "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a channel that the board has, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.";
+
 /// The requests of a token, of a read and of a create that each meet one refusal.
 fn read_and_create() -> Vec<Met> {
     let card = format!("/v1/cards/{CARD}");
@@ -290,7 +293,15 @@ fn read_and_create() -> Vec<Met> {
             "/v1/cards".to_owned(),
             json!({ "id": OTHER, "title": "Elsewhere", "board": "nowhere", "tags": [] })
                 .to_string(),
-            "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
+            NAMES_NOTHING,
+        ),
+        (
+            "bad_ref",
+            "POST",
+            "/v1/cards".to_owned(),
+            json!({ "id": OTHER, "title": "By chat", "board": "fo", "tags": [], "channel": "chat" })
+                .to_string(),
+            NAMES_NOTHING,
         ),
         (
             "duplicate",
@@ -380,6 +391,13 @@ fn sent() -> Vec<Met> {
             to("confirm-shown"),
             json!({ "ask": ask, "where": "laptop" }).to_string(),
             "Leave it to whom the refusal's sentence names: the same command from this token is refused again.",
+        ),
+        (
+            "not_an_owner",
+            "POST",
+            to("set-owner"),
+            json!({ "owner": "00000000-0000-4000-8000-0000000000d1" }).to_string(),
+            "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, never a `guest`, and send the command again under a new key.",
         ),
     ]
 }

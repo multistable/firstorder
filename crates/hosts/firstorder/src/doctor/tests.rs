@@ -135,18 +135,17 @@ async fn the_replay_answers_where_every_transaction_only_reads() {
 
 /// A newer program's history fits, and a card that holds its line is counted newer and refuses nothing.
 ///
-/// Scenario: two cards are created, one line each; a later migration, 8, is written by hand into the board's history, as a newer release would run it, and a line of a kind that this program does not know is written by hand on the second card; the database is replayed.
+/// Scenario: two cards are created, one line each; a migration one past the board's last is written by hand into its history, as a newer release would run it, and a line of a kind that this program does not know is written by hand on the second card; the database is replayed.
 ///
 /// Expected behavior:
 /// - it answers 1 card folded, the 3 lines read, 1 card newer, and no card that drifted.
 #[tokio::test]
 async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
     let empty = two_cards().await;
+    empty.keep_a_later_migration().await.unwrap();
     empty
         .kept(
-            "INSERT INTO board_migrations (version, description, success, checksum, execution_time)
-            VALUES (8, 'a newer one', true, '\\x00', 0);
-            WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
+            "WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
             card AS (UPDATE cards SET revision = revision + 1
                 WHERE id = '00000000-0000-0000-0000-000000000002' RETURNING id, revision, board)
             INSERT INTO events (seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
@@ -165,16 +164,27 @@ async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
     );
 }
 
+/// Returns the number of each of the board's migrations, in order, as the history of a database that ran them all lists them: the board's own list, so that a migration that the board adds changes no test here.
+async fn the_boards() -> Vec<i64> {
+    let empty = Empty::create().await.unwrap();
+    let ran = empty.versions().await.unwrap();
+    empty.remove().await.unwrap();
+    ran
+}
+
 /// A database that keeps none of the board's history is most likely another than the program's: it is refused `usage`, naming each migration, with a fix that sends the caller to the database that `serve` serves on, and nothing is made.
 ///
-/// Scenario: a database of no shape is replayed; then whether it holds any table is asked.
+/// Scenario: a database of no shape is replayed; then whether it holds any table is asked. The board's migrations are listed from a second database, which ran them all.
 ///
 /// Expected behavior:
-/// - the refusal is `usage`, whose message says that the database keeps none of the board's history and that its migrations 1, 2, 3, 4, 5, 6 and 7 have not run, and whose details name the database and the migrations `[1, 2, 3, 4, 5, 6, 7]`;
+/// - the refusal is `usage`, whose message says that the database keeps none of the board's history and that each of the board's migrations has not run, by its number, the last after an `and`, and whose details name the database and those numbers;
 /// - its fix says to name the database that `serve` serves on, that `serve` brings a database to the program's tables as it starts, and that `doctor --replay` writes nothing;
 /// - the database holds no table after it.
 #[tokio::test]
 async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_is_made() {
+    let migrations = the_boards().await;
+    let (last, first) = migrations.split_last().unwrap();
+    let first: Vec<String> = first.iter().map(i64::to_string).collect();
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
 
     let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
@@ -193,12 +203,13 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
     let (code, message, fix, details) = parts(&refused);
     assert_eq!(code, Code::Usage);
     assert!(
-        message.ends_with(
-            "keeps none of the board's history, so it is not of this program's tables: the board's migrations 1, 2, 3, 4, 5, 6 and 7 have not run on it."
-        ),
+        message.ends_with(&format!(
+            "keeps none of the board's history, so it is not of this program's tables: the board's migrations {} and {last} have not run on it.",
+            first.join(", ")
+        )),
         "{message}"
     );
-    assert_eq!(details["migrations"], json!([1, 2, 3, 4, 5, 6, 7]));
+    assert_eq!(details["migrations"], json!(migrations));
     assert!(details["database"].is_string(), "{details}");
     assert_eq!(
         fix,
@@ -209,30 +220,21 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
 
 /// A database whose history lacks a migration of the board's is the program's, which an earlier program brought where it is: it is refused `usage`, naming the migration, with a fix that says that `serve` brings it to the program's tables and that `doctor --replay` writes nothing, and it is left as it was.
 ///
-/// Scenario: two cards are created on a database of the board's shape; the history's row of the migration 3 is taken out by hand, and the database is replayed; then its history is counted.
+/// Scenario: two cards are created on a database of the board's shape, and its history is listed; the history's row of the migration 3 is taken out by hand, and the database is replayed; then its history is listed again.
 ///
 /// Expected behavior:
 /// - the refusal is `usage`, whose message says that the database is behind this program's tables and that the board's migration 3 has not run, and whose details name the database and the migrations `[3]`;
 /// - its fix says that this program's `serve` brings the database to the program's tables as it starts, and that `doctor --replay` writes nothing, and names no other database;
-/// - the history still holds the six migrations that it held.
+/// - the history still lists every migration that it listed but the 3.
 #[tokio::test]
 async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refused() {
     let empty = two_cards().await;
-    empty
-        .kept("DELETE FROM board_migrations WHERE version = 3")
-        .await
-        .unwrap();
+    let mut held = empty.versions().await.unwrap();
+    held.retain(|version| *version != 3);
+    empty.take_out_the_migration(3).await.unwrap();
 
     let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
-    let untouched = empty
-        .kept(
-            "DO $$ BEGIN
-            IF (SELECT count(*) FROM board_migrations) <> 6 THEN
-                RAISE 'the history was changed';
-            END IF;
-            END $$",
-        )
-        .await;
+    let after = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
     let refused = found.err().unwrap();
@@ -250,7 +252,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
         fix,
         "This program's `serve` brings the database to the program's tables as it starts, and `doctor --replay` writes nothing: run `doctor --replay` again once `serve` has started on it."
     );
-    assert_eq!(untouched, Ok(()));
+    assert_eq!(after, held);
 }
 
 /// A database that cannot be reached is `away`, and its fix says to run `doctor --replay` again.

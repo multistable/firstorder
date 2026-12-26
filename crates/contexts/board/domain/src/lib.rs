@@ -20,7 +20,7 @@ pub use decide::{NEVER_WAIVED, Written, decide, decide_platform, gate, platform_
 pub use evolve::{closing_role, evolve, replay};
 pub use given::{
     Acceptance, Author, Channel, Declared, Engineer, Given, OwnedBy, Presence, Required, Route,
-    Setter, Stored, TagType,
+    Setter, Stored, TagType, may_own,
 };
 pub use moves::{
     AGENT_MOVES, AgentFacts, AgentRow, Attempt, Citing, Condition, Gate, Held, PLATFORM_MOVES,

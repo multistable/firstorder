@@ -11,6 +11,7 @@ use std::process::Command;
 use board_ports::suite::{ByHand, Stores};
 use jiff::Timestamp;
 use pg::{Bound, Failure as Postgres, Key, NotMade, TestDatabase, Timeouts, Transaction, Unmade};
+use sqlx::AssertSqlSafe;
 use wire::Time;
 use wire::access::OrganisationId;
 
@@ -159,6 +160,39 @@ impl Empty {
     /// The server's failure, where it could not be asked.
     pub async fn versions(&self) -> Result<Vec<i64>, Postgres> {
         self.test.versions(HISTORY).await
+    }
+
+    /// Keeps in the database's history a migration one past the last that it holds, as a newer release that ran one would.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, as where the database keeps no history of the board's.
+    pub async fn keep_a_later_migration(&self) -> Result<(), Postgres> {
+        self.changed_history(format!(
+            "INSERT INTO {HISTORY} (version, description, success, checksum, execution_time)
+            SELECT max(version) + 1, 'a later one', true, '\\x00', 0 FROM {HISTORY}"
+        ))
+        .await
+    }
+
+    /// Takes the migration `version` out of the database's history, as an older release that had not run it would have left it.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, as where the database keeps no history of the board's.
+    pub async fn take_out_the_migration(&self, version: i64) -> Result<(), Postgres> {
+        self.changed_history(format!("DELETE FROM {HISTORY} WHERE version = {version}"))
+            .await
+    }
+
+    /// Runs `statement`, which changes the board's history, as the migrations' role, in a transaction of its own, and keeps it.
+    async fn changed_history(&self, statement: String) -> Result<(), Postgres> {
+        let mut transaction = self.test.database().begin().await?;
+        sqlx::raw_sql(AssertSqlSafe(statement))
+            .execute(transaction.connection())
+            .await
+            .map_err(|error| Postgres::of(&error))?;
+        transaction.finish().await
     }
 
     /// Drops the database from the server.
