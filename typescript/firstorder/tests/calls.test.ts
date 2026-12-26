@@ -68,7 +68,7 @@ function document(endpoint: unknown): Record<string, unknown> {
 }
 
 /**
- * Each endpoint that the program publishes has a call in the client, in the module of its collection.
+ * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection.
  *
  * Scenario: the endpoints of `contracts/api.json` are listed by their names, beside the functions that the committed modules of `src/api/` export.
  *

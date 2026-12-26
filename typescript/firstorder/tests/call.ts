@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Makes calls through the client, for the tests of the built program, which start it with `node`: the
-// address and the token are in `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, and standard input is a
-// list of calls in JSON, each with its endpoint's collection and act, what it is made at, and its body
-// where it has one. It makes them in order, and prints the list of their answers on one line.
+// Makes calls through the TypeScript client, for the tests of the built program, which start it with
+// `node`: the address and the token are in `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, and standard
+// input is a list of calls in JSON, each with its endpoint's collection and act, what it is made at,
+// and its body where it has one. It makes them in order, and prints the list of their answers on one
+// line.
 import { json } from "node:stream/consumers";
 
 /** One call, as a test asks for it. */
@@ -30,7 +31,7 @@ async function answered({ collection, act, at, body }: Asked): Promise<unknown> 
   const name = act.replaceAll(/-(.)/gu, (_whole, first: string) => first.toUpperCase());
   const call = new Map<string, unknown>(Object.entries(calls ?? {})).get(name);
   if (typeof call !== "function") {
-    throw new TypeError(`the client has no \`${collection}.${name}\``);
+    throw new TypeError(`the TypeScript client has no \`${collection}.${name}\``);
   }
   const answer: unknown = await Reflect.apply(call, undefined, [credentials, at, body]);
   return answer;
