@@ -94,6 +94,18 @@ pub struct HandedClaim {
     pub work_order: HandedOrder,
 }
 
+impl HandedClaim {
+    /// Returns the attempt that was claimed.
+    #[must_use]
+    pub const fn attempt_ref(&self) -> AttemptRef {
+        AttemptRef {
+            card: self.card,
+            turn: self.turn,
+            attempt: self.attempt,
+        }
+    }
+}
+
 /// A work order as it came: an object kept whole, and written as it came, with whatever its reader does not know, which an order written again from what was read would lose. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]

@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a runner does with the answer to a `claim`: it removes before it starts, starts each claim once, and does nothing on an answer that it is to retire or that never came.
+
+use firstorder_runner::testing::{Act, Fault, LauncherInMemory, Play, ProgramOfAPool};
+use firstorder_runner::{LauncherFailure, Next, Unanswered, Unremoved, Unstarted, WhyUnstarted};
+use wire::flow::{ClaimAnswer, Claims};
+use wire::{Code, Refusal};
+
+use crate::made::{attempt, claim, last_time, runner};
+
+/// Returns a program and a launcher whose pool holds card 1's and card 2's attempts, which a call has listed; the launcher's two starts are its first two acts.
+fn holding_two() -> (ProgramOfAPool, LauncherInMemory) {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    program.offer(claim(2));
+    let _ = runner().claim(&program, &launcher, last_time);
+    let _ = runner().claim(&program, &launcher, last_time);
+    (program, launcher)
+}
+
+/// What was stopped and what lapsed is removed before any claim is started.
+///
+/// Scenario: a pool holds card 1's and card 2's attempts; card 1's is stopped, card 2's claim lapses, and card 3's attempt is offered; the runner makes a call.
+///
+/// Expected behavior:
+/// - card 1's attempt is removed, then card 2's, and then card 3's is started, and no other;
+/// - nothing is left to return.
+#[test]
+fn the_stopped_and_the_lapsed_go_before_the_claims_start() {
+    let (program, launcher) = holding_two();
+    program.offer(claim(3));
+    program.stop(attempt(1));
+    program.lapse(attempt(2));
+
+    let outcome = runner().claim(&program, &launcher, last_time);
+
+    assert_eq!(outcome.next, Next::Acted(Vec::new()));
+    assert_eq!(
+        launcher.acts()[2..],
+        [
+            Act::Removed(attempt(1)),
+            Act::Removed(attempt(2)),
+            Act::Started(claim(3)),
+        ]
+    );
+}
+
+/// Where an attempt cannot be removed, the others are removed and nothing is started, until a later call finds it gone.
+///
+/// Scenario: a pool holds card 1's and card 2's attempts; both are stopped, card 3's is offered, and card 1's cannot be removed; the runner makes a call; then card 1's can be, and it makes another.
+///
+/// Expected behavior:
+/// - the first call says that card 1's attempt could not be removed, and why; card 2's was removed, and card 3's was not started;
+/// - after the second, card 1's attempt was removed and card 3's started, in that order, since it was handed out again.
+#[test]
+fn a_removal_that_fails_starts_nothing_until_it_is_done() {
+    let (program, launcher) = holding_two();
+    program.offer(claim(3));
+    program.stop(attempt(1));
+    program.stop(attempt(2));
+    launcher.fail_at(vec![Fault::Removing(attempt(1))]);
+
+    let failed = runner().claim(&program, &launcher, last_time);
+    let after_the_first = launcher.acts().len();
+    launcher.fail_at(Vec::new());
+    let done = runner().claim(&program, &launcher, last_time);
+
+    assert_eq!(
+        failed.next,
+        Next::Unremoved(vec![Unremoved {
+            attempt: attempt(1),
+            why: LauncherFailure::new(format!(
+                "The test says so: {:?}",
+                Fault::Removing(attempt(1))
+            )),
+        }])
+    );
+    assert_eq!(after_the_first, 3);
+    assert_eq!(done.next, Next::Acted(Vec::new()));
+    assert_eq!(
+        launcher.acts()[2..],
+        [
+            Act::Removed(attempt(2)),
+            Act::Removed(attempt(1)),
+            Act::Started(claim(3)),
+        ]
+    );
+}
+
+/// A runner that is not its pool's active one is told to retire, and starts and removes nothing: what runs is left to the runner that took its place.
+///
+/// Scenario: the program's active runner is `runner-2`; card 2's attempt is offered to the pool, which holds card 1's; `runner-1` makes a call.
+///
+/// Expected behavior:
+/// - the outcome is to retire;
+/// - nothing was started and nothing removed.
+#[test]
+fn an_answer_of_retire_starts_and_removes_nothing() {
+    let program = ProgramOfAPool::new("runner-2".parse().unwrap());
+    let launcher = LauncherInMemory::holding(vec![attempt(1)]);
+    program.offer(claim(2));
+
+    let outcome = runner().claim(&program, &launcher, last_time);
+
+    assert_eq!(outcome.next, Next::Retire);
+    assert_eq!(launcher.acts(), []);
+}
+
+/// A claim whose answer was lost is started once, when it is handed out again.
+///
+/// Scenario: card 1's attempt is offered, and the answer to the runner's first call, by which the pool claimed it, is lost; the runner makes two more calls.
+///
+/// Expected behavior:
+/// - the first call is unanswered, away, and starts nothing;
+/// - the second is handed card 1's attempt and starts it, and the third starts nothing more;
+/// - the calls say that the pool holds nothing, nothing, and card 1's attempt.
+#[test]
+fn a_claim_whose_answer_was_lost_is_started_once_when_it_is_handed_out_again() {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    program.play(vec![Play::LoseTheAnswer]);
+
+    let lost = runner().claim(&program, &launcher, last_time);
+    let after_the_loss = launcher.acts();
+    let _ = runner().claim(&program, &launcher, last_time);
+    let _ = runner().claim(&program, &launcher, last_time);
+
+    assert_eq!(lost.next, Next::Unanswered(Unanswered::Away));
+    assert_eq!(after_the_loss, []);
+    assert_eq!(launcher.acts(), [Act::Started(claim(1))]);
+    assert_eq!(
+        program
+            .calls()
+            .into_iter()
+            .map(|call| call.attempts)
+            .collect::<Vec<_>>(),
+        [Some(vec![]), Some(vec![]), Some(vec![attempt(1)])]
+    );
+}
+
+/// A claim that is answered twice is started once.
+///
+/// Scenario: two calls in a row are answered with the same claim, of card 1's attempt.
+///
+/// Expected behavior:
+/// - each call leaves nothing to return;
+/// - card 1's attempt is started once.
+#[test]
+fn a_claim_answered_twice_is_started_once() {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    let answer = ClaimAnswer::Claims(Claims {
+        claims: vec![claim(1)],
+        stopped: Vec::new(),
+        lapsed: Vec::new(),
+    });
+    program.play(vec![
+        Play::Return(Ok(answer.clone())),
+        Play::Return(Ok(answer)),
+    ]);
+
+    let outcomes = [(); 2].map(|()| runner().claim(&program, &launcher, last_time).next);
+
+    assert_eq!(outcomes, [Next::Acted(Vec::new()), Next::Acted(Vec::new())]);
+    assert_eq!(launcher.acts(), [Act::Started(claim(1))]);
+}
+
+/// A call that is refused is handed back with the program's refusal, whole, and one that is lost as away; neither starts or removes anything.
+///
+/// Scenario: a pool holds card 1's and card 2's attempts, card 1's is stopped, and card 3's is offered; the runner's next call is refused as invalid, and the one after it is lost.
+///
+/// Expected behavior:
+/// - the first outcome holds the refusal as the program gave it, and the second is away;
+/// - nothing was started and nothing removed.
+#[test]
+fn a_call_that_is_refused_or_lost_changes_nothing() {
+    let (program, launcher) = holding_two();
+    program.offer(claim(3));
+    program.stop(attempt(1));
+    let refused = Unanswered::Refused(Box::new(Refusal::new(
+        Code::Invalid,
+        "The program does not take this release.",
+    )));
+    program.play(vec![
+        Play::Return(Err(refused.clone())),
+        Play::Return(Err(Unanswered::Away)),
+    ]);
+
+    let outcomes = [(); 2].map(|()| runner().claim(&program, &launcher, last_time).next);
+
+    assert_eq!(
+        outcomes,
+        [
+            Next::Unanswered(refused),
+            Next::Unanswered(Unanswered::Away)
+        ]
+    );
+    assert_eq!(launcher.acts().len(), 2);
+}
+
+/// An attempt that the launcher cannot start is left to return as never started, and the others start.
+///
+/// Scenario: card 1's and card 2's attempts are offered, and card 1's cannot be started; the runner makes a call.
+///
+/// Expected behavior:
+/// - card 1's attempt is left to return, with the launcher's reason;
+/// - card 2's is started.
+#[test]
+fn an_attempt_that_cannot_be_started_is_left_to_return() {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    program.offer(claim(2));
+    launcher.fail_at(vec![Fault::Starting(attempt(1))]);
+
+    let outcome = runner().claim(&program, &launcher, last_time);
+
+    assert_eq!(
+        outcome.next,
+        Next::Acted(vec![Unstarted {
+            attempt: attempt(1),
+            why: WhyUnstarted::Failed(LauncherFailure::new(format!(
+                "The test says so: {:?}",
+                Fault::Starting(attempt(1))
+            ))),
+        }])
+    );
+    assert_eq!(launcher.acts(), [Act::Started(claim(2))]);
+}
+
+/// Two cards whose turns bear the same numbers are two attempts: to remove one leaves the other.
+///
+/// Scenario: a pool holds the first attempts of card 1's and card 2's first turns, and card 1's is stopped; the runner makes two calls.
+///
+/// Expected behavior:
+/// - each of the two was started, and card 1's alone is removed;
+/// - the last call says that the pool holds card 2's.
+#[test]
+fn two_cards_whose_turns_bear_the_same_numbers_are_two_attempts() {
+    let (program, launcher) = holding_two();
+    program.stop(attempt(1));
+
+    let _ = runner().claim(&program, &launcher, last_time);
+    let _ = runner().claim(&program, &launcher, last_time);
+
+    assert_eq!(
+        launcher.acts(),
+        [
+            Act::Started(claim(1)),
+            Act::Started(claim(2)),
+            Act::Removed(attempt(1)),
+        ]
+    );
+    assert_eq!(
+        program.calls().pop().unwrap().attempts,
+        Some(vec![attempt(2)])
+    );
+}

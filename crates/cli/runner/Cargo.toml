@@ -11,3 +11,19 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# What stands in, in a test, for the program that answers a pool's calls and for the place
+# where the pool runs turns, written once, for this crate's tests and those of whatever runs
+# a runner.
+testing = []
+
+[dependencies]
+wire.workspace = true
+
+[dev-dependencies]
+# The crate itself, with the feature `testing` for its own tests, under its own name: cargo
+# links a crate's dependency on itself by that name alone.
+firstorder-runner = { path = ".", features = ["testing"] }
+# The tests write a work order as a newer or another program would.
+serde_json.workspace = true
