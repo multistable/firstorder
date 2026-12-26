@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, and each other's here. Its group (of commands) is read from its words.
 
+use std::collections::BTreeMap;
 use std::io::{self, BufRead};
 
+use serde_json::{Map, Value, json};
 use wire::landing::PullRef;
-use wire::{Level, Saying};
+use wire::{Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program};
-use crate::words::{Flag, Form, Given, Place, Places, Written};
+use crate::shell::quoted;
+use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, doctor, policy, read, serve};
 
 /// What a command does to what it reaches. A command cannot be listed without one.
@@ -58,6 +61,98 @@ impl Command {
     /// Returns the line that runs this command, the program's name and then its words, with nothing after them: the one way that its answer names it and a next action begins it.
     pub(crate) fn line(&self) -> String {
         format!("{PROGRAM} {}", self.words)
+    }
+
+    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of a pair under the pair's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
+    pub(crate) fn args(&self, given: &Given<'_>) -> Map<String, Value> {
+        let mut args = Map::new();
+        match self.form.places {
+            Places::These(places) => {
+                for (place, word) in places.iter().zip(&given.places) {
+                    if !place.values.withheld() {
+                        args.insert(place.name.to_owned(), Value::from(*word));
+                    }
+                }
+            }
+            Places::OneOrMore(place) => {
+                if !place.values.withheld() {
+                    let words = Value::from(given.places.clone());
+                    args.insert(format!("{}s", place.name), words);
+                }
+            }
+        }
+        for flag in self.form.flags {
+            match flag.takes {
+                Takes::Nothing => {
+                    if given.alone.contains(flag.name) {
+                        args.insert(flag.printed(), Value::from(true));
+                    }
+                }
+                Takes::Value(values) => {
+                    let value = given.value(flag.name).filter(|_| !values.withheld());
+                    let Some(value) = value else {
+                        continue;
+                    };
+                    let pair = self.form.either;
+                    let pair = pair.filter(|pair| [pair.one, pair.other].contains(&flag.name));
+                    match pair {
+                        Some(pair) => {
+                            let chosen = json!({"form": flag.printed(), "locator": value});
+                            args.insert(pair.name.to_owned(), chosen);
+                        }
+                        None => {
+                            args.insert(flag.printed(), Value::from(value));
+                        }
+                    }
+                }
+            }
+        }
+        args
+    }
+
+    /// Returns the line of this command that gave `given`, to be run again: its words by place, then each flag that it gave, in the order of the form, as they were typed, each one word of a shell. A value that the form withholds has a placeholder in its place, under the name that its argument has, which the caller fills with what it gave.
+    pub(crate) fn again(&self, given: &Given<'_>) -> NextAction {
+        let mut line = self.line();
+        let mut params = BTreeMap::new();
+        let mut written = |name: String, values: Values, value: &str| {
+            if !values.withheld() {
+                return quoted(value);
+            }
+            let placeholder = format!("<{name}>");
+            let param = Param {
+                description: Some(format!("The {name} that was given before.")),
+                ..Param::default()
+            };
+            params.insert(name, param);
+            placeholder
+        };
+        let places = match self.form.places {
+            Places::These(places) => places.to_vec(),
+            Places::OneOrMore(place) => vec![place; given.places.len()],
+        };
+        for (place, word) in places.iter().zip(&given.places) {
+            let word = written(place.name.to_owned(), place.values, word);
+            line = format!("{line} {word}");
+        }
+        for flag in self.form.flags {
+            match flag.takes {
+                Takes::Nothing => {
+                    if given.alone.contains(flag.name) {
+                        line = format!("{line} {}", flag.name);
+                    }
+                }
+                Takes::Value(values) => {
+                    if let Some(value) = given.value(flag.name) {
+                        let value = written(flag.printed(), values, value);
+                        line = format!("{line} {} {value}", flag.name);
+                    }
+                }
+            }
+        }
+        NextAction {
+            params: (!params.is_empty()).then_some(params),
+            ..NextAction::literal(&line, self.says)
+        }
     }
 }
 
@@ -145,7 +240,7 @@ pub const DOCTOR_REPLAY: Command = Command {
     given: "and at most `--database` with its address",
     form: Form {
         places: Places::These(&[]),
-        flags: &[Flag::valued("--database")],
+        flags: &[Flag::valued("--database").withheld()],
         either: None,
     },
     run: |program, given, _, _| {
@@ -193,9 +288,9 @@ pub const SERVE: Command = Command {
         places: Places::These(&[]),
         flags: &[
             Flag::required("--policy"),
-            Flag::valued("--database"),
             Flag::valued("--listen"),
             Flag::valued("--first-token"),
+            Flag::valued("--database").withheld(),
         ],
         either: None,
     },

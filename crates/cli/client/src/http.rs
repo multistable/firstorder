@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, with the caller's token and the command's key in their headers, and the revision that a command expects in its query, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and the revision that a command expects in its query, as `wire::endpoints` publishes them.
 
 use std::time::Duration;
 
@@ -44,7 +44,7 @@ impl Transport for Http {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
         let server = self.server.as_ref().map_err(Clone::clone)?;
         let (path, key, body) = match *call {
-            Call::Create { create, key } => (CREATE.to_owned(), Some(key), Some(json(create)?)),
+            Call::Create { create, key } => (of(server, CREATE), Some(key), Some(json(create)?)),
             Call::Send {
                 card,
                 command,
@@ -52,7 +52,7 @@ impl Transport for Http {
                 expect,
             } => {
                 let (name, args) = named(command)?;
-                let mut path = COMMAND
+                let mut path = of(server, COMMAND)
                     .replace("{card}", &segment(card))
                     .replace("{command}", &segment(&name));
                 if let Some(expect) = expect {
@@ -60,7 +60,10 @@ impl Transport for Http {
                 }
                 (path, Some(key), Some(args))
             }
-            Call::Read { card } => (CARD.replace("{card}", &segment(card)), None, None),
+            Call::Read { card } => {
+                let path = of(server, CARD).replace("{card}", &segment(card));
+                (path, None, None)
+            }
         };
         let url = format!("{}{path}", server.url());
         let token = format!("Bearer {}", server.token());
@@ -91,6 +94,11 @@ impl Transport for Http {
             unread: unread(status, call, server),
         })
     }
+}
+
+/// Returns `endpoint`, a path of `wire::endpoints`, with its `{org}` filled in: the organisation that `server`'s token names, so that no call asks one organisation with another's token.
+fn of(server: &Server, endpoint: &str) -> String {
+    endpoint.replace("{org}", &segment(server.organisation().as_str()))
 }
 
 /// Returns `value` written as JSON.
