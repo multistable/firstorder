@@ -1,4 +1,128 @@
 ---
+# Source: firstorder/templates/networkpolicy.yaml
+# SPDX-License-Identifier: Apache-2.0
+# Who reaches each part's pods, and what each reaches. Each policy names both ways, so that a pod
+# that it selects is reached by nothing, and reaches nothing, that it does not name.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firstorder-front
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: front
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: front
+  policyTypes:
+    - Ingress
+    - Egress
+  # The way in, at the front's port alone; what scrapes its metrics, at their port alone.
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "edge"
+          podSelector:
+            matchLabels:
+              "app.kubernetes.io/instance": "edge"
+              "app.kubernetes.io/name": "controller"
+      ports:
+        - port: http
+          protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "edge"
+          podSelector:
+            matchLabels:
+              "app.kubernetes.io/name": "scraper"
+      ports:
+        - port: metrics
+          protocol: TCP
+  egress:
+    - to:
+        - ipBlock:
+            cidr: "198.51.100.0/25"
+        - ipBlock:
+            cidr: "198.51.100.128/25"
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "kube-system"
+          podSelector:
+            matchLabels:
+              "k8s-app": "kube-dns"
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+
+---
+# Source: firstorder/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firstorder-engine
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: engine
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: engine
+  # No rule of `ingress`: nothing reaches the engine.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: "198.51.100.0/25"
+        - ipBlock:
+            cidr: "198.51.100.128/25"
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "kube-system"
+          podSelector:
+            matchLabels:
+              "k8s-app": "kube-dns"
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # What it calls outside, over HTTPS.
+    - to:
+        - ipBlock:
+            cidr: "0.0.0.0/0"
+            except:
+              - "10.0.0.0/8"
+        - ipBlock:
+            cidr: "10.0.8.0/24"
+      ports:
+        - port: 443
+          protocol: TCP
+
+---
 # Source: firstorder/templates/poddisruptionbudget.yaml
 # SPDX-License-Identifier: Apache-2.0
 # A disruption budget for each part, so that a drain of the cluster's nodes takes one front and
@@ -167,6 +291,8 @@ spec:
             - serve
             - --part
             - engine
+            - --client-secret
+            - /etc/firstorder/secrets/client-secret
             - --database
             - "postgres://firstorder_engine@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
@@ -193,6 +319,9 @@ spec:
             - name: database-authority
               mountPath: /etc/firstorder/database
               readOnly: true
+            - name: secrets
+              mountPath: /etc/firstorder/secrets
+              readOnly: true
       volumes:
         - name: database-authority
           configMap:
@@ -200,6 +329,12 @@ spec:
             items:
               - key: "ca.pem"
                 path: authority.pem
+        - name: secrets
+          secret:
+            secretName: "cells-example-app"
+            items:
+              - key: "client"
+                path: client-secret
 
 ---
 # Source: firstorder/templates/deployment-front.yaml
@@ -263,6 +398,8 @@ spec:
             - "0.0.0.0:8080"
             - --metrics
             - "0.0.0.0:9090"
+            - --delivery-secret
+            - /etc/firstorder/secrets/delivery-secret
             - --database
             - "postgres://firstorder_front@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
@@ -321,6 +458,9 @@ spec:
             - name: database-authority
               mountPath: /etc/firstorder/database
               readOnly: true
+            - name: secrets
+              mountPath: /etc/firstorder/secrets
+              readOnly: true
       volumes:
         - name: database-authority
           configMap:
@@ -328,6 +468,12 @@ spec:
             items:
               - key: "ca.pem"
                 path: authority.pem
+        - name: secrets
+          secret:
+            secretName: "cells-example-app"
+            items:
+              - key: "webhook"
+                path: delivery-secret
 
 ---
 # Source: firstorder/templates/ingress.yaml
@@ -362,6 +508,57 @@ spec:
                 name: firstorder-front
                 port:
                   name: http
+---
+# Source: firstorder/templates/networkpolicy-migrate.yaml
+# SPDX-License-Identifier: Apache-2.0
+# What the job before a roll-out reaches: the database and the resolver of names, and nothing
+# reaches it. It is made before the job, at each install and upgrade, as its service account is,
+# since on a first install nothing of the release exists before its hooks run.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firstorder-migrate
+  labels:
+    app.kubernetes.io/name: firstorder
+    app.kubernetes.io/instance: firstorder
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-0.0.0
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder
+      app.kubernetes.io/instance: firstorder
+      app.kubernetes.io/component: migrate
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: "198.51.100.0/25"
+        - ipBlock:
+            cidr: "198.51.100.128/25"
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "kube-system"
+          podSelector:
+            matchLabels:
+              "k8s-app": "kube-dns"
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+
 ---
 # Source: firstorder/templates/serviceaccount-migrate.yaml
 # SPDX-License-Identifier: Apache-2.0
@@ -452,17 +649,17 @@ spec:
       containers:
         - name: migrate
           image: registry.example/firstorder@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-          # The migrations make the tables' rules on rows for the front's database role and the
-          # engine's, which it names.
+          # The migrations make the tables' rules on rows for the callers' database role, the
+          # front's, and the platform's, the engine's, which it names.
           args:
             - migrate
             - --database
             - "postgres://firstorder_migrations@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
             - password
-            - --front-role
+            - --callers-role
             - "firstorder_front"
-            - --engine-role
+            - --platform-role
             - "firstorder_engine"
             - --organisations
             - /etc/firstorder/organisations/organisations.json

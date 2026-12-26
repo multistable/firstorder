@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The database named by its host, where a policy takes a range of addresses alone.
+# Helm says: at '/network/database/0': 'database.example' does not match pattern
+network:
+  database:
+    - database.example

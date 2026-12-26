@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder"
-description = "The program firstorder: an agent factory. It is not ready for use."
+description = "The program firstorder: a production system for software. It is not ready for use."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

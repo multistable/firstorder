@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the clauses are given: organisations, ids, numbers and instants, and the units that claim, renew, fence and read.
+//! What the clauses are given: organisations, ids, numbers and instants, the cell's side that claims and renews, and the units that fence and read.
 
 use std::fmt::Debug;
 use std::num::NonZeroU64;
@@ -11,7 +11,7 @@ use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 
 use crate::suite::Stores;
-use crate::{Failure, Store};
+use crate::{Cell, Failure, Store};
 
 /// The instant from which the clauses count their times: 20 December 2026, 10:00:00 UTC, in seconds since the Unix epoch.
 const START: i64 = 1_797_760_800;
@@ -90,27 +90,19 @@ pub(super) fn past(number: LeaseNumber) -> LeaseNumber {
     lease(number.get().get().saturating_add(1))
 }
 
-/// Claims the lease in a unit whose time is `at`, keeps the unit, and returns what `claim` answered.
+/// Claims the lease by the cell's side, at `at`, and returns what `claim` answered.
 pub(super) async fn claimed<S: Stores>(stores: &S, at: Time) -> Option<Lease> {
-    let store = stores.store();
-    let unit = stores.begin(at).await;
-    let (unit, lease) = sure(store.claim(unit).await, "claim");
-    stores.finish(unit).await;
-    lease
+    sure(stores.cell(at).claim().await, "claim")
 }
 
-/// Claims the lease in a unit whose time is `at`, keeps the unit, and returns the lease's number; it fails the clause where `claim` gives none.
+/// Claims the lease by the cell's side, at `at`, and returns the lease's number; it fails the clause where `claim` gives none.
 pub(super) async fn engine<S: Stores>(stores: &S, at: Time) -> LeaseNumber {
     sure(claimed(stores, at).await.ok_or("no lease"), "claim").number
 }
 
-/// Renews the lease numbered `number` in a unit whose time is `at`, keeps the unit, and returns what `renew` answered.
+/// Renews the lease numbered `number` by the cell's side, at `at`, and returns what `renew` answered.
 pub(super) async fn renewed<S: Stores>(stores: &S, at: Time, number: LeaseNumber) -> Option<Time> {
-    let store = stores.store();
-    let unit = stores.begin(at).await;
-    let (unit, until) = sure(store.renew(unit, number).await, "renew");
-    stores.finish(unit).await;
-    until
+    sure(stores.cell(at).renew(number).await, "renew")
 }
 
 /// Begins a unit of the suite's organisation whose time is `at`, and fences it for the lease numbered `number`.

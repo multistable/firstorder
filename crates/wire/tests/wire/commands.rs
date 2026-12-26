@@ -133,7 +133,7 @@ fn the_commands_are_the_briefs_each_with_a_definition() {
 ///
 /// Expected behavior:
 /// - the kind has a field of the same name, of the same definition;
-/// - every command is paired, in the order of the brief, and 23 such arguments are found.
+/// - every command is paired, in the order of the brief, and 24 such arguments are found.
 #[test]
 fn a_command_names_each_thing_as_its_event_does() {
     let commands = schema(COMMANDS);
@@ -165,7 +165,7 @@ fn a_command_names_each_thing_as_its_event_does() {
             named += 1;
         }
     }
-    assert_eq!(named, 23);
+    assert_eq!(named, 24);
 }
 
 /// A command with every argument that it may leave out left out is written with none of them.
