@@ -121,7 +121,7 @@ macro_rules! name {
     };
 }
 
-pub(crate) use name;
+pub(crate) use {id, name};
 
 id!(
     /// A card's id.

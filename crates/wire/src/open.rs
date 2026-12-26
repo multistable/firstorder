@@ -5,7 +5,7 @@
 //!
 //! A reader keeps a value that it does not know: [`Open`] holds a case that the program knows, or one that a newer program wrote, as it came, so that a newer value never makes a line of the log unreadable. A command, which the program judges, takes the set's own type, so that a value that it does not know is refused.
 //!
-//! A sum whose cases carry shapes, tagged by one field with the shape under another, is published the same way, since a union that gains a case has widened what a reader must take. Its tag is any text, with the known values, and its shape any object; each known case's shape is the definition named for the case. Adding a case then adds a known value and a definition, and changes nothing that a reader already has.
+//! A sum whose cases carry shapes, tagged by one field with the shape under another, is published the same way, since a union that gains a case has widened what a reader must take. Its tag is any text, with the known values, and its shape any object; each known case's shape is the definition named for the case. Adding a case then adds a known value and a definition, and changes nothing that a reader already has. A sum written as one field named for its case is published as one object of one field, whose name is any text, with the known names; adding a case then adds a known name and a field.
 
 use std::borrow::Cow;
 
@@ -93,6 +93,41 @@ pub(crate) fn open(schema: &mut Schema) {
     schema.insert("type".to_owned(), "string".into());
     if let Some(object) = schema.as_object_mut() {
         tell(object, known);
+    }
+}
+
+/// Turns the schema of an enum whose every case is written as one field named for the case, as `{"member": …}`, into one object of one field whose name is any text, and tells the cases. Each known case's field keeps its own shape, so that a case that a newer program adds is one field more.
+pub(crate) fn open_keyed(schema: &mut Schema) {
+    let Some(serde_json::Value::Array(cases)) = schema.remove("oneOf") else {
+        return;
+    };
+    let mut known = Map::new();
+    let mut fields = Map::new();
+    for case in &cases {
+        let Some(serde_json::Value::Object(own)) = case.get("properties") else {
+            continue;
+        };
+        for (name, shape) in own {
+            known.insert(
+                name.clone(),
+                case.get("description").cloned().unwrap_or_default(),
+            );
+            fields.insert(name.clone(), shape.clone());
+        }
+    }
+    let mut named = Map::new();
+    named.insert("type".to_owned(), "string".into());
+    named.insert(
+        "description".to_owned(),
+        "Which case this is, from a set that may grow: the name of the one field, which holds the case's own value.".into(),
+    );
+    tell(&mut named, known);
+    if let Some(object) = schema.as_object_mut() {
+        object.insert("type".to_owned(), "object".into());
+        object.insert("properties".to_owned(), fields.into());
+        object.insert("minProperties".to_owned(), 1.into());
+        object.insert("maxProperties".to_owned(), 1.into());
+        object.insert("propertyNames".to_owned(), named.into());
     }
 }
 

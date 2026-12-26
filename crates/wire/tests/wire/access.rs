@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The caller, the door that an entry writes of it, the credentials that a laptop calls with, an organisation's id, and the permissions.
+//! The caller, the door that an entry writes of it, the credentials that a laptop calls with, an organisation's id, the permissions, and a grant's two lines.
 
 use firstorder_wire::access::{
-    Caller, Connector, Kind, OrganisationId, Permission, Role, Surface, Turn,
+    Caller, Connector, GrantGiven, GrantRevoked, Kind, OrganisationId, Permission, Role, RoleId,
+    Surface, To, Turn,
 };
 use firstorder_wire::board::{ActorId, CardId, Via};
-use firstorder_wire::{Code, Credentials};
+use firstorder_wire::{Code, Credentials, Open, Sample};
 use serde_json::{Value, json};
 
-use crate::contracts::{ORGANISATION_ID, PERMISSIONS, admits, schema};
+use crate::contracts::{EVENTS, ORGANISATION_ID, PERMISSIONS, admits, definition, schema};
 
 /// Returns the actor whose id is `last` in its final group.
 fn actor(last: &str) -> ActorId {
@@ -303,4 +304,188 @@ fn a_permission_reads_back_and_the_list_takes_a_newer_one() {
     let newer = Value::from("card.fly");
     assert!(serde_json::from_value::<Permission>(newer.clone()).is_err());
     assert!(admits(&schema(PERMISSIONS), &newer));
+}
+
+/// A grant's two lines are written in their published forms, which the definitions named for their kinds admit, and read back: a place is `"organisation"` or one board, and whom a grant is to is one field named for its case.
+///
+/// Scenario: each sample of `grant.given` and of `grant.revoked` is written as JSON, held to the committed definition named for its kind, and read again; then the first grant is given the place `"org"`.
+///
+/// Expected behavior:
+/// - the grants are written, in order, as `engineer` given to the member numbered 4 at the board `factory` under the grant numbered 41, and as `admin` given to the member numbered 3 at the organisation under the grant numbered 42; the revocation names the grant numbered 41;
+/// - each definition admits its payload, and each payload reads back as its sample;
+/// - the place `"org"` is refused by the definition and by the type.
+#[test]
+fn a_grants_lines_are_written_in_their_published_forms_and_read_back() {
+    let root = schema(EVENTS);
+    let given: Vec<Value> = GrantGiven::samples()
+        .iter()
+        .map(|grant| serde_json::to_value(grant).unwrap())
+        .collect();
+    let revoked: Vec<Value> = GrantRevoked::samples()
+        .iter()
+        .map(|grant| serde_json::to_value(grant).unwrap())
+        .collect();
+
+    assert_eq!(
+        given,
+        [
+            json!({
+                "grant": "00000000-0000-0000-0000-000000000029",
+                "to": {"member": "00000000-0000-0000-0000-000000000004"},
+                "role": "engineer",
+                "at": {"board": "factory"},
+            }),
+            json!({
+                "grant": "00000000-0000-0000-0000-00000000002a",
+                "to": {"member": "00000000-0000-0000-0000-000000000003"},
+                "role": "admin",
+                "at": "organisation",
+            }),
+        ]
+    );
+    assert_eq!(
+        revoked,
+        [json!({"grant": "00000000-0000-0000-0000-000000000029"})]
+    );
+    for (sample, written) in GrantGiven::samples().iter().zip(&given) {
+        assert!(
+            admits(&definition(&root, "grant.given"), written),
+            "{written}"
+        );
+        assert_eq!(
+            &serde_json::from_value::<GrantGiven>(written.clone()).unwrap(),
+            sample
+        );
+    }
+    for (sample, written) in GrantRevoked::samples().iter().zip(&revoked) {
+        assert!(
+            admits(&definition(&root, "grant.revoked"), written),
+            "{written}"
+        );
+        assert_eq!(
+            &serde_json::from_value::<GrantRevoked>(written.clone()).unwrap(),
+            sample
+        );
+    }
+    let mut shortened = given[0].clone();
+    shortened["at"] = json!("org");
+    assert!(!admits(&definition(&root, "grant.given"), &shortened));
+    assert!(serde_json::from_value::<GrantGiven>(shortened).is_err());
+}
+
+/// Whom a grant is to, of a case that the program does not know, is kept as it came, and one that is malformed is refused.
+///
+/// Scenario: the first sample grant is given as whom it is to `{"automation": "deploys"}`, which no program knows yet, and is read and written again; then, in its place, a member whose id is words, no field, and two fields.
+///
+/// Expected behavior:
+/// - the definition of `grant.given` admits the newer grant, which reads with whom it is to kept as it came, and is written back as it was read;
+/// - each malformed one is refused by the definition and by the type.
+#[test]
+fn whom_a_grant_is_to_is_kept_when_newer_and_a_malformed_one_is_refused() {
+    let root = schema(EVENTS);
+    let to = |whom: Value| {
+        let mut grant = serde_json::to_value(&GrantGiven::samples()[0]).unwrap();
+        grant["to"] = whom;
+        grant
+    };
+    let newer = to(json!({"automation": "deploys"}));
+    let read: GrantGiven = serde_json::from_value(newer.clone()).unwrap();
+
+    assert!(admits(&definition(&root, "grant.given"), &newer), "{newer}");
+    assert_eq!(
+        read.to,
+        Open::<To>::Unknown(json!({"automation": "deploys"}))
+    );
+    assert_eq!(serde_json::to_value(&read).unwrap(), newer);
+    for malformed in [
+        to(json!({"member": "card twelve"})),
+        to(json!({})),
+        to(json!({"member": "00000000-0000-0000-0000-000000000004", "automation": "deploys"})),
+    ] {
+        assert!(
+            !admits(&definition(&root, "grant.given"), &malformed),
+            "{malformed}"
+        );
+        assert!(serde_json::from_value::<GrantGiven>(malformed).is_err());
+    }
+}
+
+/// The texts that are a role's id: the shortest, the longest, a default role's, and ones with a hyphen and a digit inside or last.
+const ROLE_IDS: [&str; 5] = [
+    "a",
+    "a12345678901234567890123456789012345678901234567890123456789012",
+    "maintainer",
+    "night-ops",
+    "ops2",
+];
+
+/// The texts that are no role's id: the empty text, one character past the longest, a digit, a hyphen or a capital first, a hyphen last, a capital, an underscore or a space later, a line feed after it, and a letter of another script.
+const NO_ROLE_IDS: [&str; 11] = [
+    "",
+    "a123456789012345678901234567890123456789012345678901234567890123",
+    "1admin",
+    "-admin",
+    "Admin",
+    "admin-",
+    "adMin",
+    "ad_min",
+    "ad min",
+    "admin\n",
+    "adm\u{ed}n",
+];
+
+/// A role's id is a slug, as an object's id is, and the published definition admits each text that the type reads as one, and no other.
+///
+/// Scenario: each of [`ROLE_IDS`] and of [`NO_ROLE_IDS`] is read as a role's id, from text and from JSON; then each text `a?c`, `?bc` and `ab?`, with `?` each character of the Basic Multilingual Plane in turn, is read by the type and held to the committed definition `RoleId`.
+///
+/// Expected behavior:
+/// - each of [`ROLE_IDS`] is read, and written back as it came;
+/// - each of [`NO_ROLE_IDS`] is refused with `bad_ref`, from text and from JSON;
+/// - the type reads each text exactly where the definition admits it, and the definition admits each of [`ROLE_IDS`], none of [`NO_ROLE_IDS`], and no number.
+#[test]
+fn a_roles_id_is_a_slug_as_an_objects_id_is() {
+    let published = jsonschema::options()
+        .build(&definition(&schema(EVENTS), "RoleId"))
+        .unwrap();
+    let both = |text: &str| {
+        (
+            text.parse::<RoleId>().is_ok(),
+            published.is_valid(&json!(text)),
+        )
+    };
+
+    for text in ROLE_IDS {
+        let id: RoleId = text.parse().unwrap();
+
+        assert_eq!(id.as_str(), text);
+        assert_eq!(serde_json::to_value(&id).unwrap(), json!(text));
+        assert_eq!(serde_json::from_value::<RoleId>(json!(text)).unwrap(), id);
+        assert_eq!(both(text), (true, true), "{text}");
+    }
+    for text in NO_ROLE_IDS {
+        assert_eq!(
+            text.parse::<RoleId>().unwrap_err().code(),
+            Code::BadRef,
+            "{text:?}"
+        );
+        assert!(serde_json::from_value::<RoleId>(json!(text)).is_err());
+        assert_eq!(both(text), (false, false), "{text:?}");
+    }
+    let apart: Vec<String> = (0..=0xffff_u32)
+        .filter_map(char::from_u32)
+        .flat_map(|letter| {
+            [
+                format!("a{letter}c"),
+                format!("{letter}bc"),
+                format!("ab{letter}"),
+            ]
+        })
+        .filter(|text| {
+            let (read, admitted) = both(text);
+            read != admitted
+        })
+        .collect();
+
+    assert_eq!(apart, Vec::<String>::new());
+    assert!(!published.is_valid(&json!(12)));
 }
