@@ -9,18 +9,58 @@ use serde::{Deserialize, Serialize};
 /// The folder of the rule files, from the root, where perch looks for them.
 pub(crate) const FOLDER: &str = ".perch/rules/";
 
+/// What a scope judges one at a time, by perch's word for it. The set is closed, so that a misspelt word is refused where the list is read, and not first by perch.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Each {
+    /// A test.
+    Test,
+    /// A function, which perch shows with its callers and what it calls.
+    Method,
+    /// A whole file, as text.
+    File,
+}
+
+impl Each {
+    /// Returns perch's word.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Test => "test",
+            Self::Method => "method",
+            Self::File => "file",
+        }
+    }
+}
+
+/// What the model is shown beside what is judged, by perch's word for it. The set is closed, as [`Each`] is, and holds the one word that a rule uses.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Sees {
+    /// The functions that it calls.
+    Calls,
+}
+
+impl Sees {
+    /// Returns perch's word.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Calls => "calls",
+        }
+    }
+}
+
 /// One scope, which perch asks as one rule. Each field is perch's, by perch's name for it, and is handed on as it stands.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Scope {
-    /// What is judged one at a time: a `test`, a `method` or a `file`.
-    pub(crate) each: String,
+    /// What is judged one at a time.
+    pub(crate) each: Each,
     /// The files whose tests, methods or text are judged, as a glob from the root.
     #[serde(rename = "where")]
     pub(crate) files: String,
-    /// What the model is shown beside a test or a file, such as the `calls` that it makes. A scope of methods states none, since perch shows each with its callers and what it calls.
+    /// What the model is shown beside a test or a file. A scope of methods states none, since perch shows each with its callers and what it calls.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) sees: Option<String>,
+    pub(crate) sees: Option<Sees>,
     /// The page that the model is shown beside each, from the root. It names the scope where the rule has several.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) context: Option<String>,
@@ -29,14 +69,22 @@ pub(crate) struct Scope {
 impl Scope {
     /// Returns what the scope judges, as a clause: `each test of <glob>, with its calls`.
     pub(crate) fn said(&self) -> String {
-        let sees = self.sees.iter().map(|sees| format!("its {sees}"));
+        let sees = self.sees.iter().map(|sees| format!("its {}", sees.word()));
         let page = self.context.iter().map(|page| format!("`{page}`"));
         let beside: Vec<String> = sees.chain(page).collect();
-        let judged = format!("each {} of `{}`", self.each, self.files);
+        let judged = format!("each {} of `{}`", self.each.word(), self.files);
         if beside.is_empty() {
             judged
         } else {
             format!("{judged}, with {}", beside.join(" and "))
+        }
+    }
+
+    /// Returns whether the scope states `sees` where perch refuses it, which is beside methods.
+    const fn sees_too_much(&self) -> bool {
+        match self.each {
+            Each::Method => self.sees.is_some(),
+            Each::Test | Each::File => false,
         }
     }
 }
@@ -70,10 +118,7 @@ pub(super) fn unfit(id: &str, scopes: &[Scope], shown: &[String]) -> Option<Stri
             "`{id}` states both `shown` and `judged`: `shown` names the lints that hold a rule, and no lint holds a judged one"
         ));
     }
-    if scopes
-        .iter()
-        .any(|scope| scope.each == "method" && scope.sees.is_some())
-    {
+    if scopes.iter().any(Scope::sees_too_much) {
         return Some(format!(
             "a scope of `{id}` states `sees` beside `each = \"method\"`, which perch refuses: it always shows a method with its callers and what it calls, so the scope states no `sees`"
         ));
