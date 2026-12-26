@@ -10,7 +10,7 @@ The Python tools, and the packages to come.
 - **ruff lays out every Python file, and the Python in a Markdown file's code blocks,** as it does by itself, with the length of a line that the other languages here have. Held by the check `layout` of the members `python` and `packaging`.
 - **ruff lints every Python file by every family of its rules,** but for the exceptions that `python/pyproject.toml` lists, each with its reason. Held by the check `ruff` of both members; a reason, by review.
 - **ty types every Python file, with each of its rules an error,** as the oldest Python that the repository supports reads it, and with no system assumed, so that a Mac and CI judge alike. Held by the check `ty` of both members. It does not see the types of hatchling, which `packaging/wheel/build.txt` holds and this lock does not: review holds the build hook to them.
-- **A suppression names its rule and its reason on the line that it silences,** as `# noqa: <rule> -- <reason>` or `# ty: ignore[<rule>] -- <reason>`. Held by the checks `ruff` and `ty`, which refuse one that names no rule or silences nothing; its reason, by review.
+- **A suppression of a rule names the rule and its reason on the line that it silences,** as `# noqa: <rule> -- <reason>` or `# ty: ignore[<rule>] -- <reason>`. Held by the checks `ruff` and `ty`, which refuse one that names no rule or silences nothing; its reason, by review. The formatter's two comments, `# fmt: off` and `# fmt: skip`, name no rule, and review alone holds them.
 - **Change this file in the change that adds a package, a tool, or a rule that is Python's alone,** so that it stays true. Held by review.
 
 ## Map
