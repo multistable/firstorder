@@ -30,7 +30,7 @@ pub enum PolicyFile {
     /// The repositories that a change may touch, in their order. It may be absent, and then names none.
     #[serde(rename = "repositories.toml")]
     Repositories,
-    /// The limits that hold with nobody watching. It may be absent, and then each limit is its default.
+    /// The policy's limits, which no program obeys yet. It may be absent, and then each limit is its default.
     #[serde(rename = "limits.toml")]
     Limits,
 }

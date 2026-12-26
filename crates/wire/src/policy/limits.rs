@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The file `limits.toml`: the limits that hold with nobody watching.
+//! The file `limits.toml`: the policy's limits, which no program obeys yet.
 //!
-//! The file may be absent, and so may each table and each key of it: a limit that the policy does not say is its type's default, which is said there alone. What a limit means is the page's of the context that judges by it: the least that a turn may start with is flow's, which `docs/spec/flow.md` states.
+//! The file may be absent, and so may each table and each key of it: a limit that the policy does not say is its type's default, the one place in the code that sets it. What a limit means is the page's of the context that judges by it: the least that a turn may start with is flow's, and law 30 of `docs/spec/flow.md` states it and its default.
 
 use std::fmt::{self, Formatter};
 

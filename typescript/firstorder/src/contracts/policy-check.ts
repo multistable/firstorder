@@ -57,7 +57,7 @@ export interface Checked {
 }
 
 /**
- * A file of the policy, by its name, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `board.toml`: The boards. `people.toml`: The people, the working week and the reminders. `tags.toml`: The declared tags. `repositories.toml`: The repositories that a change may touch, in their order. It may be absent, and then names none. `limits.toml`: The limits that hold with nobody watching. It may be absent, and then each limit is its default.
+ * A file of the policy, by its name, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `board.toml`: The boards. `people.toml`: The people, the working week and the reminders. `tags.toml`: The declared tags. `repositories.toml`: The repositories that a change may touch, in their order. It may be absent, and then names none. `limits.toml`: The policy's limits, which no program obeys yet. It may be absent, and then each limit is its default.
  */
 export type PolicyFile = string;
 
