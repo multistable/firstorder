@@ -1364,6 +1364,7 @@ dependencies = [
 name = "firstorder-landing-infrastructure"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-landing-domain",
  "firstorder-landing-ports",
  "firstorder-wire",
  "http",
