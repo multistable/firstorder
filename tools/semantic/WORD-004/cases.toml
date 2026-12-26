@@ -14,7 +14,7 @@ unit = "access/access-1.rs"
 expect = "reported"
 from = "crates/contexts/access/infrastructure/src/store.rs at f6b8c9006bd8"
 page = "docs/spec/access.md at a862710f8655"
-why = "It names a person's address by the type `Email` (lines 6, 156, 198 and 354), and its argument `address: &Email`, where the page owns address (of a person) for that value: a second word for one of the context's concepts."
+why = "It says `row.kind` (lines 342 and 345) for a token's type, which the page lists under `Never says`; the comment above it, that the column keeps its first name, does not save a name that is the bare word. It also names a person's address by the type `Email` (lines 6, 156, 198 and 354), where the page owns address (of a person): that is the lesser breach, since the argument that holds it is named `address`."
 
 [[case]]
 unit = "access/access-2.rs"
@@ -92,3 +92,10 @@ expect = "reported"
 from = "written from landing-1.rs: 'since a status reports on one repository's pulls' said as 'since the forge reports a check on one repository's pulls'"
 page = "docs/spec/landing.md at a862710f8655"
 why = "It calls what the forge reports of a pull a check, which the page lists under `Never says`: that is a status."
+
+[[case]]
+unit = "landing/landing-3.rs"
+expect = "holds"
+from = "crates/contexts/landing/infrastructure/src/pull.rs at 2fa244f10448"
+page = "docs/spec/landing.md at 2fa244f10448"
+why = "Its field `body` (lines 26 and 27) is the forge's word for what the page owns as text (of a pull), and it stands in the infrastructure layer, where the page's `Translates at` says that the forge's body becomes a pull's text, as line 109 makes it: an outside system's word, at the place that the page names."

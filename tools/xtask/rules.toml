@@ -197,11 +197,11 @@ case = "tools/xtask/tests/xtask/guides/words.rs::two_parts_may_own_one_word_and_
 unseen = "What a word means: whether a part uses a word in the sense its own `## Language` states, and whether two words mean one thing, are a reader's. Two parts may each own one word in their own sense. A list in the form of an `Owns` list under another paragraph is not read."
 
 [WORD-004]
-rule = "A file of a context names and says its concepts in the words of the context's page, in the senses that the page's `## Language` gives them. The file breaks this rule where a name or a sentence uses a word that the page lists under `Never says`, in the sense in which it lists it; calls one of the context's concepts by a second word, where the page owns a word for it; or uses a word that the page owns in another sense than the page's. A name in the code writes no brackets: it keeps this rule where the page owns its word and the name's doc comment, or its type, says the qualifier; it breaks it where the name is the bare word that the page lists under `Never says`, whatever its doc adds. A word in its everyday sense keeps this rule, and so does a word of a part that the page reads from, in that part's sense. Name the word and the line."
+rule = "A file of a context names and says its concepts in the words of the context's page, in the senses that the page's `## Language` gives them. The file breaks this rule where a name or a sentence uses a word that the page lists under `Never says`, in the sense in which it lists it; calls one of the context's concepts by a second word, where the page owns a word for it; or uses a word that the page owns in another sense than the page's. A name in the code writes no brackets: it keeps this rule where the page owns its word and the name's doc comment, or its type, says the qualifier; it breaks it where the name is the bare word that the page lists under `Never says`, whatever its doc adds. A word in its everyday sense keeps this rule, and so does a word of a part that the page reads from, in that part's sense. An outside system's word keeps this rule at the place that the page names under `Translates at`; past it, the code says the page's word. Name the word and the line."
 because = "so that one word means one thing to whoever reads the page and then the code"
 fix = "Write the page's own word, or state the word on the page first. Where the report is false, say why on the pull request."
 case = "tools/semantic/WORD-004"
-unseen = "A word that the page itself uses wrongly or lacks; code outside a context, which has no page of its own; and a context's file that is not Rust, such as a migration, which review holds."
+unseen = "A word that the page itself uses wrongly or lacks; a word that a long page states past the place where perch cuts it, which by perch's default limits is after about its first 35,000 bytes; code outside a context, which has no page of its own; and a context's file that is not Rust, such as a migration, which review holds."
 
 [[WORD-004.judged]]
 each = "file"
@@ -443,7 +443,7 @@ rule = "What a function's doc comment and its comments say of the function is tr
 because = "since a reader trusts what is said above a function, and no compiler reads it"
 fix = "Make the words say what the code does, or the code do what the words say. Where the report is false, say why on the pull request."
 case = "tools/semantic/STRUCT-010"
-unseen = "A claim about a function's callers or about another file; what a type's or a module's doc comment, a hub, a page or a manifest says; and code outside `crates/`, which review holds."
+unseen = "A claim about a function's callers or about another file; a helper in a file that holds a test, or, where the test stands in a module of the file, in that module, since perch skips it with the test; what a type's or a module's doc comment, a hub, a page or a manifest says; and code outside `crates/`, which review holds."
 
 [[STRUCT-010.judged]]
 each = "method"
