@@ -196,7 +196,7 @@ impl Stores for Empty {
             ON CONFLICT (org) DO UPDATE SET followed = EXCLUDED.followed",
         )
         .bind(id.as_str())
-        .bind(i64::try_from(through.get().get()).unwrap())
+        .bind(i64::from(through))
         .execute(writing.connection())
         .await
         .unwrap();
