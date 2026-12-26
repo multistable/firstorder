@@ -11,11 +11,14 @@ use wire::log::Entry;
 
 use crate::{Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Read, Replay, Wanted};
 
+/// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
+pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit writes and reads the log, the cards, the policies and the keys of its own organisation alone.";
+
 /// The board's store, of one organisation: what keeps its log, its cards, its policies and the receipts of its commands' keys. It keeps and reads no other organisation's.
 ///
 /// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order: a policy that it keeps comes before them all; then its command's key, one at most; then its boards', each by ascending id; then its cards', each card that its lines touch by ascending id; then those of the other contexts that write in the unit; then the log's head; it reads the time once, after its locks and before the head, and every line that it writes carries that time; and it keeps its command's receipt last. A call out of that order fails with [`Failure::Misused`], so that two units never wait on each other.
 ///
-/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, [`Store::finish`] among them, is [`Failure::Misused`], and writes nothing.
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, its order among them, and writes nothing.
 ///
 /// The reads that need no unit, [`Store::read_card`], [`Store::follow`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
