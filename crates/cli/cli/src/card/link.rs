@@ -39,8 +39,9 @@ pub(crate) const CARD_LINK: Command = Command {
     run: |program, given, _, _| Answer::of(&answer(program, given)),
 };
 
-/// What a link points at: another card, by `--card`, or a thing outside the board, by `--address`, of which a line gives one.
+/// What a link points at: another card, by `--card`, or a thing outside the board, by `--address`, of which a line gives one, printed as the link's target.
 const LINK_TARGET: Either = Either {
+    name: "target",
     one: "--card",
     other: "--address",
 };
@@ -60,8 +61,6 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
         entry: &CARD_LINK,
         given,
         card,
-        args: vec![("kind", Value::from(kind))],
-        words: &[],
     };
     sending.sent(program, |key| {
         let (kind, target) = tied(kind, target)?;

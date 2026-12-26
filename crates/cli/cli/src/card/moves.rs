@@ -2,7 +2,6 @@
 //! `card move`: a card moved to a role, under the run's key, expecting the card's revision where it is given, as the server answers it.
 
 use client::Read;
-use serde_json::Value;
 use wire::board::{CommentId, Committed, Move, Role};
 use wire::{Envelope, Level};
 
@@ -39,8 +38,11 @@ pub(crate) const CARD_MOVE: Command = Command {
 /// The roles that a card may be moved to: each role of the published language, so that the choice and the move that reads its value cannot disagree.
 const ROLE: Choice = Choice { valid: roles };
 
-/// The role that `card move` moves a card to, its second word by place, held to the roles: the one statement of it, which its form and its leaf read.
-const MOVED_TO: Place = Place::one_of("role", ROLE);
+/// The role that `card move` moves a card to, its second word by place, held to the roles, and printed as `to`, as the board's command names it: the one statement of it, which its form and its leaf read.
+const MOVED_TO: Place = Place {
+    name: "to",
+    ..Place::one_of("role", ROLE)
+};
 
 /// Answers `card move` with what its form read of the words after its own, the card and a role of the published language, then `--cites`, `--expect` and `--key` where they are given: what the move wrote, or the refusal whole.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
@@ -58,8 +60,6 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
         entry: &CARD_MOVE,
         given,
         card,
-        args: vec![("to", Value::from(to.name()))],
-        words: &[],
     };
     sending.sent(program, |_| {
         let cites = given.value("--cites").map(str::parse::<CommentId>);

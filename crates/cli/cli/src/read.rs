@@ -3,7 +3,6 @@
 //!
 //! This crate reads the pulls that the command's words name, each held by its form to the way that a pull is written, so that a word that names none is refused before the forge is asked. It knows no forge: the [`DevRead`] that it is handed asks it, once for each pull.
 
-use serde_json::{Map, Value};
 use wire::landing::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullRef};
 use wire::{Envelope, NextAction};
 
@@ -38,10 +37,7 @@ pub(crate) fn answer(dev_read: &dyn DevRead, given: &Given<'_>) -> Envelope<Forg
         };
         return misread(&DEV_READ, &unread);
     };
-    let args = Map::from_iter([(
-        "pulls".to_owned(),
-        Value::from(pulls.iter().map(ToString::to_string).collect::<Vec<_>>()),
-    )]);
+    let args = DEV_READ.args(given);
     match dev_read.read(&pulls) {
         Ok(found) => {
             let answers: Vec<ForgeAnswer> = pulls
