@@ -90,7 +90,7 @@ fn a_flag_that_a_command_does_not_take_gives_its_closest_flags() {
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
-/// A value given in one word with its flag, as a caller that quotes the two together gives it, is never said back, since it may be a card's words or a database's address: the flag is named up to its first `=` or white space.
+/// A value given in one word with its flag, as a caller that quotes the two together gives it, is never said back, since it may be a card's words or a database's address: the flag is named by its name alone.
 ///
 /// Scenario: `card create` is given in one word `--title` and a title, parted by a space, and then by a line's end; in one word `--titel`, which it does not take, and a title; and `doctor --replay` in one word `--database` and an address, by a space and by a tab. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
 ///
@@ -159,6 +159,79 @@ fn a_value_in_one_word_with_its_flag_is_never_said_back() {
         assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
         assert_eq!(said["error"]["message"], **sentence, "{word:?}");
         assert_eq!(said["error"]["details"]["flag"], flag, "{word:?}");
+    }
+    assert_eq!(server.calls(), Vec::<Value>::new());
+}
+
+/// A value that something else than `=` or white space joins to its flag, or nothing, is never said back either: the flag is named by its name alone, whatever follows it.
+///
+/// Scenario: `doctor --replay` is given in one word `--database` and an address, joined by a colon, by a quote, by a space of no width and by nothing; `--databse`, which it does not take, and an address, by a colon; and `card`, a group, `--detail` and a word, by a colon. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, with the flag alone under `flag` in its details;
+/// - `--database` and `--detail` are said to have their value in one word with them, and `--databse` to be no flag of `doctor --replay`;
+/// - no part of what is printed holds `keeper_s3cret`, and the server is never called.
+#[test]
+fn a_value_that_anything_joins_to_its_flag_is_never_said_back() {
+    let server = Answering::new(Vec::new());
+    let own = "its value in one word with it";
+    let lines = [
+        ("doctor --replay", "--database", ":", own),
+        ("doctor --replay", "--database", "\"", own),
+        ("doctor --replay", "--database", "\u{200b}", own),
+        ("doctor --replay", "--database", "", own),
+        ("doctor --replay", "--databse", ":", "takes no flag"),
+        ("card", "--detail", ":", own),
+    ];
+
+    for (command, flag, joint, sentence) in lines {
+        let line = format!("{command} {flag}{joint}postgresql://db.example/keeper_s3cret");
+
+        let (said, exit) = answered(&line, &server);
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert_eq!(said["error"]["details"]["flag"], flag, "{line}");
+        let message = said["error"]["message"].as_str().unwrap();
+        assert!(message.contains(sentence), "{line}: {message}");
+        assert!(
+            !said.to_string().contains("keeper_s3cret"),
+            "{line}: {said}"
+        );
+    }
+    assert_eq!(server.calls(), Vec::<Value>::new());
+}
+
+/// The name of a flag that a command lacks ends at the first character that is no lower-case letter and no `-`, as every flag of the program is written, so that a value that such a character joins to it is never said back.
+///
+/// Scenario: `card create` is given `--tokn`, which it does not take, and `keeper_s3cret` in one word with it, joined by `_`, by a capital, by a digit, by a quote and by `/`; a program whose server keeps each call that it is given answers each line.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, saying that `card create` takes no flag `--tokn`, with `--tokn` under `flag` in its details;
+/// - no part of what is printed holds `s3cret`, and the server is never called.
+#[test]
+fn the_name_of_a_flag_that_a_command_lacks_ends_where_no_flags_name_goes_on() {
+    let server = Answering::new(Vec::new());
+
+    for joint in ["_", "A", "2", "\"", "/"] {
+        let line = format!("card create --tokn{joint}keeper_s3cret");
+
+        let (said, exit) = answered(&line, &server);
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert_eq!(
+            said["error"]["message"], "`card create` takes no flag `--tokn`.",
+            "{line}"
+        );
+        assert_eq!(said["error"]["details"]["flag"], "--tokn", "{line}");
+        assert!(!said.to_string().contains("s3cret"), "{line}: {said}");
     }
     assert_eq!(server.calls(), Vec::<Value>::new());
 }

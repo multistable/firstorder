@@ -141,9 +141,7 @@ export interface InForce {
   /**
    * The value, as the field of the spec would write it. Absent where it is read from its source only when it is needed.
    */
-  value?: {
-    [k: string]: unknown;
-  };
+  value?: unknown;
   /**
    * Where it comes from.
    */

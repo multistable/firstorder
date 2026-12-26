@@ -113,7 +113,7 @@ fn whole(command: &Command) -> Vec<String> {
     let mut made = u128::MAX;
     let mut value = |values: Values| match values {
         Values::OneOf(choice) => (choice.valid)().remove(0),
-        Values::Any | Values::Withheld | Values::Path | Values::Written(_) => {
+        Values::Any | Values::Withheld | Values::Read(_) | Values::Path | Values::Written(_) => {
             made -= 1;
             CommentId::numbered(made).to_string()
         }
@@ -273,17 +273,8 @@ fn each_card_command_prints_each_argument_that_its_line_gave() {
     assert!(held.contains(&"card create") && held.contains(&"card link"));
 }
 
-/// Each word by place and each flag of a card command whose value may be any text and holds no words of a card: what names a card, a board, a comment, a kind of link or a thing outside, a revision, and a command's key. What is here is printed and offered again as it was typed; any other is withheld.
-const NO_WORDS: &[&str] = &[
-    "card",
-    "--board",
-    "--kind",
-    "--card",
-    "--address",
-    "--cites",
-    "--expect",
-    "--key",
-];
+/// Each word by place and each flag of a card command whose value may be any text and holds no words of a card: what names a card, a board, a kind of link or a thing outside, and a command's key. What is here is printed and offered again as it was typed; any other is withheld, or is said back only where its leaf reads it, as a comment's id, a card's id and a revision are.
+const NO_WORDS: &[&str] = &["card", "--board", "--kind", "--address", "--key"];
 
 /// Returns each word by place, by its name, and each flag of `form` whose value may be any text, is not withheld and is not among [`NO_WORDS`].
 fn told_openly(form: &Form) -> Vec<&'static str> {
@@ -300,18 +291,22 @@ fn told_openly(form: &Form) -> Vec<&'static str> {
         .chain(flags)
         .filter(|(name, values)| match values {
             Values::Any => !NO_WORDS.contains(name),
-            Values::OneOf(_) | Values::Path | Values::Withheld | Values::Written(_) => false,
+            Values::OneOf(_)
+            | Values::Path
+            | Values::Read(_)
+            | Values::Withheld
+            | Values::Written(_) => false,
         })
         .map(|(name, _)| name)
         .collect()
 }
 
-/// A card command withholds each argument whose value may be any text, since it may be a card's words, but those that are listed as holding none: a new one is withheld, or enters that list on purpose.
+/// A card command withholds each argument whose value may be any text, since it may be a card's words, but those that its leaf reads, which are said back only where they read, and those that are listed as holding none: a new one is withheld or read, or enters that list on purpose.
 ///
 /// Scenario: the form of each command of the list whose words open with `card` is read for its words by place and its flags; and then a planted form that takes any text as its word by place, `text`, and by `--text`, and withholds `--body`.
 ///
 /// Expected behavior:
-/// - no card command of the list takes any text that is neither withheld nor listed;
+/// - no card command of the list takes any text that is neither withheld, nor read by its leaf, nor listed;
 /// - the planted form does by `text` and by `--text`, and by nothing else.
 #[test]
 fn each_card_command_withholds_any_text_that_may_be_a_cards_words() {
