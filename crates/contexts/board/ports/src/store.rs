@@ -22,7 +22,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, its order among them, and writes nothing.
 ///
-/// The reads that need no unit, [`Store::read_card`], [`Store::follow`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
+/// The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::follow`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
     /// A unit of the store. Another context's store that names the same unit writes in it, so that what it keeps is kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
     type Unit: Send;

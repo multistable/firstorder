@@ -3,7 +3,7 @@
 //!
 //! Both are pure: the policy, the cards and the declared tags come as values, with ids throughout, and nothing here asks a store for them. Whoever checks a policy that reads refuses it by `wire::policy::refusal` of the problems, beside those of the other contexts; a policy that does not read is refused by its reading and never judged here.
 
-mod held;
+mod in_every_policy;
 
 use std::collections::BTreeMap;
 
@@ -45,7 +45,7 @@ pub fn problems(policy: &Policy) -> Vec<Problem> {
     boards(policy)
         .into_iter()
         .chain(leads(policy))
-        .chain(held::problems(policy))
+        .chain(in_every_policy::problems(policy))
         .collect()
 }
 
