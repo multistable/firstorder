@@ -12,15 +12,39 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The tests' stand-in for a database's server, which speaks TLS with a certificate that a test
+# made: `net` and `io-util`, its sockets, and `sync`, what it tells the test. Only tests turn
+# it on.
+test-server = ["dep:tokio-rustls", "tokio/io-util", "tokio/net", "tokio/sync"]
+
 [dependencies]
+# The TLS library that the driver speaks, at the driver's own release, since a type of another
+# release is another type: the judge of an authority's certificate, which the driver would take
+# without a word where its file holds none, and the failure that says that a server's was
+# refused. `std`, its reader of PEM. Left out: `ring` and `tls12`, which the driver turns on;
+# `aws_lc_rs`, a second crypto library; and `logging`.
+rustls = { version = "0.23.49", default-features = false, features = ["std"] }
 sqlx.workspace = true
 # `join!`: a test's two units, run at once on one task.
 tokio.workspace = true
+# `ring`: TLS as the driver speaks it, over the one crypto library of the build. Left out:
+# `aws_lc_rs`, a second one, whose build compiles C with a C toolchain and cmake; `tls12`, an
+# older TLS, which the stand-in does not need; and `logging`.
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"], optional = true }
 # The text of a database's address, read for its scheme before the driver reads the rest.
 url = { version = "2.5.9", default-features = false, features = ["std"] }
 # `v4`: a test database's name, new for each test.
 uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 
 [dev-dependencies]
+# The crate itself, with the feature `test-server` for its own tests, under its own name: cargo
+# links a crate's dependency on itself by that name alone.
+firstorder-pg = { path = ".", features = ["test-server"] }
 # The reader of an address is held by a property, over any text.
 proptest.workspace = true
+# Tests only: an authority's certificate and a server's, made as a test runs, so that no key
+# is a file of the repository. `pem`, their text; `ring`, their keys, over the one crypto
+# library of the build. Left out: `aws_lc_rs` and `fips`, a second one, and `x509-parser`, the
+# reading of a certificate that was made elsewhere.
+rcgen = { version = "0.14.12", default-features = false, features = ["pem", "ring"] }

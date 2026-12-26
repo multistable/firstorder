@@ -6,10 +6,12 @@ use std::net::{IpAddr, Ipv6Addr};
 use std::path::Path;
 
 use sqlx::ConnectOptions;
-use sqlx::postgres::{PgConnectOptions, PgSslMode};
+use sqlx::postgres::PgConnectOptions;
 use url::Url;
 
-/// A database's address, read once from its text: a URL of the scheme `postgres` or `postgresql`, with `//` after its scheme, which says what to connect to.
+use crate::tls;
+
+/// A database's address, read once from its text: a URL of the scheme `postgres` or `postgresql`, with `//` after its scheme, which says what to connect to, and whether over TLS, to a server that is checked, or with none.
 ///
 /// It is written as its host, or its socket's folder, then `/` and its database's name where it names one, and never as more: its `Display` and its `Debug` alike. Each of the three is judged as the driver will use it, wherever it came from: the URL, its parameters `host` and `dbname`, or Postgres's own variables, as `PGHOST`, which the driver reads for what the address leaves out. A host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers, an IPv6 one written in its brackets; a socket's folder, a path of those and `/`; a database's name, as the driver reads it, decoded, of letters, digits, `.`, `-` and `_` alone, so that a separator encoded twice is no `%` that a line writes. So no line that writes an address holds what it gives as its password or its user's part. A password that the text does not hold may come from `PGPASSWORD` or a `.pgpass` file, as the driver reads them.
 #[derive(Clone)]
@@ -25,7 +27,7 @@ impl Address {
     ///
     /// # Errors
     ///
-    /// [`Unread::NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not, as a user and a password that slipped out of place do; [`Unread::Tls`] where TLS is asked for, by `sslmode` of `require` or stronger, in the address or in `PGSSLMODE`, which this build does not speak to its database. Either keeps nothing of the text.
+    /// [`Unread::NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not, as a user and a password that slipped out of place do; and each other case of [`Unread`] where the address, or `PGSSLMODE` for one that names no `sslmode`, asks for TLS and the server would not be checked by its name against an authority's certificate, or where the address names that certificate and no such check is asked for. It reads the file of the certificate that the address names, and no other. No case keeps anything of the text.
     pub fn read(text: &str) -> Result<Self, Unread> {
         let url = Url::parse(text).map_err(|_| Unread::NotAnAddress)?;
         if !matches!(url.scheme(), "postgres" | "postgresql") || !url.has_authority() {
@@ -42,19 +44,7 @@ impl Address {
         if !(place && database) {
             return Err(Unread::NotAnAddress);
         }
-        match options.get_ssl_mode() {
-            PgSslMode::Require | PgSslMode::VerifyCa | PgSslMode::VerifyFull => {
-                let address = url
-                    .query_pairs()
-                    .any(|(key, _)| key == "sslmode" || key == "ssl-mode");
-                return Err(Unread::Tls(if address {
-                    Asker::Address
-                } else {
-                    Asker::Environment
-                }));
-            }
-            PgSslMode::Disable | PgSslMode::Allow | PgSslMode::Prefer => {}
-        }
+        let options = tls::settle(options, &url)?;
         let password =
             url.password().is_some() || url.query_pairs().any(|(key, _)| key == "password");
         Ok(Self { options, password })
@@ -138,8 +128,14 @@ impl fmt::Debug for Address {
 pub enum Unread {
     /// It is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not.
     NotAnAddress,
-    /// TLS is asked for, by `sslmode` of `require`, `verify-ca` or `verify-full`, where the asker says, and this build speaks no TLS to its database.
-    Tls(Asker),
+    /// TLS is asked for, where the asker says, in a mode that does not check that the server is the one that the address names: `require`, which checks nothing, or `verify-ca`, which does not check the host's name.
+    Unchecked(Asker),
+    /// A server that is checked is asked for, by `verify-full` where the asker says, and the address names no authority's certificate to check it against.
+    NoAuthority(Asker),
+    /// The file that the address's `sslrootcert` names cannot be read, holds no certificate in PEM, or holds one that does not read.
+    AuthorityUnread,
+    /// The address names an authority's certificate, and no mode that checks the server against it is asked for, so that the connection would be plain.
+    AuthorityUnasked,
 }
 
 /// What asked for TLS: the address, or the environment, which the driver reads where the address does not say.
@@ -152,16 +148,28 @@ pub enum Asker {
 }
 
 impl Unread {
-    /// Returns what to do about it where it is its own, and none where its caller's fix for an address that does not read is the one: the fix of TLS asked for, which says where to stop asking for it.
+    /// Returns what to do about it where it is its own, and none where its caller's fix for an address that does not read is the one: the fix of what is missing for a server that is checked, which says where to give it, or where to stop asking for TLS.
     #[must_use]
     pub const fn fix(self) -> Option<&'static str> {
         match self {
             Self::NotAnAddress => None,
-            Self::Tls(Asker::Address) => Some(
-                "Leave `sslmode` out of the database's address, or set it to `disable` or `prefer` there.",
+            Self::Unchecked(Asker::Address) => Some(
+                "Set `sslmode` to `verify-full` in the database's address, and give its `sslrootcert` the path of the certificate, in PEM, of the authority that signs the server's; or leave `sslmode` out for a connection with no TLS.",
             ),
-            Self::Tls(Asker::Environment) => Some(
-                "Unset `PGSSLMODE`, or set it to `disable` or `prefer`, in the environment that runs the program.",
+            Self::Unchecked(Asker::Environment) => Some(
+                "Set `sslmode` to `verify-full` in the database's address, and give its `sslrootcert` the path of the certificate, in PEM, of the authority that signs the server's; or unset `PGSSLMODE` in the environment that runs the program for a connection with no TLS.",
+            ),
+            Self::NoAuthority(Asker::Address) => Some(
+                "Give the database's address `sslrootcert`, the path of the certificate, in PEM, of the authority that signs the server's; or leave `sslmode` out for a connection with no TLS.",
+            ),
+            Self::NoAuthority(Asker::Environment) => Some(
+                "Give the database's address `sslrootcert`, the path of the certificate, in PEM, of the authority that signs the server's; or unset `PGSSLMODE` in the environment that runs the program for a connection with no TLS.",
+            ),
+            Self::AuthorityUnread => Some(
+                "See that the file that `sslrootcert` names is there, that the program may read it, and that it holds the authority's certificate in PEM.",
+            ),
+            Self::AuthorityUnasked => Some(
+                "Set `sslmode` to `verify-full` in the database's address; or leave `sslrootcert` out for a connection with no TLS.",
             ),
         }
     }
@@ -173,11 +181,23 @@ impl fmt::Display for Unread {
             Self::NotAnAddress => {
                 "The text is no Postgres address: a URL of the scheme `postgres` or `postgresql`, with `//` after it, as `postgresql://<user>@<host>:<port>/<database>`, whose host is a name of letters, digits, `.`, `-` and `_`, or an address in numbers, whose socket's folder is a path of those and `/`, and whose database's name is of letters, digits, `.`, `-` and `_` alone, as the driver takes each from the address or from Postgres's own variables."
             }
-            Self::Tls(Asker::Address) => {
-                "The address asks for TLS, by its `sslmode`, and this build of the program speaks no TLS to its database."
+            Self::Unchecked(Asker::Address) => {
+                "The address asks for TLS, by its `sslmode`, in a mode that does not check that the server is the one that it names: the program speaks TLS to its database by `verify-full` alone."
             }
-            Self::Tls(Asker::Environment) => {
-                "The environment asks for TLS, by `PGSSLMODE`, which the driver reads where the address names no `sslmode`, and this build of the program speaks no TLS to its database."
+            Self::Unchecked(Asker::Environment) => {
+                "The environment asks for TLS, by `PGSSLMODE`, which the driver reads where the address names no `sslmode`, in a mode that does not check that the server is the one that the address names: the program speaks TLS to its database by `verify-full` alone."
+            }
+            Self::NoAuthority(Asker::Address) => {
+                "The address asks for a server that is checked, by its `sslmode`, and names no authority's certificate to check it against."
+            }
+            Self::NoAuthority(Asker::Environment) => {
+                "The environment asks for a server that is checked, by `PGSSLMODE`, which the driver reads where the address names no `sslmode`, and the address names no authority's certificate to check it against."
+            }
+            Self::AuthorityUnread => {
+                "The address's `sslrootcert` names no authority's certificate that reads: its file is not there, may not be read, or does not hold certificates in PEM."
+            }
+            Self::AuthorityUnasked => {
+                "The address names an authority's certificate, by its `sslrootcert`, and does not ask for the server to be checked against it."
             }
         })
     }
