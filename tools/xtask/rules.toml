@@ -142,20 +142,20 @@ case = "tools/xtask/tests/xtask/modules/mod.rs::a_provider_that_its_lock_does_no
 unseen = "Whether the lock holds a hash for each machine that the checks run on, which `terraform init` alone says, as a finding of `terraform/init`; and what Terraform cannot list, for a module that it cannot read, which `validate` names."
 
 [TF-002]
-rule = "A module calls no module outside its own folder: the `source` of each of its `module` blocks is a folder `./<path>` within it that climbs out of it nowhere."
+rule = "A module calls no module outside its own folder: the `source` of each of its `module` blocks is a folder `./<path>` within it that climbs out of it nowhere; and each of its files `<name>.tf` can be read, so that no call passes unread."
 because = "so that a module reaches into no other module, and takes no code that no lock pins"
 fix = "Move what the module calls into a folder of its own, or call it from the module that holds both."
-held = ["tools/xtask/src/checks/modules/rules.rs"]
+held = ["tools/xtask/src/checks/modules/rules.rs", "tools/xtask/src/checks/modules/source.rs"]
 case = "tools/xtask/tests/xtask/modules/mod.rs::a_module_that_calls_another_outside_its_folder_is_refused"
-unseen = "A `source` that a file not laid out as `terraform fmt` lays it out gives, which `layout` refuses; and a module that its folder reaches by a link of the file system."
+unseen = "A module that its folder reaches by a link of the file system."
 
 [TF-003]
-rule = "Every `run` of a module's tests plans, by `command = plan`."
+rule = "Every `run` of a module's tests plans, by `command = plan`; and each of its files of tests can be read, so that no `run` passes unread."
 because = "since a `run` applies by default, and a test of the door makes nothing"
 fix = "Give the `run` the attribute `command = plan`."
-held = ["tools/xtask/src/checks/modules/rules.rs"]
+held = ["tools/xtask/src/checks/modules/rules.rs", "tools/xtask/src/checks/modules/source.rs"]
 case = "tools/xtask/tests/xtask/modules/mod.rs::a_test_that_applies_is_refused"
-unseen = "A `run` in a file not laid out as `terraform fmt` lays it out, which `layout` refuses; and a Terraform provider that a test configures and does not mock, which the checks give no credential."
+unseen = "A Terraform provider that a test configures and does not mock, which the checks give no credential."
 
 [TF-004]
 rule = "Every module holds a test: a file `<name>.tftest.hcl` in its folder or in its `tests/`."

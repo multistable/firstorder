@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The rules of ours that read a module: its Terraform providers, each required with a lower bound and pinned by its lock (TF-001); the modules that it calls, each in its own folder (TF-002); its tests, which plan (TF-003); and that it has one (TF-004).
 //!
-//! What a module calls and what its tests run are read from its files as `terraform fmt` lays them out, which `layout` holds: a block at the start of a line, and its attributes two spaces in. What it requires is Terraform's own answer, `terraform providers`, of a copy of the module with no lock, once Terraform has installed the modules that it calls from their folders.
+//! What a module calls, what its tests run and what its lock names are read from its files by a parser of Terraform's language ([`source`]), and a file that it refuses is a finding of the rule that would read it, so that none passes unread. What it requires is Terraform's own answer, `terraform providers`, of a copy of the module with no lock, once Terraform has installed the modules that it calls from their folders.
 
 use std::fs;
 use std::path::Path;
 use std::process::Output;
 
+use super::source::{self, Block, Unread, Value};
 use super::{Module, Sealed};
 use crate::checks::tree;
 use crate::finding::{Failure, Finding, sentence};
@@ -41,28 +42,36 @@ pub(super) fn ready(root: &Path, sealed: &Sealed, module: &Module) -> Result<boo
     Ok(calls(root, module)?.is_empty() && pinned(root, sealed, module)?.is_empty())
 }
 
-/// Returns a finding of TF-002 for each `source` of a `module` block of the module that is no folder `./…` within its own, which climbs out of it nowhere.
+/// Returns a finding of TF-002 for each `module` block of the module whose `source` is no folder `./…` within its own, which climbs out of it nowhere; and for each of its files that cannot be read.
 fn calls(root: &Path, module: &Module) -> Result<Vec<Finding>, Failure> {
     let mut found = Vec::new();
     for file in &module.code {
-        for block in blocks(&read(root, file)?, "module") {
-            let sources = block.attributes.iter().filter(|(key, _)| key == "source");
-            for (_, value) in sources {
-                let within = value.starts_with("./") && !value.split('/').any(|part| part == "..");
-                if !within {
-                    let what = format!(
-                        "the module `{}` is called from `{value}`, which is no folder of this module's own",
-                        block.name
-                    );
-                    found.push(finding("TF-002", (file, block.line), &what)?);
-                }
+        let blocks = match source::read(&read(root, file)?) {
+            Ok(blocks) => blocks,
+            Err(refused) => {
+                found.push(unread("TF-002", file, &refused, "what it calls")?);
+                continue;
+            }
+        };
+        for block in source::every(&blocks, "module") {
+            let Some(source) = block.says("source") else {
+                continue;
+            };
+            let from = source.text().unwrap_or("a value to work out");
+            let within = from.starts_with("./") && !from.split('/').any(|part| part == "..");
+            if !within {
+                let what = format!(
+                    "the module `{}` is called from `{from}`, which is no folder of this module's own",
+                    block.label(0)
+                );
+                found.push(finding("TF-002", (file, block.line), &what)?);
             }
         }
     }
     Ok(found)
 }
 
-/// Returns a finding of TF-003 for each `run` of the module's tests that holds no `command = plan`, and of TF-004 where it has no test.
+/// Returns a finding of TF-003 for each `run` of the module's tests that holds no `command = plan`, and for each of its files of tests that cannot be read; and of TF-004 where it has no test.
 fn planned(root: &Path, module: &Module) -> Result<Vec<Finding>, Failure> {
     if module.tests.is_empty() {
         let what = "the module holds no test: no file `<name>.tftest.hcl` in its folder or in its `tests/`";
@@ -70,21 +79,33 @@ fn planned(root: &Path, module: &Module) -> Result<Vec<Finding>, Failure> {
     }
     let mut found = Vec::new();
     for file in &module.tests {
-        for block in blocks(&read(root, file)?, "run") {
-            let plans = block
-                .attributes
-                .iter()
-                .any(|(key, value)| key == "command" && value == "plan");
-            if !plans {
+        let blocks = match source::read(&read(root, file)?) {
+            Ok(blocks) => blocks,
+            Err(refused) => {
+                found.push(unread("TF-003", file, &refused, "whether its runs plan")?);
+                continue;
+            }
+        };
+        for block in source::every(&blocks, "run") {
+            if block.says("command") != Some(&Value::Word("plan".to_owned())) {
                 let what = format!(
                     "the run `{}` holds no `command = plan`, so it applies what it plans",
-                    block.name
+                    block.label(0)
                 );
                 found.push(finding("TF-003", (file, block.line), &what)?);
             }
         }
     }
     Ok(found)
+}
+
+/// Returns the finding of `rule` for a file that the parser refused, which then says nothing of `what`.
+fn unread(rule: &str, file: &str, refused: &Unread, what: &str) -> Result<Finding, Failure> {
+    let said = format!(
+        "the file cannot be read as Terraform's language, so nothing says {what}: {}",
+        refused.why
+    );
+    finding(rule, (file, refused.line), &said)
 }
 
 /// Returns a finding of TF-001 for each Terraform provider that the module requires, beside Terraform's own, that it requires with no lower bound, or that its lock does not pin by a version and its hashes. Where Terraform cannot say what the module requires, it names none: `validate` names why.
@@ -107,10 +128,7 @@ fn pinned(root: &Path, sealed: &Sealed, module: &Module) -> Result<Vec<Finding>,
             );
             found.push(finding("TF-001", (&module.folder, 1), &what)?);
         }
-        if !locked
-            .iter()
-            .any(|(named, pinned)| *named == provider && *pinned)
-        {
+        if !locked.contains(&provider) {
             let what = format!(
                 "the lock does not pin the Terraform provider `{provider}` by a version and its hashes"
             );
@@ -183,70 +201,17 @@ fn lower(bound: &str) -> bool {
         && !parts.iter().any(exact)
 }
 
-/// Returns each Terraform provider of a lock, as Terraform writes it, with whether its block gives it a version and a hash.
-fn locks(lock: &str) -> Vec<(String, bool)> {
-    let mut all: Vec<(String, bool, bool)> = Vec::new();
-    for line in lock.lines() {
-        if let Some(provider) = opened(line, "provider") {
-            all.push((provider, false, false));
-            continue;
-        }
-        let Some(last) = all.last_mut() else { continue };
-        let said = line.trim();
-        last.1 |= said
-            .split_once('=')
-            .is_some_and(|(key, value)| key.trim() == "version" && value.trim().len() > 2);
-        last.2 |= said.starts_with("\"h1:") || said.starts_with("\"zh:");
-    }
-    all.into_iter()
-        .map(|(provider, version, hash)| (provider, version && hash))
-        .collect()
-}
-
-/// A block of a file of Terraform, at the start of a line.
-struct Block {
-    /// The line that opens it, from 1.
-    line: u32,
-    /// Its name, its one label.
-    name: String,
-    /// The key and the value of each attribute at its first level, the value without its quotes.
-    attributes: Vec<(String, String)>,
-}
-
-/// Returns each block of `kind` in `text`, as `terraform fmt` lays it out: opened at the start of a line, closed by a line `}`, and its attributes two spaces in.
-fn blocks(text: &str, kind: &str) -> Vec<Block> {
-    let mut all: Vec<Block> = Vec::new();
-    let mut inside = false;
-    for (line, said) in (1..).zip(text.lines()) {
-        if let Some(name) = opened(said, kind) {
-            all.push(Block {
-                line,
-                name,
-                attributes: Vec::new(),
-            });
-            inside = true;
-            continue;
-        }
-        if said == "}" {
-            inside = false;
-        }
-        let first = said
-            .strip_prefix("  ")
-            .filter(|rest| !rest.starts_with(' '));
-        let pair = first.and_then(|rest| rest.split_once('='));
-        if let (true, Some(block), Some((key, value))) = (inside, all.last_mut(), pair) {
-            let value = value.trim().trim_matches('"').to_owned();
-            block.attributes.push((key.trim().to_owned(), value));
-        }
-    }
-    all
-}
-
-/// Returns the name of the block of `kind` that `line` opens at its start, as `<kind> "<name>" {`.
-fn opened(line: &str, kind: &str) -> Option<String> {
-    let rest = line.strip_prefix(kind)?.strip_prefix(" \"")?;
-    let (name, after) = rest.split_once('"')?;
-    (after.trim() == "{").then(|| name.to_owned())
+/// Returns each Terraform provider of a lock that its block pins by a version and a hash. A lock that cannot be read pins none.
+fn locks(lock: &str) -> Vec<String> {
+    let pins = |block: &&Block| {
+        let texts = |key| block.says(key).map_or(&[][..], Value::texts);
+        let hash = |one: &String| one.starts_with("h1:") || one.starts_with("zh:");
+        texts("version").iter().any(|version| !version.is_empty())
+            && texts("hashes").iter().any(hash)
+    };
+    let blocks = source::read(lock).unwrap_or_default();
+    let pinned = source::every(&blocks, "provider").into_iter().filter(pins);
+    pinned.map(|block| block.label(0).to_owned()).collect()
 }
 
 /// Returns the text of `file`, from the root.

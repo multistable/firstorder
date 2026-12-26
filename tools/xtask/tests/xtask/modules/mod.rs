@@ -10,6 +10,8 @@ use serde_json::Value;
 
 use crate::tree::Tree;
 
+mod reading;
+
 /// The repository's root.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 

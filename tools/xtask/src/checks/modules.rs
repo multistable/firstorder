@@ -6,6 +6,7 @@
 //! Terraform and tflint run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Each module is initialised in a folder of this run's own, with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. A module that a rule of `rules` refuses for what it calls or for its lock is neither validated nor tested, since its initialising would reach outside: that rule's finding is its finding.
 
 mod rules;
+mod source;
 
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
