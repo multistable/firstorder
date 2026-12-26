@@ -137,7 +137,7 @@ pub enum Code {
     PieceCycle,
     /// A milestone follows an id that is no piece of the plan, nor a piece already cut.
     MilestoneFollowsUnknown,
-    /// A milestone's signer is no person of the organisation, or is the project's owner where the project has none.
+    /// A milestone's signer is a person, named by their id, who is none of the organisation's.
     SignerUnknown,
     /// A piece or a milestone takes an id that an earlier revision of the plan held and a later one dropped.
     PieceIdReused,
