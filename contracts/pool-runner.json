@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a pool's calls take and answer, each a definition named for its type.",
+  "title": "PoolRunner",
+  "$defs": {
+    "RunnerId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A runner (of a pool), by the id that it gives itself."
+    },
+    "RunnerVersion": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The release of the program that a runner (of a pool) runs, by its version, as `1.2.3`."
+    },
+    "RunnerBuild": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The build of its release that a runner (of a pool) runs, by the id that its maker gave it."
+    },
+    "AttemptRef": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "Its card."
+        },
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "Its turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt."
+        }
+      },
+      "required": [
+        "card",
+        "turn",
+        "attempt"
+      ],
+      "description": "An attempt, by its card, its turn and its number."
+    },
+    "CardId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A card's id."
+    },
+    "TurnNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of a turn on its card, from 1. A turn with a greater number began later."
+    },
+    "AttemptNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it."
+    },
+    "Seconds": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "A wait, in whole seconds, from 1."
+    },
+    "ClaimCall": {
+      "type": "object",
+      "properties": {
+        "runner": {
+          "$ref": "#/$defs/RunnerId",
+          "description": "The runner (of a pool)."
+        },
+        "version": {
+          "$ref": "#/$defs/RunnerVersion",
+          "description": "The release that it runs."
+        },
+        "build": {
+          "$ref": "#/$defs/RunnerBuild",
+          "description": "The build of that release."
+        },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AttemptRef"
+          },
+          "description": "Every attempt that the pool holds. Absent where the runner (of a pool) could not read them all, and then nothing is judged from the call; empty where it read them all and the pool holds none."
+        },
+        "wait_s": {
+          "$ref": "#/$defs/Seconds",
+          "description": "How long the call may wait for a claim, in whole seconds."
+        }
+      },
+      "required": [
+        "runner",
+        "version",
+        "build",
+        "wait_s"
+      ],
+      "description": "What `claim` takes: the attempts that a pool holds, and a wait for new claims."
+    },
+    "Claims": {
+      "type": "object",
+      "properties": {
+        "claims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HandedClaim"
+          },
+          "description": "The attempts that the pool claimed by this call, each to start."
+        },
+        "stopped": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AttemptRef"
+          },
+          "description": "The attempts that the program stopped, each to remove."
+        },
+        "lapsed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AttemptRef"
+          },
+          "description": "The attempts whose claims lapsed, each to remove."
+        }
+      },
+      "required": [
+        "claims",
+        "stopped",
+        "lapsed"
+      ],
+      "description": "What a pool's active runner (of a pool) is handed by a `claim`. It removes the attempts of `stopped` and `lapsed` first, then starts those of `claims`."
+    },
+    "HandedClaim": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "Its card."
+        },
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "Its turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt."
+        },
+        "attempt_token": {
+          "$ref": "#/$defs/AttemptToken",
+          "description": "The token by which what runs the attempt calls the program."
+        },
+        "work_order": {
+          "$ref": "#/$defs/HandedOrder",
+          "description": "The attempt's work order, as it came."
+        }
+      },
+      "required": [
+        "card",
+        "turn",
+        "attempt",
+        "attempt_token",
+        "work_order"
+      ],
+      "description": "An attempt that a pool claimed, with what it starts from."
+    },
+    "AttemptToken": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The token that a claim hands for one attempt, as it is written: any text but the empty one."
+    },
+    "HandedOrder": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "A work order as it came: an object kept whole, and written as it came, with whatever its reader does not know, which an order written again from what was read would lose. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at."
+    },
+    "NotActive": {
+      "type": "object",
+      "properties": {
+        "retire": {
+          "type": "boolean",
+          "description": "Always true: the runner (of a pool) is to retire.",
+          "const": true
+        }
+      },
+      "required": [
+        "retire"
+      ],
+      "description": "What a call answers a runner (of a pool) that is not its pool's active one."
+    },
+    "ClaimAnswer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Claims",
+          "description": "The caller is its pool's active runner (of a pool)."
+        },
+        {
+          "$ref": "#/$defs/NotActive",
+          "description": "The caller is not, and the call changed nothing."
+        }
+      ],
+      "description": "What `claim` answers, a closed set: what the pool is handed, or, to a runner (of a pool) that is not its pool's active one, to retire."
+    }
+  }
+}

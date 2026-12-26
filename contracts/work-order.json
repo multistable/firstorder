@@ -1,0 +1,307 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "$ref": "#/$defs/OrderVersion",
+      "description": "The shape of the order."
+    },
+    "org": {
+      "$ref": "#/$defs/OrganisationId",
+      "description": "The organisation whose card it is."
+    },
+    "pool": {
+      "$ref": "#/$defs/Id",
+      "description": "The pool that the order is for, by its id."
+    },
+    "card": {
+      "$ref": "#/$defs/CardId",
+      "description": "The card."
+    },
+    "turn": {
+      "$ref": "#/$defs/TurnNumber",
+      "description": "The turn."
+    },
+    "attempt": {
+      "$ref": "#/$defs/AttemptNumber",
+      "description": "The attempt."
+    },
+    "kind": {
+      "$ref": "#/$defs/Kind",
+      "description": "The kind of the turn's session."
+    },
+    "why": {
+      "$ref": "#/$defs/Occasion",
+      "description": "Why the turn began, as its start says."
+    },
+    "session": {
+      "$ref": "#/$defs/OrderSession",
+      "description": "The session that the turn runs in."
+    },
+    "repositories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/OrderRepository"
+      },
+      "description": "The repositories to clone, in the order of the policy. Empty where the turn clones none."
+    },
+    "runner": {
+      "$ref": "#/$defs/TagRunner",
+      "description": "How the turn runs, as the runner (of a tag) of its card's tags says."
+    },
+    "limits": {
+      "$ref": "#/$defs/Limits",
+      "description": "What the attempt may take."
+    },
+    "opening": {
+      "type": "string",
+      "description": "The platform's sentence for why the turn begins, never a person's words."
+    },
+    "not_after": {
+      "$ref": "#/$defs/Time",
+      "description": "The last time at which the attempt may be started from the order."
+    }
+  },
+  "required": [
+    "v",
+    "org",
+    "pool",
+    "card",
+    "turn",
+    "attempt",
+    "kind",
+    "why",
+    "session",
+    "repositories",
+    "runner",
+    "limits",
+    "opening",
+    "not_after"
+  ],
+  "description": "What a claim hands a runner (of a pool) for one attempt of a turn: what to run, for how long, and as what.",
+  "title": "WorkOrder",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "OrderVersion": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "The shape of a work order, from 1: this program writes and reads 1, and refuses any other."
+    },
+    "OrganisationId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,38}$",
+      "description": "An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it."
+    },
+    "Id": {
+      "type": "string",
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "An object's id: a slug that its maker chooses and that never changes, of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most."
+    },
+    "CardId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A card's id."
+    },
+    "TurnNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of a turn on its card, from 1. A turn with a greater number began later."
+    },
+    "AttemptNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it."
+    },
+    "Kind": {
+      "description": "A kind of session: what a session may read and do, as the policy states it for each kind, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `build`: A session that changes code, and reads no confidential data. `investigate`: A session that may read production, and changes nothing.",
+      "type": "string",
+      "examples": [
+        "build",
+        "investigate"
+      ],
+      "x-known-values": {
+        "build": "A session that changes code, and reads no confidential data.",
+        "investigate": "A session that may read production, and changes nothing."
+      }
+    },
+    "Occasion": {
+      "description": "Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session.",
+      "type": "string",
+      "examples": [
+        "first",
+        "declined",
+        "reopened",
+        "news"
+      ],
+      "x-known-values": {
+        "first": "It is the card's first turn of its kind.",
+        "declined": "It tells the card's reporter that a person declined the card.",
+        "reopened": "The card was opened again after its close.",
+        "news": "News woke its session."
+      }
+    },
+    "OrderSession": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "$ref": "#/$defs/SessionNumber",
+          "description": "Its number on the card."
+        },
+        "start": {
+          "$ref": "#/$defs/ConversationStart",
+          "description": "How its conversation starts."
+        },
+        "from": {
+          "$ref": "#/$defs/EarlierAttempt",
+          "description": "The earlier attempt whose saved conversation and work the turn goes on from. Absent where it goes on from none."
+        }
+      },
+      "required": [
+        "number",
+        "start"
+      ],
+      "description": "The session that a work order's turn runs in."
+    },
+    "SessionNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of a session on its card, from 1. A session with a greater number opened later."
+    },
+    "ConversationStart": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "new",
+          "description": "A conversation of its own, from nothing."
+        },
+        {
+          "type": "string",
+          "const": "resume",
+          "description": "The conversation of an earlier attempt, going on."
+        },
+        {
+          "type": "string",
+          "const": "fork",
+          "description": "A copy of the conversation of an earlier attempt, which goes on apart from it."
+        }
+      ],
+      "description": "How a session's conversation starts in a turn, a closed set: another way to start is another shape of the order, since one who cannot tell how to start must not."
+    },
+    "EarlierAttempt": {
+      "type": "object",
+      "properties": {
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "Its turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt."
+        }
+      },
+      "required": [
+        "turn",
+        "attempt"
+      ],
+      "description": "An earlier attempt of the card that a work order names, by its turn and its attempt. Only that order's session refers to one: every other message names an attempt with its card."
+    },
+    "OrderRepository": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/RepositoryName",
+          "description": "Its name."
+        },
+        "base": {
+          "$ref": "#/$defs/BranchName",
+          "description": "The branch that the turn's work starts from."
+        },
+        "branch": {
+          "$ref": "#/$defs/BranchName",
+          "description": "The branch that the turn's work goes on."
+        },
+        "write": {
+          "type": "boolean",
+          "description": "Whether the turn may push to it."
+        }
+      },
+      "required": [
+        "name",
+        "base",
+        "branch",
+        "write"
+      ],
+      "description": "A repository that a work order's turn clones."
+    },
+    "RepositoryName": {
+      "type": "string",
+      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
+      "pattern": "^[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+/[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$"
+    },
+    "BranchName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A branch of a repository, by its name."
+    },
+    "TagRunner": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "The model. Absent where the organisation's holds."
+        },
+        "fallback": {
+          "type": "string",
+          "description": "The model to take when the first is overloaded. Absent where there is none."
+        },
+        "effort": {
+          "type": "string",
+          "description": "How hard the model works. Absent where the organisation's word holds."
+        },
+        "steps": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "How many steps the turn may take. Absent where the organisation's limit holds."
+        },
+        "fake": {
+          "type": "boolean",
+          "description": "Whether the turn runs on the fake model, which costs nothing."
+        }
+      },
+      "required": [
+        "fake"
+      ],
+      "description": "How a work order's turn runs: what the runners (of a tag) of its card's tags come to together. It is not the policy's runner (of a tag), which is one tag's as a person wrote it; and it leaves out that one's `runs_as`, which nothing that starts an attempt reads yet."
+    },
+    "Limits": {
+      "type": "object",
+      "properties": {
+        "minutes": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "What was left of the turn's limit when the attempt was offered, in whole minutes."
+        }
+      },
+      "required": [
+        "minutes"
+      ],
+      "description": "What a work order's attempt may take."
+    },
+    "Time": {
+      "type": "string",
+      "description": "An instant, written in RFC 3339 and in UTC.",
+      "format": "date-time"
+    }
+  }
+}

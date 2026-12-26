@@ -9,6 +9,7 @@ use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
     CardView, Command, Committed, Drifted, PolicyNumber, Receipt, Replayed,
 };
+use firstorder_wire::flow::{ClaimAnswer, ClaimCall, WorkOrder};
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::Entry;
 use firstorder_wire::object::{BoardSpec, Object};
@@ -245,6 +246,15 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             json_of(Object::<BoardSpec>::samples()),
         ),
         ("contracts/plan.json", json_of(Plan::samples())),
+        ("contracts/work-order.json", json_of(WorkOrder::samples())),
+        (
+            "contracts/pool-runner.json",
+            [
+                json_of(ClaimCall::samples()),
+                json_of(ClaimAnswer::samples()),
+            ]
+            .concat(),
+        ),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),

@@ -19,6 +19,7 @@ use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Serve
 
 mod bounds;
 mod nulls;
+mod pool;
 mod shared;
 
 use bounds::bounded;
@@ -35,6 +36,14 @@ pub struct Generated {
 }
 
 impl Generated {
+    /// Returns the file at `path` that holds `schema`.
+    fn of(path: &'static str, schema: Map<String, Value>) -> Self {
+        Self {
+            path,
+            text: written(schema),
+        }
+    }
+
     /// Returns whether the `committed` text, or none where the file does not exist, is not what the type says now.
     #[must_use]
     pub fn stale(&self, committed: Option<&str>) -> bool {
@@ -115,6 +124,8 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/plan.json",
             text: written(plan()),
         },
+        Generated::of("contracts/work-order.json", pool::work_order()),
+        Generated::of("contracts/pool-runner.json", pool::runner()),
         Generated {
             path: REFUSAL,
             text: format!("{:#}\n", Value::Object(refusal())),
