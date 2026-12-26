@@ -12,10 +12,9 @@ use flow_infrastructure::PostgresStore as FlowStore;
 use flow_ports::Store as _;
 use pg::Transaction;
 use wire::Sample;
-use wire::board::{ActorId, Command, CommandKey, NoteAdded, Receipt};
-use wire::log::Event;
+use wire::board::{ActorId, Command, CommandKey, Receipt};
 
-use super::{Both, LeaseNumber, card, fo, line};
+use super::{Both, LeaseNumber, card, creation, fo};
 use crate::policy::policy;
 
 /// A call of a store that takes a step of a unit, named as its port names it.
@@ -37,7 +36,7 @@ enum Call {
     Fence,
     /// The board's: reads the unit's time.
     Now,
-    /// The board's: locks the head, and writes a line.
+    /// The board's: locks the head, and writes the card's first line.
     Append,
     /// The board's: keeps the key's receipt.
     KeepReceipt,
@@ -68,7 +67,11 @@ const ORDER: [Step; 10] = [
     step(Call::Live, "live", &[]),
     step(Call::Fence, "fence", &[]),
     step(Call::Now, "now", &[]),
-    step(Call::Append, "append", &[Call::Lock, Call::Now]),
+    step(
+        Call::Append,
+        "append",
+        &[Call::LockBoard, Call::Lock, Call::Now],
+    ),
     step(
         Call::KeepReceipt,
         "keep_receipt",
@@ -134,10 +137,9 @@ struct Stores {
 }
 
 impl Stores {
-    /// Returns the stores on `both`'s database, whose units are each at 1 s, once the board `fo` holds the card 1 and a lease is claimed, both at 0 s.
-    async fn of(both: &mut Both) -> Self {
+    /// Returns the stores on `both`'s database, whose units are each at 1 s, once a lease is claimed at 0 s. No unit before a test's own takes two steps, so that steps out of order are met by a call that the test names.
+    async fn of(both: &Both) -> Self {
         let lease = both.hold(0, None).await.unwrap().number;
-        both.created(0, 1).await;
         Self {
             board: both.board(1),
             access: both.access(),
@@ -159,11 +161,7 @@ impl Stores {
             Call::Live => self.access.live(unit, &[]).await?.0,
             Call::Fence => self.flow.fence(unit, self.lease).await?,
             Call::Now => self.board.now(unit).await?.0,
-            Call::Append => {
-                let text = "Seen.".to_owned();
-                let note = line(card(1), Event::NoteAdded(NoteAdded { text }));
-                self.board.append(unit, &[note]).await?.0
-            }
+            Call::Append => self.board.append(unit, &[creation(1)]).await?.0,
             Call::KeepReceipt => {
                 let command = Command::samples().swap_remove(0);
                 let receipt = Receipt::samples().swap_remove(0);
@@ -212,15 +210,15 @@ impl Stores {
 ///
 /// The time before the head, `now` before `append`, is held by the whole unit alone: turned round, `append` is `Misused` for the time that it lacks, whatever the order.
 ///
-/// Scenario: a policy names the board `fo`, on which the card 1 is made, and a lease is claimed. For each two calls side by side in the order, but `now` and `append`, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card, the grants, the tokens and the fleet, for which it is fenced, reads the time, writes a line under the head, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, and a lease is claimed. For each two calls side by side in the order, but `now` and `append`, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card 1, the grants and the tokens, is fenced for the lease under the fleet's lock, reads the time, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;
 /// - each call of the last unit is done, and the unit is kept.
 #[tokio::test]
 async fn the_three_stores_take_a_units_locks_in_one_order() {
-    let mut both = Both::create().await;
-    let stores = Stores::of(&mut both).await;
+    let both = Both::create().await;
+    let stores = Stores::of(&both).await;
 
     let mut faults = Vec::new();
     for pair in ORDER.windows(2) {
@@ -247,8 +245,8 @@ async fn the_three_stores_take_a_units_locks_in_one_order() {
 /// - the place is `Misused`.
 #[tokio::test]
 async fn a_fence_locks_no_tokens_and_the_time_is_no_fence() {
-    let mut both = Both::create().await;
-    let stores = Stores::of(&mut both).await;
+    let both = Both::create().await;
+    let stores = Stores::of(&both).await;
     let laptop = TokenType::Laptop;
     let hash = Token::made(laptop, &both.organisation, &[7; 32]).hash();
 
