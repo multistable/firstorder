@@ -161,3 +161,30 @@ async fn a_lock_that_does_not_wait_finds_its_organisations_card_alone_as_the_mig
     suite::a_lock_that_does_not_wait_finds_its_organisations_card_alone(&empty).await;
     empty.remove().await.unwrap();
 }
+
+/// Each organisation's unit reads its own policy in force, its own card with its lines, its own facts of a command and its own card's revision, where another organisation holds a board of the same name and a card of the same id.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn each_organisations_policy_facts_and_revisions_are_its_own() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::each_organisations_policy_facts_and_revisions_are_its_own(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Each organisation's unit reads its own policy in force, card, facts of a command and card's revision, by the store's own statements, as the migrations' database role runs them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn each_organisations_policy_facts_and_revisions_are_its_own_as_the_migrations_database_role()
+{
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::each_organisations_policy_facts_and_revisions_are_its_own(&empty).await;
+    empty.remove().await.unwrap();
+}
