@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; an organisation's lines wait for its own head alone; and the lock that waits for no other unit finds its own organisation's card alone.
+//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; an organisation's lines wait for its own head alone; the lock that waits for no other unit finds its own organisation's card alone; and, in `reads`, what a unit reads of its own organisation alone.
+
+mod reads;
 
 use std::num::{NonZeroU16, NonZeroU32};
 use std::slice;
@@ -14,6 +16,8 @@ use crate::suite::given::{
 use crate::suite::receipts::{actor, kept, key, sent, under};
 use crate::suite::waits::answered;
 use crate::{Failure, Fed, NOT_ITS_ORGANISATIONS, Read, Replay, Store, Wanted};
+
+pub use reads::each_organisations_policy_facts_and_revisions_are_its_own;
 
 /// One card's id lives in two organisations, each with its own head, its own numbers of lines, cards and policies, and its own links.
 ///
