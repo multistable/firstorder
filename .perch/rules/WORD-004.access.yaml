@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Written by `cargo xtask gen` from `tools/xtask/rules.toml`, and never by hand.
+[
+  {
+    "name": "WORD-004.access",
+    "each": "file",
+    "where": "{crates/contexts/access/**/*.rs,tools/semantic/WORD-004/access/*.rs}",
+    "context": "docs/spec/access.md",
+    "min": 70,
+    "gate": false,
+    "ensure": "A file of a context names and says its concepts in the words of the context's page, in the senses that the page's `## Language` gives them. The file breaks this rule where a name or a sentence uses a word that the page lists under `Never says`, in the sense in which it lists it; calls one of the context's concepts by a second word, where the page owns a word for it; or uses a word that the page owns in another sense than the page's. A name in the code writes no brackets: it keeps this rule where the page owns its word and the name's doc comment, or its type, says the qualifier; it breaks it where the name is the bare word that the page lists under `Never says`, whatever its doc adds. A word in its everyday sense keeps this rule, and so does a word of a part that the page reads from, in that part's sense. Name the word and the line."
+  }
+]
