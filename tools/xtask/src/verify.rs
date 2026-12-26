@@ -64,7 +64,8 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         let why = "nothing was checked: `members.toml` lists no check of what was asked for, or `--fast` leaves it out";
         return writeln!(err, "xtask: {}", sentence(why)).map(|()| UNJUDGED);
     }
-    let path = match tool::end_with_this().and_then(|()| pins::path(&root)) {
+    let names: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
+    let path = match tool::end_with_this().and_then(|()| pins::path(&root, &names)) {
         Ok(path) => path,
         Err(failure) => return writeln!(err, "{}", failure.print(asked.form)).map(|()| UNJUDGED),
     };
@@ -121,8 +122,7 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     let found = count(all, "finding");
     let failed = count(failures.len(), "failed tool");
     let commands = count(commands, "command");
-    let of: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
-    let (of, kinds) = (of.join(", "), if asked.fast { FAST } else { "checks" });
+    let (of, kinds) = (names.join(", "), if asked.fast { FAST } else { "checks" });
     writeln!(
         err,
         "verify: {found} and {failed} in {commands}, the {kinds} of {of}, {took:.1} s"

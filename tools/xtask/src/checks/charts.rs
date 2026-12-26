@@ -76,7 +76,7 @@ pub(crate) fn check(root: &Path, asked: Charts) -> Result<Vec<Finding>, Failure>
     if charts.is_empty() {
         return Ok(Vec::new());
     }
-    let path = pins::path(root)?;
+    let path = pins::path(root, &[])?;
     let helm = || Helm::new(root, path.clone());
     match asked {
         Charts::Lint => lint(root, &helm()?, &charts),

@@ -164,7 +164,7 @@ fn listed(files: &[String]) -> Listed {
 impl Sealed {
     /// Returns Terraform and tflint, to run with the pinned tools over copies of `files`.
     fn new(root: &Path, files: &[String]) -> Result<Self, Failure> {
-        let path = pins::path(root)?;
+        let path = pins::path(root, &[TERRAFORM])?;
         let own = Scratch::new(root, "terraform").map_err(|error| unwritten(&error))?;
         for over in [Over::Whole, Over::Unlocked] {
             for file in files.iter().filter(|file| over.holds(file)) {

@@ -501,7 +501,7 @@ case = "crates/wire/tests/wire/objects/fields.rs::a_field_that_takes_a_name_that
 unseen = "The fields of a type that a field of the object or of its spec holds, where Terraform reserves no name; and what OUT-004 says that it does not read of an object. It is reported as OUT-004 is."
 
 [PIN-001]
-rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one."
+rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one. A run of checks asks for each, but for one whose row names the one `member` that runs it, which a run of that member's checks alone asks for."
 because = "so that a laptop and CI run the same tools"
 fix = "Run `cargo xtask doctor --install`."
 held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]

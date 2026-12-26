@@ -34,7 +34,7 @@ const CHART: &str = "charts/greeter";
 const VERSIONS: &str = "v1.33.0, v1.36.0, v1.37.0";
 
 /// Returns a repository of the test `name`, a checkout of git, with the repository's own members, and the files that their checks read, and with no chart.
-fn bare(name: &str) -> Tree {
+pub(crate) fn bare(name: &str) -> Tree {
     let members = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
     let tree = Tree::new(name, &members);
     tree.run("git init --quiet");
