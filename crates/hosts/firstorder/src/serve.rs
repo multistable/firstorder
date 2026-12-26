@@ -207,7 +207,7 @@ async fn beside(
 
 /// Brings the tables of the database at `address` to the program's: access's migrations first, then the board's, then the flow's, bottom-up, as the contexts import one another, so that a table of the board may name one of access's.
 ///
-/// Every context's store runs today as the one database role that the server connects as, the migrations', which owns the tables; so each context's migrations are told that role for the callers' and for the platform's alike. That a store is run as either of those two is designed and not built.
+/// The server runs every context's store today as the one database role that it connects as, the migrations', which owns the tables, and so holds every right on them, whatever is granted, and is bound by no row rule; so each context's migrations are told that role for the callers' and for the platform's alike. That a store is run as either of those two is designed and not built. `doctor --replay` runs the board's store too, as whatever database role the address that it is given names.
 ///
 /// # Errors
 ///

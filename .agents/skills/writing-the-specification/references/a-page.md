@@ -36,7 +36,7 @@ The page of an area states one thing that runs across contexts, or that belongs 
 
 ## A statement
 
-**A statement is one numbered item of a section, on one matter, most often one sentence, or one row of a table,** so that it is cited, held and removed alone.
+**A statement is one numbered item of a section, on one matter, or one row of a table,** so that it is cited, held and removed alone.
 
 - **A section has a number, and its statements theirs.** The second statement of section 3 is cited `3.2`.
 - **A number names one statement, and never a second.** The pages cite it, and so do the hubs, each folder's `AGENTS.md`. So a statement that goes stays at its number as one line, the last of its section too, and a new statement is added last in its section, never between two: [`a-change.md`](a-change.md#a-statement-that-no-longer-holds).

@@ -28,7 +28,7 @@ Owns:
 
 - **specification**: the pages of `spec/`, which state in public words what the program is and does.
 - **page**: one file of `spec/`, on one context or on one area.
-- **statement**: one numbered item of a page, on one matter, most often one sentence, or one row of its tables.
+- **statement**: one numbered item of a page, on one matter, or one row of its tables.
 - **law**: a statement of a context's page that code keeps and a named test holds.
 - **record**: one file of `decisions/`, which says why a decision was made.
 
