@@ -105,7 +105,7 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 - **A model's refusal** is a turn's outcome. Nothing rewords a request to get round one.
 - **Abuse of a hosted service** is limited on each new organisation's sessions and egress.
 
-**Built today:** every line of the log is kept with its digest and the digest of the line before it, and how a chain of lines is judged ([`board.md`](../spec/board.md#laws), laws 50 and 53). No program runs that check yet, and nothing else of this part is built.
+**Built today:** every line of the log is kept with its digest and the digest of the line before it, and a check finds the first line of a run that does not hold ([`board.md`](../spec/board.md#laws), laws 50 and 53). No program runs that check yet, and nothing else of this part is built.
 
 ## The release pipeline
 
