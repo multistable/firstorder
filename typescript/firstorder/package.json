@@ -1,7 +1,7 @@
 {
   "name": "firstorder",
   "private": true,
-  "description": "The client library for TypeScript of firstorder, an agent factory. It is not ready for use.",
+  "description": "The client library for TypeScript of firstorder, a production system for software. It is not ready for use.",
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@12.26.0",

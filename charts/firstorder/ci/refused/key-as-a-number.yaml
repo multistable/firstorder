@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A data key written as a bare number, which no pattern reads, since a pattern judges a string
+# alone: here the authority's.
+# Helm says: at '/database/authority/key': got number, want string
+database:
+  authority:
+    key: 10

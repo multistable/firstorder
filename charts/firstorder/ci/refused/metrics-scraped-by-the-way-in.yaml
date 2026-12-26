@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# What scrapes the front's metrics named by labels that every pod of the way in carries, so that
+# the way in would reach the port of the metrics.
+# Helm says: `network.metrics` selects every pod of `network.wayIn`, so the way in would reach the front's metrics: name what scrapes them by a label that the way in's pods do not carry
+network:
+  metrics:
+    namespace:
+      kubernetes.io/metadata.name: ingress
+    pods:
+      app.kubernetes.io/name: ingress
