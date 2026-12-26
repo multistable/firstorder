@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The published endpoints, compared: one may be added, an optional parameter in the query of a published one too, and what its caller relies on stays.
 //!
-//! A document of `OpenAPI` states them. An endpoint is known by its method and its path. Everything that the document says is held as it is written, its sentences to a reader apart, wherever they stand: the endpoint's name, what its `security` asks, its parameters, its body and its answers. So whatever this comparison does not know is refused, and never passed over. A component that parameters refer to is compared once, where it stands, and an endpoint's own list as it refers to them. What a shape refers to in another contract is compared as every published shape is.
+//! A document of `OpenAPI` states them. An endpoint is known by its method and its path. Everything that the document says is held as it is written, its sentences to a reader apart: the endpoint's name, what its `security` asks, its parameters, its body and its answers. So whatever this comparison does not know is refused, and never passed over. A component that parameters refer to is compared once, where it stands, and an endpoint's own list as it refers to them. What a shape refers to in another contract is compared as every published shape is.
 
 use std::collections::BTreeSet;
 
@@ -216,7 +216,7 @@ fn carried(was: &Value, is: &Value, at: &str, sides: &mut Sides<'_>) {
     }
 }
 
-/// Compares the shape of what `at` names: it is held as it is written, its notes apart, so that it refers to what it referred to; and what it refers to in another contract may grow as every published shape may.
+/// Compares the shape of what `at` names: it is held as it is written, its notes apart, so that it refers to what it referred to; and what it refers to in another contract may grow as every published shape may. The comparison of shapes is given each side whole, and not as [`held`] returns it: there a known value named `summary` would be taken for a sentence, and its loss would pass.
 fn shape(was: Option<&Value>, is: Option<&Value>, at: &str, sides: &mut Sides<'_>) {
     let at = format!("{at}, its shape");
     let bare = |value: Option<&Value>| {

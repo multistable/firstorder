@@ -229,3 +229,68 @@ fn a_shape_that_an_endpoint_refers_to_is_compared_through_the_reference() {
         ]
     );
 }
+
+/// In a shape that the document states itself, a `description` beside the shape or a field of it may change, and all else that has a sentence's name is held.
+///
+/// Scenario: a parameter's shape says a `summary`, a `default` and a `not` that each hold a `description`, and a field with a `description` and two known values, one of them named `summary`; each change alters one of these texts, or takes that known value away.
+///
+/// Expected behavior:
+/// - the field's `description` is no finding;
+/// - each of the others is one, which names what the shape said.
+#[test]
+fn a_shape_is_held_to_all_that_it_says_but_its_descriptions() {
+    let shape = "/components/parameters/expect/schema";
+    let mut document = api();
+    *place(&mut document, shape) = json!({
+        "type": "object",
+        "summary": "One.",
+        "default": { "description": "One." },
+        "not": { "description": "One." },
+        "properties": { "state": { "type": "string", "description": "One.", "x-known-values": { "open": "Open.", "summary": "Short." } } },
+    });
+    let said = |name: &str, change: &dyn Fn(&mut Value)| {
+        let mut changed = document.clone();
+        change(place(&mut changed, shape));
+        let [was, is, shapes] =
+            [&document, &changed, &shapes()].map(|contract| format!("{contract:#}\n"));
+        let tree = branch(name, &[(PATH, &was), ("contracts/shapes.json", &shapes)]);
+        tree.write(PATH, &is);
+        let said = tree.xtask("schemas");
+        let found = said.out.lines().map(|line| {
+            let (what, _) = line.split_once(". — fix: ").expect(line);
+            what.to_owned()
+        });
+        (said.exit, found.collect::<Vec<_>>())
+    };
+
+    let described = said("api-shape-field", &|shape| {
+        shape["properties"]["state"]["description"] = "Two.".into();
+    });
+    let held = [
+        said("api-shape-summary", &|shape| {
+            shape["summary"] = "Two.".into();
+        }),
+        said("api-shape-default", &|shape| {
+            shape["default"]["description"] = "Two.".into();
+        }),
+        said("api-shape-not", &|shape| {
+            shape["not"]["description"] = "Two.".into();
+        }),
+        said("api-shape-value", &|shape| {
+            object(shape, "/properties/state/x-known-values").remove("summary");
+        }),
+    ];
+
+    assert_eq!(described, (Some(0), Vec::new()));
+    let found = [
+        " said `summary` of `\"One.\"`, and says `\"Two.\"`",
+        " said `default` of `{\"description\":\"One.\"}`, and says `{\"description\":\"Two.\"}`",
+        " said `not` of `{\"description\":\"One.\"}`, and says `{\"description\":\"Two.\"}`",
+        ", `state` no longer knows the value `summary`",
+    ];
+    let opening = "[OUT-003] contracts/api.json:1: A program that reads the older shape cannot read this one: the `parameters` component `expect`, its shape";
+    assert_eq!(
+        held,
+        found.map(|what| (Some(1), vec![format!("{opening}{what}")]))
+    );
+}
