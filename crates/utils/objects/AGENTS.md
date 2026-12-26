@@ -1,6 +1,6 @@
 A store of objects, each by its key, which decides nothing and knows no part of the program: put, which overwrites or creates only where the key is absent; get; head; list, in the order of the keys; and delete; in memory and in a folder of the machine's, with an empty folder for each test.
 
-The crate `objects/`, the package `firstorder-objects`, of the row `utils`, whose [hub](../AGENTS.md) its rules join. One trait, `Objects`, and its stores, each held to one suite. Why every store of objects stands behind this one interface, named for what the program needs: [the record](../../../docs/decisions/2026-12-23-one-forge-and-one-cloud-behind-ports.md).
+The crate `objects/`, the package `firstorder-objects`, of the row `utils`, whose [hub](../AGENTS.md) its rules join. One trait, `Objects`, and its stores, each held to one suite. Why every store of objects stands behind this one interface, named for what the program needs: [the record](../../../docs/decisions/2026-12-23-one-forge-and-one-cloud-behind-ports.md). How each store answers the five calls, and why: [the record](../../../docs/decisions/2026-12-25-a-store-of-objects-creates-only-where-absent-and-never-encodes-a-key.md).
 
 ## Rules
 
