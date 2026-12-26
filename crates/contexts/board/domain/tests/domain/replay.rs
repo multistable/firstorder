@@ -89,6 +89,7 @@ fn create() -> impl Strategy<Value = (Command, usize)> {
             board: None,
             from: None,
             take: None,
+            channel: None,
         });
         (create, caller)
     })

@@ -11,6 +11,7 @@ use wire::log::Event;
 use wire::{Code, Open};
 
 use super::Written;
+use super::channels::{owner_of, through};
 use super::marks::{may_set, new_tags};
 use super::moving::gate_of;
 use super::who::{Refused, Who, actor, live, may, refuse, words};
@@ -20,7 +21,7 @@ use crate::moves::{awaits_yes, said};
 use crate::round_robin::{Entering, engineer_for};
 use crate::tags::in_effect;
 
-/// Decides a create: `card.created`, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
+/// Decides a create: `card.created`, with the channel that the card comes through and the owner that the channel's rule gives it, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
 pub(super) fn create(
     command: &Create,
     caller: &Caller,
@@ -44,6 +45,7 @@ pub(super) fn create(
         live(turn)?;
     }
     words(&command.title, "title")?;
+    let channel = through(command, given)?;
     let tags = tags(command, caller, given)?;
     let holder = holder(command, caller)?;
     let card_type = command.r#type.clone().or_else(|| {
@@ -57,6 +59,7 @@ pub(super) fn create(
         mover: None,
     };
     let engineer = engineer_for(&entering, given.number, None, &given.engineers);
+    let reporter = given.from_reporter.unwrap_or_else(|| actor(caller));
     let created = CardCreated {
         id: command.id,
         board: given.board.id.clone(),
@@ -65,11 +68,13 @@ pub(super) fn create(
         body: command.body.clone().unwrap_or_default(),
         r#type: card_type,
         priority: priority(command.priority)?,
-        reporter: given.from_reporter.unwrap_or_else(|| actor(caller)),
+        reporter,
         engineer: engineer.map(|(engineer, _)| engineer),
         holder: Open::Known(holder),
         role: Open::Known(Role::Intake),
         from: command.from,
+        channel: Some(channel.id.clone()),
+        owner: Some(owner_of(channel, reporter, given)?),
     };
     let accepts = creator_accepts(&tags, caller, given);
     let mut events = vec![Event::CardCreated(created)];
@@ -207,7 +212,7 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
     })])
 }
 
-/// Returns the events of each piece of a split, each about the piece: its `card.created`, numbered from the given number in their order, with the card's board, type, priority, reporter, engineer, holder and role; then a `tag.added` of each of the card's tags, as the card carries it, so that what a tag carries stands on every piece. A tag's cap for the day refuses none, since a piece is no new request; and a piece takes no decision of its own.
+/// Returns the events of each piece of a split, each about the piece: its `card.created`, numbered from the given number in their order, with the card's board, channel, type, priority, reporter, owner, engineer, holder and role; then a `tag.added` of each of the card's tags, as the card carries it, so that what a tag carries stands on every piece. A tag's cap for the day refuses none, since a piece is no new request; and a piece takes no decision of its own.
 pub(super) fn pieces(card: &Card, command: &Split, given: &Given) -> Vec<Written> {
     (0_u32..)
         .zip(&command.pieces)
@@ -225,6 +230,8 @@ pub(super) fn pieces(card: &Card, command: &Split, given: &Given) -> Vec<Written
                 holder: card.holder.clone(),
                 role: card.role.clone(),
                 from: Some(card.id),
+                channel: Some(card.channel.clone()),
+                owner: Some(card.owner),
             });
             std::iter::once(created)
                 .chain(card.tags.values().cloned().map(Event::TagAdded))

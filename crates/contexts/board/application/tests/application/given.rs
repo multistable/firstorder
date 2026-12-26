@@ -64,7 +64,7 @@ pub(crate) async fn kept(boards: &[&str]) -> Empty {
     empty
 }
 
-/// Returns the policy that states `boards`, the first that the store keeps, as its caller holds it: the person of [`person`] an engineer.
+/// Returns the policy that states `boards`, the first that the store keeps, as its caller holds it: the person of [`person`] an engineer, and the one of [`first_owner`] its owner.
 pub(crate) fn judging(boards: &[&str]) -> Judging {
     let policy = Policy::read(&files(boards)).unwrap();
     Judging {
@@ -72,8 +72,14 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
         boards: policy.boards.board,
         tags: BTreeMap::new(),
         engineers: Vec::new(),
-        roles: BTreeMap::from([(person(), Role::Engineer)]),
+        roles: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
+        first_owner: Some(first_owner()),
     }
+}
+
+/// Returns the first owner of the policy, who sends nothing in any test.
+pub(crate) fn first_owner() -> ActorId {
+    ActorId::numbered(0xe000)
 }
 
 /// Returns the person who sends the tests' commands.
@@ -127,6 +133,7 @@ fn creation(n: u8, board: Option<&str>, take: Option<bool>) -> Command {
         board: board.map(self::board),
         from: None,
         take,
+        channel: None,
     })
 }
 
