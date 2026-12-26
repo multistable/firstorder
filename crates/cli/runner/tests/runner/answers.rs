@@ -88,6 +88,35 @@ fn a_removal_that_fails_starts_nothing_until_it_is_done() {
     );
 }
 
+/// Where a lapsed attempt cannot be removed, nothing is started, as where a stopped one cannot.
+///
+/// Scenario: a pool holds card 1's and card 2's attempts; card 1's claim lapses, card 3's attempt is offered, and card 1's cannot be removed; the runner makes a call.
+///
+/// Expected behavior:
+/// - the outcome says that card 1's attempt could not be removed, and why;
+/// - nothing was removed, and card 3's attempt was not started.
+#[test]
+fn a_lapsed_attempt_that_cannot_be_removed_starts_nothing() {
+    let (program, launcher) = holding_two();
+    program.offer(claim(3));
+    program.lapse(attempt(1));
+    launcher.fail_at(vec![Fault::Removing(attempt(1))]);
+
+    let outcome = runner().claim(&program, &launcher, last_time);
+
+    assert_eq!(
+        outcome.next,
+        Next::Unremoved(vec![Unremoved {
+            attempt: attempt(1),
+            why: LauncherFailure::new(format!(
+                "The test says so: {:?}",
+                Fault::Removing(attempt(1))
+            )),
+        }])
+    );
+    assert_eq!(launcher.acts()[2..], []);
+}
+
 /// A runner that is not its pool's active one is told to retire, and starts and removes nothing: what runs is left to the runner that took its place.
 ///
 /// Scenario: the program's active runner is `runner-2`; card 2's attempt is offered to the pool, which holds card 1's; `runner-1` makes a call.
