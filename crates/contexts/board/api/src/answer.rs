@@ -23,7 +23,7 @@ impl From<Box<Refusal>> for Stop {
     }
 }
 
-/// Which endpoint answers a request, since what a refusal's fix says differs by it: a read takes no key.
+/// Which endpoint answers a request, since what a refusal's fix says differs by it: a read takes no key. `wire::endpoints::Endpoint` is another thing, a row of the table, one for each command, where every command but `create` is one case here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Endpoint {
     /// `POST /v1/orgs/{org}/cards`, which creates a card.
