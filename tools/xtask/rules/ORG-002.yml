@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# The one list of the places that hold a cell's database, `pg::Database`, which is bound to no
+# organisation: `ignores`, each with why it holds one. Anywhere else its name is refused: as a
+# type, as the path of a call, as in `Database::open(…)`, and where a `use` gives it another
+# name. A `use` that keeps the name says nothing yet, since what it is used for is refused.
+#
+# Two things reach past one organisation and hold no `Database`, so they are not in the list: an
+# organisation's own transaction locks the cell's row of the table `fleet`, and reads it.
+#
+# A `Database` that a store is made from is ORG-001's.
+id: ORG-002
+language: rust
+severity: error
+message: The code holds a cell's database, which is bound to no organisation, outside the places that may.
+note: 'Take a `pg::Bound`, an organisation''s database; or, where the code is the cell''s own, add its file to the list in `ORG-002.yml`, with why.'
+ignores:
+  # Its home.
+  - "crates/utils/pg/**"
+  # A context's migrations, which make the tables of every organisation.
+  - "crates/contexts/{access,board,flow}/infrastructure/src/history.rs"
+  # Making an organisation, which is there to be bound to only afterwards, and binding a database to one.
+  - "crates/contexts/access/infrastructure/src/store.rs"
+  # What the engine reads across organisations, and its lease on the cell.
+  - "crates/contexts/{board,flow}/infrastructure/src/cell.rs"
+  # The start of the server and its readiness, the making of the first organisation, and the host's one place that binds.
+  - "crates/hosts/firstorder/src/serve.rs"
+  - "crates/hosts/firstorder/src/serve/organisation.rs"
+  - "crates/hosts/firstorder/src/database.rs"
+  # An operator's command on the whole cell.
+  - "crates/hosts/firstorder/src/doctor.rs"
+  # The tests, and what they are helped by.
+  - "crates/contexts/{access,board}/infrastructure/src/testing.rs"
+  - "crates/**/tests/**"
+rule:
+  regex: '^Database$'
+  any:
+    - kind: type_identifier
+      not:
+        any:
+          # The declaration of a type is no use of one.
+          - inside: { kind: struct_item, field: name }
+          - inside: { matches: store-made-from, stopBy: end }
+    # `Database::open`, where the name is the path, or `pg::Database::open`, where it ends the path.
+    - kind: identifier
+      any:
+        - inside: { kind: scoped_identifier, field: path }
+        - inside: { kind: scoped_identifier, field: name, inside: { kind: scoped_identifier, field: path } }
+    # `use pg::Database as Cell`, or `use pg::{Database as Cell}`.
+    - kind: identifier
+      any:
+        - inside: { kind: use_as_clause, field: path }
+        - inside: { kind: scoped_identifier, field: name, inside: { kind: use_as_clause, field: path } }

@@ -383,6 +383,30 @@ held = ["tools/xtask/rules/NAME-006.yml"]
 case = "tools/xtask/planted/typescript/NAME-006"
 unseen = "A class of the language's own that is thrown by another name, and what a package's tests and scripts throw."
 
+[ORG-001]
+rule = "A store of a context is made from an organisation's database, `pg::Bound`, and takes no organisation beside it: no `new` of a type whose name ends in `Store` takes a `pg::Database`, which is bound to no organisation, or an `OrganisationId`."
+because = "so that a store reaches the rows of one organisation alone, and cannot be told of one organisation while it reads another's"
+fix = "Make the store from a `pg::Bound`, which the host binds to the organisation, and read the organisation from it."
+held = ["tools/xtask/rules/ORG-001.yml", "tools/xtask/patterns/store-made-from.yml"]
+case = "tools/xtask/planted/rust/ORG-001"
+unseen = "A store whose type's name does not end in `Store`; one made by a function of another name than `new`; a database or an organisation whose type has another name, by a `use` or a `type`, of which ORG-002 refuses the database's outside its list; and a function of a store that takes an organisation, as access's store does to say whether it is that organisation's, which review holds."
+
+[ORG-002]
+rule = "A cell's database, `pg::Database`, which is bound to no organisation, is named only in the places that the list in `ORG-002.yml` gives, each with why: `crates/utils/pg`, which declares it; each context's migrations; the making of an organisation; what the engine reads across organisations, and its lease; the host's start, its readiness, its one place that binds, and an operator's command; and the tests."
+because = "since a transaction of it is bound to no organisation, so that whoever holds it reaches what is no organisation's own, and may bind it to any"
+fix = "Take a `pg::Bound`, an organisation's database; or, where the code is the cell's own, add its file to the list in `tools/xtask/rules/ORG-002.yml`, with why."
+held = ["tools/xtask/rules/ORG-002.yml", "tools/xtask/patterns/store-made-from.yml"]
+case = "tools/xtask/planted/rust/ORG-002"
+unseen = "A cell's database that is held and never named, as one that a function of another file answers and a variable keeps; one named among a macro's tokens; what a file of the list does with the one that it holds; and whether the reason beside a file is true, which review holds. A type of another crate that has the same name is refused as this one. A `pg::Database` that a store is made from is ORG-001's, which refuses it in the files of the list too."
+
+[ORG-003]
+rule = "No code of `crates/` but `crates/utils/pg` sets, resets or discards a setting of the session: no string of it holds a statement `SET`, `RESET` or `DISCARD`, as its first or after a `;`, or a call of `set_config`."
+because = "since a transaction is bound to its organisation by such a setting, and code that could change it could reach another organisation's rows"
+fix = "Take a `pg::Bound` or a `pg::Transaction`, which `crates/utils/pg` binds, and leave the session's settings to it."
+held = ["tools/xtask/rules/ORG-003.yml"]
+case = "tools/xtask/planted/rust/ORG-003"
+unseen = "A statement in small letters, one after a comment of SQL, and one built in parts, as by `format!` with its verb as a value; a setting that a role or a database is given for its sessions to come, as by `ALTER DATABASE … SET`; and the SQL of a migration, which is no Rust and which review holds. The repository's tool is not read: it tells a crate's migrations their roles by such a setting, on a server of the tests that holds no organisation. A comment turns the rule off on one line, under words that say why, in the form that LINTS-002 holds: two helpers of tests do so, each to break a reference between rows in a database of its own."
+
 [OUT-001]
 rule = "Nothing prints but the program's one output, which its `main` opens."
 because = "so that what it prints can be parsed, and no content leaks beside it"

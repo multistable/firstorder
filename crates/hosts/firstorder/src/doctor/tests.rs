@@ -91,6 +91,8 @@ async fn a_card_whose_row_is_gone_and_whose_lines_remain_is_named_by_its_id() {
     let empty = two_cards().await;
     empty
         .kept(
+            // Only this setting lets the test's database lose a row that others refer to. It ends with the transaction, and is not the organisation's.
+            // ast-grep-ignore: ORG-003
             "SET LOCAL session_replication_role = replica;
             DELETE FROM cards WHERE id = '00000000-0000-0000-0000-000000000001'",
         )
