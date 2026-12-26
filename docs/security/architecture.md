@@ -75,7 +75,7 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 - **A first sign-in needs the invitation's own one-time code,** beside an address that the identity provider verified.
 - **What a front that was taken over can still do** is [the threat model's list](threat-model.md#what-a-front-that-was-taken-over-can-still-do).
 
-**Built today:** a token is `fo_`, its type, `_`, its organisation, `_`, 43 characters and a checksum of all that precedes it, and a store keeps it by its hash alone, so that what a store holds signs nobody in ([`access.md`](../spec/access.md#laws), law 1). A secret scanner's rule for the token's form, the key service, signed work orders and the invitation's code are not built.
+**Built today:** a token is `fo_`, its type, `_`, its organisation, `_`, 43 characters and a checksum of all that precedes it, and a store keeps it by its hash alone, so that what a store holds signs nobody in ([`access.md`](../spec/access.md#laws), law 1). An invitation's code is judged by access's domain ([`access.md`](../spec/access.md#laws), laws 23 and 24), and nothing that runs makes, shows or keeps one yet. A secret scanner's rule for the token's form, the key service and signed work orders are not built.
 
 ## Landing
 
