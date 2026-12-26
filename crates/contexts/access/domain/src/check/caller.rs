@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use wire::Open;
-use wire::access::{At, Caller, GrantGiven, OrganisationId, Permission};
+use wire::access::{At, Caller, GrantGiven, OrganisationId, Permission, To};
 use wire::board::{ActorId, BoardId};
 
 use crate::DefaultRole;
@@ -19,9 +19,14 @@ pub struct Grant {
 }
 
 impl Grant {
-    /// Returns the grant that the line `given` gave: its role at its place. A role whose id the program does not know, or a place that it does not know, as one that a newer release gives, gives nothing, so the answer is none.
+    /// Returns the grant that the line `given` gives `whom`, for whom it is read: its role at its place. A line that is to another, or that says whom it is to in a way that the program does not know, gives `whom` nothing, and nor does one whose role's id or whose place the program does not know, as a newer release may write each: the answer is then none.
+    ///
+    /// This function answers for the line being to `whom`. Its caller answers for `whom` being the one whose grants it hands the check, who asks or whose words are cited, since a grant, once read, names nobody.
     #[must_use]
-    pub fn of(given: &GrantGiven) -> Option<Self> {
+    pub fn of(given: &GrantGiven, whom: To) -> Option<Self> {
+        if given.to != Open::Known(whom) {
+            return None;
+        }
         let role = DefaultRole::read(&given.role)?;
         match &given.at {
             Open::Known(at) => Some(Self {
