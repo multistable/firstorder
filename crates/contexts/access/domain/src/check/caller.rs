@@ -3,19 +3,11 @@
 
 use std::collections::BTreeSet;
 
-use wire::access::{Caller, OrganisationId, Permission};
+use wire::Open;
+use wire::access::{At, Caller, GrantGiven, OrganisationId, Permission, To};
 use wire::board::{ActorId, BoardId};
 
 use crate::DefaultRole;
-
-/// Where a grant gives its role: at the organisation, so on every board, or at one board.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum At {
-    /// The organisation, and so every board of it.
-    Organisation,
-    /// One board, and no other.
-    Board(BoardId),
-}
 
 /// A role given at a place. A guest's is given at the board of the desk where a connector admitted them, by a grant that no row holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +16,26 @@ pub struct Grant {
     pub role: DefaultRole,
     /// Where it is given.
     pub at: At,
+}
+
+impl Grant {
+    /// Returns the grant that the line `given` gives `whom`, for whom it is read: its role at its place. A line that is to another, or that says whom it is to in a way that the program does not know, gives `whom` nothing, and nor does one whose role's id or whose place the program does not know, as a newer release may write each: the answer is then none.
+    ///
+    /// This function answers for the line being to `whom`. Its caller answers for `whom` being the one whose grants it hands the check, who asks or whose words are cited, since a grant, once read, names nobody.
+    #[must_use]
+    pub fn of(given: &GrantGiven, whom: To) -> Option<Self> {
+        if given.to != Open::Known(whom) {
+            return None;
+        }
+        let role = DefaultRole::read(&given.role)?;
+        match &given.at {
+            Open::Known(at) => Some(Self {
+                role,
+                at: at.clone(),
+            }),
+            Open::Unknown(_) => None,
+        }
+    }
 }
 
 /// A person whose own words a caller cites, as a turn cites them to accept, to waive or to withdraw: the caller is then checked as that person, for those three acts alone.
