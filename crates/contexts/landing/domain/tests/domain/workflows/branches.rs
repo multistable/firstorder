@@ -160,11 +160,11 @@ fn a_list_that_only_takes_away_is_not_judged() {
 
 /// What the forge leaves open of a pattern is judged only for a branch on which it makes no difference: whether `**/` stands for no folder too, and whether letters are told apart by their case.
 ///
-/// Scenario: `**/mend`, `robots/**/mend`, `**/**`, `robots**/door` and `[a-z]**/x` against a branch with a folder at that place and one with none; and `Robots/*` and `[A-Z]end` against a branch in the same letters of the other case, against one in the same case, and against one of other letters.
+/// Scenario: `**/mend`, `robots/**/mend`, `**/**`, `robots**/door` and `[a-z]**/x` against a branch with a folder at that place and one with none; `Robots/*` and `[A-Z]end` against a branch in the same letters of the other case, against one in the same case, and against one of other letters; and two pairs that ASCII does not hold whole, each a letter and its other case, `ẞ` and `ß`, and `İ` and `i`, with either of the two in the pattern and the other in the branch.
 ///
 /// Expected behavior:
 /// - with a folder, `**/` lets the branch in, wherever in the pattern it stands, and with none it is not judged;
-/// - in the same case the branch is let in, in the other it is not judged, and one of other letters is kept out;
+/// - in the same case the branch is let in, in the other it is not judged, whichever of the two holds which letter, and one of other letters is kept out;
 /// - the same holds of a pattern that takes away, and of one that a later pattern would overrule.
 #[test]
 fn what_the_forge_leaves_open_is_not_judged_where_it_matters() {
@@ -189,6 +189,12 @@ fn what_the_forge_leaves_open_is_not_judged_where_it_matters() {
         ("[A-Z]end", "Mend", Reached),
         ("[A-Z]end", "mend", NotJudged),
         ("[A-Z]end", "9end", NotReached),
+        ("straẞe", "straẞe", Reached),
+        ("straẞe", "straße", NotJudged),
+        ("straße", "straẞe", NotJudged),
+        ("İ", "i", NotJudged),
+        ("i", "İ", NotJudged),
+        ("ß", "é", NotReached),
     ] {
         assert_eq!(only(&[pattern], branch), reach, "{pattern} and {branch}");
     }

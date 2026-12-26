@@ -174,11 +174,20 @@ impl Letter {
         };
         match reading {
             Reading::Narrow => one(letter),
-            Reading::Wide => {
-                one(letter) || letter.to_lowercase().any(one) || letter.to_uppercase().any(one)
-            }
+            Reading::Wide => match self {
+                Self::Is(own) => same_but_for_case(*own, letter),
+                Self::NotSlash | Self::Any | Self::Among(_) => {
+                    one(letter) || letter.to_lowercase().any(one) || letter.to_uppercase().any(one)
+                }
+            },
         }
     }
+}
+
+/// Returns whether `left` and `right` are one letter but for its case, whichever of them is the pattern's: their lower cases are equal, or their upper cases. Of a lower case the first letter alone is compared, since that of `İ` is `i` and a dot of its own.
+fn same_but_for_case(left: char, right: char) -> bool {
+    left.to_lowercase().next() == right.to_lowercase().next()
+        || left.to_uppercase().eq(right.to_uppercase())
 }
 
 impl Piece {
