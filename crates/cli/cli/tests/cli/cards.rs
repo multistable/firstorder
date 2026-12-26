@@ -273,12 +273,14 @@ fn move_and_link_send_the_revision_that_they_expect() {
         assert_eq!(call["expect"], 3, "{call}");
     }
     assert_eq!(moved.0, 7);
+    assert_eq!(moved.1["error"]["code"], "away");
     assert_eq!(moved.1["args"]["expect"], 3);
     assert_eq!(
         first(&moved.1),
         "firstorder card move ABC-1 working --expect 3 --key k5"
     );
     assert_eq!(linked.0, 7);
+    assert_eq!(linked.1["error"]["code"], "away");
     assert_eq!(linked.1["args"]["expect"], 3);
     assert_eq!(
         first(&linked.1),
