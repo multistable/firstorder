@@ -15,12 +15,20 @@ use sqlx::AssertSqlSafe;
 use crate::apart::id;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 6] = [
+const GRANTED: [(&str, &str, &str); 10] = [
     // `actor`, as the first token keeps its person's actor.
     (TestDatabase::ROLES.callers, "actors", "INSERT"),
     // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
     // read a token's actor.
     (TestDatabase::ROLES.callers, "actors", "SELECT"),
+    // `keep_grant`, as a member is given a role.
+    (TestDatabase::ROLES.callers, "grants", "INSERT"),
+    // `grants` and `grant`, as a caller's grants are read, and a grant to revoke.
+    (TestDatabase::ROLES.callers, "grants", "SELECT"),
+    // `revoke_grant`, as a grant is revoked.
+    (TestDatabase::ROLES.callers, "revocations", "INSERT"),
+    // `grants` and `grant`, which read whether a grant is revoked.
+    (TestDatabase::ROLES.callers, "revocations", "SELECT"),
     // `keep_token`, as the first token is kept.
     (TestDatabase::ROLES.callers, "tokens", "INSERT"),
     // `token`, as a request's token is read; and `live`, as the first token asks whether
@@ -105,7 +113,7 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' role alone writes.
+/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' database role alone writes.
 ///
 /// Scenario: on an empty database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history.
 ///
