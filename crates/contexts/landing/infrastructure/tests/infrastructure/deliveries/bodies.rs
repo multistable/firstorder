@@ -10,7 +10,7 @@ use wire::landing::{Account, Commit, PullRef};
 /// The repository of every body that is of one.
 pub(super) const REPOSITORY: &str = "invented-owner/invented-repository";
 
-/// The commit that a body is of; of a push, the one that it left.
+/// The commit that a body is of; of a push, the one that it came to.
 pub(super) const COMMIT: &str = "1111111111111111111111111111111111111111";
 
 /// The commit that a push was from, and in every other body one beside [`COMMIT`].
@@ -78,7 +78,7 @@ pub(super) fn body(event: &str) -> Value {
             "repository": repository, "sender": sender,
         }),
         "push" => json!({
-            "ref": "refs/heads/invented/branch", "before": OTHER, "after": COMMIT,
+            "ref": "refs/heads/invented/branch", "before": OTHER, "after": COMMIT, "head_commit": {"id": COMMIT},
             "pusher": {"name": "invented-pusher", "email": "pusher@example.com"},
             "repository": repository, "sender": sender,
         }),
@@ -118,6 +118,19 @@ pub(super) fn without(event: &str, path: &str) -> Value {
     let holder = body.pointer_mut(&pointer(parent)).expect(path);
     holder.as_object_mut().unwrap().remove(name).expect(path);
     body
+}
+
+/// Returns the body of the event `event` with the fields at `paths` alone.
+pub(super) fn only(event: &str, paths: &[&str]) -> Value {
+    let whole = body(event);
+    let mut kept = json!({});
+    for path in paths {
+        let field = path
+            .split('.')
+            .fold(&mut kept, |holder, name| &mut holder[name]);
+        *field = whole.pointer(&pointer(path)).expect(path).clone();
+    }
+    kept
 }
 
 /// Returns the JSON pointer of the field at `path`, whose names are parted by full stops; the empty path is the whole body's.

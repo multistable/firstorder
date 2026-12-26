@@ -4,7 +4,7 @@
 use firstorder_landing_infrastructure::deliveries::{Unreadable, said};
 use serde_json::{Value, json};
 
-use super::bodies::{EVENTS, body, event, with, without};
+use super::bodies::{EVENTS, body, event, only, with, without};
 
 /// Returns each field that the event `name` needs, by its path.
 fn needed(name: &str) -> &'static [&'static str] {
@@ -76,10 +76,11 @@ fn assert_refused(name: &str, body: &Value, refused: Unreadable) {
 
 /// A read event whose body lacks a field that it needs, or holds it as another type, is refused by the field's path.
 ///
-/// Scenario: of the body of each event that the program reads, each field that the event needs is taken away in turn, then made null, then made an object of an invented field.
+/// Scenario: of the body of each event that the program reads, each field that the event needs is taken away in turn, then made null, then made an object of an invented field. Then the whole sender is taken away from each event that is said with the account that did it.
 ///
 /// Expected behavior:
-/// - the first two are refused `Missing` and the third `Misshapen`, each with the field's path, and nothing panics.
+/// - the first two are refused `Missing` and the third `Misshapen`, each with the field's path, and nothing panics;
+/// - each event with no sender is refused `Missing`, with the path of the sender's login, a push and a thread as the others.
 #[test]
 fn a_read_event_is_refused_by_the_path_of_the_field_that_it_lacks() {
     for name in EVENTS {
@@ -96,6 +97,42 @@ fn a_read_event_is_refused_by_the_path_of_the_field_that_it_lacks() {
                 Unreadable::Misshapen(path),
             );
         }
+    }
+    for name in [
+        "pull_request_review",
+        "issue_comment",
+        "pull_request_review_comment",
+        "pull_request_review_thread",
+        "push",
+    ] {
+        assert_refused(
+            name,
+            &without(name, "sender"),
+            Unreadable::Missing("sender.login"),
+        );
+    }
+}
+
+/// A read event needs no field but those whose lack refuses it.
+///
+/// Scenario: the body of each event that the program reads is cut down to the fields that the event needs; a comment's keeps also the field that tells a pull from an issue, whose lack makes the delivery unread and refuses nothing.
+///
+/// Expected behavior:
+/// - each says what the whole body says.
+#[test]
+fn a_read_event_needs_no_field_but_those_whose_lack_refuses_it() {
+    for name in EVENTS {
+        let mut paths = needed(name).to_vec();
+        if name == "issue_comment" {
+            paths.push("issue.pull_request");
+        }
+        let least = only(name, &paths);
+
+        assert_eq!(
+            said(&event(name), least.to_string().as_bytes()),
+            said(&event(name), body(name).to_string().as_bytes()),
+            "{name}: {least}"
+        );
     }
 }
 

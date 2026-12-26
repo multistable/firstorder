@@ -70,7 +70,7 @@ fn pull(fields: &Fields) -> Read {
     }))
 }
 
-/// Reads `pull_request_review`.
+/// Reads `pull_request_review`. The review's `state` is not read, so one of words alone, which GitHub calls `commented`, is given as any other.
 fn review(fields: &Fields) -> Read {
     let act = match fields.text("action")? {
         "submitted" | "edited" => ReviewAct::Given,
@@ -248,7 +248,7 @@ fn pull_at(fields: &Fields, number: &'static str) -> Result<PullRef, Unreadable>
     })
 }
 
-/// Returns the account that did what the delivery says, which GitHub calls its sender: a person's or a bot's, and no other type of account.
+/// Returns the delivery's sender, the account that GitHub names as who did what it says: a person's or a bot's, and no other type of account. Where GitHub knows nobody who did, it names its placeholder account, `ghost`, which is returned as any other. A push and a review thread's event may name no sender, and are then refused.
 fn sender(fields: &Fields) -> Result<Account, Unreadable> {
     let login = fields.value("sender.login")?;
     match fields.text("sender.type")? {
@@ -258,7 +258,7 @@ fn sender(fields: &Fields) -> Result<Account, Unreadable> {
     }
 }
 
-/// Returns the commit at `path`, one end of a push; none where GitHub writes that there is none.
+/// Returns the id at `path`, one end of a push: a commit's, or an annotated tag's own; none where GitHub writes that there is none.
 fn end(fields: &Fields, path: &'static str) -> Result<Option<Commit>, Unreadable> {
     if fields.text(path)? == NO_COMMIT {
         return Ok(None);

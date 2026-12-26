@@ -11,6 +11,8 @@ use wire::landing::{
 use super::{EnvironmentName, EventName, InstallationId};
 
 /// What a delivery says.
+///
+/// Where it says who did a thing, it says the delivery's sender: the account that the forge names as who did it, which is a placeholder account of the forge's where the forge knows nobody who did, and is no proof of who acted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Said {
     /// Something was done to a pull.
@@ -22,11 +24,11 @@ pub enum Said {
         /// What was done.
         act: PullAct,
     },
-    /// Something was done to a review of a pull.
+    /// Something was done to a review of a pull: whatever the forge calls one, words alone that neither approve nor ask for changes among them. Which it is is not said, so a rule that must know reads the forge.
     Review {
         /// The pull.
         pull: PullRef,
-        /// The account that did it: of a review that was taken back, whoever took it back, and not the reviewer.
+        /// The account that did it: of a review that was taken back, whoever took it back, who need not be the reviewer.
         by: Account,
         /// What was done.
         act: ReviewAct,
@@ -101,7 +103,7 @@ pub enum Said {
 pub enum PullAct {
     /// It was opened, or opened again.
     Opened,
-    /// Its commits, its text, its base or its being a draft changed, or it entered or left a merge queue.
+    /// Its commits, its title, its text, its base or its being a draft changed, or it entered or left a merge queue.
     Updated,
     /// It merged.
     Merged,
@@ -138,24 +140,26 @@ pub enum PushedTo {
     Elsewhere(String),
 }
 
-/// What a push did to what it was to.
+/// What a push did to what it was to, with its ends.
+///
+/// Each end of a push to a branch is a commit. Of a push to anything else it is the id that the forge gives, which of an annotated tag names the tag, an object of git's own, and no commit: a read of a commit by that id finds none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PushAct {
     /// It made it.
     Made {
-        /// The commit that it stands at.
+        /// What it stands at.
         at: Commit,
     },
     /// It moved it, forwards or not.
     Moved {
-        /// The commit that it stood at.
+        /// What it stood at.
         from: Commit,
-        /// The commit that it stands at.
+        /// What it stands at.
         to: Commit,
     },
     /// It removed it.
     Removed {
-        /// The commit that it stood at.
+        /// What it stood at.
         from: Commit,
     },
 }
