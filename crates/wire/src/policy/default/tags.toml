@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-# The default policy's one tag, `paused`, which every policy declares with a hold of
-# turns. It names no `set_by`, so that only an engineer adds it or removes it.
+# The default policy's two tags, `paused` and `quarantined`, which every policy declares
+# with a hold of turns. Neither names a `set_by`, so that only an engineer adds it or
+# removes it; `quarantined` may name none.
 
 [tag.paused]
 means = "Paused by a person: a running turn of the card is stopped, and none begins until the tag is removed."
+hold = { what = "turns" }
+
+[tag.quarantined]
+means = "Quarantined, since something looks wrong with the card's work: its turns are held until an engineer has looked and removed the tag."
 hold = { what = "turns" }
