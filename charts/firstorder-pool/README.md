@@ -48,7 +48,7 @@ The same is so of a control plane in the pool's own cluster, which is called at 
 
 ## The values
 
-`values.schema.json` refuses any other key, and `ci/refused/` keeps what it refuses. Whoever deploys the pool sets each value but the image's digest.
+`values.schema.json` refuses any other key, and `ci/refused/` keeps values that it refuses. Whoever deploys the pool sets each value but the image's digest.
 
 | Value | What it is | In `values.yaml` |
 |---|---|---|
