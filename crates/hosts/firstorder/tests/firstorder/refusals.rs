@@ -249,7 +249,7 @@ type Met = (&'static str, &'static str, String, String, &'static str);
 
 /// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, a read and a create, then those of a command sent to a card, and last one that expects a revision that the card has passed.
 fn met() -> Vec<Met> {
-    [read_and_create(), sent(), stale()].concat()
+    [read_and_create(), sent(), unlisted_owner(), stale()].concat()
 }
 
 /// The fix of a command that names what is not there: a board that the policy does not state, and a channel that the board does not have.
@@ -392,14 +392,18 @@ fn sent() -> Vec<Met> {
             json!({ "ask": ask, "where": "laptop" }).to_string(),
             "Leave it to whom the refusal's sentence names: the same command from this token is refused again.",
         ),
-        (
-            "not_an_owner",
-            "POST",
-            to("set-owner"),
-            json!({ "owner": "00000000-0000-4000-8000-0000000000d1" }).to_string(),
-            "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, never a `guest`, and send the command again under a new key.",
-        ),
     ]
+}
+
+/// The request that gives the card 1 to an actor whom the policy does not list, and meets `not_an_owner`.
+fn unlisted_owner() -> Vec<Met> {
+    vec![(
+        "not_an_owner",
+        "POST",
+        format!("/v1/cards/{CARD}/set-owner"),
+        json!({ "owner": "00000000-0000-4000-8000-0000000000d1" }).to_string(),
+        "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, never a `guest`, and send the command again under a new key.",
+    )]
 }
 
 /// The request of a comment to the card 1, which stands past its first revision, that expects that revision, and meets `stale`.
