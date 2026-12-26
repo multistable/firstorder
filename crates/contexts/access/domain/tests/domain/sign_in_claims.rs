@@ -22,7 +22,7 @@ pub(crate) fn right() -> Claims {
         issued: after(30),
         ends: after(330),
         nonce: Some(asked().nonce),
-        address: ClaimedAddress::Verified(address()),
+        address: ClaimedAddress::Verified(address("someone@example.com")),
         stated: BTreeMap::from([
             ("groups".to_owned(), texts(&["makers", "readers"])),
             ("region".to_owned(), texts(&["north"])),
@@ -40,9 +40,9 @@ fn texts(texts: &[&str]) -> BTreeSet<String> {
     texts.iter().map(|text| (*text).to_owned()).collect()
 }
 
-/// Returns the address that the tests' issuer verified.
-fn address() -> Email {
-    let written: policy::Email = "someone@example.com".parse().unwrap();
+/// Returns the address `text`, as access keeps it.
+pub(crate) fn address(text: &str) -> Email {
+    let written: policy::Email = text.parse().unwrap();
     Email::read(&written)
 }
 
@@ -99,7 +99,7 @@ fn claims_that_answer_the_request_prove_an_identity() {
         let proven = judged(claims).unwrap();
         assert_eq!(proven.identity(), &identity);
         assert_eq!(proven.identity().subject.as_str(), "Person-1");
-        assert_eq!(proven.verified(), Some(&address()));
+        assert_eq!(proven.verified(), Some(&address("someone@example.com")));
     }
 }
 
@@ -266,8 +266,9 @@ fn a_tokens_times_are_held_on_both_sides_of_each_bound() {
 /// - the first holds the address, and the other two hold none.
 #[test]
 fn an_address_is_proven_only_where_the_issuer_verified_it() {
+    let hers = address("someone@example.com");
     let verified = [
-        ClaimedAddress::Verified(address()),
+        ClaimedAddress::Verified(hers.clone()),
         ClaimedAddress::Unverified,
         ClaimedAddress::Unsaid,
     ]
@@ -276,7 +277,7 @@ fn an_address_is_proven_only_where_the_issuer_verified_it() {
         proven.verified().cloned()
     });
 
-    assert_eq!(verified, [Some(address()), None, None]);
+    assert_eq!(verified, [Some(hers), None, None]);
 }
 
 /// A cell that requires no claim takes a token that states none.

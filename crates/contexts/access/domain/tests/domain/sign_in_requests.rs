@@ -19,8 +19,8 @@ const OCTETS: [u8; 32] = [
 /// The characters of the example's octets, its verifier, which hold a `-` and a `_`.
 const EXAMPLE: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 
-/// The characters of the bytes 0 to 31, from which the tests draw a state.
-const COUNTED: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+/// The characters of the bytes 0 to 31, from which the tests draw a state, and an invitation's code.
+pub(crate) const COUNTED: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
 /// The characters of 32 bytes of 7, from which the tests draw a secret.
 const SEVENS: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";

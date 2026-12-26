@@ -1,30 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Which member whoever proved an identity is: the invitation by which a member first signs in, the binding that ties them to one identity from then on, what a first time is refused for, in order, and a member's unbinding.
 
-use firstorder_access_domain::Email;
 use firstorder_access_domain::sign_in::{
     Admitted, Binding, ClaimedAddress, Claims, Digest, Identity, Invitation, InvitationCode,
     Issuer, Linked, Member, NotAdmitted, NotBound, NotDrawn, Subject, Unbound, Unlinked, Use,
     admit, unbind,
 };
-use wire::policy;
 
 use crate::checks::actor;
-use crate::sign_in_claims::{judged, right};
-use crate::sign_in_requests::{NINES, after, asked_showing, own};
+use crate::sign_in_claims::{address, judged, right};
+use crate::sign_in_requests::{COUNTED, NINES, after, asked_showing, own};
 use crate::tokens::{counted, hexadecimal};
-
-/// The characters of the bytes 0 to 31, from which the tests draw an invitation's code.
-const COUNTED: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
 /// The address of the member whom the tests invite.
 const HERS: &str = "someone@example.com";
-
-/// Returns the address `text`, as access keeps it.
-fn address(text: &str) -> Email {
-    let written: policy::Email = text.parse().unwrap();
-    Email::read(&written)
-}
 
 /// Returns the identity by which the issuer named `issuer` knows its subject `subject`.
 fn identity(issuer: &str, subject: &str) -> Identity {
