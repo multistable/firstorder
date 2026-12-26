@@ -130,6 +130,9 @@ const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that
 /// The fix of `not_an_engineer`.
 const NOT_AN_ENGINEER: &str = "Name an engineer of the policy in force: cite words that one wrote, or assign the card to one, and send the command again under a new key.";
 
+/// The fix of `not_an_owner`.
+const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, never a `guest`, and send the command again under a new key.";
+
 /// The fix of `not_on_card`.
 const NOT_ON_CARD: &str = "Cite a comment that stands on the card, by an id that its card view lists under `comments`, and send the command again under a new key.";
 
@@ -151,7 +154,7 @@ const NO_CARD: (&str, &str) = (
 
 /// The fixes of `bad_ref`: where a command is sent, and where a card is read.
 const BAD_REF: (&str, &str) = (
-    "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
+    "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a channel that the board has, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
     "Read the card by its id or by its key, as its card view gives both.",
 );
 
@@ -191,6 +194,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         Code::NotYours => NOT_YOURS,
         Code::NeverWaivable => NEVER_WAIVABLE,
         Code::NotAnEngineer => NOT_AN_ENGINEER,
+        Code::NotAnOwner => NOT_AN_OWNER,
         Code::NotOnCard => NOT_ON_CARD,
         Code::EmptyWords => EMPTY_WORDS,
         Code::BadRef => by_endpoint(endpoint, BAD_REF.0, BAD_REF.1),

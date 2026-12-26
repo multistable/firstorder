@@ -17,7 +17,7 @@ pub struct Given {
     pub board: Board,
     /// The board's channels, `direct` among them.
     pub channels: Vec<Channel>,
-    /// Who may own a card on the board.
+    /// Who may own a card on the board, as [`may_own`] judges it.
     pub may_own: BTreeSet<ActorId>,
     /// The declared tags, each with the effects that the board judges, and those that it keeps as written for the contexts that judge them.
     pub tags: BTreeMap<TagName, Declared>,
@@ -44,6 +44,31 @@ pub struct Channel {
     pub owner: Option<ActorId>,
     /// Who owns the cards that come through it.
     pub owned_by: OwnedBy,
+}
+
+impl Channel {
+    /// Returns the channel `direct` of a board, whose owner is `owner`: its rule gives each card to its reporter.
+    #[must_use]
+    pub fn direct(owner: Option<ActorId>) -> Self {
+        Self {
+            id: ChannelId::direct(),
+            owner,
+            owned_by: OwnedBy::Reporter,
+        }
+    }
+}
+
+/// Returns who of `people`, each with their role (of a person), may own a card on a board: whoever has a role but a guest's, on every board, until grants say who may on each.
+#[must_use]
+pub fn may_own(people: &BTreeMap<ActorId, PersonRole>) -> BTreeSet<ActorId> {
+    people
+        .iter()
+        .filter(|(_, role)| match role {
+            PersonRole::Owner | PersonRole::Engineer | PersonRole::Reporter => true,
+            PersonRole::Guest => false,
+        })
+        .map(|(actor, _)| *actor)
+        .collect()
 }
 
 /// Who owns the cards that come through a channel, as the channel's rule says.
