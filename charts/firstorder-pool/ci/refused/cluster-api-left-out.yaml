@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Nothing said of where the cluster's API answers.
+# Helm says: at '/network': missing property 'clusterApi'
+network:
+  clusterApi: null

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A user in the control plane's address.
+# Helm says: at '/controlPlane': 'https://example@cells.example' does not match pattern
+controlPlane: https://example@cells.example

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A resolver in a namespace of no label, which would select every namespace.
+# Helm says: at '/network/resolver/namespace': minProperties: got 0, want 1
+network:
+  resolver:
+    namespace:
+      kubernetes.io/metadata.name: null

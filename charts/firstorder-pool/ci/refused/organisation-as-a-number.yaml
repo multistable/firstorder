@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# An organisation's id that YAML reads as a number.
+# Helm says: at '/organisation': got number, want string
+organisation: 12
