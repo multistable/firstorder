@@ -22,7 +22,7 @@ pub use self::ended::{Child, Held, Lock, Run, run};
 use crate::failures::{of, read};
 use crate::lines::{number, organisation, seq};
 use crate::log::{self, Salts};
-use crate::{HISTORY, PostgresStore, migrate};
+use crate::{HISTORY, PostgresCell, PostgresStore, migrate};
 
 /// An empty database of its own on the tests' server, brought to the board's shape or, made [`Empty::unshaped`], to none, with the store on it, which runs as the migrations' role or as the callers' database role.
 pub struct Empty {
@@ -30,6 +30,8 @@ pub struct Empty {
     test: TestDatabase,
     /// The database as the database role that the store runs as takes it.
     served: pg::Database,
+    /// The database as the database role that the cell's side of the store runs as takes it.
+    across: pg::Database,
     /// The salts of the lines that its stores write, counted across them all, so that no two lines of a test carry one.
     salts: Salts,
 }
@@ -37,9 +39,9 @@ pub struct Empty {
 /// Which database role a store runs as: the callers', which a row rule binds, or the migrations' role, the test database's owner, which no row rule binds. A clause that holds organisations apart runs as each, as access's do: as the first, it holds that the grants serve the store's calls and that the rule keeps the rows apart; as the second, that the store's own statements do, which name their organisation, since there no rule does.
 #[derive(Clone, Copy, Debug)]
 pub enum DatabaseRole {
-    /// The callers', which serves every caller but the platform, and keeps and reads all that the clauses of organisations kept apart keep and read; a clause that keeps a line of the engine's kinds is refused it. The platform's keeps no card or policy, and so runs no clause that makes one.
+    /// The callers', which serves every caller but the platform, and keeps and reads all that the clauses of organisations kept apart keep and read; a clause that keeps a line of the engine's kinds is refused it. The platform's keeps no card or policy, and so runs no clause that makes one; it runs the cell's side beside such a store, which reads every organisation's head by the row rule's read across organisations.
     Callers,
-    /// The migrations' role, the test database's owner.
+    /// The migrations' role, the test database's owner, as which the cell's side runs too.
     Migrations,
 }
 
@@ -53,7 +55,7 @@ impl Empty {
         Self::create_as(DatabaseRole::Migrations).await
     }
 
-    /// Makes an empty database on the tests' server, and runs the board's migrations on it as the migrations' role, told the board's two database roles; the store runs as `role`, its units, those of the store of another organisation and those bound to none alike.
+    /// Makes an empty database on the tests' server, and runs the board's migrations on it as the migrations' role, told the board's two database roles; the store runs as `role`, its units, those of the store of another organisation and those bound to none alike, and the cell's side as [`DatabaseRole`] says.
     ///
     /// # Errors
     ///
@@ -74,10 +76,13 @@ impl Empty {
             .await
             .map_err(Unmade::Shape)?;
         if let DatabaseRole::Callers = role {
-            empty.served = empty
-                .test
-                .as_role(TestDatabase::ROLES.callers)
-                .expect("The test database is made with the board's two database roles.");
+            let taken = |role| {
+                empty
+                    .as_role(role)
+                    .expect("The test database is made with the board's two database roles.")
+            };
+            let roles = TestDatabase::ROLES;
+            (empty.served, empty.across) = (taken(roles.callers), taken(roles.platform));
         }
         Ok(empty)
     }
@@ -90,10 +95,11 @@ impl Empty {
     pub async fn unshaped(timeouts: Timeouts) -> Result<Self, NotMade> {
         let roles = TestDatabase::ROLES;
         let test = TestDatabase::create_with(timeouts, &[roles.callers, roles.platform]).await?;
-        let served = test.database().clone();
+        let (served, across) = (test.database().clone(), test.database().clone());
         Ok(Self {
             test,
             served,
+            across,
             salts: Salts::counted(),
         })
     }
@@ -273,6 +279,7 @@ impl Empty {
 )]
 impl Stores for Empty {
     type Store<'a> = PostgresStore;
+    type Cell = PostgresCell;
 
     fn store(&self) -> PostgresStore {
         Empty::store(self)
@@ -281,6 +288,11 @@ impl Stores for Empty {
     /// Returns the store of the organisation `id` on the database, as the database role that the store runs as takes it, bound to `id` by its id as its key, as [`bound_to`] binds it.
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
         self.store_on(bound_to(self.served.clone(), id))
+    }
+
+    /// Returns the cell's side on the database, as the database role that it runs as takes it, bound to no organisation.
+    fn cell(&self) -> PostgresCell {
+        PostgresCell::new(self.across.clone())
     }
 
     /// Begins a unit on the database, as the database role that the store runs as takes it, bound to no organisation.

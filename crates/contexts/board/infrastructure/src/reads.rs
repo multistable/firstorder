@@ -12,7 +12,7 @@ use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, fold, folded, of_card, readable, seq, seq_column};
+use crate::lines::{Readable, Row, fold, folded, head, of_card, readable, seq, seq_column};
 use crate::links::{self, KeptLink};
 
 pub(crate) use chain::chained;
@@ -93,7 +93,7 @@ pub(crate) async fn follow(
 ) -> Result<Followed, Failure> {
     let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
-    let head = sqlx::query_scalar!("SELECT seq FROM head WHERE org = $1", org)
+    let kept = sqlx::query_scalar!("SELECT seq FROM head WHERE org = $1", org)
         .fetch_optional(reading.connection())
         .await
         .map_err(|error| of(&error))?
@@ -112,8 +112,10 @@ pub(crate) async fn follow(
     .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
     let lines = rows.into_iter().map(fed).collect::<Result<_, _>>()?;
-    let head = if head == 0 { None } else { Some(seq(head)?) };
-    Ok(Followed { lines, head })
+    Ok(Followed {
+        lines,
+        head: head(kept)?,
+    })
 }
 
 /// Returns `row` as the feed passes it: a line that this program reads, or one that a newer program wrote, with its place.

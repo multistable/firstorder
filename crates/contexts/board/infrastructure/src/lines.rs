@@ -221,6 +221,18 @@ pub(crate) fn seq(seq: i64) -> Result<Seq, Failure> {
         .ok_or_else(|| Failure::Corrupt(format!("The `seq` {seq} is no line's number.")))
 }
 
+/// Returns the head that a column holds: none where it is 0, the head of a log that holds no line.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is neither 0 nor a line's number, as [`seq`] says.
+pub(crate) fn head(number: i64) -> Result<Option<Seq>, Failure> {
+    match number {
+        0 => Ok(None),
+        number => seq(number).map(Some),
+    }
+}
+
 /// Returns `seq` as a column holds it. A `seq` is at most 2^53 − 1, so every one fits.
 pub(crate) fn seq_column(seq: Seq) -> i64 {
     i64::try_from(seq.get().get()).unwrap_or(i64::MAX)

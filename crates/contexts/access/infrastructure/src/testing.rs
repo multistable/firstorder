@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of access's store and of its application take of it, under the feature `testing`: an empty database of access's shape, made by the test database of `firstorder-pg` with access's two database roles, whose store runs as one of the two or as the migrations' role, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, and the members that it keeps.
+//! What the tests of access's store and of its application take of it, under the feature `testing`: an empty database of access's shape, made by the test database of `firstorder-pg` with access's two database roles, whose store runs as one of the two or as the migrations' database role, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, one made with its members, and the members that it keeps.
 //!
 //! The statements here are the tests' own, sent as text and not checked as the crate is built, as those of the store's own tests are.
 
@@ -15,18 +15,18 @@ use wire::board::ActorId;
 
 use crate::{PostgresStore, migrate};
 
-/// Which database role a store runs as: one of access's two, or the migrations' role, which owns the tables and makes an organisation.
+/// Which database role a store runs as: one of access's two, or the migrations' database role, which owns the tables and makes an organisation.
 #[derive(Clone, Copy, Debug)]
 pub enum DatabaseRole {
     /// The callers'.
     Callers,
     /// The platform's.
     Platform,
-    /// The migrations' role, the test database's owner.
+    /// The migrations' database role, the test database's owner.
     Migrations,
 }
 
-/// An empty database of its own on the tests' server, brought to access's shape, whose store runs as one of access's two database roles, or as the migrations' role.
+/// An empty database of its own on the tests' server, brought to access's shape, whose store runs as one of access's two database roles, or as the migrations' database role.
 pub struct Empty {
     /// The database.
     test: TestDatabase,
@@ -35,7 +35,7 @@ pub struct Empty {
 }
 
 impl Empty {
-    /// Makes the database, runs access's migrations on it as the migrations' role, and runs the store as the callers' database role, which serves every caller but the platform.
+    /// Makes the database, runs access's migrations on it as the migrations' database role, and runs the store as the callers' database role, which serves every caller but the platform.
     ///
     /// # Errors
     ///
@@ -44,7 +44,7 @@ impl Empty {
         Self::create_as(DatabaseRole::Callers).await
     }
 
-    /// Makes the database with access's two database roles, runs access's migrations on it as the migrations' role, told the two, and runs the store as `role`. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
+    /// Makes the database with access's two database roles, runs access's migrations on it as the migrations' database role, told the two, and runs the store as `role`. The test database makes the roles before it is handed out, so that a migration's grant to them comes after them.
     ///
     /// # Errors
     ///
@@ -72,7 +72,7 @@ impl Empty {
         taken(&self.test, role)
     }
 
-    /// Returns the database as the migrations' role takes it, for what only Postgres shows.
+    /// Returns the database as the migrations' database role takes it, for what only Postgres shows.
     #[must_use]
     pub const fn database(&self) -> &Database {
         self.test.database()
@@ -112,7 +112,7 @@ impl Empty {
         self.bound(id).fixed(micros).begin().await
     }
 
-    /// Marks the organisation `id` removed, at the database's clock, as the migrations' role, as no call of the store does yet, and answers whether the store kept one of `id` to mark.
+    /// Marks the organisation `id` removed, at the database's clock, as the migrations' database role, as no call of the store does yet, and answers whether the store kept one of `id` to mark.
     ///
     /// # Errors
     ///
@@ -128,7 +128,35 @@ impl Empty {
         Ok(marked.rows_affected() == 1)
     }
 
-    /// Returns every member that the store keeps, each its organisation's id and its actor, in that order, as the migrations' role reads them, which no row rule binds: no call of the store reads them yet.
+    /// Keeps the organisation `id`, where the store keeps none of it, and each of `actors`, which it keeps, as its member, as the migrations' database role, which alone may: so that a store run as another has members to keep a grant for.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where they were not kept.
+    pub async fn keep_members(
+        &self,
+        id: &OrganisationId,
+        actors: &[ActorId],
+    ) -> Result<(), Postgres> {
+        let mut writing = self.database().begin().await?;
+        sqlx::query(
+            "INSERT INTO organisations (id, made) VALUES ($1::text, now()) ON CONFLICT DO NOTHING",
+        )
+        .bind(id.as_str())
+        .execute(writing.connection())
+        .await
+        .map_err(|error| Postgres::of(&error))?;
+        let actors: Vec<Uuid> = actors.iter().map(|actor| actor.as_uuid()).collect();
+        sqlx::query("INSERT INTO members (org, actor) SELECT $1::text, unnest($2)")
+            .bind(id.as_str())
+            .bind(&actors)
+            .execute(writing.connection())
+            .await
+            .map_err(|error| Postgres::of(&error))?;
+        writing.finish().await
+    }
+
+    /// Returns every member that the store keeps, each its organisation's id and its actor, in that order, as the migrations' database role reads them, which no row rule binds: no call of the store reads them yet.
     ///
     /// # Errors
     ///
@@ -224,5 +252,12 @@ impl Stores for Empty {
             .await
             .expect("The server did not mark the organisation.");
         assert!(marked, "no organisation `{id}` was marked");
+    }
+
+    /// Keeps the organisation and its members as [`Empty::keep_members`] keeps them.
+    async fn members_in(&self, id: &OrganisationId, actors: &[ActorId]) {
+        self.keep_members(id, actors)
+            .await
+            .expect("The server did not keep the members.");
     }
 }

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, of one organisation: the unit in which it is made, and its members; the tokens' lock, the actors, each a person or the platform, and the tokens, each kept and read in its organisation.
+//! The store on Postgres, of one organisation: the unit in which it is made, and its members; the tokens' lock, the actors, each a person or the platform, the tokens and the grants, each kept and read in its organisation.
 
 use std::collections::BTreeMap;
 
 use access_domain::{Email, Hash, TokenType};
-use access_ports::{Failure, Found, Organisation, Store};
+use access_ports::{Failure, Found, FoundGrant, NOT_ITS_ORGANISATIONS, Organisation, Store};
 use pg::{Bound, Database, Key, Transaction};
 use uuid::Uuid;
-use wire::access::OrganisationId;
+use wire::access::{GrantGiven, GrantId, OrganisationId};
 use wire::board::ActorId;
 
 use crate::failures::{of, read};
+use crate::grants;
 
 /// The rank of the tokens' lock among a unit's steps: after the board's cards, at 200, and before the unit's time, at 900, as the board's store leaves room for. It has no key: the unit's organisation names it.
 const TOKENS: u16 = 700;
@@ -39,12 +40,10 @@ impl PostgresStore {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another.
+    /// [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`] where `unit` is bound to no organisation, or to another.
     fn ours(&self, unit: &Transaction) -> Result<String, Failure> {
         if !self.database.binds(unit) {
-            return Err(Failure::Misused(
-                "A unit came that is not bound to the store's organisation: a unit writes and reads the actors and the tokens of its own organisation alone.",
-            ));
+            return Err(Failure::Misused(NOT_ITS_ORGANISATIONS));
         }
         Ok(self.database.key().as_str().to_owned())
     }
@@ -317,6 +316,54 @@ impl Store for PostgresStore {
         .execute(unit.connection())
         .await
         .map_err(|error| of(&error))?;
+        Ok(unit)
+    }
+
+    async fn lock_grants(&self, mut unit: Transaction) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        grants::lock(&mut unit, &key).await?;
+        Ok(unit)
+    }
+
+    async fn grants(
+        &self,
+        mut unit: Transaction,
+        member: ActorId,
+    ) -> Result<(Transaction, Vec<GrantGiven>), Failure> {
+        let key = self.ours(&unit)?;
+        let live = grants::live_of(&mut unit, &key, member).await?;
+        Ok((unit, live))
+    }
+
+    async fn grant(
+        &self,
+        mut unit: Transaction,
+        id: GrantId,
+    ) -> Result<(Transaction, FoundGrant), Failure> {
+        let key = self.ours(&unit)?;
+        let found = grants::found(&mut unit, &key, id).await?;
+        Ok((unit, found))
+    }
+
+    async fn keep_grant(
+        &self,
+        mut unit: Transaction,
+        given: &GrantGiven,
+        by: ActorId,
+    ) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        grants::keep(&mut unit, &key, given, by).await?;
+        Ok(unit)
+    }
+
+    async fn revoke_grant(
+        &self,
+        mut unit: Transaction,
+        id: GrantId,
+        by: ActorId,
+    ) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        grants::revoke(&mut unit, &key, id, by).await?;
         Ok(unit)
     }
 
