@@ -29,13 +29,13 @@ case = "tools/xtask/tests/xtask/ci.rs::a_run_is_green_only_where_every_owed_job_
 unseen = "That the union with the base's plan holds only for a change that touches none of the tool, `.github/workflows/ci.yml`, and what builds and runs the tool (`.cargo`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`): a change to any of them plans, runs and judges itself, and nothing in its own run can stop it. Review alone holds such a change, as `GOVERNANCE.md` asks of it. A job that the workflow runs and that names itself as another; a run whose list of jobs GitHub gives short, which reads as a job that is missing; and a base whose planner itself was narrowed, by a change that landed before."
 
 [CI-002]
-rule = "Every workflow is hardened: each action from outside the repository is pinned by its full commit, a token reads alone unless a job says otherwise, no credential is kept in a checkout, and no expression from outside reaches a shell."
+rule = "Every workflow is hardened: each action from outside the repository is pinned by its full commit, a token reads alone unless a job says otherwise, no credential is kept in a checkout, no expression from outside reaches a shell, no privileged trigger starts it, as `pull_request_target` and `workflow_run` are, and none that publishes, by what starts it or by an action that zizmor knows, restores a cache by an action that zizmor knows."
 because = "since a tag can be moved to other code, and a workflow runs with the repository's token"
 fix = "Pin the action by the commit that its tag names, with the tag in a comment after it, and change the rest as zizmor's page for the finding says."
 held = ["zizmor.yml", "tools/xtask/src/reports/zizmor.rs"]
 case = "tools/xtask/tests/xtask/github.rs::an_unpinned_action_is_refused"
 shown = ["zizmor/"]
-unseen = "A pinned commit that is itself malicious; an action that fetches more code as it runs; what zizmor has no audit for; and what an offline run at the default level passes: a commit that is not the one its comment's tag names, an image by a tag that can be moved, and a finding that an `ignore` comment silences."
+unseen = "A pinned commit that is itself malicious; an action that fetches more code as it runs; what zizmor has no audit for; and what an offline run at the default level passes: a commit that is not the one its comment's tag names, an image by a tag that can be moved, and a finding that an `ignore` comment silences. Of a cache: `actions/cache/restore`, which zizmor does not know, and a job that publishes by a command of its own in a workflow that a push to a branch or a person starts, both of which SEC-003 refuses where the job holds a right to write or an identity token."
 
 [CI-003]
 rule = "The rules that GitHub applies to `main` are those that `.github/rules.toml` names, with the parameters that it gives them, and no other."
@@ -113,7 +113,7 @@ because = "since a Secret that a chart makes holds a value of its release, which
 fix = "Take the name of a Secret that the cluster holds as a value, and mount it."
 held = ["tools/xtask/rules/CHART-005.yml"]
 case = "tools/xtask/tests/xtask/charts/mod.rs::a_chart_that_makes_a_secret_is_refused"
-unseen = "A secret in a manifest of another kind, such as a ConfigMap; a Secret that the chart renders only with values that no file under `ci/values/` sets, which no rendered copy holds; and a kind that YAML gives by an alias, a tag or a block scalar, where the rule reads a pair of block or flow style, bare or in either quote."
+unseen = "A secret in a manifest of another kind, such as a ConfigMap, which SEC-002 refuses under a name that says so; a Secret that the chart renders only with values that no file under `ci/values/` sets, which no rendered copy holds; and a kind that YAML gives by an alias, a tag or a block scalar, where the rule reads a pair of block or flow style, bare or in either quote."
 
 [CHART-006]
 rule = "Every image that a chart renders is named by its digest: `@sha256:` and 64 hex digits."
@@ -290,6 +290,30 @@ held = ["Cargo.toml", "clippy.toml"]
 case = "tools/xtask/planted/rust/unwrap_used"
 shown = ["clippy/unwrap_used", "clippy/expect_used", "clippy/panic"]
 unseen = "That a wrapped failure is kept as its typed value and not as its text; outside a test, a panic in a form that no lint names, such as an `assert!` or a call that panics out of range, since the lints refuse only the forms that they name; and whether a suppression's reason is true; which review holds, as the reference on failure says."
+
+[SEC-001]
+rule = "No program of ours starts a shell, but the tool for its one wait inside the container of the tests' server: each program is started by its name, and takes each value as an argument of its own."
+because = "since a branch's name, a title or a path is chosen by whoever opens a pull request, and a shell reads what it is given as a program"
+fix = "Start the program that the shell would start, by its name, and give it each value as an argument of its own, by `Command::new` and `args`."
+held = ["tools/xtask/rules/SEC-001.yml"]
+case = "tools/xtask/planted/rust/SEC-001"
+unseen = "It reads Rust, and in it `sh`, `bash`, `dash` or `zsh`, bare or at the end of a path, as the program of `Command::new`, or in a list with `-c` right after it. So: a shell of another name, such as `ksh` or `env sh`; one named by a constant or a variable, or given word by word, as `.arg(\"sh\").arg(\"-c\")`; a `Command` renamed by a `use`; a shell that another program or a script starts, as git does for a hook or an alias; and the code in Python and TypeScript, and the repository's hooks, which review holds. The tests, which write their own scripts, are not read, nor is `tools/xtask/src/verify/postgres/container.rs`, whose one shell runs inside the tests' own container, on words that are all the tool's. A value that reaches a shell in a workflow is CI-002's."
+
+[SEC-002]
+rule = "No chart carries a secret: neither its values nor what it renders of them gives a password, a token, a key or another secret as a text."
+because = "since a secret that a chart ships is the same in every install that keeps it, and anyone who reads the chart or its release reads it"
+fix = "Take the name of a Secret that the cluster holds, and the key in it, as `secret` and `key` under this name, and hand the container a reference to them or mount them. A value such as `existingSecret: <name>`, which names a Secret and holds none, is written in that form too."
+held = ["tools/xtask/rules/SEC-002.yml"]
+case = "tools/xtask/tests/xtask/charts/secrets.rs::a_secret_that_a_chart_gives_as_a_text_is_refused"
+unseen = "It reads names: a key, or a container's variable, whose name ends in `password`, `passwd`, `token`, `api key`, `private key`, `credential` or `credentials`, or in `secret` after another word. So: a secret under another name, and under `secret` alone, by which the charts name a Secret of the cluster; one inside a longer text, as an address, an argument of a command or a file in a ConfigMap; one that an alias gives; one that a template writes only with values that no file under `ci/values/` sets; and the refused values, under `ci/refused/`, which are not read. SECRET-001 finds some of these by their form. A name that ends so and whose text is no secret, as `existingSecret: <name>`, is refused all the same."
+
+[SEC-003]
+rule = "A job of a workflow that holds a right to write, or an identity token, restores no cache: neither by a cache action nor by a set-up action's own cache."
+because = "since a cache can be filled by a run that holds less, and what is restored from it would then act with the job's rights or be published under the repository's name"
+fix = "Take the cache out of the job, and turn off the set-up action's own by its input. Or do the work in a job that holds no right, and hand what it makes to this one as an artifact."
+held = ["tools/xtask/rules/SEC-003.yml"]
+case = "tools/xtask/tests/xtask/github.rs::a_cache_in_a_job_that_may_write_is_refused"
+unseen = "A cache restored in a job that holds no right, whose artifact a job that holds one then publishes: a build that a release publishes is held to restore none by review. A cache that a command of the job restores, that an action of the repository's own or a workflow that the job calls restores, or that an action restores whose name does not say cache and which the rule does not list: by themselves, `actions/setup-go`, `actions/setup-node`, `astral-sh/setup-uv`, `docker/setup-buildx-action` and `jdx/mise-action`, unless an input turns it off; and by an input, those that the rule names. The right of a job where neither it nor its workflow states any, which is a setting at GitHub; a credential of another kind, as a secret that the job is given; and rights or inputs that an alias of YAML gives. A step that only looks a cache up, by `lookup-only`, is refused all the same."
 
 [MAP-001]
 rule = "A crate's tests may import the crate itself, to turn on a feature of its own for them, which crosses no place; beyond that, a crate imports only what `crates/map.toml` lets its row, its context and its layer import."

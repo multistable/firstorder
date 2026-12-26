@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# In a chart's own values, the values that its rendered copies are made with, and those copies,
+# which CHART-004 holds to what it renders now. The values that a chart must refuse, under
+# `ci/refused/`, are not read.
+#
+# It reads names: a key whose last word says that its value is a secret, with a text or a number
+# for its value, and a container's variable of such a name with a `value` of its own. `secret`
+# alone is no such key, since the charts here name a Secret of the cluster by it.
+id: SEC-002
+language: yaml
+severity: error
+message: The chart gives a secret as a text, which every install takes and anyone who reads the chart or its release reads.
+note: 'Take the name of a Secret that the cluster holds, and the key in it, as `secret` and `key` under this name, and hand the container a reference to them or mount them.'
+files: ["charts/*/values.yaml", "charts/*/ci/values/*.yaml", "charts/*/ci/rendered/*.yaml"]
+utils:
+  pair: { any: [{ kind: block_mapping_pair }, { kind: flow_pair }] }
+  text:
+    any:
+      - kind: flow_node
+        not: { regex: '^(?i:null|~|true|false|""|'''')$|^[{\[*]' }
+      - kind: block_node
+        has: { kind: block_scalar }
+rule:
+  matches: pair
+  has: { field: value, matches: text }
+  any:
+    - has:
+        field: key
+        regex: '^["'']?(?i:[\w.-]*(password|passwd|token|api[_-]?key|private[_-]?key|credentials?)|[\w.-]+secret)["'']?$'
+    - all:
+        - has: { field: key, regex: '^["'']?value["'']?$' }
+        - inside:
+            has:
+              matches: pair
+              all:
+                - has: { field: key, regex: '^["'']?name["'']?$' }
+                - has:
+                    field: value
+                    regex: '^["'']?(?i:[\w.-]*(password|passwd|token|api[_-]?key|private[_-]?key|credentials?)|[\w.-]+secret)["'']?$'

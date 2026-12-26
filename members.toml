@@ -53,10 +53,10 @@ run = "cargo doc --locked --workspace --no-deps --message-format json --keep-goi
 report = "cargo"
 fix = "Run `cargo doc --workspace --no-deps`, and change the documentation as it says of `{code}`."
 
-# The rules of ours that read code, which `sgconfig.yml` names. The planted faults are left
-# out of the folders.
+# The rules of ours that read code and the workflows, which `sgconfig.yml` names. The planted
+# faults are left out of the folders.
 [member.crates.check.rules]
-run = "ast-grep scan --json=stream crates tools/xtask/src tools/xtask/tests"
+run = "ast-grep scan --json=stream .github crates tools/xtask/src tools/xtask/tests"
 report = "ast-grep"
 fix = "Change the code as `cargo xtask explain {code}` says."
 
@@ -271,7 +271,7 @@ report = "own"
 fix = "Do as `cargo xtask explain {code}` says."
 
 # The rules of ours that read what a chart renders, in the rendered copies that
-# `rendered` holds to what it renders now.
+# `rendered` holds to what it renders now, and the values that it is given.
 [member.charts.check.rules]
 run = "ast-grep scan --json=stream charts"
 report = "ast-grep"
