@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::tree::Tree;
 
 mod reading;
+mod sealed;
 
 /// The repository's root.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -67,6 +68,17 @@ fn changed(tree: &Tree, name: &str, was: &str, now: &str) {
     let changed = text.replacen(was, now, 1);
     assert_ne!(changed, text, "{name}");
     tree.write(name, &changed);
+}
+
+/// Gives the module's greeting a value of its own, which its test then expects and gives none in the place of: so a value from anywhere else fails the test.
+fn defaulted(tree: &Tree) {
+    let described = "  description = \"What the module says.\"\n";
+    let valued = format!("{described}  default     = \"hello\"\n");
+    let variables = format!("{MODULE}/variables.tf");
+    changed(tree, &variables, described, &valued);
+    let given = "variables {\n  greeting = \"hello\"\n}\n\n";
+    let tests = format!("{MODULE}/tests/plan.tftest.hcl");
+    changed(tree, &tests, given, "");
 }
 
 /// Returns each finding of a run of the member's checks, as `<rule> <path>:<line>: <message>`, in order, once no tool has failed.
@@ -146,14 +158,14 @@ fn the_member_passes_with_no_module_and_with_one_that_every_check_takes() {
 
 /// Nothing of the machine's own settings for Terraform and tflint changes a verdict, and none of them is read.
 ///
-/// Scenario: the module's run is given a file of Terraform's settings that does not parse, a folder of what Terraform installs inside the module, a value for its variable that its test does not expect, a credential of a cloud, and a folder of tflint's plugins.
+/// Scenario: the module's greeting has a value of its own, which its test expects. The run is given another value for it, words that Terraform refuses, a file of Terraform's settings that does not parse, a folder of what Terraform installs inside the module, a credential of a cloud, and a folder of tflint's plugins that holds a program in the place of tflint's own rules, which fails; and the module holds such a folder too, where tflint looks for one.
 ///
 /// Expected behavior:
 /// - the run finds nothing, as it does with none of them;
 /// - nothing is written in the module's folder.
 #[test]
 fn the_machine_s_settings_change_no_verdict() {
-    let tree = moduled("modules-sealed", |_| {});
+    let tree = moduled("modules-sealed", defaulted);
     tree.write("broken.tfrc", "provider_installation {\n");
     let inside = tree.run("pwd").out.trim().to_owned();
     let (settings, data) = (
@@ -161,14 +173,22 @@ fn the_machine_s_settings_change_no_verdict() {
         format!("{inside}/{MODULE}/.terraform"),
     );
 
+    let plugins = format!("{inside}/plugins");
+    for folder in ["plugins", &format!("{MODULE}/.tflint.d/plugins")] {
+        let program = format!("{folder}/tflint-ruleset-terraform");
+        tree.write(&program, "#!/bin/sh\nexit 1\n");
+        tree.run(&format!("chmod +x {program}"));
+    }
+
     let found = found_with(
         &tree,
         &[
             ("TF_CLI_CONFIG_FILE", &settings),
             ("TF_DATA_DIR", &data),
             ("TF_VAR_greeting", "goodbye"),
+            ("TF_CLI_ARGS", "-no-such-word"),
             ("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE"),
-            ("TFLINT_PLUGIN_DIR", &data),
+            ("TFLINT_PLUGIN_DIR", &plugins),
         ],
     );
 

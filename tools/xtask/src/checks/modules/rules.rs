@@ -5,16 +5,14 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Output;
 
 use super::source::{self, Block, Unread, Value};
-use super::{Listed, Module, Sealed};
-use crate::checks::tree;
+use super::{Listed, Module, Over, Sealed};
 use crate::finding::{Failure, Finding, sentence};
 use crate::registry;
 
 /// The name of a module's lock.
-const LOCK: &str = ".terraform.lock.hcl";
+pub(super) const LOCK: &str = ".terraform.lock.hcl";
 
 /// The address that opens each Terraform provider that is Terraform's own, which no lock names.
 const BUILT_IN: &str = "terraform.io/builtin/";
@@ -125,11 +123,11 @@ fn unread(rule: &str, file: &str, refused: &Unread, what: &str) -> Result<Findin
 
 /// Returns a finding of TF-001 for each Terraform provider that the module requires, beside Terraform's own, that it requires with no lower bound, or that its lock does not pin by a version and its hashes. Where Terraform cannot say what the module requires, it names none: `validate` names why.
 fn pinned(root: &Path, sealed: &Sealed, module: &Module) -> Result<Vec<Finding>, Failure> {
-    let got = unlocked(root, sealed, module, &["get", "-no-color"])?;
+    let got = sealed.terraform(Over::Unlocked, module, &["get", "-no-color"])?;
     if !got.status.success() {
         return Ok(Vec::new());
     }
-    let listed = unlocked(root, sealed, module, &["providers", "-no-color"])?;
+    let listed = sealed.terraform(Over::Unlocked, module, &["providers", "-no-color"])?;
     if !listed.status.success() {
         return Ok(Vec::new());
     }
@@ -151,41 +149,6 @@ fn pinned(root: &Path, sealed: &Sealed, module: &Module) -> Result<Vec<Finding>,
         }
     }
     Ok(found)
-}
-
-/// Runs Terraform with `words` in a copy of `module`'s folder, in the run's own, that holds each of its files that git lists but its lock, and returns how it ended. Terraform lists what a module requires only once it has installed what its lock names, which no check does for a module that this rule refuses; with no lock, it lists it from the files alone.
-fn unlocked(
-    root: &Path,
-    sealed: &Sealed,
-    module: &Module,
-    words: &[&str],
-) -> Result<Output, Failure> {
-    let named = format!("{}-unlocked", module.folder.replace('/', "-"));
-    let copy = sealed.own.path().join(&named);
-    if !copy.is_dir() {
-        let inside = format!("{}/", module.folder);
-        for file in tree::files(root, &[&format!(":(literal){inside}")])?.files {
-            let Some(within) = file.strip_prefix(&inside).filter(|within| *within != LOCK) else {
-                continue;
-            };
-            let to = copy.join(within);
-            let made = to.parent().map_or(Ok(()), fs::create_dir_all);
-            made.and_then(|()| fs::copy(root.join(&file), &to))
-                .map_err(|error| {
-                    let what = format!("`{file}` cannot be copied into `target/xtask`: {error}");
-                    Failure::new(
-                        "xtask",
-                        &what,
-                        "make `target/xtask` a folder that can be written to",
-                    )
-                })?;
-        }
-    }
-    let at = format!("-chdir={}", copy.display());
-    let words: Vec<&str> = std::iter::once(at.as_str())
-        .chain(words.iter().copied())
-        .collect();
-    sealed.run(root, ("terraform", &words), &named)
 }
 
 /// Returns each Terraform provider that `terraform providers` names, but Terraform's own, with the constraint that it is required with, once each.
