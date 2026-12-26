@@ -18,7 +18,7 @@ mod refusal;
 mod sample;
 mod time;
 
-/// The log's shapes: an entry, one line of the log, and the one sum of its events, each case the payload of the context that states it. The module stands above the contexts' modules: it reads the board's and the flow's, and none of them reads it. Its files stand in `src/log/`, and it has no file of its own, since this folder holds as many files as a folder may.
+/// The log's shapes: an entry, one line of the log, and the one sum of its events, each case the payload of the context that states it. The module stands above the contexts' modules: it reads the board's, the flow's and access's, and none of them reads it. Its files stand in `src/log/`, and it has no file of its own, since this folder holds as many files as a folder may.
 pub mod log {
     mod entry;
     mod event;

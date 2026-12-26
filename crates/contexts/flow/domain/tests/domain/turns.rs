@@ -208,7 +208,7 @@ fn each_state_of_a_turn_meets_each_event_as_its_table_says() {
 /// Scenario: a run whose first turn goes at its second attempt is folded; then each sample event of every kind that is not one of a turn's six is folded into it, written by the program.
 ///
 /// Expected behavior:
-/// - the samples hold 30 such kinds: the board's 26, `card.handed_on`, and the three of a pull;
+/// - the samples hold 32 such kinds: the board's 26, `card.handed_on`, the three of a pull, and a grant's two;
 /// - after each, the run's turn, its sessions and what its turns have cost are those before it.
 #[test]
 fn an_event_of_another_kind_changes_nothing_of_the_runs_turn() {
@@ -235,7 +235,7 @@ fn an_event_of_another_kind_changes_nothing_of_the_runs_turn() {
         assert_eq!(after.spent, before.spent, "{kind}");
         kinds.insert(kind);
     }
-    assert_eq!(kinds.len(), 30);
+    assert_eq!(kinds.len(), 32);
 }
 
 /// A turn in flight keeps the occasion that its start names, as it came, through each event that moves it.
