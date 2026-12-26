@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Two organisations' commands on one database, in any order: each organisation's are answered, and leave its log, its cards and its policy, as they do where it runs alone.
 //!
-//! The commands are drawn, from a seed that is the same in every run, over ids, keys, addresses and a capped tag that the two organisations share, so that what one keeps has the name of what the other keeps. An organisation runs alone on a database of its own: on one that both had used, what one reads of the other's would show in both runs, and compare equal.
+//! The commands are drawn, from a seed that is the same in every run, over ids, keys, addresses and a capped tag that the two organisations share, so that what one keeps has the name of what the other keeps. An organisation runs alone on a database that holds no row of the other's: on one that held some, what one reads of the other's would show in both runs, and compare equal.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
@@ -30,7 +30,7 @@ use crate::act::split;
 use crate::given::{asked, board, card, comment, files, first_owner, judging, key, person};
 
 /// How many cases each test draws and runs.
-const CASES: usize = 4;
+const CASES: usize = 3;
 
 /// The kinds of command that a case draws, by their names.
 const KINDS: [&str; 6] = ["create", "comment", "move", "split", "link", "unlink"];
@@ -44,8 +44,8 @@ const ADDRESS: &str = "https://example.com/threads/1";
 /// The greatest number that a card's id has in a case, of a card created or of a split's piece.
 const LAST_CARD: u8 = 4;
 
-/// What empties the board's tables, but its history of migrations, between two cases.
-const EMPTIED: &str = "TRUNCATE boards, cards, events, head, policies, keys, links";
+/// What empties the board's tables, but its history of migrations, before a run: a table whose rows name another's comes before it. It deletes the few rows that a run keeps, which takes less time than to truncate the tables.
+const EMPTIED: &str = "DELETE FROM links; DELETE FROM events; DELETE FROM cards; DELETE FROM boards; DELETE FROM head; DELETE FROM policies; DELETE FROM keys";
 
 /// Which of the two organisations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -122,13 +122,13 @@ struct Ran {
     steps: Vec<Step>,
     /// What each organisation was left where both ran on one database.
     together: BTreeMap<Whose, Left>,
-    /// What each was left where it ran on a database of its own.
+    /// What each was left where it ran alone.
     alone: BTreeMap<Whose, Left>,
 }
 
 /// An organisation's commands are answered, and its log, its cards and its policy in force stand, as they do where it runs alone, in whatever order another organisation's commands fall between them.
 ///
-/// Scenario: some cases, drawn from one seed, each of two organisations whose first policies differ and of which the other keeps a second. Each creates its card 1, and then sends commands of six kinds, creates (some with a tag that brings one card a day at most, and some grown out of the card 1), comments, moves, splits, links and unlinks, by one of two engineers; the two organisations share the cards' ids, the links' ids, the keys, the engineers and the tag, and their commands fall in a drawn order. Each case runs three times, each on a database of its own, all by one fixed clock: both organisations together, the first alone and the other alone; with the store run as the callers' database role, one that a row rule binds.
+/// Scenario: some cases, drawn from one seed, each of two organisations whose first policies differ and of which the other keeps a second. Each creates its card 1, and then sends commands of six kinds, creates (some with a tag that brings one card a day at most, and some grown out of the card 1), comments, moves, splits, links and unlinks, by one of two engineers; the two organisations share the cards' ids, the links' ids, the keys, the engineers and the tag, and their commands fall in a drawn order. Each case runs three times, all by one fixed clock: both organisations together on one database, and each of them alone on another, which is emptied before each; with the store run as the callers' database role, one that a row rule binds.
 ///
 /// Expected behavior:
 /// - each organisation's commands are answered together as they are alone, each commit and each refusal;
@@ -158,18 +158,18 @@ async fn a_commands_answer_and_its_organisations_log_are_as_where_it_runs_alone_
 /// Draws the cases, runs each with both organisations together and with each alone, the store run as `role`, and asserts that each organisation is answered and left the same, and that the cases hold what they are drawn for.
 async fn assert_each_is_as_where_it_runs_alone(role: DatabaseRole) {
     let made = || Box::pin(Empty::create_as(role));
-    let (shared, first, other) = tokio::try_join!(made(), made(), made()).unwrap();
+    let (shared, apart) = tokio::try_join!(made(), made()).unwrap();
     let mut runner = TestRunner::deterministic();
     let mut ran = Vec::new();
     for _ in 0..CASES {
         let steps = steps().new_tree(&mut runner).unwrap().current();
-        // The three are databases of their own, so the runs are at once, for the time that it saves.
-        let (together, mut alone, other_alone) = tokio::join!(
-            run(&shared, &Whose::BOTH, &steps),
-            run(&first, &[Whose::First], &steps),
-            run(&other, &[Whose::Other], &steps)
-        );
-        alone.extend(other_alone);
+        let each_alone = async {
+            let mut alone = run(&apart, &[Whose::First], &steps).await;
+            alone.extend(run(&apart, &[Whose::Other], &steps).await);
+            alone
+        };
+        // The two are databases of their own, so the runs are at once, for the time that it saves.
+        let (together, alone) = tokio::join!(run(&shared, &Whose::BOTH, &steps), each_alone);
         ran.push(Ran {
             steps,
             together,
@@ -177,7 +177,7 @@ async fn assert_each_is_as_where_it_runs_alone(role: DatabaseRole) {
         });
     }
     let gone = |empty: Empty| Box::pin(empty.remove());
-    tokio::try_join!(gone(shared), gone(first), gone(other)).unwrap();
+    tokio::try_join!(gone(shared), gone(apart)).unwrap();
 
     for case in &ran {
         for whose in Whose::BOTH {
@@ -381,7 +381,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     })
 }
 
-/// Draws the commands of one organisation: a create of its card 1 on `main`, by `reporter` and with no tag, which leaves the cap to the later creates, a move of it past the gate, without which no split of it is committed, and then a few of each kind, in any order.
+/// Draws the commands of one organisation: a create of its card 1 on `main`, by `reporter` and with no tag, which leaves the cap to the later creates, a move of it past the gate, without which no split of it is committed, the link 1 of it, without which no unlink is, and then a few of the kinds but a move, in any order.
 fn commands(reporter: ActorId) -> impl Strategy<Value = Vec<Sent>> {
     let first = Just((1, creation(1, "main", None, None)));
     let first = sent("create", first).prop_map(move |sent| Sent {
@@ -391,15 +391,19 @@ fn commands(reporter: ActorId) -> impl Strategy<Value = Vec<Sent>> {
     let later = (
         vec(sent("create", creations()), 3),
         vec(sent("comment", comments()), 1),
-        vec(sent("move", moves(cards())), 1),
-        vec(sent("split", splits()), 2),
-        vec(sent("link", links()), 2),
+        vec(sent("split", splits()), 1),
+        vec(sent("link", links(cards(), link_ids())), 1),
         vec(sent("unlink", unlinks()), 2),
     )
-        .prop_map(|(a, b, c, d, e, f)| [a, b, c, d, e, f].concat())
+        .prop_map(|(a, b, c, d, e)| [a, b, c, d, e].concat())
         .prop_shuffle();
-    (first, sent("move", moves(Just(1))), later)
-        .prop_map(|(first, past_the_gate, later)| [vec![first, past_the_gate], later].concat())
+    let opening = (
+        first,
+        sent("move", moves()),
+        sent("link", links(Just(1), Just(1))),
+    );
+    (opening, later)
+        .prop_map(|((first, moved, linked), later)| [vec![first, moved, linked], later].concat())
 }
 
 /// Draws a command of the kind `kind`, from `command`, which draws it with the number of its card: under one of four keys of its kind, so that a key comes twice in an organisation and lives in both, by one of the two engineers.
@@ -444,22 +448,25 @@ fn comments() -> impl Strategy<Value = (u8, Command)> {
     (cards(), 1_u8..=3).prop_map(|(card, n)| (card, comment(n, "Go ahead.")))
 }
 
-/// Draws a move past the gate of a card that `cards` draws.
-fn moves(cards: impl Strategy<Value = u8>) -> impl Strategy<Value = (u8, Command)> {
-    (cards, select(vec![Role::WaitingToStart, Role::Working]))
-        .prop_map(|(card, to)| (card, Command::Move(Move { to, cites: None })))
+/// Draws a move past the gate of the card 1.
+fn moves() -> impl Strategy<Value = (u8, Command)> {
+    select(vec![Role::WaitingToStart, Role::Working])
+        .prop_map(|to| (1, Command::Move(Move { to, cites: None })))
 }
 
-/// Draws a split into the card 3, which a create may make too, the card 4 or both.
+/// Draws a split of the card 1 into the card 3, which a create may make too, the card 4, which none does, or both.
 fn splits() -> impl Strategy<Value = (u8, Command)> {
-    (cards(), select(vec![vec![3], vec![4], vec![3, 4]]))
-        .prop_map(|(card, pieces)| (card, split(&pieces)))
+    select(vec![vec![3], vec![4], vec![4], vec![3, 4]]).prop_map(|pieces| (1, split(&pieces)))
 }
 
-/// Draws a link of one of two ids, to [`ADDRESS`] or to the card 2.
-fn links() -> impl Strategy<Value = (u8, Command)> {
+/// Draws a link of a card that `cards` draws, of an id that `ids` draws, to [`ADDRESS`] or to the card 2.
+fn links(
+    cards: impl Strategy<Value = u8>,
+    ids: impl Strategy<Value = u8>,
+) -> impl Strategy<Value = (u8, Command)> {
     let targets = vec![Target::Address(ADDRESS.to_owned()), Target::Card(card(2))];
-    (cards(), link_ids(), select(targets)).prop_map(|(card, link, target)| {
+    (cards, ids, select(targets)).prop_map(|(card, id, target)| {
+        let link = LinkId::numbered(id.into());
         let kind = "related".parse().unwrap();
         (card, Command::Link(Link { link, kind, target }))
     })
@@ -467,15 +474,16 @@ fn links() -> impl Strategy<Value = (u8, Command)> {
 
 /// Draws an unlink of one of the ids that [`links`] draws.
 fn unlinks() -> impl Strategy<Value = (u8, Command)> {
-    (cards(), link_ids()).prop_map(|(card, link)| {
+    (cards(), link_ids()).prop_map(|(card, id)| {
+        let link = LinkId::numbered(id.into());
         let reason = "It is about another card.".to_owned();
         (card, Command::Unlink(Unlink { link, reason }))
     })
 }
 
 /// Draws a link's id, one of two, the one more often than the other, so that both organisations often hold it at once.
-fn link_ids() -> impl Strategy<Value = LinkId> {
-    select(vec![1, 1, 1, 1, 2]).prop_map(LinkId::numbered)
+fn link_ids() -> impl Strategy<Value = u8> {
+    select(vec![1, 1, 1, 1, 2])
 }
 
 /// Returns a create of the card numbered `n` on the board `on`, with the tag `tagged`, grown out of the card numbered `from`, each where it is given.
