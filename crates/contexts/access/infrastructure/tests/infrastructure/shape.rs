@@ -61,12 +61,13 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 /// - with none named, both run as the callers' database role; with one named, as that one.
 #[tokio::test]
 async fn the_store_runs_as_the_database_role_that_it_is_made_as() {
+    let made = tokio::join!(
+        Empty::create(),
+        Empty::create_as(DatabaseRole::Platform),
+        Empty::create_as(DatabaseRole::Migrations),
+    );
     let mut ran = Vec::new();
-    for made in [
-        Empty::create().await,
-        Empty::create_as(DatabaseRole::Platform).await,
-        Empty::create_as(DatabaseRole::Migrations).await,
-    ] {
+    for made in <[_; 3]>::from(made) {
         let empty = made.unwrap();
         for mut unit in [empty.begin(at(0, 0)).await, empty.unbound().await] {
             let role: String = sqlx::query_scalar("SELECT current_user::text")

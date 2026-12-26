@@ -31,10 +31,13 @@ async fn a_stores_database_is_the_callers_unless_a_test_names_another() {
         DatabaseRole::Platform,
         DatabaseRole::Migrations,
     ];
-    let mut made = vec![StoreDatabase::create(timeouts).await.unwrap()];
-    for role in every {
-        made.push(StoreDatabase::create_as(timeouts, role).await.unwrap());
-    }
+    let made = tokio::join!(
+        StoreDatabase::create(timeouts),
+        StoreDatabase::create_as(timeouts, every[0]),
+        StoreDatabase::create_as(timeouts, every[1]),
+        StoreDatabase::create_as(timeouts, every[2]),
+    );
+    let made = <[_; 4]>::from(made).map(Result::unwrap);
     let mut served = Vec::new();
     for store in &made {
         store
