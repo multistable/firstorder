@@ -54,12 +54,12 @@ fn required(name: &str, value: &str) -> Required {
     }
 }
 
-/// Returns what the tests' cell expects: its issuer, its client, and the group `makers` and the region `north` of everyone.
+/// Returns what the tests' cell expects: its issuer, its client, and the region `north` and then the group `makers` of everyone, which is not the order of the two names.
 fn expected() -> Expected {
     Expected {
         issuer: Issuer::named("https://issuer.example"),
         client: Client::named("program"),
-        required: vec![required("groups", "makers"), required("region", "north")],
+        required: vec![required("region", "north"), required("groups", "makers")],
     }
 }
 
@@ -78,7 +78,7 @@ fn judged(claims: Claims) -> Result<Proven, NotProven> {
     judged_as(claims, &expected(), 60)
 }
 
-/// Claims that are this sign-in's prove who the issuer says the person is, and their address.
+/// Claims that answer the request to sign in prove who the issuer says the person is, and their address.
 ///
 /// Scenario: claims with everything right are judged, first with no authorised party, then with this program as the one.
 ///
@@ -186,12 +186,12 @@ fn claims_that_differ_in_one_thing_are_refused_for_it() {
     }
 }
 
-/// Claims that are wrong in several things are refused for the first, in one order.
+/// Claims that are wrong in several things are refused for the first, in one order, in which the required claims stand as the configuration lists them.
 ///
-/// Scenario: claims are judged with everything wrong: another issuer, another client, ended, issued 61 seconds ahead, no nonce, and neither required claim; then each thing is put right in turn, the first refused first.
+/// Scenario: claims are judged with everything wrong: another issuer, another client, ended, issued 61 seconds ahead, no nonce, and neither of the required claims, which the configuration lists as `region` and then `groups`, against the order of their names; then each thing is put right in turn, the first refused first.
 ///
 /// Expected behavior:
-/// - the refusals are `Issuer`, `Audience`, `Ended`, `Ahead`, `Nonce`, `Required` of `groups` and `Required` of `region`, and the last claims are proven.
+/// - the refusals are `Issuer`, `Audience`, `Ended`, `Ahead`, `Nonce`, `Required` of `region` and `Required` of `groups`, and the last claims are proven.
 #[test]
 fn claims_are_refused_for_the_first_thing_that_is_wrong() {
     let mut claims = Claims {
@@ -210,9 +210,7 @@ fn claims_are_refused_for_the_first_thing_that_is_wrong() {
         |claims| claims.issued = right().issued,
         |claims| claims.nonce = right().nonce,
         |claims| {
-            claims
-                .stated
-                .insert("groups".to_owned(), texts(&["makers"]));
+            claims.stated.insert("region".to_owned(), texts(&["north"]));
         },
         |claims| claims.stated = right().stated,
     ];
@@ -230,8 +228,8 @@ fn claims_are_refused_for_the_first_thing_that_is_wrong() {
             Some(NotProven::Ended),
             Some(NotProven::Ahead),
             Some(NotProven::Nonce),
-            Some(NotProven::Required("groups".to_owned())),
             Some(NotProven::Required("region".to_owned())),
+            Some(NotProven::Required("groups".to_owned())),
             None,
         ]
     );
@@ -259,7 +257,7 @@ fn a_tokens_times_are_held_on_both_sides_of_each_bound() {
     assert_eq!(ahead, [None, Some(NotProven::Ahead)]);
 }
 
-/// An address is proven only where the issuer says that it verified it, and one that it did not verify refuses no sign-in by itself.
+/// An address is proven only where the issuer says that it verified it, and one that it did not verify refuses nobody by itself.
 ///
 /// Scenario: the right claims are judged with the address verified, not verified, and with nothing said of whether it is.
 ///

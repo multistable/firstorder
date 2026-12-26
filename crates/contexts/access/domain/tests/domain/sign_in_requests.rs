@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A request to sign in: what each side is given when it is asked, how its values read back, and what a return is refused for, in order.
 
-use std::fmt::Write;
-
 use firstorder_access_domain::sign_in::{
     Asked, Digest, Draws, Nonce, NotDrawn, NotReturned, Request, RequestState, Return, Secret, Use,
     Verifier, ask,
@@ -10,12 +8,16 @@ use firstorder_access_domain::sign_in::{
 use wire::Time;
 
 use crate::checks::organisation;
+use crate::tokens::{counted, hexadecimal};
 
 /// The octets of the example of RFC 7636, appendix B, from which it makes its verifier.
 const OCTETS: [u8; 32] = [
     116, 24, 223, 180, 151, 153, 224, 37, 79, 250, 96, 125, 216, 173, 187, 186, 22, 212, 37, 77,
     105, 214, 191, 240, 91, 88, 5, 88, 83, 132, 141, 121,
 ];
+
+/// The characters of the example's octets, its verifier, which hold a `-` and a `_`.
+const EXAMPLE: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 
 /// The characters of the bytes 0 to 31, from which the tests draw a state.
 const COUNTED: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
@@ -37,12 +39,8 @@ pub(crate) fn after(seconds: u32) -> Time {
 
 /// Returns what asking to sign in to `acme` at noon gives, its state drawn as the bytes 0 to 31, its secret as 32 bytes of 7, its nonce as 32 of 8, and its verifier as the example's octets.
 pub(crate) fn asked() -> Asked {
-    let mut state = [0; 32];
-    for (byte, n) in state.iter_mut().zip(0..) {
-        *byte = n;
-    }
     let draws = Draws {
-        state,
+        state: counted(),
         secret: [7; 32],
         nonce: [8; 32],
         verifier: OCTETS,
@@ -61,14 +59,6 @@ pub(crate) fn own(asked: &Asked) -> Return {
 /// Returns the state whose text is `text`.
 fn state(text: &str) -> RequestState {
     RequestState::read(text).unwrap()
-}
-
-/// Returns the digest `digest` in hexadecimal, two digits to a byte.
-fn hexadecimal(digest: &Digest) -> String {
-    digest.bytes().iter().fold(String::new(), |mut text, byte| {
-        write!(text, "{byte:02x}").unwrap();
-        text
-    })
 }
 
 /// Asking to sign in gives the issuer the state, the nonce and the challenge, the browser the secret, and the program a request that holds the state and the secret by their digests alone.
@@ -91,17 +81,14 @@ fn asking_gives_the_issuer_the_browser_and_the_program_each_its_own() {
     assert_eq!(asked.request.organisation, organisation("acme"));
     assert_eq!(asked.request.asked, after(0));
     assert_eq!(asked.request.nonce, asked.nonce);
-    assert_eq!(
-        asked.request.verifier.written(),
-        "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-    );
+    assert_eq!(asked.request.verifier.written(), EXAMPLE);
     assert_eq!(Request::LASTS, 600);
     assert_eq!(
-        hexadecimal(&asked.request.state),
+        hexadecimal(asked.request.state.bytes()),
         "43f4cf5a15d6942465cfbd22f773423e1f5d03e58fdf206bcd7a0ab149350549"
     );
     assert_eq!(
-        hexadecimal(&asked.request.secret),
+        hexadecimal(asked.request.secret.bytes()),
         "dc4bf80c77473d130fa0de86ba4018fe98bb214005e6a5891d12ba91446f9e81"
     );
 }
@@ -114,19 +101,21 @@ fn asking_gives_the_issuer_the_browser_and_the_program_each_its_own() {
 /// - each is the example's `code_challenge`, `E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM`.
 #[test]
 fn a_challenge_is_that_of_the_specifications_own_example() {
-    let read = Verifier::read("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").unwrap();
-    let example = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    let read = Verifier::read(EXAMPLE).unwrap();
+    let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
-    assert_eq!(read.challenge().written(), example);
-    assert_eq!(asked().challenge.written(), example);
+    assert_eq!(read.challenge().written(), challenge);
+    assert_eq!(asked().challenge.written(), challenge);
 }
 
-/// A state reads back from its text as the state of its organisation, and each value of a request from its own; a text of any other form is read as none.
+/// A state reads back from its text as the state of its organisation, whether or not its characters hold an underscore too, and each value of a request from its own; a text of any other form is read as none.
 ///
-/// Scenario: the state of `acme` is read from its text, and so are texts that lack the organisation, the underscore or both, that name an organisation that is none, or that have 42 or 44 characters or one outside the URL-safe alphabet; then the same characters, and the three of the wrong form, are read as a secret, a nonce and a verifier.
+/// Scenario: the state of `acme` is read from its text, and so is one of `acme` whose 43 characters hold an underscore, and so are texts that lack the organisation, the underscore or both, that name an organisation that is none, or that have 42 or 44 characters or one outside the URL-safe alphabet; then the same characters, and the three of the wrong form, are read as a secret, a nonce and a verifier.
 ///
 /// Expected behavior:
-/// - the state reads back as the one that was asked with, and each other text as `NotDrawn`;
+/// - the state reads back as the one that was asked with;
+/// - the one with an underscore in its characters names `acme`, and is written as it was;
+/// - each other text is read as `NotDrawn`;
 /// - the characters read back as each of the three values, written as they were, and each of the three wrong texts as `NotDrawn` for all three.
 #[test]
 fn a_requests_values_read_back_from_their_own_form_alone() {
@@ -140,8 +129,11 @@ fn a_requests_values_read_back_from_their_own_form_alone() {
     ];
     states.extend(wrong.iter().map(|characters| format!("acme_{characters}")));
     let read = RequestState::read(&format!("acme_{COUNTED}"));
+    let underscored = RequestState::read(&format!("acme_{EXAMPLE}")).unwrap();
 
     assert_eq!(read, Ok(asked().state));
+    assert_eq!(underscored.organisation(), &organisation("acme"));
+    assert_eq!(underscored.written(), format!("acme_{EXAMPLE}"));
     for text in states {
         assert_eq!(RequestState::read(&text), Err(NotDrawn), "{text}");
     }
