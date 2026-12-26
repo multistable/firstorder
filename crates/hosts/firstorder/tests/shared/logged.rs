@@ -32,9 +32,12 @@ pub(crate) fn logged(line: &str) -> Value {
     logged
 }
 
-/// Returns the engine's log line of a failure, as [`logged`] reads it: at `warn`, of the event (of a log line) `event` that failed, of `card` where it names one, with `code`.
-pub(crate) fn engine(event: &str, card: Option<CardId>, code: &str) -> Value {
+/// Returns the engine's log line of a failure, as [`logged`] reads it: at `warn`, of the event (of a log line) `event` that failed, of the organisation `org` and of `card` where it names one, with `code`.
+pub(crate) fn engine(event: &str, org: Option<&str>, card: Option<CardId>, code: &str) -> Value {
     let mut line = json!({"level": "WARN", "event": event, "outcome": "failed"});
+    if let Some(org) = org {
+        line["org"] = json!(org);
+    }
     if let Some(card) = card {
         line["card"] = json!(card.to_string());
     }
