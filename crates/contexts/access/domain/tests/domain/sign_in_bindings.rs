@@ -275,6 +275,39 @@ fn whoever_differs_in_one_thing_is_refused_for_it() {
     }
 }
 
+/// Of two members who were invited, each is bound by the code of their own invitation, and refused with the other's, in whatever order the members are found.
+///
+/// Scenario: the members numbered 2 and 3 are invited at noon, each at their own address and by a code of their own. A person proves the address of each in turn, and shows that member's code, then the other's; each with the two members in either order.
+///
+/// Expected behavior:
+/// - with the member's own code, that member is bound, and the line that is owed names them;
+/// - with the other's, which is good for the other, the person is refused as `Code`.
+#[test]
+fn a_member_is_bound_by_the_code_of_their_own_invitation_alone() {
+    let others = "other@example.com";
+    let (nines, _) = Invitation::made(&[9; 32], after(0));
+    let second = member(2, HERS, Binding::Invited(invitation()));
+    let third = member(3, others, Binding::Invited(nines));
+
+    for members in [[second.clone(), third.clone()], [third, second]] {
+        for (n, proven, own, another) in [(2, HERS, COUNTED, NINES), (3, others, NINES, COUNTED)] {
+            let asked = |shown| {
+                let claims = Claims {
+                    address: ClaimedAddress::Verified(address(proven)),
+                    ..right()
+                };
+                admitted_as(claims, Some(shown), &members, 60)
+            };
+            assert_eq!(
+                asked(own),
+                Ok(first_time(n, "Person-1")),
+                "{n}, {members:?}"
+            );
+            assert_eq!(asked(another), Err(NotAdmitted::Code), "{n}, {members:?}");
+        }
+    }
+}
+
 /// Whoever signs in for the first time with several things wrong is refused for the first, in one order.
 ///
 /// Scenario: a first time is asked at the second that the invitation ends, with everything wrong that can be at once: the address not verified, no member of it, and no code shown; then each thing is put right in turn, the first refused first, the member of the address being bound to another identity, then not invited, then invited.
