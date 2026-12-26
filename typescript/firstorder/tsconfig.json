@@ -8,5 +8,5 @@
     "declaration": true,
     "isolatedDeclarations": true
   },
-  "include": ["generate.ts", "src", "tests"]
+  "include": ["*.ts", "src", "tests"]
 }

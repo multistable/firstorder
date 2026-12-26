@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: Apache-2.0
+// The calls against the document of the endpoints that they are written from: each endpoint of the
+// repository's has one, and a document placed in a folder of its own is written as it says, or
+// refused. What a call sends, and what answers it, is held against the built program, by the tests
+// of `crates/hosts/firstorder`.
+import { readdir, readFile, writeFile } from "node:fs/promises";
+
+import { expect, test } from "vitest";
+
+import { called, generate } from "../generate.ts";
+import { header, placed, SIGHTING } from "./placed.ts";
+
+/** The repository's root. */
+const ROOT = new URL("../../../", import.meta.url);
+
+/** Returns what each match of a pattern in a text holds in its one group. */
+function matched(text: string, pattern: RegExp): string[] {
+  return [...text.matchAll(pattern)].map(([, found]) => found ?? "");
+}
+
+/** A body or an answer that is the root of the contract `seen.json`. */
+const seen = { content: { "application/json": { schema: { $ref: "seen.json" } } } };
+
+/** An endpoint in the form of those that the program publishes. */
+const EDIT = {
+  operationId: "deals.hand-back",
+  description: "Hands a deal back.",
+  security: [{ token: ["deal.hand-back"] }],
+  parameters: [
+    { $ref: "#/components/parameters/deal" },
+    { $ref: "#/components/parameters/dry-run" },
+    { $ref: "#/components/parameters/key" },
+  ],
+  requestBody: seen,
+  responses: { "200": seen },
+};
+
+/** Returns a document of one path, `/deals/{deal}`, whose method `post` is the endpoint given. */
+function document(endpoint: unknown): Record<string, unknown> {
+  return {
+    openapi: "3.1.0",
+    paths: { "/deals/{deal}": { post: endpoint } },
+    components: {
+      parameters: {
+        deal: {
+          name: "deal",
+          in: "path",
+          required: true,
+          description: "The deal.",
+          schema: { type: "string" },
+        },
+        "dry-run": {
+          name: "dry-run",
+          in: "query",
+          description: "How often it is tried.",
+          schema: { type: "integer" },
+        },
+        key: {
+          name: "idempotency-key",
+          in: "header",
+          required: true,
+          description: "The key.",
+          schema: { type: "string" },
+        },
+      },
+    },
+  };
+}
+
+/**
+ * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection.
+ *
+ * Scenario: the endpoints of `contracts/api.json` are listed by their names, beside the functions that the committed modules of `src/api/` export.
+ *
+ * Expected behavior:
+ * - each endpoint has the function of its name, `cards.hand-back` that of `handBack` in `cards.ts`, and no module exports another;
+ * - there are endpoints.
+ */
+test("each endpoint that the program publishes has a call", async () => {
+  const api = await readFile(new URL("contracts/api.json", ROOT), "utf8");
+  const names = matched(api, /"operationId": "([^"]+)"/gu).map((name) =>
+    name.replaceAll(/-(.)/gu, (_whole, first: string) => first.toUpperCase()),
+  );
+
+  const folder = new URL("typescript/firstorder/src/api/", ROOT);
+  const modules = await Promise.all(
+    (await readdir(folder)).map(async (file) => {
+      const text = await readFile(new URL(file, folder), "utf8");
+      const functions = matched(text, /^export function (\w+)/gmu);
+      return functions.map((name) => `${file.replace(/\.ts$/u, "")}.${name}`);
+    }),
+  );
+
+  expect(modules.flat().toSorted()).toEqual(names.toSorted());
+  expect(names.length).toBeGreaterThan(0);
+});
+
+/**
+ * The committed calls are what the document of the endpoints says now.
+ *
+ * Scenario: the calls are written again from the committed document.
+ *
+ * Expected behavior:
+ * - each module is the committed one, to the byte.
+ */
+test("the committed calls are what the document says", async () => {
+  const modules = await called();
+
+  const committed = await Promise.all(
+    modules.map(([path]) => readFile(new URL(path, ROOT), "utf8")),
+  );
+  expect(committed).toEqual(modules.map(([, text]) => text));
+});
+
+/**
+ * A call takes what its endpoint's document lists, each by the type of its contract, and sends each where the document says.
+ *
+ * Scenario: the calls of a document of one endpoint are written, which has a parameter in its path, one in its query that may be left out, one in a header, and a body and an answer of another contract's root.
+ *
+ * Expected behavior:
+ * - the parameters' module declares a type for each, the one that may be left out as an optional field;
+ * - the collection's module holds the call, named for its act, whose comment says what it does and the permission that it asks.
+ */
+test("a call is written from what its endpoint's document lists", async () => {
+  const place = await placed({ "seen.json": SIGHTING, "api.json": document(EDIT) });
+
+  const [parameters, deals] = await called(place);
+
+  expect(parameters).toEqual([
+    "calls/parameters.ts",
+    `${header("api.json")}
+/** The deal. */
+export interface Deal {
+  deal: string;
+}
+
+/** How often it is tried. */
+export interface DryRun {
+  dryRun?: number;
+}
+
+/** The key. */
+export interface Key {
+  key: string;
+}
+`,
+  ]);
+  expect(deals).toEqual([
+    "calls/deals.ts",
+    `${header("api.json")}
+import type * as seen from "../contracts/seen.ts";
+import { type Credentials, send } from "../send.ts";
+import type * as parameters from "./parameters.ts";
+
+/** Hands a deal back. It asks the permission \`deal.hand-back\`. */
+export function handBack(
+  credentials: Credentials,
+  at: parameters.Deal & parameters.DryRun & parameters.Key,
+  body: seen.Seen,
+): Promise<seen.Seen> {
+  return send(credentials, {
+    method: "POST",
+    path: "/deals/{deal}",
+    parts: { deal: at.deal },
+    headers: { "idempotency-key": at.key },
+    query: { "dry-run": at.dryRun },
+    body,
+  });
+}
+`,
+  ]);
+});
+
+/**
+ * What the document says in a form that the generator does not read fails, and is never left out of a call.
+ *
+ * Scenario: the calls are written of an endpoint with, in turn, a parameter of its own that no component holds, one that the document does not define, a body that is no JSON, an answer whose shape is written in place, no name, and no word on what it asks.
+ *
+ * Expected behavior:
+ * - each fails, and says the endpoint and what of it was not read.
+ */
+test.each([
+  ["a parameter of `POST /deals/{deal}`", { parameters: [{ name: "deal", in: "path" }] }],
+  ["which it does not define", { parameters: [{ $ref: "#/components/parameters/other" }] }],
+  [
+    "the shape of the body of `POST /deals/{deal}`",
+    { requestBody: { content: { "text/plain": {} } } },
+  ],
+  [
+    "the shape of the answer `200` of `POST /deals/{deal}`",
+    { responses: { "200": { content: { "application/json": { schema: { type: "object" } } } } } },
+  ],
+  ["the name of `POST /deals/{deal}`", { operationId: undefined }],
+  ["does not say what `POST /deals/{deal}` asks", { security: undefined }],
+])("a form that is not read is refused: %s", async (words, changed) => {
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "api.json": document({ ...EDIT, ...changed }),
+  });
+
+  await expect(called(place)).rejects.toThrow(words);
+});
+
+/**
+ * The generator keeps the folder of the calls as it keeps that of the types: it writes each module, finds one that is stale, and removes one that no endpoint is of.
+ *
+ * Scenario: the modules of a document are written twice; then the calls' module is changed by hand, and a module of another name is put beside it, and both are checked, then written again.
+ *
+ * Expected behavior:
+ * - the first run writes the types, the parameters and the calls, and the second nothing;
+ * - the check names the two as stale, and the last run writes the one and removes the other.
+ */
+test("a call's module that is stale or left over is found", async () => {
+  const place = await placed({ "seen.json": SIGHTING, "api.json": document(EDIT) });
+  const exit = process.exitCode;
+
+  const first = await generate(false, place);
+  const second = await generate(false, place);
+  await writeFile(new URL("calls/deals.ts", place.root), "// Changed.\n");
+  await writeFile(new URL("calls/gone.ts", place.root), "// Left over.\n");
+  const checked = await generate(true, place);
+  process.exitCode = exit;
+  const last = await generate(false, place);
+
+  expect(first).toEqual([
+    "wrote modules/seen.ts",
+    "wrote calls/parameters.ts",
+    "wrote calls/deals.ts",
+  ]);
+  expect(second).toEqual([]);
+  expect(checked.map((line) => line.split(":")[0])).toEqual([
+    "stale calls/deals.ts",
+    "stale calls/gone.ts",
+  ]);
+  expect(last).toEqual(["wrote calls/deals.ts", "removed calls/gone.ts"]);
+});

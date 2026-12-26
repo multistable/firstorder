@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Writes the package's types from the schemas of `contracts/`, a module for each, with a type
-// for the root and for each definition of the schema. It follows kinegraph's at d1a5293.
+// for the root and for each definition of the schema; and the calls from the document of the
+// endpoints, as `calls.ts` says. It follows kinegraph's at d1a5293.
 //
 // Run from the repository's root:
 //
 // - `pnpm --dir typescript/firstorder run generate` writes each file that is stale, and prints `wrote <path>`, and
-//   removes each module that no schema writes, and prints `removed <path>`;
+//   removes each module that no contract writes, and prints `removed <path>`;
 // - with `--check` it changes nothing, prints `stale <path>` with the command that mends it for each, and exits 1.
 //
 // A reference into another contract, `<file>.json` or `<file>.json#/$defs/<Name>`, is written as an
@@ -22,26 +23,22 @@
 // does a reference within a contract to any part but its root or a definition, which the compiler
 // reads where the reference stands.
 import { existsSync } from "node:fs";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 
 import { compile, type JSONSchema } from "json-schema-to-typescript";
 
+import { calls, DOCUMENT } from "./calls.ts";
 import { contained, isSchema, untitled } from "./parts.ts";
+import { type Imported, isElsewhere, named, type Place, resolved, rooted } from "./references.ts";
 
 const COMMAND = "pnpm --dir typescript/firstorder run generate";
-
-/** Where the generator reads and writes: a root, from which every path is named, the folder of the schemas, and the folder of the modules written from them. */
-export interface Place {
-  root: URL;
-  schemas: string;
-  modules: string;
-}
 
 /** The repository's own place. */
 const HERE: Place = {
   root: new URL("../../", import.meta.url),
   schemas: "contracts/",
   modules: "typescript/firstorder/src/contracts/",
+  calls: "typescript/firstorder/src/api/",
 };
 
 /** Returns each generated file, and the schema that it is written from: one for each contract but a document of OpenAPI, which says so in its `openapi` and is no schema. */
@@ -61,21 +58,21 @@ export async function files(place: Place = HERE): Promise<{ path: string; schema
   }));
 }
 
-/** Returns each module of the folder of generated files that no schema writes now, such as one whose schema moved. */
-export async function orphans(place: Place = HERE): Promise<string[]> {
-  const owed = new Set((await files(place)).map(({ path }) => path));
-  const names = await readdir(new URL(place.modules, place.root));
-  const modules = names
-    .filter((name) => name.endsWith(".ts"))
-    .map((name) => `${place.modules}${name}`);
-  return modules.filter((path) => !owed.has(path)).toSorted();
+/** Returns the path of each module that a folder of a place holds, or none where it has no such folder. */
+async function held(place: Place, folder: string): Promise<string[]> {
+  const at = new URL(folder, place.root);
+  const names = existsSync(at) ? await readdir(at) : [];
+  return names.filter((name) => name.endsWith(".ts")).map((name) => `${folder}${name}`);
 }
 
-/** Returns the name of a definition's type: `card.created` is `CardCreated`. */
-export function named(key: string): string {
-  return key.replaceAll(/(?:^|[^A-Za-z0-9]+)([A-Za-z0-9])/gu, (_whole, first: string) =>
-    first.toUpperCase(),
-  );
+/** Returns each module of the two folders of generated files that no contract writes now, such as one whose schema moved. */
+export async function orphans(place: Place = HERE): Promise<string[]> {
+  const owed = new Set([
+    ...(await files(place)).map(({ path }) => path),
+    ...(await calls(place)).keys(),
+  ]);
+  const modules = [...(await held(place, place.modules)), ...(await held(place, place.calls))];
+  return modules.filter((path) => !owed.has(path)).toSorted();
 }
 
 /**
@@ -116,49 +113,6 @@ function declarations(text: string): Map<string, string> {
   return found;
 }
 
-/**
- * A type that a module imports from the module of another contract: the reference that names it,
- * that module, the type's name there, and the name that it goes by here. That is its own name, or,
- * where a type of this module goes by it already, its name in the module's namespace, as
- * `refusal.Refusal`.
- */
-interface Imported {
-  reference: string;
-  contract: string;
-  module: string;
-  space: string;
-  name: string;
-  local: string;
-}
-
-/** The two forms of a reference into another contract, which stands in the same folder. */
-const ELSEWHERE = /^(?<file>[\w.-]+\.json)(?:#\/\$defs\/(?<key>[^/]+))?$/u;
-
-/** A name that TypeScript takes for a namespace, as far as its letters go. */
-const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
-
-/** The words that TypeScript reserves, which no namespace may be named. */
-const RESERVED = new Set(
-  [
-    "await break case catch class const continue debugger default delete do else enum export",
-    "extends false finally for function if implements import in instanceof interface let new null",
-    "package private protected public return static super switch this throw true try typeof var",
-    "void while with yield",
-  ]
-    .join(" ")
-    .split(" "),
-);
-
-/** Returns whether a schema is a reference into another contract, and nothing beside it. */
-function isElsewhere(node: unknown): node is { $ref: string } {
-  return (
-    isSchema(node) &&
-    Object.keys(node).length === 1 &&
-    typeof node.$ref === "string" &&
-    !node.$ref.startsWith("#")
-  );
-}
-
 /** Returns each reference into another contract that a schema holds, once. */
 function elsewhere(node: unknown, found: Set<string> = new Set()): Set<string> {
   if (isElsewhere(node)) {
@@ -171,10 +125,18 @@ function elsewhere(node: unknown, found: Set<string> = new Set()): Set<string> {
   return found;
 }
 
-/** Returns the schema with each reference into another contract written as the name of the type that it imports. */
+/** Returns whether a part of a schema is a description alone, which states no shape. A map of fields whose one field is named `description` is none, since what it holds there is a schema and no text. */
+function isShapeless(node: unknown): node is JSONSchema {
+  return isSchema(node) && Object.keys(node).length === 1 && typeof node.description === "string";
+}
+
+/** Returns the schema with each reference into another contract written as the name of the type that it imports, and each part that states no shape as `unknown`, which the compiler would take for an object. */
 function imported(node: unknown, names: Map<string, string>): unknown {
   if (isElsewhere(node)) {
     return { tsType: names.get(node.$ref) };
+  }
+  if (isShapeless(node)) {
+    return { ...node, tsType: "unknown" };
   }
   if (Array.isArray(node)) {
     return node.map((item) => imported(item, names));
@@ -184,64 +146,6 @@ function imported(node: unknown, names: Map<string, string>): unknown {
   }
   const entries = Object.entries(node).map(([key, value]) => [key, imported(value, names)]);
   return Object.fromEntries(entries);
-}
-
-/** Returns the name of the type that the generator writes for a schema's root: that of its title, or of its file. */
-function rooted(read: JSONSchema, schema: string): string {
-  const title = typeof read.title === "string" ? read.title : undefined;
-  return named(title ?? schema.replaceAll(/^.*\/|\.json$/gu, ""));
-}
-
-/**
- * Returns the type that a reference of `schema` into another contract names, as that contract's
- * module names it; or fails, with the contract and the reference. A definition that is such a
- * reference alone is followed on, so that two that name one another, and so name no type, fail.
- */
-async function resolved(
-  place: Place,
-  schema: string,
-  reference: string,
-  seen: string[] = [],
-): Promise<Imported> {
-  const fails = (why: string): Error =>
-    new Error(`\`${schema}\` refers to \`${reference}\`: ${why}`);
-  const form = ELSEWHERE.exec(reference)?.groups;
-  const file = form?.["file"];
-  if (file === undefined) {
-    throw fails(
-      "a reference into another contract is `<file>.json` or `<file>.json#/$defs/<Name>`",
-    );
-  }
-  const target = `${place.schemas}${file}`;
-  const at = new URL(target, place.root);
-  if (!existsSync(at)) {
-    throw fails(`\`${target}\` does not exist`);
-  }
-  const read: unknown = JSON.parse(await readFile(at, "utf8"));
-  const key = form?.["key"];
-  const all: unknown = isSchema(read) ? read["$defs"] : undefined;
-  // A definition is one of the contract's own keys, and never a name that every object answers to, as `constructor`.
-  const defined = isSchema(all) && key !== undefined && Object.hasOwn(all, key);
-  const definition: unknown = key === undefined ? read : defined ? all[key] : undefined;
-  if (!isSchema(read) || definition === undefined) {
-    throw fails(`\`${target}\` defines no \`${key ?? "root"}\``);
-  }
-  const whole = key === undefined ? target : `${target}#/$defs/${key}`;
-  if (seen.includes(whole)) {
-    throw fails(`it leads back to itself, through ${seen.join(" and ")}, and so names no type`);
-  }
-  if (isElsewhere(definition)) {
-    await resolved(place, target, definition.$ref, [...seen, whole]);
-  }
-  const name = key === undefined ? rooted(read, target) : named(key);
-  const base = file.replace(/\.json$/u, "");
-  const space = named(base).replace(/^./u, (first) => first.toLowerCase());
-  if (!IDENTIFIER.test(space) || RESERVED.has(space)) {
-    throw fails(
-      `the name of \`${target}\` gives its module the namespace \`${space}\`, which TypeScript takes for no name: rename the contract`,
-    );
-  }
-  return { reference, contract: target, module: `./${base}.ts`, space, name, local: name };
 }
 
 /** Fails where two contracts that a schema imports from would go by one namespace, as `card-x.json` and `card_x.json` both would by `cardX`, naming both. */
@@ -351,6 +255,13 @@ function merged(parts: [string, string][], root: string, types: Set<string>): Ma
   return kept;
 }
 
+/** Returns the header of a generated file, which names the contract that it is written from. */
+function banner(contract: string): string {
+  return `// SPDX-License-Identifier: Apache-2.0
+// Written from \`${contract}\`, and never by hand, by:
+//     ${COMMAND}`;
+}
+
 /** Returns the types that a schema states, as its generated file holds them: what it imports from other contracts, its root's type, and a type for each of its definitions, each once. */
 export async function written(schema: string, place: Place = HERE): Promise<string> {
   const raw: unknown = referenced(JSON.parse(await readFile(new URL(schema, place.root), "utf8")));
@@ -394,27 +305,18 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
   for (const { local } of imports.filter((one) => !one.local.includes("."))) {
     kept.delete(local);
   }
-  const banner = `// SPDX-License-Identifier: Apache-2.0
-// Written from \`${schema}\`, and never by hand, by:
-//     ${COMMAND}`;
-  return `${[banner, ...headed(taken), ...kept.values()].join("\n\n")}\n`;
+  return `${[banner(schema), ...headed(taken), ...kept.values()].join("\n\n")}\n`;
 }
 
-/** Returns whether the committed text, or none where the file does not exist, is not what its schema says now. */
+/** Returns whether the committed text, or none where the file does not exist, is not what its contract says now. */
 export function stale(committed: string | undefined, text: string): boolean {
   return committed !== text;
 }
 
 /** Writes a file where it is stale, or with `check` only finds that it is. Returns the line that says so, or none. */
-async function renew(
-  check: boolean,
-  path: string,
-  schema: string,
-  place: Place,
-): Promise<string[]> {
+async function renew(check: boolean, path: string, text: string, place: Place): Promise<string[]> {
   const at = new URL(path, place.root);
   const committed = existsSync(at) ? await readFile(at, "utf8") : undefined;
-  const text = await written(schema, place);
   if (!stale(committed, text)) {
     return [];
   }
@@ -422,11 +324,12 @@ async function renew(
     process.exitCode = 1;
     return [`stale ${path}: run \`${COMMAND}\`, and commit what it writes`];
   }
+  await mkdir(new URL("./", at), { recursive: true });
   await writeFile(at, text);
   return [`wrote ${path}`];
 }
 
-/** Removes a module that no schema writes, or with `check` only finds it. Returns the line that says so. */
+/** Removes a module that no contract writes, or with `check` only finds it. Returns the line that says so. */
 async function removed(check: boolean, path: string, place: Place): Promise<string> {
   if (check) {
     process.exitCode = 1;
@@ -436,12 +339,20 @@ async function removed(check: boolean, path: string, place: Place): Promise<stri
   return `removed ${path}`;
 }
 
-/** Writes each module that is stale and removes each that no schema writes, or with `check` only finds them. Returns the lines that say so. */
+/** Returns each module of the calls, by its path, as its generated file holds it. */
+export async function called(place: Place = HERE): Promise<[string, string][]> {
+  const head = banner(`${place.schemas}${DOCUMENT}`);
+  return [...(await calls(place))].map(([path, text]) => [path, `${head}\n\n${text}`]);
+}
+
+/** Writes each module that is stale and removes each that no contract writes, or with `check` only finds them. Returns the lines that say so. */
 export async function generate(check: boolean, place: Place = HERE): Promise<string[]> {
-  const listed = await files(place);
-  const said = await Promise.all(
-    listed.map(({ path, schema }) => renew(check, path, schema, place)),
-  );
+  const types = (await files(place)).map(async ({ path, schema }): Promise<[string, string]> => [
+    path,
+    await written(schema, place),
+  ]);
+  const modules = [...(await Promise.all(types)), ...(await called(place))];
+  const said = await Promise.all(modules.map(([path, text]) => renew(check, path, text, place)));
   const left = await Promise.all((await orphans(place)).map((path) => removed(check, path, place)));
   return [...said.flat(), ...left];
 }

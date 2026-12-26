@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// What carries each call of `src/api/` to the server, once, and reads what answered it. It tries
+// nothing twice, follows no answer elsewhere and keeps nothing: what to do about a refusal, or
+// about a call that has no answer, is the caller's to decide.
+
+/** Where the server is, and the token that it knows the caller by, as `serve --first-token` writes them. */
+export interface Credentials {
+  /** The server's address, as `http://127.0.0.1:7171`. */
+  url: string;
+  /** The caller's token, which goes to that address alone. */
+  token: string;
+}
+
+/** One call of an endpoint, as its function in `src/api/` makes it. */
+export interface Call {
+  /** The endpoint's method. */
+  method: string;
+  /** The endpoint's path, whose parts in braces `parts` fills. */
+  path: string;
+  /** What fills each part of the path, by its name there. */
+  parts: Record<string, string>;
+  /** What the call sends in its headers beside the token, by the header's name. */
+  headers?: Record<string, string>;
+  /** What the query holds, by its name there. One that the caller left out is not sent. */
+  query?: Record<string, number | string | undefined>;
+  /** What the call sends as its body, written as JSON. */
+  body?: unknown;
+}
+
+/**
+ * Why a call has no answer of the server's: no request can carry it, so nothing was sent; nothing
+ * answered; or what answered is no envelope, as a gateway's own page, and `status` is then its
+ * status. The first two have no status, and are told apart by `cause`: absent where nothing was
+ * sent, and the failure below where nothing answered. A command that has no answer may have been
+ * written all the same: sent again under the same key, it is written once.
+ */
+export class Unanswered extends Error {
+  override readonly name = "Unanswered";
+  /** The HTTP status of what answered, where something did. In a browser it is 0 for a redirect, which is not followed and whose own status the browser keeps to itself. */
+  readonly status: number | undefined;
+
+  constructor(message: string, status?: number, options?: ErrorOptions) {
+    super(message, options);
+    this.status = status;
+  }
+}
+
+/** Returns the request of a call, or fails where none can carry it to its endpoint: a value that no header or no address holds, or a part of the path that is `.` or `..`, by which an address would name another endpoint. */
+function requested({ url, token }: Credentials, call: Call): Request {
+  const path = call.path.replaceAll(/\{([^{}]+)\}/gu, (_whole, name: string) =>
+    encodeURIComponent(call.parts[name] ?? ""),
+  );
+  const at = new URL(`${url.replace(/\/$/u, "")}${path}`);
+  if (!at.pathname.endsWith(path)) {
+    throw new Unanswered("The address would name another endpoint.");
+  }
+  for (const [name, value] of Object.entries(call.query ?? {})) {
+    if (value !== undefined) {
+      at.searchParams.set(name, String(value));
+    }
+  }
+  const headers = new Headers({ ...call.headers, authorization: `Bearer ${token}` });
+  if (call.body !== undefined) {
+    headers.set("content-type", "application/json");
+  }
+  return new Request(at, {
+    method: call.method,
+    headers,
+    body: call.body === undefined ? null : JSON.stringify(call.body),
+    cache: "no-store",
+    redirect: "manual",
+  });
+}
+
+/** Returns whether what answered is an envelope: a result or a refusal, each with the command that it answers. */
+function isEnvelope(read: unknown): boolean {
+  return (
+    typeof read === "object" &&
+    read !== null &&
+    "command" in read &&
+    "ok" in read &&
+    ((read.ok === true && "result" in read) || (read.ok === false && "error" in read))
+  );
+}
+
+/**
+ * Carries a call to the server once, and returns the envelope that answered it, a result or a
+ * refusal, whatever its HTTP status. It fails with `Unanswered` where no envelope answered.
+ */
+export async function send<Answer>(credentials: Credentials, call: Call): Promise<Answer> {
+  let request: Request;
+  try {
+    request = requested(credentials, call);
+  } catch {
+    // The error is not passed on as the cause: its words can hold the token.
+    throw new Unanswered(
+      "The call holds what no request of HTTP can carry to its endpoint, so nothing was sent.",
+    );
+  }
+  let response: Response;
+  try {
+    response = await fetch(request);
+  } catch (error) {
+    throw new Unanswered("Nothing answered the call.", undefined, { cause: error });
+  }
+  const { status } = response;
+  let read: unknown;
+  try {
+    read = await response.json();
+  } catch (error) {
+    throw new Unanswered("What answered the call is no envelope.", status, { cause: error });
+  }
+  if (!isEnvelope(read)) {
+    throw new Unanswered("What answered the call is no envelope.", status);
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what an envelope of the server's holds is the contract's to say, which its own tests hold it to, and is not judged again here
+  return read as Answer;
+}

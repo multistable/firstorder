@@ -90,7 +90,7 @@ The families that one row each states here, every one a single rule but LOG, who
 | **A log line says what happened in fields, through the one logger,** so that it can be searched and counted, and holds no free text | a macro of `tracing`, with a dotted `event`, ids and codes as fields, and a failure logged once, where it is handled | [`crates/hosts/firstorder/src/logging/engine.rs`](../../../crates/hosts/firstorder/src/logging/engine.rs) | the family LOG, each rule as `cargo xtask explain` says |
 | **The clock is a value that the code is handed, and nothing sleeps,** so that a test ends the same way on every machine | take the time as a parameter; wait on an event | the list of [`clippy.toml`](../../../clippy.toml) | `disallowed_methods` |
 | **Policy and settings are values that a caller passes,** never a global and never a default that the code reads for itself | a parameter, from the host down | | review |
-| **A generated file is never edited by hand,** so that its source stays the one place to change | change the types of `crates/wire`, run `cargo xtask gen`, and commit what it writes | [`contracts/describe.json`](../../../contracts/describe.json) | the check `gen`, which runs `cargo xtask gen --check` |
+| **A generated file is never edited by hand,** so that its source stays the one place to change | change the types of `crates/wire`, or its table of the endpoints, run `cargo xtask gen`, and commit what it writes | [`contracts/describe.json`](../../../contracts/describe.json) | the check `gen`, which runs `cargo xtask gen --check` |
 | **A clone of a shared pointer says so,** so that a cheap clone is told from a deep one | `Arc::clone(&x)`, never `x.clone()` | | `clone_on_ref_ptr` |
 
 ## Pointers
