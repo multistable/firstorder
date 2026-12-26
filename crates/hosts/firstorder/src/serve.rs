@@ -213,7 +213,7 @@ async fn beside(
 async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refused>> {
     // Which database role each part logs in as, `charts/AGENTS.md` says. Both run as the one
     // role that the server connects as, the migrations' role, until each runs as a database
-    // role of its own, so access's migrations are told that role for each.
+    // role of its own, so access's migrations and the board's are told that role for each.
     let role = database.role();
     let roles = DatabaseRoles {
         callers: &role,
@@ -222,7 +222,7 @@ async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refu
     access_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unkept(failure, address, "Access's migrations", COMMAND))?;
-    board_infrastructure::migrate(database)
+    board_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unstored(failure, address, "The board's migrations", COMMAND))?;
     flow_infrastructure::migrate(database, roles)
