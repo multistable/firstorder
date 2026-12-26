@@ -1,0 +1,5 @@
+[ty/invalid-assignment] python/a (b), c/typed.py:6: Object of type `str` is not assignable to `int` a (b), c/typed.py:6:9: Declared type. — fix: See `invalid-assignment`.
+[ty/unsupported-operator] python/a (b), c/typed.py:6: Operator `+` is not supported between objects of type `Literal["three"]` and `Literal[3]` a (b), c/typed.py:6:26: Has type `Literal["three"]` a (b), c/typed.py:6:36: Has type `Literal[3]`. — fix: See `unsupported-operator`.
+[ty/invalid-syntax] python/broken.py:1: Expected a parameter or the end of the parameter list. — fix: Correct the code where the message points, as it says.
+[ty/redundant-cast] python/planted/redundant-cast/planted.py:13: Value is already of type `int`. — fix: Remove the redundant `cast`.
+[ty/unused-ignore-comment] python/planted/unused-ignore-comment/planted.py:8: Unused `ty: ignore` directive. — fix: Remove the unused suppression comment.
