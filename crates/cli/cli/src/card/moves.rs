@@ -6,7 +6,7 @@ use wire::board::{CommentId, Committed, Move, Role};
 use wire::{Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
-use crate::card::{Made, Sending, Unsent, refusing, roles};
+use crate::card::{EXPECTED, Made, Sending, Unsent, roles, unread};
 use crate::commands::{Command, Effect};
 use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread};
 
@@ -20,14 +20,14 @@ pub(crate) const CARD_MOVE: Command = Command {
     level: Level::Zero,
     examples: &[
         "card move ABC-1 working",
-        "card move --key k1 ABC-1 done --cites 7",
+        "card move --key k1 ABC-1 done --cites 0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f",
     ],
     given: "and one card and a role",
     form: Form {
         places: Places::These(&[Place::any("card"), MOVED_TO]),
         flags: &[
-            Flag::valued("--cites"),
-            Flag::valued("--expect"),
+            Flag::valued("--cites").read_by(|word| word.parse::<CommentId>().is_ok()),
+            EXPECTED,
             Flag::valued("--key"),
         ],
         either: None,
@@ -63,12 +63,13 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     };
     sending.sent(program, |_| {
         let cites = given.value("--cites").map(str::parse::<CommentId>);
-        let refusing = refusing(
+        let unread = unread(
+            "The value of `--cites` is no comment's id: an id is a UUID.",
             "Give `--cites` the id of a comment on the card, as its card view lists it under `comments`.",
         );
         let cites = cites
             .transpose()
-            .map_err(|refusal| Unsent::Look(refusing(refusal)))?;
+            .map_err(|refusal| Unsent::Look(unread(refusal)))?;
         Ok(Made {
             command: wire::board::Command::Move(Move { to, cites }),
             ids: Vec::new(),
