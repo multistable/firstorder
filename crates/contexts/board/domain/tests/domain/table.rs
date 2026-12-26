@@ -154,6 +154,7 @@ fn card_command(name: &str) -> Option<Command> {
             board: None,
             from: None,
             take: None,
+            channel: None,
         }),
         "edit" => Command::Edit(Edit {
             title: Some("The export drops its last line".to_owned()),

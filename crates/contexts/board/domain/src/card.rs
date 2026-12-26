@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use wire::board::{
-    ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, CheckSet, Closing, CommentId,
-    FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role, TagAdded, TagName,
-    Via,
+    ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet, Closing,
+    CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role,
+    TagAdded, TagName, Via,
 };
 use wire::{Open, Time};
 
@@ -34,6 +34,10 @@ pub struct Card {
     pub reporter: ActorId,
     /// The actor that created it.
     pub creator: ActorId,
+    /// The channel that it came through: `direct` where its first line, which an earlier program wrote, names none.
+    pub channel: ChannelId,
+    /// Who answers for what it asks, and for whether the outcome is right: its reporter where its first line, which an earlier program wrote, names no one.
+    pub owner: ActorId,
     /// Who answers for its work. Absent until someone is given it.
     pub engineer: Option<ActorId>,
     /// Who may act on it.

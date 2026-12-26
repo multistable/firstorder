@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod conflicts;
 #[cfg(test)]
+mod owners;
+#[cfg(test)]
 mod split;
 #[cfg(test)]
 mod tags;
@@ -57,6 +59,8 @@ fn piece(n: u128, title: &str, number: u32) -> Written {
             holder: Open::Known(Holder::Program),
             role: Open::Known(Role::Working),
             from: Some(card_id()),
+            channel: Some("direct".parse().unwrap()),
+            owner: Some(reporter()),
         }),
     }
 }
@@ -66,7 +70,7 @@ fn piece(n: u128, title: &str, number: u32) -> Written {
 /// Scenario: the bug, working, is split by an engineer into pieces 101 and 102, with the number 7 given; the bug closed as merged is split the same way.
 ///
 /// Expected behavior:
-/// - the open bug's split writes `card.split` of both pieces about the bug, then `card.created` of piece 101, numbered 7, and of piece 102, numbered 8, each about itself, in the bug's role, with its board, type, priority, reporter, engineer and holder, grown out of it;
+/// - the open bug's split writes `card.split` of both pieces about the bug, then `card.created` of piece 101, numbered 7, and of piece 102, numbered 8, each about itself, in the bug's role, with its board, channel, type, priority, reporter, owner, engineer and holder, grown out of it;
 /// - the closed bug's split is refused `no_such_move`.
 #[test]
 fn a_split_makes_numbered_pieces_of_an_open_card_alone() {
@@ -195,6 +199,7 @@ fn create_tagged(tags: &[&str]) -> Command {
         board: None,
         from: None,
         take: None,
+        channel: None,
     })
 }
 

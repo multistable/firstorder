@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the tests build their cases from: ids by number, a time, a board whose bugs wait for a yes and whose questions do not, callers of each sort, and a card made by its own commands.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Declared, Engineer, Given, Presence, decide, decide_platform, evolve,
+    Attempt, Author, Card, Channel, Declared, Engineer, Given, OwnedBy, Presence, decide,
+    decide_platform, evolve,
 };
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
@@ -49,12 +50,17 @@ pub(crate) fn reporter() -> ActorId {
     id(3)
 }
 
+/// The owner of the board's channel `direct`, who sends nothing in any test.
+pub(crate) fn steward() -> ActorId {
+    id(40)
+}
+
 /// The card of the tests.
 pub(crate) fn card_id() -> CardId {
     id(100)
 }
 
-/// Returns the given facts: a board whose bugs wait for a yes and whose questions do not, with a reopen window of 14 days; two engineers, the first present; the number 7.
+/// Returns the given facts: a board whose bugs wait for a yes and whose questions do not, with a reopen window of 14 days; its channel `direct`, the steward's, whose rule gives a card to its reporter; both engineers, the reporter and the steward as those who may own a card; two engineers, the first present; the number 7.
 pub(crate) fn given() -> Given {
     let board = serde_json::from_value(json!({
         "id": "fo",
@@ -66,6 +72,12 @@ pub(crate) fn given() -> Given {
     .unwrap();
     Given {
         board,
+        channels: vec![Channel {
+            id: "direct".parse().unwrap(),
+            owner: Some(steward()),
+            owned_by: OwnedBy::Reporter,
+        }],
+        may_own: BTreeSet::from([ada(), grace(), reporter(), steward()]),
         tags: BTreeMap::new(),
         from_reporter: None,
         number: NonZeroU32::new(7).unwrap(),
@@ -205,6 +217,7 @@ pub(crate) fn create_bug() -> Command {
         board: None,
         from: None,
         take: None,
+        channel: None,
     })
 }
 

@@ -1,6 +1,6 @@
 # The chart of a cell
 
-This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the threat model](../../docs/security/threat-model.md) defines. firstorder is not ready for use, and no release of this chart is published. The chart is written ahead of the program: the commands that it runs are not all built yet, and [what it assumes](#what-it-assumes) says which.
+This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. firstorder is not ready for use, and no release of this chart is published. The chart is written ahead of the program: the commands that it runs are not all built yet, and [what it assumes](#what-it-assumes) says which.
 
 ```sh
 helm template firstorder charts/firstorder --values cell.yaml
@@ -15,7 +15,7 @@ Two Deployments of one image, each with a service account of its own:
 
 What keeps them up: the pods of each part are spread over the cluster's nodes, no two of one roll-out on one node where the cluster has a node for each, so that, with two or more of a part, a node that is lost leaves one of it at the least, and with one front, which `front.replicas` may give, a drain or a lost node takes it until it is placed again; and a disruption budget for each part lets a drain take one of its pods at a time, and a pod that is not ready all the same, so that one that never starts holds up no drain. Each pod asks for the share of the processor and the memory that `<part>.resources` gives, and memory asked for is memory's limit, so that no request is above its limit, and a pod is stopped past it; no limit is put on the processor.
 
-Before them, at each install and upgrade, **the job before a roll-out**, `migrate`, under a service account of its own. It brings the database's tables to the program's shape, and makes each organisation of `organisations` that is missing, with its first admin. It is a hook of Helm: where it fails, the release fails and no Deployment changes. Its service account and the list of organisations that it reads are hooks too, made just before it, and the last job is kept until the next roll-out's replaces it. Helm removes none of the three when the release is removed: a hook is no object of the release, and each is kept until the next roll-out replaces it, since a hook deleted sooner would take the job's own lines with it.
+Before them, at each install and upgrade, **the job before a roll-out**, `migrate`, under a service account of its own. It brings the database's tables to the program's shape, and makes each organisation of `organisations` that is missing, with its first admin. It is a hook of Helm: where it fails, the release fails and no Deployment changes. Its service account, the list of organisations that it reads and its network policy are hooks too, made just before it, and the last job is kept until the next roll-out's replaces it. Helm removes none of the four when the release is removed: a hook is no object of the release, and each is kept until the next roll-out replaces it, since a hook deleted sooner would take the job's own lines with it.
 
 Each pod runs under the `restricted` profile of the cluster's pod standards: as the image's own user, 65532, with a root that it cannot write, no capability, the runtime's default system calls, and no token of the cluster's API.
 
@@ -53,7 +53,7 @@ The render fails where two of these values name one key of one Secret, so that n
 The chart takes the database's address, the certificate of the authority that signs its server's, and the cell's three database roles, and makes no database role, no database and no Secret: each is the deployment's.
 
 - **The address** asks for TLS that checks the server's name, `sslmode=verify-full`, and names no user and no password. Each workload logs in at it as its own database role, with the authority's certificate, which is mounted from a ConfigMap that exists, as its `sslrootcert`.
-- **Each workload logs in as its own database role, and is given no other's login:** the job before a roll-out as the migrations' database role, which owns the tables, the front as the front's, and the engine as the engine's. The job names the front's database role and the engine's to the migrations. The render fails where two database roles are given one name, or read their passwords from one key of one Secret.
+- **Each workload logs in as its own database role, and is given no other's login:** the job before a roll-out as the migrations' database role, which owns the tables, the front as the front's, and the engine as the engine's. The job names the callers' database role, the front's, and the platform's, the engine's, to the migrations. The render fails where two database roles are given one name, or read their passwords from one key of one Secret.
 - **A database role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the database role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the database role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a file of values that switches a database role's login to `token` also sets that database role's `password` to null, as `ci/values/cell.yaml` does.
 
 ## The values
@@ -101,11 +101,13 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | the variable `PGPASSWORD`, to a workload whose database role logs in by password | yes |
 | `--database-login password`, `--database-login token`, to each part and to `migrate` | no |
 | `migrate` | no |
-| `--front-role <name>`, `--engine-role <name>`, to `migrate` | no |
+| `--callers-role <name>`, `--platform-role <name>`, to `migrate` | no |
 | `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | no |
 | `--delivery-secret <file>`, to the front; `--client-secret <file>`, to the engine | no |
 
 The keys that live in the cloud's key service are to come, each with the change to the program that first uses it, and the chart names none of them yet: the key that signs attempt tokens and gateway tokens, the front's; the forge's app's private key, and the key that signs work orders, the engine's; and, with the first desk, the desks' secrets and the key that seals what the engine keeps. So is the front's way out to the sign-in issuer and to the key service, which its policy does not name yet; and so is the way out at port 443 to the cloud's token service, which a login by `token` needs where the cloud gives the workload its role by web identity, and which the front's policy and the job's do not name yet.
+
+Where the cloud gives a workload its role by web identity, the workload's service account carries an annotation that names the role, for which the chart has no value yet. The job's service account is a hook, made again at each roll-out, so an annotation added to it by hand does not last.
 
 What the program checks, and the schema cannot: `migrate` refuses two organisations of one id when it reads them. That is not built either.
 
