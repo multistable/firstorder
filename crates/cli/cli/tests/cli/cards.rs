@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
+//! The card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
+
+mod refused;
+mod sent;
 
 use client::testing::Answering;
 use client::{Filed, Response, Stop, found};
