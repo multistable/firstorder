@@ -5,9 +5,12 @@
 mod default;
 #[cfg(test)]
 mod limits;
+#[cfg(test)]
+mod settings;
 
 use firstorder_wire::Sample;
 use firstorder_wire::access::Kind;
+use firstorder_wire::object::SettingsSpec;
 use firstorder_wire::policy::{
     Acceptance, ActorName, Boards, Limits, People, Repositories, Requirement, Setter, Tags,
 };
@@ -57,13 +60,6 @@ linear = "ada-in-linear"
 email = "alan@example.com"
 name = "Alan"
 role = "reporter"
-
-[working]
-days = ["monday", "tuesday", "wednesday", "thursday", "friday"]
-zone = "Europe/London"
-
-[reminders]
-unseen_after_hours = 24
 "#;
 
 /// The tags file that the sample of [`Tags`] is.
@@ -123,6 +119,12 @@ applied_by = "apply/"
 const LIMITS: &str = r#"
 [turn]
 least_dollars = "1.50"
+"#;
+
+/// The settings file that the second sample of [`SettingsSpec`] is.
+pub(crate) const SETTINGS: &str = r#"
+working_days = ["monday", "tuesday"]
+unseen_ask_after_hours = 4
 "#;
 
 /// Returns the refusal's message of reading `text` as a `T`, which must be refused.
@@ -215,10 +217,10 @@ fn one_tag(line: &str) -> String {
 
 /// Each file of the policy reads as written, and a key left out means what its type says.
 ///
-/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, a repositories file of three repositories, the last of which names its apply, and a limits file that says the least that a turn may start with, are each read; then an empty repositories file.
+/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, a repositories file of three repositories, the last of which names its apply, a limits file that says the least that a turn may start with, and a settings file that gives the working days and the hours of an ask, are each read; then an empty repositories file.
 ///
 /// Expected behavior:
-/// - each reads as its type's sample, the board shown, the tags that leave out `set_by`, `require` and `fake` with none, and the least a dollar and a half;
+/// - each reads as its type's sample, the board shown, the tags that leave out `set_by`, `require` and `fake` with none, the least a dollar and a half, and the settings with no name and no zone;
 /// - the repositories in the file's order, the first merged through a queue and the last applied by the statuses that begin `apply/`; and the empty file as no repository.
 #[test]
 fn each_file_reads_as_written() {
@@ -243,11 +245,15 @@ fn each_file_reads_as_written() {
         toml::from_str::<Limits>(LIMITS).unwrap(),
         Limits::samples()[1]
     );
+    assert_eq!(
+        toml::from_str::<SettingsSpec>(SETTINGS).unwrap(),
+        SettingsSpec::samples()[1]
+    );
 }
 
 /// A misspelt key refuses its whole file, so that a misspelt rule is never read as no rule.
 ///
-/// Scenario: each file is read with one key misspelt: the board's reopen window, a person's email, the working week's zone, a tag's route's cap, a tag's requirement's stage, and a runner's steps.
+/// Scenario: each file is read with one key misspelt: the board's reopen window, a person's email, the settings' working days, a tag's route's cap, a tag's requirement's stage, and a runner's steps.
 ///
 /// Expected behavior:
 /// - each file is refused, and the refusal names the misspelt key.
@@ -263,8 +269,8 @@ fn a_misspelt_key_refuses_its_whole_file() {
             "e_mail",
         ),
         (
-            refused::<People>(&PEOPLE.replace("zone", "timezone")),
-            "timezone",
+            refused::<SettingsSpec>(&SETTINGS.replace("working_days", "days")),
+            "days",
         ),
         (refused::<Tags>(&TAGS.replace("cap_per_day", "cap")), "cap"),
         (refused::<Tags>(&TAGS.replace("steps", "turns")), "turns"),
@@ -280,11 +286,11 @@ fn a_misspelt_key_refuses_its_whole_file() {
 
 /// A key that no type knows refuses its whole file in every table of it, so that a rule written in the wrong place is never read as no rule.
 ///
-/// Scenario: in each table of the five sample files but the two whose keys are names, a board's types and the declared tags, a key of its own is planted in turn, and the file is read.
+/// Scenario: in each table of the six sample files but the two whose keys are names, a board's types and the declared tags, a key of its own is planted in turn, and the file is read.
 ///
 /// Expected behavior:
 /// - each planting is refused, and its refusal names the planted key;
-/// - the board file holds 14 such tables, the people file 6, the tags file 17, the repositories file 4 and the limits file 2.
+/// - the board file holds 14 such tables, the people file 4, the tags file 17, the repositories file 4, the limits file 2 and the settings file 1.
 #[test]
 fn a_key_planted_in_any_table_refuses_its_file() {
     assert_eq!(
@@ -294,8 +300,9 @@ fn a_key_planted_in_any_table_refuses_its_file() {
             plant_in_each_table::<Tags>(TAGS),
             plant_in_each_table::<Repositories>(REPOSITORIES),
             plant_in_each_table::<Limits>(LIMITS),
+            plant_in_each_table::<SettingsSpec>(SETTINGS),
         ],
-        [14, 6, 17, 4, 2]
+        [14, 4, 17, 4, 2, 1]
     );
 }
 

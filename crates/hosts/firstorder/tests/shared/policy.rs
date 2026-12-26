@@ -25,10 +25,9 @@ pub(crate) fn typed(types: &str) -> BTreeMap<String, String> {
     let board = format!(
         "[[board]]\nid = \"fo\"\nprefix = \"FO\"\nreopen_within_days = 14\ncolumns = [{columns}]\ntypes = {types}\n"
     );
-    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
     BTreeMap::from([
         ("board.toml".to_owned(), board),
-        ("people.toml".to_owned(), people.to_owned()),
+        ("people.toml".to_owned(), "person = []\n".to_owned()),
         (
             "tags.toml".to_owned(),
             "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n".to_owned(),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The policy: an install's rules as data, which a person writes by hand in TOML and every context reads. [`Boards`], [`People`], [`Tags`], [`Repositories`] and [`Limits`] are each one file of it, and [`Policy`] is the whole, as [`Policy::read`] reads it from the files' texts.
+//! The policy: an organisation's rules as data, which a person writes by hand in TOML and every context reads. [`Boards`], [`People`], [`Tags`], [`Repositories`], [`Limits`] and [`SettingsSpec`](crate::object::SettingsSpec) are each one file of it, and [`Policy`] is the whole, as [`Policy::read`] reads it from the files' texts.
 //!
 //! A key that no type here knows refuses the whole file, so that a misspelt key never passes as no rule. A key that a file may leave out says what its absence means; any other is required. The policy enters the program and never leaves it, so no schema is written of it.
 //!
@@ -14,6 +14,7 @@ mod limits;
 mod people;
 mod problems;
 mod repositories;
+mod settings;
 mod tags;
 
 pub use boards::{Board, Boards, Column, Type};
@@ -21,9 +22,10 @@ pub use checked::{Checked, Disagreeing, Over};
 pub use default::{PAUSED, default_policy};
 pub use files::{Policy, PolicyFile};
 pub use limits::{LeastToStart, Limits, TurnLimits};
-pub use people::{Email, Identity, People, Person, Reminders, Weekday, Working};
+pub use people::{Email, Identity, People, Person};
 pub use problems::refusal;
 pub use repositories::{Merge, Repositories, Repository};
+pub use settings::{Weekday, WorkingDays};
 pub use tags::{
     Acceptance, ActorName, GroupName, Hold, Requirement, Route, Runner, Scope, Setter, Stops, Tag,
     TagType, Tags,

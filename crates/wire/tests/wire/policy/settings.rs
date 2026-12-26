@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The file `settings.toml`: what it says of an organisation's settings, what its absence means, and what it refuses.
+
+use firstorder_wire::Sample;
+use firstorder_wire::object::SettingsSpec;
+use firstorder_wire::policy::Policy;
+use serde_json::{Value, json};
+
+use super::SETTINGS;
+use crate::policy_check::{files, refused};
+
+/// A policy says of the settings what its file says, and nothing where the file is absent, so that what the program gives is never read as what the organisation wrote.
+///
+/// Scenario: the policy is read from its three required files alone; then with an empty `settings.toml`; then with one that gives the working days and the hours of an ask.
+///
+/// Expected behavior:
+/// - with no file, and with an empty one, the policy says no setting;
+/// - with the third it says those two, and neither a name nor a zone.
+#[test]
+fn a_policy_says_of_the_settings_what_its_file_says() {
+    let read = |changed: &[(&str, &str)]| Policy::read(&files(changed, &[])).unwrap().settings;
+
+    assert_eq!(read(&[]), SettingsSpec::default());
+    assert_eq!(read(&[("settings.toml", "")]), SettingsSpec::default());
+    assert_eq!(
+        read(&[("settings.toml", SETTINGS)]),
+        SettingsSpec::samples()[1]
+    );
+}
+
+/// A setting that no organisation may have is one problem of its file, where its value opens.
+///
+/// Scenario: `settings.toml` gives, on its second line, in turn: no working day; a day twice; a day that is none; and an ask that is passed on after no hour.
+///
+/// Expected behavior:
+/// - each is one problem of `settings.toml` at line 2: the days' at column 16, the day that is none at its own, 17, and the hours' at column 26;
+/// - no day, and a day twice, are each told what the working days are.
+#[test]
+fn a_setting_that_does_not_hold_is_a_problem_where_it_stands() {
+    let problem = |line: &str| {
+        let (_, problems) = refused(&files(&[("settings.toml", &format!("\n{line}\n"))], &[]));
+        assert_eq!(problems.as_array().unwrap().len(), 1, "{problems}");
+        problems[0].clone()
+    };
+    let at = |problem: &Value| {
+        json!([
+            problem["file"],
+            problem["location"],
+            problem["line"],
+            problem["column"]
+        ])
+    };
+
+    let none = problem("working_days = []");
+    let twice = problem(r#"working_days = ["monday", "monday"]"#);
+    let another = problem(r#"working_days = ["someday"]"#);
+    let hours = problem("unseen_ask_after_hours = 0");
+
+    for days in [&none, &twice] {
+        assert_eq!(at(days), json!(["settings.toml", "text", 2, 16]));
+        assert_eq!(
+            days["message"],
+            "The working days are one day of the week at least, and each once."
+        );
+    }
+    assert_eq!(at(&another), json!(["settings.toml", "text", 2, 17]));
+    assert_eq!(at(&hours), json!(["settings.toml", "text", 2, 26]));
+}
