@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Written by `cargo xtask gen` from `tools/xtask/rules.toml`, and never by hand.
+[
+  {
+    "name": "STRUCT-010",
+    "each": "method",
+    "where": "{crates/**/*.rs,tools/semantic/STRUCT-010/*.rs}",
+    "min": 70,
+    "gate": false,
+    "ensure": "What a function's doc comment and its comments say of the function is true of its code as written, and of what its code calls. The function breaks this rule where such a claim contradicts the code: that it writes, reads, returns or refuses a named thing; that it does one thing before or after another; that it changes nothing, or cannot fail; or that a named argument, field or value is what the code uses. A doc comment that is short or vague and not false keeps this rule, and so does a claim about the function's callers or about another file, which its code cannot show. A test is not judged here, since TEST-028 judges its text. Name the claim, and the line that contradicts it."
+  }
+]

@@ -2,12 +2,11 @@
 //! `card show`: a card, named by its id or its key, as the server answers it.
 
 use client::{Client, Read};
-use serde_json::{Map, Value};
 use wire::board::CardView;
 use wire::{Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
-use crate::card::{called, linking, moving, show};
+use crate::card::{called, linking, moving};
 use crate::commands::{Command, Effect};
 use crate::words::{Form, Given, Place, Places, Unread};
 
@@ -34,8 +33,14 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<CardView>> 
     let &[card] = given.places.as_slice() else {
         return misread(&CARD_SHOW, &Unread::Places(given.places.len()));
     };
-    let args = Map::from_iter([("card".to_owned(), Value::from(card))]);
     let next = vec![moving(card), linking(card)];
     let shown = Client::new(program.transport).card(card);
-    called(&CARD_SHOW, card, shown, args, next, show(card))
+    called(
+        &CARD_SHOW,
+        card,
+        shown,
+        CARD_SHOW.args(given),
+        next,
+        CARD_SHOW.again(given),
+    )
 }
