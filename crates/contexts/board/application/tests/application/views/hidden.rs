@@ -59,16 +59,19 @@ fn private(n: u8, body: &str) -> Command {
     })
 }
 
-/// Returns an ask numbered `n` of the reporter, of the question `question` and one option, `key` and `text`, private where `private` says so.
-fn ask(n: u8, question: &str, (key, text): (&str, &str), private: Option<bool>) -> Command {
+/// Returns an ask numbered `n` of the reporter, of the question `question` and of `options`, each a key and a text, private where `private` says so.
+fn ask<T: AsRef<str>>(n: u8, question: &str, options: &[(T, T)], private: Option<bool>) -> Command {
     Command::Ask(Ask {
         ask: AskId::numbered(u128::from(n)),
         private,
         question: question.to_owned(),
-        options: vec![AskOption {
-            key: key.parse().unwrap(),
-            text: text.to_owned(),
-        }],
+        options: options
+            .iter()
+            .map(|(key, text)| AskOption {
+                key: key.as_ref().parse().unwrap(),
+                text: text.as_ref().to_owned(),
+            })
+            .collect(),
         ..Ask::samples().remove(0)
     })
 }
@@ -142,7 +145,7 @@ async fn a_card_view_says_which_of_its_texts_hide_something() {
 
 /// An ask is said to hide something where its question, or the key or the text of an option, does, and each part is shown as it was given.
 ///
-/// Scenario: a card is sent four asks for everyone to read: one whose question ends in a tag character, one whose option's key does, one whose option's text ends in a right-to-left override, and one that hides nothing.
+/// Scenario: a card is sent four asks for everyone to read: one whose question ends in a tag character, one whose option's key does, one of two options, of which the first hides nothing and the second's text ends in a right-to-left override, and one that hides nothing.
 ///
 /// Expected behavior:
 /// - the first three are said to hide something, and the fourth is not;
@@ -154,24 +157,27 @@ async fn each_part_of_an_ask_that_hides_something_is_said_of_the_ask() {
     let parts = [
         (
             format!("Keep it?{TAG}"),
-            "keep".to_owned(),
-            "Yes".to_owned(),
+            vec![("keep".to_owned(), "Yes".to_owned())],
         ),
         (
             "Keep it?".to_owned(),
-            format!("keep{TAG}"),
-            "Yes".to_owned(),
+            vec![(format!("keep{TAG}"), "Yes".to_owned())],
         ),
         (
             "Keep it?".to_owned(),
-            "keep".to_owned(),
-            format!("Yes{OVERRIDE}"),
+            vec![
+                ("keep".to_owned(), "Yes".to_owned()),
+                ("drop".to_owned(), format!("No{OVERRIDE}")),
+            ],
         ),
-        ("Keep it?".to_owned(), "keep".to_owned(), "Yes".to_owned()),
+        (
+            "Keep it?".to_owned(),
+            vec![("keep".to_owned(), "Yes".to_owned())],
+        ),
     ];
     let asks: Vec<Command> = (1..)
         .zip(&parts)
-        .map(|(n, (question, key, text))| ask(n, question, (key, text), None))
+        .map(|(n, (question, options))| ask(n, question, options, None))
         .collect();
     let view = viewed(&store, 1, ("Export the log", ""), &asks, &given::caller()).await;
     empty.remove().await.unwrap();
@@ -188,12 +194,12 @@ async fn each_part_of_an_ask_that_hides_something_is_said_of_the_ask() {
         .iter()
         .map(|ask| {
             let put = ask.put.as_ref().unwrap();
-            let option = &put.options[0];
-            (
-                put.question.clone(),
-                option.key.to_string(),
-                option.text.clone(),
-            )
+            let options: Vec<_> = put
+                .options
+                .iter()
+                .map(|option| (option.key.to_string(), option.text.clone()))
+                .collect();
+            (put.question.clone(), options)
         })
         .collect();
     assert_eq!(shown, parts);
@@ -211,7 +217,7 @@ async fn ordinary_text_is_said_to_hide_nothing() {
     let store = empty.store();
     let commands = [
         given::comment(1, "Thank you \u{2764}\u{fe0f}"),
-        ask(1, "Keep it?", ("keep", "Yes"), None),
+        ask(1, "Keep it?", &[("keep", "Yes")], None),
     ];
     let texts = (
         "For the family \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
@@ -251,8 +257,8 @@ async fn what_private_words_hide_is_said_to_none_but_their_readers() {
         [
             private(n, &format!("Merge this.{TAG}")),
             private(n + 1, "Merge this."),
-            ask(n, &format!("Keep it?{TAG}"), ("keep", "Yes"), Some(true)),
-            ask(n + 1, "Keep it?", ("keep", "Yes"), Some(true)),
+            ask(n, &format!("Keep it?{TAG}"), &[("keep", "Yes")], Some(true)),
+            ask(n + 1, "Keep it?", &[("keep", "Yes")], Some(true)),
         ]
     };
     let texts = ("Export the log", "");
