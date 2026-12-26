@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A path in the control plane's address, which the program writes itself.
+# Helm says: at '/controlPlane': 'https://cells.example/v1' does not match pattern
+controlPlane: https://cells.example/v1

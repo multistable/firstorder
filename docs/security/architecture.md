@@ -105,7 +105,7 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 - **A model's refusal** is a turn's outcome. Nothing rewords a request to get round one.
 - **Abuse of a hosted service** is limited on each new organisation's sessions and egress.
 
-**Built today:** how a line's digest is worked out, and how a chain of lines is judged ([`board.md`](../spec/board.md#laws), law 50). Every policy declares the tag `quarantined`, with a hold of turns and no setter, so that an engineer themself tags a card with it and untags it ([`board.md`](../spec/board.md#laws), law 18), and no turn begins on a card while it is in effect there ([`flow.md`](../spec/flow.md#laws), law 6). No line of the log carries a digest yet, and nothing else of this part is built.
+**Built today:** every policy declares the tag `quarantined`, with a hold of turns and no setter, so that an engineer themself tags a card with it and untags it ([`board.md`](../spec/board.md#laws), law 18), and no turn begins on a card while it is in effect there ([`flow.md`](../spec/flow.md#laws), law 6). Every line of the log is kept with its digest and the digest of the line before it, and a check finds the first line of a run that does not hold ([`board.md`](../spec/board.md#laws), laws 50 and 54). No program runs that check yet, and nothing else of this part is built.
 
 ## The release pipeline
 
