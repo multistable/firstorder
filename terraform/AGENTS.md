@@ -7,6 +7,7 @@ Each folder below this one that holds a file `<name>.tf` is a module, written in
 - **Each file is laid out as `terraform fmt` lays it out,** so that a change shows what changed. Held by the check `layout`.
 - **Each Terraform provider is required with a lower bound, and pinned by the module's lock with its hashes,** so that a module takes what its lock names, and its callers choose their own version above the bound. Held by TF-001, and by `terraform init -lockfile=readonly`.
 - **A module calls no module outside its own folder,** so that no module reaches into another. Held by TF-002.
+- **A module reads no state that is kept elsewhere,** so that a plan asks for nothing outside the module. Held by TF-006.
 - **Every module holds a test, and every `run` of it plans,** so that a module is seen to plan what it is for and the door makes nothing. Held by TF-003 and TF-004; `terraform test` runs them, in the check `test`.
 - **Each file is in Terraform's own syntax, and none in JSON,** so that the rules of ours read all that Terraform reads. Held by TF-005.
 - **Each module validates, and passes tflint with every rule of its bundled ruleset,** so that what Terraform and its linter refuse is found before a plan. Held by the checks `validate` and `lint`, with [`../tools/xtask/tflint.hcl`](../tools/xtask/tflint.hcl).

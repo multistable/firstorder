@@ -106,3 +106,34 @@ fn a_call_that_names_no_listed_module_is_refused() {
         "{found:?}"
     );
 }
+
+/// A module that reads a state which is kept elsewhere is refused, at the data, and is neither validated nor tested, so that no plan asks for the state.
+///
+/// Scenario: an output of the module says what it reads from a state at an address that nothing answers, and a `check` block reads another.
+///
+/// Expected behavior:
+/// - the findings are TF-006's, at each block of data, and no other check's.
+#[test]
+fn a_module_that_reads_a_remote_state_is_refused() {
+    let data = |name: &str| {
+        format!(
+            "data \"terraform_remote_state\" \"{name}\" {{\n  backend = \"http\"\n  config = {{\n    address = \"https://registry.invalid/state\"\n  }}\n}}\n"
+        )
+    };
+    let tree = moduled("modules-state", |tree| {
+        let within = data("near").replace('\n', "\n  ");
+        let checks = format!(
+            "\n{}\ncheck \"reads\" {{\n  {}\n  assert {{\n    condition     = data.terraform_remote_state.near.outputs != null\n    error_message = \"The state holds nothing.\"\n  }}\n}}\n",
+            data("far"),
+            within.trim_end_matches(' ')
+        );
+        added(tree, &format!("{MODULE}/main.tf"), &checks);
+        let output = "\noutput \"far\" {\n  description = \"What the state holds.\"\n  value       = data.terraform_remote_state.far.outputs\n}\n";
+        added(tree, &format!("{MODULE}/outputs.tf"), output);
+    });
+
+    let found = found(&tree);
+
+    let at = |line| format!("TF-006 {MODULE}/main.tf:{line}");
+    assert_eq!(placed(&found), [at(13), at(21)], "{found:?}");
+}

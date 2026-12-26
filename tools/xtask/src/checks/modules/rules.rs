@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The rules of ours that read a module: its Terraform providers, each required with a lower bound and pinned by its lock (TF-001); the modules that it calls, itself or in a `run` of its tests, each in its own folder (TF-002); its tests, which plan (TF-003); that it has one (TF-004); and that none of its files is in JSON (TF-005).
+//! The rules of ours that read a module: its Terraform providers, each required with a lower bound and pinned by its lock (TF-001); the modules that it calls, itself or in a `run` of its tests, each in its own folder (TF-002); its tests, which plan (TF-003); that it has one (TF-004); that none of its files is in JSON (TF-005); and that it reads no state of another (TF-006).
 //!
 //! What a module calls, what its tests run and what its lock names are read from its files by a parser of Terraform's language ([`source`]), and a file that it refuses is a finding of the rule that would read it, so that none passes unread. What it requires is Terraform's own answer, `terraform providers`, of a copy of the module with no lock, once Terraform has installed the modules that it calls from their folders.
 
@@ -13,6 +13,9 @@ use crate::registry;
 
 /// The name of a module's lock.
 pub(super) const LOCK: &str = ".terraform.lock.hcl";
+
+/// The kind of data by which Terraform's own provider reads another module's state, from wherever that is kept, as it plans.
+const STATE: &str = "terraform_remote_state";
 
 /// The address that opens each Terraform provider that is Terraform's own, which no lock names.
 const BUILT_IN: &str = "terraform.io/builtin/";
@@ -75,7 +78,7 @@ fn closed(root: &Path, (listed, module): (&Listed, &Module)) -> Result<bool, Fai
 
 /// What the files of a module say of what it calls and what it runs.
 struct Reads<'a> {
-    /// A finding of TF-002 or of TF-003 for each fault that they show.
+    /// A finding of TF-002, of TF-003 or of TF-006 for each fault that they show.
     found: Vec<Finding>,
     /// Each module that it calls, or that a `run` of its tests does.
     called: Vec<&'a Module>,
@@ -83,7 +86,7 @@ struct Reads<'a> {
     runs: usize,
 }
 
-/// Reads the module's files: returns a finding of TF-002 for each `module` block, in its files or in a `run` of its tests, that calls what [`called`] refuses; of TF-003 for each `run` that holds no `command = plan`; and of the one or the other for a file that cannot be read.
+/// Reads the module's files: returns a finding of TF-002 for each `module` block, in its files or in a `run` of its tests, that calls what [`called`] refuses; of TF-006 for each block of data that is a remote state; of TF-003 for each `run` that holds no `command = plan`; and of the one or the other for a file that cannot be read.
 fn reads<'a>(root: &Path, (listed, module): (&'a Listed, &Module)) -> Result<Reads<'a>, Failure> {
     let mut all = Reads {
         found: Vec::new(),
@@ -117,6 +120,16 @@ fn reads<'a>(root: &Path, (listed, module): (&'a Listed, &Module)) -> Result<Rea
                     all.found
                         .push(finding("TF-002", (file, block.line), &what)?);
                 }
+            }
+        }
+        for block in source::every(&blocks, "data") {
+            if block.label(0) == STATE {
+                let what = format!(
+                    "the data `{STATE}.{}` is a state that is kept elsewhere, which a plan asks for",
+                    block.label(1)
+                );
+                all.found
+                    .push(finding("TF-006", (file, block.line), &what)?);
             }
         }
         let runs = if tests {

@@ -170,6 +170,14 @@ fix = "Write the file in Terraform's own syntax, as `<name>.tf` or `<name>.tftes
 held = ["tools/xtask/src/checks/modules/rules.rs", "tools/xtask/src/checks/modules.rs"]
 case = "tools/xtask/tests/xtask/modules/reading.rs::a_file_in_json_is_refused"
 
+[TF-006]
+rule = "No module reads a state that is kept elsewhere: none holds the data `terraform_remote_state`, in a `check` block or outside one. A module that holds it, or that calls one that does, is neither validated nor tested."
+because = "since a plan asks for that state wherever its backend keeps it, with no Terraform provider that a lock pins, and so a check would reach outside"
+fix = "Take what the state gave as a variable of the module, and give it a value in the module's test."
+held = ["tools/xtask/src/checks/modules/rules.rs"]
+case = "tools/xtask/tests/xtask/modules/calls.rs::a_module_that_reads_a_remote_state_is_refused"
+unseen = "What another Terraform provider's data reads, which TF-001 pins and the checks give no credential."
+
 [GUIDE-001]
 rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`, and each design rule's, `DS-<AREA>-<NNN>`, one that the design system's index lists; each hub is reached from the root's, hub by hub."
 because = "so that an agent sent somewhere finds it"
