@@ -18,6 +18,20 @@ async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_befo
     empty.remove().await.unwrap();
 }
 
+/// A lease is claimed only once the last has run out, and renewed only by its engine and before it runs out, by the cell's side as the migrations' role runs it, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A lease's number is never given twice: a claim in a unit that is not kept gives its number to no one, and supersedes no one.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
@@ -27,6 +41,19 @@ async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_befo
 #[tokio::test]
 async fn a_leases_number_is_never_given_twice() {
     let empty = Empty::create().await.unwrap();
+    suite::a_leases_number_is_never_given_twice(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A lease's number is never given twice, by the cell's side and an organisation's store as the migrations' role runs them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_leases_number_is_never_given_twice_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::a_leases_number_is_never_given_twice(&empty).await;
     empty.remove().await.unwrap();
 }
@@ -44,6 +71,20 @@ async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed() {
     empty.remove().await.unwrap();
 }
 
+/// Of two units that claim a lease that ran out at once, the second waits for the first's lock, and then finds the lease claimed, as the migrations' role runs them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A unit is fenced for the lease that a kept unit claimed last, whether or not it ran out since; a unit of an engine whose lease another claimed, or that has none, is `Superseded`, and keeps nothing.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
@@ -53,6 +94,20 @@ async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed() {
 #[tokio::test]
 async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing() {
     let empty = Empty::create().await.unwrap();
+    suite::a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A unit is fenced for the lease that the cell's side claimed last, and a unit of an engine whose lease another claimed keeps nothing, as the migrations' role runs them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' role, as `serve` runs it today.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing(&empty).await;
     empty.remove().await.unwrap();
 }
