@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An image of no repository.
+# Helm says: at '/image': missing property 'repository'
+image:
+  repository: null
