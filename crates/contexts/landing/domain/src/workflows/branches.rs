@@ -243,6 +243,8 @@ fn either(left: &[bool], right: &[bool]) -> Vec<bool> {
 const SPECIAL: [char; 7] = ['*', '?', '+', '[', ']', '!', '\\'];
 
 /// Returns the pieces of the pattern `text`, its opening `!` taken off, none where it is of no form that the forge states: an empty one, an expression, three or more `*` in a row, a `?` or a `+` with no letter before it, brackets that do not close or that hold anything but letters, digits and their ranges, and a `\` before no special character.
+///
+/// `**/?` and `**/+` are among those with no letter before the `?` or the `+`: the `/` is taken with the folders, so neither is ever judged.
 fn pieces(text: &str) -> Option<Vec<Piece>> {
     if text.is_empty() || text.contains("${{") {
         return None;
