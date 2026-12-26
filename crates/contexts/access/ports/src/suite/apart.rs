@@ -127,6 +127,44 @@ pub async fn an_organisations_grants_are_not_found_under_another<S: Stores>(stor
     assert_eq!(in_beta, (FoundGrant::Live(viewer.clone()), vec![viewer]));
 }
 
+/// A grant that another organisation alone keeps is not revoked: its revocation is `Corrupt`, as that of a grant that nobody keeps is, and leaves it live.
+///
+/// Scenario: the actor 1 is a member of `acme` and of `beta`, and the grant 1 of `engineer` to that member is kept in `acme`; a unit of `beta`, whose own store has locked its grants, revokes the grant 1; each store reads the grant 1 and its member's grants.
+///
+/// Expected behavior:
+/// - the revocation is `Corrupt`;
+/// - `acme`'s grant 1 is live, and its member's one grant;
+/// - `beta` keeps no grant 1, and its member has none.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_grant_that_another_organisation_keeps_is_not_revoked<S: Stores>(stores: &S) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    let theirs = stores.store_of(&beta);
+    let member = actor(1);
+    members(stores, &acme, &[member]).await;
+    members(stores, &beta, &[member]).await;
+    let engineer = at_board(1, member, "engineer");
+    given(stores, 0, slice::from_ref(&engineer), member).await;
+
+    let unit = stores.begin_in(beta.clone(), at(1, 0)).await;
+    let unit = sure(theirs.lock_grants(unit).await, "lock_grants");
+    let revoked = theirs
+        .revoke_grant(unit, GrantId::numbered(1), member)
+        .await
+        .err();
+    let in_acme = grants_in(stores, &acme).await;
+    let in_beta = grants_in(stores, &beta).await;
+
+    assert_eq!(case(revoked.as_ref()), Some("Corrupt"));
+    assert_eq!(
+        in_acme,
+        (FoundGrant::Live(engineer.clone()), vec![engineer])
+    );
+    assert_eq!(in_beta, (FoundGrant::NotKept, vec![]));
+}
+
 /// Returns what the organisation `id` keeps of the grant 1, and the live grants of the actor 1 there, as a unit of it reads them.
 async fn grants_in<S: Stores>(stores: &S, id: &OrganisationId) -> (FoundGrant, Vec<GrantGiven>) {
     let store = stores.store_of(id);
