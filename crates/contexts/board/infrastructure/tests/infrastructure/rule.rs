@@ -30,7 +30,7 @@ const TABLES: [&str; 7] = [
 const GRANTED: [(&str, &str, &str); 27] = [
     // `keep_policy`, which keeps a board that the policy names.
     (CALLERS, "boards", "INSERT"),
-    // `lock_board`, which locks the row.
+    // `lock_board`, which locks the row, `keep_policy`, which finds a board kept already, and `append`, whose move of the next number reads it.
     (CALLERS, "boards", "SELECT"),
     // `lock_board`, which locks the row, and `append`, which moves its next number on.
     (CALLERS, "boards", "UPDATE"),
@@ -64,7 +64,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (CALLERS, "links", "UPDATE"),
     // `keep_policy`.
     (CALLERS, "policies", "INSERT"),
-    // `policy`, as a request reads the policy in force.
+    // `policy`, as a request reads the policy in force, and `keep_policy`, which numbers the next.
     (CALLERS, "policies", "SELECT"),
     // `lock`, which locks a card's row, and `append`, which reads its revision and names its board in each line.
     (PLATFORM, "cards", "SELECT"),
