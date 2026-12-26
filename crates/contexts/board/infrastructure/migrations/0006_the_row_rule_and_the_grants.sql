@@ -21,16 +21,17 @@ ALTER TABLE policies ENABLE ROW LEVEL SECURITY;
 -- and a policy with its boards, and reads all of these. Of the log it keeps the kinds of
 -- the board's own commands alone, by a restrictive policy that lets through the kinds
 -- that it names and no other, so that a kind that the program adds later is refused it
--- until a migration names it. The platform's database role serves the platform, and is
--- granted what the platform's calls use today: it locks a card and reads its lines, reads
--- the policy in force and follows the log, and keeps the lines of the platform's own
--- commands and of the engine's kinds on a card that it locks, with the card's revision and
--- the head; it reads no board, receipt or link, creates no card, keeps no receipt, link or
--- policy, and changes no board. Each role is granted a right when a call of its needs it,
--- and no sooner. The platform's reads
--- every organisation's head in a transaction bound to none, ids and numbers alone, so that
--- one read finds each organisation whose log has moved; bound to an organisation, it
--- reads that organisation's head alone, as anyone does. Neither deletes a row but a
+-- until a migration names it. The platform's database role is to serve the platform: that
+-- the store serves each role as its own is designed and not built. It is granted what the
+-- platform's calls use today: it locks a card and reads its lines, reads the policy in
+-- force and follows the log, and keeps the lines of the platform's own commands and of the
+-- engine's kinds on a card that it locks, with the card's revision and the head; it reads
+-- no board, receipt or link, creates no card, keeps no receipt, link or policy, and changes
+-- no board. Each role is granted a right when a call of its needs it, and no sooner, but
+-- for one read, which is designed and which no call makes yet: the platform's of every
+-- organisation's head, in a transaction bound to none, ids and numbers alone, so that one
+-- read finds each organisation whose log has moved; bound to an organisation, it reads
+-- that organisation's head alone, as anyone does. Neither deletes a row but a
 -- card's link, nor reads the history of migrations, which the migrations' role alone
 -- writes. A run that is not told both names, as one by hand is unless it sets them, is
 -- refused, and keeps nothing: a run that granted nothing would be kept, and no later run
