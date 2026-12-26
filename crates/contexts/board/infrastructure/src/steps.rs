@@ -28,6 +28,13 @@ pub(crate) fn card(card: CardId) -> Vec<u8> {
     card.to_string().into_bytes()
 }
 
+/// Returns the key of the step that a unit takes at a card's rank where it skipped `card`, whose lock another unit held: the card's own key and one byte more, so that it comes after the card's own step and before that of any card of a greater id, and the unit holds the card's own step only where it locked the card.
+pub(crate) fn skipped(card: CardId) -> Vec<u8> {
+    let mut key = self::card(card);
+    key.push(0);
+    key
+}
+
 /// Returns the key of the lock of `actor`'s `key` in the organisation `org`: the organisation's id, a space, the actor's id, a space and the key, none of which holds a space, so that two triples are never written alike, and one organisation's key never waits for another's of the same actor and key. The lock of the unit's own that Postgres keeps is named by its hash.
 pub(crate) fn key(org: &str, actor: ActorId, key: &CommandKey) -> String {
     format!("{org} {actor} {key}")

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# The way in's pods named with no namespace, which a policy reads as pods of the release's
+# namespace alone. Helm drops a key that a file of values sets to null.
+# Helm says: at '/network/wayIn': missing property 'namespace'
+network:
+  wayIn:
+    namespace: null

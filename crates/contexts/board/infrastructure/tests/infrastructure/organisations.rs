@@ -68,3 +68,16 @@ async fn an_organisations_lines_wait_for_its_own_head_alone() {
     suite::an_organisations_lines_wait_for_its_own_head_alone(&empty).await;
     empty.remove().await.unwrap();
 }
+
+/// The lock that waits for no other unit finds its own organisation's card alone: another organisation's lock of a card of the same id neither has it skipped nor makes it free, and another organisation's card is no card.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_lock_that_does_not_wait_finds_its_organisations_card_alone() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_lock_that_does_not_wait_finds_its_organisations_card_alone(&empty).await;
+    empty.remove().await.unwrap();
+}

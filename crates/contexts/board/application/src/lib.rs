@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's use cases: a command committed under its key, and what a context above does inside a unit of the board's store that it opened.
 //!
-//! [`commit`] takes a command, who sent it, its key and the revision of the card that its caller expects, and answers what it committed, or its refusal, the same each time that the key is given again with the same command. [`act`] is its body over a unit that a context above opened, with no key, and the platform's own commands enter there; it hands back the card as its lines left it, [`Acted`], for the next act on the card in that unit. The calls of the store that such a context makes besides, [`begin`], [`finish`], [`lock`], [`now`] and [`lines`], pass to the board's store, whose unit another context's store shares by a bound on the types: its store's unit is the board's [`Store::Unit`]. Its reads outside any unit, [`read_card`], [`follow`] and [`replay`], pass to it too, so that a door reaches them without naming the port, and [`card`] finds a card by its key and [`linked`] the cards that hold a link to an address.
+//! [`commit`] takes a command, who sent it, its key and the revision of the card that its caller expects, and answers what it committed, or its refusal, the same each time that the key is given again with the same command. [`act`] is its body over a unit that a context above opened, with no key, and the platform's own commands enter there; it hands back the card as its lines left it, [`Acted`], for the next act on the card in that unit. The calls of the store that such a context makes besides, [`begin`], [`finish`], [`lock`], [`lock_if_free`], which waits for no other unit and answers a [`Locking`], [`now`] and [`lines`], pass to the board's store, whose unit another context's store shares by a bound on the types: its store's unit is the board's [`Store::Unit`]. Its reads outside any unit, [`read_card`], [`follow`] and [`replay`], pass to it too, so that a door reaches them without naming the port, and [`card`] finds a card by its key and [`linked`] the cards that hold a link to an address.
 //!
 //! [`first_token`] keeps the first token whole in one unit of the board's store, asking access's use case inside it, and answers what became of it, or [`Unkept`]. [`platform`] keeps the platform's actor so, in a unit of its own, asking access's store inside it, and answers the actor that access keeps.
 //!
@@ -30,7 +30,7 @@ pub use act::{Act, Acted, act};
 pub use board_domain::{
     Card, Decision, Declared, Engineer, Gate, Presence, in_effect, platform_moves_open,
 };
-pub use board_ports::{Failure, Fed, Followed, Read, Replay, Store};
+pub use board_ports::{Failure, Fed, Followed, Locking, Read, Replay, Store};
 pub use caller::{bearer, caller};
 pub use commit::commit;
 pub use first_token::{Unkept, first_token};
@@ -39,5 +39,5 @@ pub use judging::{Judging, gate};
 pub use lookups::{card, linked};
 pub use platform::platform;
 pub use policy::keep_policy_files;
-pub use unit::{begin, finish, follow, lines, lock, now, read_card, replay};
+pub use unit::{begin, finish, follow, lines, lock, lock_if_free, now, read_card, replay};
 pub use view::{card_named, view};

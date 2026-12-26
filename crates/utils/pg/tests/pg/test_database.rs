@@ -176,7 +176,8 @@ async fn paused(watching: &mut Transaction) -> bool {
             .unwrap();
         let found: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM pg_stat_activity AS a JOIN pg_roles AS r ON r.oid = a.usesysid
-            WHERE a.datname = current_database() AND r.rolsuper AND a.query = 'SELECT pg_sleep(0.005)')",
+            WHERE a.datname = current_database() AND r.rolsuper
+            AND a.query = 'SELECT clock_timestamp() < $1::timestamptz FROM pg_sleep(0.005)')",
         )
         .fetch_one(watching.connection())
         .await
@@ -232,6 +233,29 @@ async fn a_session_reads_as_ended_once_the_server_ended_it_and_not_while_it_live
     assert_eq!((ended, after_mark), (Ok(true), true));
     assert!(gone);
     assert_eq!(never, Ok(true));
+}
+
+/// The waiter stops asking within its own time where no session comes to wait, and answers none, so that a test whose session never waits fails in its own words before the runner's time limit.
+///
+/// Scenario: on a test database where no session waits for a lock, the test asks the waiter, at once with a transaction of that database that sleeps 3 s on the server: past the waiter's own 2 s and under the runner's 4 s. Whichever ends first is the answer.
+///
+/// Expected behavior:
+/// - the waiter answers before the sleep ends, and answers that no session waits.
+#[tokio::test]
+async fn the_waiter_stops_within_its_own_time_where_no_session_waits() {
+    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+        .await
+        .unwrap();
+    let mut sleeping = test.database().begin().await.unwrap();
+
+    let answered = tokio::select! {
+        waiter = test.waiter() => Some(waiter),
+        _ = sqlx::query("SELECT pg_sleep(3)").execute(sleeping.connection()) => None,
+    };
+    drop(sleeping);
+    test.remove().await.unwrap();
+
+    assert_eq!(answered, Some(Ok(None)));
 }
 
 /// A transaction holds a waiter where a session waits for a lock that it holds, and not where the session waits for another transaction's.

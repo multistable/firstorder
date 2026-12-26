@@ -17,4 +17,4 @@ pub use failure::Failure;
 pub use lines::{Fed, Followed, Line, Read, Replay};
 pub use policies::KeptPolicy;
 pub use receipts::KeptReceipt;
-pub use store::Store;
+pub use store::{Locking, Store};

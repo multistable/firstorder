@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::slice;
 
@@ -166,7 +167,7 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
         test.database(),
         HISTORY,
         sqlx::migrate!(),
-        &[("callers", TestDatabase::ROLES.callers)],
+        &TestDatabase::ROLES.told()[..1],
     )
     .await;
     let tables = test.tables().await.unwrap();
@@ -184,6 +185,29 @@ async fn a_run_not_told_both_names_is_refused_and_keeps_nothing() {
     assert_eq!([untold, half], [refused.clone(), refused]);
     assert_eq!(tables, Vec::<String>::new());
     assert_eq!(found, Ok(Found::NotKept));
+}
+
+/// The manifest of access's store, whose `told` the check of the queries' descriptions reads.
+const MANIFEST: &str = include_str!("../../Cargo.toml");
+
+/// Access's manifest declares, and its migrations read, the keys of its two database roles that `migrate` tells them, and no other: those of `pg`'s `DatabaseRoles::told`, their one home.
+///
+/// Scenario: the keys of `DatabaseRoles::told` are taken; the store's manifest is read for the keys that it declares its migrations are told, and its migrations for the keys that they read.
+///
+/// Expected behavior:
+/// - the manifest declares those keys, and the migrations read those keys.
+#[test]
+fn the_manifest_and_the_migrations_say_the_keys_that_migrate_tells() {
+    let keys: BTreeSet<String> = TestDatabase::ROLES
+        .told()
+        .iter()
+        .map(|&(key, _)| key.to_owned())
+        .collect();
+
+    let declared = pg::told_declared(MANIFEST);
+    let read = pg::told_read(&sqlx::migrate!());
+
+    assert_eq!([declared, read], [keys.clone(), keys]);
 }
 
 /// The store keeps a token by its hash alone: no column of its row, nor of its actor's, holds the token's text.
