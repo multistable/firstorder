@@ -47,6 +47,14 @@ held = [".github/rules.toml", "tools/xtask/src/ci/rules.rs"]
 case = "tools/xtask/tests/xtask/github.rs::the_rules_of_main_are_those_the_file_names"
 unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights. The file names the rules that are live: one that is to come arrives with the change that applies it."
 
+[CI-004]
+rule = "One secret, `PERCH_API_KEY`, reaches one step of one workflow: the step of `semantic.yml` that asks the model, on a pull request to `main` from a branch of this repository, in a job that runs no program of the pull request's: perch, Node and pnpm are those that the base pins."
+because = "since a program that runs beside a secret can send it anywhere, and nothing on a runner stops it"
+fix = "Give no other step a secret. Where the workflow must change, change it and the copy in its test together, in a change that says why, and hold the secret away from all that a pull request could write."
+held = [".github/workflows/semantic.yml", "tools/xtask/tests/xtask/github/semantic.rs"]
+case = "tools/xtask/tests/xtask/github/semantic.rs::a_change_to_who_holds_the_key_is_found"
+unseen = "GitHub runs a branch's own copy of a workflow under `pull_request`, before any read, so whoever can push a branch here can read the key; this rule holds the workflow that lands on `main`, not the one that runs on an open pull request. What bounds the key is its own spending limit, set where it is issued, which no file here holds. Nor does it see a change that moves the workflow and the copy together, which the two reads of a held path hold; who else is given the secret, and whether its account has credits, which are settings elsewhere; where the step sends the key, since the job has no wall round its network; the `python3` of the steps with no key, which is the runner's own and is not pinned, and reads files alone; and the grammars of perch's parser, which perch fetches from the release of the parser's own version, by a hash that the release gives and no file here pins, and loads beside the key. It counts the word `secrets` in the files of `.github/`, so a secret that an action from outside takes by itself is not seen."
+
 [CLI-001]
 rule = "A line that names no command and no group of commands, or that its command's form or a listing's does not take, is refused `usage` before any command runs: its details give the commands or the flags closest to what was given under `closest`, or each value of a declared choice under `valid`. A line that names no command and no group offers to run next the program's listing, `firstorder`, to which its fix points, and then `describe`; a line that a command's form or a listing's does not take offers `describe`; neither offers a guess."
 because = "since an agent takes a guess that it is offered for a confirmation, and a wrong line must change nothing"
@@ -201,7 +209,7 @@ rule = "A file of a context names and says its concepts in the words of the cont
 because = "so that one word means one thing to whoever reads the page and then the code"
 fix = "Write the page's own word, or state the word on the page first. Where the report is false, say why on the pull request."
 case = "tools/semantic/WORD-004"
-unseen = "A word that the page itself uses wrongly or lacks; a word that a long page states past the place where perch cuts it, which by perch's default limits is after about its first 35,000 bytes; code outside a context, which has no page of its own; and a context's file that is not Rust, such as a migration, which review holds."
+unseen = "A word that the page itself uses wrongly or lacks; a word that a long page states past the place where perch cuts it, which, by the budget that `semantic.yml` sets, is after about its first 47,000 bytes; code outside a context, which has no page of its own; and a context's file that is not Rust, such as a migration, which review holds."
 
 [[WORD-004.judged]]
 each = "file"
@@ -634,7 +642,7 @@ because = "so that what is judged is what the lock names, and no check writes th
 fix = "Run `pnpm --dir <package> install`, and commit the lock that it writes."
 held = ["members.toml", "tools/xtask/src/reports.rs"]
 case = "tools/xtask/tests/xtask/reports.rs::what_a_tool_prints_of_a_fault_becomes_a_finding"
-unseen = "A package that no check installs: perch's, in `.perch/`, whose manifest and lock can come apart unseen."
+unseen = "A package that no check installs: perch's, in `.perch/`, whose manifest and lock can come apart unseen. The workflow `semantic` installs it by the lock on `main`, so the change that parts the two is not failed by its own run, and every run after it is."
 
 [layout]
 rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out; and under `python/` and `packaging/`, every file of Python, and the Python in a Markdown file's code blocks, as ruff lays it out."
