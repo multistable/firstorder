@@ -2,9 +2,9 @@
 SPDX-License-Identifier: Apache-2.0
 */ -}}
 
-{{- /* The name of an object: the release's, then `.part`'s, and no other. A role of the cloud is
-bound to a service account by its namespace and its name, so the names are not values:
-`README.md` says so. */ -}}
+{{- /* The name of an object: the release's, then `.part`'s, and no other. The token of a
+service account names it by its namespace and its name, so the names are not values: `README.md`
+says so. */ -}}
 {{- define "firstorder-pool.name" -}}
 {{- printf "%s-%s" .root.Release.Name .part -}}
 {{- end -}}

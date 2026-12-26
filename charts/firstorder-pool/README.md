@@ -23,7 +23,7 @@ Its pod asks for the share of the processor and the memory that `runner.resource
 
 **It mounts the token of the cluster's API,** since a pool's runner is what makes a Job for each attempt. The chart gives its service account no right, in any namespace, so with that token it does what the cluster lets every service account do, and no more.
 
-**The names are fixed.** The objects of a release are named after it, as `<release>-runner`, and no value changes that. A role of the cloud is bound to a service account by its namespace and its name, so whoever gives the pool's runner its role of the cloud names this one. A release is one pool.
+**The names are fixed.** The objects of a release are named after it, as `<release>-runner`, and no value changes that. The token that the cluster issues to a service account names it by its namespace and its name, so whoever says which token is the pool's names this one. A release is one pool.
 
 ## How it proves whose pool it is of
 
@@ -39,7 +39,7 @@ The key that the pool's runner checks each work order's signature against, `orde
 A network policy names both ways, so that nothing that it does not name reaches the pool's runner, and the pool's runner reaches nothing that it does not name.
 
 - **Nothing reaches the pool's runner.**
-- **It reaches** the cluster's resolver of names, `network.resolver`, at port 53; the control plane, `network.controlPlane`, at the port of the address `controlPlane`, 443 where it names none; and the cluster's API, `network.clusterApi`, at its port. It reaches nothing else: not the forge, not the model, and not the address by which a cloud hands a pod its role.
+- **It reaches** the cluster's resolver of names, `network.resolver`, at port 53; the control plane, `network.controlPlane`, at the port of the address `controlPlane`, 443 where it names none; and the cluster's API, `network.clusterApi`, at its port. It reaches nothing else: not the forge, not the model, and not the address by which a cloud hands a pod its role, since the pool's runner calls nothing of a cloud's.
 
 The resolver is named by the labels of its namespace and of its pods, one of each at least, since a selector of none selects every namespace or every pod. A cluster that resolves names on each node, and not in pods, may answer none under this policy. The control plane and the cluster's API are named by ranges of IPv4 addresses. Some clusters judge a call to their API by the address and port of the API's Service, and others by those of the server behind it: `network.clusterApi` holds what the cluster judges by, and only a call from the cluster shows which it is.
 
