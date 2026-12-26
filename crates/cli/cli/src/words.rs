@@ -12,7 +12,7 @@ pub(crate) use unread::Unread;
 const CLOSE: f64 = 0.6;
 
 /// The most guesses that are given as the closest.
-pub(crate) const MOST_CLOSE: usize = 3;
+const MOST_CLOSE: usize = 3;
 
 /// The one flag that no form declares and that every line takes: it asks for what the line would run to be told, and nothing runs.
 const HELP: &str = "--help";
@@ -266,7 +266,7 @@ impl Form {
     pub(crate) const fn takes_nothing(&self) -> bool {
         let none_by_place = match self.places {
             Places::These(places) => places.is_empty(),
-            Places::OneOrMore(_) | Places::Command(..) => false,
+            Places::OneOrMore(_) | Places::Command(_, _) => false,
         };
         none_by_place && self.flags.is_empty()
     }
@@ -371,7 +371,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
                 held(place.what, place.values, word)?;
             }
         }
-        Places::These(_) | Places::OneOrMore(_) | Places::Command(..) => {
+        Places::These(_) | Places::OneOrMore(_) | Places::Command(_, _) => {
             return Err(Unread::Places(count));
         }
     }
@@ -401,8 +401,11 @@ pub(crate) fn asks_help(form: &Form, words: &[OsString]) -> bool {
             return true;
         }
         let flag = form.flags.iter().find(|flag| word == flag.name);
-        if flag.is_some_and(|flag| matches!(flag.takes, Takes::Value(_))) {
-            rest.next();
+        match flag.map(|flag| flag.takes) {
+            Some(Takes::Value(_)) => {
+                rest.next();
+            }
+            Some(Takes::Nothing) | None => {}
         }
     }
     false

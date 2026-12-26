@@ -268,7 +268,7 @@ fn no_usage_refusal_holds_a_value_given_to_a_flag() {
             assert_eq!(said["command"], format!("firstorder {words}"), "{line}");
             let details = &said["error"]["details"];
             match command.form.places {
-                Places::Command(..) => assert_eq!(*details, json!({"closest": []}), "{line}"),
+                Places::Command(_, _) => assert_eq!(*details, json!({"closest": []}), "{line}"),
                 Places::These(_) | Places::OneOrMore(_) => {
                     assert_eq!(details["flag"], flag, "{line}");
                 }

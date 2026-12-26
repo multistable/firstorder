@@ -27,7 +27,10 @@ fn misdescribed(form: &Form, said: &Value) -> Vec<&'static str> {
         faults.push("its places are not the form's");
     }
     let flags = form.flags.iter().map(|flag| {
-        let valued = matches!(flag.takes, Takes::Value(_));
+        let valued = match flag.takes {
+            Takes::Nothing => false,
+            Takes::Value(_) => true,
+        };
         json!([flag.name, valued, flag.need == Need::Required])
     });
     if of("flags", &["name", "takes_value", "required"]) != flags.collect::<Vec<_>>() {

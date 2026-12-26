@@ -272,14 +272,19 @@ pub(crate) fn unread_by<R>(
     form: &Form,
     unread: &Unread,
 ) -> Envelope<R> {
+    let mut next = vec![describe()];
     let fix = match unread {
         Unread::NotText | Unread::Places(_) => format!("Give `{words}` {given}."),
         Unread::Group(group) => {
+            next.insert(0, listing::of(group));
             format!("Give `{words}` one command of the group, as `{PROGRAM} {group}` lists them.")
         }
-        Unread::NoSuchCommand(_) => format!(
-            "Give `{words}` the words of a command, as `{PROGRAM}` lists them group by group."
-        ),
+        Unread::NoSuchCommand(_) => {
+            next.insert(0, listing::program());
+            format!(
+                "Give `{words}` the words of a command, as `{PROGRAM}` lists them group by group."
+            )
+        }
         Unread::NoSuchFlag {
             given: _,
             closest: _,
@@ -329,12 +334,6 @@ pub(crate) fn unread_by<R>(
     } else {
         refusal.with_details(details)
     };
-    let mut next = vec![describe()];
-    if let Unread::Group(group) = unread {
-        next.insert(0, listing::of(group));
-    } else if let Unread::NoSuchCommand(_) = unread {
-        next.insert(0, listing::program());
-    }
     Envelope::refused(line, refusal, &fix, next)
 }
 
