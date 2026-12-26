@@ -25,7 +25,7 @@ async fn the_cells_side_reads_every_organisations_head() {
 
 /// The cell's side reads the head of every organisation's log, by the store's own statement, as the migrations' role runs it, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the cell's side and each organisation's store run as the migrations' role, as `serve` runs an organisation's store today.
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the cell's side and each organisation's store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
