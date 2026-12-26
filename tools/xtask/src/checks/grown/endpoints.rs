@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The published endpoints, compared: one may be added, and what a caller of a published one relies on stays.
 //!
-//! A document of `OpenAPI` states them. An endpoint is known by its method and its path. Under them everything that the document says is held as it is written, its descriptions apart: the endpoint's name, what its `security` asks, its parameters, its body and its answers. So whatever this comparison does not know is refused, and never passed over. A component that parameters refer to is compared once, where it stands, and an endpoint's own list as it refers to them. What a shape refers to in another contract is compared as every published shape is.
+//! A document of `OpenAPI` states them. An endpoint is known by its method and its path. Everything that the document says is held as it is written, its sentences to a reader apart, wherever they stand: the endpoint's name, what its `security` asks, its parameters, its body and its answers. So whatever this comparison does not know is refused, and never passed over. A component that parameters refer to is compared once, where it stands, and an endpoint's own list as it refers to them. What a shape refers to in another contract is compared as every published shape is.
 
 use std::collections::BTreeSet;
 
@@ -16,8 +16,8 @@ const METHODS: [&str; 8] = [
     "get", "put", "post", "delete", "options", "head", "patch", "trace",
 ];
 
-/// The one field that says something to a reader alone, and may change.
-const SAID: &str = "description";
+/// The fields whose text says something to a reader alone, and may change.
+const SAID: [&str; 2] = ["description", "summary"];
 
 /// What a set of named things does when a change adds one.
 #[derive(Clone, Copy)]
@@ -111,7 +111,7 @@ fn endpoint(was: &Value, is: &Value, at: &str, sides: &mut Sides<'_>) {
     }
 }
 
-/// Compares the parameters that the endpoint `at` lists, each as it is written, its description apart: a reference to another component is another parameter.
+/// Compares the parameters that the endpoint `at` lists, each as it is written, its sentences to a reader apart: a reference to another component is another parameter.
 fn parameters(was: Option<&Value>, is: Option<&Value>, at: &str, sides: &mut Sides<'_>) {
     let listed = |value: Option<&Value>| match value {
         None => Some(Vec::new()),
@@ -124,10 +124,7 @@ fn parameters(was: Option<&Value>, is: Option<&Value>, at: &str, sides: &mut Sid
         }
         return;
     };
-    let bare = |listed: &[Value]| -> Vec<Value> {
-        let each = listed.iter();
-        each.map(|entry| without(entry, &[SAID])).collect()
-    };
+    let bare = |listed: &[Value]| -> Vec<Value> { listed.iter().map(held).collect() };
     let (was, is) = (bare(&old), bare(&new));
     let gone = was.iter().filter(|entry| !is.contains(entry));
     let gone = gone.map(|entry| (entry, sides.was, "no longer takes"));
@@ -188,7 +185,13 @@ fn carried(was: &Value, is: &Value, at: &str, sides: &mut Sides<'_>) {
 /// Compares the shape of what `at` names: it is held as it is written, its notes apart, so that it refers to what it referred to; and what it refers to in another contract may grow as every published shape may.
 fn shape(was: Option<&Value>, is: Option<&Value>, at: &str, sides: &mut Sides<'_>) {
     let at = format!("{at}, its shape");
-    let bare = |value: Option<&Value>| value.map(|value| without(value, &NOTES));
+    let bare = |value: Option<&Value>| {
+        let mut value = held(value?);
+        if let Some(fields) = value.as_object_mut() {
+            fields.retain(|key, _| !NOTES.contains(&key.as_str()));
+        }
+        Some(value)
+    };
     if bare(was) != bare(is) {
         sides.broken.calls.push(altered(&at, was, is));
         return;
@@ -207,26 +210,31 @@ fn altered(at: &str, was: Option<&Value>, is: Option<&Value>) -> String {
     format!("{at} was `{}`, and is `{}`", shown(was), shown(is))
 }
 
-/// Returns `value` without the keys `apart`, where it is an object.
-fn without(value: &Value, apart: &[&str]) -> Value {
-    let mut value = value.clone();
-    if let Some(fields) = value.as_object_mut() {
-        fields.retain(|key, _| !apart.contains(&key.as_str()));
+/// Returns what `value` holds a caller to: all of it but the sentences to a reader, at any depth. One is text: a shape's field may be named `description`, and what stands under that name is then the field's own shape.
+fn held(value: &Value) -> Value {
+    let sentence = |key: &str, said: &Value| SAID.contains(&key) && said.is_string();
+    match value {
+        Value::Object(fields) => {
+            let kept = fields.iter().filter(|(key, said)| !sentence(key, said));
+            Value::Object(kept.map(|(key, said)| (key.clone(), held(said))).collect())
+        }
+        Value::Array(items) => Value::Array(items.iter().map(held).collect()),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => value.clone(),
     }
-    value
 }
 
-/// Adds to `broken` each field of what `at` names that is not what it was, gone and new ones among them, but for its description and the fields `apart`, which the caller compares.
+/// Adds to `broken` each field of what `at` names that is not what it was, gone and new ones among them, but for its sentences to a reader and the fields `apart`, which the caller compares.
 fn fields(was: &Value, is: &Value, apart: &[&str], at: &str, broken: &mut Broken) {
+    let (was, is) = (held(was), held(is));
     let (Some(old), Some(new)) = (was.as_object(), is.as_object()) else {
         if was != is {
-            broken.calls.push(altered(at, Some(was), Some(is)));
+            broken.calls.push(altered(at, Some(&was), Some(&is)));
         }
         return;
     };
     let added = new.keys().filter(|key| !old.contains_key(*key));
     for key in old.keys().chain(added) {
-        if key == SAID || apart.contains(&key.as_str()) {
+        if apart.contains(&key.as_str()) {
             continue;
         }
         broken.calls.push(match (old.get(key), new.get(key)) {

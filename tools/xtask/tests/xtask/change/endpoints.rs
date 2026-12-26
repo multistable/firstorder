@@ -66,10 +66,11 @@ fn api() -> Value {
                 "card": { "name": "card", "in": "path", "required": true, "description": "The card.", "schema": { "type": "string" } },
                 "key": { "name": "idempotency-key", "in": "header", "required": true, "schema": { "type": "string", "maxLength": 255 } },
                 "expect": { "name": "expect", "in": "query", "required": false, "schema": { "type": "integer" } },
-                "spare": { "name": "spare", "in": "query", "required": true, "schema": { "type": "string" } },
+                "spare": { "name": "spare", "in": "query", "required": true, "schema": { "type": "object", "properties": { "description": { "type": "string" } } } },
             },
             "securitySchemes": { "token": { "type": "http", "scheme": "bearer", "description": "The caller's token." } },
         },
+        "tags": [{ "name": "cards", "description": "The cards." }],
     })
 }
 
@@ -183,6 +184,51 @@ fn an_endpoint_added_a_description_changed_and_the_paths_order_are_no_finding() 
     assert_eq!(said("api-order", &turned), none);
 }
 
+/// A sentence to a reader may change wherever the document says it, and a field that has its name is none.
+///
+/// Scenario: each change starts from a document of two endpoints, and alters one sentence, or adds it: the description of a tag, which stands in a list, and that of a field in a parameter's shape; and the summary of the document, a path, an endpoint, a tag and an answer. Then the shape loses its field, whose name is `description`.
+///
+/// Expected behavior:
+/// - no sentence is a finding;
+/// - the field that is gone is one, of the parameter that holds it.
+#[test]
+fn a_sentence_to_a_reader_may_change_wherever_the_document_says_it() {
+    let field = "/components/parameters/spare/schema/properties";
+    let wrong: Vec<_> = [
+        ("api-says-tag", "/tags/0", "description"),
+        (
+            "api-says-field",
+            &*format!("{field}/description"),
+            "description",
+        ),
+        ("api-sums-info", "/info", "summary"),
+        ("api-sums-path", "/paths/~1cards~1{card}", "summary"),
+        ("api-sums-endpoint", EDIT, "summary"),
+        ("api-sums-tag", "/tags/0", "summary"),
+        (
+            "api-sums-answer",
+            &*format!("{EDIT}/responses/200"),
+            "summary",
+        ),
+    ]
+    .into_iter()
+    .map(|(name, at, key)| {
+        let change = |document: &mut Value| place(document, at)[key] = "In other words.".into();
+        (name, said(name, &change))
+    })
+    .filter(|(_, said)| *said != (Some(0), Vec::new()))
+    .collect();
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_each_is_refused(&[(
+        "api-field-named-so",
+        &|document| {
+            object(document, field).remove("description");
+        },
+        "the `parameters` component `spare`, its shape was `{\"type\":\"object\",\"properties\":{\"description\":{\"type\":\"string\"}}}`, and is `{\"type\":\"object\",\"properties\":{}}`",
+    )]);
+}
+
 /// A published endpoint keeps its address, its name and the permission that it asks.
 ///
 /// Scenario: each change starts from a document of two endpoints, and alters the edit of a card in one way: it is taken away; its method, its path, its name or its permission is another; it asks a second permission, or none, or no longer says what it asks; it says a field that it did not; and its path says parameters for every method.
@@ -267,13 +313,13 @@ fn a_published_endpoint_keeps_its_address_its_name_and_its_permission() {
 
 /// A published endpoint is asked by the scheme that it was.
 ///
-/// Scenario: each change starts from a document with one scheme, a token: a second scheme is added beside it; an endpoint may be asked by another scheme in place of it; and the scheme itself is sent another way.
+/// Scenario: each change starts from a document with one scheme, a token: a second scheme is added beside it; an endpoint may be asked by another scheme in place of it; and the scheme itself is taken away, is of another type, or is sent another way.
 ///
 /// Expected behavior:
 /// - each is one finding, which names the scheme, or the endpoint and what it asks.
 #[test]
 fn a_published_endpoint_is_asked_by_the_scheme_that_it_was() {
-    let cases: [Case<'_>; 3] = [
+    let cases: [Case<'_>; 5] = [
         (
             "api-scheme-new",
             &|document| {
@@ -289,6 +335,20 @@ fn a_published_endpoint_is_asked_by_the_scheme_that_it_was() {
                 either.as_array_mut().unwrap().push(json!({ "cookie": [] }));
             },
             "`POST /cards/{card}/edit` said `security` of `[{\"token\":[\"card.edit\"]}]`, and says `[{\"token\":[\"card.edit\"]},{\"cookie\":[]}]`",
+        ),
+        (
+            "api-scheme-gone",
+            &|document| {
+                object(document, "/components/securitySchemes").remove("token");
+            },
+            "the `securitySchemes` component `token` is gone",
+        ),
+        (
+            "api-scheme-type",
+            &|document| {
+                place(document, "/components/securitySchemes/token")["type"] = "apiKey".into();
+            },
+            "the `securitySchemes` component `token` said `type` of `\"http\"`, and says `\"apiKey\"`",
         ),
         (
             "api-scheme-sent",
