@@ -143,6 +143,14 @@ export interface CardView {
    * Its latest brief. Absent until one is handed in.
    */
   brief?: BriefView;
+  /**
+   * The channel that it came through. Absent from the answer of an earlier program, which said none.
+   */
+  channel?: ChannelId;
+  /**
+   * Who answers for what it asks, and for whether the outcome is right. Absent from the answer of an earlier program, which said none.
+   */
+  owner?: ActorId;
 }
 
 /**
@@ -611,6 +619,11 @@ export interface BriefView {
    */
   at: Time;
 }
+
+/**
+ * The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
+ */
+export type ChannelId = string;
 
 /**
  * A command that can be run next.

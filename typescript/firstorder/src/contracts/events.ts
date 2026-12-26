@@ -39,7 +39,7 @@ export interface Entry {
    */
   cause?: Seq;
   /**
-   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run.
+   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run. `grant.given`: A role was given to a member, at the organisation or at one board. `grant.revoked`: A grant was revoked.
    */
   kind: string;
   /**
@@ -102,6 +102,11 @@ export interface Holder {
  * What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `intake`: Where a card comes in, before anyone sorts it. `waiting_for_yes`: Where a card's brief waits for a person to accept the card or decline it. `waiting_to_start`: Where an accepted card waits for its work to begin. `working`: Where a card's work is done. `needs_person`: Where a card waits on a person. `awaiting_signoff`: Where a card's work waits for a person's sign-off. `landing`: Where a card's work is merged. `done`: Where a card ends once its work is done. `dropped`: Where a card ends that no one will work on.
  */
 export type Role = string;
+
+/**
+ * The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
+ */
+export type ChannelId = string;
 
 /**
  * Why the platform moved a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `accepted`: A person accepted the card. `declined`: A person declined the card. `duplicate`: The card asks what another card asks, and that one goes on. `withdrawn`: Its reporter withdrew the card. `begun`: Work on the card began. `signoff_needed`: The card's work needs a person's sign-off. `signed_off`: A person signed the card's work off. `changes_asked`: A person asked for changes to the card's work. `signoff_voided`: The card's work changed after its sign-off, which no longer holds. `build_owed`: The card's work must be built again before it can merge. `handed_on`: The card was handed on to a person. `answered`: A person answered what the card waited on. `all_merged`: Every pull request of the card merged. `reverted`: A merged pull request of the card was reverted. `pull_opened`: A pull request was opened for a card that a person holds. `last_merged`: The last open pull request of a card that a person holds merged.
@@ -322,6 +327,38 @@ export type Id = string;
 export type RunnerId = string;
 
 /**
+ * A grant's id, which its giver makes, and by which it is revoked.
+ */
+export type GrantId = string;
+
+/**
+ * Whom a grant gives its role to, from a set that may grow, written as one field named for the case: a member (of an organisation), by their actor's id, alone today. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.
+ */
+export interface To {
+  /**
+   * A member of the organisation, by their actor's id.
+   */
+  member?: ActorId;
+}
+
+/**
+ * A role, by its id: the default roles' today, and an organisation's own later. A role is an object of the policy, so its id is an object's id: a slug of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most. It is a type of its own, so that a role's id is never taken for a board's.
+ */
+export type RoleId = string;
+
+/**
+ * Where a grant gives its role, from a set that may grow: at the organisation, and so on every board of it, or at one board alone.
+ */
+export type At =
+  | string
+  | {
+      /**
+       * One board, and no other.
+       */
+      board?: BoardId;
+    };
+
+/**
  * The number of a policy that the install took, from 1. A policy with a greater number was taken later.
  */
 export type PolicyNumber = number;
@@ -378,6 +415,14 @@ export interface CardCreated {
    * The card that it grew out of. Absent from a card that grew out of none.
    */
   from?: CardId;
+  /**
+   * The channel that it came through. Absent from a line that an earlier program wrote, whose card came through `direct`.
+   */
+  channel?: ChannelId;
+  /**
+   * Who answers for what it asks, and for whether the outcome is right. Absent from a line that an earlier program wrote, whose card its reporter owns.
+   */
+  owner?: ActorId;
 }
 
 /**
@@ -975,6 +1020,38 @@ export interface AttemptStarted {
    * The attempt that was heard to run.
    */
   attempt: AttemptNumber;
+}
+
+/**
+ * The payload of `grant.given`: a role was given to a member at a place.
+ */
+export interface GrantGiven {
+  /**
+   * The grant's id.
+   */
+  grant: GrantId;
+  /**
+   * Whom the role is given to.
+   */
+  to: To;
+  /**
+   * The role given, by its id.
+   */
+  role: RoleId;
+  /**
+   * Where the role is given.
+   */
+  at: At;
+}
+
+/**
+ * The payload of `grant.revoked`: a grant was revoked, and gives nothing from its line on.
+ */
+export interface GrantRevoked {
+  /**
+   * The grant revoked.
+   */
+  grant: GrantId;
 }
 
 /**

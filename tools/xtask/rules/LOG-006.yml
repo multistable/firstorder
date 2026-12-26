@@ -7,7 +7,7 @@ id: LOG-006
 language: rust
 severity: error
 message: The log line writes a value's whole text, which may hold a person's words, a payload or a secret.
-note: 'Give `#[instrument]` `skip_all` and the fields that it names, and no `ret`, and write a field by `%` from a type that says only its id or its code.'
+note: 'Give `#[instrument]` `skip_all`, `level = "debug"` and the fields that it names, and no `ret`, and write a field by `%` from a type that says only its id or its code.'
 rule:
   any:
     - kind: attribute_item

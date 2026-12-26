@@ -74,7 +74,9 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::PullMerged(_)
         | Event::PullClosed(_)
         | Event::AttemptClaimed(_)
-        | Event::AttemptStarted(_) => None,
+        | Event::AttemptStarted(_)
+        | Event::GrantGiven(_)
+        | Event::GrantRevoked(_) => None,
     }
 }
 

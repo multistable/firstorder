@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::object::{Ending, slug};
 use crate::{Code, Refusal};
 
 /// Declares an id: a UUID of one sort, which `parse` reads, `numbered` makes from a number for the samples and the tests, `of_bytes` builds for a caller that makes its own, and `from_uuid` and `as_uuid` give a store its column's value both ways.
@@ -121,7 +122,7 @@ macro_rules! name {
     };
 }
 
-pub(crate) use name;
+pub(crate) use {id, name};
 
 id!(
     /// A card's id.
@@ -185,6 +186,58 @@ name!(
     OptionKey,
     "option's key"
 );
+
+/// The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(try_from = "String")]
+pub struct ChannelId(#[schemars(regex(pattern = r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"))] String);
+
+impl ChannelId {
+    /// Returns the id of the channel that each board has for its own people and their agents, `direct`, which a create that names none comes through.
+    #[must_use]
+    pub fn direct() -> Self {
+        Self("direct".to_owned())
+    }
+
+    /// Returns the id as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for ChannelId {
+    type Error = Refusal;
+
+    /// Reads a channel's id, and refuses any text that is not a slug of 1 to 63 characters, ending with a letter or a digit.
+    fn try_from(text: String) -> Result<Self, Refusal> {
+        if !slug(&text, 1..=63, Ending::LetterOrDigit) {
+            return Err(Refusal::new(
+                Code::BadRef,
+                &format!(
+                    "`{text}` is no channel's id: an id is a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most."
+                ),
+            ));
+        }
+        Ok(Self(text))
+    }
+}
+
+impl FromStr for ChannelId {
+    type Err = Refusal;
+
+    fn from_str(text: &str) -> Result<Self, Refusal> {
+        Self::try_from(text.to_owned())
+    }
+}
+
+impl Display for ChannelId {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
 
 /// The key that a caller gives a command, so that the command sent again under it is answered as it was the first time and writes nothing: 1 to 255 visible ASCII characters, which the caller makes at random for each command. A key is its actor's: two actors' keys never meet, and a person's are one whatever door sent them.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
