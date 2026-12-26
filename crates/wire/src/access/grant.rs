@@ -60,14 +60,29 @@ impl FromStr for RoleId {
     }
 }
 
-/// Where a grant gives its role: at the organisation, and so on every board of it, or at one board alone.
+/// Where a grant gives its role, from a set that may grow: at the organisation, and so on every board of it, or at one board alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(transform = crate::open::open_keyed)]
 pub enum At {
     /// The organisation, and so every board of it.
     Organisation,
     /// One board, and no other.
     Board(BoardId),
+}
+
+/// A place that this program cannot read is a case that it does not know where it is a word, or one field whose name is not `board`.
+impl Grows for At {
+    fn another(value: &Value) -> bool {
+        value.is_string() || another_field(value, "board")
+    }
+}
+
+/// Whether `value` is one field, whose name is not `known`, the one name that this program knows.
+fn another_field(value: &Value, known: &str) -> bool {
+    value
+        .as_object()
+        .is_some_and(|fields| fields.len() == 1 && !fields.contains_key(known))
 }
 
 /// Whom a grant gives its role to, from a set that may grow, written as one field named for the case: a member (of an organisation), by their actor's id, alone today.
@@ -79,23 +94,10 @@ pub enum To {
     Member(ActorId),
 }
 
-/// Whom this program knows that a grant may be to, by the names of the cases alone.
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Whom {
-    /// A member.
-    Member,
-}
-
-/// Whom a grant is to, that this program cannot read, is a case that it does not know where it is one field whose name names no case that it knows.
+/// Whom a grant is to, that this program cannot read, is a case that it does not know where it is one field whose name is not `member`.
 impl Grows for To {
     fn another(value: &Value) -> bool {
-        value.as_object().is_some_and(|fields| {
-            fields.len() == 1
-                && fields
-                    .keys()
-                    .all(|name| Whom::deserialize(&Value::from(name.as_str())).is_err())
-        })
+        another_field(value, "member")
     }
 }
 
@@ -109,7 +111,7 @@ pub struct GrantGiven {
     /// The role given, by its id.
     pub role: RoleId,
     /// Where the role is given.
-    pub at: At,
+    pub at: Open<At>,
 }
 
 /// The payload of `grant.revoked`: a grant was revoked, and gives nothing from its line on.
@@ -127,13 +129,13 @@ impl Sample for GrantGiven {
                 grant: GrantId::numbered(41),
                 to: To::Member(ActorId::numbered(4)).into(),
                 role: RoleId("engineer".to_owned()),
-                at: At::Board(BoardId::named("factory")),
+                at: At::Board(BoardId::named("factory")).into(),
             },
             Self {
                 grant: GrantId::numbered(42),
                 to: To::Member(ActorId::numbered(3)).into(),
                 role: RoleId("admin".to_owned()),
-                at: At::Organisation,
+                at: At::Organisation.into(),
             },
         ]
     }

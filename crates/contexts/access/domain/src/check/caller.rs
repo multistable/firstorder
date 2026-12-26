@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use wire::Open;
 use wire::access::{At, Caller, GrantGiven, OrganisationId, Permission};
 use wire::board::{ActorId, BoardId};
 
@@ -18,13 +19,17 @@ pub struct Grant {
 }
 
 impl Grant {
-    /// Returns the grant that the line `given` gave: its role at its place. A role whose id the program does not know, as one that a newer release gives, gives nothing, so the answer is none.
+    /// Returns the grant that the line `given` gave: its role at its place. A role whose id the program does not know, or a place that it does not know, as one that a newer release gives, gives nothing, so the answer is none.
     #[must_use]
     pub fn of(given: &GrantGiven) -> Option<Self> {
-        Some(Self {
-            role: DefaultRole::read(&given.role)?,
-            at: given.at.clone(),
-        })
+        let role = DefaultRole::read(&given.role)?;
+        match &given.at {
+            Open::Known(at) => Some(Self {
+                role,
+                at: at.clone(),
+            }),
+            Open::Unknown(_) => None,
+        }
     }
 }
 

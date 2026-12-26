@@ -5,7 +5,7 @@
 //!
 //! A reader keeps a value that it does not know: [`Open`] holds a case that the program knows, or one that a newer program wrote, as it came, so that a newer value never makes a line of the log unreadable. A command, which the program judges, takes the set's own type, so that a value that it does not know is refused.
 //!
-//! A sum whose cases carry shapes, tagged by one field with the shape under another, is published the same way, since a union that gains a case has widened what a reader must take. Its tag is any text, with the known values, and its shape any object; each known case's shape is the definition named for the case. Adding a case then adds a known value and a definition, and changes nothing that a reader already has. A sum written as one field named for its case is published as one object of one field, whose name is any text, with the known names; adding a case then adds a known name and a field.
+//! A sum whose cases carry shapes, tagged by one field with the shape under another, is published the same way, since a union that gains a case has widened what a reader must take. Its tag is any text, with the known values, and its shape any object; each known case's shape is the definition named for the case. Adding a case then adds a known value and a definition, and changes nothing that a reader already has. A sum written as one field named for its case is published as one object of one field, whose name is any text, with the known cases as its fields; and where a case is written as a word alone, as that object or any text, with the known words. Adding a case then adds a field or a known value.
 
 use std::borrow::Cow;
 
@@ -96,39 +96,55 @@ pub(crate) fn open(schema: &mut Schema) {
     }
 }
 
-/// Turns the schema of an enum whose every case is written as one field named for the case, as `{"member": …}`, into one object of one field whose name is any text, and tells the cases. Each known case's field keeps its own shape, so that a case that a newer program adds is one field more.
+/// Turns the schema of an enum whose cases are written as one field named for the case, as `{"member": …}`, into one object of one field of any name, whose known fields are the known cases, each with its shape and its sentence. Where some cases are written as a word alone, the schema takes that object or any text, and the text tells those words. A case that a newer program adds is then one field more, or one known value more.
 pub(crate) fn open_keyed(schema: &mut Schema) {
     let Some(serde_json::Value::Array(cases)) = schema.remove("oneOf") else {
         return;
     };
-    let mut known = Map::new();
+    let mut words = Map::new();
     let mut fields = Map::new();
     for case in &cases {
-        let Some(serde_json::Value::Object(own)) = case.get("properties") else {
-            continue;
-        };
-        for (name, shape) in own {
-            known.insert(
-                name.clone(),
-                case.get("description").cloned().unwrap_or_default(),
-            );
-            fields.insert(name.clone(), shape.clone());
+        let sentence = case.get("description").cloned().unwrap_or_default();
+        if let Some(word) = case.get("const").and_then(Value::as_str) {
+            words.insert(word.to_owned(), sentence.clone());
+        }
+        let own = case.get("properties").and_then(Value::as_object);
+        for (name, shape) in own.into_iter().flatten() {
+            let mut field = shape.clone();
+            if let Some(field) = field.as_object_mut() {
+                field.insert("description".to_owned(), sentence.clone());
+            }
+            fields.insert(name.clone(), field);
         }
     }
-    let mut named = Map::new();
-    named.insert("type".to_owned(), "string".into());
-    named.insert(
-        "description".to_owned(),
-        "Which case this is, from a set that may grow: the name of the one field, which holds the case's own value.".into(),
-    );
-    tell(&mut named, known);
-    if let Some(object) = schema.as_object_mut() {
-        object.insert("type".to_owned(), "object".into());
-        object.insert("properties".to_owned(), fields.into());
-        object.insert("minProperties".to_owned(), 1.into());
-        object.insert("maxProperties".to_owned(), 1.into());
-        object.insert("propertyNames".to_owned(), named.into());
+    let kept = "A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.";
+    let mut keyed = Map::new();
+    keyed.insert("type".to_owned(), "object".into());
+    keyed.insert("properties".to_owned(), fields.into());
+    keyed.insert("minProperties".to_owned(), 1.into());
+    keyed.insert("maxProperties".to_owned(), 1.into());
+    let Some(sum) = schema.as_object_mut() else {
+        return;
+    };
+    if words.is_empty() {
+        let own = sum.get("description").and_then(Value::as_str);
+        let description = own.map_or_else(|| kept.to_owned(), |own| format!("{own} {kept}"));
+        sum.insert("description".to_owned(), description.into());
+        sum.append(&mut keyed);
+        return;
     }
+    let mut word = Map::new();
+    word.insert("type".to_owned(), "string".into());
+    word.insert(
+        "description".to_owned(),
+        "A case written as a word alone, from a set that may grow.".into(),
+    );
+    tell(&mut word, words);
+    keyed.insert(
+        "description".to_owned(),
+        format!("A case written as one field named for it, which holds the case's own value, from a set that may grow. {kept}").into(),
+    );
+    sum.insert("anyOf".to_owned(), json!([word, keyed]));
 }
 
 /// Tells the schema of a set of names, which takes any name, the names that the program knows, `named`, each with its sentence.

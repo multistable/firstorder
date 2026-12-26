@@ -3,7 +3,7 @@
 
 use firstorder_wire::access::{
     Caller, Connector, GrantGiven, GrantRevoked, Kind, OrganisationId, Permission, Role, RoleId,
-    Surface, To, Turn,
+    Surface, Turn,
 };
 use firstorder_wire::board::{ActorId, CardId, Via};
 use firstorder_wire::{Code, Credentials, Open, Sample};
@@ -308,12 +308,11 @@ fn a_permission_reads_back_and_the_list_takes_a_newer_one() {
 
 /// A grant's two lines are written in their published forms, which the definitions named for their kinds admit, and read back: a place is `"organisation"` or one board, and whom a grant is to is one field named for its case.
 ///
-/// Scenario: each sample of `grant.given` and of `grant.revoked` is written as JSON, held to the committed definition named for its kind, and read again; then the first grant is given the place `"org"`.
+/// Scenario: each sample of `grant.given` and of `grant.revoked` is written as JSON, held to the committed definition named for its kind, and read again.
 ///
 /// Expected behavior:
 /// - the grants are written, in order, as `engineer` given to the member numbered 4 at the board `factory` under the grant numbered 41, and as `admin` given to the member numbered 3 at the organisation under the grant numbered 42; the revocation names the grant numbered 41;
-/// - each definition admits its payload, and each payload reads back as its sample;
-/// - the place `"org"` is refused by the definition and by the type.
+/// - each definition admits its payload, and each payload reads back as its sample.
 #[test]
 fn a_grants_lines_are_written_in_their_published_forms_and_read_back() {
     let root = schema(EVENTS);
@@ -367,46 +366,51 @@ fn a_grants_lines_are_written_in_their_published_forms_and_read_back() {
             sample
         );
     }
-    let mut shortened = given[0].clone();
-    shortened["at"] = json!("org");
-    assert!(!admits(&definition(&root, "grant.given"), &shortened));
-    assert!(serde_json::from_value::<GrantGiven>(shortened).is_err());
 }
 
-/// Whom a grant is to, of a case that the program does not know, is kept as it came, and one that is malformed is refused.
+/// Whom a grant is to and its place, each of a case that the program does not know, are kept as they came, and malformed ones are refused.
 ///
-/// Scenario: the first sample grant is given as whom it is to `{"automation": "deploys"}`, which no program knows yet, and is read and written again; then, in its place, a member whose id is words, no field, and two fields.
+/// Scenario: the first sample grant is given `{"automation": "deploys"}` as whom it is to, then `"everywhere"` and `{"group": "night"}` as its place, none of which a program knows yet, and is read and written again; then, as whom, a member whose id is words, no field, and two fields; and, as its place, a board whose id is empty, no field, two fields, and a number.
 ///
 /// Expected behavior:
-/// - the definition of `grant.given` admits the newer grant, which reads with whom it is to kept as it came, and is written back as it was read;
+/// - the definition of `grant.given` admits each newer grant, which reads with the newer value kept as unknown, and is written back as it was read;
 /// - each malformed one is refused by the definition and by the type.
 #[test]
-fn whom_a_grant_is_to_is_kept_when_newer_and_a_malformed_one_is_refused() {
-    let root = schema(EVENTS);
-    let to = |whom: Value| {
+fn whom_a_grant_is_to_and_its_place_are_kept_when_newer_and_refused_when_malformed() {
+    let published = definition(&schema(EVENTS), "grant.given");
+    let with = |field: &str, value: Value| {
         let mut grant = serde_json::to_value(&GrantGiven::samples()[0]).unwrap();
-        grant["to"] = whom;
+        grant[field] = value;
         grant
     };
-    let newer = to(json!({"automation": "deploys"}));
-    let read: GrantGiven = serde_json::from_value(newer.clone()).unwrap();
+    let read = |line: &Value| serde_json::from_value::<GrantGiven>(line.clone());
 
-    assert!(admits(&definition(&root, "grant.given"), &newer), "{newer}");
-    assert_eq!(
-        read.to,
-        Open::<To>::Unknown(json!({"automation": "deploys"}))
-    );
-    assert_eq!(serde_json::to_value(&read).unwrap(), newer);
+    let whom = with("to", json!({"automation": "deploys"}));
+    let kept = read(&whom).unwrap();
+    assert!(admits(&published, &whom), "{whom}");
+    assert_eq!(kept.to, Open::Unknown(whom["to"].clone()));
+    assert_eq!(serde_json::to_value(&kept).unwrap(), whom);
+    for place in [json!("everywhere"), json!({"group": "night"})] {
+        let line = with("at", place.clone());
+        let kept = read(&line).unwrap();
+        assert!(admits(&published, &line), "{line}");
+        assert_eq!(kept.at, Open::Unknown(place));
+        assert_eq!(serde_json::to_value(&kept).unwrap(), line);
+    }
     for malformed in [
-        to(json!({"member": "card twelve"})),
-        to(json!({})),
-        to(json!({"member": "00000000-0000-0000-0000-000000000004", "automation": "deploys"})),
+        with("to", json!({"member": "card twelve"})),
+        with("to", json!({})),
+        with(
+            "to",
+            json!({"member": ActorId::numbered(4), "automation": "deploys"}),
+        ),
+        with("at", json!({"board": ""})),
+        with("at", json!({})),
+        with("at", json!({"board": "factory", "group": "night"})),
+        with("at", json!(12)),
     ] {
-        assert!(
-            !admits(&definition(&root, "grant.given"), &malformed),
-            "{malformed}"
-        );
-        assert!(serde_json::from_value::<GrantGiven>(malformed).is_err());
+        assert!(!admits(&published, &malformed), "{malformed}");
+        assert!(read(&malformed).is_err(), "{malformed}");
     }
 }
 

@@ -327,9 +327,12 @@ export type RunnerId = string;
 export type GrantId = string;
 
 /**
- * Whom a grant gives its role to, from a set that may grow, written as one field named for the case: a member (of an organisation), by their actor's id, alone today.
+ * Whom a grant gives its role to, from a set that may grow, written as one field named for the case: a member (of an organisation), by their actor's id, alone today. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.
  */
 export interface To {
+  /**
+   * A member of the organisation, by their actor's id.
+   */
   member?: ActorId;
 }
 
@@ -339,12 +342,15 @@ export interface To {
 export type RoleId = string;
 
 /**
- * Where a grant gives its role: at the organisation, and so on every board of it, or at one board alone.
+ * Where a grant gives its role, from a set that may grow: at the organisation, and so on every board of it, or at one board alone.
  */
 export type At =
-  | "organisation"
+  | string
   | {
-      board: BoardId;
+      /**
+       * One board, and no other.
+       */
+      board?: BoardId;
     };
 
 /**

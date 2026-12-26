@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A grant's line, read into the grant that the check is handed: its role at its place, and nothing where the program does not know its role.
+//! A grant's line, read into the grant that the check is handed: its role at its place, and nothing where the program does not know its role or its place.
 
 use firstorder_access_domain::DefaultRole;
 use firstorder_access_domain::check::{Allowed, At, Grant, Missing, Step, check};
+use serde_json::json;
+use wire::Open;
 use wire::access::{GrantGiven, GrantId, Permission, RoleId, To};
 
 use crate::checks::{actor, asking, card, grant, open, person, refused};
@@ -13,7 +15,7 @@ fn given(role: &str, at: At) -> GrantGiven {
         grant: GrantId::numbered(1),
         to: To::Member(actor(2)).into(),
         role: role.parse().unwrap(),
-        at,
+        at: at.into(),
     }
 }
 
@@ -69,6 +71,23 @@ fn a_grants_line_gives_the_check_its_role_at_its_place() {
             Some((Step::Organisation, Missing::Resource))
         );
     }
+}
+
+/// A place that the program does not know gives nothing, though the role is one that it knows.
+///
+/// Scenario: the line that gives `admin` at the organisation is given, in place of its place, `"everywhere"` and then `{"group": "night"}`, each kept as a place that the program does not know, and is read into a grant.
+///
+/// Expected behavior:
+/// - neither line gives a grant.
+#[test]
+fn a_place_the_program_does_not_know_gives_nothing() {
+    let read = [json!("everywhere"), json!({"group": "night"})].map(|place| {
+        let mut line = given("admin", At::Organisation);
+        line.at = Open::Unknown(place);
+        Grant::of(&line)
+    });
+
+    assert_eq!(read, [None, None]);
 }
 
 /// A role whose id the program does not know gives nothing, and each default role's id reads as that role.

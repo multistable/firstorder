@@ -704,25 +704,16 @@
       "description": "A grant's id, which its giver makes, and by which it is revoked."
     },
     "To": {
-      "description": "Whom a grant gives its role to, from a set that may grow, written as one field named for the case: a member (of an organisation), by their actor's id, alone today.",
+      "description": "Whom a grant gives its role to, from a set that may grow, written as one field named for the case: a member (of an organisation), by their actor's id, alone today. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.",
       "type": "object",
       "properties": {
         "member": {
-          "$ref": "#/$defs/ActorId"
+          "$ref": "#/$defs/ActorId",
+          "description": "A member of the organisation, by their actor's id."
         }
       },
       "minProperties": 1,
-      "maxProperties": 1,
-      "propertyNames": {
-        "type": "string",
-        "description": "Which case this is, from a set that may grow: the name of the one field, which holds the case's own value. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `member`: A member of the organisation, by their actor's id.",
-        "examples": [
-          "member"
-        ],
-        "x-known-values": {
-          "member": "A member of the organisation, by their actor's id."
-        }
-      }
+      "maxProperties": 1
     },
     "RoleId": {
       "type": "string",
@@ -730,27 +721,31 @@
       "description": "A role, by its id: the default roles' today, and an organisation's own later. A role is an object of the policy, so its id is an object's id: a slug of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most. It is a type of its own, so that a role's id is never taken for a board's."
     },
     "At": {
-      "oneOf": [
+      "description": "Where a grant gives its role, from a set that may grow: at the organisation, and so on every board of it, or at one board alone.",
+      "anyOf": [
         {
           "type": "string",
-          "const": "organisation",
-          "description": "The organisation, and so every board of it."
+          "description": "A case written as a word alone, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `organisation`: The organisation, and so every board of it.",
+          "examples": [
+            "organisation"
+          ],
+          "x-known-values": {
+            "organisation": "The organisation, and so every board of it."
+          }
         },
         {
           "type": "object",
           "properties": {
             "board": {
-              "$ref": "#/$defs/BoardId"
+              "$ref": "#/$defs/BoardId",
+              "description": "One board, and no other."
             }
           },
-          "required": [
-            "board"
-          ],
-          "additionalProperties": false,
-          "description": "One board, and no other."
+          "minProperties": 1,
+          "maxProperties": 1,
+          "description": "A case written as one field named for it, which holds the case's own value, from a set that may grow. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it."
         }
-      ],
-      "description": "Where a grant gives its role: at the organisation, and so on every board of it, or at one board alone."
+      ]
     },
     "PolicyNumber": {
       "type": "integer",
