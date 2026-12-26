@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A log line as the program's own tests read it, and the engine's log line of a failure as they expect it: written once here and reached by the unit tests of its logger and by the built program's.
+//! A log line as the program's own tests read it, whether its target is the program's own, and the engine's log line of a failure as they expect it: written once here and reached by the unit tests of its logger and by the built program's.
 
 use serde_json::{Value, json};
 use wire::board::CardId;
 
-/// The target of the engine's log lines: the module of the program that writes them, whose path opens with the program's package's name.
-pub(crate) const ENGINE: &str = concat!(env!("CARGO_PKG_NAME"), "::logging::engine");
+/// The opening of the program's own targets, as the host's logger reads them: the program's package's name, with which the name of each crate of the workspace, and so its module path, opens. Read once here, for each test that names it.
+macro_rules! opening {
+    () => {
+        env!("CARGO_PKG_NAME")
+    };
+}
+
+/// The target of the engine's log lines: the module of the program that writes them, whose path opens with the program's own.
+pub(crate) const ENGINE: &str = concat!(opening!(), "::logging::engine");
+
+/// Returns whether the target of `line`, a log line read as JSON, is the program's own: its module path opens with the program's package's name.
+pub(crate) fn ours(line: &Value) -> bool {
+    line["target"]
+        .as_str()
+        .is_some_and(|target| target.starts_with(opening!()))
+}
 
 /// Returns the log line `line` as JSON, without its time: it fails the test where the line is no JSON object, or holds no time.
 pub(crate) fn logged(line: &str) -> Value {
