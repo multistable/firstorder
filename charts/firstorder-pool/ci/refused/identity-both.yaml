@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Both forms of the identity, where one of the two is taken.
+# Helm says: at '/identity': 'oneOf' failed, subschemas 0, 1 matched
+identity:
+  token:
+    secret: pool-example
+    key: token

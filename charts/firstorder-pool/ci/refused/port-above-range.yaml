@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A port that is none.
+# Helm says: at '/network/clusterApi/port': maximum: got 65,536, want 65,535
+network:
+  clusterApi:
+    port: 65536

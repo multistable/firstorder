@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+{{- $runner := dict "root" . "part" "runner" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "firstorder-pool.name" $runner }}
+  labels:
+    {{- include "firstorder-pool.labels" $runner | nindent 4 }}
+spec:
+  # A pool has one active runner, so one runs, and two only while a roll-out puts one in the
+  # other's place.
+  replicas: 1
+  # It listens on nothing, so no probe asks it, and a pod is ready once its program runs. So a new
+  # pod counts only once it has run for a minute, and one that ends as it starts replaces none.
+  minReadySeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "firstorder-pool.selector" $runner | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "firstorder-pool.selector" $runner | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "firstorder-pool.name" $runner }}
+      # The token of the cluster's API, by which the pool's runner is to make a Job for each
+      # attempt. The chart gives the service account no right yet, so the token makes none.
+      automountServiceAccountToken: true
+      {{- include "firstorder-pool.pod" . | nindent 6 }}
+      containers:
+        - name: runner
+          image: {{ include "firstorder-pool.image" . }}
+          args:
+            - pool
+            - run
+            - --organisation
+            - {{ .Values.organisation | quote }}
+            - --pool
+            - {{ .Values.pool | quote }}
+            - {{ ternary "--identity-token" "--pool-token" (hasKey .Values.identity "workload") }}
+            - {{ include "firstorder-pool.identity" . }}
+            - --order-key
+            - {{ include "firstorder-pool.order-key" . }}
+          env:
+            # The control plane's address, in the variable that the program's client reads.
+            - name: FIRSTORDER_URL
+              value: {{ .Values.controlPlane | quote }}
+          {{- include "firstorder-pool.resources" .Values.runner.resources | nindent 10 }}
+          {{- include "firstorder-pool.container" . | nindent 10 }}
+          volumeMounts:
+            - name: identity
+              mountPath: {{ include "firstorder-pool.identity" . | dir }}
+              readOnly: true
+            - name: order-key
+              mountPath: {{ include "firstorder-pool.order-key" . | dir }}
+              readOnly: true
+      volumes:
+        - name: identity
+          {{- if hasKey .Values.identity "workload" }}
+          # A token of the pod's service account, which lasts an hour and which the cluster renews.
+          # Its audience is this one pool, so nothing else that checks its audience takes it.
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ printf "firstorder:%s/pool/%s" .Values.organisation .Values.pool | quote }}
+                  expirationSeconds: 3600
+                  path: {{ include "firstorder-pool.identity" . | base }}
+          {{- else }}
+          secret:
+            secretName: {{ .Values.identity.token.secret | quote }}
+            items:
+              - key: {{ .Values.identity.token.key | quote }}
+                path: {{ include "firstorder-pool.identity" . | base }}
+          {{- end }}
+        - name: order-key
+          configMap:
+            name: {{ .Values.orderKey.configMap | quote }}
+            items:
+              - key: {{ .Values.orderKey.key | quote }}
+                path: {{ include "firstorder-pool.order-key" . | base }}
