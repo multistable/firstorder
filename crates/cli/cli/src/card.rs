@@ -63,19 +63,33 @@ const EXPECT: &str = "Give `--expect` the revision of the card that you read, a 
 ///
 /// # Errors
 ///
-/// The refusal of a value of `--expect` that is no revision, `usage`, with what to do about it.
-fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Box<Refused>> {
+/// The refusal of a value of `--expect` that is no revision, `usage`, with what to do about it, which sends the caller to the card.
+fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Unsent> {
     let Some(given) = given else {
         return Ok(None);
     };
     wire::endpoints::revision(given)
         .map(Some)
         .ok_or_else(|| {
-            Refused::usage(
+            Unsent::Look(Refused::usage(
                 &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
                 EXPECT,
-            )
+            ))
         })
+}
+
+/// Why a command to one card was refused before any call: the refusal of a value of its line, by where its fix sends the caller. A refusal turned into one by `?` is of the line.
+pub(crate) enum Unsent {
+    /// The fix sends the caller to the card of the line, to read there what the value names, as a comment's id: `card show` of the card is offered, and then `describe`.
+    Look(Box<Refused>),
+    /// The fix says all that the caller needs, or sends it elsewhere, as to another card: `describe` alone is offered.
+    Line(Box<Refused>),
+}
+
+impl From<Box<Refused>> for Unsent {
+    fn from(refused: Box<Refused>) -> Self {
+        Self::Line(refused)
+    }
 }
 
 /// A command to one card, as its leaf reads its line, but for what the leaf makes once the run has its key, [`Made`]. A leaf says nothing here of what is printed: the command's form does.
@@ -97,20 +111,25 @@ pub(crate) struct Made {
 }
 
 impl Sending<'_> {
-    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints its arguments as they were typed, and no key or id that the run would have made.
+    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints its arguments as they were typed, and no key or id that the run would have made; it offers what its [`Unsent`] says.
     pub(crate) fn sent(
         self,
         program: &Program<'_>,
-        make: impl FnOnce(&CommandKey) -> Result<Made, Box<Refused>>,
+        make: impl FnOnce(&CommandKey) -> Result<Made, Unsent>,
     ) -> Envelope<Read<Committed>> {
         let Self { entry, given, card } = self;
-        let read = key(given.value("--key"), program.keys).and_then(|key| {
-            let built = make(&key)?;
-            Ok((key, built, expect(given.value("--expect"))?))
-        });
+        let read = key(given.value("--key"), program.keys)
+            .map_err(Unsent::Line)
+            .and_then(|key| {
+                let built = make(&key)?;
+                Ok((key, built, expect(given.value("--expect"))?))
+            });
         let (key, Made { command, ids }, expect) = match read {
             Ok(read) => read,
-            Err(refused) => return refused.envelope(entry, entry.args(given), None),
+            Err(Unsent::Look(refused)) => {
+                return refused.offering(entry, entry.args(given), looking(card));
+            }
+            Err(Unsent::Line(refused)) => return refused.envelope(entry, entry.args(given), None),
         };
         let given = given.clone().with("--key", key.as_str());
         let mut args = entry.args(&given);
@@ -138,7 +157,7 @@ const LOOKS: &[Code] = &[
     Code::NoSuchMove,
 ];
 
-/// Returns the envelope of `command`, which ran with `args` and called the server for `card`, named by its id or its key, as the server answered it: `result`, with `next`; or the refusal whole, as the server wrote it, with `card show` of the card and then `describe` after it where its code is one of [`LOOKS`], and else with what [`offered`] offers, `again`, the same line, among it. A refusal made before any call is a part's, which [`Refused::envelope`](crate::Refused::envelope) answers.
+/// Returns the envelope of `command`, which ran with `args` and called the server for `card`, named by its id or its key, as the server answered it: `result`, with `next`; or the refusal whole, as the server wrote it, with `card show` of the card and then `describe` after it where its code is one of [`LOOKS`], and else with what [`offered`] offers, `again`, the same line, among it. A refusal made before any call is a part's, which [`Refused::envelope`](crate::Refused::envelope) answers, or one of [`Unsent`].
 pub(crate) fn called<R>(
     command: &Command,
     card: &str,
@@ -153,13 +172,18 @@ pub(crate) fn called<R>(
         Err(stop) => {
             let Stop { refusal, fix } = *stop;
             let next = if LOOKS.iter().any(|code| refusal.code() == *code) {
-                vec![show(card), describe()]
+                looking(card)
             } else {
                 offered(&refusal, Some(again))
             };
             Envelope::passed(&line, refusal, fix, next).with_args(args)
         }
     }
+}
+
+/// Returns what a refusal whose fix sends its caller to `card` offers to run next, whether the server refused or the line did not read: `card show` of it, and then `describe`.
+fn looking(card: &str) -> Vec<NextAction> {
+    vec![show(card), describe()]
 }
 
 /// Returns `card show` of `card`, as a next action.

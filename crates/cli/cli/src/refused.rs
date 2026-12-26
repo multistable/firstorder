@@ -59,15 +59,25 @@ impl Refused {
         })
     }
 
-    /// Returns the envelope of `command`, which ran with `args` and was refused by a part with this refusal and its fix: with `again`, the line run again, offered first where running it again may mend the refusal, and then `describe`. It is the one way that a command answers what a part refused.
+    /// Returns the envelope of `command`, which ran with `args` and was refused by a part with this refusal and its fix: with `again`, the line run again, offered first where running it again may mend the refusal, and then `describe`. It is the one way that a command answers what a part refused, but a card command whose refusal sends its caller to the card, which offers the card by [`offering`](Self::offering).
     pub(crate) fn envelope<R>(
         self: Box<Self>,
         command: &Command,
         args: Map<String, Value>,
         again: Option<NextAction>,
     ) -> Envelope<R> {
+        let next = offered(&self.refusal, again);
+        self.offering(command, args, next)
+    }
+
+    /// Returns the envelope of `command`, which ran with `args` and was refused with this refusal and its fix, with `next` to run next.
+    pub(crate) fn offering<R>(
+        self: Box<Self>,
+        command: &Command,
+        args: Map<String, Value>,
+        next: Vec<NextAction>,
+    ) -> Envelope<R> {
         let Self { refusal, fix } = *self;
-        let next = offered(&refusal, again);
         Envelope::refused(&command.line(), refusal, &fix, next).with_args(args)
     }
 }

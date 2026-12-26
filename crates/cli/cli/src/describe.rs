@@ -15,7 +15,7 @@ pub(crate) fn describe() -> NextAction {
     NextAction::literal(&DESCRIBE.line(), DESCRIBE.says)
 }
 
-/// Returns what a command refused with `refusal` offers to run next: `again`, the line run again, first where there is one and running it again may mend the refusal, and then `describe`. A part's refusal is offered by it, and a server's but for one that sends its caller to the card, which `called` in `card.rs` offers.
+/// Returns what a command refused with `refusal` offers to run next: `again`, the line run again, first where there is one and running it again may mend the refusal, and then `describe`. A part's refusal is offered by it, and a server's, but for one that sends its caller to the card, whether the server's or a card command's of its own line, which `looking` in `card.rs` offers.
 pub(crate) fn offered(refusal: &Refusal, again: Option<NextAction>) -> Vec<NextAction> {
     match again {
         Some(again) if refusal.retryable() => vec![again, describe()],

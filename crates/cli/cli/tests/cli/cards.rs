@@ -115,27 +115,33 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
     assert_eq!(links[0].to_string(), links[1].to_string());
 }
 
-/// A line whose words do not read is refused before any call: a role that is none is `usage`, a key that is none `bad_key`, and a revision expected that is none `usage`.
+/// A line whose words do not read is refused before any call: a role that is none is `usage`, a key that is none `bad_key`, a revision expected that is none `usage`, and an id that is none `bad_ref`; and it offers the card of the line where its fix sends the caller to that card's view.
 ///
-/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card, `card link ABC-1 --kind pull` with no target, `card move` expecting the revision 0, and `card link` expecting `+2`, run against a server that answers nothing.
+/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card, `card link ABC-1 --kind pull` with no target, `card move` expecting the revision 0, `card link` expecting `+2`, `card move` of the card `it's;ls`, which a shell would part, citing the comment `7`, and `card link ABC-1` to the card `7`, run against a server that answers nothing.
 ///
 /// Expected behavior:
-/// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2; each revision expected `usage`, exit 2;
-/// - the key's fix says to give `--key` a key that an earlier run printed, and each revision's to give `--expect` the revision that the card view shows;
-/// - the key and each revision offer `describe` alone to run next, and never the same line, which no repeat mends;
+/// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2; each revision expected `usage`, exit 2; the comment and the card linked to `bad_ref`, exit 6;
+/// - the key's fix says to give `--key` a key that an earlier run printed, and each revision's to give `--expect` the revision that the card view shows, the comment's to give `--cites` a comment's id on the card, and the card's to give `--card` the id of the card to link to;
+/// - each revision and the comment offer `card show` of the card, one word of a shell, and then `describe`; the key and the card linked to, whose fix sends no one to the line's own card, offer `describe` alone; and none offers the same line, which no repeat mends;
 /// - no call is made.
 #[test]
 fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
     let server = recording(Vec::new());
     let key = "Give `--key` a key that an earlier run printed";
     let expect = "Give `--expect` the revision of the card that you read";
+    let cites = "Give `--cites` the id of a comment on the card";
+    let other = "Give `--card` the id of the card to link to";
+    let describe = "firstorder describe";
+    let alone: &[&str] = &[describe];
+    let card: &[&str] = &["firstorder card show ABC-1", describe];
+    let parted: &[&str] = &[r"firstorder card show 'it'\''s;ls'", describe];
     let lines = [
         ("card move ABC-1 sideways", "usage", 2, None),
         (
             "card move ABC-1 working --key café",
             "bad_key",
             6,
-            Some(key),
+            Some((key, alone)),
         ),
         ("card show", "usage", 2, None),
         ("card link ABC-1 --kind pull", "usage", 2, None),
@@ -143,13 +149,25 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
             "card move ABC-1 working --expect 0",
             "usage",
             2,
-            Some(expect),
+            Some((expect, card)),
         ),
         (
             "card link ABC-1 --kind pull --address example/widgets#12 --expect +2",
             "usage",
             2,
-            Some(expect),
+            Some((expect, card)),
+        ),
+        (
+            "card move it's;ls done --cites 7",
+            "bad_ref",
+            6,
+            Some((cites, parted)),
+        ),
+        (
+            "card link ABC-1 --kind duplicate --card 7",
+            "bad_ref",
+            6,
+            Some((other, alone)),
         ),
     ];
 
@@ -161,10 +179,10 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
             (status, Some(code)),
             "{line}"
         );
-        if let Some(fix) = fix {
+        if let Some((fix, next)) = fix {
             let given = said["fix"].as_str().unwrap_or_default();
             assert!(given.starts_with(fix), "{line}: {given}");
-            assert_eq!(next_lines(&said), ["firstorder describe"], "{line}");
+            assert_eq!(next_lines(&said), next, "{line}");
         }
     }
     assert_eq!(server.calls(), Vec::<Value>::new());
