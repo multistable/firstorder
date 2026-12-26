@@ -1404,6 +1404,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-hidden-text"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "firstorder-landing-application"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1419,6 +1423,7 @@ dependencies = [
 name = "firstorder-landing-domain"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-hidden-text",
  "firstorder-wire",
  "proptest",
  "serde",
