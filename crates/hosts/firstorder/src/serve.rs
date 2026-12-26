@@ -34,6 +34,12 @@ use crate::refusals::{unflowed, unkept, unopened, unstored};
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "serve";
 
+/// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
+const HEALTH: &str = "/healthz";
+
+/// The path at which the server answers whether it can serve, which the chart's probe of readiness asks, as a test of the charts' checks holds.
+const READY: &str = "/readyz";
+
 /// What the program sets of `serve`, which its composition gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Settings {
@@ -118,8 +124,8 @@ where
     }
     let engine = engine::engine(store.clone(), access.clone(), &bound, &address, landing).await?;
     let routes = Router::new()
-        .route("/healthz", get(healthz))
-        .route("/readyz", get(readyz))
+        .route(HEALTH, get(healthz))
+        .route(READY, get(readyz))
         .with_state(database)
         .merge(board_api::endpoints(store, access));
     let stop = stops()?;
@@ -205,9 +211,9 @@ async fn beside(
 ///
 /// `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
 async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refused>> {
-    // The front serves the callers, and the engine the platform. Both run as the one role
-    // that the server connects as, the migrations' role, until each runs as a database
-    // role of its own, so access's migrations are told that role for each.
+    // Which database role each part logs in as, `charts/AGENTS.md` says. Both run as the one
+    // role that the server connects as, the migrations' role, until each runs as a database
+    // role of its own, so access's migrations and the board's are told that role for each.
     let role = database.role();
     let roles = DatabaseRoles {
         callers: &role,
@@ -216,10 +222,10 @@ async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refu
     access_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unkept(failure, address, "Access's migrations", COMMAND))?;
-    board_infrastructure::migrate(database)
+    board_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unstored(failure, address, "The board's migrations", COMMAND))?;
-    flow_infrastructure::migrate(database)
+    flow_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unflowed(failure, address, "The flow's migrations", COMMAND))
 }

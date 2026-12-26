@@ -119,6 +119,14 @@ held = ["tools/xtask/rules/CHART-006.yml"]
 case = "tools/xtask/tests/xtask/charts/mod.rs::an_image_named_by_its_tag_is_refused"
 unseen = "An image that the chart renders only with values that no file under `ci/values/` sets; whether the digest names an index of two architectures, with their attestations, which only the registry says; a key `image` that names no image, which is refused all the same; and an image that YAML gives by an alias, a tag or a block scalar, which the rule reads as named by no digest, and so refuses."
 
+[CHART-007]
+rule = "In each rendered copy of a chart, the pods of each Deployment and each Job are selected by one network policy, which is in their namespace, whose pod selector holds exactly the labels of their pod template, and which sets both `Ingress` and `Egress`. It lets in only at a port that a container of those pods names, one port a rule and each port by one rule, from peers that each name labels of a namespace and of its pods; and nothing where the containers name no port. It lets out only at the ports and to the destinations that each rule names, one of each at least; and among those ports are 53 over UDP and TCP, and, where a container is given `--database`, the port of that address."
+because = "so that who reaches each workload, and what each reaches, as the chart's page says it, is held of what the chart renders, and a template that breaks it is refused after its rendered copies are written again"
+fix = "Change the network policy's template so that it is in its workload's namespace, selects its workload's pods by the labels of their template, sets both types, and lets in and out as the rule says; then run `cargo xtask charts rendered --write`, read what it changed, and keep it."
+held = ["tools/xtask/src/checks/charts/network.rs", "tools/xtask/src/checks/charts/rendered.rs"]
+case = "tools/xtask/src/checks/charts/network/tests.rs::a_policy_that_selects_no_workload_by_its_labels_is_refused"
+unseen = "Which pods a peer's labels select, and which ranges are the database's or outside the cluster, which the values and the cluster say; whether a port or a destination that a rule of `egress` does name, every pod of the cluster among them, is one that the chart's page gives; whether the way in also reaches a port that another peer is let in at, which the chart's own render refuses where it can; whether a policy binds, which only a cluster that enforces network policies shows; a policy that something else makes, which widens what this one names; a label that YAML reads as another type than the cluster does; a workload that has no policy and is of another kind than a Deployment or a Job, the two that the chart renders; the ports past the first where a rule of `egress` names a range of them by `endPort`, which is read by its first port alone; two policies of one name in one namespace, of which the cluster holds one; a pod on its node's own network, by `hostNetwork`, to which most clusters' networks apply no policy; and what a chart renders only with values that no file under `ci/values/` sets."
+
 [GUIDE-001]
 rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`, and each design rule's, `DS-<AREA>-<NNN>`, one that the design system's index lists; each hub is reached from the root's, hub by hub."
 because = "so that an agent sent somewhere finds it"
@@ -271,13 +279,13 @@ case = "tools/xtask/planted/crates/utils/logged"
 unseen = "That a call outward opens its span at all, which the tests of the crate that makes it hold, the forge's in `spans.rs`, and which the crate that first calls another system owes; the database, whose units and statements open no span of the program's yet; that a name is the convention's for what its field holds, and a span's own name; a name given in braces, as an expression or a constant; a name that `record` gives when it is called by its path, as `Span::record(&span, …)`, which the repository writes as a method; and a span's macro renamed by a `use`, or reached through a crate that names it again, which review holds."
 
 [LOG-009]
-rule = "A cause is kept: a failure that wraps another keeps it as its typed value, and nothing outside a test unwraps, expects or panics; a test may, as `clippy.toml` admits."
+rule = "A cause is kept, and no input reaches a panic: a failure that wraps another keeps it as its typed value, and outside a test nothing unwraps, expects or panics but under a suppression that says why no input reaches it, as the coding-style skill's reference on failure (`.agents/skills/coding-style/references/failure.md`) says; a test may, as `clippy.toml` admits."
 because = "so that a log line at the edge says a failure's cause by its type and its code"
 fix = "Return the failure as a value, and keep the failure that it wraps as a field of its type."
 held = ["Cargo.toml", "clippy.toml"]
 case = "tools/xtask/planted/rust/unwrap_used"
 shown = ["clippy/unwrap_used", "clippy/expect_used", "clippy/panic"]
-unseen = "That a wrapped failure is kept as its typed value and not as its text, and an `assert!` outside a test, which panics where it does not hold, which review holds."
+unseen = "That a wrapped failure is kept as its typed value and not as its text; outside a test, a panic in a form that no lint names, such as an `assert!` or a call that panics out of range, since the lints refuse only the forms that they name; and whether a suppression's reason is true; which review holds, as the reference on failure says."
 
 [MAP-001]
 rule = "A crate's tests may import the crate itself, to turn on a feature of its own for them, which crosses no place; beyond that, a crate imports only what `crates/map.toml` lets its row, its context and its layer import."
@@ -477,12 +485,12 @@ unseen = "A size in another unit, such as `0.6rem`, or one that a custom propert
 # the tool that it runs names none.
 
 [gen]
-rule = "A generated file is what its source writes now. A hub's generated lines are held by GUIDE-003, not here."
+rule = "A generated file is what its source writes now, and `contracts/` holds nothing else: no link, and no file or folder that no type writes. A hub's generated lines are held by GUIDE-003, not here."
 because = "so that a reader of the file is told what the code does"
-fix = "Change the source and not the file, run `cargo xtask gen`, and commit what it writes; the types of the TypeScript client, `pnpm --dir typescript/firstorder run generate`."
+fix = "Change the source and not the file, run `cargo xtask gen`, which writes each file and removes each link and each file that no type writes, remove each folder that it leaves, and commit what changes; the types of the TypeScript client, `pnpm --dir typescript/firstorder run generate`."
 held = ["tools/xtask/src/checks/generate.rs", "typescript/firstorder/generate.ts"]
 case = "tools/xtask/tests/xtask/planted.rs::each_planted_fault_is_refused_by_its_own_rule_alone"
-unseen = "A generated file whose generator the tool does not list, and one that a generator writes outside what it checks."
+unseen = "A generated file whose generator the tool does not list, and one that a generator writes outside what it checks; and, among the TypeScript client's types in `typescript/firstorder/src/contracts/`, a link, a folder, and a file that no type writes whose name does not end in `.ts`, which that generator's check does not refuse."
 
 [install]
 rule = "A package's lock holds every package that its manifest asks for, at the version that it asks for, and a check installs from the lock as it is."

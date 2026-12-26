@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
-    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking, Read, Replay, Store, Wanted,
+    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking, NOT_ITS_ORGANISATIONS, Read,
+    Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
@@ -41,12 +42,10 @@ impl PostgresStore {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another.
+    /// [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`] where `unit` is bound to no organisation, or to another.
     fn ours(&self, unit: &Transaction) -> Result<&str, Failure> {
         if !self.database.binds(unit) {
-            return Err(Failure::Misused(
-                "A unit came that is not bound to the store's organisation: a unit writes and reads the log, the cards, the policies and the keys of its own organisation alone.",
-            ));
+            return Err(Failure::Misused(NOT_ITS_ORGANISATIONS));
         }
         Ok(self.database.key().as_str())
     }

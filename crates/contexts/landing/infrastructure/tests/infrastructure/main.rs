@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge on GitHub, against a stand-in for GitHub that answers what GitHub answered and what its documentation says it may answer.
+//! The forge on GitHub, against a stand-in for GitHub that answers what GitHub answered and what its documentation says it may answer; and what the forge sends by itself, against signatures that a standard publishes and bodies written by hand.
 
+#[cfg(test)]
+mod deliveries;
 #[cfg(test)]
 mod failures;
 #[cfg(test)]
