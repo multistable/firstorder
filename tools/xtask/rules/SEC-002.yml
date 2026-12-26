@@ -20,13 +20,13 @@ utils:
         not: { regex: '^(?i:null|~|true|false|""|'''')$|^[{\[*]' }
       - kind: block_node
         has: { kind: block_scalar }
+  # A name that says that what stands under it is a secret.
+  secret: { regex: '^["'']?(?i:[\w.-]*(password|passwd|token|api[_-]?key|private[_-]?key|credentials?)|[\w.-]+secret)["'']?$' }
 rule:
   matches: pair
   has: { field: value, matches: text }
   any:
-    - has:
-        field: key
-        regex: '^["'']?(?i:[\w.-]*(password|passwd|token|api[_-]?key|private[_-]?key|credentials?)|[\w.-]+secret)["'']?$'
+    - has: { field: key, matches: secret }
     - all:
         - has: { field: key, regex: '^["'']?value["'']?$' }
         - inside:
@@ -34,6 +34,4 @@ rule:
               matches: pair
               all:
                 - has: { field: key, regex: '^["'']?name["'']?$' }
-                - has:
-                    field: value
-                    regex: '^["'']?(?i:[\w.-]*(password|passwd|token|api[_-]?key|private[_-]?key|credentials?)|[\w.-]+secret)["'']?$'
+                - has: { field: value, matches: secret }
