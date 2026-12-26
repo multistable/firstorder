@@ -293,9 +293,7 @@ export interface Target {
   /**
    * The case's own value, as the definition named for the sum and its `form` says.
    */
-  locator: {
-    [k: string]: unknown;
-  };
+  locator: unknown;
 }
 
 /**
