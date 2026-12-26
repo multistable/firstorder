@@ -33,6 +33,8 @@ pub(crate) struct Written {
 pub(crate) enum Values {
     /// Any text, which the command's leaf reads.
     Any,
+    /// Any text, which the command's leaf reads and the program never says back, as a card's words and a database's address: [`Command::args`](crate::Command::args) leaves it out, and [`Command::again`](crate::Command::again) writes a placeholder for it.
+    Withheld,
     /// A path, any text that names a file or a folder, which the command's leaf reads. One that opens with `--` is given as `./--…`, since the reader takes it for a flag.
     Path,
     /// One value of a declared choice.
@@ -41,11 +43,23 @@ pub(crate) enum Values {
     Written(Written),
 }
 
-/// One word by place: what it names, as a refusal says it, and what it may be.
+impl Values {
+    /// Returns whether the program never says such a value back.
+    pub(crate) const fn withheld(self) -> bool {
+        match self {
+            Self::Withheld => true,
+            Self::Any | Self::Path | Self::OneOf(_) | Self::Written(_) => false,
+        }
+    }
+}
+
+/// One word by place: what it names, as a refusal says it, the name that it is printed under, and what it may be.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Place {
     /// What it names, as a refusal says it: `folder`, `role`.
     pub(crate) what: &'static str,
+    /// The name that an answer prints it under: what it names, but where a form says another.
+    pub(crate) name: &'static str,
     /// What it may be.
     pub(crate) values: Values,
 }
@@ -55,6 +69,7 @@ impl Place {
     pub(crate) const fn any(what: &'static str) -> Self {
         Self {
             what,
+            name: what,
             values: Values::Any,
         }
     }
@@ -63,6 +78,7 @@ impl Place {
     pub(crate) const fn path(what: &'static str) -> Self {
         Self {
             what,
+            name: what,
             values: Values::Path,
         }
     }
@@ -71,6 +87,7 @@ impl Place {
     pub(crate) const fn one_of(what: &'static str, choice: Choice) -> Self {
         Self {
             what,
+            name: what,
             values: Values::OneOf(choice),
         }
     }
@@ -79,6 +96,7 @@ impl Place {
     pub(crate) const fn written(what: &'static str, written: Written) -> Self {
         Self {
             what,
+            name: what,
             values: Values::Written(written),
         }
     }
@@ -98,7 +116,7 @@ impl Places {
     pub(crate) fn take_a_path(&self) -> bool {
         let path = |place: &Place| match place.values {
             Values::Path => true,
-            Values::Any | Values::OneOf(_) | Values::Written(_) => false,
+            Values::Any | Values::Withheld | Values::OneOf(_) | Values::Written(_) => false,
         };
         match self {
             Self::These(places) => places.iter().any(path),
@@ -169,11 +187,26 @@ impl Flag {
             ..Self::valued(name)
         }
     }
+
+    /// Returns this flag with its value withheld: any text, which the program never says back.
+    pub(crate) const fn withheld(self) -> Self {
+        Self {
+            takes: Takes::Value(Values::Withheld),
+            ..self
+        }
+    }
+
+    /// Returns the name that an answer prints it under, and that a placeholder of its value has: the flag with no dashes before it, and `_` for each inside: `first_token`.
+    pub(crate) fn printed(&self) -> String {
+        self.name.trim_start_matches('-').replace('-', "_")
+    }
 }
 
-/// Two flags of a form, by their names, of which a line gives one, and never both. Each is a flag of the form that a line may leave out.
+/// Two flags of a form, by their names, of which a line gives one, and never both, and the name that an answer prints the one given under. Each is a flag of the form that a line may leave out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Either {
+    /// The name that an answer prints the one given under: what the two say between them, as `target`.
+    pub(crate) name: &'static str,
     /// The first, as a refusal names it first.
     pub(crate) one: &'static str,
     /// The other.
@@ -231,6 +264,12 @@ impl<'a> Given<'a> {
         self.value(either.one)
             .map(Chosen::One)
             .or_else(|| self.value(either.other).map(Chosen::Other))
+    }
+
+    /// Returns what the line gave with `value` given to `flag` too, in the place of any that it gave it.
+    pub(crate) fn with(mut self, flag: &'a str, value: &'a str) -> Self {
+        self.named.insert(flag, value);
+        self
     }
 }
 
@@ -322,10 +361,18 @@ impl Unread {
             Self::Missing(flag) => {
                 format!("This line gives `{command}` no `{flag}`, which it takes always.")
             }
-            Self::Neither(Either { one, other }) => format!(
+            Self::Neither(Either {
+                name: _,
+                one,
+                other,
+            }) => format!(
                 "This line gives `{command}` neither `{one}` nor `{other}`, and it takes one of them."
             ),
-            Self::Both(Either { one, other }) => format!(
+            Self::Both(Either {
+                name: _,
+                one,
+                other,
+            }) => format!(
                 "This line gives `{command}` both `{one}` and `{other}`, and it takes one of them alone."
             ),
         }
@@ -354,8 +401,8 @@ impl Unread {
                 ("argument", Value::from(*what)),
                 ("written", Value::from(*written)),
             ],
-            Self::Neither(Either { one, other }) | Self::Both(Either { one, other }) => {
-                vec![("flags", Value::from(vec![*one, *other]))]
+            Self::Neither(either) | Self::Both(either) => {
+                vec![("flags", Value::from(vec![either.one, either.other]))]
             }
         };
         facts
@@ -455,7 +502,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
 /// A value outside its choice, with each value of the choice; or one not written as it must be, with how it is.
 fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
     match values {
-        Values::Any | Values::Path => Ok(()),
+        Values::Any | Values::Withheld | Values::Path => Ok(()),
         Values::OneOf(choice) => {
             let valid = (choice.valid)();
             if valid.iter().any(|value| value == word) {

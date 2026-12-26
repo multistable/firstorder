@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an entry of the list says twice: what its command takes, as its form reads a line and as `given` says it in a refusal's fix. Nothing else holds the two to agree, so each entry is held here, as the census holds what a command answers.
+//! What an entry of the list says twice: what its command takes, as its form reads a line and as `given` says it in a refusal's fix. Nothing else holds the two to agree, so each entry is held here, as the census holds what a command answers. And what an entry's form gives of a line: the names that its arguments are printed under, and the line to run again of a command that reads its policy from the disk before it is refused, which the tests of the command line cannot show.
+
+use serde_json::{Value, json};
 
 use super::{COMMANDS, Command, DESCRIBE, DOCTOR_REPLAY, SERVE};
 use crate::card::link::CARD_LINK;
 use crate::card::show::CARD_SHOW;
-use crate::words::{Need, Places};
+use crate::testing::words;
+use crate::words::{Form, Need, Places, reading};
 
 /// What `given` says of a command that takes nothing after its words.
 const NOTHING: &str = "and nothing after it";
@@ -106,5 +109,81 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
     ];
     for (command, why) in planted {
         assert_eq!(unsaid(&command), [why], "{}", command.given);
+    }
+}
+
+/// Returns each name that two arguments of `form` are printed under, the two flags of its pair as one.
+fn shared(form: &Form) -> Vec<String> {
+    let mut names = match form.places {
+        Places::These(places) => places.iter().map(|place| place.name.to_owned()).collect(),
+        Places::OneOrMore(place) => vec![format!("{}s", place.name)],
+    };
+    names.extend(form.either.map(|pair| pair.name.to_owned()));
+    let paired = |name: &str| {
+        form.either
+            .is_some_and(|pair| pair.one == name || pair.other == name)
+    };
+    let flags = form.flags.iter().filter(|flag| !paired(flag.name));
+    names.extend(flags.map(|flag| flag.name.trim_start_matches("--").replace('-', "_")));
+    names.sort();
+    let twice = names.windows(2).filter(|two| two[0] == two[1]);
+    twice.map(|two| two[0].clone()).collect()
+}
+
+/// No two arguments of a command are printed under one name, so that neither takes the other's place.
+///
+/// Scenario: the form of each command of the list is read for the names of its arguments; then that of `card link` with no pair, whose word by place and whose flag `--card` are each named `card`.
+///
+/// Expected behavior:
+/// - no form of the list gives one name to two arguments;
+/// - the planted form gives `card` to two.
+#[test]
+fn no_two_arguments_of_a_command_are_printed_under_one_name() {
+    for command in COMMANDS {
+        assert_eq!(shared(&command.form), [""; 0], "{}", command.words);
+    }
+    let planted = Form {
+        either: None,
+        ..CARD_LINK.form
+    };
+    assert_eq!(shared(&planted), ["card"]);
+}
+
+/// A command that opens a database prints and offers to run again all that its line gave, each word one of a shell, but the database's address, which has a placeholder in its place and is printed nowhere.
+///
+/// Scenario: `serve` with each of its flags, the database's first and the first token's file `it's`, which a shell would part; and `doctor --replay` with its database; each read by its form.
+///
+/// Expected behavior:
+/// - `serve` prints its policy, its address to listen on and the first token's file; its line to run again gives the three as they were typed, and then `--database <database>`;
+/// - `doctor --replay` prints nothing, and its line gives `--database <database>`;
+/// - each line says what running it does, and that `database` is the one that was given before.
+#[test]
+fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_address() {
+    let address = "--database postgresql://db.example/firstorder";
+    let params = json!({"database": {"description": "The database that was given before."}});
+    let lines = [
+        (
+            SERVE,
+            format!("{address} --policy policy --first-token it's --listen 127.0.0.1:0"),
+            json!({"policy": "policy", "listen": "127.0.0.1:0", "first_token": "it's"}),
+            r"firstorder serve --policy policy --listen 127.0.0.1:0 --first-token 'it'\''s' --database <database>",
+        ),
+        (
+            DOCTOR_REPLAY,
+            address.to_owned(),
+            json!({}),
+            "firstorder doctor --replay --database <database>",
+        ),
+    ];
+
+    for (command, line, args, again) in lines {
+        let line = words(&line);
+        let given = reading(&command.form, &line).unwrap();
+
+        assert_eq!(Value::Object(command.args(&given)), args);
+        assert_eq!(
+            json!(command.again(&given)),
+            json!({"command": again, "description": command.says, "params": params})
+        );
     }
 }

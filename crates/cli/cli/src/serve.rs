@@ -7,16 +7,15 @@ use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 use wire::policy::People;
-use wire::{Envelope, NextAction, Saying, Served};
+use wire::{Envelope, Saying, Served};
 
 use crate::answers::misread;
 use crate::commands::SERVE;
-use crate::database::{self, Addresses, database};
+use crate::database::{Addresses, database};
 use crate::policy::{self, Judgements};
 use crate::refused::Refused;
-use crate::shell::quoted;
 use crate::words::{Given, Unread};
 
 /// Where `serve` listens where `--listen` does not say: the loopback address, so that no other machine reaches it.
@@ -50,19 +49,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// The words of `serve` after its own, as its form read them: its policy's folder, and the database, the address to listen on and the first token's file where they are given.
-struct Words<'a> {
-    /// The folder of `--policy`.
-    policy: &'a str,
-    /// The address of `--database`, where it is given.
-    database: Option<&'a str>,
-    /// The address of `--listen`, where it is given.
-    listen: Option<&'a str>,
-    /// The file of `--first-token`, where it is given.
-    first_token: Option<&'a str>,
-}
-
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. Each line that the server says before, it hands to `saying`. A line whose address or folder is wrong is refused before anything connects.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. Each line that the server says before, it hands to `saying`. A line whose address or folder is wrong is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,
@@ -74,62 +61,37 @@ pub(crate) fn answer(
     let Some(policy) = given.value("--policy") else {
         return misread(&SERVE, &Unread::Missing("--policy"));
     };
-    let given = Words {
-        policy,
-        database: given.value("--database"),
-        listen: given.value("--listen"),
-        first_token: given.value("--first-token"),
-    };
-    let mut args = Map::from_iter([
-        ("policy".to_owned(), Value::from(given.policy)),
-        (
-            "listen".to_owned(),
-            Value::from(given.listen.unwrap_or(LISTEN)),
-        ),
-    ]);
-    if let Some(file) = given.first_token {
-        args.insert("first_token".to_owned(), Value::from(file));
-    }
-    let read = listen(given.listen).and_then(|listen| {
-        let database = database(given.database, named)?;
+    let listening = given.value("--listen").unwrap_or(LISTEN);
+    let mut args = SERVE.args(given);
+    args.insert("listen".to_owned(), Value::from(listening));
+    let read = listen(listening).and_then(|listen| {
+        let database = database(given.value("--database"), named)?;
         Ok((listen, database))
     });
     let (listen, database) = match read {
         Ok(read) => read,
         Err(refused) => return refused.envelope(&SERVE, args, None),
     };
-    let (policy, read) = match policy::held(judgements, given.policy) {
+    let (policy, read) = match policy::held(judgements, policy) {
         Ok(held) => held,
-        Err(refused) => return policy::refused(&command, *refused, given.policy, args),
+        Err(refused) => return policy::refused(&command, *refused, policy, args),
     };
     let serving = Serving {
         database,
         policy,
         people: read.people,
         listen,
-        first_token: given.first_token.map(PathBuf::from),
+        first_token: given.value("--first-token").map(PathBuf::from),
     };
     match serve.serve(serving, saying) {
         Ok(served) => Envelope::answered(&command, served, Vec::new()).with_args(args),
-        Err(refused) => refused.envelope(&SERVE, args, Some(again(&given))),
+        Err(refused) => refused.envelope(&SERVE, args, Some(SERVE.again(given))),
     }
 }
 
-/// Returns `serve` as `given` ran it, `--first-token` among it, to be run again, its database as [`database::again`] gives it.
-fn again(given: &Words<'_>) -> NextAction {
-    let mut line = format!("{} --policy {}", SERVE.line(), quoted(given.policy));
-    if let Some(listen) = given.listen {
-        line = format!("{line} --listen {}", quoted(listen));
-    }
-    if let Some(file) = given.first_token {
-        line = format!("{line} --first-token {}", quoted(file));
-    }
-    database::again(&line, SERVE.says, given.database)
-}
-
-/// Returns the address to listen on that `--listen` gives, or [`LISTEN`] where it gives none.
-fn listen(given: Option<&str>) -> Result<SocketAddr, Box<Refused>> {
-    given.unwrap_or(LISTEN).parse().map_err(|_| {
+/// Returns the address to listen on that `listening`, the value of `--listen` or [`LISTEN`], names.
+fn listen(listening: &str) -> Result<SocketAddr, Box<Refused>> {
+    listening.parse().map_err(|_| {
         Refused::usage(
             "`--listen` takes an address of a host and a port, as `127.0.0.1:7171`, and this one is none.",
             "Give `--listen` an address and a port of this machine, or leave it out to listen on `127.0.0.1:7171`.",
