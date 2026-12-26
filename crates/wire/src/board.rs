@@ -69,7 +69,8 @@ pub use comment::{
 };
 pub use file::{Attach, Bytes, FileAttached};
 pub use holder::{
-    Assign, Assignment, CardAssigned, CardHandedBack, CardTaken, HandBack, Holder, Take,
+    Assign, Assignment, CardAssigned, CardHandedBack, CardOwnerSet, CardTaken, HandBack, Holder,
+    SetOwner, Take,
 };
 pub use ids::{
     ActorId, AskId, BoardId, CardId, CardType, ChannelId, CheckName, CommandKey, CommentId, FileId,
