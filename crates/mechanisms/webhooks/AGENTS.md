@@ -1,4 +1,4 @@
-Webhooks as Standard Webhooks states them: a message signed and verified, when its next try is due, and a sender that connects only to an address that it judged.
+Webhooks as Standard Webhooks states them. Today the crate is empty.
 
 The crate `webhooks/`, the package `firstorder-webhooks`, of the row `mechanisms`, whose [hub](../AGENTS.md) its rules join.
 
@@ -11,5 +11,5 @@ Never says: lane; ledger.
 ## Commands
 
 ```sh
-cargo test --package firstorder-webhooks  # the crate's tests
+cargo test --package firstorder-webhooks  # builds the crate, which holds no test yet
 ```

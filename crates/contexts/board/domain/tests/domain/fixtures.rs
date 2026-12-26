@@ -6,13 +6,14 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Channel, Declared, Engineer, Given, Presence, decide, decide_platform,
-    evolve,
+    Attempt, Author, Card, Channel, Declared, Engineer, Given, Presence, Stored, Written, decide,
+    decide_platform, evolve,
 };
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{
-    Accept, ActorId, CardId, Command, Create, Move, PlatformCommand, PolicyNumber, Reopen, Seq, Why,
+    Accept, ActorId, Bytes, CardId, Command, Create, Move, PlatformCommand, PolicyNumber, Reopen,
+    Seq, Why,
 };
 use wire::log::{Entry, Event};
 use wire::{Code, Open, Refusal, Time};
@@ -201,9 +202,9 @@ pub(crate) fn short_of_the_gate() -> [Card; 3] {
     [accepted, moved, reopened]
 }
 
-/// Returns the reporter's create of the card of the tests: a bug with no tags.
-pub(crate) fn create_bug() -> Command {
-    Command::Create(Create {
+/// Returns what the reporter's create of the card of the tests says: a bug, and nothing more that a create may leave out. It is the one whole create of the tests, which every other changes by its fields.
+pub(crate) fn a_bug() -> Create {
+    Create {
         id: card_id(),
         title: "The export drops the last line".to_owned(),
         body: None,
@@ -214,7 +215,23 @@ pub(crate) fn create_bug() -> Command {
         from: None,
         take: None,
         channel: None,
-    })
+    }
+}
+
+/// Returns the reporter's create of the card of the tests: a bug with no tags.
+pub(crate) fn create_bug() -> Command {
+    Command::Create(a_bug())
+}
+
+/// Returns the file numbered 500, as the store holds it.
+pub(crate) fn a_file() -> Stored {
+    Stored {
+        file: id(500),
+        name: "export.csv".to_owned(),
+        media_type: "text/csv".to_owned(),
+        bytes: Bytes::new(120).unwrap(),
+        sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08".to_owned(),
+    }
 }
 
 /// Returns `card` moved into `role` by the log alone, as the platform's move would leave it.
@@ -273,14 +290,19 @@ pub(crate) fn decided(
     };
     let lines =
         decide(Some(card), command, caller, &given, now()).map_err(|refusal| code_of(&refusal))?;
+    Ok(folded(card, caller, lines))
+}
+
+/// Returns the events of `lines`, which `caller` wrote about `card`, and the card that they fold into, their entries numbered from 20.
+fn folded(card: &Card, caller: &Caller, lines: Vec<Written>) -> (Vec<Event>, Card) {
     let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
-    let folded = events
+    let card = events
         .iter()
         .zip(20_u64..)
         .fold(card.clone(), |card, (event, seq)| {
             evolve(Some(card), &entry(seq, caller, now(), event)).unwrap()
         });
-    Ok((events, folded))
+    (events, card)
 }
 
 /// Returns what the platform's move into `to` for `why` writes on `card`, and the card that it folds into; or the code of its refusal.
@@ -292,12 +314,5 @@ pub(crate) fn platform_decided(
     let platform = Caller::Platform { actor: id(70) };
     let lines = decide_platform(card, &PlatformCommand::Move { to, why }, &given())
         .map_err(|refusal| code_of(&refusal))?;
-    let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
-    let folded = events
-        .iter()
-        .zip(20_u64..)
-        .fold(card.clone(), |card, (event, seq)| {
-            evolve(Some(card), &entry(seq, &platform, now(), event)).unwrap()
-        });
-    Ok((events, folded))
+    Ok(folded(card, &platform, lines))
 }

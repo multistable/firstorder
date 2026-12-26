@@ -22,8 +22,8 @@ use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, code_of, create_bug, declared, engineer, given, id, in_role, now,
-    person, refused, reporter, steward, turn,
+    a_bug, ada, apply, bug, card_id, code_of, create_bug, declared, engineer, given, id, in_role,
+    now, person, refused, reporter, steward, turn,
 };
 
 /// Returns a comment of id `n`.
@@ -63,16 +63,10 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
     given.tags.insert("form".parse().unwrap(), form);
     given.today.insert("form".parse().unwrap(), 2);
     let create = Command::Create(Create {
-        id: card_id(),
         title: "Can the export keep the last line?".to_owned(),
-        body: None,
         r#type: None,
-        priority: None,
         tags: vec!["form".parse().unwrap()],
-        board: None,
-        from: None,
-        take: None,
-        channel: None,
+        ..a_bug()
     });
 
     let written = decide(
@@ -143,16 +137,10 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
     given.tags.insert("p2".parse().unwrap(), grouped);
     given.today.insert("form".parse().unwrap(), 3);
     let create = Command::Create(Create {
-        id: card_id(),
         title: "A card".to_owned(),
-        body: None,
         r#type: None,
-        priority: None,
         tags: vec!["form".parse().unwrap()],
-        board: None,
-        from: None,
-        take: None,
-        channel: None,
+        ..a_bug()
     });
     let mut card = bug().0;
     card.tags.insert(
