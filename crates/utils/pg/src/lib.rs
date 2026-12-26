@@ -12,6 +12,7 @@ mod key;
 mod migrations;
 mod test_database;
 mod timeouts;
+mod tls;
 mod transaction;
 
 pub use address::{Address, Asker, Unread};
