@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The published endpoints, compared: one may be added, an optional parameter in the query of a published one too, and what its caller relies on stays.
 //!
-//! A document of `OpenAPI` states them. An endpoint is known by its method and its path. Everything that the document says is held as it is written, its sentences to a reader apart: the endpoint's name, what its `security` asks, its parameters, its body and its answers. So whatever this comparison does not know is refused, and never passed over. A component that parameters refer to is compared once, where it stands, and an endpoint's own list as it refers to them. What a shape refers to in another contract is compared as every published shape is.
+//! A document of `OpenAPI` states them. An endpoint is known by its method and its path. Everything that the document says is held as it is written, its sentences to a reader apart: the endpoint's name, what its `security` asks, its parameters, its body and its answers. So whatever this comparison does not know is refused, and never passed over. A component that parameters refer to is compared once, where it stands, and an endpoint's own list as it refers to them. What the shape of a parameter, or of a form of a body or an answer, refers to in another contract is compared as every published shape is; a shape anywhere else, as in a header, is held as it is written, and its reference is not followed.
 
 use std::collections::BTreeSet;
 
