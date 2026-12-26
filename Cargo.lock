@@ -1197,7 +1197,10 @@ dependencies = [
  "firstorder-access-infrastructure",
  "firstorder-access-ports",
  "firstorder-wire",
+ "serde_json",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1483,6 +1486,10 @@ dependencies = [
  "url",
  "uuid",
 ]
+
+[[package]]
+name = "firstorder-runner"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "firstorder-sessions"

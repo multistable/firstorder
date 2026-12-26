@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an entry of the list says twice: what its command takes, as its form reads a line and as `given` says it in a refusal's fix. Nothing else holds the two to agree, so each entry is held here, as the census holds what a command answers. And what an entry's form gives of a line: the names that its arguments are printed under, and the line to run again of a command that reads its policy from the disk before it is refused, which the tests of the command line cannot show.
+//! What an entry of the list says twice: what its command takes, as its form reads a line and as `given` says it in a refusal's fix. Nothing else holds the two to agree, so each entry is held here, as the census holds what a command answers. And what an entry's form gives of a line: the names that its arguments are printed under, and the line to run again of a command that reads its policy from the disk before it is refused, which the tests of the command line cannot show; and a line made of a word that holds a space, which those tests, which part a line at its spaces, cannot give.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+use wire::{Code, Refusal};
 
-use super::{COMMANDS, Command, DESCRIBE, DOCTOR_REPLAY, SERVE};
+use super::{COMMANDS, Command, DESCRIBE, DEV_READ, DOCTOR_REPLAY, SERVE};
 use crate::card::link::CARD_LINK;
 use crate::card::show::CARD_SHOW;
-use crate::testing::words;
+use crate::card::{linking, moving, show};
+use crate::policy::refused;
+use crate::testing::{next_lines, words};
 use crate::words::{Form, Need, Places, reading};
 
 /// What `given` says of a command that takes nothing after its words.
@@ -186,4 +189,35 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_ad
             json!({"command": again, "description": command.says, "params": params})
         );
     }
+}
+
+/// A word that holds a space is one word of a shell in each line that a command offers with words of its own choosing, and the placeholder after it stands as it is, so that the line runs as it is written.
+///
+/// Scenario: a card named `A 1` is offered to be shown, moved and linked; the policy in the folder `my policy`, which does not hold, is offered to be checked; and `dev read` is given the words `one` and `two three`.
+///
+/// Expected behavior:
+/// - each line holds the word between single quotes, and every other word as it is;
+/// - `<role>` and `<address>` stand last, with no quotes.
+#[test]
+fn a_word_that_holds_a_space_is_one_word_of_each_line_that_is_offered() {
+    let [shown, moved, linked] = [show("A 1"), moving("A 1"), linking("A 1")];
+    let refusal = Refusal::new(Code::BadPolicy, "It does not hold.");
+    let unheld = json!(refused::<()>(
+        "firstorder serve",
+        refusal,
+        "my policy",
+        Map::new()
+    ));
+
+    assert_eq!(shown.command, "firstorder card show 'A 1'");
+    assert_eq!(moved.command, "firstorder card move 'A 1' <role>");
+    assert_eq!(
+        linked.command,
+        "firstorder card link 'A 1' --kind pull --address <address>"
+    );
+    assert_eq!(next_lines(&unheld), ["firstorder policy check 'my policy'"]);
+    assert_eq!(
+        DEV_READ.with(&["one", "two three"]),
+        "firstorder dev read one 'two three'"
+    );
 }
