@@ -8,6 +8,8 @@ mod commands;
 #[cfg(test)]
 mod contracts;
 #[cfg(test)]
+mod endpoints;
+#[cfg(test)]
 mod entries;
 #[cfg(test)]
 mod envelopes;
