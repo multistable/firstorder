@@ -243,11 +243,12 @@ pub async fn a_line_taken_from_the_logs_end_shows_against_its_head<S: Stores>(st
 
 /// A row that does not read as a line is reported broken at its number, and no line after it is passed for whole.
 ///
-/// Scenario: a card is created and noted three times, the lines 1 to 4. The number of the policy that judged the line 3 is set by hand to 0, which is no policy's. The log is read for the check from its start, and from the line 2.
+/// Scenario: a card is created and noted three times, the lines 1 to 4. The number of the policy that judged the line 3 is set by hand to 0, which is no policy's. The log is read for the check from its start, and from the line 2. Then the time of the line 2 is moved by hand to an instant past what microseconds in 64 bits count, and the log is read from its start again.
 ///
 /// Expected behavior:
 /// - read from the start, the run holds the lines 1 and 2 and names the row 3, and the check finds the line 3 broken, as a row that is no line;
-/// - read from the line 2, it holds no line and names the row 3, and the check finds the same.
+/// - read from the line 2, it holds no line and names the row 3, and the check finds the same;
+/// - once the time of the line 2 is moved, the run holds the line 1 and names the row 2, and the check finds the line 2 broken, as a row that is no line.
 ///
 /// # Panics
 ///
@@ -259,6 +260,8 @@ pub async fn a_row_that_is_no_line_is_reported_broken_with_its_number<S: Stores>
 
     let whole = run(&store).await;
     let after = sure(store.chained(Seq::new(2), NonZeroU16::MAX).await, "chained");
+    stores.write_by_hand(ByHand::Far(2)).await;
+    let far = run(&store).await;
     let tip = whole.lines.last().map(|line| Tip {
         seq: line.seq,
         digest: line.digest.clone(),
@@ -278,6 +281,8 @@ pub async fn a_row_that_is_no_line_is_reported_broken_with_its_number<S: Stores>
             how: How::Unreadable
         })
     );
+    assert_eq!((numbers(&far), far.unreadable), (vec![1], Seq::new(2)));
+    assert_eq!(reached(&far), Err((2, How::Unreadable)));
 }
 
 /// A line that has no canonical text is refused as a fault of its caller, and nothing of its unit is kept.

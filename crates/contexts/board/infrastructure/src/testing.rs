@@ -259,6 +259,7 @@ impl Empty {
                 .bind(bigint(seq))
                 .bind(bigint(policy))
                 .execute(connection),
+            ByHand::Far(seq) => ours(FAR).bind(bigint(seq)).execute(connection),
             ByHand::Removed(seq) => ours(REMOVED).bind(bigint(seq)).execute(connection),
             ByHand::NextNumber(board, next) => {
                 ours("UPDATE boards SET next_number = $3 WHERE org = $1 AND id = $2")
@@ -393,6 +394,9 @@ const PAYLOAD: &str = "UPDATE events SET body = $3 WHERE org = $1 AND seq = $2";
 
 /// Changes the number of the policy of the line `$2` to `$3`, and nothing else of it.
 const POLICY: &str = "UPDATE events SET policy = $3 WHERE org = $1 AND seq = $2";
+
+/// Moves the time of the line `$2` to the last year that Postgres holds, which microseconds in 64 bits do not reach.
+const FAR: &str = "UPDATE events SET at = '294276-12-31 00:00:00+00' WHERE org = $1 AND seq = $2";
 
 /// Takes the line `$2` out of the log, and leaves the head as it was.
 const REMOVED: &str = "DELETE FROM events WHERE org = $1 AND seq = $2";

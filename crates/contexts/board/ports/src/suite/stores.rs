@@ -65,6 +65,8 @@ pub enum ByHand {
     Payload(u64, String),
     /// The number of the policy that judged a line, by the line's `seq`: a number past its type's bounds, 0 among them, leaves a row that is no line.
     Policy(u64, u64),
+    /// The time of a line, by the line's `seq`, moved to an instant past what microseconds since 1970 in 64 bits count, where the store can hold one: it leaves a row that is no line.
+    Far(u64),
     /// A line, by its `seq`, taken out of the log, and the head left as it is.
     Removed(u64),
     /// The number that a board's next card takes.
