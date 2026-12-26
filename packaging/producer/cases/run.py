@@ -11,8 +11,8 @@ from producer.cases.merges import merge_cases
 from producer.cases.names import name_cases, tag_cases
 from producer.cases.notices import kept_cases, making_cases, notice_cases, writing_cases
 from producer.cases.pins import pin_cases
-from producer.cases.pypi import pypi_cases
 from producer.cases.programs import binary_cases, program_cases
+from producer.cases.pypi import pypi_cases
 from producer.cases.wheels import build_cases, fault_cases
 from producer.cases.zips import zip_cases
 from producer.release import Release

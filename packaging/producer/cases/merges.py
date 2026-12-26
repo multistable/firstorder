@@ -41,11 +41,7 @@ def precedes(lower: str, higher: str) -> bool:
         identifiers = version.partition("-")[2].split(".")
         return [(0, int(part)) if part.isdigit() else (1, part) for part in identifiers]
 
-    one, two = key(lower), key(higher)
-    for left, right in zip(one, two):
-        if left != right:
-            return left < right
-    return len(one) < len(two)
+    return key(lower) < key(higher)
 
 
 def merge_cases() -> Cases:
@@ -83,15 +79,19 @@ def merge_cases() -> Cases:
         )
         results.append(
             (
-                "a merge's version counts every commit since the version moved, one that changes "
-                "the manifest's other lines among them",
+                (
+                    "a merge's version counts every commit since the version moved, one that "
+                    "changes the manifest's other lines among them"
+                ),
                 later == "0.1.0-alpha.1.2",
             )
         )
         results.append(
             (
-                "a merge's version stands after the version that it counts from, after the "
-                "merges' versions before it, and before the version that the line moves to next",
+                (
+                    "a merge's version stands after the version that it counts from, after the "
+                    "merges' versions before it, and before the version that the line moves to next"
+                ),
                 precedes("0.1.0-alpha.1", at_cut)
                 and precedes(at_cut, later)
                 and precedes(later, "0.1.0-alpha.2")
@@ -129,8 +129,10 @@ def merge_cases() -> Cases:
         given.append(merge_version(root))
         results.append(
             (
-                "a merge's version after a reverted move of the version goes on counting from "
-                "the first commit that set it, and repeats none given before",
+                (
+                    "a merge's version after a reverted move of the version goes on counting from "
+                    "the first commit that set it, and repeats none given before"
+                ),
                 given[3:] == ["0.1.0-alpha.2.0", "0.1.0-alpha.1.4", "0.1.0-alpha.1.5"]
                 and len(set(given)) == len(given),
             )
@@ -139,7 +141,10 @@ def merge_cases() -> Cases:
         said = refusal(lambda: merge_version(root))
         results.append(
             (
-                "a merge's version is refused where the version is no alpha, beta or release candidate",
+                (
+                    "a merge's version is refused where the version is no alpha, beta or release "
+                    "candidate"
+                ),
                 "`0.1.0` is no alpha, beta or release candidate" in said,
             )
         )

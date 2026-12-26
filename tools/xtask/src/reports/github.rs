@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Reads GitHub's workflow commands of an error, `::error <properties>::<message>`, as ruff, oxlint and vitest print them.
+//! Reads GitHub's workflow commands of an error, `::error <properties>::<message>`, as ruff, ty, oxlint and vitest print them.
 
 use std::iter;
 
@@ -8,7 +8,7 @@ use super::Told;
 /// What to do about a suppression that silences nothing, which oxlint says no fix for.
 const SILENCES_NOTHING: &str = "correct the line, or take out the suppression that it is";
 
-/// What to do about another fault of no rule, such as code that does not parse, which oxlint says no fix for, nor ruff where it names it `invalid-syntax`.
+/// What to do about another fault of no rule, such as code that does not parse, which oxlint says no fix for, nor ruff and ty where they name it `invalid-syntax`.
 const OF_NO_RULE: &str = "correct the code where the message points, as it says";
 
 /// Returns each error that the tool printed, in its order.
@@ -25,7 +25,7 @@ fn plain(text: &str) -> String {
 
 /// Reads the workflow command of an error.
 ///
-/// Ruff titles it `ruff (<code>)`, and says the place, from the folder that it ran in, and the code again before the message, and its help after, on a line of its own. Oxlint titles it `<plugin>(<rule>)`, or `oxlint` where the fault is of no rule, such as a suppression that silences nothing or code that does not parse, and says the place again before the message, as `<file>:<line>:<col>: `, which is taken off whole, so that a path that holds `: ` keeps the message. Vitest titles it by the test, after the file and a space, by the file alone where it failed as a whole, and `Unhandled error` where no test caught the error.
+/// Ruff titles it `ruff (<code>)`, and ty `ty (<code>)`, and each says the place, from the folder that it ran in, and the code again before the message, and its help after, on a line of its own. Oxlint titles it `<plugin>(<rule>)`, or `oxlint` where the fault is of no rule, such as a suppression that silences nothing or code that does not parse, and says the place again before the message, as `<file>:<line>:<col>: `, which is taken off whole, so that a path that holds `: ` keeps the message. Vitest titles it by the test, after the file and a space, by the file alone where it failed as a whole, and `Unhandled error` where no test caught the error.
 fn command(line: &str) -> Option<Told> {
     let (properties, text) = line.strip_prefix("::error ")?.split_once("::")?;
     let properties = format!(",{properties}");
@@ -46,8 +46,10 @@ fn command(line: &str) -> Option<Told> {
     let place = property(",col=").map(|col| format!("{file}:{line}:{col}: "));
     let message = place.and_then(|it| text.strip_prefix(&it)).unwrap_or(&text);
     let (rule, fix) = match (named, title.as_str()) {
-        // Ruff names the file in its message from where it ran, and not as in its properties.
-        (Some(("ruff ", code)), _) => return Some(ruff(code, at, &text)),
+        // Both name the file in their message from where they ran, and not as in its properties.
+        (Some((tool @ ("ruff " | "ty "), code)), _) => {
+            return Some(python(tool.trim_end(), code, at, &text));
+        }
         // The page of the rule, and a suppression, know `react-perf` as `react_perf`.
         (Some((plugin, rule)), _) if !plugin.contains(' ') => {
             (format!("oxlint/{}/{rule}", plugin.replace('-', "_")), None)
@@ -62,8 +64,8 @@ fn command(line: &str) -> Option<Told> {
     Some(Told::new(Some(rule), at, message, fix))
 }
 
-/// Reads ruff's message of the rule `code`. Ruff opens it with the place, a path that the property `file` ends with and then `:<line>:<col>: `, and the code, and its formatter puts `: ` after the code: all of that is taken off, so that a path that holds the code, as a folder named for it does, or `: ` and the code, keeps the message. A message whose place is not so is kept whole. The help is the last line, where it opens with `help: ` after its indent; every line before it is the message. Code that does not parse, which ruff names `invalid-syntax` and gives no help, takes the fix of a fault of no rule.
-fn ruff(code: &str, at: Option<(&str, u32)>, text: &str) -> Told {
+/// Reads the message of the rule `code` of `tool`, ruff or ty. Each opens it with the place, a path that the property `file` ends with and then `:<line>:<col>: `, and the code, and ty and ruff's formatter put `: ` after the code: all of that is taken off, so that a path that holds the code, as a folder named for it does, or `: ` and the code, keeps the message. A message whose place is not so is kept whole. The help is the last line, where it opens with `help: ` after its indent; every line before it is the message. Code that does not parse, which both name `invalid-syntax` and give no help, takes the fix of a fault of no rule.
+fn python(tool: &str, code: &str, at: Option<(&str, u32)>, text: &str) -> Told {
     let from_column = at.and_then(|(file, line)| {
         let line = format!(":{line}:");
         // Each path that `file` ends with, from the whole to its last name.
@@ -84,5 +86,5 @@ fn ruff(code: &str, at: Option<(&str, u32)>, text: &str) -> Told {
     let (message, help) = help.unzip();
     let message = message.unwrap_or(said).trim_start_matches([':', ' ']);
     let help = help.or((code == "invalid-syntax").then_some(OF_NO_RULE));
-    Told::new(Some(format!("ruff/{code}")), at, message, help)
+    Told::new(Some(format!("{tool}/{code}")), at, message, help)
 }
