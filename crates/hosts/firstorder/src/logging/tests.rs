@@ -16,7 +16,7 @@ use wire::Saying;
 use wire::board::CardId;
 
 use super::{filter, subscriber, told};
-use crate::logged::{ENGINE, engine, logged};
+use crate::logged::{ENGINE, engine, logged, ours};
 
 /// What the logger wrote, kept in the test's memory.
 #[derive(Clone, Default)]
@@ -42,6 +42,58 @@ fn written(told_each: &[Told]) -> (Vec<Option<Saying>>, Vec<Value>) {
         tracing::subscriber::with_default(logger, || told_each.iter().map(told).collect());
     let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
     (answered, written.lines().map(logged).collect())
+}
+
+/// Opens a span at `debug` under the program's logger, filtered as `given` says, records a status on it, enters and leaves it, and closes it; and returns each line that the logger wrote, as [`logged`] reads it.
+fn spanned(given: Option<&str>) -> Vec<Value> {
+    let kept = Kept::default();
+    let writer = kept.clone();
+    let logger = subscriber(filter(given.map(OsString::from)).0, move || writer.clone());
+    tracing::subscriber::with_default(logger, || {
+        let span = tracing::debug_span!(
+            "GET /pulls",
+            "http.response.status_code" = tracing::field::Empty
+        );
+        span.in_scope(|| span.record("http.response.status_code", 200_u16));
+    });
+    let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
+    written.lines().map(logged).collect()
+}
+
+/// A span is written as one line when it closes, with its name, the fields that it recorded and how long it lived, where the filter admits its target at its level, and never at the default.
+///
+/// Scenario: a span of this module, at `debug`, is opened, given a status, entered, left and closed under the program's logger: once with no value of its variable, and once with `firstorder::logging::tests=debug`.
+///
+/// Expected behavior:
+/// - at the default, the logger writes nothing;
+/// - at `debug` for the span's target, it writes one line, of the program's own target: at `DEBUG`, `message` `close`, the span's name and its status under `span`, no enclosing span, and `time.busy` and `time.idle`, each a text.
+#[test]
+fn a_span_is_one_line_when_it_closes_where_the_filter_admits_it() {
+    let default = spanned(None);
+    let mut asked = spanned(Some("firstorder::logging::tests=debug"));
+
+    assert_eq!(default, Vec::<Value>::new());
+    let [line] = asked.as_mut_slice() else {
+        panic!("one line: {asked:?}");
+    };
+    assert!(ours(line), "{line}");
+    let fields = line.as_object_mut().unwrap();
+    for time in ["time.busy", "time.idle"] {
+        assert!(
+            fields.remove(time).is_some_and(|it| it.is_string()),
+            "{time}"
+        );
+    }
+    assert_eq!(
+        *line,
+        json!({
+            "level": "DEBUG",
+            "message": "close",
+            "target": "firstorder::logging::tests",
+            "span": {"http.response.status_code": 200, "name": "GET /pulls"},
+            "spans": [],
+        })
+    );
 }
 
 /// The card of the engine's log lines in these tests.

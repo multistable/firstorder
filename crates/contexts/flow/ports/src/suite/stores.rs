@@ -38,7 +38,7 @@ pub trait Stores {
     /// Begins a unit bound to no organisation, on a database bound to none, which reads the database's clock.
     fn unbound(&self) -> impl Future<Output = <Self::Store as Store>::Unit>;
 
-    /// Keeps `through` as the engine's place in the organisation `id`, whatever it was, by a transaction of the test's own outside every unit of the store, as a writer that is not the engine would, and returns once it is kept. It fails the clause where it is not kept.
+    /// Keeps `through` as the engine's place in the organisation `id`, whatever it was, by a transaction of the test's own outside every unit of the store, bound to that organisation, as a writer that is not the engine would, and returns once it is kept. It fails the clause where it is not kept.
     fn keep_place(&self, id: &OrganisationId, through: Seq) -> impl Future<Output = ()>;
 
     /// Keeps all that `unit` wrote, as the board's store finishes a unit. It fails the clause where the unit is not kept.
