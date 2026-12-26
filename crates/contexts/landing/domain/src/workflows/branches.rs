@@ -184,10 +184,9 @@ impl Letter {
     }
 }
 
-/// Returns whether `left` and `right` are one letter but for its case, whichever of them is the pattern's: their lower cases are equal, or their upper cases. Of a lower case the first letter alone is compared, since that of `İ` is `i` and a dot of its own.
+/// Returns whether `left` and `right` are one letter but for its case, whichever of them is the pattern's: their lower cases are equal, or their upper cases.
 fn same_but_for_case(left: char, right: char) -> bool {
-    left.to_lowercase().next() == right.to_lowercase().next()
-        || left.to_uppercase().eq(right.to_uppercase())
+    left.to_lowercase().eq(right.to_lowercase()) || left.to_uppercase().eq(right.to_uppercase())
 }
 
 impl Piece {
