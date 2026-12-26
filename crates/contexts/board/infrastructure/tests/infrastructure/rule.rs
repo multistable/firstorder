@@ -76,7 +76,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (PLATFORM, "events", "SELECT"),
     // `append`, which makes an organisation's head with its first line.
     (PLATFORM, "head", "INSERT"),
-    // `follow`, and `append`, whose move of the head reads it.
+    // `follow`, `append`, whose move of the head reads it, and the cell's side's `heads`.
     (PLATFORM, "head", "SELECT"),
     // `append`, which moves the head on.
     (PLATFORM, "head", "UPDATE"),
