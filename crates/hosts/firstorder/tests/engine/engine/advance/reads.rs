@@ -4,8 +4,8 @@
 mod steps;
 
 use board_ports::Line;
-use flow_application::{EngineParts, Reading, look};
-use flow_processes::beat;
+use flow_application::{Reading, look};
+use flow_processes::{Rotation, beat};
 use landing_application::testing::{Scripted, found, pull};
 use landing_application::{Asking, Landing};
 use wire::Open;
@@ -15,7 +15,7 @@ use wire::landing::{Commit, ForgeFailure, PullFound, PullState};
 use wire::log::Event;
 
 use super::super::{Both, at, line};
-use super::{engine_line, platform};
+use super::engine_line;
 
 /// The commit that a merged pull's merge made.
 const MERGE: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
@@ -286,18 +286,13 @@ async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() 
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);
-    let engine = |seconds: u32| EngineParts {
-        board: both.board(seconds),
-        flow: both.flow(),
-        access: both.access(),
-        landing: Landing::new(forge.clone()),
-        actor: platform(),
-    };
-    let mut mine = None;
-    let mut rest = None;
+    let (mut mine, mut rest, mut rotation) = (None, None, Rotation::default());
 
-    beat(&engine(10), &mut mine, &mut rest).await.unwrap();
-    beat(&engine(71), &mut mine, &mut rest).await.unwrap();
+    for seconds in [10, 71] {
+        let engine = both.engine(seconds, &forge);
+        let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
+        beaten.unwrap();
+    }
 
     assert_eq!(forge.asked(), [vec![pull(1)], vec![pull(2)]]);
     assert_eq!(both.pull_lines(waiting).await, [(link(2), PullState::Open)]);

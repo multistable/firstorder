@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check of a permission: whether whoever asks may do one thing on one resource, in four steps, answered by a permit that only it makes or by a refusal that names its step; and the judgement of a grant's giving, which a giver passes only for a role that holds nothing they lack at that place.
+//! The check of a permission: whether whoever asks may do one thing on one resource, in four steps, answered by a permit that only it makes or by a refusal that names its step; and the judgement of a grant's giving and of its revoking, one rule, which whoever asks passes only for a role that holds nothing they lack at that place.
 
 mod caller;
 mod permit;
@@ -93,6 +93,33 @@ pub fn check(
 ///
 /// Returns `Place` where the role is not given at `place`, since the organisation's roles are given at the organisation alone and nothing is given at a card or a pool; else `grant.give`'s refusal; else one that names the first permission of the role that the giver's grants do not give there, as `Exceeds`, asking those who could grant it.
 pub fn give(giver: &CallerGrants, role: DefaultRole, place: &Resource) -> Result<Permit, Denied> {
+    of_a_grant(giver, Permission::GrantGive, role, place)
+}
+
+/// Returns whether `revoker` may revoke a grant of `role` that stands at `place`: by the rule of [`give`], with `grant.revoke` in the place of `grant.give`, so that nobody revokes a grant that would exceed what they hold there. The permit is the one for `grant.revoke`.
+///
+/// # Errors
+///
+/// As [`give`]'s, with `grant.revoke`'s refusal in the place of `grant.give`'s.
+pub fn revoke(
+    revoker: &CallerGrants,
+    role: DefaultRole,
+    place: &Resource,
+) -> Result<Permit, Denied> {
+    of_a_grant(revoker, Permission::GrantRevoke, role, place)
+}
+
+/// Returns whether `asker` may do `permission`, a grant's giving or its revoking, to a grant of `role` at `place`, as [`give`] says.
+///
+/// # Errors
+///
+/// As [`give`]'s, with `permission`'s refusal.
+fn of_a_grant(
+    asker: &CallerGrants,
+    permission: Permission,
+    role: DefaultRole,
+    place: &Resource,
+) -> Result<Permit, Denied> {
     let given_there = match &place.target {
         Target::Organisation => true,
         Target::Board(_) => !role.organisations(),
@@ -101,23 +128,23 @@ pub fn give(giver: &CallerGrants, role: DefaultRole, place: &Resource) -> Result
     if !given_there {
         return Err(Denied {
             step: Step::Given,
-            permission: Permission::GrantGive,
+            permission,
             missing: Missing::Place,
             ask: Vec::new(),
         });
     }
-    let permit = check(giver, Permission::GrantGive, place)?;
-    let actor = *giver.caller.actor();
+    let permit = check(asker, permission, place)?;
+    let actor = *asker.caller.actor();
     let lacked = role
         .permissions()
         .into_iter()
-        .find(|permission| given(actor, &giver.grants, *permission, place).is_none());
-    lacked.map_or(Ok(permit), |permission| {
+        .find(|held| given(actor, &asker.grants, *held, place).is_none());
+    lacked.map_or(Ok(permit), |lacked| {
         Err(Denied {
             step: Step::Given,
-            permission,
+            permission: lacked,
             missing: Missing::Exceeds,
-            ask: givers(permission, place),
+            ask: givers(lacked, place),
         })
     })
 }

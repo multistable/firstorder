@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# A pool: its runner. `values.schema.json` refuses a key that it does not name. `README.md` says
+# who sets each value, and what stops a placeholder from being deployed.
+
+# The image, by its digest alone. The digest is a placeholder that names no image: whoever
+# packages the chart for a release writes over it the digest of the image that the same
+# release built.
+image:
+  repository: ghcr.io/multistable/firstorder
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+# The control plane's address, over TLS, from which the pool's runner takes work. It ends in
+# `.invalid`, which never resolves.
+controlPlane: https://firstorder.invalid
+
+# Whose pool it is, and which of theirs, each by the id that the control plane knows it by.
+organisation: example
+pool: example
+
+# How the pool's runner proves whose pool it is of: `workload`, a token that the cluster issues to
+# its service account for this pool alone; or `token`, a pool token, from a Secret that exists: one
+# of the two.
+identity:
+  workload: {}
+
+# The key that the pool's runner checks each work order's signature against, from a ConfigMap that
+# exists, since it is no secret. None of this name exists until a deployment makes it.
+orderKey:
+  configMap: firstorder-order-key
+  key: order-key
+
+# The pool's runner: the share of the processor and the memory that its pod asks for, and memory
+# asked for is memory's limit.
+runner:
+  resources:
+    cpu: 100m
+    memory: 256Mi
+
+# What the pool's runner reaches, as a network policy: nothing that is not named here. Nothing
+# reaches it.
+network:
+  # The cluster's resolver of names, which it asks on port 53: its pods, by the labels of their
+  # namespace and of their own, one of each at least.
+  resolver:
+    namespace:
+      kubernetes.io/metadata.name: kube-system
+    pods:
+      k8s-app: kube-dns
+  # The ranges that the control plane's addresses lie in, which it reaches at the port of
+  # `controlPlane` alone. The policy names addresses and never hosts, so the pool's runner reaches
+  # whatever answers in these ranges at that port; where they are every public address at 443, the
+  # forge and the model's API are among them. This one is kept for documentation, and nothing
+  # answers in it.
+  controlPlane:
+    - cidr: 192.0.2.0/24
+  # The ranges that the addresses of the cluster's API lie in, and its port. This range is kept for
+  # documentation, and nothing answers in it.
+  clusterApi:
+    ranges:
+      - 198.51.100.0/24
+    port: 443

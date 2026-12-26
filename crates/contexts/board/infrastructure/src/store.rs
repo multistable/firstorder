@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
-    Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking, NOT_ITS_ORGANISATIONS, Read,
-    Replay, Store, Wanted,
+    Chained, Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking,
+    NOT_ITS_ORGANISATIONS, Read, Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
@@ -15,6 +15,7 @@ use wire::log::Entry;
 
 use crate::failures::{of, read};
 use crate::lines::{Readable, fold, number, of_card, readable, time};
+use crate::log::Salts;
 use crate::steps::{self, BOARD, CARD, TIME};
 use crate::{facts, keys, links, log, policies, reads};
 
@@ -23,6 +24,8 @@ use crate::{facts, keys, links, log, policies, reads};
 pub struct PostgresStore {
     /// The database, bound to the store's organisation by its id as its key, whose connections the units take, and whose clock gives each unit its time.
     database: Bound,
+    /// Where the salt of each line that it writes comes from.
+    salts: Salts,
 }
 
 impl PostgresStore {
@@ -35,7 +38,16 @@ impl PostgresStore {
     /// ```
     #[must_use]
     pub const fn new(database: Bound) -> Self {
-        Self { database }
+        Self {
+            database,
+            salts: Salts::Drawn,
+        }
+    }
+
+    /// Returns the store with the salts of its lines taken from `salts`, for a test whose digests are the same at each run.
+    #[cfg(feature = "testing")]
+    pub(crate) fn salted(self, salts: Salts) -> Self {
+        Self { salts, ..self }
     }
 
     /// Returns the store's organisation's id, as its key, where `unit` is bound to it.
@@ -234,7 +246,7 @@ impl Store for PostgresStore {
         lines: &[Line],
     ) -> Result<(Transaction, Vec<Entry>), Failure> {
         let org = self.ours(&unit)?;
-        log::append(unit, org, lines).await
+        log::append(unit, org, &self.salts, lines).await
     }
 
     async fn keep_receipt(
@@ -285,6 +297,10 @@ impl Store for PostgresStore {
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {
         reads::follow(&self.database, after, limit).await
+    }
+
+    async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Failure> {
+        reads::chained(&self.database, after, limit).await
     }
 
     async fn replay(&self) -> Result<Replay, Failure> {

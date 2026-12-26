@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A digest of nothing.
+# Helm says: at '/image/digest': '' does not match pattern
+image:
+  digest: ""

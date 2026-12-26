@@ -320,6 +320,14 @@ case = "tools/xtask/planted/rust/unwrap_used"
 shown = ["clippy/unwrap_used", "clippy/expect_used", "clippy/panic"]
 unseen = "That a wrapped failure is kept as its typed value and not as its text; outside a test, a panic in a form that no lint names, such as an `assert!` or a call that panics out of range, since the lints refuse only the forms that they name; and whether a suppression's reason is true; which review holds, as the reference on failure says."
 
+[LOG-010]
+rule = "A refused check (of a permission) is one log line, whose event is `access.decision` and whose outcome is `refused`, written at `info` by access's application where it asks the check, and by nothing else: it says the organisation, who asked, the permission and the step, each by its id or its word alone. It is no line of the log of work, an allowed check writes none, and whoever answers the refusal to a caller writes no second one."
+because = "so that every refusal is found and counted once, and the log of work holds only what was done"
+fix = "Ask the check through access's application, whose one function writes the line, and take out any log line of the refusal that is written where it is answered."
+held = ["crates/contexts/access/application/src/check.rs", "crates/contexts/access/application/tests/application/check.rs"]
+case = "crates/contexts/access/application/tests/application/check.rs::a_refused_check_writes_one_decision_line_and_none_in_the_log"
+unseen = "A crate outside access that asks access's domain for the check itself, and so writes no line; a use case of access's application that asks the check and that the test does not run; and a second log line, or a line of the log of work, that is written by whoever answers the refusal to a caller; which review holds."
+
 [SEC-001]
 rule = "No program of ours starts a shell, but the tool for its one wait inside the container of the tests' server: each program is started by its name, and takes each value as an argument of its own."
 because = "since a branch's name, a title or a path is chosen by whoever opens a pull request, and a shell reads what it is given as a program"

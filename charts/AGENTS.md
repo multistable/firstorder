@@ -10,7 +10,7 @@ Each folder here that holds a `Chart.yaml` is a chart. No check of this member r
 - **Every manifest that a chart renders passes the strict schema of its kind, at each version of Kubernetes whose schemas are kept,** so that what a cluster would refuse is found with no cluster. Held by CHART-003, and `cargo xtask explain CHART-003` says what it does not see.
 - **No chart renders a Secret, and every image is named by its digest,** so that no value of a release is a secret, and no tag moves under an install. Held by CHART-005 and CHART-006.
 - **No chart gives a secret as a text, in its values or in what it renders of them:** a value names the Secret of the cluster and its key, as `secret` and `key`, so that no install runs on a secret that the chart shipped. Held by SEC-002, by the names of keys; `cargo xtask explain SEC-002` says what it does not see.
-- **Each Deployment's and Job's pods are selected by one network policy of their namespace, by exactly their labels, which names both ways: in at the ports that their containers name alone, from peers named by labels, and nothing where they name none; out at named ports, the resolver's and the database's among them, to named destinations,** so that who reaches what, as a chart's page says it, is held of what it renders. Held by CHART-007, over the rendered copies; `cargo xtask explain CHART-007` says what it does not see.
+- **Each Deployment's and Job's pods are selected by one network policy of their namespace, by exactly their labels, which names both ways: in at the ports that their containers name alone, from peers named by labels, and nothing where they name none; out at named ports, the resolver's among them, and the database's where a container is given one, to named destinations,** so that who reaches what, as a chart's page says it, is held of what it renders. Held by CHART-007, over the rendered copies; `cargo xtask explain CHART-007` says what it does not see.
 
 ## Map
 
@@ -34,7 +34,7 @@ Owns:
 - **the engine (as a part)**: the part in which the engine runs, as the same record states it: "The engine advances cards and acts outside, and nothing reaches it." It is `serve --part engine`, and each pod of its Deployment runs one engine, flow's. Built today: the chart renders it, and the program does not run it alone.
 - **the job before a roll-out**: the Job `migrate`, which a release runs at each install and upgrade, before any Deployment changes, under a service account of its own: it brings the database's tables to the program's shape, and makes each organisation of `organisations` that is missing, with its first admin, as [the chart's page](firstorder/README.md) says. Built today: the chart renders it, and the program has no `migrate`: `serve` runs the migrations as it starts.
 
-Reads from [`flow.md`](../docs/spec/flow.md): engine, which a part runs; and from [`pg`'s hub](../crates/utils/pg/AGENTS.md): database role, with its three: the migrations', the callers' and the platform's. Each keeps its owner's sense.
+Reads from [`flow.md`](../docs/spec/flow.md): engine, which a part runs; and pool and runner (of a pool), whose chart is [`firstorder-pool/`](firstorder-pool/README.md), with session, turn and attempt; from [`pg`'s hub](../crates/utils/pg/AGENTS.md): database role, with its three: the migrations', the callers' and the platform's; and from [the security architecture](../docs/security/architecture.md): work order, and egress, a pool's one way out. Each keeps its owner's sense.
 
 ## Commands
 

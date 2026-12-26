@@ -1197,7 +1197,10 @@ dependencies = [
  "firstorder-access-infrastructure",
  "firstorder-access-ports",
  "firstorder-wire",
+ "serde_json",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1304,6 +1307,7 @@ dependencies = [
  "firstorder-board-ports",
  "firstorder-pg",
  "firstorder-wire",
+ "getrandom 0.4.3",
  "jiff",
  "serde_json",
  "sqlx",
@@ -1483,6 +1487,10 @@ dependencies = [
  "url",
  "uuid",
 ]
+
+[[package]]
+name = "firstorder-postgres-server"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "firstorder-runner"

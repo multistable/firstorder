@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A tag, which can be pushed over, beside the digest.
+# Helm says: at '/image': additional properties 'tag' not allowed
+image:
+  tag: 1.0.0
