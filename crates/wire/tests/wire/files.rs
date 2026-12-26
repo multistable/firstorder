@@ -146,7 +146,7 @@ fn misplaced(level: u8, clause: &str) -> Vec<String> {
     faults
 }
 
-/// Each level's published sentence says where a listing shows the level among the others, and nothing else: not what its commands need, nor what they reach, which the program does not hold of a level.
+/// Each level's published sentence says where a listing shows the level among the others, and nothing else: not what its commands need, which the command line's census holds of each command under CLI-003, nor what they reach, which is each command's own declaration and never its level's.
 ///
 /// Scenario: the description of `Level` in the committed listing contract is cut into each level's clause, and each word of a clause is read as a place in a listing's order; then a clause is planted that says what a level's commands need.
 ///

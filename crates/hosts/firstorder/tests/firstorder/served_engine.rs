@@ -44,8 +44,8 @@ async fn serve_runs_the_flows_migrations_after_the_boards() {
     let (running, listen) = started(&mut command);
     let ready = asked(listen, "/readyz");
     let (exit, answer) = stopped(running, "TERM");
-    let board = test.installed("board_migrations").await.unwrap();
-    let flow = test.installed("flow_migrations").await.unwrap();
+    let board = test.installed(board_infrastructure::HISTORY).await.unwrap();
+    let flow = test.installed(flow_infrastructure::HISTORY).await.unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(ready, 200);
@@ -232,5 +232,13 @@ async fn migrated(test: &TestDatabase) {
     board_infrastructure::migrate(test.database())
         .await
         .unwrap();
-    flow_infrastructure::migrate(test.database()).await.unwrap();
+    flow_infrastructure::migrate(
+        test.database(),
+        pg::DatabaseRoles {
+            callers: &role,
+            platform: &role,
+        },
+    )
+    .await
+    .unwrap();
 }
