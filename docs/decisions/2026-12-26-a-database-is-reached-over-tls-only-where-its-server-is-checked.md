@@ -33,4 +33,4 @@ Status: accepted
 - Whoever sets the environment of the program can add a root that is believed, or leave the system's out.
 - An address that asked for `require` or `verify-ca` is still refused, with another sentence.
 - A laptop's database needs no TLS and no change.
-- Held by the tests of [`crates/utils/pg/tests/pg/tls.rs`](../../crates/utils/pg/tests/pg/tls.rs); and by review, for the one crypto library, the two variables that the program does not set, and the test that comes with the driver's release.
+- Held by the tests of [`crates/utils/pg/tests/pg/tls.rs`](../../crates/utils/pg/tests/pg/tls.rs); for the environment's `PGSSLMODE`, by the program's, in [`crates/hosts/firstorder/tests/firstorder/database.rs`](../../crates/hosts/firstorder/tests/firstorder/database.rs); and by review, for the system's roots that count, and those that the environment names in their place, the one crypto library, the two variables that the program does not set, and the test that comes with the driver's release.
