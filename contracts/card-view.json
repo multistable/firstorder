@@ -81,9 +81,17 @@
           "type": "string",
           "description": "Its title."
         },
+        "title_hides": {
+          "type": "boolean",
+          "description": "Whether its title holds hidden text. Absent where it holds none, and from the answer of an earlier program, which did not say."
+        },
         "body": {
           "type": "string",
           "description": "Its body."
+        },
+        "body_hides": {
+          "type": "boolean",
+          "description": "Whether its body holds hidden text. Absent where it holds none, and from the answer of an earlier program, which did not say."
         },
         "type": {
           "$ref": "#/$defs/CardType",
@@ -483,6 +491,10 @@
           "type": "string",
           "description": "Its words, as last written. Absent where they are private, and the reader neither wrote them nor is whom they are for."
         },
+        "body_hides": {
+          "type": "boolean",
+          "description": "Whether its words hold hidden text. Absent where they hold none, where they are left out, and from the answer of an earlier program, which did not say."
+        },
         "revision": {
           "type": "integer",
           "format": "uint32",
@@ -627,6 +639,10 @@
         "put": {
           "$ref": "#/$defs/AskPut",
           "description": "The ask, as it was put. Absent where it is private, and the reader neither asked it nor is whom it is for."
+        },
+        "put_hides": {
+          "type": "boolean",
+          "description": "Whether its question, or the key or the text of an option of it, holds hidden text. Absent where none does, where the ask as it was put is left out, and from the answer of an earlier program, which did not say."
         },
         "asker": {
           "$ref": "#/$defs/ActorId",
