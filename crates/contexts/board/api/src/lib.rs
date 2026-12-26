@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints over HTTP, as `wire::endpoints` names them: a card created, a command sent to a card, and a card read, by its id or its key.
+//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, and a card read, by its id or its key.
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
@@ -18,13 +18,13 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Request};
 use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::{MethodFilter, on};
 use board_application::{
     Store, access, bearer, caller, card_named, commit, judging, token_at, view,
 };
 use wire::access::OrganisationId;
 use wire::board::{CardId, Command};
-use wire::endpoints::{CARD, COMMAND, CREATE, commands};
+use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, commands};
 use wire::{Code, Refusal};
 
 pub use crate::answer::{Endpoint, fix};
@@ -49,8 +49,9 @@ where
     let (creating, sending, reading) = (stores.clone(), stores.clone(), stores);
     Router::new()
         .route(
-            CREATE,
-            post(
+            CREATE_AT.path,
+            on(
+                filter(CREATE_AT.method),
                 move |path: Result<Path<String>, PathRejection>, request: Request| {
                     let (head, body) = request.into_parts();
                     async move {
@@ -70,8 +71,9 @@ where
             ),
         )
         .route(
-            COMMAND,
-            post(
+            COMMAND_AT.path,
+            on(
+                filter(COMMAND_AT.method),
                 move |path: Result<Path<(String, String, String)>, PathRejection>,
                       request: Request| {
                     let (head, body) = request.into_parts();
@@ -92,8 +94,9 @@ where
             ),
         )
         .route(
-            CARD,
-            get(
+            CARD_AT.path,
+            on(
+                filter(CARD_AT.method),
                 move |path: Result<Path<(String, String)>, PathRejection>,
                       method: Method,
                       uri: Uri,
@@ -114,6 +117,14 @@ where
         )
         .fallback(nowhere)
         .method_not_allowed_fallback(nowhere)
+}
+
+/// Returns what the router matches a request's method by, for a `method` that the table of the endpoints declares.
+fn filter(method: wire::endpoints::Method) -> MethodFilter {
+    match method {
+        wire::endpoints::Method::Get => MethodFilter::GET,
+        wire::endpoints::Method::Post => MethodFilter::POST,
+    }
 }
 
 /// Returns the bearer of the token that `headers` show, and the stores of its organisation, which `stores` makes. The token is held to `org`, the text of the path's `{org}`, before any store is made, and is the one thing that the stores are asked here.
@@ -248,7 +259,7 @@ fn unread(method: &Method, uri: &Uri) -> Response {
                 "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
             ),
             &format!(
-                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `POST {CREATE}`, `POST {COMMAND}` and `GET {CARD}` take them."
+                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}` and `{CARD_AT}` take them."
             ),
         ),
     )
@@ -262,9 +273,7 @@ async fn nowhere(method: Method, uri: Uri) -> Response {
         Endpoint::Read,
         bad_request(
             &format!("No endpoint answers `{asked}`."),
-            &format!(
-                "Send one of the endpoints: `POST {CREATE}`, `POST {COMMAND}` and `GET {CARD}`."
-            ),
+            &format!("Send one of the endpoints: `{CREATE_AT}`, `{COMMAND_AT}` and `{CARD_AT}`."),
         ),
     )
 }
@@ -272,9 +281,9 @@ async fn nowhere(method: Method, uri: Uri) -> Response {
 /// The refusal of a command that this program does not know, with the commands that it knows.
 fn unknown(name: &str) -> Stop {
     bad_request(
-        &format!("This program knows no command `{name}` that `POST {COMMAND}` sends."),
+        &format!("This program knows no command `{name}` that `{COMMAND_AT}` sends."),
         &format!(
-            "Send one of the commands `{}` to `POST {COMMAND}`, or `create` to `POST {CREATE}`.",
+            "Send one of the commands `{}` to `{COMMAND_AT}`, or `create` to `{CREATE_AT}`.",
             commands().join("`, `")
         ),
     )
