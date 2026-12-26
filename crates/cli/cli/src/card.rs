@@ -125,8 +125,8 @@ impl Sending<'_> {
     }
 }
 
-/// The codes of the refusals whose fix sends the caller to the card, to read what it holds or how it stands before it sends anything more: no repeat mends one of them.
-const LOOKS: [Code; 10] = [
+/// The codes of the refusals whose fix sends the caller to the card, to read what it holds or how it stands before it sends anything more: no repeat mends one of them. The server's fix of each names the card view, and no other code's does, which the program's test of what it offers holds.
+const LOOKS: &[Code] = &[
     Code::Stale,
     Code::Duplicate,
     Code::NoComment,

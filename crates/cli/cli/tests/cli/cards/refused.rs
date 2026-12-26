@@ -6,20 +6,6 @@ use wire::{Code, Envelope, Refusal};
 
 use super::{answered, recording};
 
-/// The codes whose fix sends the caller to the card, to read what it holds or how it stands before it sends anything more.
-const LOOKS: [Code; 10] = [
-    Code::Stale,
-    Code::Duplicate,
-    Code::NoComment,
-    Code::NoAsk,
-    Code::NoLink,
-    Code::NoTag,
-    Code::NotOnCard,
-    Code::AlreadySettled,
-    Code::BeforeAcceptance,
-    Code::NoSuchMove,
-];
-
 /// Returns the lines that `line` offers to run next, in their order, once a server refused it with `code`.
 fn offered(line: &str, code: Code) -> Vec<String> {
     let refusal = Refusal::new(code, "The server's sentence.");
@@ -39,7 +25,7 @@ fn offered(line: &str, code: Code) -> Vec<String> {
 
 /// A refusal whose fix sends the caller to the card offers `card show` of that card first, its name as one word of a shell, and never the same line, which no repeat mends.
 ///
-/// Scenario: a move and a link of the card named `it's;ls`, which a shell would part, and a create under the key `k1`, are each refused with each code whose fix sends the caller to the card: `stale`, `duplicate`, `no_comment`, `no_ask`, `no_link`, `no_tag`, `not_on_card`, `already_settled`, `before_acceptance` and `no_such_move`.
+/// Scenario: a move and a link of the card named `it's;ls`, which a shell would part, and a create under the key `k1`, are each refused `no_such_move`, whose fix sends the caller to the card.
 ///
 /// Expected behavior:
 /// - the move and the link offer `card show` of the card, between single quotes with its own quote closed, escaped and opened again, and then `describe`;
@@ -57,41 +43,42 @@ fn a_refusal_that_sends_its_caller_to_the_card_offers_to_show_it() {
         ("card create --title Flaky", created),
     ];
 
-    for code in LOOKS {
-        for (line, show) in lines {
-            assert_eq!(
-                offered(line, code),
-                [show, "firstorder describe"],
-                "{line}: {code:?}"
-            );
-        }
+    for (line, show) in lines {
+        assert_eq!(
+            offered(line, Code::NoSuchMove),
+            [show, "firstorder describe"],
+            "{line}"
+        );
     }
 }
 
-/// A refusal of any other code offers what it did: the same line under its key and then `describe` where a repeat may mend it, and `describe` alone where none does.
+/// A refusal of any code offers one of three: the same line under its key and then `describe`, exactly where a repeat may mend it; else `card show` of the card and then `describe`, where it sends its caller there; else `describe` alone. Which codes send a caller to the card, the server's fixes say, and the program's tests hold the two together.
 ///
-/// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that refuses it with each code of the published language but those whose fix sends the caller to the card.
+/// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that refuses it with each code of the published language.
 ///
 /// Expected behavior:
 /// - `busy`, `away` and each other code that may be tried again offers the same line under `k1`, and then `describe`;
-/// - each other offers `describe` alone.
+/// - each other offers `card show ABC-1` and then `describe`, or `describe` alone, and some offer the one and some the other.
 #[test]
 fn a_refusal_of_any_other_code_offers_the_line_again_or_describe_alone() {
-    let line = "card move ABC-1 working";
     let again = "firstorder card move ABC-1 working --key k1";
-    let others = Code::ALL.iter().filter(|code| !LOOKS.contains(code));
-    let (mut tried, mut left) = (Vec::new(), 0);
+    let show = "firstorder card show ABC-1";
+    let describe = "firstorder describe";
+    let (mut tried, mut looked, mut left) = (Vec::new(), 0, 0);
 
-    for code in others {
-        let next = offered(line, *code);
+    for code in Code::ALL {
+        let next = offered("card move ABC-1 working", *code);
         if code.retryable() {
-            assert_eq!(next, [again, "firstorder describe"], "{code:?}");
+            assert_eq!(next, [again, describe], "{code:?}");
             tried.push(*code);
+        } else if next.len() > 1 {
+            assert_eq!(next, [show, describe], "{code:?}");
+            looked += 1;
         } else {
-            assert_eq!(next, ["firstorder describe"], "{code:?}");
+            assert_eq!(next, [describe], "{code:?}");
             left += 1;
         }
     }
     assert!(tried.contains(&Code::Busy) && tried.contains(&Code::Away));
-    assert!(left > 0);
+    assert!(looked > 0 && left > 0);
 }
