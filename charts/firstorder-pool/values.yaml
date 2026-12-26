@@ -47,7 +47,10 @@ network:
     pods:
       k8s-app: kube-dns
   # The ranges that the control plane's addresses lie in, which it reaches at the port of
-  # `controlPlane` alone. This one is kept for documentation, and nothing answers in it.
+  # `controlPlane` alone. The policy names addresses and never hosts, so the pool's runner reaches
+  # whatever answers in these ranges at that port; where they are every public address at 443, the
+  # forge and the model's API are among them. This one is kept for documentation, and nothing
+  # answers in it.
   controlPlane:
     - cidr: 192.0.2.0/24
   # The ranges that the addresses of the cluster's API lie in, and its port. This range is kept for
