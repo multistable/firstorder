@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The calls of the TypeScript client against the built program: `node` runs `typescript/firstorder/tests/call.ts`, which makes each by the client's own function, and what the program answers it is held beside its answer to the same request written byte by byte. What the client does where no envelope answers is held by its own tests, over a listener that answers what the program would not.
 
+use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -9,7 +10,7 @@ use serde_json::{Value, json};
 use wire::endpoints::{Endpoint, Method, Takes, declared};
 use wire::{Sample as _, board};
 
-use crate::calls::{CARD, COMMITTED, First, OTHER, Served, by, http, made_up, pairs, served};
+use crate::calls::{CARD, First, OTHER, Served, by, http, made_up, pairs, served};
 use crate::policy::folder;
 use crate::running::{Running, line};
 use crate::schema::admitted;
@@ -55,10 +56,8 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
                     .iter()
                     .filter(|command| command["command"] == endpoint.act);
                 for (number, command) in own.enumerate() {
-                    let mut body = command.clone();
-                    body.as_object_mut().unwrap().remove("command");
                     let key = format!("{}-{number}", endpoint.act);
-                    all.push((endpoint, key, Some(body)));
+                    all.push((endpoint, key, Some(command["args"].clone())));
                 }
             }
         }
@@ -72,7 +71,7 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
 ///
 /// Expected behavior:
 /// - every endpoint of the table is called;
-/// - each answer names the endpoint's act as its command, or `card` for the read, in an envelope that the contract admits;
+/// - each answer is one that the contract of its row admits, a command's names the command, and none says that the request could not be read, so each was judged by what it holds;
 /// - each is the answer that the same request has when it is written byte by byte, so the client left out none of its path, its key and its body.
 #[tokio::test]
 async fn the_typescript_client_calls_each_endpoint_of_the_table() {
@@ -124,13 +123,14 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
         "{calls:?}"
     );
     assert_eq!(answers.len(), requests.len());
+    let contracts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../contracts");
     for (((endpoint, ..), answer), written) in requests.iter().zip(&answers).zip(&written) {
-        let command = match endpoint.takes {
-            Takes::Nothing => "card",
-            Takes::Command(_) => endpoint.act,
-        };
-        assert_eq!(answer["command"], command, "{answer}");
-        assert!(admitted(COMMITTED, answer), "{answer}");
+        if matches!(endpoint.takes, Takes::Command(_)) {
+            assert_eq!(answer["command"], endpoint.act, "{answer}");
+        }
+        let schema = fs::read_to_string(contracts.join(endpoint.answers)).unwrap();
+        assert!(admitted(&schema, answer), "{answer}");
+        assert_ne!(answer["error"]["code"], "bad_request", "{answer}");
         assert_eq!(answer, written);
     }
 }
