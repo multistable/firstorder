@@ -52,17 +52,37 @@ pub struct Unlinked {
 }
 
 /// Who is signed in, and what is to be kept of it.
+///
+/// Only [`admit`] makes one: no code outside it can build it, so nobody is taken for signed in who was not judged.
+///
+/// ```compile_fail,E0451
+/// use firstorder_access_domain::sign_in::Admitted;
+/// use wire::board::ActorId;
+///
+/// fn forged(member: ActorId) -> Admitted {
+///     Admitted { member, first: None }
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Admitted {
-    /// The member who was bound to the identity already. Nothing changes.
-    Known(ActorId),
-    /// A member who signs in for the first time, and is bound from now on.
-    First {
-        /// Their binding from now on, to keep in place of the one that they had.
-        binding: Binding,
-        /// The line that is owed, which names them.
-        owed: Linked,
-    },
+pub struct Admitted {
+    /// The member who is signed in.
+    member: ActorId,
+    /// What is to be kept of a member who signs in for the first time.
+    first: Option<(Binding, Linked)>,
+}
+
+impl Admitted {
+    /// Returns the member who is signed in.
+    #[must_use]
+    pub const fn member(&self) -> ActorId {
+        self.member
+    }
+
+    /// Returns, for a member who signs in for the first time, their binding from now on, to keep in place of the one that they had, and the line that is owed; none for a member who was bound already, of whom nothing changes.
+    #[must_use]
+    pub const fn first(&self) -> Option<&(Binding, Linked)> {
+        self.first.as_ref()
+    }
 }
 
 /// Why whoever proved an identity is not signed in, in the order in which it is judged. No case holds a value.
@@ -101,7 +121,10 @@ pub fn admit(
 ) -> Result<Admitted, NotAdmitted> {
     let bound = Binding::Bound(proven.identity().clone());
     if let Some(known) = members.iter().find(|member| member.binding == bound) {
-        return Ok(Admitted::Known(known.actor));
+        return Ok(Admitted {
+            member: known.actor,
+            first: None,
+        });
     }
     let address = proven.verified().ok_or(NotAdmitted::Unverified)?;
     let member = members
@@ -119,22 +142,47 @@ pub fn admit(
     if at >= invitation.ends {
         return Err(NotAdmitted::CodeEnded);
     }
-    Ok(Admitted::First {
-        owed: Linked {
-            member: member.actor,
-            issuer: proven.identity().issuer.clone(),
-        },
-        binding: bound,
+    let owed = Linked {
+        member: member.actor,
+        issuer: proven.identity().issuer.clone(),
+    };
+    Ok(Admitted {
+        member: member.actor,
+        first: Some((bound, owed)),
     })
 }
 
 /// A member who was unbound, and what is to be kept of it.
+///
+/// Only [`unbind`] makes one: no code outside it can build it.
+///
+/// ```compile_fail,E0451
+/// use firstorder_access_domain::sign_in::{Binding, Unbound, Unlinked};
+///
+/// fn forged(binding: Binding, owed: Unlinked) -> Unbound {
+///     Unbound { binding, owed }
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unbound {
     /// Their binding from now on, to keep in place of the one that they had.
-    pub binding: Binding,
+    binding: Binding,
     /// The line that is owed.
-    pub owed: Unlinked,
+    owed: Unlinked,
+}
+
+impl Unbound {
+    /// Returns their binding from now on, to keep in place of the one that they had.
+    #[must_use]
+    pub const fn binding(&self) -> &Binding {
+        &self.binding
+    }
+
+    /// Returns the line that is owed.
+    #[must_use]
+    pub const fn owed(&self) -> &Unlinked {
+        &self.owed
+    }
 }
 
 /// Why a member is not unbound: they are not bound.

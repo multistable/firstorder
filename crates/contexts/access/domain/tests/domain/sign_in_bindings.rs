@@ -2,10 +2,10 @@
 //! Which member whoever proved an identity is: the invitation by which a member first signs in, the binding that ties them to one identity from then on, what a first time is refused for, in order, and a member's unbinding.
 
 use firstorder_access_domain::sign_in::{
-    Admitted, Binding, ClaimedAddress, Claims, Digest, Identity, Invitation, InvitationCode,
-    Issuer, Linked, Member, NotAdmitted, NotBound, NotDrawn, Subject, Unbound, Unlinked, Use,
-    admit, unbind,
+    Binding, ClaimedAddress, Claims, Digest, Identity, Invitation, InvitationCode, Issuer, Linked,
+    Member, NotAdmitted, NotBound, NotDrawn, Subject, Unlinked, Use, admit, unbind,
 };
+use wire::board::ActorId;
 
 use crate::checks::actor;
 use crate::sign_in_claims::{address, judged, right};
@@ -14,6 +14,24 @@ use crate::tokens::{counted, hexadecimal};
 
 /// The address of the member whom the tests invite.
 const HERS: &str = "someone@example.com";
+
+/// What an answer that signs a member in says: who they are, and, where they sign in for the first time, their binding from now on and the line that is owed.
+type SignedIn = (ActorId, Option<(Binding, Linked)>);
+
+/// Returns what signs in the member numbered `n` by an identity that they were bound to before.
+fn known(n: u8) -> SignedIn {
+    (actor(n), None)
+}
+
+/// Returns what signs in the member numbered `n` for the first time, by the subject `subject` of the tests' issuer.
+fn first_time(n: u8, subject: &str) -> SignedIn {
+    let binding = Binding::Bound(identity("https://issuer.example", subject));
+    let owed = Linked {
+        member: actor(n),
+        issuer: Issuer::read("https://issuer.example").unwrap(),
+    };
+    (actor(n), Some((binding, owed)))
+}
 
 /// Returns the identity by which the issuer named `issuer` knows its subject `subject`.
 fn identity(issuer: &str, subject: &str) -> Identity {
@@ -53,17 +71,18 @@ fn admitted_as(
     shown: Option<&str>,
     members: &[Member],
     seconds: u32,
-) -> Result<Admitted, NotAdmitted> {
+) -> Result<SignedIn, NotAdmitted> {
     let asked = asked_showing(shown.map(code).as_ref());
     let returned = asked
         .request
         .returned(Use::Unused, &own(&asked), after(60))
         .unwrap();
     admit(&judged(claims).unwrap(), &returned, members, after(seconds))
+        .map(|admitted| (admitted.member(), admitted.first().cloned()))
 }
 
 /// Asks who of `members` is signed in a minute after noon by the tests' identity and verified address, where the person showed `shown`.
-fn admitted(shown: Option<&str>, members: &[Member]) -> Result<Admitted, NotAdmitted> {
+fn admitted(shown: Option<&str>, members: &[Member]) -> Result<SignedIn, NotAdmitted> {
     admitted_as(right(), shown, members, 60)
 }
 
@@ -123,17 +142,8 @@ fn a_member_is_bound_once_and_is_then_signed_in_by_their_identity() {
     let bound = member(2, HERS, Binding::Bound(proved()));
     let next = admitted_as(right(), None, &[other, bound], 700_000);
 
-    assert_eq!(
-        first,
-        Ok(Admitted::First {
-            binding: Binding::Bound(proved()),
-            owed: Linked {
-                member: actor(2),
-                issuer: Issuer::read("https://issuer.example").unwrap(),
-            },
-        })
-    );
-    assert_eq!(next, Ok(Admitted::Known(actor(2))));
+    assert_eq!(first, Ok(first_time(2, "Person-1")));
+    assert_eq!(next, Ok(known(2)));
 }
 
 /// An identity signs in the member who is bound to it, whatever is said of an address and whatever code is shown, and in whatever order the members are found.
@@ -166,7 +176,7 @@ fn an_identity_signs_in_its_own_member_whatever_comes_with_it() {
                 };
                 assert_eq!(
                     admitted_as(claims, shown, members, 60),
-                    Ok(Admitted::Known(actor(2))),
+                    Ok(known(2)),
                     "{said:?}, {shown:?}, {members:?}"
                 );
             }
@@ -367,17 +377,15 @@ fn an_unbinding_takes_a_member_to_a_new_invitation() {
     let (new, _) = Invitation::made(&[9; 32], after(0));
     let unbound = unbind(&bound, new.clone()).unwrap();
 
+    assert_eq!(unbound.binding(), &Binding::Invited(new));
     assert_eq!(
-        unbound,
-        Unbound {
-            binding: Binding::Invited(new),
-            owed: Unlinked {
-                member: actor(2),
-                issuer: Issuer::read("https://issuer.example").unwrap(),
-            },
+        unbound.owed(),
+        &Unlinked {
+            member: actor(2),
+            issuer: Issuer::read("https://issuer.example").unwrap(),
         }
     );
-    let members = [member(2, HERS, unbound.binding)];
+    let members = [member(2, HERS, unbound.binding().clone())];
     for subject in ["Person-1", "Person-2"] {
         let asked = |shown| {
             let claims = Claims {
@@ -388,17 +396,7 @@ fn an_unbinding_takes_a_member_to_a_new_invitation() {
         };
         assert_eq!(asked(None), Err(NotAdmitted::Code), "{subject}");
         assert_eq!(asked(Some(COUNTED)), Err(NotAdmitted::Code), "{subject}");
-        assert_eq!(
-            asked(Some(NINES)),
-            Ok(Admitted::First {
-                binding: Binding::Bound(identity("https://issuer.example", subject)),
-                owed: Linked {
-                    member: actor(2),
-                    issuer: Issuer::read("https://issuer.example").unwrap(),
-                },
-            }),
-            "{subject}"
-        );
+        assert_eq!(asked(Some(NINES)), Ok(first_time(2, subject)), "{subject}");
     }
 }
 
