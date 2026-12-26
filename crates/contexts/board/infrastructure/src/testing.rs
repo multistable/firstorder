@@ -300,8 +300,12 @@ impl Stores for Empty {
     }
 
     fn fixed(&self, at: Time) -> PostgresStore {
-        let micros = Timestamp::from(at).as_microsecond();
-        PostgresStore::new(self.bound().fixed(micros))
+        fixed_on(&self.bound(), at)
+    }
+
+    /// Returns the store of the organisation `id`, bound as `store_of` binds it, its clock fixed at `at`.
+    fn fixed_of(&self, id: &OrganisationId, at: Time) -> PostgresStore {
+        fixed_on(&bound_to(self.served.clone(), id), at)
     }
 
     fn both<A: Future, B: Future>(
@@ -327,6 +331,11 @@ impl Stores for Empty {
 /// Returns the store on `database`, bound to `key`, as [`bound_on`] binds it.
 fn store_on(database: pg::Database, key: Key) -> PostgresStore {
     PostgresStore::new(bound_on(database, key))
+}
+
+/// Returns the store on `bound`, whose units each take `at`, to the microsecond, as their time.
+fn fixed_on(bound: &Bound, at: Time) -> PostgresStore {
+    PostgresStore::new(bound.fixed(Timestamp::from(at).as_microsecond()))
 }
 
 /// Returns `database` bound to `key`: the one place where the board's tests bind a database themselves. The test database of `firstorder-pg` binds the database that it made, to its own key alone, which [`Empty::store`] takes; and the map lets no crate of the board name access's, whose `bound` binds an organisation's database for the program. So the store of another organisation, a child's store on the database that its parent made, and the database as a database role takes it, bound to an organisation, are bound here.

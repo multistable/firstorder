@@ -4,12 +4,11 @@
 use std::collections::BTreeMap;
 
 use wire::board::{ActorId, BoardId, CardId, Seq};
-use wire::log::Event;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    board, card, comment, commented, created, edited, grown, instant, kept_policy, policy, split,
-    sure, tag, tagged, untagged, written,
+    board, card, comment, commented, created, edited, grown, instant, kept_policy, policy,
+    reported, split, sure, tag, tagged, untagged, written,
 };
 use crate::{Facts, Line, Store, Wanted};
 
@@ -133,12 +132,8 @@ pub async fn the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_
     let main = board("main");
     let reporter = ActorId::numbered(0xe001);
     kept_policy(&store, &policy(&["main"])).await;
-    let mut made = created(card(1), &main, 1);
-    if let Event::CardCreated(creation) = &mut made.event {
-        creation.reporter = reporter;
-    }
     let first = [
-        made,
+        reported(card(1), &main, 1, reporter),
         commented(card(1), comment(1)),
         edited(card(1), comment(1)),
     ];

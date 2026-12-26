@@ -3,8 +3,15 @@
 //!
 //! The signed body, its secret and its signatures are the second test case of RFC 4231, for HMAC-SHA256, and of RFC 2202, for HMAC-SHA1, which share their key and their data. Every body that is read is written by hand, with invented names and an invented number.
 
+#[cfg(test)]
+mod bodies;
+#[cfg(test)]
+mod events;
+#[cfg(test)]
+mod refused;
+
 use firstorder_landing_infrastructure::deliveries::{
-    EmptySecret, Secret, Unreadable, Unverified, envelope, verify,
+    Secret, UnfitSecret, Unreadable, Unverified, envelope, verify,
 };
 use http::{HeaderMap, HeaderValue};
 use landing_domain::{DeliveryId, Envelope, EventName, Heading, InstallationId};
@@ -253,21 +260,36 @@ fn the_signature_is_judged_before_the_id_and_the_event_are_read() {
     assert_eq!(verify(&alone, BODY, &secret(SECRET)), Err(Unverified::NoId));
 }
 
-/// An empty secret cannot be made.
+/// An empty secret cannot be made, and nor can one that anyone could sign as.
 ///
-/// Scenario: a secret is made of the empty text, then of one letter.
+/// Scenario: a secret is made of the empty text, of a space, of a line feed and of a no-break space; then of a NUL, of 64 NULs, and of the test case's key with a NUL after it and with one inside it; then of one letter, and of a letter with a space on each side.
 ///
 /// Expected behavior:
-/// - the empty text is refused, in its sentence;
-/// - the one letter makes a secret.
+/// - the first four are refused `Blank`, and the next four `HoldsNul`, each in its sentence;
+/// - the last two each make a secret.
 #[test]
 fn an_empty_secret_cannot_be_made() {
-    assert_eq!(Secret::new(String::new()).unwrap_err(), EmptySecret);
-    assert_eq!(
-        EmptySecret.to_string(),
-        "The secret that the forge signs its deliveries with is empty."
-    );
-    assert!(Secret::new("a".to_owned()).is_ok());
+    let blank =
+        "The secret that the forge signs its deliveries with is empty, or white space alone.";
+    let holds_nul = "The secret that the forge signs its deliveries with holds a NUL character.";
+    let nuls = "\0".repeat(64);
+
+    for (text, unfit, sentence) in [
+        ("", UnfitSecret::Blank, blank),
+        (" ", UnfitSecret::Blank, blank),
+        ("\n", UnfitSecret::Blank, blank),
+        ("\u{a0}", UnfitSecret::Blank, blank),
+        ("\0", UnfitSecret::HoldsNul, holds_nul),
+        (&nuls, UnfitSecret::HoldsNul, holds_nul),
+        ("Jefe\0", UnfitSecret::HoldsNul, holds_nul),
+        ("Je\0fe", UnfitSecret::HoldsNul, holds_nul),
+    ] {
+        assert_eq!(Secret::new(text.to_owned()).unwrap_err(), unfit, "{text:?}");
+        assert_eq!(unfit.to_string(), sentence, "{text:?}");
+    }
+    for text in ["a", " a "] {
+        assert!(Secret::new(text.to_owned()).is_ok(), "{text:?}");
+    }
 }
 
 /// A secret prints nothing of itself.

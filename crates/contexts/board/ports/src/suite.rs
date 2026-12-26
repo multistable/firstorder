@@ -22,6 +22,7 @@ pub use apart::{
     a_link_removed_in_one_organisation_stays_in_the_other,
     a_lock_that_does_not_wait_finds_its_organisations_card_alone,
     a_unit_of_another_organisation_is_misused, an_organisations_lines_wait_for_its_own_head_alone,
+    each_organisations_policy_facts_and_revisions_are_its_own,
     one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbers,
 };
 pub use facts::{
