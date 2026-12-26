@@ -69,6 +69,7 @@ impl<'a> Said<'a> {
             | Event::CardTaken(_)
             | Event::CardHandedBack(_)
             | Event::CardAssigned(_)
+            | Event::CardOwnerSet(_)
             | Event::CommentAdded(_)
             | Event::CommentEdited(_)
             | Event::CommentWithdrawn(_)

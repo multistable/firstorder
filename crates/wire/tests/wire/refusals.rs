@@ -44,6 +44,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::PersonOnly, "person_only", "forbidden"),
     (Code::NeverWaivable, "never_waivable", "forbidden"),
     (Code::NotAnEngineer, "not_an_engineer", "forbidden"),
+    (Code::NotAnOwner, "not_an_owner", "forbidden"),
     (Code::NotTheReporter, "not_the_reporter", "forbidden"),
     (Code::NotCitable, "not_citable", "invalid"),
     (Code::NotOnCard, "not_on_card", "invalid"),

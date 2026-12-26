@@ -351,6 +351,16 @@ export interface Assign {
 }
 
 /**
+ * What `set-owner` takes.
+ */
+export interface SetOwner {
+  /**
+   * The person to own the card, who may own one on its board.
+   */
+  owner: ActorId;
+}
+
+/**
  * What `comment` takes.
  */
 export interface Comment {

@@ -9,8 +9,8 @@ use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Bytes, Check,
     CheckState, Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment,
-    HandBack, Holder, Link, LinkKind, Need, Note, Piece, Reopen, Split, Subject, Tag, Take, Target,
-    Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    HandBack, Holder, Link, LinkKind, Need, Note, Piece, Reopen, SetOwner, Split, Subject, Tag,
+    Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Event;
 use wire::{Code, Open};
@@ -60,6 +60,10 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "assign",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+    ),
+    (
+        "set_owner",
         "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
     ),
     ("comment", "ok ok ok ok ok ok ok ok ok ok ok"),
@@ -191,6 +195,7 @@ fn card_command(name: &str) -> Option<Command> {
         "take" => Command::Take(Take {}),
         "hand_back" => Command::HandBack(HandBack {}),
         "assign" => Command::Assign(Assign { engineer: grace() }),
+        "set_owner" => Command::SetOwner(SetOwner { owner: grace() }),
         _ => return None,
     })
 }
@@ -387,13 +392,13 @@ pub(crate) fn given_for(name: &str) -> Given {
 
 /// Each command is sent by the callers that its row of the command table names, and by no other.
 ///
-/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 26 commands to it, to no card for a create, to the bug closed for a reopen, to the bug that grace holds for a hand back and to the bug in working for a split, each citing the words that its act needs.
+/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 27 commands to it, to no card for a create, to the bug closed for a reopen, to the bug that grace holds for a hand back and to the bug in working for a split, each citing the words that its act needs.
 ///
 /// Expected behavior:
 /// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other.
 #[test]
 fn the_command_table_gives_each_command_to_its_callers() {
-    assert_eq!(TABLE.len(), 26);
+    assert_eq!(TABLE.len(), 27);
     for (name, expected) in TABLE {
         let command = card_command(name)
             .or_else(|| word_command(name))
