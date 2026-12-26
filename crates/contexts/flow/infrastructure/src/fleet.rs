@@ -10,17 +10,13 @@ use crate::columns::{lease_column, lease_number, time, written};
 use crate::failures::{of, read};
 use crate::steps::{FENCED, FLEET};
 
-/// Claims the lease where the last ran out by the unit's time, as the port's `claim` says. Its number is drawn from the sequence `leases` only where the row is updated, so a claim that gives no lease draws none; a unit that is not kept does not give back the number that it drew.
+/// Claims the lease in a unit of the claim's own, where the last ran out by the unit's time, as the cell's `claim` says. Its number is drawn from the sequence `leases` only where the row is updated, so a claim that gives no lease draws none; a unit that is not kept does not give back the number that it drew.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] after the fence, after the board's time or head, or where the unit's time is before the least that the store keeps; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] where the unit's time is before the least that the store keeps, or where the unit took a step before; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn claim(mut unit: Transaction) -> Result<(Transaction, Option<Lease>), Failure> {
-    lock(
-        &mut unit,
-        "`claim` came after the fence, after the board's time, or after the board's head.",
-    )
-    .await?;
+    lock(&mut unit, "`claim` came after another step of its unit.").await?;
     let (now, until) = lasts(&mut unit).await?;
     let (from, to) = (written(now)?, written(until)?);
     let claimed = sqlx::query_scalar!(
@@ -43,20 +39,16 @@ pub(crate) async fn claim(mut unit: Transaction) -> Result<(Transaction, Option<
     Ok((unit, Some(Lease { number, until })))
 }
 
-/// Renews the lease numbered `number` where it still stands by the unit's time, as the port's `renew` says.
+/// Renews the lease numbered `number` in a unit of the renewal's own, where it still stands by the unit's time, as the cell's `renew` says.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] after the fence, after the board's time or head, or where the unit's time is before the least that the store keeps; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] where the unit's time is before the least that the store keeps, or where the unit took a step before; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn renew(
     mut unit: Transaction,
     number: LeaseNumber,
 ) -> Result<(Transaction, Option<Time>), Failure> {
-    lock(
-        &mut unit,
-        "`renew` came after the fence, after the board's time, or after the board's head.",
-    )
-    .await?;
+    lock(&mut unit, "`renew` came after another step of its unit.").await?;
     let (now, until) = lasts(&mut unit).await?;
     let (from, to) = (written(now)?, written(until)?);
     let Some(engine) = lease_column(number) else {
