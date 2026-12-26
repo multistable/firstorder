@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The contract of the API, a document of OpenAPI 3.1 put together from the table of the endpoints and from the other contracts, each shape of which it refers to by its file and never repeats.
+//! The contract of the API, a document of `OpenAPI` 3.1 put together from the table of the endpoints and from the other contracts, each shape of which it refers to by its file and never repeats.
 
 use serde_json::{Map, Value, json};
 

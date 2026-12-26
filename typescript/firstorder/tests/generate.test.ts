@@ -53,7 +53,8 @@ const committed = await readFile(new URL("../src/contracts/describe.ts", import.
  */
 test("each schema has a module of its own", async () => {
   const names = await readdir(new URL("../../../contracts/", import.meta.url));
-  const schemas = names.filter((name) => name.endsWith(".json") && name !== "api.json").toSorted();
+  const contracts = names.filter((name) => name.endsWith(".json")).toSorted();
+  const schemas = contracts.filter((name) => name !== "api.json");
 
   const listed = await files();
 

@@ -6,7 +6,7 @@ mod api;
 use std::collections::BTreeSet;
 
 use firstorder_wire::board::Command;
-use firstorder_wire::endpoints::{Asks, Method, Query, Shape, Takes, declared};
+use firstorder_wire::endpoints::{Asks, Endpoint, Method, Query, Shape, Takes, declared};
 use serde_json::json;
 
 /// Each endpoint by its name, its method, its path below `/v1/orgs/{org}/cards`, and the one permission that it asks, or none.
@@ -141,7 +141,7 @@ fn one_endpoint_alone_asks_no_permission() {
             Asks::Permission(_) => false,
             Asks::Connector => true,
         })
-        .map(|endpoint| endpoint.name())
+        .map(Endpoint::name)
         .collect();
 
     assert_eq!(none, ["cards.confirm-shown"]);
@@ -163,7 +163,7 @@ fn every_command_has_an_endpoint_of_its_own() {
             Takes::Command(shape) => Some((endpoint.act, shape, endpoint.query)),
         })
         .collect();
-    let names: BTreeSet<String> = declared().map(|endpoint| endpoint.name()).collect();
+    let names: BTreeSet<String> = declared().map(Endpoint::name).collect();
     let places: BTreeSet<String> = declared()
         .map(|endpoint| format!("{:?} {}", endpoint.address.method, endpoint.path()))
         .collect();
