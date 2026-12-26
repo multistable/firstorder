@@ -3,6 +3,8 @@
 
 #[cfg(test)]
 mod kinds;
+#[cfg(test)]
+mod older;
 
 use std::num::{NonZeroU16, NonZeroU64};
 

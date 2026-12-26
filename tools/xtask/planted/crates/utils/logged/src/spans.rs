@@ -51,9 +51,9 @@ pub fn called_by_a_raw_string() {
     let _span = tracing::info_span!("GET", r"http.method" = "GET");
 }
 
-/// Opens the span of a call outward, named by its method and its path's template, and records its status, each field named by a string that the list holds.
+/// Opens the span of a call outward at `debug`, named by its method and its path's template, and records its status, each field named by a string that the list holds.
 pub fn called(status: u16) {
-    let span = tracing::info_span!(
+    let span = tracing::debug_span!(
         "GET /status",
         "http.request.method" = "GET",
         "url.template" = "/status",

@@ -72,8 +72,8 @@ pub use holder::{
     Assign, Assignment, CardAssigned, CardHandedBack, CardTaken, HandBack, Holder, Take,
 };
 pub use ids::{
-    ActorId, AskId, BoardId, CardId, CardType, CheckName, CommandKey, CommentId, FileId, LinkId,
-    LinkKind, OptionKey, TagName,
+    ActorId, AskId, BoardId, CardId, CardType, ChannelId, CheckName, CommandKey, CommentId, FileId,
+    LinkId, LinkKind, OptionKey, TagName,
 };
 pub(crate) use ids::{id, name};
 pub use key::{CardKey, Prefix};
