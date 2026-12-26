@@ -16,7 +16,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
     TABLE.iter().copied().flatten()
 }
 
-/// One endpoint, as the table declares it. The board's `api` has a type of the same name, which is another thing: the closed set by which it chooses a refusal's fix, of three cases, where this is a row for each endpoint.
+/// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
     /// The collection that it is of, as its path says it: `cards`.
