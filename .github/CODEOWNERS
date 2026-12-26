@@ -37,6 +37,7 @@
 /typescript/firstorder/calls.ts @raufer
 /typescript/firstorder/generate.ts @raufer
 /typescript/firstorder/package.json @raufer
+/typescript/firstorder/parts.ts @raufer
 /typescript/firstorder/pnpm-workspace.yaml @raufer
 /typescript/firstorder/references.ts @raufer
 /typescript/firstorder/tsconfig.json @raufer

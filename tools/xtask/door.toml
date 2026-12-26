@@ -50,6 +50,8 @@ held = [
     "typescript/firstorder/generate.ts",
     # The client's tools at their versions, the scripts that its checks run, and a test's time.
     "typescript/firstorder/package.json",
+    # What the generator reads of a contract, and what it refuses of one.
+    "typescript/firstorder/parts.ts",
     # The age that a release reaches before the client takes it, and that a run never installs.
     "typescript/firstorder/pnpm-workspace.yaml",
     # What the generator takes a reference into another contract for.

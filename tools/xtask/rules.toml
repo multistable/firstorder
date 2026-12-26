@@ -576,7 +576,7 @@ unseen = "A size in another unit, such as `0.6rem`, or one that a custom propert
 rule = "A generated file is what its source writes now, and `contracts/` and `.perch/rules/` hold nothing else: no link, and no file or folder that no type, or no judged rule, writes. A hub's generated lines are held by GUIDE-003, not here."
 because = "so that a reader of the file is told what the code does"
 fix = "Change the source and not the file, run `cargo xtask gen`, which writes each file and removes each link and each file that no source writes, remove each folder that it leaves, and commit what changes; the types and the calls of the TypeScript client, `pnpm --dir typescript/firstorder run generate`."
-held = ["tools/xtask/src/checks/generate.rs", "tools/xtask/src/checks/generate/judged.rs", "typescript/firstorder/generate.ts"]
+held = ["tools/xtask/src/checks/generate.rs", "tools/xtask/src/checks/generate/judged.rs", "typescript/firstorder/calls.ts", "typescript/firstorder/generate.ts", "typescript/firstorder/parts.ts", "typescript/firstorder/references.ts"]
 case = "tools/xtask/tests/xtask/planted.rs::each_planted_fault_is_refused_by_its_own_rule_alone"
 unseen = "A generated file whose generator the tool does not list, and one that a generator writes outside what it checks; and, among the TypeScript client's types in `typescript/firstorder/src/contracts/` and its calls in `typescript/firstorder/src/api/`, a link, a folder, and a file that no contract writes whose name does not end in `.ts`, which that generator's check does not refuse."
 
