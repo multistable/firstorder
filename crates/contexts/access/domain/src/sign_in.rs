@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What decides that a sign-in is the one that was asked for, before anything asks who signs in: the request to sign in, which the program keeps from when a person asks until their issuer sends them back; the judgement of that return against it; and the judgement of what the issuer's identity token claims, once its signature is checked.
+//! What decides that whoever signs in answers the request that was made, before anything asks who they are: the request to sign in, which the program keeps from when a person asks until their issuer sends them back; the judgement of that return against it; and the judgement of what the issuer's identity token claims, once its signature is checked.
 //!
 //! Each judgement answers with a value that nothing else makes, and the next asks for it: no claims are judged but on a [`Returned`], and nobody is known by their issuer but through a [`Proven`].
 

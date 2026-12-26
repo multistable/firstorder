@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an identity token claims, and whether it is the token of this sign-in: from the issuer that is trusted, for this program alone, within its time, in answer to this request, and with what is required of everyone who signs in.
+//! What an identity token claims, and whether it is the token of this request to sign in: from the issuer that is trusted, for this program alone, within its time, in answer to this request, and with what is required of everyone who signs in.
 //!
 //! Whether the issuer signed the token is judged before, by whatever read it into [`Claims`], and is not judged here. The rules are those of `OpenID` Connect Core 1.0, section 3.1.3.7, <https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation>, and are stricter in two places, which [`judge`] names.
 
@@ -101,9 +101,9 @@ pub struct Claims {
     pub issuer: Issuer,
     /// Whom it is said of, as the issuer knows them.
     pub subject: Subject,
-    /// The clients that it is for.
+    /// Its audiences: the clients that it is for.
     pub audiences: BTreeSet<Client>,
-    /// The client that it was issued to, where it names one.
+    /// Its authorised party: the client that it was issued to, where it names one.
     pub authorised_party: Option<Client>,
     /// When it was issued.
     pub issued: Time,
@@ -117,7 +117,7 @@ pub struct Claims {
     pub stated: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// A claim that is required of every sign-in: it is met where the claim of this name is this text, or a list that holds it.
+/// A claim that is required of everyone who signs in: it is met where the claim of this name is this text, or a list that holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Required {
     /// The claim's name.
@@ -154,7 +154,7 @@ pub enum NotProven {
     Required(String),
 }
 
-/// What a sign-in proved: who the issuer says the person is, and their address where the issuer verified it.
+/// What the claims of an identity token proved: who the issuer says the person is, and their address where the issuer verified it.
 ///
 /// Only [`judge`] makes one: no code outside it can build it, so nobody is known by an identity that was not judged.
 ///

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A request to sign in to one organisation: what the program keeps of it, what goes to the issuer, what the browser that asked keeps, and the judgement of a return against it.
 //!
-//! The flow is `OpenID` Connect's code flow with a proof key. The request's state leaves in an address and comes back in one, so whoever sees either address holds it. The browser's secret is in no address: without it a person could be sent somebody else's return, and be signed in as them.
+//! The flow is `OpenID` Connect's code flow with a proof key. The request's state leaves in an address and comes back in one, so whoever sees either address holds it. The browser's secret is in no address: without it a person could be sent somebody else's return, and be signed in as them, against which RFC 6749, section 10.12, <https://www.rfc-editor.org/rfc/rfc6749#section-10.12>, has a return bound to the browser that asked.
 
 use std::fmt::{self, Debug, Formatter};
 
@@ -45,7 +45,7 @@ value!(
     Nonce
 );
 value!(
-    /// The verifier of a request: the secret by which the program proves, when it exchanges the issuer's code, that the sign-in is the one that it began. The issuer is sent its [`Challenge`] first, and the verifier only then.
+    /// The verifier of a request: the secret by which the program proves, when it exchanges the issuer's code, that it is what began the request. The issuer is sent its [`Challenge`] first, and the verifier only then.
     Verifier
 );
 
@@ -57,7 +57,7 @@ impl Verifier {
     }
 }
 
-/// The challenge of a verifier, which goes to the issuer when the sign-in begins and from which the verifier is not found.
+/// The challenge of a verifier, which goes to the issuer when the request begins and from which the verifier is not found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Challenge(Drawn);
 
