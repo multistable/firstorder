@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program's one logger: each log line one JSON object on the writer that `main` hands it, standard error, of the program's own targets at `warn` and above, unless `FIRSTORDER_LOG` says which targets and levels, and of a dependency only where it names the dependency's target, since a dependency's lines are its own words. The log lines of what the engine tells are in `engine`.
+//! The program's one logger: each log line one JSON object on the writer that `main` hands it, standard error, of the program's own targets at `warn` and above, unless `FIRSTORDER_LOG` says which targets and levels, and of a dependency only where it names the dependency's target, since a dependency's lines are its own words. Each span that the same filter admits is written as one line too, when it closes. The log lines of what the engine tells are in `engine`.
 
 mod engine;
 
@@ -12,6 +12,7 @@ use tracing::Subscriber;
 use tracing_subscriber::Layer as _;
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::fmt::MakeWriter;
+use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt as _;
 
 /// The opening of the program's own targets: the program's package's name, with which the name of each crate of the workspace, and so its module path, opens.
@@ -67,7 +68,7 @@ fn read(text: &str) -> Option<Targets> {
     })
 }
 
-/// Returns the one logger, which writes each log line that `filter` admits to what `writer` makes, as one JSON object with its fields at the top.
+/// Returns the one logger, which writes each log line that `filter` admits to what `writer` makes, as one JSON object with its fields at the top; and each span that `filter` admits as one such line when it closes, at the span's level: `message` is `close`, the span's name and the fields that it recorded stand under `span`, and how long it lived is `time.busy`, while it was entered, and `time.idle`, the rest. The two times are text with a unit, as `6.14ms`, and not numbers: a call's duration as a number is for an export of telemetry to carry, which the program does not have yet.
 pub(crate) fn subscriber<W>(filter: Targets, writer: W) -> impl Subscriber + Send + Sync + 'static
 where
     W: for<'a> MakeWriter<'a> + Send + Sync + 'static,
@@ -75,6 +76,7 @@ where
     let lines = tracing_subscriber::fmt::layer()
         .json()
         .flatten_event(true)
+        .with_span_events(FmtSpan::CLOSE)
         .with_writer(writer)
         .with_filter(filter);
     tracing_subscriber::registry().with(lines)

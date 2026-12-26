@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Serialize;
 
-/// Says where a listing shows a command of level `0` to `3` among the other levels, in the one sentence that the level's doc and the published description of levels both say. It says nothing of what the level's commands need or reach, which the program does not hold of a level.
+/// Says where a listing shows a command of level `0` to `3` among the other levels, in the one sentence that the level's doc and the published description of levels both say. It says only that order. What a level's commands need is held of each command by the command line's census (`crates/cli/cli/tests/cli/census.rs`), under CLI-003: none names a command of a higher level than its own. What one reaches is its own declaration, never its level's.
 macro_rules! placed {
     (0) => {
         "listed first, before every level above it"
