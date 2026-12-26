@@ -152,7 +152,7 @@ fn each_id_that_is_a_slug_is_read_refused_and_published_alike() {
 
 /// The contracts publish as a slug the ids of [`SLUG_IDS`] and nothing else, so that another id that is a slug is held as they are from the change that publishes it.
 ///
-/// Scenario: each contract that the crate writes, which the committed one is, is searched for the slug's pattern; then so is a schema with two planted, an id that the list does not hold and a field that is a slug with no type of its own.
+/// Scenario: each contract, as the crate writes it, is searched for the slug's pattern; then so is a schema with two planted, an id that the list does not hold and a field that is a slug with no type of its own.
 ///
 /// Expected behavior:
 /// - the pattern stands in the definition of each of [`SLUG_IDS`], and nowhere else;
