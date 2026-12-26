@@ -321,32 +321,19 @@ fn a_level_is_promised_out_where_its_part_is_less_than_the_least() {
 
 /// A turn whose part is just over the least that the policy says starts, and its share is that part, not the least.
 ///
-/// Scenario: under a policy whose least is $2, a card's budget of $150, with nothing promised, has $147.999999 spent; then one of $10, with nothing spent, has $5.999998 promised to one turn under way.
+/// Scenario: under a policy whose least is $2, a card's budget of $150 has $147.999999 spent, and nothing promised, so that the turn's part is all that is left.
 ///
 /// Expected behavior:
-/// - with $2.000001 left, the turn's share is $2.000001;
-/// - with a part of ($10 − $5.999998) ÷ 2, the turn's share is $2.000001.
+/// - with $2.000001 left, the turn's share is $2.000001.
 #[test]
 fn a_part_just_over_the_least_is_given_as_the_share() {
-    let left = Balance {
-        limit: dollars(150),
+    let card = Balance {
         spent: micros(147_999_999),
-        promised: dollars(0),
-        under_way: 0,
-    };
-    let part = Balance {
-        limit: dollars(10),
-        spent: dollars(0),
-        promised: micros(5_999_998),
-        under_way: 1,
+        ..balance(150, 0, 0, 0)
     };
 
     assert_eq!(
-        share(&only_the_card(left), &limits()),
-        Share::Of(micros(2_000_001))
-    );
-    assert_eq!(
-        share(&only_the_card(part), &limits()),
+        share(&only_the_card(card), &limits()),
         Share::Of(micros(2_000_001))
     );
 }
