@@ -19,35 +19,29 @@ const TIME: u16 = 900;
 /// The rank of the log's head in the board's store.
 const HEAD: u16 = 1000;
 
-/// The fleet's lock comes after a card's lock and before the board's time and its head: a claim, a renewal and a fence are given after a card's step, and each is `Misused` after the time's or the head's.
+/// The fleet's lock comes after a card's lock and before the board's time and its head: a fence is given after a card's step, and is `Misused` after the time's or the head's.
 ///
-/// Scenario: a lease is claimed at 0 s. A unit at 1 s takes a card's step, then claims the lease, renews it and is fenced for it. Fresh units at 1 s each take the board's step of the time, or of the head, and then claim the lease, renew it, or are fenced for it.
+/// Scenario: a lease is claimed at 0 s. A unit at 1 s takes a card's step, then is fenced for it. Fresh units at 1 s each take the board's step of the time, or of the head, and then are fenced for it.
 ///
 /// Expected behavior:
-/// - after the card's step, the claim gives none, the lease standing, and the renewal and the fence are given;
-/// - after the time's step and after the head's, the claim, the renewal and the fence are each `Misused`.
+/// - after the card's step, the fence is given;
+/// - after the time's step and after the head's, the fence is `Misused`.
 #[tokio::test]
 async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let number = claimed(&empty).await;
     let unit = after(&empty, CARD).await;
-    let (unit, none) = store.claim(unit).await.unwrap();
-    let (unit, until) = store.renew(unit, number).await.unwrap();
     let fenced = store.fence(unit, number).await.map(drop);
 
     let mut met = Vec::new();
     for rank in [TIME, HEAD] {
         let unit = after(&empty, rank).await;
-        met.push(store.claim(unit).await.err());
-        let unit = after(&empty, rank).await;
-        met.push(store.renew(unit, number).await.err());
-        let unit = after(&empty, rank).await;
         met.push(store.fence(unit, number).await.err());
     }
     empty.remove().await.unwrap();
 
-    assert_eq!((none, until, fenced), (None, Some(at(46, 0)), Ok(())));
+    assert_eq!(fenced, Ok(()));
     for each in met {
         assert!(matches!(each, Some(Failure::Misused(_))), "{each:?}");
     }

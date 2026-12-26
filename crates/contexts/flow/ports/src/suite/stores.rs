@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a store's tests hand the suite: the store of an organisation over a fresh database, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a place kept by another writer, and the few things that only they can do.
+//! What a store's tests hand the suite: the store of an organisation over a fresh database, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a claim of the lease that is not kept yet, a place kept by another writer, and the few things that only they can do.
 
 use std::future::Future;
 
+use flow_domain::LeaseNumber;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::Seq;
@@ -43,6 +44,12 @@ pub trait Stores {
 
     /// Begins a unit bound to no organisation, on a database bound to none, which reads the database's clock.
     fn unbound(&self) -> impl Future<Output = <Self::Store as Store>::Unit>;
+
+    /// Claims the lease at `at`, to the microsecond, by a transaction of the test's own, bound to no organisation, as the cell's side claims it where the last ran out, and returns the transaction, which holds the fleet's lock and is not kept yet, with the number of the lease that it claimed: the cell's side keeps its own claim before it answers. It fails the clause where the claim is not made.
+    fn claiming(
+        &self,
+        at: Time,
+    ) -> impl Future<Output = (<Self::Store as Store>::Unit, LeaseNumber)>;
 
     /// Keeps `through` as the engine's place in the organisation `id`, whatever it was, by a transaction of the test's own outside every unit of the store, bound to that organisation, as a writer that is not the engine would, and returns once it is kept. It fails the clause where it is not kept.
     fn keep_place(&self, id: &OrganisationId, through: Seq) -> impl Future<Output = ()>;
