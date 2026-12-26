@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The judgement of a grant's giving against the laws of `docs/spec/access.md`: no grant gives more than its giver holds at its place.
+//! The judgement of a grant's giving, and of its revoking, against the laws of `docs/spec/access.md`: no grant gives more than its giver holds at its place, and whoever could give one there revokes it.
 
 use firstorder_access_domain::DefaultRole;
-use firstorder_access_domain::check::{Allowed, At, CallerGrants, Missing, Step, Target, give};
+use firstorder_access_domain::check::{
+    Allowed, At, CallerGrants, Missing, Step, Target, give, revoke,
+};
 use wire::access::{Caller, Permission};
 
 use crate::checks::{actor, asking, at_board, closed, grant, in_acme, person};
@@ -71,6 +73,60 @@ fn a_grant_gives_no_more_than_its_giver_holds_there() {
         )
     );
     assert!(give(&admin, DefaultRole::Admin, &organisation).is_ok());
+}
+
+/// A grant is revoked by whoever could give it there, by the permission to revoke, and by nobody else.
+///
+/// Scenario: a person granted `maintainer` at `main` revokes a grant of each role of a board at `main`, then of `admin` at `main`, of `engineer` at `ops`, and of `member` at the organisation; a person granted `engineer` at `main` revokes one of `viewer` there; a person granted `maintainer` at the organisation revokes one of `admin` there, and then one granted `admin` there does.
+///
+/// Expected behavior:
+/// - each role of a board is revoked at `main`, and `admin` at the organisation by the admin, each by a permit for `grant.revoke`;
+/// - `admin` at a board is refused for its place, `ops` at Organisation as an unknown resource, and the organisation's and the engineer's for `grant.revoke`, at Given;
+/// - the organisation's maintainer is refused as `Exceeds`, naming `card.signoff`.
+#[test]
+fn a_grant_is_revoked_by_whoever_could_give_it_there() {
+    let main = in_acme(Target::Board(closed("main")));
+    let ops = in_acme(Target::Board(closed("ops")));
+    let organisation = in_acme(Target::Organisation);
+    let maintainer = asking(person(2), vec![at_board(DefaultRole::Maintainer, "main")]);
+    let engineer = asking(person(3), vec![at_board(DefaultRole::Engineer, "main")]);
+    let every_boards = asking(
+        person(4),
+        vec![grant(DefaultRole::Maintainer, At::Organisation)],
+    );
+    let admin = asking(person(5), vec![grant(DefaultRole::Admin, At::Organisation)]);
+    let refused = |asker, role, place| {
+        let denied = revoke(asker, role, place).unwrap_err();
+        (denied.step, denied.permission, denied.missing)
+    };
+
+    for role in DefaultRole::ALL.iter().filter(|role| !role.organisations()) {
+        let permit = revoke(&maintainer, *role, &main).unwrap();
+        assert_eq!(permit.permission(), Permission::GrantRevoke, "{role:?}");
+    }
+    let permit = revoke(&admin, DefaultRole::Admin, &organisation).unwrap();
+    assert_eq!(permit.permission(), Permission::GrantRevoke);
+    let (given, revoking) = (Step::Given, Permission::GrantRevoke);
+    assert_eq!(
+        refused(&maintainer, DefaultRole::Admin, &main),
+        (given, revoking, Missing::Place)
+    );
+    assert_eq!(
+        refused(&maintainer, DefaultRole::Engineer, &ops),
+        (Step::Organisation, revoking, Missing::Resource)
+    );
+    assert_eq!(
+        refused(&maintainer, DefaultRole::Member, &organisation),
+        (given, revoking, Missing::Grant)
+    );
+    assert_eq!(
+        refused(&engineer, DefaultRole::Viewer, &main),
+        (given, revoking, Missing::Grant)
+    );
+    assert_eq!(
+        refused(&every_boards, DefaultRole::Admin, &organisation),
+        (given, Permission::CardSignoff, Missing::Exceeds)
+    );
 }
 
 /// A giver's holding is what their grants give at the place, not what their credential may itself do: an extension that holds `admin` gives a role whose permissions include personal acts.
