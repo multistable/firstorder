@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the client does with a call that no envelope of the server's answers, over a listener of the
-// loopback that answers what no server of ours would. What the server itself answers is held
-// against the built program, by the tests of `crates/hosts/firstorder`, which run `call.ts`.
-import { createServer, type IncomingMessage, type Server } from "node:http";
+// What the TypeScript client does with a call that no envelope of the server's answers, over a
+// listener of the loopback that answers what no server of ours would. What the server itself answers
+// is held against the built program, by the tests of `crates/hosts/firstorder`, which run `call.ts`.
+import { createServer, type IncomingMessage, type RequestListener, type Server } from "node:http";
 
 import { expect, onTestFinished, test } from "vitest";
 
@@ -24,16 +24,18 @@ async function started(server: Server): Promise<Credentials> {
   return { url: `http://127.0.0.1:${String(port)}`, token: TOKEN };
 }
 
-/** Listens on a port of the loopback until the test ends, answers each request with the status, the headers and the text given, and returns how to call it, with the requests that it heard. */
-async function listening(
-  status: number,
-  headers: Record<string, string>,
-  text: string,
-): Promise<{ credentials: Credentials; heard: IncomingMessage[] }> {
+/** How to call a listener, and the requests that it heard. */
+interface Listener {
+  credentials: Credentials;
+  heard: IncomingMessage[];
+}
+
+/** Listens on a port of the loopback until the test ends, and does with each request what it is told. */
+async function hearing(answer: RequestListener): Promise<Listener> {
   const heard: IncomingMessage[] = [];
   const server = createServer((request, response) => {
     heard.push(request);
-    response.writeHead(status, headers).end(text);
+    answer(request, response);
   });
   const credentials = await started(server);
   onTestFinished(() => {
@@ -41,6 +43,17 @@ async function listening(
     server.close();
   });
   return { credentials, heard };
+}
+
+/** Listens as `hearing` does, and answers each request with the status, the headers and the text given. */
+function listening(
+  status: number,
+  headers: Record<string, string>,
+  text: string,
+): Promise<Listener> {
+  return hearing((_request, response) => {
+    response.writeHead(status, headers).end(text);
+  });
 }
 
 /** Returns what a call that has no answer fails with. */
@@ -88,15 +101,16 @@ test("a call is sent once to its own endpoint", async () => {
  *
  * Expected behavior:
  * - the call fails as unanswered, with the status 307;
- * - the second listener heard nothing.
+ * - the first listener heard one request, and the second nothing.
  */
 test("a redirect is not followed", async () => {
   const elsewhere = await listening(200, {}, JSON.stringify(ENVELOPE));
-  const { credentials } = await listening(307, { location: elsewhere.credentials.url }, "");
+  const { credentials, heard } = await listening(307, { location: elsewhere.credentials.url }, "");
 
   const failed = await unanswered(read(credentials, { org: "local", card: "FO-1" }));
 
   expect(failed.status).toBe(307);
+  expect(heard).toHaveLength(1);
   expect(elsewhere.heard).toEqual([]);
 });
 
@@ -106,13 +120,15 @@ test("a redirect is not followed", async () => {
  * Scenario: a card is read from a listener that answers a page of HTML with 502, then from one that answers JSON that is no envelope with 200, in each of five forms: a list, null, an object with nothing in it, a result that says nothing of its command, and a success that holds no result.
  *
  * Expected behavior:
- * - each call fails as unanswered, with the status of what answered it.
+ * - each call fails as unanswered, with the status of what answered it;
+ * - the listener that answers 502 heard one request, so the call was not tried again.
  */
 test("an answer that is no envelope is told by its status", async () => {
   const page = await listening(502, {}, "<html>Bad gateway</html>");
   const failed = await unanswered(read(page.credentials, { org: "local", card: "FO-1" }));
 
   expect(failed.status).toBe(502);
+  expect(page.heard).toHaveLength(1);
   const forms = [[], null, {}, { ok: true, result: {} }, { command: "card", ok: true }];
   const others = await Promise.all(
     forms.map(async (form) => {
@@ -142,6 +158,27 @@ test("a call that nothing answers has no status", async () => {
 
   expect(failed.status).toBeUndefined();
   expect(failed.cause).toBeInstanceOf(Error);
+});
+
+/**
+ * A call whose connection ends with no answer is not tried again, since what it asked may have been done.
+ *
+ * Scenario: a card is read from a listener that hears the request, and then ends the connection.
+ *
+ * Expected behavior:
+ * - the call fails as unanswered, with no status and the failure below it as its cause;
+ * - the listener heard one request.
+ */
+test("a call that is cut off is not tried again", async () => {
+  const { credentials, heard } = await hearing((request) => {
+    request.destroy();
+  });
+
+  const failed = await unanswered(read(credentials, { org: "local", card: "FO-1" }));
+
+  expect(failed.status).toBeUndefined();
+  expect(failed.cause).toBeInstanceOf(Error);
+  expect(heard).toHaveLength(1);
 });
 
 /**
