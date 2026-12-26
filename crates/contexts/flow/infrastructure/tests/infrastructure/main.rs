@@ -12,6 +12,8 @@ mod locks;
 #[cfg(test)]
 mod numbers;
 #[cfg(test)]
+mod roles;
+#[cfg(test)]
 mod shape;
 #[cfg(test)]
 mod suite;
