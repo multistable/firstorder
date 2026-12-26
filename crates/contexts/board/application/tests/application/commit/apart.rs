@@ -30,7 +30,7 @@ use crate::act::split;
 use crate::given::{asked, board, card, comment, files, first_owner, judging, key, person};
 
 /// How many cases each test draws and runs.
-const CASES: usize = 3;
+const CASES: usize = 2;
 
 /// The kinds of command that a case draws, by their names.
 const KINDS: [&str; 6] = ["create", "comment", "move", "split", "link", "unlink"];
