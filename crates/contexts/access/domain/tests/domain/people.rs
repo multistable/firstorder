@@ -41,6 +41,22 @@ fn an_address_in_two_cases_is_one_person() {
     assert_eq!(upper.as_str(), "grace@example.com");
 }
 
+/// Two addresses that differ in more than the case of `A` to `Z` are two people to access.
+///
+/// Scenario: `Kelvin@example.com` is read with a capital K, and with the Kelvin sign in its place, whose lower case in Unicode is a `k`.
+///
+/// Expected behavior:
+/// - the first is written `kelvin@example.com`;
+/// - the second is written as it was, so that the two are two addresses.
+#[test]
+fn two_addresses_that_differ_in_more_than_ascii_case_are_two_people() {
+    let letter = Email::read(&address("Kelvin@example.com"));
+    let sign = Email::read(&address("\u{212a}elvin@example.com"));
+
+    assert_eq!(letter.as_str(), "kelvin@example.com");
+    assert_eq!(sign.as_str(), "\u{212a}elvin@example.com");
+}
+
 /// The owners are the people whom `people.toml` lists as owners, in its order, each address in lower case.
 ///
 /// Scenario: the sample people, an owner, an engineer and a reporter, with a second owner, `Hopper@Example.com`, listed last; then the same people with no owner.

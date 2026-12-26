@@ -13,7 +13,7 @@ use wire::policy;
 use crate::sign_in_requests::{NINES, after, asked, own};
 
 /// Returns the claims of an identity token that answers the tests' request: from the issuer `https://issuer.example` for its subject `Person-1`, for the client `program` alone, issued 30 seconds after noon and ending 5 minutes later, with the request's nonce, a verified address, and the group `makers` among two.
-fn right() -> Claims {
+pub(crate) fn right() -> Claims {
     Claims {
         issuer: Issuer::named("https://issuer.example"),
         subject: Subject::read("Person-1").unwrap(),
@@ -74,7 +74,7 @@ fn judged_as(claims: Claims, expected: &Expected, seconds: u32) -> Result<Proven
 }
 
 /// Judges `claims` as the tests' cell expects them, a minute after noon.
-fn judged(claims: Claims) -> Result<Proven, NotProven> {
+pub(crate) fn judged(claims: Claims) -> Result<Proven, NotProven> {
     judged_as(claims, &expected(), 60)
 }
 

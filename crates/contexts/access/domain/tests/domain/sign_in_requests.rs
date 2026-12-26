@@ -2,8 +2,8 @@
 //! A request to sign in: what each side is given when it is asked, how its values read back, and what a return is refused for, in order.
 
 use firstorder_access_domain::sign_in::{
-    Asked, Digest, Draws, Nonce, NotDrawn, NotReturned, Request, RequestState, Return, Secret, Use,
-    Verifier, ask,
+    Asked, Digest, Draws, InvitationCode, Nonce, NotDrawn, NotReturned, Request, RequestState,
+    Return, Secret, Use, Verifier, ask,
 };
 use wire::Time;
 
@@ -28,7 +28,7 @@ const SEVENS: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
 /// The characters of 32 bytes of 8, from which the tests draw a nonce.
 const EIGHTS: &str = "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg";
 
-/// The characters of 32 bytes of 9, which the tests draw for nothing.
+/// The characters of 32 bytes of 9, which the tests draw for no value of a request.
 pub(crate) const NINES: &str = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk";
 
 /// Returns the instant `seconds` after noon of 19 December 2026, at which the tests ask to sign in.
@@ -37,15 +37,20 @@ pub(crate) fn after(seconds: u32) -> Time {
     noon.plus_seconds(seconds)
 }
 
-/// Returns what asking to sign in to `acme` at noon gives, its state drawn as the bytes 0 to 31, its secret as 32 bytes of 7, its nonce as 32 of 8, and its verifier as the example's octets.
+/// Returns what asking to sign in to `acme` at noon gives, with no code of an invitation shown, its state drawn as the bytes 0 to 31, its secret as 32 bytes of 7, its nonce as 32 of 8, and its verifier as the example's octets.
 pub(crate) fn asked() -> Asked {
+    asked_showing(None)
+}
+
+/// Returns what [`asked`] gives where the person showed `invitation`, the code of an invitation, if any.
+pub(crate) fn asked_showing(invitation: Option<&InvitationCode>) -> Asked {
     let draws = Draws {
         state: counted(),
         secret: [7; 32],
         nonce: [8; 32],
         verifier: OCTETS,
     };
-    ask(&organisation("acme"), &draws, after(0))
+    ask(&organisation("acme"), invitation, &draws, after(0))
 }
 
 /// Returns the return of `asked`'s own browser.
@@ -91,6 +96,27 @@ fn asking_gives_the_issuer_the_browser_and_the_program_each_its_own() {
         hexadecimal(asked.request.secret.bytes()),
         "dc4bf80c77473d130fa0de86ba4018fe98bb214005e6a5891d12ba91446f9e81"
     );
+}
+
+/// A request keeps the code of an invitation that was shown as it was asked by its digest alone, and nothing else that asking gives says it.
+///
+/// Scenario: a request is asked with no code shown, and the same with the code of 32 bytes of 9 shown. The digest that the test writes was worked out apart from the code of the program.
+///
+/// Expected behavior:
+/// - the first holds no digest of a code;
+/// - the second holds the sha256 of the code's text, `83cd213e…303719`, and is otherwise the same request, given with the same values.
+#[test]
+fn a_request_keeps_the_code_that_was_shown_by_its_digest_alone() {
+    let plain = asked();
+    let mut shown = asked_showing(Some(&InvitationCode::read(NINES).unwrap()));
+    let kept = shown.request.invitation.take().unwrap();
+
+    assert_eq!(plain.request.invitation, None);
+    assert_eq!(
+        hexadecimal(kept.bytes()),
+        "83cd213e468a2fbadb529623d69bd3683afb8f13a1f0abc3167d346bde303719"
+    );
+    assert_eq!(shown, plain);
 }
 
 /// The challenge that goes to the issuer is the one that RFC 7636 gives for the verifier of its own example.
@@ -284,13 +310,13 @@ fn a_request_lasts_ten_minutes() {
 
 /// A request that is made again from what a store keeps of it is the same request, and answers its own return.
 ///
-/// Scenario: a request is taken apart into its organisation, the bytes of its two digests, the texts of its nonce and its verifier and its time, and is made again from them; the return of its browser is judged against it.
+/// Scenario: a request, asked with the code of an invitation shown, is taken apart into its organisation, the bytes of its three digests, the texts of its nonce and its verifier and its time, and is made again from them; the return of its browser is judged against it.
 ///
 /// Expected behavior:
 /// - the two are equal, and the return is taken.
 #[test]
 fn a_request_made_again_from_what_is_kept_answers_its_return() {
-    let asked = asked();
+    let asked = asked_showing(Some(&InvitationCode::read(NINES).unwrap()));
     let request = &asked.request;
     let again = Request {
         organisation: request.organisation.as_str().parse().unwrap(),
@@ -298,6 +324,7 @@ fn a_request_made_again_from_what_is_kept_answers_its_return() {
         secret: Digest::kept(*request.secret.bytes()),
         nonce: Nonce::read(request.nonce.written()).unwrap(),
         verifier: Verifier::read(request.verifier.written()).unwrap(),
+        invitation: request.invitation.map(|code| Digest::kept(*code.bytes())),
         asked: request.asked,
     };
 
