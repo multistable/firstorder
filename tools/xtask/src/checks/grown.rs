@@ -130,7 +130,7 @@ fn reported(path: &str, broken: Broken, change: &Change) -> Result<Vec<Finding>,
         format!("A program that writes the older shape writes what this one refuses: {what}.")
     });
     let calls = calls.into_iter().map(|what| {
-        format!("A program that calls the older endpoints cannot rely on these: {what}.")
+        format!("A published endpoint, or what its document says beside it, is not as it was published: {what}.")
     });
     let uncompared = uncompared.into_iter().map(|what| {
         finding(

@@ -12,7 +12,7 @@ mod shapes;
 const PATH: &str = "contracts/api.json";
 
 /// How a finding of the check opens where a published endpoint is not what it was.
-const OPENING: &str = "[OUT-003] contracts/api.json:1: A program that calls the older endpoints cannot rely on these: ";
+const OPENING: &str = "[OUT-003] contracts/api.json:1: A published endpoint, or what its document says beside it, is not as it was published: ";
 
 /// Where the read of a card stands in the document.
 const READ: &str = "/paths/~1cards~1{card}/get";
