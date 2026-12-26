@@ -3,6 +3,10 @@
 //!
 //! The file may be absent, and so may each table and each key of it: a limit that the policy does not say is its type's default, which is said there alone. What a limit means is the page's of the context that judges by it: the least that a turn may start with is flow's, which `docs/spec/flow.md` states.
 
+use std::fmt::{self, Formatter};
+
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
 use crate::flow::UsdMicros;
@@ -14,6 +18,7 @@ use crate::sample::Sample;
 #[serde(default, deny_unknown_fields)]
 pub struct Limits {
     /// The limits of a turn. Absent where each is its default.
+    #[serde(deserialize_with = "turn")]
     pub turn: TurnLimits,
 }
 
@@ -57,6 +62,27 @@ impl<'de> Deserialize<'de> for LeastToStart {
     /// Reads the amount as a policy file writes one, which is more than nothing.
     fn deserialize<D: Deserializer<'de>>(written: D) -> Result<Self, D::Error> {
         dollars(written).map(Self)
+    }
+}
+
+/// Reads the table `[turn]`, and refuses any other value in its place: a list would else be read by position, with no limit named.
+fn turn<'de, D: Deserializer<'de>>(written: D) -> Result<TurnLimits, D::Error> {
+    written.deserialize_any(Turn)
+}
+
+/// Reads the limits of a turn from a table alone.
+struct Turn;
+
+impl<'de> Visitor<'de> for Turn {
+    type Value = TurnLimits;
+
+    fn expecting(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter
+            .write_str("the table `[turn]`, with each limit under its key, as `least_dollars = 2`")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, table: A) -> Result<TurnLimits, A::Error> {
+        TurnLimits::deserialize(MapAccessDeserializer::new(table))
     }
 }
 

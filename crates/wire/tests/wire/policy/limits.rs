@@ -260,6 +260,36 @@ fn a_least_of_nothing_is_refused() {
     assert_eq!(LeastToStart::new(UsdMicros::new(0).unwrap()), None);
 }
 
+/// A value in the place of the table `[turn]` is refused, so that no limit is ever read by its position.
+///
+/// Scenario: `limits.toml` writes `turn` as a list of one number, as a list of nothing and as a number; then as a list of tables, `[[turn]]`, whose one table holds the least under its key.
+///
+/// Expected behavior:
+/// - each of the first three is a problem at line 1, column 8, where the value opens, and the last at line 1, column 1;
+/// - each says that the table was expected, with each limit under its key.
+#[test]
+fn a_value_in_the_place_of_the_table_is_refused() {
+    let table =
+        "expected the table `[turn]`, with each limit under its key, as `least_dollars = 2`.";
+
+    for (text, column, value) in [
+        ("turn = [1]\n", 8, "sequence"),
+        ("turn = []\n", 8, "sequence"),
+        ("turn = 1\n", 8, "integer `1`"),
+        ("[[turn]]\nleast_dollars = 2\n", 1, "sequence"),
+    ] {
+        assert_eq!(
+            problem(text),
+            (
+                json!(1),
+                json!(column),
+                format!("Invalid type: {value}, {table}")
+            ),
+            "{text}"
+        );
+    }
+}
+
 /// A key that no limit has is refused at its place, so that a misspelt limit never passes for its default.
 ///
 /// Scenario: `limits.toml` misspells the key of the least, on its second line; then it misspells the table, on its first; then it writes the least outside its table.
