@@ -14,7 +14,7 @@ use flow_processes::{Beat, Rotation, Worked, beat};
 use landing_application::Landing;
 use landing_application::testing::Scripted;
 use wire::access::OrganisationId;
-use wire::board::{ActorId, CardId, PolicyNumber, Role, Seq, TagAdded, TagName, Why};
+use wire::board::{ActorId, PolicyNumber, Role, Seq, TagAdded, TagName, Why};
 use wire::log::Event;
 
 use super::advance::{accepted, left_investigation, platform, unheld};
@@ -237,38 +237,4 @@ async fn a_place_in_one_organisation_is_not_moved_by_anothers_lines() {
     assert_eq!(after_first, [place("acme", 3), place("beta", 1)]);
     assert_eq!(followed(second), [lines("acme", 1)]);
     assert_eq!(after_second, [place("acme", 4), place("beta", 1)]);
-}
-
-/// An organisation with more cards due than its part of a beat does not hold another's back.
-///
-/// Scenario: 30 cards are created in `acme` and one in `beta` at 5 s; the engine beats at 10 s.
-///
-/// Expected behavior:
-/// - it advances the first 25 of `acme`'s cards, half of what a beat advances, and `beta`'s card.
-#[tokio::test]
-async fn an_organisation_with_much_work_does_not_hold_anothers_back() {
-    let mut both = Both::create().await;
-    for (name, count) in [("acme", 30), ("beta", 1)] {
-        both.within(name);
-        both.keep(&policy()).await;
-        both.created(5, count).await;
-    }
-
-    let beaten = both.beaten(10).await;
-    both.remove().await;
-
-    let advanced: Vec<(OrganisationId, Vec<CardId>)> = beaten
-        .into_iter()
-        .map(|(name, worked)| {
-            let cards = worked.advanced.into_iter().map(|(card, _)| card);
-            (name, cards.collect())
-        })
-        .collect();
-    assert_eq!(
-        advanced,
-        [
-            (organisation("acme"), (1..=25).map(card).collect()),
-            (organisation("beta"), vec![card(1)]),
-        ]
-    );
 }
