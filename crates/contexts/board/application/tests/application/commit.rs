@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A command committed under its key: once, and answered the same each time that the key is given again.
 
+#[cfg(test)]
+mod owners;
+
 use board_infrastructure::PostgresStore;
 use board_ports::KeptReceipt;
 use firstorder_board_application::{Act, Read, Store, act, commit};

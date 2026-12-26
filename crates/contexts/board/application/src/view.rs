@@ -111,6 +111,8 @@ pub fn view(card: Card, judging: &Judging, caller: &Caller) -> Result<CardView, 
             revision: brief.revision,
             at: brief.at,
         }),
+        channel: Some(card.channel),
+        owner: Some(card.owner),
     })
 }
 

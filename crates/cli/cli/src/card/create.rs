@@ -64,6 +64,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
         board,
         from: None,
         take: None,
+        channel: None,
     };
     let args = Map::from_iter([
         ("card".to_owned(), Value::from(card.to_string())),

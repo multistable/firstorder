@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The channel that a new card comes through, and who owns the card: by its create, by its channel's rule, and by the card that it is split from.
+
+use firstorder_board_domain::{Attempt, Card, Channel, Given, OwnedBy, decide};
+use serde_json::{Value, json};
+use wire::Code;
+use wire::access::{Caller, Kind, Role as PersonRole};
+use wire::board::{ActorId, Command, Create, Role, Split};
+
+use super::pieces;
+use crate::fixtures::{
+    bug, card_id, code_of, create_bug, engineer, given, id, in_role, now, person, reporter,
+    steward, turn,
+};
+
+/// The owner of the channel `web-form`, who sends nothing in any test.
+fn keeper() -> ActorId {
+    id(41)
+}
+
+/// Returns a guest at the page, who may own no card.
+fn guest() -> Caller {
+    person(id(8), PersonRole::Guest)
+}
+
+/// Returns the reporter at the page.
+fn reported() -> Caller {
+    person(reporter(), PersonRole::Reporter)
+}
+
+/// Returns the given facts of the tests, with a second channel beside `direct`: `web-form`, the keeper's, whose rule is `owned_by`.
+fn with_a_form(owned_by: OwnedBy) -> Given {
+    let mut given = given();
+    given.channels.push(Channel {
+        id: "web-form".parse().unwrap(),
+        owner: Some(keeper()),
+        owned_by,
+    });
+    given
+}
+
+/// Returns a create of the card of the tests, a bug, through the channel `named`.
+fn create_through(named: &str) -> Command {
+    Command::Create(Create {
+        id: card_id(),
+        title: "The export drops the last line".to_owned(),
+        body: None,
+        r#type: Some("bug".parse().unwrap()),
+        priority: None,
+        tags: Vec::new(),
+        board: None,
+        from: None,
+        take: None,
+        channel: Some(named.parse().unwrap()),
+    })
+}
+
+/// Returns the channel, the owner and the reporter of each `card.created` that `command` by `caller` writes on `card`, each as the line is written, null where it names none.
+fn named(card: Option<&Card>, command: &Command, caller: &Caller, given: &Given) -> Vec<Value> {
+    decide(card, command, caller, given, now())
+        .unwrap()
+        .iter()
+        .filter(|line| line.event.kind() == "card.created")
+        .map(|line| {
+            let written = serde_json::to_value(&line.event).unwrap();
+            let payload = &written["payload"];
+            json!([payload["channel"], payload["owner"], payload["reporter"]])
+        })
+        .collect()
+}
+
+/// A create that names no channel comes through `direct`, and one that names a channel of the board comes through it: the card's first line names the channel either way.
+///
+/// Scenario: a board has `direct` and `web-form`, and the reporter creates the bug with no channel named, with `direct`, and with `web-form`.
+///
+/// Expected behavior:
+/// - the first and the second name `direct` on the card's line;
+/// - the third names `web-form`.
+#[test]
+fn a_create_that_names_no_channel_comes_through_direct() {
+    let given = with_a_form(OwnedBy::Reporter);
+
+    let channels = [
+        create_bug(),
+        create_through("direct"),
+        create_through("web-form"),
+    ]
+    .map(|create| named(None, &create, &reported(), &given)[0][0].clone());
+
+    assert_eq!(channels, ["direct", "direct", "web-form"]);
+}
+
+/// A create through a channel that its board does not have is refused, and makes no card.
+///
+/// Scenario: a board has `direct` and `web-form`, and an engineer creates the bug through `chat`.
+///
+/// Expected behavior:
+/// - it is refused `bad_ref`, by a sentence that names the board, the channel asked for and the channels that the board has, and says what to do.
+#[test]
+fn a_create_through_a_channel_that_the_board_has_not_is_refused() {
+    let given = with_a_form(OwnedBy::Reporter);
+
+    let refusal = decide(None, &create_through("chat"), &engineer(), &given, now()).unwrap_err();
+
+    assert_eq!(code_of(&refusal), Code::BadRef);
+    assert_eq!(
+        refusal.to_string(),
+        "The board `fo` has no channel `chat`: name one that it has, of `direct`, `web-form`, or name none, and the card comes through `direct`."
+    );
+}
+
+/// A card is its reporter's where its channel's rule gives it to them and they may own a card on the board: the reporter that it takes from the card that it grows out of too, never the caller who creates it.
+///
+/// Scenario: the reporter creates the bug through `direct`, whose owner is the steward; and an investigation's turn creates it out of a card that the reporter asked for.
+///
+/// Expected behavior:
+/// - the reporter owns each.
+#[test]
+fn a_card_is_owned_by_its_reporter_where_they_may_own() {
+    let out_of_a_card = Given {
+        from_reporter: Some(reporter()),
+        ..given()
+    };
+    let investigation = turn(Kind::Investigate, Attempt::Live);
+
+    let by_the_reporter = named(None, &create_bug(), &reported(), &given());
+    let by_a_turn = named(None, &create_bug(), &investigation, &out_of_a_card);
+
+    let the_reporters = [json!(["direct", reporter(), reporter()])];
+    assert_eq!(by_the_reporter, the_reporters);
+    assert_eq!(by_a_turn, the_reporters);
+}
+
+/// A card whose reporter may not own a card on the board is its channel's owner's.
+///
+/// Scenario: a guest, who is not among those who may own a card, creates the bug through `direct`, the steward's, and through `web-form`, the keeper's; an extension and the platform each create it through `direct`.
+///
+/// Expected behavior:
+/// - the steward owns each card that came through `direct`, and the keeper the one through `web-form`;
+/// - each card's reporter stays its creator.
+#[test]
+fn a_card_whose_reporter_may_not_own_is_its_channels_owners() {
+    let given = with_a_form(OwnedBy::Reporter);
+    let extension = Caller::Extension { actor: id(60) };
+    let platform = Caller::Platform { actor: id(70) };
+
+    let stewards = [guest(), extension, platform].map(|caller| {
+        (
+            named(None, &create_bug(), &caller, &given),
+            vec![json!(["direct", steward(), caller.actor()])],
+        )
+    });
+    let keepers = named(None, &create_through("web-form"), &guest(), &given);
+
+    for (made, expected) in stewards {
+        assert_eq!(made, expected);
+    }
+    assert_eq!(keepers, [json!(["web-form", keeper(), guest().actor()])]);
+}
+
+/// A channel whose rule gives its cards to its owner owns one whose reporter may own a card too.
+///
+/// Scenario: the reporter, who may own a card, creates the bug through `web-form`, whose rule gives each card to the channel's owner, the keeper.
+///
+/// Expected behavior:
+/// - the keeper owns the card, and its reporter is the one who asked.
+#[test]
+fn a_channel_that_owns_its_cards_owns_one_whose_reporter_may() {
+    let given = with_a_form(OwnedBy::Channel);
+
+    let made = named(None, &create_through("web-form"), &reported(), &given);
+
+    assert_eq!(made, [json!(["web-form", keeper(), reporter()])]);
+}
+
+/// A card that no one can own is not made: the fault is the program's, since each channel is to have an owner, and a create whose reporter may own the card goes on.
+///
+/// Scenario: `direct` has no owner. A guest creates the bug, and then the reporter does.
+///
+/// Expected behavior:
+/// - the guest's create is refused `bug`, by a sentence that says why no one owns the card and what gives the channel an owner;
+/// - the reporter's writes the card, which they own.
+#[test]
+fn a_card_with_no_one_to_own_it_is_a_bug() {
+    let mut given = given();
+    given.channels[0].owner = None;
+
+    let refusal = decide(None, &create_bug(), &guest(), &given, now()).unwrap_err();
+    let made = named(None, &create_bug(), &reported(), &given);
+
+    assert_eq!(code_of(&refusal), Code::Bug);
+    assert_eq!(
+        refusal.to_string(),
+        "No one can own the card: its reporter does not, and the channel `direct` of the board `fo` has no owner. List in `people.toml` a person of the role `owner` who has an actor, and create the card again."
+    );
+    assert_eq!(made, [json!(["direct", reporter(), reporter()])]);
+}
+
+/// A piece of a split takes the channel and the owner of the card that it is split from, whom no rule judges again.
+///
+/// Scenario: the bug, working, came through `web-form`, which the board no longer has, and is owned by the keeper, who may not own a card any more, where its reporter may. An engineer splits it into pieces 101 and 102.
+///
+/// Expected behavior:
+/// - each piece names `web-form` and the keeper.
+#[test]
+fn a_piece_takes_its_cards_owner_and_channel() {
+    let card = Card {
+        channel: "web-form".parse().unwrap(),
+        owner: keeper(),
+        ..in_role(&bug().0, Role::Working)
+    };
+    let split = Command::Split(Split { pieces: pieces() });
+
+    let made = named(Some(&card), &split, &engineer(), &given());
+
+    let piece = json!(["web-form", keeper(), reporter()]);
+    assert_eq!(made, [piece.clone(), piece]);
+}
