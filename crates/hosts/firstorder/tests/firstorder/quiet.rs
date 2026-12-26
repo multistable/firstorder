@@ -28,7 +28,7 @@ use crate::served_engine::due_long_ago;
 async fn the_server_prints_no_token_and_no_words() {
     let test = fresh().await;
     let due = CardId::from_str("00000000-0000-0000-0000-000000000097").unwrap();
-    due_long_ago(&test, due).await;
+    due_long_ago(&test, &[(LOCAL, due)]).await;
     let policy = folder("endpoints quiet", "OPS", "grace@example.com");
     let server = served(
         &test,
