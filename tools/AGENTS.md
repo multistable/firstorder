@@ -39,6 +39,7 @@ Owns:
 - **case (of a judged rule)**: a unit under `semantic/<ID>/`, labelled `reported` or `holds` in that folder's `cases.toml`, with `from` and `why`. The command line's case is another thing, and so is the key `case` of any other rule's entry, which names its planted fault.
 - **held path**: a file or a folder that `xtask/door.toml` lists: what judges a change, the page of the contexts and the licences.
 - **remainder (of a head)**: what a head holds beyond git's own merge of a commit that was read with `main`: how its tree differs from that merge, and the messages of its commits that neither holds. What a reader of that commit has not read of the head.
+- **plan (of a run of CI)**: what `cargo xtask ci plan --event <event>` answers of what a change owes: the jobs that the run owes, and whether `verify` runs whole or the checks that run no test with the tests of some members and crates, a line each; the planner is that command, run from the base's tree or the head's. Another sense than board's plan, a project's, which [`board.md`](../docs/spec/board.md) states.
 
 Reads from [`members.toml`](../members.toml): check, the key by which that file names a command that a change to a member owes. A check on a card is board's, and another thing.
 

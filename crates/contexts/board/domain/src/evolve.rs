@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    ActorId, CardClosed, CardCreated, CardEdited, CardMoved, CheckSet, CheckState, Closing,
-    CommentAdded, Grounds, Holder, Role,
+    ActorId, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet, CheckState,
+    Closing, CommentAdded, Grounds, Holder, Role,
 };
 use wire::log::{Entry, Event};
 
@@ -31,7 +31,7 @@ pub fn replay<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> Option<Card> 
     entries.into_iter().fold(None, evolve)
 }
 
-/// Returns the card that `card.created` makes, which `creator` created.
+/// Returns the card that `card.created` makes, which `creator` created. A line that an earlier program wrote, with no channel and no owner, makes a card of `direct`, which its reporter owns.
 pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
     Card {
         id: created.id,
@@ -43,6 +43,8 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
         priority: created.priority,
         reporter: created.reporter,
         creator,
+        channel: created.channel.clone().unwrap_or_else(ChannelId::direct),
+        owner: created.owner.unwrap_or(created.reporter),
         engineer: created.engineer,
         holder: created.holder.clone(),
         role: created.role.clone(),
