@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An empty database of the flow's shape, made by the test database of `firstorder-pg` with the flow's two database roles, and what the suite asks of a store's tests: the store and its units run as the platform's database role, as which the engine is designed to run, or as the migrations' role, which owns the tables and which no row rule binds, as `serve` runs the store today.
+//! An empty database of the flow's shape, made by the test database of `firstorder-pg` with the flow's two database roles, and what the suite asks of a store's tests: the store, its units and the cell's side run as the platform's database role, as which the engine is designed to run, or as the migrations' role, which owns the tables and which no row rule binds, as `serve` runs the store today.
 
 use std::borrow::Cow;
 use std::future::Future;
 use std::num::NonZeroU32;
 
-use firstorder_flow_infrastructure::{HISTORY, PostgresStore, migrate};
+use firstorder_flow_infrastructure::{HISTORY, PostgresCell, PostgresStore, migrate};
 use flow_ports::Failure;
 use flow_ports::suite::{ORGANISATION, Stores};
 use jiff::Timestamp;
@@ -146,9 +146,15 @@ pub(crate) fn ours(database: &Database) -> Bound {
 
 impl Stores for Empty {
     type Store = PostgresStore;
+    type Cell = PostgresCell;
 
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
         PostgresStore::new(bound(self.served(), id))
+    }
+
+    /// The cell's side as the database role that the store runs as, on a database bound to none.
+    fn cell(&self, at: Time) -> PostgresCell {
+        PostgresCell::new(self.served().fixed(Timestamp::from(at).as_microsecond()))
     }
 
     async fn begin_in(&self, id: OrganisationId, at: Time) -> Transaction {

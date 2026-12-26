@@ -12,6 +12,8 @@ held = [
     ".github",
     # What TypeScript is held to: its compiler's, its linter's and its layout's settings.
     ".oxlintrc.jsonc",
+    # The pin of perch, which asks a model the judged rules, and the files that `gen` writes for it.
+    ".perch",
     ".prettierignore",
     ".prettierrc.yaml",
     "Cargo.toml",
@@ -39,6 +41,8 @@ held = [
     "rustfmt.toml",
     "sgconfig.yml",
     "tools/hooks",
+    # The cases that show whether a judged rule is worded rightly.
+    "tools/semantic",
     "tools/xtask",
     "tsconfig.base.json",
     # The client's generator, whose `--check` is the check `gen` of its types.

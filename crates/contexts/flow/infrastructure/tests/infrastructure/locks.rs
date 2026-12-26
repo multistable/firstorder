@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The fleet's place in the order of a unit's locks, beside the board's steps, the time that a claim and a renewal read after its lock, and the lock of an organisation's place that a unit reads: what the suite cannot show, since its units take no step of the board's, their times are fixed when they begin, and the fleet's lock lets no second unit be fenced while one holds a place.
 
-use firstorder_flow_infrastructure::PostgresStore;
+use firstorder_flow_infrastructure::PostgresCell;
 use flow_domain::{LEASE_SECONDS, LeaseNumber};
 use flow_ports::suite::{Stores, at, card};
-use flow_ports::{Failure, Store};
+use flow_ports::{Cell, Failure, Store};
 use jiff::Timestamp;
 use pg::Transaction;
 use wire::Time;
@@ -30,7 +30,7 @@ const HEAD: u16 = 1000;
 async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    let number = claimed(&store, empty.begin(at(0, 0)).await).await;
+    let number = claimed(&empty).await;
     let unit = after(&empty, CARD).await;
     let (unit, none) = store.claim(unit).await.unwrap();
     let (unit, until) = store.renew(unit, number).await.unwrap();
@@ -53,9 +53,9 @@ async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head
     }
 }
 
-/// A claim and a renewal read the unit's time after the fleet's lock: a unit that waited for the lock has a lease that lasts from after its wait.
+/// A claim and a renewal of the cell's side read their time after the fleet's lock: a call that waited for the lock has a lease that lasts from after its wait.
 ///
-/// Scenario: a lease is claimed at 0 s, and has run out long before the database's clock. A unit at 50 s is fenced for it, and keeps the fleet's lock; a unit on the database's clock claims the lease, and waits; while it waits, the database's clock is read, and the fenced unit is then kept. The same again with a renewal: a unit at 50 s is fenced for the lease that the waiting unit claimed, and a unit on the database's clock renews that lease, and waits.
+/// Scenario: the cell's side claims a lease at 0 s, which has run out long before the database's clock. A unit at 50 s is fenced for it, and keeps the fleet's lock; the cell's side on the database's clock claims the lease, and waits; while it waits, the database's clock is read, and the fenced unit is then kept. The same again with a renewal: a unit at 50 s is fenced for the lease that the waiting call claimed, and the cell's side on the database's clock renews that lease, and waits.
 ///
 /// Expected behavior:
 /// - the claim gives a lease that lasts until 45 s or more after the clock read during its wait;
@@ -63,30 +63,24 @@ async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head
 #[tokio::test]
 async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
     let empty = Empty::create().await.unwrap();
-    let (store, other) = (empty.store(), empty.store());
-    let first = claimed(&store, empty.begin(at(0, 0)).await).await;
+    let store = empty.store();
+    let on_the_clock = PostgresCell::new(empty.served().clone());
+    let first = claimed(&empty).await;
 
     let fencing = store
         .fence(empty.begin(at(50, 0)).await, first)
         .await
         .unwrap();
-    let waiting = ours(empty.served()).begin().await.unwrap();
-    let (claim, claim_read) = tokio::join!(other.claim(waiting), meanwhile(&empty, fencing));
-    let (unit, lease) = claim.unwrap();
-    empty.finish(unit).await;
-    let lease = lease.unwrap();
+    let (claim, claim_read) = tokio::join!(on_the_clock.claim(), meanwhile(&empty, fencing));
+    let lease = claim.unwrap().unwrap();
 
     let fencing = store
         .fence(empty.begin(at(50, 0)).await, lease.number)
         .await
         .unwrap();
-    let waiting = ours(empty.served()).begin().await.unwrap();
-    let (renewal, renewal_read) = tokio::join!(
-        other.renew(waiting, lease.number),
-        meanwhile(&empty, fencing)
-    );
-    let (unit, renewed) = renewal.unwrap();
-    empty.finish(unit).await;
+    let (renewal, renewal_read) =
+        tokio::join!(on_the_clock.renew(lease.number), meanwhile(&empty, fencing));
+    let renewed = renewal.unwrap();
     empty.remove().await.unwrap();
 
     let lasts = i64::from(LEASE_SECONDS) * 1_000_000;
@@ -112,7 +106,7 @@ async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
 async fn a_place_that_a_unit_reads_stays_locked_until_the_unit_ends() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    let number = claimed(&store, empty.begin(at(0, 0)).await).await;
+    let number = claimed(&empty).await;
     let unit = store
         .fence(empty.begin(at(1, 0)).await, number)
         .await
@@ -157,7 +151,7 @@ async fn a_place_that_a_unit_reads_stays_locked_until_the_unit_ends() {
 async fn a_move_of_a_place_at_none_waits_for_another_that_makes_it() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    let number = claimed(&store, empty.begin(at(0, 0)).await).await;
+    let number = claimed(&empty).await;
     let unit = store
         .fence(empty.begin(at(1, 0)).await, number)
         .await
@@ -195,11 +189,9 @@ async fn a_move_of_a_place_at_none_waits_for_another_that_makes_it() {
     assert_eq!((place, due), (Seq::new(4), None));
 }
 
-/// Claims the lease in `unit`, keeps it, and returns the lease's number.
-async fn claimed(store: &PostgresStore, unit: Transaction) -> LeaseNumber {
-    let (unit, lease) = store.claim(unit).await.unwrap();
-    unit.finish().await.unwrap();
-    lease.unwrap().number
+/// Claims the lease by the cell's side at 0 s, and returns the lease's number.
+async fn claimed(empty: &Empty) -> LeaseNumber {
+    empty.cell(at(0, 0)).claim().await.unwrap().unwrap().number
 }
 
 /// Begins a unit at 1 s, and takes the board's step of `rank` in it.
