@@ -3,11 +3,11 @@
 
 mod api;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::board::Command;
 use firstorder_wire::endpoints::{Asks, Endpoint, Method, Query, Shape, Takes, declared};
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// Each endpoint by its name, its method, its path below `/v1/orgs/{org}/cards`, and the one permission that it asks, or none.
 const ROWS: [(&str, &str, &str, Option<&str>); 28] = [
@@ -192,4 +192,45 @@ fn every_command_has_an_endpoint_of_its_own() {
     }
     assert_eq!(names.len(), declared().count());
     assert_eq!(places.len(), declared().count());
+}
+
+/// What an endpoint that takes a command says of itself begins with what the command says of itself, so that the two sentences, each written by hand, say one thing.
+///
+/// Scenario: the sentence of each command, which the schema of `Command` gives as the description of its case, is read beside what the row that takes the command says.
+///
+/// Expected behavior:
+/// - the schema gives a sentence to each command, and to nothing else;
+/// - what each of those rows says begins with the sentence of its command.
+#[test]
+fn an_endpoint_says_first_what_its_command_says() {
+    let schema: Value = schemars::schema_for!(Command).into();
+    let sentences: BTreeMap<&str, &str> = schema["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| {
+            (
+                case["properties"]["command"]["const"].as_str().unwrap(),
+                case["description"].as_str().unwrap(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        sentences.keys().copied().collect::<BTreeSet<_>>(),
+        Command::NAMES.iter().copied().collect()
+    );
+    for endpoint in declared() {
+        match endpoint.takes {
+            Takes::Nothing => {}
+            Takes::Command(_) => {
+                let (act, says) = (endpoint.act, endpoint.says);
+                let sentence = sentences[act];
+                assert!(
+                    says.starts_with(sentence),
+                    "`{act}`: the row says `{says}`, and the command `{sentence}`"
+                );
+            }
+        }
+    }
 }
