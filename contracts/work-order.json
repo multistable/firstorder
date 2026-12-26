@@ -49,7 +49,7 @@
       "description": "How the turn runs, as the runner (of a tag) of its card's tags says."
     },
     "limits": {
-      "$ref": "#/$defs/Limits",
+      "$ref": "#/$defs/OrderLimits",
       "description": "What the attempt may take."
     },
     "opening": {
@@ -282,7 +282,7 @@
       ],
       "description": "How a work order's turn runs: what the runners (of a tag) of its card's tags come to together. It is not the policy's runner (of a tag), which is one tag's as a person wrote it; and it leaves out that one's `runs_as`, which nothing that starts an attempt reads yet."
     },
-    "Limits": {
+    "OrderLimits": {
       "type": "object",
       "properties": {
         "minutes": {

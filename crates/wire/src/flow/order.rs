@@ -42,7 +42,7 @@ pub struct WorkOrder {
     /// How the turn runs, as the runner (of a tag) of its card's tags says.
     pub runner: TagRunner,
     /// What the attempt may take.
-    pub limits: Limits,
+    pub limits: OrderLimits,
     /// The platform's sentence for why the turn begins, never a person's words.
     pub opening: String,
     /// The last time at which the attempt may be started from the order.
@@ -140,7 +140,7 @@ pub struct TagRunner {
 
 /// What a work order's attempt may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Limits {
+pub struct OrderLimits {
     /// What was left of the turn's limit when the attempt was offered, in whole minutes.
     pub minutes: NonZeroU32,
 }
@@ -178,7 +178,7 @@ impl Sample for WorkOrder {
                 steps: Some(n(200)),
                 fake: false,
             },
-            limits: Limits { minutes: n(240) },
+            limits: OrderLimits { minutes: n(240) },
             opening: "The card was accepted, and its build begins.".to_owned(),
             not_after: Time::sample(),
         });
@@ -207,7 +207,7 @@ impl Sample for WorkOrder {
                 steps: None,
                 fake: true,
             },
-            limits: Limits { minutes: n(1) },
+            limits: OrderLimits { minutes: n(1) },
             opening: "News came on the card.".to_owned(),
             not_after: Time::sample(),
         });

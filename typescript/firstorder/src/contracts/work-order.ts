@@ -53,7 +53,7 @@ export interface WorkOrder {
   /**
    * What the attempt may take.
    */
-  limits: Limits;
+  limits: OrderLimits;
   /**
    * The platform's sentence for why the turn begins, never a person's words.
    */
@@ -207,7 +207,7 @@ export interface TagRunner {
 /**
  * What a work order's attempt may take.
  */
-export interface Limits {
+export interface OrderLimits {
   /**
    * What was left of the turn's limit when the attempt was offered, in whole minutes.
    */

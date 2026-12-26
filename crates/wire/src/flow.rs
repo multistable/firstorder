@@ -16,7 +16,7 @@ pub use attempt::{AttemptClaimed, AttemptStarted, RunnerId};
 pub use hand::CardHandedOn;
 pub use numbers::{AttemptNumber, SessionNumber, TurnNumber};
 pub use order::{
-    ConversationStart, EarlierAttempt, Limits, OrderRepository, OrderSession, OrderVersion,
+    ConversationStart, EarlierAttempt, OrderLimits, OrderRepository, OrderSession, OrderVersion,
     TagRunner, WorkOrder,
 };
 pub use pool::{
