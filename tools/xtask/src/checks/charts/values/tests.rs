@@ -322,9 +322,10 @@ fn a_definition_is_judged_on_its_own_where_a_reference_that_is_not_followed_may_
 /// - each states a pattern, and the two are the same, character for character.
 #[test]
 fn the_chart_takes_an_organisation_s_id_by_its_published_pattern() {
-    let contract: Value =
-        serde_json::from_str(include_str!("../../../../../../contracts/organisation-id.json"))
-            .unwrap();
+    let contract: Value = serde_json::from_str(include_str!(
+        "../../../../../../contracts/organisation-id.json"
+    ))
+    .unwrap();
     let schema: Value = serde_json::from_str(include_str!(
         "../../../../../../charts/firstorder/values.schema.json"
     ))

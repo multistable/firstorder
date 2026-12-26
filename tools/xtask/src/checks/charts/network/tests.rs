@@ -153,7 +153,7 @@ fn probes(copy: &str) -> Option<Vec<(String, Value, Value)>> {
 
 /// A rendered copy that holds the rule has no finding, and one that does not read as YAML has one, at its first line; and each manifest is read with the line at which it begins.
 ///
-/// Scenario: the copy whose policies each select their workload's labels, set both types, let in and out as the rule says; then the same copy with a mapping left open.
+/// Scenario: the copy whose policies each select their workload's labels, set both types, and let in and out as the rule says; then the same copy with a mapping left open.
 ///
 /// Expected behavior:
 /// - the first has no finding, and its six manifests begin at the lines of their kinds;
@@ -168,63 +168,93 @@ fn a_copy_that_holds_the_rule_has_no_finding() {
 
     assert_eq!(clean, []);
     let lines: Vec<u32> = read.iter().map(|manifest| manifest.line).collect();
-    let kinds: Vec<u32> = [
-        "the front",
-        "the engine",
-        "the job",
-        "the front's",
-        "the engine's",
-        "the job's",
-    ]
-    .iter()
-    .map(|kind| line(&format!("# {kind}")))
-    .collect();
+    let kinds: Vec<u32> = COPY
+        .lines()
+        .zip(1..)
+        .filter(|(line, _)| line.starts_with("kind: "))
+        .map(|(_, at)| at)
+        .collect();
     assert_eq!(lines, kinds);
     assert_eq!(unread.len(), 1, "{unread:?}");
-    assert_eq!(unread[0].0, 1);
+    let (at, said) = &unread[0];
+    assert_eq!(*at, 1);
     assert!(
-        unread[0]
-            .1
-            .starts_with("The rendered copy does not read as YAML: "),
-        "{unread:?}"
+        said.starts_with("The rendered copy does not read as YAML: "),
+        "{said}"
     );
 }
 
-/// A policy is its workload's where its pod selector holds exactly the labels of the workload's template, and a workload whose pods no policy selects so is refused, as is a policy that selects none so.
+/// A workload's pods are selected by one policy, its own, whose pod selector holds exactly the labels of its pod template; and each policy is a workload's.
 ///
-/// Scenario: three plants in the copy: the front's selector misspelt; the job's policy left out; and the front's selector of one label alone, which the other pods carry too.
+/// Scenario: five plants in the copy: the front's selector is misspelt; the job's policy is left out; the front's selector holds one label alone, which every pod carries; the engine's template carries the front's labels and one more; and the front's template gives no label.
 ///
 /// Expected behavior:
-/// - the misspelt selector and the selector of one label are each refused at the front, selected by no policy, and at the front's policy, which selects no workload's pods;
-/// - the job left with no policy is refused at the job, and nothing else is.
+/// - the misspelt selector is refused at the front, which has no policy of its own, and at the policy, which is no workload's;
+/// - the job left with no policy is refused at the job alone;
+/// - the selector of one label is refused as the misspelt one is, and at the engine and the job, whose pods it selects beside their own policies;
+/// - the engine whose template carries more is refused with its policy, whose labels are no longer its own;
+/// - the front with no label is refused for that, with its policy.
 #[test]
 fn a_policy_that_selects_no_workload_by_its_labels_is_refused() {
     let misspelt = planted("{part: front, app: cell}", "{part: frnot, app: cell}").unwrap();
-    let (kept, _) = COPY
+    let (left_out, _) = COPY
         .split_once("---\nkind: NetworkPolicy # the job's")
         .unwrap();
     let one = planted("{part: front, app: cell}", "{app: cell}").unwrap();
+    let more = planted(
+        "labels: {app: cell, part: engine}",
+        "labels: {app: cell, part: front, more: engine}",
+    )
+    .unwrap();
+    let none = planted("labels: {app: cell, part: front}", "labels: {}").unwrap();
 
-    let found_misspelt = found(&misspelt);
-    let found_left_out = found(kept);
-    let found_one = found(&one);
+    let found = [misspelt.as_str(), left_out, &one, &more, &none].map(found);
 
-    let unselected = |kind: &str, name: &str, at: &str| {
+    let alone = |at: &str, workload: &str| {
         (
             line(at),
             format!(
-                "The pods of the {kind} `{name}` are selected by no network policy whose pod selector holds exactly the labels of their template, where one is."
+                "No network policy holds in its pod selector exactly the labels of the pod template of the {workload}."
             ),
         )
     };
-    let selecting_none = (
-        line("# the front's"),
-        "The network policy `front` selects no Deployment's or Job's pods by exactly the labels of their template.".to_owned(),
+    let twice = |at: &str, workload: &str, own: &str| {
+        (
+            line(at),
+            format!(
+                "The pods of the {workload} are selected by 2 network policies, `front`, `{own}`, where one selects them."
+            ),
+        )
+    };
+    let nobodys = |at: &str, policy: &str| {
+        (
+            line(at),
+            format!(
+                "The network policy `{policy}` holds in its pod selector the labels of no Deployment's or Job's pod template, exactly."
+            ),
+        )
+    };
+    let front = alone("# the front", "Deployment `front`");
+    let fronts = nobodys("# the front's", "front");
+    let unlabelled = "The pod template of the Deployment `front` gives no label, so no network policy is its own.";
+    assert_eq!(
+        found,
+        [
+            vec![front.clone(), fronts.clone()],
+            vec![alone("# the job", "Job `migrate`")],
+            vec![
+                front,
+                twice("# the engine", "Deployment `engine`", "engine"),
+                twice("# the job", "Job `migrate`", "migrate"),
+                fronts.clone(),
+            ],
+            vec![
+                alone("# the engine", "Deployment `engine`"),
+                nobodys("# the engine's", "engine"),
+            ],
+            vec![(line("# the front"), unlabelled.to_owned()), fronts],
+        ]
     );
-    let front = unselected("Deployment", "front", "# the front");
-    assert_eq!(found_misspelt, [front.clone(), selecting_none.clone()]);
-    assert_eq!(found_left_out, [unselected("Job", "migrate", "# the job")]);
-    assert_eq!(found_one, [front, selecting_none]);
 }
 
 /// A policy that does not set both types is refused, by the type that it lacks.
@@ -238,56 +268,78 @@ fn a_policy_that_lacks_a_type_is_refused() {
     let no_egress = planted("[Ingress, Egress] # the front's types", "[Ingress]").unwrap();
     let no_ingress = planted("[Ingress, Egress] # the engine's types", "[Egress]").unwrap();
 
-    let found_egress = found(&no_egress);
-    let found_ingress = found(&no_ingress);
+    let found = [no_egress, no_ingress].map(|copy| found(&copy));
 
-    let lacks = |at: &str, name: &str, kind: &str| {
-        (
-            line(at),
-            format!("The network policy `{name}` does not set `{kind}` among its `policyTypes`."),
-        )
+    let lacks = |at: &str, policy: &str, kind: &str| {
+        let said =
+            format!("The network policy `{policy}` does not set `{kind}` among its `policyTypes`.");
+        vec![(line(at), said)]
     };
-    assert_eq!(found_egress, [lacks("# the front's", "front", "Egress")]);
     assert_eq!(
-        found_ingress,
-        [lacks("# the engine's", "engine", "Ingress")]
+        found,
+        [
+            lacks("# the front's", "front", "Egress"),
+            lacks("# the engine's", "engine", "Ingress"),
+        ]
     );
 }
 
-/// A rule of `ingress` lets in at one port that a container of its workload names, a port that no other rule names, from peers that each name labels of a namespace and of its pods.
+/// A rule of `ingress` lets in at one port, by a name that a container of its workload gives and that no other rule names, from peers that each name labels of a namespace and of its pods.
 ///
-/// Scenario: four plants in the front's policy: its second rule names no port; it names a port `admin` that no container names; its peer selects every pod; and it names the port `http`, which the first rule names.
+/// Scenario: eight plants in the second rule of the front's policy: it names no port; its one entry names none; it names two; it names a port that no container names; it gives a port by its number; it names the port of the first rule; its peer selects every pod; and it names no peer.
 ///
 /// Expected behavior:
-/// - each is refused at the front's policy, by its rule 2: at every port; at the port `admin`; from its peer 1, which names no label of its pods; and at the port `http`, which its rule 1 names too.
+/// - each is refused at the front's policy, by that rule, and nothing else is.
 #[test]
-fn a_rule_of_ingress_that_lets_in_more_than_its_port_from_its_peers_is_refused() {
-    let no_ports = planted("\n      ports: [{port: metrics}]", "").unwrap();
-    let undeclared = planted("{port: metrics}", "{port: admin}").unwrap();
-    let every_pod = planted(
-        "podSelector: {matchLabels: {app: scraper}}",
-        "podSelector: {}",
-    )
-    .unwrap();
-    let twice = planted("{port: metrics}", "{port: http}").unwrap();
+fn a_rule_that_lets_in_more_than_a_port_from_its_peers_is_refused() {
+    let ports = "[{port: metrics}]";
+    let peer = "podSelector: {matchLabels: {app: scraper}}";
+    let from = "from: [{namespaceSelector: {matchLabels: {name: monitoring}}, podSelector: {matchLabels: {app: scraper}}}]";
+    let none = "at every port, since it names none";
+    let plants = [
+        (ports, "[]", none),
+        (ports, "[{protocol: TCP}]", none),
+        (
+            ports,
+            "[{port: metrics}, {port: http}]",
+            "at 2 ports, where a rule names one",
+        ),
+        (
+            ports,
+            "[{port: admin}]",
+            "at the port \"admin\" over TCP, which no container of the Deployment `front` names",
+        ),
+        (
+            ports,
+            "[{port: 7172}]",
+            "at the port 7172 over TCP, which no container of the Deployment `front` names",
+        ),
+        (
+            ports,
+            "[{port: http}]",
+            "at the port `http`, which its rule 1 names too",
+        ),
+        (
+            peer,
+            "podSelector: {}",
+            "from its peer 1, which names no label of its pods",
+        ),
+        (from, "from: []", "from everywhere, since it names no peer"),
+    ];
 
-    let findings: Vec<Vec<(u32, String)>> = [no_ports, undeclared, every_pod, twice]
-        .iter()
-        .map(|copy| found(copy))
-        .collect();
+    let found = plants.map(|(from, to, _)| found(&planted(from, to).unwrap()));
 
-    let at = line("# the front's");
-    let by = "The network policy `front` lets in, by its rule 2 of `ingress`,";
-    let said = |what: &str| vec![(at, format!("{by} {what}."))];
-    assert_eq!(
-        findings,
-        [
-            said("at every port, since the rule names none"),
-            said("at the port `admin`, which no container of the Deployment `front` names"),
-            said("from the rule's peer 1, which names no label of its pods"),
-            said("at the port `http`, which its rule 1 names too"),
-        ]
-    );
+    let by = "The network policy `front` lets in, by rule 2 of its `ingress`,";
+    let twice = "at the port `http`, which its rule 1 names too";
+    let expected = plants.map(|(_, to, what)| {
+        let mut said = vec![(line("# the front's"), format!("{by} {what}."))];
+        // The second of two ports is the first rule's.
+        if to.contains("metrics}, {") {
+            said.push((line("# the front's"), format!("{by} {twice}.")));
+        }
+        said
+    });
+    assert_eq!(found, expected);
 }
 
 /// Nothing is let in to a workload whose containers name no port.
@@ -295,89 +347,89 @@ fn a_rule_of_ingress_that_lets_in_more_than_its_port_from_its_peers_is_refused()
 /// Scenario: the engine's policy, and then the job's, is given a rule of `ingress` from the way in's pods at the port `http`.
 ///
 /// Expected behavior:
-/// - each is refused at its policy, once, as letting in to the pods of its workload, whose containers name no port.
+/// - each is refused at its policy, once.
 #[test]
 fn a_rule_that_reaches_a_workload_that_names_no_port_is_refused() {
-    let engine = planted(
-        "# the engine's types\n",
-        &format!("# the engine's types\n{WAY_IN}"),
-    )
-    .unwrap();
-    let job = planted(
-        "# the job's types\n",
-        &format!("# the job's types\n{WAY_IN}"),
-    )
-    .unwrap();
+    let given = |types: &str| planted(types, &format!("{types}{WAY_IN}"));
+    let engine = given("# the engine's types\n").unwrap();
+    let job = given("# the job's types\n").unwrap();
 
-    let found_engine = found(&engine);
-    let found_job = found(&job);
+    let found = [engine, job].map(|copy| found(&copy));
 
-    let reached = |at: &str, name: &str, kind: &str, workload: &str| {
-        (
-            line(at),
-            format!(
-                "The network policy `{name}` lets in to the pods of the {kind} `{workload}` by its `ingress`, where their containers name no port, so that nothing is to reach them."
-            ),
-        )
+    let reached = |at: &str, policy: &str, workload: &str| {
+        let said = format!(
+            "The network policy `{policy}` lets something in to the pods of the {workload}, whose containers name no port."
+        );
+        vec![(line(at), said)]
     };
     assert_eq!(
-        found_engine,
-        [reached("# the engine's", "engine", "Deployment", "engine")]
-    );
-    assert_eq!(
-        found_job,
-        [reached("# the job's", "migrate", "Job", "migrate")]
+        found,
+        [
+            reached("# the engine's", "engine", "Deployment `engine`"),
+            reached("# the job's", "migrate", "Job `migrate`"),
+        ]
     );
 }
 
-/// A workload's pods are let out only at the ports that each rule names: at the resolver's port over both protocols, and at the port of the address that it is given by `--database`.
+/// A workload's pods are let out only at ports that each rule names: the resolver's over both protocols, and that of the address that `--database` gives them, Postgres' own where it names none.
 ///
-/// Scenario: three plants in the front's policy: its rule to the database names no port; that rule names 3354, where the address says 6432; and the rule to the resolver names TCP alone.
+/// Scenario: seven plants: the front's rule to the database names no port, and then has an entry that names none; that rule names 3354, where the address says 6432; the rule to the resolver leaves out UDP, and then TCP; the front's address names no port; and it names one that is no number.
 ///
 /// Expected behavior:
-/// - the rule with no port is refused, by its rule 1, at every port, and so is the database's port, which no rule then names;
-/// - the wrong port is refused as the database's port that no rule names;
-/// - the resolver is refused at port 53 over UDP.
+/// - a rule or an entry with no port is refused as letting out at every port, and the database's port, which no rule then names, is refused too;
+/// - the wrong port, and the port that the address leaves to Postgres, are refused as the database's that no rule names;
+/// - the resolver is refused at port 53 over the protocol left out;
+/// - the port that is no number is refused as one that cannot be read.
 #[test]
-fn a_workload_let_out_but_at_its_database_and_its_resolver_is_refused() {
-    let no_ports = planted(
-        "\n      ports: [{port: 6432, protocol: TCP}] # the front's database",
-        "",
-    )
-    .unwrap();
-    let wrong_port = planted(
-        "{port: 6432, protocol: TCP}] # the front's database",
-        "{port: 3354, protocol: TCP}]",
-    )
-    .unwrap();
-    let tcp_alone = planted(
-        "[{port: 53, protocol: UDP}, {port: 53, protocol: TCP}] # the front's names",
-        "[{port: 53, protocol: TCP}]",
-    )
-    .unwrap();
+fn a_workload_not_let_out_as_the_rule_says_is_refused() {
+    let database = "[{port: 6432, protocol: TCP}] # the front's database";
+    let names = "[{port: 53, protocol: UDP}, {port: 53, protocol: TCP}] # the front's names";
+    let address = "front@db.invalid:6432";
+    let copies = [
+        planted(database, "[]"),
+        planted(database, "[{protocol: TCP}]"),
+        planted(database, "[{port: 3354, protocol: TCP}]"),
+        planted(names, "[{port: 53, protocol: TCP}]"),
+        planted(names, "[{port: 53, protocol: UDP}]"),
+        planted(address, "front@db.invalid"),
+        planted(address, "front@db.invalid:port"),
+    ];
 
-    let found_no_ports = found(&no_ports);
-    let found_wrong = found(&wrong_port);
-    let found_tcp = found(&tcp_alone);
+    let found = copies.map(|copy| found(&copy.unwrap()));
 
-    let at = line("# the front's");
-    let said = |what: &str| (at, format!("The network policy `front` {what}."));
-    let database = said(
-        "lets no pod of the Deployment `front` out at port 6432, that of the address that it is given by `--database`",
+    let said = |what: String| {
+        (
+            line("# the front's"),
+            format!("The network policy `front` {what}."),
+        )
+    };
+    let every = said(
+        "lets out, by rule 1 of its `egress`, at every port, since it does not name each"
+            .to_owned(),
     );
+    let pods = "does not let the pods of the Deployment `front` out at port";
+    let unlet = |port: u32| {
+        said(format!(
+            "{pods} {port}, that of the address that `--database` gives them"
+        ))
+    };
+    let unnamed = |over: &str| {
+        said(format!(
+            "{pods} 53 over {over}, at which the cluster's resolver of names answers"
+        ))
+    };
+    let unread = "is of the Deployment `front`, whose `--database` is given an address whose port cannot be read";
     assert_eq!(
-        found_no_ports,
+        found,
         [
-            said("lets out, by its rule 1 of `egress`, at every port, since the rule names none"),
-            database.clone(),
+            vec![every.clone(), unlet(6432)],
+            vec![every, unlet(6432)],
+            vec![unlet(6432)],
+            vec![unnamed("UDP")],
+            vec![unnamed("TCP")],
+            vec![unlet(5432)],
+            vec![said(unread.to_owned())],
         ]
-    );
-    assert_eq!(found_wrong, [database]);
-    assert_eq!(
-        found_tcp,
-        [said(
-            "lets no pod of the Deployment `front` out at port 53 over UDP, at which the cluster's resolver of names answers"
-        )]
     );
 }
 
@@ -394,10 +446,7 @@ fn every_probe_asks_the_paths_that_the_host_serves() {
     let health = declared("HEALTH");
     let ready = declared("READY");
 
-    let asked: Vec<(&str, Option<Vec<(String, Value, Value)>>)> = RENDERED
-        .iter()
-        .map(|(name, copy)| (*name, probes(copy)))
-        .collect();
+    let asked = RENDERED.map(|(name, copy)| (name, probes(copy)));
 
     let health = health.expect("`serve.rs` declares no `const HEALTH: &str = \"<path>\";`");
     let ready = ready.expect("`serve.rs` declares no `const READY: &str = \"<path>\";`");

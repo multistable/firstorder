@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each network policy of a rendered copy, held to the workload whose pods it selects (CHART-007): what a chart's page says of who reaches each workload, and of what each reaches, held of the manifests that the chart renders, which a template that breaks it changes once its rendered copies are written again.
 //!
-//! A workload is a Deployment or a Job. Its pods are those of its template, which carry the template's labels, and its ports are those that its containers name. A policy is a workload's where its pod selector holds exactly that workload's labels, and nothing else.
+//! A workload is a Deployment or a Job. Its pods carry the labels of its pod template, and its ports are those that its containers name. A policy is a workload's where its pod selector holds exactly those labels, and nothing else.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use serde_saphyr::Spanned;
 
 use crate::finding::{Finding, sentence};
@@ -21,27 +21,25 @@ const POSTGRES: u64 = 5432;
 const NAMES: u64 = 53;
 
 /// One manifest of a rendered copy.
-pub(super) struct Manifest {
+struct Manifest {
     /// The line, from 1, at which it begins.
-    pub(super) line: u32,
+    line: u32,
     /// What it holds.
-    pub(super) value: Value,
+    value: Value,
 }
 
 /// A Deployment or a Job, by what its pods carry and name.
 struct Workload<'a> {
-    /// Its kind.
-    kind: &'a str,
-    /// Its name.
-    name: &'a str,
+    /// Its kind and its name, as a finding says them.
+    said: String,
     /// The line at which its manifest begins.
     line: u32,
-    /// The labels of its pod template, which its pods carry.
-    labels: &'a Value,
-    /// Each port that a container of its pods names.
-    ports: Vec<&'a Value>,
-    /// The port of each address that a container is given by `--database`.
-    databases: Vec<u64>,
+    /// The labels of its pod template, which its pods carry, where it gives one at least.
+    labels: Option<&'a Map<String, Value>>,
+    /// Each port that a container of its pods names, by its name and its protocol.
+    ports: Vec<(&'a str, &'a str)>,
+    /// The port of each address that a container is given by `--database`, or none where it cannot be read.
+    databases: Vec<Option<u64>>,
 }
 
 /// A network policy.
@@ -50,12 +48,12 @@ struct Policy<'a> {
     name: &'a str,
     /// The line at which its manifest begins.
     line: u32,
-    /// Its `spec`.
-    spec: &'a Value,
+    /// Its `spec`, where it gives one.
+    spec: Option<&'a Value>,
 }
 
 /// Returns each manifest of the rendered copy `copy`, in its order, or what its reader says where it does not read as YAML. A document that holds nothing is none.
-pub(super) fn manifests(copy: &str) -> Result<Vec<Manifest>, String> {
+fn manifests(copy: &str) -> Result<Vec<Manifest>, String> {
     let read: Vec<Spanned<Value>> =
         serde_saphyr::from_multiple(copy).map_err(|error| error.to_string())?;
     let manifest = |one: Spanned<Value>| Manifest {
@@ -67,7 +65,7 @@ pub(super) fn manifests(copy: &str) -> Result<Vec<Manifest>, String> {
     Ok(read.into_iter().map(manifest).collect())
 }
 
-/// Returns a finding at `path` for each network policy of the rendered copy `copy` that does not hold what the rule says, and for each workload whose pods no one policy selects, each with `fix`.
+/// Returns a finding at `path` for each network policy of the rendered copy `copy` that does not hold what the rule says, and for each workload whose pods are not selected by one policy of its own, each with `fix`.
 pub(super) fn check(path: &str, copy: &str, fix: &str) -> Vec<Finding> {
     let finding = |line: u32, what: &str| Finding {
         path: path.to_owned(),
@@ -87,47 +85,22 @@ pub(super) fn check(path: &str, copy: &str, fix: &str) -> Vec<Finding> {
     let policies: Vec<Policy> = manifests.iter().filter_map(policy).collect();
     let mut found = Vec::new();
     for workload in &workloads {
-        let selecting: Vec<&str> = policies
-            .iter()
-            .filter(|policy| selects(policy, workload))
-            .map(|policy| policy.name)
-            .collect();
-        let what = if selecting.is_empty() {
-            "no network policy".to_owned()
-        } else if selecting.len() > 1 {
-            format!(
-                "{} network policies, `{}`,",
-                selecting.len(),
-                selecting.join("`, `")
-            )
-        } else {
-            continue;
-        };
-        let what = format!(
-            "the pods of the {} `{}` are selected by {what} whose pod selector holds exactly the labels of their template, where one is",
-            workload.kind, workload.name
-        );
-        found.push(finding(workload.line, &what));
+        if let Some(what) = unselected(workload, &policies) {
+            found.push(finding(workload.line, &what));
+        }
     }
     for policy in &policies {
-        let mut said = typed(policy);
-        let bound: Vec<&Workload> = workloads
-            .iter()
-            .filter(|workload| selects(policy, workload))
-            .collect();
-        match bound.as_slice() {
-            [workload] => {
-                said.extend(ingress(policy, workload));
-                said.extend(egress(policy, workload));
-            }
-            [] => said.push(
-                "selects no Deployment's or Job's pods by exactly the labels of their template"
+        let mut said = untyped(policy);
+        let mut own = workloads.iter().filter(|one| policy.is_of(one)).peekable();
+        if own.peek().is_none() {
+            said.push(
+                "holds in its pod selector the labels of no Deployment's or Job's pod template, exactly"
                     .to_owned(),
-            ),
-            more => said.push(format!(
-                "selects the pods of {} workloads, whose templates carry the same labels",
-                more.len()
-            )),
+            );
+        }
+        for workload in own {
+            said.extend(ingress(policy, workload));
+            said.extend(egress(policy, workload));
         }
         for what in said {
             let what = format!("the network policy `{}` {what}", policy.name);
@@ -144,21 +117,25 @@ fn workload(manifest: &Manifest) -> Option<Workload<'_>> {
     if !matches!(kind, "Deployment" | "Job") {
         return None;
     }
-    let containers = listed(value.pointer("/spec/template/spec/containers"));
+    let pod = value.pointer("/spec/template/spec");
+    let containers: Vec<&Value> = ["initContainers", "containers"]
+        .into_iter()
+        .flat_map(|key| listed(pod, key))
+        .collect();
     let ports = containers
         .iter()
-        .flat_map(|container| listed(container.get("ports")))
+        .flat_map(|container| listed(Some(container), "ports"))
+        .filter_map(|port| Some((port.get("name")?.as_str()?, protocol(port))))
         .collect();
     let databases = containers
         .iter()
-        .flat_map(|container| given(listed(container.get("args")), "--database"))
-        .filter_map(port_of)
+        .flat_map(|container| given(container, "--database"))
+        .map(port_of)
         .collect();
     Some(Workload {
-        kind,
-        name: named(value),
+        said: format!("{kind} `{}`", name(value)),
         line: manifest.line,
-        labels: value.pointer("/spec/template/metadata/labels")?,
+        labels: labels(value.pointer("/spec/template/metadata/labels")),
         ports,
         databases,
     })
@@ -167,220 +144,232 @@ fn workload(manifest: &Manifest) -> Option<Workload<'_>> {
 /// Returns the network policy that `manifest` is, where it is one.
 fn policy(manifest: &Manifest) -> Option<Policy<'_>> {
     let value = &manifest.value;
-    if value.get("kind").and_then(Value::as_str) != Some("NetworkPolicy") {
-        return None;
-    }
-    Some(Policy {
-        name: named(value),
+    let is = value.get("kind").and_then(Value::as_str) == Some("NetworkPolicy");
+    is.then(|| Policy {
+        name: name(value),
         line: manifest.line,
-        spec: value.get("spec")?,
+        spec: value.get("spec"),
     })
 }
 
-/// Returns the name in the metadata of `value`, or none.
-fn named(value: &Value) -> &str {
-    let name = value.pointer("/metadata/name").and_then(Value::as_str);
-    name.unwrap_or_default()
-}
-
-/// Returns the items of `value` where it is a list, and none where it is not.
-fn listed(value: Option<&Value>) -> Vec<&Value> {
-    value
-        .and_then(Value::as_array)
-        .map_or_default(|items| items.iter().collect())
-}
-
-/// Returns each value that `args` gives the flag `flag`, as `<flag> <value>` or `<flag>=<value>`.
-fn given<'a>(args: Vec<&'a Value>, flag: &str) -> Vec<&'a str> {
-    let words: Vec<&str> = args.into_iter().filter_map(Value::as_str).collect();
-    let mut values = Vec::new();
-    let mut next = false;
-    for word in words {
-        if next {
-            values.push(word);
-        }
-        next = word == flag;
-        if let Some(value) = word
-            .strip_prefix(flag)
-            .and_then(|rest| rest.strip_prefix('='))
-        {
-            values.push(value);
-        }
+impl Policy<'_> {
+    /// Whether its pod selector holds exactly the labels of the pods of `workload`, and nothing else.
+    fn is_of(&self, workload: &Workload) -> bool {
+        let selector = self.spec.and_then(|spec| spec.get("podSelector"));
+        let alone = selector.and_then(Value::as_object).map(Map::len) == Some(1);
+        let held = labels(selector.and_then(|selector| selector.get("matchLabels")));
+        alone && held.is_some() && held == workload.labels
     }
-    values
+
+    /// Whether the labels of its pod selector are all carried by the pods of `workload`, so that it selects them, as a selector of no label does.
+    fn selects(&self, workload: &Workload) -> bool {
+        let held = self
+            .spec
+            .and_then(|spec| spec.pointer("/podSelector/matchLabels"));
+        let carried = |(label, value): (&String, &Value)| {
+            workload.labels.and_then(|labels| labels.get(label)) == Some(value)
+        };
+        labels(held).is_none_or(|held| held.iter().all(carried))
+    }
 }
 
-/// Returns the port of the database's address `address`, its scheme's own where it names none; or none where it names one that is no number.
-fn port_of(address: &str) -> Option<u64> {
-    let (_, rest) = address.split_once("://")?;
-    let authority = rest.split(['/', '?']).next().unwrap_or_default();
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    let port = match host.strip_prefix('[') {
-        Some(bracketed) => bracketed.split_once(']')?.1.strip_prefix(':'),
-        None => host.split_once(':').map(|(_, port)| port),
-    };
-    port.map_or(Some(POSTGRES), |port| port.parse().ok())
+/// Returns why the pods of `workload` are not selected by one of `policies` that is its own, or none where they are.
+fn unselected(workload: &Workload, policies: &[Policy]) -> Option<String> {
+    let said = &workload.said;
+    if workload.labels.is_none() {
+        return Some(format!(
+            "the pod template of the {said} gives no label, so no network policy is its own"
+        ));
+    }
+    if !policies.iter().any(|policy| policy.is_of(workload)) {
+        return Some(format!(
+            "no network policy holds in its pod selector exactly the labels of the pod template of the {said}"
+        ));
+    }
+    let selecting: Vec<&str> = policies
+        .iter()
+        .filter(|policy| policy.selects(workload))
+        .map(|policy| policy.name)
+        .collect();
+    (selecting.len() > 1).then(|| {
+        format!(
+            "the pods of the {said} are selected by {} network policies, `{}`, where one selects them",
+            selecting.len(),
+            selecting.join("`, `")
+        )
+    })
 }
 
-/// Whether the pod selector of `policy` holds exactly the labels of the pod template of `workload`, and nothing else.
-fn selects(policy: &Policy, workload: &Workload) -> bool {
-    let selector = policy.spec.get("podSelector").and_then(Value::as_object);
-    let Some(selector) = selector else {
-        return false;
-    };
-    selector.len() == 1 && selector.get("matchLabels") == Some(workload.labels)
-}
-
-/// Returns what `policy` lacks of the two types of a policy, each as what it does not set.
-fn typed(policy: &Policy) -> Vec<String> {
-    let set = listed(policy.spec.get("policyTypes"));
-    let lacks = ["Ingress", "Egress"]
+/// Returns, for each of the two types of a policy, that `policy` does not set it, where it does not.
+fn untyped(policy: &Policy) -> Vec<String> {
+    let set = listed(policy.spec, "policyTypes");
+    ["Ingress", "Egress"]
         .into_iter()
-        .filter(|kind| !set.iter().any(|set| set.as_str() == Some(kind)));
-    let said = |kind| format!("does not set `{kind}` among its `policyTypes`");
-    lacks.map(said).collect()
+        .filter(|kind| !set.iter().any(|set| set.as_str() == Some(kind)))
+        .map(|kind| format!("does not set `{kind}` among its `policyTypes`"))
+        .collect()
 }
 
-/// Returns what the rules of `policy`'s `ingress` let in that the rule does not allow, of the pods of `workload`.
+/// Returns what `policy` lets in to the pods of `workload` that the rule does not allow.
 fn ingress(policy: &Policy, workload: &Workload) -> Vec<String> {
-    let rules = listed(policy.spec.get("ingress"));
-    if workload.ports.is_empty() {
-        if rules.is_empty() {
-            return Vec::new();
-        }
+    let rules = listed(policy.spec, "ingress");
+    if workload.ports.is_empty() && !rules.is_empty() {
         return vec![format!(
-            "lets in to the pods of the {} `{}` by its `ingress`, where their containers name no port, so that nothing is to reach them",
-            workload.kind, workload.name
+            "lets something in to the pods of the {}, whose containers name no port",
+            workload.said
         )];
     }
     let mut said = Vec::new();
-    // Each declared port that a rule names, by its place among the workload's, with that rule.
-    let mut named: Vec<(usize, usize)> = Vec::new();
-    for (at, rule) in rules.iter().enumerate() {
-        let number = at + 1;
-        let by = format!("lets in, by its rule {number} of `ingress`,");
-        let ports = listed(rule.get("ports"));
+    // Each port that a rule names, with the first rule that names it.
+    let mut named: Vec<((&str, &str), usize)> = Vec::new();
+    for (rule, number) in rules.into_iter().zip(1..) {
+        let by = format!("lets in, by rule {number} of its `ingress`,");
+        let ports = listed(Some(rule), "ports");
         match ports.len() {
-            0 => said.push(format!("{by} at every port, since the rule names none")),
+            0 => said.push(format!("{by} at every port, since it names none")),
             1 => {}
             many => said.push(format!("{by} at {many} ports, where a rule names one")),
         }
         for port in ports {
-            if port.get("port").is_none() {
-                let protocol = protocol_of(port);
+            let Some(at) = port.get("port") else {
+                said.push(format!("{by} at every port, since it names none"));
+                continue;
+            };
+            let one = at.as_str().map(|at| (at, protocol(port)));
+            let Some(one) = one.filter(|one| workload.ports.contains(one)) else {
                 said.push(format!(
-                    "{by} at every port over {protocol}, since an entry of its `ports` names none"
+                    "{by} at the port {at} over {}, which no container of the {} names",
+                    protocol(port),
+                    workload.said
                 ));
                 continue;
-            }
-            let which = workload
-                .ports
-                .iter()
-                .position(|declared| same(declared, port));
-            match which {
-                None => said.push(format!(
-                    "{by} at the port {}, which no container of the {} `{}` names",
-                    shown(port),
-                    workload.kind,
-                    workload.name
+            };
+            match named.iter().find(|(before, _)| *before == one) {
+                Some((_, first)) => said.push(format!(
+                    "{by} at the port `{}`, which its rule {first} names too",
+                    one.0
                 )),
-                Some(which) => match named.iter().find(|(declared, _)| *declared == which) {
-                    Some((_, first)) => said.push(format!(
-                        "{by} at the port {}, which its rule {first} names too",
-                        shown(port)
-                    )),
-                    None => named.push((which, number)),
-                },
+                None => named.push((one, number)),
             }
         }
-        let peers = listed(rule.get("from"));
-        if peers.is_empty() {
-            said.push(format!(
-                "{by} every pod and every address, since the rule names no peer"
-            ));
-        }
-        for (at, peer) in peers.iter().enumerate() {
-            let peer_number = at + 1;
-            for (selector, what) in [
-                ("namespaceSelector", "a namespace"),
-                ("podSelector", "its pods"),
-            ] {
-                let labels = peer.pointer(&format!("/{selector}/matchLabels"));
-                let none = labels
-                    .and_then(Value::as_object)
-                    .is_none_or(serde_json::Map::is_empty);
-                if none {
-                    said.push(format!(
-                        "{by} from the rule's peer {peer_number}, which names no label of {what}"
-                    ));
-                }
-            }
-        }
+        said.extend(unnamed(rule).into_iter().map(|from| format!("{by} {from}")));
     }
     said
 }
 
-/// Returns what the rules of `policy`'s `egress` do not name, of what the rule asks that the pods of `workload` are let out at.
-fn egress(policy: &Policy, workload: &Workload) -> Vec<String> {
-    let rules = listed(policy.spec.get("egress"));
+/// Returns, for each peer that `rule` lets in and that the rule of this check does not allow, whom it lets in.
+fn unnamed(rule: &Value) -> Vec<String> {
+    let peers = listed(Some(rule), "from");
+    if peers.is_empty() {
+        return vec!["from everywhere, since it names no peer".to_owned()];
+    }
     let mut said = Vec::new();
-    for (at, rule) in rules.iter().enumerate() {
-        if listed(rule.get("ports")).is_empty() {
-            said.push(format!(
-                "lets out, by its rule {} of `egress`, at every port, since the rule names none",
-                at + 1
-            ));
-        }
-    }
-    let open = |number: u64, protocol: &str| {
-        let ports = rules.iter().flat_map(|rule| listed(rule.get("ports")));
-        ports.into_iter().any(|port| {
-            port.get("port").and_then(Value::as_u64) == Some(number)
-                && protocol_of(port) == protocol
-        })
-    };
-    let pods = format!("no pod of the {} `{}`", workload.kind, workload.name);
-    for protocol in ["UDP", "TCP"] {
-        if !open(NAMES, protocol) {
-            said.push(format!(
-                "lets {pods} out at port {NAMES} over {protocol}, at which the cluster's resolver of names answers"
-            ));
-        }
-    }
-    for port in &workload.databases {
-        if !open(*port, "TCP") {
-            said.push(format!(
-                "lets {pods} out at port {port}, that of the address that it is given by `--database`"
-            ));
+    for (peer, number) in peers.into_iter().zip(1..) {
+        for (selector, whose) in [
+            ("namespaceSelector", "a namespace"),
+            ("podSelector", "its pods"),
+        ] {
+            let named = labels(peer.pointer(&format!("/{selector}/matchLabels")));
+            if named.is_none() {
+                said.push(format!(
+                    "from its peer {number}, which names no label of {whose}"
+                ));
+            }
         }
     }
     said
 }
 
-/// Whether the port `port` of a rule names the port `declared` of a container: by its name, or by its number; over one protocol.
-fn same(declared: &Value, port: &Value) -> bool {
-    let by = match port.get("port") {
-        Some(Value::String(name)) => declared.get("name").and_then(Value::as_str) == Some(name),
-        Some(number @ Value::Number(_)) => declared.get("containerPort") == Some(number),
-        Some(_) | None => false,
-    };
-    by && protocol_of(declared) == protocol_of(port)
-}
-
-/// Returns the protocol that `port` names, `TCP` where it names none, as Kubernetes reads it.
-fn protocol_of(port: &Value) -> &str {
-    port.get("protocol")
-        .and_then(Value::as_str)
-        .unwrap_or("TCP")
-}
-
-/// Returns the port that an entry of a rule's `ports` names as a finding says it: its name or its number, quoted.
-fn shown(port: &Value) -> String {
-    match port.get("port") {
-        Some(Value::String(name)) => format!("`{name}`"),
-        Some(other) => format!("`{other}`"),
-        None => "`*`".to_owned(),
+/// Returns what `policy` lets the pods of `workload` out at that the rule does not allow, and each port that it does not let them out at and that the rule asks for.
+fn egress(policy: &Policy, workload: &Workload) -> Vec<String> {
+    let mut said = Vec::new();
+    // Each port that a rule names, with its protocol.
+    let mut open: Vec<(u64, &str)> = Vec::new();
+    for (rule, number) in listed(policy.spec, "egress").into_iter().zip(1..) {
+        let ports = listed(Some(rule), "ports");
+        if ports.is_empty() || ports.iter().any(|port| port.get("port").is_none()) {
+            said.push(format!(
+                "lets out, by rule {number} of its `egress`, at every port, since it does not name each"
+            ));
+        }
+        let number_of = |port: &&Value| port.get("port").and_then(Value::as_u64);
+        open.extend(
+            ports
+                .iter()
+                .filter_map(|port| Some((number_of(port)?, protocol(port)))),
+        );
     }
+    let pods = &workload.said;
+    for over in ["UDP", "TCP"] {
+        if !open.contains(&(NAMES, over)) {
+            said.push(format!(
+                "does not let the pods of the {pods} out at port {NAMES} over {over}, at which the cluster's resolver of names answers"
+            ));
+        }
+    }
+    for database in &workload.databases {
+        match database {
+            None => said.push(format!(
+                "is of the {pods}, whose `--database` is given an address whose port cannot be read"
+            )),
+            Some(port) if !open.contains(&(*port, "TCP")) => said.push(format!(
+                "does not let the pods of the {pods} out at port {port}, that of the address that `--database` gives them"
+            )),
+            Some(_) => {}
+        }
+    }
+    said
+}
+
+/// Returns the name in the metadata of `value`, or nothing where it gives none.
+fn name(value: &Value) -> &str {
+    let name = value.pointer("/metadata/name").and_then(Value::as_str);
+    name.unwrap_or_default()
+}
+
+/// Returns the labels that `value` holds, where it holds one at least: a selector of none selects everything.
+fn labels(value: Option<&Value>) -> Option<&Map<String, Value>> {
+    let labels = value.and_then(Value::as_object);
+    labels.filter(|labels| !labels.is_empty())
+}
+
+/// Returns the items of the list that `value` holds under `key`, and none where it holds no list there.
+fn listed<'a>(value: Option<&'a Value>, key: &str) -> Vec<&'a Value> {
+    let list = value.and_then(|value| value.get(key));
+    let items = list.and_then(Value::as_array);
+    items.map_or_default(|items| items.iter().collect())
+}
+
+/// Returns the protocol that `port` names: TCP where it names none, as Kubernetes reads it.
+fn protocol(port: &Value) -> &str {
+    let named = port.get("protocol").and_then(Value::as_str);
+    named.unwrap_or("TCP")
+}
+
+/// Returns each value that `container` is given for `flag`, as `<flag> <value>` or `<flag>=<value>`, in its command or its arguments.
+fn given<'a>(container: &'a Value, flag: &str) -> Vec<&'a str> {
+    let words: Vec<&str> = ["command", "args"]
+        .into_iter()
+        .flat_map(|key| listed(Some(container), key))
+        .filter_map(Value::as_str)
+        .collect();
+    let after = words.iter().zip(words.iter().skip(1));
+    let apart = after
+        .filter(|(word, _)| **word == flag)
+        .map(|(_, next)| *next);
+    let joined = words
+        .iter()
+        .filter_map(|word| word.strip_prefix(flag)?.strip_prefix('='));
+    apart.chain(joined).collect()
+}
+
+/// Returns the port of the database's address `address`, Postgres' own where it names none, or none where it is no address or its port is no number.
+fn port_of(address: &str) -> Option<u64> {
+    let (_, rest) = address.split_once("://")?;
+    let place = rest.split(['/', '?']).next()?;
+    let host = place.rsplit_once('@').map_or(place, |(_, host)| host);
+    // An IPv6 address stands in brackets, and holds colons of its own.
+    let after = host.rsplit_once(']').map_or(host, |(_, after)| after);
+    let port = after.split_once(':').map(|(_, port)| port);
+    port.map_or(Some(POSTGRES), |port| port.parse().ok())
 }

@@ -34,10 +34,10 @@ use crate::refusals::{unflowed, unkept, unopened, unstored};
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "serve";
 
-/// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as the charts' checks hold.
+/// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
 const HEALTH: &str = "/healthz";
 
-/// The path at which the server answers whether it can serve, which the chart's probe of readiness asks, as the charts' checks hold.
+/// The path at which the server answers whether it can serve, which the chart's probe of readiness asks, as a test of the charts' checks holds.
 const READY: &str = "/readyz";
 
 /// What the program sets of `serve`, which its composition gives.
