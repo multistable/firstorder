@@ -55,6 +55,12 @@ pub trait Stores {
 pub enum ByHand {
     /// The log's head, the `seq` of its last line, and the last line moved there with it.
     Head(u64),
+    /// The text of a line's payload, by the line's `seq`, and nothing else of its row: what whoever can write the table does to change what the log says.
+    Payload(u64, String),
+    /// The number of the policy that judged a line, by the line's `seq`: a number past its type's bounds, 0 among them, leaves a row that is no line.
+    Policy(u64, u64),
+    /// A line, by its `seq`, taken out of the log, and the head left as it is.
+    Removed(u64),
     /// The number that a board's next card takes.
     NextNumber(BoardId, u64),
     /// A card's revision, as the store keeps it beside its lines.

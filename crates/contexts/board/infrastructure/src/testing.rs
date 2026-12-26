@@ -196,6 +196,15 @@ impl Empty {
         let ours = |sql| sqlx::query(sql).bind(org.clone());
         match row {
             ByHand::Head(seq) => ours(HEAD).bind(bigint(seq)).execute(connection),
+            ByHand::Payload(seq, body) => ours(PAYLOAD)
+                .bind(bigint(seq))
+                .bind(body)
+                .execute(connection),
+            ByHand::Policy(seq, policy) => ours(POLICY)
+                .bind(bigint(seq))
+                .bind(bigint(policy))
+                .execute(connection),
+            ByHand::Removed(seq) => ours(REMOVED).bind(bigint(seq)).execute(connection),
             ByHand::NextNumber(board, next) => {
                 ours("UPDATE boards SET next_number = $3 WHERE org = $1 AND id = $2")
                     .bind(board.to_string())
@@ -229,12 +238,7 @@ impl Empty {
             ByHand::Unlinked(card) => ours("DELETE FROM links WHERE org = $1 AND card = $2::uuid")
                 .bind(card.to_string())
                 .execute(connection),
-            ByHand::Unkept(card) => ours(
-                "WITH unlinked AS (DELETE FROM links WHERE org = $1 AND card = $2::uuid)
-                DELETE FROM cards WHERE org = $1 AND id = $2::uuid",
-            )
-            .bind(card.to_string())
-            .execute(connection),
+            ByHand::Unkept(card) => ours(UNKEPT).bind(card.to_string()).execute(connection),
             ByHand::Kept {
                 actor,
                 key,
@@ -322,6 +326,19 @@ const HEAD: &str = "WITH last AS (UPDATE events SET seq = $2,
         WHERE org = $1 AND seq = (SELECT seq FROM head WHERE org = $1))
     INSERT INTO head (org, seq) VALUES ($1, $2)
     ON CONFLICT (org) DO UPDATE SET seq = EXCLUDED.seq";
+
+/// Changes the payload of the line `$2` to `$3`, and nothing else of it, its digest among what it leaves.
+const PAYLOAD: &str = "UPDATE events SET body = $3 WHERE org = $1 AND seq = $2";
+
+/// Changes the number of the policy of the line `$2` to `$3`, and nothing else of it.
+const POLICY: &str = "UPDATE events SET policy = $3 WHERE org = $1 AND seq = $2";
+
+/// Takes the line `$2` out of the log, and leaves the head as it was.
+const REMOVED: &str = "DELETE FROM events WHERE org = $1 AND seq = $2";
+
+/// Takes the card `$2` out of the table of cards, and its links with it.
+const UNKEPT: &str = "WITH unlinked AS (DELETE FROM links WHERE org = $1 AND card = $2::uuid)
+    DELETE FROM cards WHERE org = $1 AND id = $2::uuid";
 
 /// Keeps in `unit` a line about `card`, or about the organisation where it names none, of the kind and the shape `(kind, v)`, with an empty payload, as a newer program's store would: it moves the organisation's head and the card's revision, says the card's board, and carries its digest, the digest of the line before it and a salt of `salts`, as each line that the store appends does; a line about the organisation names no card, no revision and no board.
 async fn line(
