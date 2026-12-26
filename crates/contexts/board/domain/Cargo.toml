@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-board-domain"
-description = "The board's rules: what a command to a card writes, or why it is refused; how the log folds into the card; its judgement of a policy; and its judgement of a project's plan handed in."
+description = "The board's rules: what a command to a card writes, or why it is refused; how the log folds into the card; the chain of the log's lines; its judgement of a policy; and its judgement of a project's plan handed in."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,9 +13,14 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# The digest and the salt of a line, as they are written.
+hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
+# A line's payload, read into a value that has one text, and that value's texts, written.
+serde = { version = "1.0.228", default-features = false, features = ["std"] }
+serde_json.workspace = true
+# A line's digest.
+sha2 = { version = "0.11.3", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]
-# The tests write entries as JSON and read them back, as the store does.
-serde_json.workspace = true
 proptest.workspace = true

@@ -33,6 +33,9 @@ pub trait Stores {
     /// Returns a handle on the store whose clock is fixed at `at`, to the microsecond, over the same database: each unit of it reads `at` as its time, where a unit of [`Stores::store`] reads the database's clock. Two of its units on one card carry one time, as no two units of a running clock do.
     fn fixed(&self, at: Time) -> Self::Store<'_>;
 
+    /// Returns a handle on the store of the organisation `id`, as [`Stores::store_of`] does, whose clock is fixed at `at`, as [`Stores::fixed`] fixes it: with it, units of two organisations carry one time.
+    fn fixed_of(&self, id: &OrganisationId, at: Time) -> Self::Store<'_>;
+
     /// Runs `first` and `second` at once, until both end, and returns what each answered.
     fn both<A: Future, B: Future>(
         &self,
