@@ -91,6 +91,8 @@ async fn a_card_whose_row_is_gone_and_whose_lines_remain_is_named_by_its_id() {
     let empty = two_cards().await;
     empty
         .kept(
+            // This setting lets the test's database lose a row that others refer to. It ends with the transaction, and is not the organisation's.
+            // ast-grep-ignore: ORG-003
             "SET LOCAL session_replication_role = replica;
             DELETE FROM cards WHERE id = '00000000-0000-0000-0000-000000000001'",
         )
@@ -148,8 +150,9 @@ async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
             "WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
             card AS (UPDATE cards SET revision = revision + 1
                 WHERE id = '00000000-0000-0000-0000-000000000002' RETURNING id, revision, board)
-            INSERT INTO events (seq, card, revision, board, at, actor, via, kind, v, body, policy, cause)
-            SELECT head.seq, card.id, card.revision, card.board, now(), card.id, 'engine', 'card.weighed', 1, '{}', 1, NULL
+            INSERT INTO events (seq, card, revision, board, at, actor, via, kind, v, body, policy, cause, prev, digest, salt)
+            SELECT head.seq, card.id, card.revision, card.board, now(), card.id, 'engine', 'card.weighed', 1, '{}', 1, NULL,
+                decode(repeat('00', 32), 'hex'), decode(repeat('00', 32), 'hex'), decode(repeat('00', 16), 'hex')
             FROM head, card",
         )
         .await
@@ -218,13 +221,13 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
     assert_eq!(untouched, Ok(()));
 }
 
-/// A database whose history lacks a migration of the board's is the program's, which an earlier program brought where it is: it is refused `usage`, naming the migration, with a fix that says that `serve` brings it to the program's tables and that `doctor --replay` writes nothing, and it is left as it was.
+/// A database whose history lacks a migration of the board's is the program's, which an earlier program brought where it is: it is refused `usage`, naming the migration, with a fix that says that `serve` brings it to the program's tables unless it refuses it, and that `doctor --replay` writes nothing, and it is left as it was.
 ///
 /// Scenario: two cards are created on a database of the board's shape, and its history is listed; the history's row of the migration 3 is taken out by hand, and the database is replayed; then its history is listed again.
 ///
 /// Expected behavior:
 /// - the refusal is `usage`, whose message says that the database is behind this program's tables and that the board's migration 3 has not run, and whose details name the database and the migrations `[3]`;
-/// - its fix says that this program's `serve` brings the database to the program's tables as it starts, and that `doctor --replay` writes nothing, and names no other database;
+/// - its fix says that this program's `serve` brings the database to the program's tables as it starts, unless it refuses it, that its refusal then says what to do, and that `doctor --replay` writes nothing, and names no other database;
 /// - the history still lists every migration that it listed but the 3.
 #[tokio::test]
 async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refused() {
@@ -250,7 +253,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
     assert!(details["database"].is_string(), "{details}");
     assert_eq!(
         fix,
-        "This program's `serve` brings the database to the program's tables as it starts, and `doctor --replay` writes nothing: run `doctor --replay` again once `serve` has started on it."
+        "This program's `serve` brings the database to the program's tables as it starts, unless it refuses the database, and its refusal then says what to do. `doctor --replay` writes nothing: run `doctor --replay` again once `serve` has started on the database."
     );
     assert_eq!(after, held);
 }

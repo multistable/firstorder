@@ -287,6 +287,14 @@ held = ["tools/xtask/rules/LOG-003.yml"]
 case = "tools/xtask/planted/crates/utils/logged"
 unseen = "That a log line which ends something carries an `outcome`, and that its `event` names what happened, which review holds; `event!`, which names its level as a value; a macro of `tracing` renamed in another file, or reached through a crate that names it again; the line that a span writes when it closes, which carries no `event` and which the check does not read, so that a span opened at `info` or above breaks the rule, by a span's macro or by `#[instrument]`, whose level is `info` where none is given; and the log lines that `err` and `ret` of `#[instrument]` write, which LOG-005 and LOG-006 refuse."
 
+[LOG-004]
+rule = "A log line at `error` says what a person must mend, so none at `warn` or `error` says that a caller was refused, `outcome = \"refused\"`; such a line belongs at `info`, with the refusal's code, which review holds."
+because = "since whoever is called by an `error` must find something to mend, and a refusal is the program's right answer to its caller"
+fix = "Write the refusal's log line at `info`, with its code as a field."
+held = ["tools/xtask/rules/LOG-004.yml"]
+case = "tools/xtask/planted/crates/utils/logged"
+unseen = "That a line is written for a request that the server refuses, which it does not yet write; that a refusal's line is at `info`, so that one at `debug` or `trace` passes, and that it gives the refusal's code; that a line at `error` says what a person must mend, which review holds; a refusal that is said by another outcome, by an outcome that is a value and no literal, by a literal under a mark, as `outcome = %\"refused\"`, or by its code alone; `event!`, which names its level as a value; a log line among another macro's tokens, as in an arm of `tokio::select!`; and a macro of `tracing` renamed in another file, reached through a crate that names it again, or reached through `tracing` itself by another name, as after `use tracing as t`."
+
 [LOG-005]
 rule = "A function that hands a failure on does not also log it: the edge that handles the failure logs it once; so `#[instrument]` takes no `err`, which logs what its function returns. A failure is handed on where it is given whole, as itself, an argument of a function, an element of `vec!`, a field's value, a part of a tuple or of an array, or its `into`, `clone` or `to_owned`: in an `Err` after the log line, anywhere in a closure of `map_err` or `or_else` that is given it, or past `inspect_err` in a chain that does not drop it, after any other call; a failure that `drop` ends, by its bare name or by the path of `mem`, is handed on to nobody, and a value made from a part of it, as its code, is the edge's own answer."
 because = "so that one failure is one log line"
@@ -391,6 +399,30 @@ held = ["tools/xtask/rules/NAME-006.yml"]
 case = "tools/xtask/planted/typescript/NAME-006"
 unseen = "A class of the language's own that is thrown by another name, and what a package's tests and scripts throw."
 
+[ORG-001]
+rule = "A store of a context is made from an organisation's database, `pg::Bound`, and takes no organisation beside it: no `new` of a type whose name ends in `Store` takes a `pg::Database`, which is bound to no organisation, or an `OrganisationId`."
+because = "so that a store reaches the rows of one organisation alone, and cannot be told of one organisation while it reads another's"
+fix = "Make the store from a `pg::Bound`, which the host binds to the organisation, and read the organisation from it."
+held = ["tools/xtask/rules/ORG-001.yml", "tools/xtask/patterns/store-made-from.yml"]
+case = "tools/xtask/planted/rust/ORG-001"
+unseen = "A store whose type's name does not end in `Store`; one made by a function of another name than `new`; a database or an organisation whose type has another name, by a `use` or a `type`, of which ORG-002 refuses the database's outside its list; one that `new` takes by a parameter of type, whose bounds are not read, as `I: Into<OrganisationId>`, of which ORG-002 refuses the database's too; an organisation taken as its key, `pg::Key`; and a function of a store that takes an organisation, as access's store does to say whether it is that organisation's, which review holds."
+
+[ORG-002]
+rule = "A cell's database, `pg::Database`, which is bound to no organisation, is named only in the places that the list in `ORG-002.yml` gives, each with why: `crates/utils/pg`, which declares it; each context's migrations; the making of an organisation; what the engine reads across organisations, and its lease; the host's start and its readiness, the three places where the host binds one, to the organisation that each request names, to each that the engine works and to the one that `serve` makes as it starts, and an operator's command, which reads whether the board's history fits; and the tests."
+because = "since a transaction of it is bound to no organisation, so that whoever holds it reaches what is no organisation's own, and may bind it to any"
+fix = "Take a `pg::Bound`, an organisation's database; or, where the code is the cell's own, add its file to the list in `tools/xtask/rules/ORG-002.yml`, with why."
+held = ["tools/xtask/rules/ORG-002.yml", "tools/xtask/patterns/store-made-from.yml"]
+case = "tools/xtask/planted/rust/ORG-002"
+unseen = "A cell's database that is held and never named, as one that a function of another file answers and a variable keeps; one named among a macro's tokens; a `use` that keeps the name, as `pub use pg::Database`, which passes on purpose, since what it is used for is refused; what a file of the list does with the one that it holds; and whether the reason beside a file is true, which review holds. What has the same name and is no cell's database is refused as this one: a type of another crate, an enum's variant with named fields, a trait's own type, and an associated type of another crate's trait, as in `sqlx::Executor<'_, Database = Postgres>`. A comment turns the rule off on one line, under words that say why, in the form that LINTS-002 holds, and waits for one read, where a new entry of the list waits for two, since the list is in a held path. A `pg::Database` that a store is made from is ORG-001's, which refuses it in the files of the list too."
+
+[ORG-003]
+rule = "No code of `crates/` but `crates/utils/pg` sets, resets or discards a setting of the session: no string of it holds a statement `SET`, `RESET` or `DISCARD`, as its first, after a `;`, or after a word that opens a part of a block, `BEGIN`, `THEN`, `ELSE` or `LOOP`, or a call of `set_config`."
+because = "since a transaction is bound to its organisation by such a setting, and code that could change it could reach another organisation's rows"
+fix = "Take a `pg::Bound` or a `pg::Transaction`, which `crates/utils/pg` binds, and leave the session's settings to it."
+held = ["tools/xtask/rules/ORG-003.yml"]
+case = "tools/xtask/planted/rust/ORG-003"
+unseen = "A statement in small letters, after a block's word in small letters, or with a second word partly in them, as `SET local`; one with a comment of SQL, or an escape other than a line's end, before it; one with a comment or any escape between `SET` and its next word; one that opens a string of SQL inside the string, as after `$$` or in `EXECUTE '…'`; one built in parts, as by `format!` with its verb as a value; one in a byte string; the name of the function in quotes, `\"set_config\"(`; an `UPDATE` of `pg_settings`; a function's own clause `SET`; the `options` of a connection, which only `crates/utils/pg` opens; a setting that a role or a database is given for its sessions to come, as by `ALTER DATABASE … SET`; and the SQL of a migration, which is no Rust and which review holds. The repository's tool is not read: it tells a crate's migrations their roles by such a setting, on a server of the tests that holds no organisation. A comment turns the rule off on one line, under words that say why, in the form that LINTS-002 holds, as tests do to break a reference between rows in a database of their own."
+
 [OUT-001]
 rule = "Nothing prints but the program's one output, which its `main` opens."
 because = "so that what it prints can be parsed, and no content leaks beside it"
@@ -406,6 +438,22 @@ fix = "Keep what was published, and add beside it: a new field as optional, or a
 held = ["tools/xtask/src/checks/grown.rs"]
 case = "tools/xtask/tests/xtask/change.rs::a_published_shape_only_grows"
 unseen = "A type is known by its file and its name: one renamed or moved, and kept beside its old self, is new, and requires what it likes. A reference is followed in its own file and to another contract of `contracts/`, never to an address elsewhere; a definition that the change takes away is a loss, though no reference names it. A keyword that the comparison reads deeper, whose own references name no file, beside a reference that leads, through any number of references, to another contract, is a place that it cannot follow: a newer one is refused, unless the older side holds the same place, equal, and could not follow it either, so that a narrowing of what the reference names is found under that contract alone, and read as it is written by the change that makes it one that the check can follow; a place kept on both sides as the same reference that names no file, in the contract compared, is not asked whether it can be followed, and what it names is compared where it stands; a pair of references met again, with the same keywords of shape beside them, is compared once; one that it compares whole, as `if` and `then`, is compared as it is written, and the references inside it are not followed. Of an endpoint, it does not see that another has its name, that an added path answers what a published one did, or what the program in fact answers; nor that a shape that its body or a parameter refers to in another contract came to admit less by an added keyword, as `maxLength`, which it takes for a narrower answer; nor, under the document, that a shape in a header, in a parameter's `content` or in a component that is no parameter came to admit less through its reference to another contract, which is found under that contract alone; and outside the shape of a parameter, a body or an answer, it takes a text under the name `description` or `summary` for a sentence to a reader wherever it stands, in an example too. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. A `Shape-Change` trailer excuses its file whatever the change does to it, and whether its reason is true is review's."
+
+[OUT-004]
+rule = "A field of an object's `spec` says in the contract what it is for, in a description, and where its default comes from, as `x-default-from`, one of the sources that the program knows; or no contract is written."
+because = "so that a client knows from the contract what a field that it leaves out becomes, and who decides it"
+fix = "Give the field a doc comment of one sentence or more, and `#[schemars(extend(\"x-default-from\" = \"<source>\"))]`, a source that `Source` in `crates/wire/src/object/shape.rs` lists; then run `cargo xtask gen`."
+held = ["crates/wire/src/object/fields.rs", "crates/wire/examples/schemas.rs"]
+case = "crates/wire/tests/wire/objects/fields.rs::a_spec_field_that_does_not_state_its_purpose_or_its_default_is_found"
+unseen = "The value of the default, which the contract is not asked for and the object states under its `defaults`; whether the source that a field names is the one that its default has, and whether its description is true, which review holds; the fields of a type that a field of the spec holds, and a field that a spec gives in a case of a sum and not among its own; and an object whose spec has another name than `spec`, or that a contract holds in another place than its root and its `$defs`. `cargo xtask gen` reports what is found as a generator that failed, in the generator's words, and so as a failed tool and no finding."
+
+[OUT-005]
+rule = "No field of an object, or of its `spec`, takes a name that Terraform reserves in a resource: `provider`, `provisioner`, `connection`, `count`, `for_each`, `depends_on` or `lifecycle`; or no contract is written. `provisioner` is among them since Terraform reads a block of that name in every resource as its own."
+because = "so that a Terraform provider names each field of an object as the contract does"
+fix = "Give the field another name, and run `cargo xtask gen`."
+held = ["crates/wire/src/object/fields.rs", "crates/wire/examples/schemas.rs"]
+case = "crates/wire/tests/wire/objects/fields.rs::a_field_that_takes_a_name_that_terraform_reserves_is_found"
+unseen = "The fields of a type that a field of the object or of its spec holds, where Terraform reserves no name; and what OUT-004 says that it does not read of an object. It is reported as OUT-004 is."
 
 [PIN-001]
 rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one."

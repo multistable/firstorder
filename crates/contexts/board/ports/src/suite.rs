@@ -43,7 +43,16 @@ pub use kept::{
     a_key_of_255_characters_is_kept_and_read_back,
     what_a_key_holds_out_of_the_published_form_is_corrupt,
 };
-pub use lines::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them;
+pub use lines::{
+    a_line_changed_or_taken_out_by_hand_is_found_at_its_place,
+    a_line_taken_from_the_logs_end_shows_against_its_head,
+    a_line_with_no_canonical_text_is_misused_and_nothing_is_kept,
+    a_row_that_is_no_line_is_reported_broken_with_its_number,
+    a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them,
+    each_line_is_kept_with_its_digest_and_that_of_the_line_before_it,
+    each_organisations_lines_are_a_chain_of_their_own,
+    of_two_units_at_once_the_second_carries_on_from_the_firsts_line,
+};
 pub use lookups::{
     a_card_is_read_by_its_board_and_its_number,
     a_replay_finds_a_card_whose_kept_links_are_all_gone,
