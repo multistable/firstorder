@@ -26,7 +26,7 @@ const TABLES: [&str; 7] = [
     "boards", "cards", "events", "head", "keys", "links", "policies",
 ];
 
-/// What the board's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what the store's calls that each database role makes today use, and nothing else.
+/// What the board's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what the store's calls that each database role is to make use, and nothing else.
 const GRANTED: [(&str, &str, &str); 27] = [
     // `keep_policy`, which keeps a board that the policy names.
     (CALLERS, "boards", "INSERT"),
@@ -36,13 +36,13 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (CALLERS, "boards", "UPDATE"),
     // `append`, which keeps a card that a line creates.
     (CALLERS, "cards", "INSERT"),
-    // `lock`, `read_card`, `read_numbered`, and `append`, which reads a card's revision.
+    // `lock`, `read_card`, `read_numbered`, `facts`, which counts a board's cards, and `append`, which reads a card's revision.
     (CALLERS, "cards", "SELECT"),
     // `lock`, which locks the row, and `append`, which moves its revision on.
     (CALLERS, "cards", "UPDATE"),
     // `append`, of the kinds of the board's own commands alone.
     (CALLERS, "events", "INSERT"),
-    // `lock`, `lines`, `read_card` and `follow`.
+    // `lock`, `lines`, `facts`, `read_card` and `follow`.
     (CALLERS, "events", "SELECT"),
     // `append`, which makes an organisation's head with its first line.
     (CALLERS, "head", "INSERT"),
@@ -58,7 +58,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (CALLERS, "links", "DELETE"),
     // `append`, of a line that adds a link.
     (CALLERS, "links", "INSERT"),
-    // `linked`, and `facts`, which reads a card's links.
+    // `linked`, and `append`, which finds the link that a line removes, or writes again.
     (CALLERS, "links", "SELECT"),
     // `append`, of a line that adds a link of an id kept already.
     (CALLERS, "links", "UPDATE"),
@@ -76,7 +76,7 @@ const GRANTED: [(&str, &str, &str); 27] = [
     (PLATFORM, "events", "SELECT"),
     // `append`, which makes an organisation's head with its first line.
     (PLATFORM, "head", "INSERT"),
-    // `follow`, and `append`, whose move of the head reads it; and the read of every organisation's head bound to none.
+    // `follow`, and `append`, whose move of the head reads it.
     (PLATFORM, "head", "SELECT"),
     // `append`, which moves the head on.
     (PLATFORM, "head", "UPDATE"),

@@ -39,7 +39,7 @@ pub struct Empty {
 /// Which database role a store runs as: the callers', which a row rule binds, or the migrations' role, the test database's owner, which no row rule binds. A clause that holds organisations apart runs as each, as access's do: as the first, it holds that the grants serve the store's calls and that the rule keeps the rows apart; as the second, that the store's own statements do, which name their organisation, since there no rule does.
 #[derive(Clone, Copy, Debug)]
 pub enum DatabaseRole {
-    /// The callers', which serves every caller but the platform, and keeps and reads all that the suite's clauses keep and read. The platform's keeps no card or policy, and so runs no clause that makes one.
+    /// The callers', which serves every caller but the platform, and keeps and reads all that the clauses of organisations kept apart keep and read; a clause that keeps a line of the engine's kinds is refused it. The platform's keeps no card or policy, and so runs no clause that makes one.
     Callers,
     /// The migrations' role, the test database's owner.
     Migrations,
