@@ -17,7 +17,7 @@ use crate::policy::kept_last;
 ///
 /// # Errors
 ///
-/// `busy` where the store did not answer in time or its connection went; `bug` where it keeps no policy, or one that does not read, as [`kept_last`] says.
+/// `busy` where the store did not answer in time or its connection went; `bug` where it keeps no policy, which the start keeps before it serves, or one that does not read.
 pub async fn settings<S: Store>(
     store: &S,
     organisation: &OrganisationId,
