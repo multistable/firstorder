@@ -19,7 +19,7 @@ pub enum Row {
     Connectors,
     /// No crate stands in this row any longer: it is kept because it was published.
     Pages,
-    /// The commands, and the typed client.
+    /// The commands, the typed client, and the programs of a pool: its runner, a turn's host and its egress.
     Cli,
     /// The five contexts: the parts that decide, each with its own words.
     Contexts,
