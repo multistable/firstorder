@@ -1275,6 +1275,7 @@ dependencies = [
  "firstorder-board-domain",
  "firstorder-board-infrastructure",
  "firstorder-board-ports",
+ "firstorder-hidden-text",
  "firstorder-wire",
  "serde_json",
  "tokio",
