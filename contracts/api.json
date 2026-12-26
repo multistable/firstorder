@@ -661,6 +661,66 @@
         }
       }
     },
+    "/v1/orgs/{org}/cards/{card}/set-owner": {
+      "post": {
+        "operationId": "cards.set-owner",
+        "description": "Gives a card another owner.",
+        "security": [
+          {
+            "token": [
+              "card.assign"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/expect"
+          }
+        ],
+        "requestBody": {
+          "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "commands.json#/$defs/set-owner"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/cards/{card}/comment": {
       "post": {
         "operationId": "cards.comment",

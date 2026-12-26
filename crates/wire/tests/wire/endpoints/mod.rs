@@ -10,7 +10,7 @@ use firstorder_wire::endpoints::{Asks, Endpoint, Method, Query, Shape, Takes, de
 use serde_json::json;
 
 /// Each endpoint by its name, its method, its path below `/v1/orgs/{org}/cards`, and the one permission that it asks, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 27] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 28] = [
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
     ("cards.move", "POST", "/{card}/move", Some("card.move")),
@@ -45,6 +45,12 @@ const ROWS: [(&str, &str, &str, Option<&str>); 27] = [
         "cards.assign",
         "POST",
         "/{card}/assign",
+        Some("card.assign"),
+    ),
+    (
+        "cards.set-owner",
+        "POST",
+        "/{card}/set-owner",
         Some("card.assign"),
     ),
     (
@@ -100,7 +106,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 27] = [
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are the 27 of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are the 28 of the list, in its order, each with its name, its method, its path and its permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()

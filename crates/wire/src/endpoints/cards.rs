@@ -85,6 +85,11 @@ pub(super) const CARDS: &[Endpoint] = &[
         Permission::CardAssign,
         "Gives a card an engineer.",
     ),
+    asking(
+        "set-owner",
+        Permission::CardAssign,
+        "Gives a card another owner.",
+    ),
     asking("comment", Permission::CardComment, "Adds words to a card."),
     asking(
         "edit-comment",
