@@ -22,11 +22,13 @@ ignores:
   - "crates/contexts/access/infrastructure/src/store.rs"
   # What the engine reads across organisations, and its lease on the cell.
   - "crates/contexts/{board,flow}/infrastructure/src/cell.rs"
-  # The start of the server and its readiness, the making of the first organisation, and the host's one place that binds.
+  # The start of the server and its readiness; and, for each request, binding to the organisation that its address names.
   - "crates/hosts/firstorder/src/serve.rs"
+  # The transaction in which `serve` makes an organisation as it starts, which is bound to none until it is made.
   - "crates/hosts/firstorder/src/serve/organisation.rs"
+  # Binding to the organisation that `serve` makes as it starts. The host binds here and in `serve.rs`, and nowhere else.
   - "crates/hosts/firstorder/src/database.rs"
-  # An operator's command on the whole cell.
+  # An operator's command: it opens the database, reads whether the board's history fits, and binds it, by `database.rs`, to that one organisation.
   - "crates/hosts/firstorder/src/doctor.rs"
   # The tests, and what they are helped by.
   - "crates/contexts/{access,board}/infrastructure/src/testing.rs"
