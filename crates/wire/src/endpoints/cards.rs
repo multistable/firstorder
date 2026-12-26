@@ -109,7 +109,7 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "untag",
         Permission::CardTag,
-        "Takes a tag away from a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`.",
+        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`.",
     ),
     asking(
         "link",
