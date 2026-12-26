@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The one order in which a unit takes the locks and the other steps of the board's store, access's and the flow's, which the board's port states: held here by the stores' own calls and by no number, since each store ranks its own steps and names no other's rank. A lock that a store adds is added to [`ORDER`], in its place.
+
+use std::str::FromStr;
+
+use access_domain::{Token, TokenType};
+use access_infrastructure::PostgresStore as AccessStore;
+use access_ports::Store as _;
+use board_infrastructure::PostgresStore as BoardStore;
+use board_ports::Store as _;
+use flow_infrastructure::PostgresStore as FlowStore;
+use flow_ports::Store as _;
+use pg::Transaction;
+use wire::Sample;
+use wire::board::{ActorId, Command, CommandKey, Receipt};
+
+use super::{Both, LeaseNumber, card, creation, fo};
+use crate::policy::policy;
+
+/// A call of a store that takes a step of a unit, named as its port names it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Call {
+    /// The board's: keeps a policy.
+    KeepPolicy,
+    /// The board's: locks a command's key.
+    Receipt,
+    /// The board's: locks a board.
+    LockBoard,
+    /// The board's: locks a card.
+    Lock,
+    /// Access's: locks the grants.
+    LockGrants,
+    /// Access's: locks the tokens.
+    Live,
+    /// The flow's: locks the fleet, and fences the unit.
+    Fence,
+    /// The board's: reads the unit's time.
+    Now,
+    /// The board's: locks the head, and writes the card's first line.
+    Append,
+    /// The board's: keeps the key's receipt.
+    KeepReceipt,
+}
+
+/// One place in the order.
+struct Step {
+    /// The call that takes it.
+    call: Call,
+    /// The call's name in its port.
+    name: &'static str,
+    /// The calls that a unit makes before this one, without which it is `Misused` whatever the order: one left out here would let that refusal pass for the order's.
+    needs: &'static [Call],
+}
+
+/// Returns the step that `call`, named `name`, takes once a unit has made the calls `needs`.
+const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
+    Step { call, name, needs }
+}
+
+/// Every call that takes a step, in the order that the board's port states.
+const ORDER: [Step; 10] = [
+    step(Call::KeepPolicy, "keep_policy", &[]),
+    step(Call::Receipt, "receipt", &[]),
+    step(Call::LockBoard, "lock_board", &[]),
+    step(Call::Lock, "lock", &[]),
+    step(Call::LockGrants, "lock_grants", &[]),
+    step(Call::Live, "live", &[]),
+    step(Call::Fence, "fence", &[]),
+    step(Call::Now, "now", &[]),
+    step(
+        Call::Append,
+        "append",
+        &[Call::LockBoard, Call::Lock, Call::Now],
+    ),
+    step(
+        Call::KeepReceipt,
+        "keep_receipt",
+        &[Call::Receipt, Call::Now],
+    ),
+];
+
+/// Why a store did not do what a call asked.
+enum Unmet {
+    /// It was `Misused`, by this sentence.
+    Misused(&'static str),
+    /// It failed otherwise, as this says.
+    Failed(String),
+}
+
+impl Unmet {
+    /// Returns what a fault says of it.
+    fn said(self) -> String {
+        match self {
+            Self::Misused(said) => format!("is misused: {said}"),
+            Self::Failed(said) => format!("fails: {said}"),
+        }
+    }
+}
+
+impl From<board_ports::Failure> for Unmet {
+    fn from(failure: board_ports::Failure) -> Self {
+        if let board_ports::Failure::Misused(said) = failure {
+            return Self::Misused(said);
+        }
+        Self::Failed(format!("{failure:?}"))
+    }
+}
+
+impl From<access_ports::Failure> for Unmet {
+    fn from(failure: access_ports::Failure) -> Self {
+        if let access_ports::Failure::Misused(said) = failure {
+            return Self::Misused(said);
+        }
+        Self::Failed(format!("{failure:?}"))
+    }
+}
+
+impl From<flow_ports::Failure> for Unmet {
+    fn from(failure: flow_ports::Failure) -> Self {
+        if let flow_ports::Failure::Misused(said) = failure {
+            return Self::Misused(said);
+        }
+        Self::Failed(format!("{failure:?}"))
+    }
+}
+
+/// The three stores of one organisation, which write in one unit.
+struct Stores {
+    /// The board's, which begins and finishes the unit.
+    board: BoardStore,
+    /// Access's.
+    access: AccessStore,
+    /// The flow's.
+    flow: FlowStore,
+    /// The lease that a unit is fenced for.
+    lease: LeaseNumber,
+}
+
+impl Stores {
+    /// Returns the stores on `both`'s database, whose units are each at 1 s, once a lease is claimed at 0 s. No unit before a test's own takes two steps, so that steps out of order are met by a call that the test names.
+    async fn of(both: &Both) -> Self {
+        let lease = both.hold(0, None).await.unwrap().number;
+        Self {
+            board: both.board(1),
+            access: both.access(),
+            flow: both.flow(),
+            lease,
+        }
+    }
+
+    /// Makes `call` in `unit`, on the card 1, the board `fo` and one key of one actor.
+    async fn call(&self, unit: Transaction, call: Call) -> Result<Transaction, Unmet> {
+        let actor = ActorId::numbered(1);
+        let key = CommandKey::from_str("ordered").unwrap();
+        let unit = match call {
+            Call::KeepPolicy => self.board.keep_policy(unit, &policy()).await?.0,
+            Call::Receipt => self.board.receipt(unit, actor, &key).await?.0,
+            Call::LockBoard => self.board.lock_board(unit, &fo()).await?.0,
+            Call::Lock => self.board.lock(unit, card(1)).await?.0,
+            Call::LockGrants => self.access.lock_grants(unit).await?,
+            Call::Live => self.access.live(unit, &[]).await?.0,
+            Call::Fence => self.flow.fence(unit, self.lease).await?,
+            Call::Now => self.board.now(unit).await?.0,
+            Call::Append => self.board.append(unit, &[creation(1)]).await?.0,
+            Call::KeepReceipt => {
+                let command = Command::samples().swap_remove(0);
+                let receipt = Receipt::samples().swap_remove(0);
+                self.board
+                    .keep_receipt(unit, actor, &key, card(1), &command, &receipt)
+                    .await?
+            }
+        };
+        Ok(unit)
+    }
+
+    /// Begins a unit and makes the calls of `steps` in it, in turn. Where one is not done, answers the fault instead, which names it and the call before it.
+    async fn unit<'a>(&self, steps: impl Iterator<Item = &'a Step>) -> Result<Transaction, String> {
+        let mut unit = self.board.begin().await.unwrap();
+        let mut before = "begin";
+        for step in steps {
+            let made = self.call(unit, step.call).await;
+            unit = made.map_err(|unmet| {
+                let (name, said) = (step.name, unmet.said());
+                format!("`{name}` right after `{before}`, which comes before it, {said}")
+            })?;
+            before = step.name;
+        }
+        Ok(unit)
+    }
+
+    /// Makes in one unit what `earlier` and `later` need, then `later`, then `earlier`, and answers the fault where `earlier` is not `Misused` then.
+    async fn turned_round(&self, earlier: &Step, later: &Step) -> Result<(), String> {
+        let needed = ORDER
+            .iter()
+            .filter(|step| earlier.needs.contains(&step.call) || later.needs.contains(&step.call));
+        let unit = self.unit(needed.chain([later])).await?;
+        let said = match self.call(unit, earlier.call).await {
+            Err(Unmet::Misused(_)) => return Ok(()),
+            Err(unmet) => unmet.said(),
+            Ok(_) => "is let through".to_owned(),
+        };
+        let (earlier, later) = (earlier.name, later.name);
+        Err(format!(
+            "`{earlier}` right after `{later}`, which comes after it, {said}"
+        ))
+    }
+}
+
+/// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
+///
+/// The time before the head, `now` before `append`, is held by the whole unit alone: turned round, `append` is `Misused` for the time that it lacks, whatever the order.
+///
+/// Scenario: a policy names the board `fo`, and a lease is claimed. For each two calls side by side in the order, but `now` and `append`, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card 1, the grants and the tokens, is fenced for the lease under the fleet's lock, reads the time, creates the card under the head's, and keeps the key's receipt.
+///
+/// Expected behavior:
+/// - each earlier call made after the later is `Misused`, and no call before the two is;
+/// - each call of the last unit is done, and the unit is kept.
+#[tokio::test]
+async fn the_three_stores_take_a_units_locks_in_one_order() {
+    let both = Both::create().await;
+    let stores = Stores::of(&both).await;
+
+    let mut faults = Vec::new();
+    for pair in ORDER.windows(2) {
+        let (earlier, later) = (&pair[0], &pair[1]);
+        if !later.needs.contains(&earlier.call) {
+            faults.extend(stores.turned_round(earlier, later).await.err());
+        }
+    }
+    match stores.unit(ORDER.iter()).await {
+        Ok(unit) => stores.board.finish(unit).await.unwrap(),
+        Err(fault) => faults.push(fault),
+    }
+    both.remove().await;
+
+    assert_eq!(faults, Vec::<String>::new());
+}
+
+/// No store's step passes for another's: a fenced unit has not locked the tokens, and a unit that read its time is not fenced. These two are held apart from the order, since two steps of one rank keep it: with the tokens' rank equal to the fleet's, or the fence's to the time's, no call would come out of order, but a call that asks whether the one step was taken would be let through by the other.
+///
+/// Scenario: a lease is claimed. A unit is fenced for it, and keeps a token, having locked no tokens; another unit reads its time, and asks for the engine's place, having no fence.
+///
+/// Expected behavior:
+/// - the token is `Misused`;
+/// - the place is `Misused`.
+#[tokio::test]
+async fn a_fence_locks_no_tokens_and_the_time_is_no_fence() {
+    let both = Both::create().await;
+    let stores = Stores::of(&both).await;
+    let laptop = TokenType::Laptop;
+    let hash = Token::made(laptop, &both.organisation, &[7; 32]).hash();
+
+    let unit = stores.board.begin().await.unwrap();
+    let unit = stores.flow.fence(unit, stores.lease).await.unwrap();
+    let kept = stores
+        .access
+        .keep_token(unit, &hash, ActorId::numbered(1), laptop)
+        .await
+        .err();
+    let unit = stores.board.begin().await.unwrap();
+    let (unit, _) = stores.board.now(unit).await.unwrap();
+    let place = stores.flow.place(unit).await.err();
+    both.remove().await;
+
+    assert!(
+        matches!(kept, Some(access_ports::Failure::Misused(_))),
+        "a token kept after the fence alone: {kept:?}"
+    );
+    assert!(
+        matches!(place, Some(flow_ports::Failure::Misused(_))),
+        "the place read after the time alone: {place:?}"
+    );
+}
