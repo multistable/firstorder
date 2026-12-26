@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that stands in for the real one when a test makes calls, answers them and keeps them, written once: the crate hands it up under the feature `testing`, for its own tests and the command line's. The command line's default program carries a server of its own that no test calls, since it must be a static.
+//! The server that stands in for the real one when a test makes calls, answers them and keeps them, written once: the crate hands it up under the feature `testing`, for its own tests, the command line's and the program's. The command line's default program carries a server of its own that no test calls, since it must be a static.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
 use serde_json::{Value, json};
+use wire::Code;
 
 use crate::{Call, Response, Stop, Transport};
+
+/// Returns the answer of a server whose body is `body`, with `usage` as what the client says where that is no envelope.
+#[must_use]
+pub fn response(body: Vec<u8>) -> Response {
+    Response {
+        body,
+        unread: Stop::new(Code::Usage, "No envelope.", "Mend the address."),
+    }
+}
 
 /// A server that answers each call with the next of its answers, in their order, and keeps each call that it was given, written as JSON. Called once more than it has answers, it refuses with `bug`.
 pub struct Answering {

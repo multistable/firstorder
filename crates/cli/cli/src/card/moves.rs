@@ -6,7 +6,7 @@ use wire::board::{CommentId, Committed, Move, Role};
 use wire::{Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
-use crate::card::{Made, Sending, refusing, roles};
+use crate::card::{Made, Sending, Unsent, refusing, roles};
 use crate::commands::{Command, Effect};
 use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread};
 
@@ -63,9 +63,12 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     };
     sending.sent(program, |_| {
         let cites = given.value("--cites").map(str::parse::<CommentId>);
-        let cites = cites.transpose().map_err(refusing(
+        let refusing = refusing(
             "Give `--cites` the id of a comment on the card, as its card view lists it under `comments`.",
-        ))?;
+        );
+        let cites = cites
+            .transpose()
+            .map_err(|refusal| Unsent::Look(refusing(refusal)))?;
         Ok(Made {
             command: wire::board::Command::Move(Move { to, cites }),
             ids: Vec::new(),
