@@ -3,7 +3,6 @@
 //!
 //! The file may be absent, and so may each table and each key of it: a limit that the policy does not say is its type's default, which is said there alone. What a limit means is the page's of the context that judges by it: the least that a turn may start with is flow's, which `docs/spec/flow.md` states.
 
-use serde::de::Error;
 use serde::{Deserialize, Deserializer};
 
 use crate::flow::UsdMicros;
@@ -55,13 +54,9 @@ impl Default for LeastToStart {
 }
 
 impl<'de> Deserialize<'de> for LeastToStart {
-    /// Reads the amount as a policy file writes one, and refuses an amount of nothing.
+    /// Reads the amount as a policy file writes one, which is more than nothing.
     fn deserialize<D: Deserializer<'de>>(written: D) -> Result<Self, D::Error> {
-        Self::new(dollars(written)?).ok_or_else(|| {
-            D::Error::custom(
-                "The least that a turn may start with is more than nothing: write at least one cent, `\"0.01\"`.",
-            )
-        })
+        dollars(written).map(Self)
     }
 }
 
