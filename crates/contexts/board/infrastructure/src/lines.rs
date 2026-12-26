@@ -218,6 +218,18 @@ pub(crate) fn seq(seq: i64) -> Result<Seq, Failure> {
         .ok_or_else(|| Failure::Corrupt(format!("The `seq` {seq} is no line's number.")))
 }
 
+/// Returns the head that a column holds: none where it is 0, the head of a log that holds no line.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is neither 0 nor a line's number, as [`seq`] says.
+pub(crate) fn head(number: i64) -> Result<Option<Seq>, Failure> {
+    match number {
+        0 => Ok(None),
+        number => seq(number).map(Some),
+    }
+}
+
 /// Returns the name of the door `via`, as a row keeps it and the published language writes it.
 ///
 /// # Errors

@@ -45,7 +45,7 @@ fn each_command_to_a_card_takes_the_revision_and_the_key() {
 /// Expected behavior:
 /// - each makes one call: its card, its command with each argument that its line gives, its key, and the revision expected, or none;
 /// - a link carries the id that its key makes, and prints it;
-/// - each prints its card, its arguments, the revision where the line expects one, and its key, exits 0, and offers `card show` of its card first.
+/// - each prints its card, its arguments, the comment that a move cites and the target of a link among them, the revision where the line expects one, and its key, exits 0, and offers `card show` of its card first.
 #[test]
 fn a_command_to_a_card_carries_and_prints_what_its_line_says() {
     let comment = "00000000-0000-0000-0000-000000000007";
@@ -63,7 +63,7 @@ fn a_command_to_a_card_carries_and_prints_what_its_line_says() {
             format!("card move --key k5 --expect 3 ABC-1 done --cites {comment}"),
             json!({"command": "move", "args": {"to": "done", "cites": comment}}),
             ("k5", Value::from(3)),
-            json!({"card": "ABC-1", "to": "done", "expect": 3, "key": "k5"}),
+            json!({"card": "ABC-1", "to": "done", "cites": comment, "expect": 3, "key": "k5"}),
         ),
         (
             "card link ABC-1 --kind pull --address example/widgets#12 --expect 4".to_owned(),
@@ -73,7 +73,14 @@ fn a_command_to_a_card_carries_and_prints_what_its_line_says() {
                 "target": {"form": "address", "locator": "example/widgets#12"},
             }}),
             ("k1", Value::from(4)),
-            json!({"card": "ABC-1", "kind": "pull", "link": first_link, "expect": 4, "key": "k1"}),
+            json!({
+                "card": "ABC-1",
+                "kind": "pull",
+                "target": {"form": "address", "locator": "example/widgets#12"},
+                "link": first_link,
+                "expect": 4,
+                "key": "k1",
+            }),
         ),
         (
             format!("card link --card {other} --kind duplicate --key k2 ABC-1"),
@@ -83,7 +90,13 @@ fn a_command_to_a_card_carries_and_prints_what_its_line_says() {
                 "target": {"form": "card", "locator": other},
             }}),
             ("k2", Value::Null),
-            json!({"card": "ABC-1", "kind": "duplicate", "link": second_link, "key": "k2"}),
+            json!({
+                "card": "ABC-1",
+                "kind": "duplicate",
+                "target": {"form": "card", "locator": other},
+                "link": second_link,
+                "key": "k2",
+            }),
         ),
     ];
 
@@ -99,42 +112,59 @@ fn a_command_to_a_card_carries_and_prints_what_its_line_says() {
     }
 }
 
-/// A command to one card whose line does not read is refused by its key first, then by its own words, and then by the revision that it expects, printing its card and its own arguments alone, before any call.
+/// A command to one card whose line does not read is refused by its key first, then by its own words, and then by the revision that it expects, printing each argument of its line as it was typed, before any call.
 ///
 /// Scenario: a move and a link are each given a key that is none, a word of their own that does not read, a comment's id or a card's id, and the revision 0; then the same with no key; then with no key and their own words mended; run against a server that answers nothing.
 ///
 /// Expected behavior:
 /// - each is refused `bad_key`, then `bad_ref`, then `usage`;
-/// - each prints the card and the role, or the card and the kind, and no key, link or revision;
+/// - each prints the card, the role or the kind and the target, and the comment cited, the revision and the key where its line gives them, as they were typed; and no key and no link that the run would have made;
 /// - no call is made.
 #[test]
 fn a_command_to_a_card_is_refused_by_its_key_then_its_words_then_its_revision() {
     let server = recording(Vec::new());
-    let moved = json!({"card": "ABC-1", "to": "done"});
-    let linked = json!({"card": "ABC-1", "kind": "duplicate"});
+    let moved = json!({"card": "ABC-1", "to": "done", "expect": "0"});
+    let linked = json!({"card": "ABC-1", "kind": "duplicate", "expect": "0"});
+    let given = |args: &Value, more: Value| {
+        let mut args = args.clone();
+        for (name, value) in more.as_object().unwrap() {
+            args[name] = value.clone();
+        }
+        args
+    };
+    let to_card = json!({"form": "card", "locator": "7"});
+    let to_pull = json!({"form": "address", "locator": "example/widgets#12"});
     let link = "card link ABC-1 --kind duplicate --expect 0";
     let lines = [
         (
             "card move ABC-1 done --expect 0 --cites 7 --key é".to_owned(),
             "bad_key",
-            &moved,
+            given(&moved, json!({"cites": "7", "key": "é"})),
         ),
         (
             "card move ABC-1 done --expect 0 --cites 7".to_owned(),
             "bad_ref",
-            &moved,
+            given(&moved, json!({"cites": "7"})),
         ),
         (
             "card move ABC-1 done --expect 0".to_owned(),
             "usage",
-            &moved,
+            moved.clone(),
         ),
-        (format!("{link} --card 7 --key é"), "bad_key", &linked),
-        (format!("{link} --card 7"), "bad_ref", &linked),
+        (
+            format!("{link} --card 7 --key é"),
+            "bad_key",
+            given(&linked, json!({"target": to_card, "key": "é"})),
+        ),
+        (
+            format!("{link} --card 7"),
+            "bad_ref",
+            given(&linked, json!({"target": to_card})),
+        ),
         (
             format!("{link} --address example/widgets#12"),
             "usage",
-            &linked,
+            given(&linked, json!({"target": to_pull})),
         ),
     ];
 
@@ -142,7 +172,7 @@ fn a_command_to_a_card_is_refused_by_its_key_then_its_words_then_its_revision() 
         let (_, said) = answered(&line, &server);
 
         assert_eq!(said["error"]["code"], code, "{line}");
-        assert_eq!(&said["args"], args, "{line}");
+        assert_eq!(said["args"], args, "{line}");
     }
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
