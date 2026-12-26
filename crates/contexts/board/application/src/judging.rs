@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command is judged by that its caller holds: the policy's number, and what the policy states of the boards, the tags, the engineers and the people, as ids.
+//! What a command is judged by that its caller holds: the policy's number, and what the policy states of the boards, the tags, the engineers and the people, as ids, the first owner among them.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use board_domain::{Author, Card, Declared, Engineer, Gate, Given};
+use board_domain::{Author, Card, Channel, Declared, Engineer, Gate, Given, OwnedBy};
 use board_ports::Facts;
 use wire::Open;
 use wire::access::Role as PersonRole;
-use wire::board::{ActorId, BoardId, PolicyNumber, TagName, Via};
+use wire::board::{ActorId, BoardId, ChannelId, PolicyNumber, TagName, Via};
 use wire::policy::Board;
 
 /// What a command is judged by besides its card, its caller and the given facts that the store reads: the policy that judges it, as its caller holds it, with ids throughout. Each line that the command writes carries the policy's number.
@@ -24,6 +24,8 @@ pub struct Judging {
     pub engineers: Vec<Engineer>,
     /// The role (of a person) of each person of the policy.
     pub roles: BTreeMap<ActorId, PersonRole>,
+    /// The first person whom the policy lists as an owner, access's role, and who has an actor: until a board records a channel of its own, they own the channel `direct` of each. Absent where no owner has an actor.
+    pub first_owner: Option<ActorId>,
 }
 
 impl Judging {
@@ -32,7 +34,7 @@ impl Judging {
         self.boards.iter().find(|board| &board.id == id)
     }
 
-    /// Returns the given facts of a decision on `board`: the policy's, the store's `facts`, the number that the board's next card takes, and the author of the cited words.
+    /// Returns the given facts of a decision on `board`: the policy's, the board's one channel, `direct`, whose rule gives a card to its reporter, the people who may own a card, the store's `facts`, the number that the board's next card takes, and the author of the cited words.
     pub(crate) fn given(
         &self,
         board: &Board,
@@ -42,6 +44,17 @@ impl Judging {
     ) -> Given {
         Given {
             board: board.clone(),
+            channels: vec![Channel {
+                id: ChannelId::direct(),
+                owner: self.first_owner,
+                owned_by: OwnedBy::Reporter,
+            }],
+            may_own: self
+                .roles
+                .iter()
+                .filter(|(_, role)| may_own(**role))
+                .map(|(actor, _)| *actor)
+                .collect(),
             tags: self.tags.clone(),
             from_reporter: facts.from_reporter,
             number,
@@ -63,6 +76,14 @@ impl Judging {
             Open::Known(Via::Extension) => Author::Extension,
             Open::Known(Via::Engine) => Author::Platform,
         }
+    }
+}
+
+/// Returns whether a person of `role` may own a card on a board: whoever has a role but a guest's, on every board, until grants say who may on each.
+const fn may_own(role: PersonRole) -> bool {
+    match role {
+        PersonRole::Owner | PersonRole::Engineer | PersonRole::Reporter => true,
+        PersonRole::Guest => false,
     }
 }
 
