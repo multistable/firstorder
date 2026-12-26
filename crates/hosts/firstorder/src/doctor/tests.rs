@@ -15,7 +15,7 @@ use crate::handed::address;
 use crate::refused::parts;
 use crate::unreached::NOWHERE;
 
-/// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each, in the one organisation that the program serves, whose rows `doctor --replay` reads.
+/// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each, in the organisation that `serve` makes as it starts, whose rows `doctor --replay` reads.
 async fn two_cards() -> Empty {
     let empty = Empty::create().await.unwrap();
     empty

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a request: the actor of the token that it shows, read before the board is touched, and their role under the policy in force.
+//! Who sends a request: the token that it shows, held to the organisation that its address names; the token's actor, read before the board is touched; and their role under the policy in force.
 
-use access_application::{Bearer, NoBearer, TokenType, role};
+use access_application::{Bearer, NoBearer, Token, TokenType, no_organisation, role};
 use wire::access::Caller;
 use wire::{Code, Refusal};
 
@@ -9,27 +9,40 @@ use crate::failed::before_finish;
 use crate::in_force::access_failed;
 use crate::judging::Judging;
 
-/// Returns the bearer of `shown`, the text of a token: its actor and type where the token is live. It reads the token alone, by its hash, outside any unit, and touches nothing of the board.
+/// Returns the token of ours that a request shows as `shown`, whose organisation is the one that `org`, the text of the request's address, names. It asks no store, so whose stores to ask is known from the token that it returns.
 ///
 /// # Errors
 ///
-/// `not_signed_in` where `shown` is none, no token of ours, or one that the store does not keep; `token_ended` where it has ended, by the database's clock; `busy` or `bug` where access's store failed.
+/// `not_signed_in` where `shown` is none or no token of ours, whatever `org` is; `no_organisation` where it is a token of ours and `org` is not its organisation's id.
+pub fn token_at(org: &str, shown: Option<&str>) -> Result<Token, Box<Refusal>> {
+    access_application::token_at(org, shown).map_err(refused)
+}
+
+/// Returns the bearer of `token`: its actor and type where the token is live. It reads the token alone, by its hash, outside any unit, and touches nothing of the board.
+///
+/// # Errors
+///
+/// `not_signed_in` where the store does not keep the token; `token_ended` where it has ended, by the database's clock; `no_organisation` where it is a token of another organisation than the store's; `busy` or `bug` where access's store failed.
 pub async fn bearer<A: access_application::Store>(
     access: &A,
-    shown: Option<&str>,
+    token: &Token,
 ) -> Result<Bearer, Box<Refusal>> {
-    match access_application::bearer(access, shown).await {
-        Ok(Ok(bearer)) => Ok(bearer),
-        Ok(Err(NoBearer::Unknown)) => Err(Box::new(Refusal::new(
-            Code::NotSignedIn,
-            "The request shows no token of ours that the program keeps.",
-        ))),
-        Ok(Err(NoBearer::Ended)) => Err(Box::new(Refusal::new(
-            Code::TokenEnded,
-            "The request's token has ended.",
-        ))),
+    match access_application::bearer(access, token).await {
+        Ok(bearer) => bearer.map_err(refused),
         Err(failure) => Err(Box::new(before_finish(access_failed(failure)))),
     }
+}
+
+/// Returns the refusal of a request that has no bearer, for the reason `why`.
+fn refused(why: NoBearer) -> Box<Refusal> {
+    Box::new(match why {
+        NoBearer::Unknown => Refusal::new(
+            Code::NotSignedIn,
+            "The request shows no token of ours that the program keeps.",
+        ),
+        NoBearer::Elsewhere => no_organisation(),
+        NoBearer::Ended => Refusal::new(Code::TokenEnded, "The request's token has ended."),
+    })
 }
 
 /// Returns the caller that `bearer` is under `judging`: a laptop's token is the person whose machine it is, with the role that the policy in force gives their address, and a guest's where it lists them not.
