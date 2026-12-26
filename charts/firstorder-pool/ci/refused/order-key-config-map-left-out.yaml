@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# The key of work orders from no ConfigMap.
+# Helm says: at '/orderKey': missing property 'configMap'
+orderKey:
+  configMap: null
