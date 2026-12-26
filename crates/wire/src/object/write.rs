@@ -12,7 +12,7 @@ use crate::object::{Etag, Id, ManagedBy, Object};
 use crate::{Code, Location, Problem, Problems, Refusal};
 
 /// The fields of an object that are the server's own: a write may carry them, and they are dropped.
-const SERVERS: [&str; 4] = ["etag", "generation", "defaults", "status"];
+const SERVERS: &[&str] = &["etag", "generation", "defaults", "status"];
 
 /// A client's write of an object, as its body is read.
 #[derive(Clone, Debug, PartialEq, Eq)]

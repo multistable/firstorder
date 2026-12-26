@@ -23,6 +23,8 @@ LC_MAIN = 0x80000028
 LC_BUILD_VERSION = 0x32
 LC_VERSION_MIN_MACOSX = 0x24
 PLATFORM_MACOS = 1
+# The bytes of a load command's own first two fields: its kind and its size.
+COMMAND_HEAD = 8
 # The older commands by which a binary states that it is for another system of Apple's.
 LC_VERSION_MIN_OTHER = (0x25, 0x2F, 0x30)
 
@@ -52,16 +54,17 @@ def load_commands(binary: bytes, count: int) -> Iterator[tuple[int, int]]:
     offset = 32
     for _ in range(count):
         command, size = struct.unpack_from("<II", binary, offset)
-        if size < 8:
-            raise ValueError(
+        if size < COMMAND_HEAD:
+            why = (
                 f"the program holds a load command whose stated size is {size}, "
-                "and one is 8 bytes or more: its own first two fields"
+                f"and one is {COMMAND_HEAD} bytes or more: its own first two fields"
             )
+            raise ValueError(why)
         yield command, offset
         offset += size
 
 
-def macos_binary(binary: bytes) -> tuple[str, tuple[int, int]]:
+def macos_binary(binary: bytes) -> tuple[str, tuple[int, int]]:  # noqa: C901 -- a branch for each load command read
     """A 64-bit Mach-O program's processor, and the oldest macOS it runs on, as
     major and minor: `minos` of its `LC_BUILD_VERSION`, or `version` of the
     older `LC_VERSION_MIN_MACOSX`, which the linker writes below 10.14. A
@@ -73,12 +76,12 @@ def macos_binary(binary: bytes) -> tuple[str, tuple[int, int]]:
     raised by one that ends before its load commands do, as one does that
     says more commands than it holds."""
     if binary[:4] != struct.pack("<I", MACH_O_64):
-        raise ValueError("the program is not a 64-bit Mach-O file")
+        why = "the program is not a 64-bit Mach-O file"
+        raise ValueError(why)
     _, cputype, _, kind, commands = struct.unpack_from("<IIiII", binary)
     if kind != MH_EXECUTE:
-        raise ValueError(
-            f"the program is a Mach-O file that is no program: its file type is {kind}"
-        )
+        why = f"the program is a Mach-O file that is no program: its file type is {kind}"
+        raise ValueError(why)
     oldest, start = None, None
     segments: list[tuple[int, int, int]] = []
     for command, offset in load_commands(binary, commands):
@@ -90,30 +93,30 @@ def macos_binary(binary: bytes) -> tuple[str, tuple[int, int]]:
         elif command == LC_BUILD_VERSION:
             system, oldest = struct.unpack_from("<II", binary, offset + 8)
             if system != PLATFORM_MACOS:
-                raise ValueError(
+                why = (
                     "the program is built for another system of Apple's than macOS: "
                     f"its platform is {system}"
                 )
+                raise ValueError(why)
         elif command == LC_VERSION_MIN_MACOSX:
             oldest = struct.unpack_from("<I", binary, offset + 8)[0]
         elif command in LC_VERSION_MIN_OTHER:
-            raise ValueError(
+            why = (
                 "the program is built for another system of Apple's than macOS: "
                 f"it holds the load command {command:#x}"
             )
+            raise ValueError(why)
     if any(held_from + held > len(binary) for held_from, held, _ in segments):
         raise ValueError(CUT_SHORT)
     if start is None or not any(
         protection & VM_PROT_EXECUTE and held_from <= start < held_from + held
         for held_from, held, protection in segments
     ):
-        raise ValueError(
-            "the program starts nowhere: no `LC_MAIN` names a place in a segment that is run"
-        )
+        why = "the program starts nowhere: no `LC_MAIN` names a place in a segment that is run"
+        raise ValueError(why)
     if oldest is None:
-        raise ValueError(
-            "the program states the oldest macOS it runs on in no load command read here"
-        )
+        why = "the program states the oldest macOS it runs on in no load command read here"
+        raise ValueError(why)
     return MACH_O_CPUS.get(cputype, hex(cputype)), (oldest >> 16, (oldest >> 8) & 0xFF)
 
 
@@ -127,20 +130,23 @@ def linux_binary(binary: bytes) -> tuple[str, bool]:
     or its `e_entry` lies in no loaded segment that is run. `struct.error` is
     raised by one that ends before its header does."""
     if binary[:6] != b"\x7fELF\x02\x01":
-        raise ValueError("the program is not a 64-bit little-endian ELF file")
+        why = "the program is not a 64-bit little-endian ELF file"
+        raise ValueError(why)
     system, kind, machine = struct.unpack_from("<B8xHH", binary, 7)
     if system not in ELF_SYSTEMS:
-        raise ValueError(
-            f"the program is an ELF file of another system than Linux: its `EI_OSABI` is {system}"
-        )
+        why = f"the program is an ELF file of another system than Linux: its `EI_OSABI` is {system}"
+        raise ValueError(why)
     if kind not in ELF_PROGRAMS:
-        raise ValueError(f"the program is an ELF file that is no program: its `e_type` is {kind}")
+        why = f"the program is an ELF file that is no program: its `e_type` is {kind}"
+        raise ValueError(why)
     start, table, sections = struct.unpack_from("<QQQ", binary, 0x18)
     size, count, row, rows = struct.unpack_from("<HHHH", binary, 0x36)
     if sections + row * rows > len(binary):
-        raise ValueError("the program is cut short: its table of sections ends past the file's end")
+        why = "the program is cut short: its table of sections ends past the file's end"
+        raise ValueError(why)
     if table + size * count > len(binary):
-        raise ValueError("the program is cut short: its table of segments ends past the file's end")
+        why = "the program is cut short: its table of segments ends past the file's end"
+        raise ValueError(why)
     # A segment's kind, flags, place in the file, address, size in the file and size loaded.
     segments = [
         struct.unpack_from("<IIQQ8xQQ", binary, table + index * size) for index in range(count)
@@ -152,9 +158,8 @@ def linux_binary(binary: bytes) -> tuple[str, bool]:
         flags & PF_X and address <= start < address + space
         for flags, _, address, _, space in loaded
     ):
-        raise ValueError(
-            "the program starts nowhere: its `e_entry` lies in no loaded segment that is run"
-        )
+        why = "the program starts nowhere: its `e_entry` lies in no loaded segment that is run"
+        raise ValueError(why)
     interpreter = any(segment[0] == PT_INTERP for segment in segments)
     return ELF_MACHINES.get(machine, hex(machine)), not interpreter
 
@@ -215,7 +220,7 @@ def mach_o_main(start: int = START) -> bytes:
     return struct.pack("<IIQQ", LC_MAIN, 24, start, 0)
 
 
-def elf(
+def elf(  # noqa: PLR0913 -- a keyword for each field of the header that a case plants a fault in
     cpu: str,
     segments: list[bytes],
     *,
@@ -293,7 +298,7 @@ def unmet(platform: Platform, binary: bytes) -> str | None:
     if not static:
         return "the program loads a C library, and its tags promise that it runs with any"
     unmet_tags = (tag_unmet(tag, target, cpu, oldest) for tag in platform["wheel"])
-    return next((said for said in unmet_tags if said), None)
+    return next((said for said in unmet_tags if said is not None), None)
 
 
 def tag_unmet(tag: str, target: str, cpu: str, oldest: tuple[int, int] | None) -> str | None:

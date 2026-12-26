@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# What a store is made from: the parameters of `new` of a type whose name ends in `Store`. ORG-001
+# says what they may be, and ORG-002 passes what stands among them, so that one fault is one finding.
+id: store-made-from
+language: rust
+rule:
+  kind: parameters
+  inside:
+    kind: function_item
+    has: { field: name, regex: '^new$' }
+    inside:
+      kind: declaration_list
+      inside: { kind: impl_item, has: { field: type, regex: '^([^<]*::)?[A-Za-z0-9_]*Store(<[\s\S]*>)?$' } }
