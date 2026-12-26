@@ -4,14 +4,17 @@
 #[cfg(test)]
 mod kinds;
 #[cfg(test)]
+mod measures;
+#[cfg(test)]
+mod moves;
+#[cfg(test)]
 mod older;
 
-use std::num::{NonZeroU16, NonZeroU64};
+use std::num::NonZeroU16;
 
-use firstorder_wire::board::{Bytes, CardMoved, GREATEST_EXACT, Seq, Why};
+use firstorder_wire::Sample;
+use firstorder_wire::board::CardMoved;
 use firstorder_wire::log::{Entry, Event};
-use firstorder_wire::{Sample, Time};
-use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, admits, bare, definition, open_fields, schema};
@@ -248,37 +251,6 @@ fn a_line_has_a_whole_spot_or_none() {
     assert_eq!(serde_json::to_value(&read).unwrap(), install);
 }
 
-/// A move is written with the platform's code, with a citation, or with neither, and one with both is refused when it is read.
-///
-/// Scenario: the three sample moves are written, one on each ground; then a move with both the platform's code and a citation is read.
-///
-/// Expected behavior:
-/// - the platform's move is written with `why` alone, the cited one with `cites` alone, and the mover's own with neither;
-/// - the move with both is not read.
-#[test]
-fn a_move_is_written_with_its_one_ground() {
-    let written: Vec<String> = CardMoved::samples()
-        .iter()
-        .map(|moved| serde_json::to_string(moved).unwrap())
-        .collect();
-    let both = json!({
-        "from": "working",
-        "to": "needs_person",
-        "why": "handed_on",
-        "cites": "00000000-0000-0000-0000-000000000015",
-    });
-
-    assert_eq!(
-        written,
-        [
-            r#"{"from":"waiting_for_yes","to":"waiting_to_start","why":"accepted"}"#,
-            r#"{"from":"waiting_for_yes","to":"dropped","cites":"00000000-0000-0000-0000-000000000015"}"#,
-            r#"{"from":"working","to":"needs_person"}"#,
-        ]
-    );
-    assert!(serde_json::from_value::<CardMoved>(both).is_err());
-}
-
 /// A reader keeps a value of a set that may grow that it does not know, and writes it back as it came.
 ///
 /// Scenario: in each sample entry, each value of a set that may grow, in the entry and in its payload, is in turn replaced by `newer`, which no program knows, and by the number 5; then the entry is read and written again.
@@ -422,80 +394,4 @@ fn each_kind_is_listed_with_its_v_which_no_entry_publishes() {
     }
     assert_eq!(root["properties"].get("v"), None);
     assert!(written().iter().all(|entry| entry.get("v").is_none()));
-}
-
-/// A line's number is made from 1 to 2^53 − 1, a size up to 2^53 − 1, and an instant passes to and from jiff's.
-///
-/// Scenario: a line's number is made from 0, from 3, and at 2^53 − 1 and past it; a size at 2^53 − 1 and past it; an instant is made from jiff's instant and turned back.
-///
-/// Expected behavior:
-/// - 0 makes none, and 3 makes the number 3, which is written `3`;
-/// - 2^53 − 1 makes a number and a size, and 2^53 makes neither;
-/// - the instant comes back as it went, and is written `2026-12-19T08:00:00Z`.
-#[test]
-fn a_seq_and_a_size_are_made_within_their_bounds_and_a_time_passes_to_and_from_jiff() {
-    let at = Timestamp::constant(1_797_667_200, 0);
-    let seq = Seq::new(3).unwrap();
-    let time = Time::from(at);
-
-    assert_eq!(Seq::new(0), None);
-    assert_eq!(seq.get(), NonZeroU64::new(3).unwrap());
-    assert_eq!(serde_json::to_value(seq).unwrap(), json!(3));
-    assert_eq!(
-        Seq::new(GREATEST_EXACT).map(Seq::get),
-        NonZeroU64::new(GREATEST_EXACT)
-    );
-    assert_eq!(Seq::new(GREATEST_EXACT + 1), None);
-    assert_eq!(
-        Bytes::new(GREATEST_EXACT).map(Bytes::get),
-        Some(GREATEST_EXACT)
-    );
-    assert_eq!(Bytes::new(GREATEST_EXACT + 1), None);
-    assert_eq!(Timestamp::from(time), at);
-    assert_eq!(
-        serde_json::to_value(time).unwrap(),
-        json!("2026-12-19T08:00:00Z")
-    );
-}
-
-/// A wait is measured between two instants in whole seconds, either way round.
-///
-/// Scenario: a card is closed at one instant; the wait is measured from it to a day and half a second later, and from that later instant back to it.
-///
-/// Expected behavior:
-/// - forward, the wait is 86 400 seconds, the half second dropped;
-/// - backward, it is −86 400.
-#[test]
-fn a_wait_is_measured_in_whole_seconds_either_way_round() {
-    let closed = Time::from(Timestamp::constant(1_797_667_200, 0));
-    let later = Time::from(Timestamp::constant(1_797_753_600, 500_000_000));
-
-    assert_eq!(later.seconds_since(closed), 86_400);
-    assert_eq!(closed.seconds_since(later), -86_400);
-}
-
-/// Each code of the platform's moves is named as an entry writes it.
-///
-/// Scenario: each code that the contract of events knows is read, asked its name, and written.
-///
-/// Expected behavior:
-/// - each code's name is the text that it was read from, and that it is written as;
-/// - the contract knows sixteen codes.
-#[test]
-fn each_code_of_the_platforms_moves_is_named_as_an_entry_writes_it() {
-    let contract = schema(EVENTS);
-    let known: Vec<&str> = contract["$defs"]["Why"]["examples"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(Value::as_str)
-        .collect();
-
-    for written in &known {
-        let why: Why = serde_json::from_value(json!(written)).unwrap();
-
-        assert_eq!(why.name(), *written);
-        assert_eq!(serde_json::to_value(why).unwrap(), json!(written));
-    }
-    assert_eq!(known.len(), 16);
 }
