@@ -16,7 +16,7 @@ use crate::lookups;
 ///
 /// # Errors
 ///
-/// `bad_ref` where `named` is neither an id nor a key; `not_found` where no card has it; `newer_card` where the card holds a line that a newer program wrote; and `busy` or `bug` where the store failed, as a read before a unit's end answers.
+/// `bad_ref` where `named` is neither an id nor a key; `no_card` where no card has it; `newer_card` where the card holds a line that a newer program wrote; and `busy` or `bug` where the store failed, as a read before a unit's end answers.
 pub async fn card_named<S: Store>(
     store: &S,
     judging: &Judging,
@@ -54,9 +54,9 @@ pub async fn card_named<S: Store>(
 ///
 /// # Errors
 ///
-/// `bug` where the policy states no board of the card's prefix's, since each card's board was stated when it was created.
+/// `bug` where the policy states no board of the card's, since each card's board was stated when it was created.
 pub fn view(card: Card, judging: &Judging, caller: &Caller) -> Result<CardView, Box<Refusal>> {
-    let Some(board) = judging.boards.iter().find(|board| board.id == card.board) else {
+    let Some(board) = judging.board(&card.board) else {
         return Err(Box::new(before_finish(Failure::Corrupt(format!(
             "The card `{}` is on the board `{}`, which the policy in force does not state.",
             card.id, card.board
