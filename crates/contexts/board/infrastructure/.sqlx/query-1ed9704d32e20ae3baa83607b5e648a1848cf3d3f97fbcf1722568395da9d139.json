@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT seq, card, revision,\n            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-10 04:00:54.775808+00'\n                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,\n            actor, via, kind, v, body, policy, cause,\n            encode(prev, 'hex') AS prev, encode(digest, 'hex') AS \"digest!\", salt\n        FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3",
+  "query": "SELECT seq, card, revision,\n            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'\n                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,\n            actor, via, kind, v, body, policy, cause,\n            encode(prev, 'hex') AS prev, encode(digest, 'hex') AS \"digest!\", salt\n        FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -167,5 +167,5 @@
       false
     ]
   },
-  "hash": "08f1a9809a0d8f8f2a82c3d71668749a8a0b15f053fce9484f775a666129d063"
+  "hash": "1ed9704d32e20ae3baa83607b5e648a1848cf3d3f97fbcf1722568395da9d139"
 }

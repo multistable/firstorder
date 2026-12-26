@@ -56,13 +56,15 @@ pub(crate) async fn chained(
 ) -> Result<Chained, Failure> {
     let org = database.key().as_str();
     let mut reading = database.begin().await.map_err(read)?;
-    // From the log's start every row is read, one whose number is below 1 among them. The
-    // instant is the first that microseconds in a `bigint` do not reach, and Postgres holds
-    // later ones: a row that carries one is no line, and does not fail the whole read.
+    // From the log's start every row is read, one whose number is below 1 among them.
+    // Microseconds in a `bigint` end in January of the year 294247, and Postgres holds later
+    // times: a row that carries one is no line, and does not fail the whole read. The bound
+    // stands at that year's start, since Postgres rounds the last of them; no line so late
+    // has a digest, so nothing that the check would pass is lost.
     let rows = sqlx::query_as!(
         Row,
         r#"SELECT seq, card, revision,
-            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-10 04:00:54.775808+00'
+            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
                 THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
             actor, via, kind, v, body, policy, cause,
             encode(prev, 'hex') AS prev, encode(digest, 'hex') AS "digest!", salt
