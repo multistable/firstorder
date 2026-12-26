@@ -7,7 +7,10 @@ use firstorder_board_domain::chain::{
     KeptLine, LineDigest, NoCanonicalText, canonical_text, digest, verify,
 };
 
-use super::{changed, kept, run, whole, written};
+use wire::board::Spot;
+
+use super::{changed, kept, run, spot, whole, written};
+use crate::fixtures::id;
 
 /// Returns the canonical text of `payload`, as the first example's with it in place shows it.
 fn canonical(payload: &str) -> Result<String, NoCanonicalText> {
@@ -23,7 +26,7 @@ fn canonical(payload: &str) -> Result<String, NoCanonicalText> {
 
 /// Each of three lines has the canonical text and the digest that other programs than this one gave it, and the three are a chain that holds.
 ///
-/// Scenario: an organisation's first three lines, as a store keeps them, each after the one before: a card's creation, a comment on it, and a line of a kind that this program does not know, which names no card. Their texts and digests are read from `chain.txt`, whose head says which programs made them.
+/// Scenario: an organisation's first three lines, as a store keeps them, each after the one before: a card's creation, a comment on it, and a line of a kind that this program does not know, which names no card, by an actor whose id holds letters. Their texts and digests are read from `chain.txt`, whose head says which programs made them.
 ///
 /// Expected behavior:
 /// - each line's canonical text is the one in the file, to the byte;
@@ -39,6 +42,35 @@ fn each_example_has_the_text_and_the_digest_that_other_programs_gave_it() {
         assert_eq!(digest(&chained.line, prev), Ok(digested));
     }
     assert_eq!(verify(None, &run, &BTreeSet::new()), Ok(whole(&run[2], 0)));
+}
+
+/// An id is written in lower case, a card's as an actor's.
+///
+/// Scenario: the first example, on a card and by an actor whose ids each hold every letter of a hexadecimal digit.
+///
+/// Expected behavior:
+/// - the canonical text names each with its letters in lower case.
+#[test]
+fn an_id_is_written_in_lower_case() {
+    let line = KeptLine {
+        spot: Some(Spot {
+            card: id(0x00fe_dcba),
+            ..spot(1)
+        }),
+        actor: id(0x00ab_cdef),
+        ..kept()[0]
+    };
+
+    let text = canonical_text(&line, None).unwrap();
+
+    assert!(
+        text.contains(r#""card":"00000000-0000-0000-0000-000000fedcba""#),
+        "{text}"
+    );
+    assert!(
+        text.contains(r#""actor":"00000000-0000-0000-0000-000000abcdef""#),
+        "{text}"
+    );
 }
 
 /// A payload has one canonical text, however a store wrote its JSON.
@@ -112,7 +144,7 @@ fn a_text_is_written_with_the_escapes_of_the_standard_alone() {
 
 /// A payload that has no canonical text is refused, and never rounded, cut or guessed at.
 ///
-/// Scenario: payloads that are not JSON; that hold a number with a point or an exponent, the zero `-0`, or a number one further from 0 than 2^53 − 1, or past what 64 bits hold; that write a name twice in one object, at the top, deeper down or once as an escape; and one nested 128 deep. Beside them, payloads that are next to those and have a text: the numbers at the bound, one name in two objects, and one nested 127 deep.
+/// Scenario: payloads that are not JSON; that hold a number with a point or an exponent, the zero `-0`, or a number one further from 0 than 2^53 − 1, or past what 64 bits hold; that write a name twice in one object, at the top, deeper down or once as an escape; and one nested 128 deep. Beside them, payloads that are next to those and have a text: the numbers at the bound, one name in two objects, a member that is null, and one nested 127 deep.
 ///
 /// Expected behavior:
 /// - each of the first has no canonical text;
@@ -146,6 +178,7 @@ fn a_payload_with_no_canonical_text_is_refused() {
         "9007199254740991",
         "-9007199254740991",
         r#"{"a":{"a":1},"b":[{"a":2}]}"#,
+        r#"{"a":null}"#,
         &deepest,
     ];
 
