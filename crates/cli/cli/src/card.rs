@@ -23,7 +23,7 @@ use crate::card::moves::CARD_MOVE;
 use crate::card::show::CARD_SHOW;
 use crate::commands::Command;
 use crate::describe::{describe, offered};
-use crate::words::Given;
+use crate::words::{Flag, Given};
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
 pub trait Keys {
@@ -35,10 +35,19 @@ pub trait Keys {
     fn fresh(&self) -> Result<CommandKey, Box<Refused>>;
 }
 
-/// Returns what gives a refusal of a reader of the command's words as the command line's own, with `fix`.
+/// Returns what gives a refusal of a reader of the command's words, whose sentence holds none of them, as the command line's own, with `fix`.
 pub(crate) fn refusing(fix: &'static str) -> impl Fn(Refusal) -> Box<Refused> {
     move |refusal| Refused::of(refusal, fix)
 }
+
+/// Returns what gives the refusal of a flag's value that is no id, as the command line's own: `bad_ref`, as its reader's, whose sentence holds the value, and in its place `message`, which names the flag alone; with `fix`.
+pub(crate) fn unread(message: &'static str, fix: &'static str) -> impl Fn(Refusal) -> Box<Refused> {
+    move |_| Refused::new(Code::BadRef, message, fix)
+}
+
+/// `--expect`, the revision that a command expects its card at, which each command to one card takes.
+pub(crate) const EXPECTED: Flag =
+    Flag::valued("--expect").read_by(|word| wire::endpoints::revision(word).is_some());
 
 /// What to do about a key that `--key` gives and that is no key.
 const KEY: &str =
@@ -68,14 +77,12 @@ fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Unsent> {
     let Some(given) = given else {
         return Ok(None);
     };
-    wire::endpoints::revision(given)
-        .map(Some)
-        .ok_or_else(|| {
-            Unsent::Look(Refused::usage(
-                &format!("The value of `--expect`, `{given}`, is no revision: a revision is a whole number from 1."),
-                EXPECT,
-            ))
-        })
+    wire::endpoints::revision(given).map(Some).ok_or_else(|| {
+        Unsent::Look(Refused::usage(
+            "The value of `--expect` is no revision: a revision is a whole number from 1.",
+            EXPECT,
+        ))
+    })
 }
 
 /// Why a command to one card was refused before any call: the refusal of a value of its line, by where its fix sends the caller. A refusal turned into one by `?` is of the line.
@@ -111,7 +118,7 @@ pub(crate) struct Made {
 }
 
 impl Sending<'_> {
-    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints its arguments as they were typed, and no key or id that the run would have made; it offers what its [`Unsent`] says.
+    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints its arguments as [`Command::args`] gives them too, so that no value that its flag's reader does not read is said back, and no key or id that the run would have made; it offers what its [`Unsent`] says.
     pub(crate) fn sent(
         self,
         program: &Program<'_>,
