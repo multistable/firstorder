@@ -225,6 +225,35 @@ fn a_line_that_serve_does_not_take_is_refused() {
     }
 }
 
+/// A `--listen` that is no address is refused with the address that `serve` listens on where none is given, as an example of one and in the fix.
+///
+/// Scenario: `serve` is given a policy's folder and `nowhere` to listen on.
+///
+/// Expected behavior:
+/// - it is refused, exit 2, with a message and a fix that each name `127.0.0.1:7171`;
+/// - it prints the policy's folder and `nowhere`, as they were typed.
+#[test]
+fn an_address_to_listen_on_that_is_none_is_refused_with_the_default_one() {
+    let line = "serve --policy policy --listen nowhere";
+
+    let (exit, text) = answered(line, None, AddressRead::Address);
+
+    let said: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(exit, 2);
+    assert_eq!(
+        said["error"]["message"],
+        "`--listen` takes an address of a host and a port, as `127.0.0.1:7171`, and this one is none."
+    );
+    assert_eq!(
+        said["fix"],
+        "Give `--listen` an address and a port of this machine, or leave it out to listen on `127.0.0.1:7171`."
+    );
+    assert_eq!(
+        said["args"],
+        json!({"policy": "policy", "listen": "nowhere"})
+    );
+}
+
 /// `serve` declares that it writes: it brings its database's tables to the program's shape and keeps the policy that it takes.
 ///
 /// Scenario: the command whose words are `serve` is found among every command.

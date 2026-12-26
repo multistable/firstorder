@@ -2,12 +2,12 @@
 //! `card create`: a new card, made under the run's key, as the server answers it.
 
 use client::{Client, Read};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use wire::board::{BoardId, Committed, Create};
 use wire::{Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
-use crate::card::{again, called, key, moving, refusing, show};
+use crate::card::{called, key, moving, refusing, show};
 use crate::commands::{Command, Effect};
 use crate::words::{Flag, Form, Given, Places, Unread};
 
@@ -27,8 +27,8 @@ pub(crate) const CARD_CREATE: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::required("--title"),
-            Flag::valued("--body"),
+            Flag::required("--title").withheld(),
+            Flag::valued("--body").withheld(),
             Flag::valued("--board"),
             Flag::valued("--key"),
         ],
@@ -37,7 +37,7 @@ pub(crate) const CARD_CREATE: Command = Command {
     run: |program, given, _, _| Answer::of(&answer(program, given)),
 };
 
-/// Answers `card create` with what its form read of the words after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command; the line to run again holds its title and its body as placeholders, since they are a card's words.
+/// Answers `card create` with what its form read of the words after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command; it prints its board and its key, and the card's id, but neither its title nor its body, which are a card's words. A line whose key or whose board does not read, in that order, is refused before the call.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
     let Some(title) = given.value("--title") else {
         return misread(&CARD_CREATE, &Unread::Missing("--title"));
@@ -51,7 +51,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     });
     let (key, board) = match made {
         Ok(made) => made,
-        Err(refused) => return refused.envelope(&CARD_CREATE, Map::new(), None),
+        Err(refused) => return refused.envelope(&CARD_CREATE, CARD_CREATE.args(given), None),
     };
     let card = client::card(&key);
     let create = Create {
@@ -66,13 +66,12 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
         take: None,
         channel: None,
     };
-    let args = Map::from_iter([
-        ("card".to_owned(), Value::from(card.to_string())),
-        ("key".to_owned(), Value::from(key.as_str())),
-    ]);
     let id = card.to_string();
+    let given = given.clone().with("--key", key.as_str());
+    let mut args = CARD_CREATE.args(&given);
+    args.insert("card".to_owned(), Value::from(id.as_str()));
     let created = Client::new(program.transport).create(&create, &key);
-    let again = again(&CARD_CREATE, given, &["--title", "--body"], &key);
     let next = vec![show(&id), moving(&id)];
+    let again = CARD_CREATE.again(&given);
     called(&CARD_CREATE, &id, created, args, next, again)
 }
