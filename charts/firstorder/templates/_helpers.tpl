@@ -71,6 +71,52 @@ resources:
     memory: {{ .memory | quote }}
 {{- end -}}
 
+{{- /* A part's one secret, `.ref`, one key of a Secret that exists: its key alone is mounted
+into the part's pod, as the file `.name` under `firstorder.secrets`, which the program is told. */ -}}
+{{- define "firstorder.secrets" -}}
+/etc/firstorder/secrets
+{{- end -}}
+
+{{- define "firstorder.secret.mount" -}}
+- name: secrets
+  mountPath: {{ include "firstorder.secrets" . }}
+  readOnly: true
+{{- end -}}
+
+{{- define "firstorder.secret.volume" -}}
+- name: secrets
+  secret:
+    secretName: {{ .ref.secret | quote }}
+    items:
+      - key: {{ .ref.key | quote }}
+        path: {{ .name }}
+{{- end -}}
+
+{{- /* Fails the render where the front's secret or the engine's names the key of a Secret that
+another value names too, since one workload would then be given what another holds. Where two
+database roles share one, `firstorder.database.own-logins` says so. */ -}}
+{{- define "firstorder.secrets.own" -}}
+{{- $roles := .Values.database.roles -}}
+{{- $given := list
+  (list "database.roles.migrations.login.password" $roles.migrations.login.password)
+  (list "database.roles.front.login.password" $roles.front.login.password)
+  (list "database.roles.engine.login.password" $roles.engine.login.password)
+  (list "front.deliverySecret" .Values.front.deliverySecret)
+  (list "engine.clientSecret" .Values.engine.clientSecret) -}}
+{{- range $at, $later := $given -}}
+{{- $ref := index $later 1 -}}
+{{- if ge $at 3 -}}
+{{- range $earlier := slice $given 0 $at -}}
+{{- with index $earlier 1 -}}
+{{- if and (eq .secret $ref.secret) (eq .key $ref.key) -}}
+{{- fail (printf "`%s` and `%s` name one key, `%s`, of one Secret, `%s`: each key is given for one thing, to the one workload that holds it" (index $earlier 0) (index $later 0) .key .secret) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* What a part's container has alike: no way to more rights than its user has, no
 capability, and a root that it cannot write, since the program writes no file. */ -}}
 {{- define "firstorder.container" -}}

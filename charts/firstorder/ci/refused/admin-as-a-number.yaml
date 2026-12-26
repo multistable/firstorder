@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A first admin written as a bare number, which no pattern reads, since a pattern judges a string
+# alone.
+# Helm says: at '/organisations/0/admin': got number, want string
+organisations:
+  - id: example
+    admin: 10

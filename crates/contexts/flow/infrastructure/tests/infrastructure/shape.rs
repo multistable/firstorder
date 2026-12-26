@@ -10,39 +10,39 @@ use crate::empty::Empty;
 
 /// The flow's migrations run once on a database, in a history of their own; a history that holds a later migration, which a newer release ran, fits them, and one whose migration has changed since it ran is `Corrupt`.
 ///
-/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 3 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
+/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 4 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
 ///
 /// Expected behavior:
-/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1 and 2, each once;
-/// - the run after the migration 3 succeeds, and the history holds the migrations 1, 2 and 3, each once;
+/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1, 2 and 3, each once;
+/// - the run after the migration 4 succeeds, and the history holds the migrations 1 to 4, each once;
 /// - the last is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
 async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt() {
     let empty = Empty::create().await.unwrap();
 
-    let again = migrate(empty.database()).await;
+    let again = migrate(empty.database(), TestDatabase::ROLES).await;
     let versions = empty.versions().await.unwrap();
     empty
         .kept(
             "CREATE TABLE later (one boolean);
             INSERT INTO flow_migrations (version, description, success, checksum, execution_time)
-            VALUES (3, 'later', true, '\\x03', 1)",
+            VALUES (4, 'later', true, '\\x04', 1)",
         )
         .await
         .unwrap();
-    let beside = migrate(empty.database()).await;
+    let beside = migrate(empty.database(), TestDatabase::ROLES).await;
     let with_later = empty.versions().await.unwrap();
     empty
         .kept("UPDATE flow_migrations SET checksum = '\\x00' WHERE version = 1")
         .await
         .unwrap();
-    let changed = migrate(empty.database()).await;
+    let changed = migrate(empty.database(), TestDatabase::ROLES).await;
     empty.remove().await.unwrap();
 
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1, 2]);
+    assert_eq!(versions, [1, 2, 3]);
     assert_eq!(beside, Ok(()));
-    assert_eq!(with_later, [1, 2, 3]);
+    assert_eq!(with_later, [1, 2, 3, 4]);
     assert_eq!(
         changed,
         Err(Failure::Corrupt(
@@ -66,7 +66,7 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
         .await
         .unwrap();
 
-    let failed = migrate(empty.database()).await;
+    let failed = migrate(empty.database(), TestDatabase::ROLES).await;
     let mut reading = empty.database().begin().await.unwrap();
     let kept: Option<String> = sqlx::query_scalar("SELECT to_regclass('flow_migrations')::text")
         .fetch_one(reading.connection())
@@ -96,8 +96,8 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
     let mut holding = empty.hold_migrations().await.unwrap();
 
     let (first, second, ended) = tokio::join!(
-        migrate(empty.database()),
-        migrate(empty.database()),
+        migrate(empty.database(), TestDatabase::ROLES),
+        migrate(empty.database(), TestDatabase::ROLES),
         async {
             empty.waiting().await;
             let waited = TestDatabase::holds_a_waiter(&mut holding).await;
@@ -109,7 +109,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1, 2]);
+    assert_eq!(versions, [1, 2, 3]);
 }
 
 /// A run of the flow's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -129,7 +129,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
         .await
         .unwrap();
 
-    let failed = migrate(empty.database()).await;
+    let failed = migrate(empty.database(), TestDatabase::ROLES).await;
     let mut reading = empty.hold_migrations().await.unwrap();
     let held: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid()
@@ -139,7 +139,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .await
     .unwrap();
     empty.kept("DROP TABLE fleet").await.unwrap();
-    let (again, waited) = tokio::join!(migrate(empty.database()), async {
+    let (again, waited) = tokio::join!(migrate(empty.database(), TestDatabase::ROLES), async {
         empty.waiting().await;
         let waited = TestDatabase::holds_a_waiter(&mut reading).await;
         (waited, reading.finish().await)
@@ -154,7 +154,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(held, 0);
     assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1, 2]);
+    assert_eq!(versions, [1, 2, 3]);
 }
 
 /// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike.
@@ -183,7 +183,7 @@ async fn the_fleets_row_missing_is_corrupt() {
 
 /// A value that does not read as its type is `Corrupt`: a place that is no line's number, a lease's number below 1, and a due time past what a time holds.
 ///
-/// Scenario: a lease is claimed at 0 s. The engine's place is set by hand to −1, and a unit of the lease reads it. The card 1's due time is set by hand to the year 20000, and a unit of the lease reads it. Then the sequence of the leases is set by hand to give −1 next, and a unit at 100 s claims the lease.
+/// Scenario: a lease is claimed at 0 s. In a transaction of the suite's organisation, as the platform's database role, the engine's place is set by hand to −1 and the card 1's due time to the year 20000. A unit of the lease reads the place, and another the due time. Then the sequence of the leases is set by hand to give −1 next, and a unit at 100 s claims the lease.
 ///
 /// Expected behavior:
 /// - the place is `Corrupt`, saying that −1 is no line's number;
@@ -198,12 +198,13 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
     let number = claimed.unwrap().number;
     empty.finish(unit).await;
     empty
-        .kept("INSERT INTO places (org, followed) VALUES ('acme', -1)")
+        .kept_in(
+            "acme",
+            "INSERT INTO places (org, followed) VALUES ('acme', -1);
+            INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', '20000-01-01 00:00:00+00')",
+        )
         .await
         .unwrap();
-    empty
-        .kept("INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', '20000-01-01 00:00:00+00')")
-        .await.unwrap();
 
     let unit = empty.begin(at(1, 0)).await;
     let unit = store.fence(unit, number).await.unwrap();
@@ -241,7 +242,7 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
 
 /// A unit whose connection the server ended is `Lost`.
 ///
-/// Scenario: a unit begins; another session of the database ends the unit's connection; the unit claims the lease.
+/// Scenario: a unit begins; a session of the tests' superuser, who may end another role's, ends the unit's connection; the unit claims the lease.
 ///
 /// Expected behavior:
 /// - the claim is `Lost`.
@@ -254,7 +255,7 @@ async fn a_unit_whose_connection_went_is_lost() {
         .fetch_one(unit.connection())
         .await
         .unwrap();
-    let mut ending = empty.database().begin().await.unwrap();
+    let mut ending = empty.superuser().begin().await.unwrap();
     let ended: bool = sqlx::query_scalar("SELECT pg_terminate_backend($1)")
         .bind(pid)
         .fetch_one(ending.connection())
