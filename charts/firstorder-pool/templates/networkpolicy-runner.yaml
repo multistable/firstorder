@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# What the pool's runner reaches, and that nothing reaches it. The policy names both ways, so that
+# the pod that it selects is reached by nothing, and reaches nothing that the policy does not name.
+{{- $runner := dict "root" . "part" "runner" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "firstorder-pool.name" $runner }}
+  labels:
+    {{- include "firstorder-pool.labels" $runner | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "firstorder-pool.selector" $runner | nindent 6 }}
+  # No rule of `ingress`: nothing reaches the pool's runner.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # The cluster's resolver of names.
+    - to:
+        {{- include "firstorder-pool.network.peer" .Values.network.resolver | nindent 8 }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # The control plane, at the port of its address.
+    - to:
+        {{- range .Values.network.controlPlane }}
+        - ipBlock:
+            cidr: {{ .cidr | quote }}
+            {{- with .except }}
+            except:
+              {{- range . }}
+              - {{ . | quote }}
+              {{- end }}
+            {{- end }}
+        {{- end }}
+      ports:
+        - port: {{ include "firstorder-pool.control-plane.port" . | atoi }}
+          protocol: TCP
+    # The cluster's API, at its port.
+    - to:
+        {{- range .Values.network.clusterApi.ranges }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        - port: {{ .Values.network.clusterApi.port }}
+          protocol: TCP

@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use super::Either;
 
-/// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password: a flag is named by what comes before its `=`, and a value outside its choice is said to be so, never written again.
+/// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password: a flag is named by what comes before its first `=` or white space, and a value outside its choice is said to be so, never written again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Unread {
     /// A word is no UTF-8 text.
@@ -14,12 +14,12 @@ pub(crate) enum Unread {
     Places(usize),
     /// A word that opens with `--` is none of the form's flags.
     NoSuchFlag {
-        /// The word, as given, up to its first `=`: the flag's name, and never the value that it joins.
+        /// The word, as given, up to its first `=` or white space: the flag's name, and never a value in one word with it.
         given: String,
         /// The form's flags that are closest to it, best first; none where none is close.
         closest: Vec<&'static str>,
     },
-    /// A flag of the form is given a value after `=`, in one word, where the form takes its value as the next word, or takes it alone.
+    /// A flag of the form is given a value in one word with it, after `=` or white space, where the form takes its value as the next word, or takes it alone.
     Joined {
         /// The flag, by its name.
         flag: &'static str,
@@ -64,10 +64,10 @@ impl Unread {
                 format!("`{command}` takes no flag `{given}`.")
             }
             Self::Joined { flag, alone: false } => format!(
-                "This line gives `{flag}` its value after `=`, and `{command}` takes it as the next word."
+                "This line gives `{flag}` its value in one word with it, and `{command}` takes it as the next word."
             ),
             Self::Joined { flag, alone: true } => format!(
-                "This line gives `{flag}` a value after `=`, and `{command}` takes it alone."
+                "This line gives `{flag}` a value in one word with it, and `{command}` takes it alone."
             ),
             Self::Twice(flag) => {
                 format!("This line gives `{flag}` twice, and `{command}` takes each flag once.")

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A share of the processor in no unit that Kubernetes reads.
+# Helm says: at '/runner/resources/cpu': '100 millicores' does not match pattern
+runner:
+  resources:
+    cpu: 100 millicores

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A way out to anywhere else, which the policy of the pool's runner does not name.
+# Helm says: at '/network': additional properties 'outside' not allowed
+network:
+  outside:
+    - cidr: 0.0.0.0/0

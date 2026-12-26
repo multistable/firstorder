@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A pool's id that YAML reads as a boolean.
+# Helm says: at '/pool': got boolean, want string
+pool: true
