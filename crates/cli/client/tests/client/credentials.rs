@@ -276,6 +276,60 @@ fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
     }
 }
 
+/// An address and a token that are both wrong are refused in one way wherever they were found, for the address, since a token goes only to the address that it came with.
+///
+/// Scenario: each of an address of TLS, `https://board.example.com`, and an address with no port, `http://board.example.com`, is found with each of a token that no header can carry and a token that names no organisation; first in the variables, and then in the credentials file.
+///
+/// Expected behavior:
+/// - each pair is `usage` for its address, in the variables and in the file, by one sentence but for the name of the place;
+/// - each fix is the address's: one for an address of TLS, whatever its place, and for the other its place's own, to give the variable an address or to write the file again.
+#[test]
+fn an_address_and_a_token_both_wrong_are_refused_for_the_address_wherever_they_are() {
+    let of_tls = |whence: &str| {
+        format!(
+            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
+        )
+    };
+    let of_none =
+        |whence: &str| format!("The address that {whence} holds is no `http://<host>:<port>`.");
+    let variable = "`FIRSTORDER_URL`";
+    let file = format!("the credentials file at `{PATH}`");
+    let elsewhere = "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `serve` runs on this machine.";
+    let give = "Give `FIRSTORDER_URL` the server's address, as `http://127.0.0.1:7171`, which `serve` answers once it serves.";
+    let write = format!(
+        "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or write the credentials file with `firstorder serve --policy <folder> --first-token <path>`, `<path>` being `{PATH}`."
+    );
+    let addresses = [
+        (
+            "https://board.example.com",
+            [(of_tls(variable), elsewhere), (of_tls(&file), elsewhere)],
+        ),
+        (
+            "http://board.example.com",
+            [(of_none(variable), give), (of_none(&file), write.as_str())],
+        ),
+    ];
+
+    for (url, expected) in addresses {
+        for token in ["fo_laptop_acme_xx\nxx", "fo_laptop_xxxx"] {
+            let places = [
+                found(Some(url.into()), Some(token.into()), read),
+                found(None, None, || filed(url, token)),
+            ];
+
+            for (found, (sentence, fix)) in places.iter().zip(&expected) {
+                let stop = found.as_ref().unwrap_err();
+                assert_eq!(
+                    said(stop),
+                    (Code::Usage, sentence.clone()),
+                    "{url} {token:?}"
+                );
+                assert_eq!(stop.fix.as_deref(), Some(*fix), "{url} {token:?}");
+            }
+        }
+    }
+}
+
 /// A `Debug` of what holds the token writes no byte of it: the server found, and the credentials file read.
 ///
 /// Scenario: the server is found from the variables with a token, and from a credentials file read that holds a token; each, and the file, is written by `Debug`, plain and pretty.
