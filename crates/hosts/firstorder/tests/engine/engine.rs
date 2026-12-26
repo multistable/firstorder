@@ -40,16 +40,14 @@ impl Both {
     async fn create() -> Self {
         let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
         let role = empty.database().role();
-        access_infrastructure::migrate(
-            empty.database(),
-            pg::DatabaseRoles {
-                callers: &role,
-                platform: &role,
-            },
-        )
-        .await
-        .unwrap();
-        board_infrastructure::migrate(empty.database())
+        let roles = pg::DatabaseRoles {
+            callers: &role,
+            platform: &role,
+        };
+        access_infrastructure::migrate(empty.database(), roles)
+            .await
+            .unwrap();
+        board_infrastructure::migrate(empty.database(), roles)
             .await
             .unwrap();
         flow_infrastructure::migrate(
