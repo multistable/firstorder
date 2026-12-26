@@ -49,11 +49,13 @@ Held by review.
 
 Exemplar: `a_closed_output_ends_the_program_quietly` runs the program with an output whose reader is closed already.
 
-Two kinds of test stand in a host's tests and run no program. The first is a use case that runs over the stores of two contexts. A test of an `application` may take its own context's store alone, as `tests_may_import` of [`crates/map.toml`](../../../../crates/map.toml) says, and a host may name both. Such tests stand in a test program of their own, `tests/<their name>/`, the one exception to one program a crate, so that the runner's allowance for a started program names the program's own tests alone; its root says so in its first line, and so does their context's hub.
+Three kinds of test stand in a host's tests and run no program. The first is a use case that runs over the stores of two contexts. A test of an `application` may take its own context's store alone, as `tests_may_import` of [`crates/map.toml`](../../../../crates/map.toml) says, and a host may name both. Such tests stand in a test program of their own, `tests/<their name>/`, the one exception to one program a crate, so that the runner's allowance for a started program names the program's own tests alone; its root says so in its first line, and so does their context's hub.
 
 Exemplar: [`engine.rs`](../../../../crates/hosts/firstorder/tests/engine/engine.rs) holds the engine's use cases, which run over the board's store and the flow's.
 
 The second is a transport's, over a socket of the test's own, since a row below the hosts may open none: [`http.rs`](../../../../crates/hosts/firstorder/tests/firstorder/cards/http.rs) holds the client's transport against listeners that answer as each test writes.
+
+The third is of what a context's router mounts, which a host alone may make over the stores that the program gives it: [`mounted.rs`](../../../../crates/hosts/firstorder/tests/firstorder/endpoints/mounted.rs) holds the board's router to the table of the endpoints.
 
 Held by review.
 
