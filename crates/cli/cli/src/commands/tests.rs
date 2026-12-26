@@ -9,6 +9,7 @@ use crate::card::link::CARD_LINK;
 use crate::card::show::CARD_SHOW;
 use crate::card::{linking, moving, show};
 use crate::policy::refused;
+use crate::takes;
 use crate::testing::{next_lines, words};
 use crate::words::{Form, Need, Places, reading};
 
@@ -189,6 +190,34 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_ad
             json!({"command": again, "description": command.says, "params": params})
         );
     }
+}
+
+/// A word that a shell would read as something else than itself is offered between quotes, and a folder that the program would read as a flag is offered as a path that it takes, so that each line runs as it is written.
+///
+/// Scenario: a card named `=ls`, which `zsh` reads as the path of the program `ls`, one named `#1`, which a shell reads as a comment, and one named `a=b#1` are offered to be shown; and the policy in the folder `--x`, which `serve` takes as the value of `--policy` and which does not hold, is offered to be checked.
+///
+/// Expected behavior:
+/// - the first two stand between single quotes, and the third as it is;
+/// - the folder is offered as `./--x`, and the program takes the line.
+#[test]
+fn a_word_that_is_read_as_something_else_is_offered_so_that_it_is_read_as_itself() {
+    let shown = ["=ls", "#1", "a=b#1"].map(|card| show(card).command);
+    let refusal = Refusal::new(Code::BadPolicy, "It does not hold.");
+    let unheld = json!(refused::<()>(
+        "firstorder serve",
+        refusal,
+        "--x",
+        Map::new()
+    ));
+
+    let quoted = [
+        "firstorder card show '=ls'",
+        "firstorder card show '#1'",
+        "firstorder card show a=b#1",
+    ];
+    assert_eq!(shown, quoted);
+    assert_eq!(next_lines(&unheld), ["firstorder policy check ./--x"]);
+    assert!(takes(&words("policy check ./--x")));
 }
 
 /// A word that holds a space is one word of a shell in each line that a command offers with words of its own choosing, and the placeholder after it stands as it is, so that the line runs as it is written.
