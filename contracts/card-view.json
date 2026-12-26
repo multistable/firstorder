@@ -184,6 +184,14 @@
         "brief": {
           "$ref": "#/$defs/BriefView",
           "description": "Its latest brief. Absent until one is handed in."
+        },
+        "channel": {
+          "$ref": "#/$defs/ChannelId",
+          "description": "The channel that it came through. Absent from the answer of an earlier program, which said none."
+        },
+        "owner": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who answers for what it asks, and for whether the outcome is right. Absent from the answer of an earlier program, which said none."
         }
       },
       "required": [
@@ -945,6 +953,11 @@
         "at"
       ],
       "description": "A card's brief."
+    },
+    "ChannelId": {
+      "type": "string",
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents."
     },
     "NextAction": {
       "type": "object",

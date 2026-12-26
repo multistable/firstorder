@@ -104,6 +104,11 @@ export interface Holder {
 export type Role = string;
 
 /**
+ * The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
+ */
+export type ChannelId = string;
+
+/**
  * Why the platform moved a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `accepted`: A person accepted the card. `declined`: A person declined the card. `duplicate`: The card asks what another card asks, and that one goes on. `withdrawn`: Its reporter withdrew the card. `begun`: Work on the card began. `signoff_needed`: The card's work needs a person's sign-off. `signed_off`: A person signed the card's work off. `changes_asked`: A person asked for changes to the card's work. `signoff_voided`: The card's work changed after its sign-off, which no longer holds. `build_owed`: The card's work must be built again before it can merge. `handed_on`: The card was handed on to a person. `answered`: A person answered what the card waited on. `all_merged`: Every pull request of the card merged. `reverted`: A merged pull request of the card was reverted. `pull_opened`: A pull request was opened for a card that a person holds. `last_merged`: The last open pull request of a card that a person holds merged.
  */
 export type Why = string;
@@ -378,6 +383,14 @@ export interface CardCreated {
    * The card that it grew out of. Absent from a card that grew out of none.
    */
   from?: CardId;
+  /**
+   * The channel that it came through. Absent from a line that an earlier program wrote, whose card came through `direct`.
+   */
+  channel?: ChannelId;
+  /**
+   * Who answers for what it asks, and for whether the outcome is right. Absent from a line that an earlier program wrote, whose card its reporter owns.
+   */
+  owner?: ActorId;
 }
 
 /**

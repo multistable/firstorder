@@ -88,6 +88,7 @@ fn a_command_to_no_card_and_a_turns_create_meet_their_own_guards() {
         board: None,
         from: None,
         take: None,
+        channel: None,
     });
     let met = |command: &Command, kind, attempt| {
         decide(None, command, &turn(kind, attempt), &given(), now())
