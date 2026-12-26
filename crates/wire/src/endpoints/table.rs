@@ -23,7 +23,7 @@ pub struct Endpoint {
     pub collection: &'static str,
     /// What it does there: a command's name, or `read`. No two rows of a collection have one act.
     pub act: &'static str,
-    /// Where a router mounts it, which the endpoints of one collection's commands share.
+    /// Where a router mounts it, which the endpoints of a card's commands share.
     pub address: Address,
     /// What a caller needs to call it.
     pub asks: Asks,

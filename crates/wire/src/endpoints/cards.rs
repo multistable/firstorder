@@ -9,13 +9,13 @@ use super::table::{Address, Asks, Endpoint, Method, Query, Shape, Takes};
 use crate::access::Permission;
 use crate::board::{Command, Create};
 
-/// The endpoint that creates a card: `POST`, with the arguments of `create` as its body.
+/// The path of the endpoint that creates a card: `POST`, with the arguments of `create` as its body.
 pub const CREATE: &str = "/v1/orgs/{org}/cards";
 
-/// The endpoint that sends a command to a card, named by its id or its key: `POST`, with the command's name in the path and its arguments as its body. `create` is sent to [`CREATE`].
+/// The path that the endpoints of a card's commands share, one for each command that is sent to a card, which is named by its id or its key: `POST`, with the command's name in the place of `{command}` and its arguments as its body. `create` is sent to [`CREATE`].
 pub const COMMAND: &str = "/v1/orgs/{org}/cards/{card}/{command}";
 
-/// The endpoint that reads a card, named by its id or its key: `GET`, with no body.
+/// The path of the endpoint that reads a card, named by its id or its key: `GET`, with no body.
 pub const CARD: &str = "/v1/orgs/{org}/cards/{card}";
 
 /// Where a router mounts [`CREATE`].
@@ -24,7 +24,7 @@ pub const CREATE_AT: Address = Address {
     path: CREATE,
 };
 
-/// Where a router mounts [`COMMAND`], the one address of every command but `create`.
+/// Where a router mounts [`COMMAND`]: the one address that the endpoints of every command but `create` share.
 pub const COMMAND_AT: Address = Address {
     method: Method::Post,
     path: COMMAND,
