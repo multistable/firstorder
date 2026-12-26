@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A resolver of no namespace.
+# Helm says: at '/network/resolver': missing property 'namespace'
+network:
+  resolver:
+    namespace: null
