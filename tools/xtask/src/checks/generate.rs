@@ -10,8 +10,11 @@ use crate::finding::{Failure, Finding};
 use crate::registry;
 use crate::tool::inside;
 
-/// The programs that write the files, each by its words after `cargo`. With `--check`, each prints `stale <path>: <what to do>` and writes nothing; without it, each prints the same line for what it leaves.
+/// The programs that write the files, each by its words after `cargo`. With `--check`, each prints `stale <path>: <what to do>` and writes nothing; without it, each prints the same line for what it leaves. Where it printed one, and did not fail, it exits [`STALE`].
 const GENERATORS: [&str; 1] = ["run --locked --quiet --package firstorder-wire --example schemas"];
+
+/// A generator's exit where it judged each file and one is stale. A program of Rust's that fails exits 1, and one that cargo cannot build or that panics 101, so neither is taken for it, whatever the generator printed before.
+const STALE: i32 = 6;
 
 /// Writes every generated file, and returns what the generators said. Where a generator left an entry, the write fails, naming each such entry, with the generator's own fix.
 pub(crate) fn write(root: &Path) -> Result<String, Failure> {
@@ -60,7 +63,7 @@ fn stale(said: &str) -> impl Iterator<Item = (&str, &str)> {
         .filter_map(|line| line.strip_prefix("stale ")?.split_once(": "))
 }
 
-/// Runs a generator, and returns what it printed. With `--check` it exits 1 where a file is stale, and says so.
+/// Runs a generator, and returns what it printed; or its failure, where it ends otherwise than fresh or [`STALE`], since what it did not reach is then not judged.
 fn run(root: &Path, words: &str, more: &[&str]) -> Result<String, Failure> {
     let fails = |why: &str| {
         let fix = format!("run `cargo {words}`, and correct what it says");
@@ -70,9 +73,8 @@ fn run(root: &Path, words: &str, more: &[&str]) -> Result<String, Failure> {
     inside(&mut cargo, root);
     let cargo = cargo.args(words.split(' ')).args(more).current_dir(root);
     let said = cargo.output().map_err(|error| fails(&error.to_string()))?;
-    let printed = String::from_utf8_lossy(&said.stdout).into_owned();
-    if said.status.success() || printed.starts_with("stale ") {
-        Ok(printed)
+    if matches!(said.status.code(), Some(0 | STALE)) {
+        Ok(String::from_utf8_lossy(&said.stdout).into_owned())
     } else {
         Err(fails(String::from_utf8_lossy(&said.stderr).trim()))
     }

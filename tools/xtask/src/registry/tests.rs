@@ -66,6 +66,32 @@ fn an_entry_that_states_both_held_and_judged_or_neither_is_refused() {
     assert_eq!(one_name.trim_end(), says);
 }
 
+/// A judged rule is held by no lint, and each of its scopes is one that perch takes.
+///
+/// Scenario: a list whose judged rule names a lint in `shown`; one of whose two scopes, the second, is of each method and states what the model sees beside it; and the same two scopes with `sees` left out of the second.
+///
+/// Expected behavior:
+/// - the first is refused, by the rule's id, since no lint holds a judged rule;
+/// - the second is refused, by the rule's id, since perch refuses the two together, and it says why perch does;
+/// - the third is read.
+#[test]
+fn a_judged_entry_that_names_a_lint_or_that_perch_refuses_is_refused() {
+    let taken = |more: &str| {
+        let rules = read(&list(more)).map(|_| ());
+        rules.map_err(|error| error.to_string().trim_end().to_owned())
+    };
+    let scope = "[[ONE-001.judged]]\neach = \"file\"\nsees = \"calls\"\nwhere = \"a\"\ncontext = \"a.md\"\n[[ONE-001.judged]]\neach = \"method\"\nwhere = \"b\"\ncontext = \"b.md\"\n";
+
+    let lint = taken(&format!("shown = [\"clippy/one\"]\n{scope}"));
+    let sees = taken(&format!("{scope}sees = \"calls\"\n"));
+
+    let says = "`ONE-001` states both `shown` and `judged`: `shown` names the lints that hold a rule, and no lint holds a judged one";
+    assert_eq!(lint, Err(says.to_owned()));
+    let says = "a scope of `ONE-001` states `sees` beside `each = \"method\"`, which perch refuses: it always shows a method with its callers and what it calls, so the scope states no `sees`";
+    assert_eq!(sees, Err(says.to_owned()));
+    assert_eq!(taken(scope), Ok(()));
+}
+
 /// A scope says what it judges, in perch's own words.
 ///
 /// Scenario: a scope of files alone; one that sees what a test calls; one with a page; and one with both.

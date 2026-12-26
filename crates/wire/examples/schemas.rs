@@ -3,8 +3,10 @@
 //!
 //! Run from anywhere in the repository:
 //!
-//! - `cargo run --package firstorder-wire --example schemas` removes each entry of `contracts/` that is neither a folder nor a file at a name that a type writes, such as a link at any name, and prints `removed <path>`, never touching what a link points at; then it writes each file that is stale, and prints `wrote <path>`; a folder there it leaves, prints `stale <path>` for, and exits 1;
-//! - with `-- --check` it changes nothing, prints `stale <path>` with what mends it for each such entry and each stale file, and exits 1.
+//! - `cargo run --package firstorder-wire --example schemas` removes each entry of `contracts/` that is neither a folder nor a file at a name that a type writes, such as a link at any name, and prints `removed <path>`, never touching what a link points at; then it writes each file that is stale, and prints `wrote <path>`; a folder there it leaves, prints `stale <path>` for, and exits 6;
+//! - with `-- --check` it changes nothing, prints `stale <path>` with what mends it for each such entry and each stale file, and exits 6 where there is one.
+//!
+//! Where it fails, as on a file that it cannot read, it exits 1, whatever it printed before: what it did not reach is not judged.
 
 use std::io::{ErrorKind, Write as _};
 use std::path::Path;
@@ -12,6 +14,9 @@ use std::process::ExitCode;
 
 /// The folder that the files are written to: each entry in it is a file, not a link or a folder, at a name that a type writes, so that no schema is published that no type states, and none that another file holds.
 const FOLDER: &str = "contracts/";
+
+/// The exit where an entry is stale, which `cargo xtask gen` tells from a failure's, 1.
+const STALE: u8 = 6;
 
 #[expect(
     clippy::disallowed_methods,
@@ -42,7 +47,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mut named = Vec::new();
     for (removed, path, place) in left {
         if check || !removed {
-            exit = ExitCode::FAILURE;
+            exit = ExitCode::from(STALE);
             let mend = if removed {
                 "run `cargo run --package firstorder-wire --example schemas`, which removes it"
             } else {
@@ -69,7 +74,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
             continue;
         }
         if check {
-            exit = ExitCode::FAILURE;
+            exit = ExitCode::from(STALE);
             writeln!(
                 stdout,
                 "stale {}: run `cargo run --package firstorder-wire --example schemas`, and commit what it writes",
