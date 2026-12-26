@@ -94,9 +94,9 @@ fn judged(patterns: &[BranchPattern], branch: &BranchName) -> Option<Vec<Judged>
 /// How what the forge leaves open of a pattern is taken.
 #[derive(Clone, Copy)]
 enum Reading {
-    /// `**/` stands for one folder or more, and a letter for itself alone.
+    /// `**/` stands for any number of letters and a `/`, and a letter for itself alone.
     Narrow,
-    /// `**/` stands for no folder too, and a letter for itself in either case.
+    /// `**/` stands for nothing too, and a letter for itself in either case.
     Wide,
 }
 
@@ -144,7 +144,7 @@ enum Piece {
     Maybe(Letter),
     /// Any number of letters, none among them.
     Many(Letter),
-    /// `**/` where a part of the name begins: folders, each with its `/`.
+    /// `**/`, wherever in the pattern it stands: any number of letters and then `/`, or, where it stands for no folder, nothing.
     Folders,
 }
 
@@ -234,30 +234,27 @@ fn either(left: &[bool], right: &[bool]) -> Vec<bool> {
 /// The characters that a pattern gives a meaning, each of which `\` makes a plain letter.
 const SPECIAL: [char; 7] = ['*', '?', '+', '[', ']', '!', '\\'];
 
-/// Returns the pieces of the pattern `text`, its opening `!` taken off, none where it is of no form that the forge states: an empty one, an expression, a `?` or a `+` with no letter before it, brackets that do not close or that hold anything but letters, digits and their ranges, and a `\` before no special character.
+/// Returns the pieces of the pattern `text`, its opening `!` taken off, none where it is of no form that the forge states: an empty one, an expression, three or more `*` in a row, a `?` or a `+` with no letter before it, brackets that do not close or that hold anything but letters, digits and their ranges, and a `\` before no special character.
 fn pieces(text: &str) -> Option<Vec<Piece>> {
     if text.is_empty() || text.contains("${{") {
         return None;
     }
     let mut pieces = Vec::new();
     let mut letters = text.chars().peekable();
-    let mut begins = true;
     while let Some(letter) = letters.next() {
         let one = match letter {
             '*' => {
-                let mut deep = false;
-                while letters.next_if_eq(&'*').is_some() {
-                    deep = true;
+                let deep = letters.next_if_eq(&'*').is_some();
+                if deep && letters.next_if_eq(&'*').is_some() {
+                    return None;
                 }
-                let folders = deep && begins && letters.next_if_eq(&'/').is_some();
-                pieces.push(if folders {
+                pieces.push(if deep && letters.next_if_eq(&'/').is_some() {
                     Piece::Folders
                 } else if deep {
                     Piece::Many(Letter::Any)
                 } else {
                     Piece::Many(Letter::NotSlash)
                 });
-                begins = folders;
                 continue;
             }
             '?' | '+' | ']' => return None,
@@ -265,7 +262,6 @@ fn pieces(text: &str) -> Option<Vec<Piece>> {
             '\\' => Letter::Is(letters.next().filter(|next| SPECIAL.contains(next))?),
             plain => Letter::Is(plain),
         };
-        begins = letter == '/';
         match letters.next_if(|next| ['?', '+'].contains(next)) {
             Some('?') => pieces.push(Piece::Maybe(one)),
             Some(_) => pieces.extend([Piece::One(one.clone()), Piece::Many(one)]),

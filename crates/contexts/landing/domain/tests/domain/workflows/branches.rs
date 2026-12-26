@@ -55,7 +55,6 @@ fn a_pattern_matches_the_whole_name_of_a_branch() {
         ("mend!", "mend!", "mend"),
         ("robots/*/door", "robots/the/door", "robots/door"),
         ("a*b*c", "aXbYbZc", "aXbYbZ"),
-        ("robots**/door", "robots/the/door", "robotsdoor"),
     ] {
         assert_eq!(only(&[pattern], is), Reached, "{pattern} and {is}");
         if !is_not.is_empty() {
@@ -105,7 +104,7 @@ fn a_filter_that_is_not_there_lets_every_branch_through() {
 
 /// A pattern of no form that the forge states is not judged, wherever it stands in the list, and an empty one is none.
 ///
-/// Scenario: the branch `robots/mend` against each such pattern, alone, and after and before one that matches every branch: a `?` or a `+` that opens it, or that follows `*`, `**` or another; brackets that do not close, hold nothing, hold another character, or hold a range that is turned round or runs across kinds; a bracket that was not opened; a `\` at the end or before a plain letter; an expression; and `!` alone. Then the empty text.
+/// Scenario: the branch `robots/mend` against each such pattern, alone, and after and before one that matches every branch: a `?` or a `+` that opens it, or that follows `*`, `**`, `**/` or another; three `*` or more in a row, alone, before `/` and at the end; brackets that do not close, hold nothing, hold another character, or hold a range that is turned round or runs across kinds; a bracket that was not opened; a `\` at the end or before a plain letter; an expression; and `!` alone. Then the empty text.
 ///
 /// Expected behavior:
 /// - each is not judged, in each of the three lists, and nor is it in a list of the branches that a workflow leaves out;
@@ -118,6 +117,11 @@ fn a_pattern_of_no_known_form_is_not_judged() {
         "robots/*?",
         "robots/**+",
         "robots/mend?+",
+        "**/?",
+        "robots/**/+",
+        "***",
+        "***/mend",
+        "robots/****",
         "robots/[mend",
         "robots/[]",
         "robots/[m_]end",
@@ -156,10 +160,10 @@ fn a_list_that_only_takes_away_is_not_judged() {
 
 /// What the forge leaves open of a pattern is judged only for a branch on which it makes no difference: whether `**/` stands for no folder too, and whether letters are told apart by their case.
 ///
-/// Scenario: `**/mend`, `robots/**/mend` and `**/**` against a branch with a folder at that place and one with none; and `Robots/*` and `[A-Z]end` against a branch in the same letters of the other case, against one in the same case, and against one of other letters.
+/// Scenario: `**/mend`, `robots/**/mend`, `**/**`, `robots**/door` and `[a-z]**/x` against a branch with a folder at that place and one with none; and `Robots/*` and `[A-Z]end` against a branch in the same letters of the other case, against one in the same case, and against one of other letters.
 ///
 /// Expected behavior:
-/// - with a folder, `**/` lets the branch in, and with none it is not judged;
+/// - with a folder, `**/` lets the branch in, wherever in the pattern it stands, and with none it is not judged;
 /// - in the same case the branch is let in, in the other it is not judged, and one of other letters is kept out;
 /// - the same holds of a pattern that takes away, and of one that a later pattern would overrule.
 #[test]
@@ -174,6 +178,10 @@ fn what_the_forge_leaves_open_is_not_judged_where_it_matters() {
         ("robots/**/mend", "robotsmend", NotReached),
         ("**/**", "robots/mend", Reached),
         ("**/**", "mend", NotJudged),
+        ("robots**/door", "robots/the/door", Reached),
+        ("robots**/door", "robotsdoor", NotJudged),
+        ("[a-z]**/x", "a/x", Reached),
+        ("[a-z]**/x", "ax", NotJudged),
         ("Robots/*", "Robots/mend", Reached),
         ("Robots/*", "robots/mend", NotJudged),
         ("robots/*", "Robots/mend", NotJudged),
