@@ -13,26 +13,6 @@ fn repository(name: &str) -> Tree {
     tree
 }
 
-/// Returns a repository of the test `name` with one check, the member `crates`' own check `check` as `members.toml` runs it, with the pinned tools and the file `settings` that it reads.
-fn checked(name: &str, check: &str, settings: &str) -> Tree {
-    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let read = |path: &str| std::fs::read_to_string(here.join("../..").join(path)).unwrap();
-    let members: toml::Table = toml::from_str(&read("members.toml")).unwrap();
-    let own = &members["member"]["crates"]["check"][check];
-    let [run, report] = ["run", "report"].map(|key| own[key].as_str().unwrap());
-    let tree = Tree::new(
-        name,
-        &format!(
-            "[member.one]\nholds = \"\"\n[member.one.check.{check}]\nrun = \"{run}\"\nreport = \"{report}\"\nfix = \"x\"\n"
-        ),
-    );
-    for file in ["tools/xtask/tools.toml", settings] {
-        tree.write(file, &read(file));
-    }
-    tree.tools();
-    tree
-}
-
 /// An action that is not pinned by its commit is refused, by the check of the workflows that `members.toml` lists.
 ///
 /// Scenario: the check, as `members.toml` runs it, reads a workflow whose one step takes an action by its tag, then by its commit; then a workflow that cannot be read stands beside it.
@@ -43,7 +23,7 @@ fn checked(name: &str, check: &str, settings: &str) -> Tree {
 /// - the third exits 2: a workflow that cannot be read is a tool that failed, never one that passed.
 #[test]
 fn an_unpinned_action_is_refused() {
-    let tree = checked("ci-zizmor", "workflows", "zizmor.yml");
+    let tree = Tree::checked("ci-zizmor", ["crates", "workflows"], &["zizmor.yml"]);
     let step = |uses: &str| {
         format!(
             "name: a\non: push\npermissions: {{}}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: {uses}\n        with:\n          persist-credentials: false\n"
@@ -77,7 +57,7 @@ fn an_unpinned_action_is_refused() {
 /// - there are three findings: `zizmor/dangerous-triggers` at the trigger of each of the first two, and `zizmor/cache-poisoning` at the step of the third.
 #[test]
 fn a_privileged_trigger_and_a_cache_where_a_tag_starts_are_refused() {
-    let tree = checked("ci-triggers", "workflows", "zizmor.yml");
+    let tree = Tree::checked("ci-triggers", ["crates", "workflows"], &["zizmor.yml"]);
     let job = "permissions: {}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n";
     let cache = "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n        with:\n          path: a\n          key: a\n";
     for (file, text) in [
@@ -103,7 +83,7 @@ fn a_privileged_trigger_and_a_cache_where_a_tag_starts_are_refused() {
 
     assert_eq!(said.exit, Some(1), "{}{}", said.out, said.err);
     assert_eq!(
-        placed(&said.out),
+        said.placed(),
         [
             "[zizmor/cache-poisoning] .github/workflows/c.yml:10",
             "[zizmor/dangerous-triggers] .github/workflows/a.yml:2",
@@ -112,14 +92,6 @@ fn a_privileged_trigger_and_a_cache_where_a_tag_starts_are_refused() {
         "{}",
         said.out
     );
-}
-
-/// Returns the rule and the place of each finding of `out`, as `[<rule>] <path>:<line>`, in order.
-fn placed(out: &str) -> Vec<&str> {
-    let place = |line| str::split_once(line, ": ").map_or(line, |(place, _)| place);
-    let mut placed: Vec<&str> = out.lines().map(place).collect();
-    placed.sort_unstable();
-    placed
 }
 
 /// The cases of `a_cache_in_a_job_that_may_write_is_refused`, a line each: the file, the line of its finding or `-` for none, the workflow's own rights, the job's or `-` where it states none, and the step's action with its one input.
@@ -135,6 +107,27 @@ uv | 9 | {} | {contents: write} | astral-sh/setup-uv@v10
 buildx | 9 | {} | {contents: write} | docker/setup-buildx-action@v4
 java | 11 | {} | {contents: write} | actions/setup-java@v5 cache: maven
 layers | 11 | {} | {contents: write} | docker/build-push-action@v6 cache-from: type=gha
+node-on | 11 | {} | {contents: write} | actions/setup-node@v7 package-manager-cache: true
+uv-on | 11 | {} | {contents: write} | astral-sh/setup-uv@v10 enable-cache: true
+buildx-on | 11 | {} | {contents: write} | docker/setup-buildx-action@v4 cache-binary: true
+bundler-on | 11 | {} | {contents: write} | ruby/setup-ruby@v1 bundler-cache: true
+use-on | 11 | {} | {contents: write} | an-owner/an-action@v1 use-cache: true
+gha-on | 11 | {} | {contents: write} | an-owner/an-action@v1 use-gha-cache: true
+sccache-on | 11 | {} | {contents: write} | an-owner/an-action@v1 sccache: true
+cased | 9 | {} | {contents: write} | Actions/Cache@v6
+cased-go | 9 | {} | {contents: write} | Actions/Setup-Go@v6
+cased-mise | 9 | {} | {contents: write} | JDX/Mise-Action@v3
+cased-node | 9 | {} | {contents: write} | Actions/Setup-Node@v7
+cased-uv | 9 | {} | {contents: write} | Astral-SH/Setup-UV@v10
+cased-buildx | 9 | {} | {contents: write} | Docker/Setup-Buildx-Action@v4
+cased-input | 11 | {} | {contents: write} | actions/setup-java@v5 Cache: maven
+cased-saves | - | {} | {contents: write} | Actions/Cache/Save@v6
+cased-go-off | - | {} | {contents: write} | actions/setup-go@v6 Cache: false
+cased-node-off | - | {} | {contents: write} | actions/setup-node@v7 Package-Manager-Cache: false
+cased-uv-off | - | {} | {contents: write} | astral-sh/setup-uv@v10 Enable-Cache: false
+cased-buildx-off | - | {} | {contents: write} | docker/setup-buildx-action@v4 Cache-Binary: false
+java-none | - | {} | {contents: write} | actions/setup-java@v5 cache: ''
+java-off | - | {} | {contents: write} | actions/setup-java@v5 cache: 'false'
 reads | - | {} | {contents: read} | actions/cache@v6
 narrowed | - | {packages: write} | {} | actions/cache@v6
 saves | - | {} | {contents: write} | actions/cache/save@v6
@@ -146,21 +139,53 @@ buildx-off | - | {} | {contents: write} | docker/setup-buildx-action@v4 cache-bi
 artifact | - | {} | {contents: write} | actions/download-artifact@v8
 ";
 
-/// A cache that a job restores is refused where the job holds a right to write or an identity token, whichever action restores it, and however the job publishes.
+/// The workflows of the same test that are written in another form than its cases are: the file, the line of its finding or `-` for none, and its text.
+const WRITTEN: [(&str, &str, &str); 5] = [
+    (
+        "suffix.yaml",
+        "5",
+        "permissions: {}\njobs:\n  a:\n    permissions: {contents: write}\n    steps: [{uses: actions/cache@v6}]\n",
+    ),
+    (
+        "flow.yml",
+        "2",
+        "permissions: {}\njobs: {a: {permissions: {contents: write}, steps: [{uses: an-owner/an-action@v1, with: {cache: a}}]}}\n",
+    ),
+    (
+        "quoted.yml",
+        "6",
+        "\"permissions\": {}\n\"jobs\":\n  \"a\":\n    \"permissions\": {\"contents\": \"write\"}\n    \"steps\":\n      - \"uses\": \"actions/cache@v6\"\n",
+    ),
+    (
+        "alias.yml",
+        "9",
+        "permissions: {}\njobs:\n  a:\n    permissions: {}\n    steps: &steps\n      - uses: actions/cache@v6\n  b:\n    permissions: {contents: write}\n    steps: *steps\n",
+    ),
+    (
+        "alias-reads.yml",
+        "-",
+        "permissions: {}\njobs:\n  a:\n    permissions: {}\n    steps: &steps\n      - uses: actions/cache@v6\n  b:\n    permissions: {contents: read}\n    steps: *steps\n",
+    ),
+];
+
+/// A cache that a job restores is refused where the job holds a right to write or an identity token, whichever action restores it, and however the job publishes; and so is such a job whose steps an alias gives.
 ///
-/// Scenario: the check of our rules, as `members.toml` runs it, reads one workflow for each case, started by hand, whose one job gives its rights and holds one step. In the refused ones the job may write, by its own rights or by the workflow's, and the step restores a cache: by a cache action, by the input that turns on a set-up action's own, or by a set-up action that restores one by itself. In the others the job may only read, or the step saves a cache, turns off a set-up action's own, or takes an artifact.
+/// Scenario: the check of our rules, as `members.toml` runs it, reads one workflow for each case, started by hand, whose one job gives its rights and holds one step. In the refused ones the job may write, by its own rights or by the workflow's, and the step restores a cache: by a cache action, by each input that turns on an action's own, or by a set-up action that restores one by itself, the name of the action or of the input in small letters or in others. In the others the job may only read, or the step saves a cache, turns off a set-up action's own, or takes an artifact. Beside them stand a workflow whose file ends in `.yaml`, one in YAML's flow style and one with its keys in quotes, each with such a cache, and two whose second job takes the steps of the first by an alias: in the one it may write, and in the other it may only read.
 ///
 /// Expected behavior:
-/// - each refused workflow holds one finding, SEC-003's, at the line of the action or of the input, which says what `explain SEC-003` says to do;
+/// - each refused workflow holds one finding, SEC-003's, at the line of the action, of the input or of the alias, which says what `explain SEC-003` says to do;
 /// - no other workflow holds one.
 #[test]
 fn a_cache_in_a_job_that_may_write_is_refused() {
-    let tree = checked("ci-caches", "rules", "tools/xtask/rules/SEC-003.yml");
-    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let settings = std::fs::read_to_string(here.join("../../sgconfig.yml")).unwrap();
-    tree.write("sgconfig.yml", &settings);
-    tree.run("mkdir -p crates tools/xtask/src tools/xtask/tests tools/xtask/patterns");
+    let tree = Tree::ruled("ci-caches", "crates", "SEC-003");
     let mut refused = Vec::new();
+    for (file, line, text) in WRITTEN {
+        let path = format!(".github/workflows/{file}");
+        tree.write(&path, text);
+        if line != "-" {
+            refused.push(format!("[SEC-003] {path}:{line}"));
+        }
+    }
     for case in CACHES.lines() {
         let [file, line, top, own, step] =
             <[&str; 5]>::try_from(case.split(" | ").collect::<Vec<_>>()).unwrap();
@@ -185,7 +210,7 @@ fn a_cache_in_a_job_that_may_write_is_refused() {
     let said = tree.xtask("verify");
 
     assert_eq!(said.exit, Some(1), "{}{}", said.out, said.err);
-    assert_eq!(placed(&said.out), refused, "{}", said.out);
+    assert_eq!(said.placed(), refused, "{}", said.out);
     tree.says_explained(&said.out, "[SEC-003] ", "SEC-003");
 }
 
