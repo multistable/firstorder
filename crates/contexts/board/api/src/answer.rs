@@ -26,11 +26,11 @@ impl From<Box<Refusal>> for Stop {
 /// Which endpoint answers a request, since what a refusal's fix says differs by it: a read takes no key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Endpoint {
-    /// `POST /v1/cards`, which creates a card.
+    /// `POST /v1/orgs/{org}/cards`, which creates a card.
     Create,
-    /// `POST /v1/cards/{card}/{command}`, which sends a command to a card.
+    /// `POST /v1/orgs/{org}/cards/{card}/{command}`, which sends a command to a card.
     Command,
-    /// `GET /v1/cards/{card}`, which reads a card.
+    /// `GET /v1/orgs/{org}/cards/{card}`, which reads a card.
     Read,
 }
 
@@ -97,6 +97,10 @@ const NO_LINK: &str = "Name a link that the card holds, by an id that its card v
 
 /// The fix of `no_tag`.
 const NO_TAG: &str = "Send nothing, or name under a new key a tag that the card carries, by a name that its card view lists under `tags`.";
+
+/// The fix of `no_organisation`.
+const NO_ORGANISATION: &str =
+    "Name the organisation that the token is of, which the token's own text names after its type.";
 
 /// The fix of `already_settled`.
 const ALREADY_SETTLED: &str =
@@ -176,6 +180,7 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         Code::NoAsk => NO_ASK,
         Code::NoLink => NO_LINK,
         Code::NoTag => NO_TAG,
+        Code::NoOrganisation => NO_ORGANISATION,
         Code::AlreadySettled => ALREADY_SETTLED,
         Code::Duplicate => DUPLICATE,
         Code::PersonOnly => A_PERSON,

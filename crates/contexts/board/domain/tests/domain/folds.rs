@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each kind of entry folds into: one test for each of the board's 27 kinds, and one over the flow's ten, each a card written by hand, one line, and the card that the fold must give, written by hand too.
+//! What each kind of entry folds into: one test for each of the board's 27 kinds, and one over the flow's ten, each a card written by hand, one line, and the card that the fold must give, written by hand too; and the replay of whole logs.
 
 #[cfg(test)]
 mod card;
 #[cfg(test)]
 mod marks;
+#[cfg(test)]
+mod replay;
 #[cfg(test)]
 mod roles;
 #[cfg(test)]

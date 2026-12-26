@@ -8,6 +8,7 @@ use toml::Table;
 
 use crate::tree::Tree;
 
+mod generators;
 mod judged;
 
 /// `explain` prints a rule of ours as a finding of it, points to a tool's own page for a tool's rule, and refuses one that nothing names.

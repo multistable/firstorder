@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Landing's rules, as `dev cases` answers them: each reads its case's arguments in landing's words, a pull as a pull as read writes it and a pull's text as a string, asks landing's rule, and writes its answer in the same words.
 //!
-//! A card is written as its key, as `"FO-12"`. A status is written as `{"status": …}`, a flaw as `{"flaw": …}`, an apply as `{"apply": …}` and a person's merge as `{"merges": "person"}`, each with what it says of beside it and who acts on it under `acts`; a check as `{"check": …}`, with no `acts`, since the board says who acts on it. A verdict is written as `{"verdict": …}`, with what it says and the named statuses that failed and that nothing requires, under `unrequired`. A case whose pull is not open, for `landing.statuses`, or that names one pull twice, for `landing.flaws` and `landing.verdict`, cannot be read, as one whose arguments are of another shape.
+//! A card is written as its key, as `"FO-12"`. A status is written as `{"status": …}`, a flaw as `{"flaw": …}`, an apply as `{"apply": …}` and a person's merge as `{"merges": "person"}`, each with what it says of beside it and who acts on it under `acts`; the sign-off as `{"sign_off": […]}`, with each thing that owes it, and a check as `{"check": …}`, both with no `acts`, since the board says who acts on each. A verdict is written as `{"verdict": …}`, with what it says and the named statuses that failed and that nothing requires, under `unrequired`. A case whose pull is not open, for `landing.statuses`, or that names one pull twice, for `landing.flaws` and `landing.verdict`, cannot be read, as one whose arguments are of another shape.
 
 use cli::Ruled;
 use std::collections::BTreeMap;
@@ -12,12 +12,12 @@ use landing_domain::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use wire::Time;
 use wire::board::CheckName;
 use wire::landing::{Login, PullRead, PullRef};
 use wire::policy::{Repositories, Repository, Requirement};
-use wire::{Outcome, Time};
 
-use super::{answer, args};
+use super::{answer, args, ruled};
 
 /// The arguments of `landing.cards`.
 #[derive(Deserialize)]
@@ -80,36 +80,30 @@ pub(super) fn cards(case: &Value) -> Ruled {
 
 /// What keeps an open pull from merging, of what the forge reports of it.
 pub(super) fn statuses(case: &Value) -> Ruled {
-    let judged = args::<Statuses>(case).and_then(|args| match &args.read {
+    let kept = args::<Statuses>(case).and_then(|args| match &args.read {
         PullRead::Open(open) => Ok(landing_domain::statuses(open, &args.repository)),
         PullRead::Merged { pull, statuses: _ } | PullRead::Closed { pull } => Err(format!(
             "gives a pull, {pull}, that is not open, and only an open pull is kept from merging."
         )),
     });
-    match judged {
-        Ok(kept) => Ruled::Outcome(Outcome::Ok(Value::Array(kept.iter().map(status).collect()))),
-        Err(why) => Ruled::Unreadable(why),
-    }
+    ruled(kept.map(|kept| Value::Array(kept.iter().map(status).collect())))
 }
 
 /// The flaws of a change.
 pub(super) fn flaws(case: &Value) -> Ruled {
-    let judged = args::<Flaws>(case).and_then(|args| {
+    let found = args::<Flaws>(case).and_then(|args| {
         let pulls = distinct(args.reads, args.unread)?;
         let table = Repositories {
             repository: args.repositories,
         };
         Ok(landing_domain::flaws(&pulls, &table, &args.program))
     });
-    match judged {
-        Ok(found) => Ruled::Outcome(Outcome::Ok(Value::Array(found.iter().map(flaw).collect()))),
-        Err(why) => Ruled::Unreadable(why),
-    }
+    ruled(found.map(|found| Value::Array(found.iter().map(flaw).collect())))
 }
 
 /// The verdict on a change.
 pub(super) fn verdict(case: &Value) -> Ruled {
-    let judged = args::<Judged>(case).and_then(|args| {
+    let verdict = args::<Judged>(case).and_then(|args| {
         let change = Change {
             pulls: distinct(args.reads, args.unread)?,
             require: args.require,
@@ -128,10 +122,7 @@ pub(super) fn verdict(case: &Value) -> Ruled {
             args.now,
         ))
     });
-    match judged {
-        Ok(verdict) => Ruled::Outcome(Outcome::Ok(written(&verdict))),
-        Err(why) => Ruled::Unreadable(why),
-    }
+    ruled(verdict.map(|verdict| written(&verdict)))
 }
 
 /// Returns the pulls of a change, or says why a change that names one twice cannot be read.

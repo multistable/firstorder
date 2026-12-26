@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The commands: what a caller asks of a card, which the board judges, and the platform's own, which no caller can send.
 //!
-//! A command's name is its route, so no union of them is published: the schema gives one definition of each command's arguments, named for the command, written from this one list by [`by_case`](crate::open::by_case). A command that makes something carries the new thing's id, which the caller makes. A command names each thing by the field that its events name it by, so that a value copied from an event into a command keeps its name.
+//! A command's name is in its endpoint's path, so no union of them is published: the schema gives one definition of each command's arguments, named for the command, written from this one list by [`by_case`](crate::open::by_case). A command that makes something carries the new thing's id, which the caller makes. A command names each thing by the field that its events name it by, so that a value copied from an event into a command keeps its name.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
