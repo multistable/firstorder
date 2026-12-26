@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# A shell started by its name, or by a path that ends with it: as the program of a `Command`,
+# or in a list of arguments that hands it a script to run, as `"sh", "-c"`. A list of shells'
+# names, and another program's own `-c`, are none.
+#
+# The tests may start one, since they write the script themselves.
+id: SEC-001
+language: rust
+severity: error
+message: The code starts a shell, which reads the words that it is given as a program.
+note: Start the program that the shell would start, by its name, and give it each value as an argument of its own, by `Command::new` and `args`.
+ignores: ["**/tests/**", "**/tests.rs"]
+utils:
+  shell:
+    any: [{ kind: string_literal }, { kind: raw_string_literal }]
+    regex: '^(r#*)?"([^"]*/)?(ba|da|z)?sh"#*$'
+rule:
+  matches: shell
+  any:
+    - inside:
+        kind: arguments
+        inside: { kind: call_expression, has: { field: function, regex: '(^|::)Command::new$' } }
+    - precedes: { regex: '^,$', precedes: { regex: '^(r#*)?"-[a-z]*c"#*$' } }
