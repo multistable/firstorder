@@ -26,10 +26,14 @@ const NULL: &str = "terraform {\n  required_providers {\n    null = {\n      sou
 /// A lock of the provider of [`NULL`], with a version and, in the place of `HASHES`, its hashes or none. The hashes are a test's own, of no package.
 const LOCK: &str = "# This file is maintained automatically by \"terraform init\".\n\nprovider \"registry.terraform.io/hashicorp/null\" {\n  version     = \"3.2.3\"\n  constraints = \">= 3.0.0\"\n  hashes = [\nHASHES  ]\n}\n";
 
-/// Returns a repository of the test `name`, a checkout of git, with the repository's own members and settings of tflint, and with no module.
+/// Returns a repository of the test `name`, a checkout of git, with the repository's own members and settings of tflint, and with no module. The member `terraform` has each of its checks but `cases`, which runs these tests.
 fn bare(name: &str) -> Tree {
     let members = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
-    let tree = Tree::new(name, &members);
+    let (above, cases) = members
+        .split_once("[member.terraform.check.cases]\n")
+        .unwrap();
+    let (_, below) = cases.split_once("\n\n").unwrap();
+    let tree = Tree::new(name, &format!("{above}{below}"));
     tree.run("git init --quiet");
     let settings = "tools/xtask/tflint.hcl";
     tree.write(

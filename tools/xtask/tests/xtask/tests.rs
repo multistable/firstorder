@@ -42,7 +42,8 @@ fn a_test_that_fails_or_waits_is_a_finding() {
         .unwrap()
         .iter()
         .map(|(key, value)| match value.as_str() {
-            Some(words) => format!("{key} = {words:?}\n"),
+            // The runner refuses a filter of a package that a workspace lacks, too.
+            Some(words) => format!("{key} = {words:?}\n").replace("=xtask", "=one"),
             None => format!("{key} = {}\n", value.as_integer().unwrap()),
         });
     let keys: String = keys.collect();

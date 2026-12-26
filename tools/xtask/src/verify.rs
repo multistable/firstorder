@@ -3,7 +3,7 @@
 //!
 //! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone; `--fast` leaves out the checks that run tests, and `--tests` runs them alone. Only a whole run judges the list of known findings.
 //!
-//! A run given crates (`--crates`) runs their tests alone ([`narrowed`]): nextest builds the workspace's tests as ever, and runs those of the crates given, by a filter for each, and passes where they hold no test; a run given no crate is refused where a member that it checks runs nextest, so that a list of crates lost on its way never passes as a run. The build stays the workspace's, since cargo unifies the features of the dependencies over the crates that it is asked for, and a build of fewer would build again the dependencies that a build of the workspace kept. Every other check runs as it is. The names are read against the workspace first, and a name of no crate of it is refused. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
+//! A run given crates (`--crates`) runs their tests alone ([`narrowed`]): nextest builds the workspace's tests as ever, and runs those of the crates given, by a filter for each, joined to the filter that the check has, and passes where they hold no test; a run given no crate is refused where a member that it checks runs nextest, so that a list of crates lost on its way never passes as a run. The build stays the workspace's, since cargo unifies the features of the dependencies over the crates that it is asked for, and a build of fewer would build again the dependencies that a build of the workspace kept. Every other check runs as it is, and so does one of nextest whose own filter names its package ([`narrows`]). The names are read against the workspace first, and a name of no crate of it is refused. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
 //!
 //! A run whose tests need a Postgres starts one beside the checks ([`postgres`]).
 
@@ -229,9 +229,7 @@ impl Chosen {
         if !self.0.is_empty() {
             return None;
         }
-        let nextest = |check: &Check| {
-            check.kind == Kind::Test && check.run.split_whitespace().next() == Some(NEXTEST)
-        };
+        let nextest = |check: &Check| check.kind == Kind::Test && narrows(&check.run);
         let mut running = members
             .iter()
             .filter(|(_, of)| of.check.iter().any(|(_, check)| nextest(check)));
@@ -263,16 +261,38 @@ fn owed<'a>(
     worded.collect()
 }
 
-/// Returns the words of the test check `run` for the crates `chosen` alone, which are never none where nextest runs ([`Chosen::none_for`]). Nextest's run takes a filter of each crate's tests, `-E package(=<crate>)`, which it joins, and builds what it built; it passes where the crates hold no test, since each is a crate of the workspace, and a crate that holds none has none to fail. Another check runs as it is.
+/// Returns the words of the test check `run` for the crates `chosen` alone, which are never none where nextest runs ([`Chosen::none_for`]). Nextest's run takes a filter of each crate's tests, `-E package(=<crate>)`, joined to the filter of its own where it has one, since nextest runs a test that any one of its filters takes; and builds what it built; it passes where the crates hold no test, since each is a crate of the workspace, and a crate that holds none has none to fail. Another check runs as it is.
 fn narrowed(run: &str, chosen: &Chosen) -> String {
-    if run.split_whitespace().next() != Some(NEXTEST) {
+    if !narrows(run) {
         return run.to_owned();
     }
-    let filters = chosen.0.iter().map(|name| format!("-E package(={name})"));
+    let own = filter(run);
+    let run = own.map_or_else(
+        || run.to_owned(),
+        |own| run.replace(&format!(" -E {own}"), ""),
+    );
+    let and = own.map_or_else(String::new, |own| format!("&{own}"));
+    let filters = chosen
+        .0
+        .iter()
+        .map(|name| format!("-E package(={name}){and}"));
     format!(
         "{run} --no-tests=pass {}",
         filters.collect::<Vec<_>>().join(" ")
     )
+}
+
+/// Returns whether a run given crates runs the test check `run` for them alone: it is nextest's, and its own filter names no package that its tests are of, as `package(=xtask)&…` does.
+fn narrows(run: &str) -> bool {
+    let of_a_package = filter(run).is_some_and(|own| own.starts_with("package("));
+    run.split_whitespace().next() == Some(NEXTEST) && !of_a_package
+}
+
+/// Returns the filter that the words of `run` give nextest, where they give one.
+fn filter(run: &str) -> Option<&str> {
+    let mut words = run.split_whitespace();
+    words.by_ref().find(|word| *word == "-E")?;
+    words.next()
 }
 
 /// Runs the commands `checks` of the member `member`, and returns what each came to. A test check takes the server that `starting` gives it, once that answers.
