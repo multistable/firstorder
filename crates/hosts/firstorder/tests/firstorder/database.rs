@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`'s database, as the built program reads its address and opens it: an address out of place or asking for TLS, refused as it is read; a database that cannot be reached, that its server refuses, or whose server asks for a way to sign in that the driver lacks.
+//! `serve`'s database, as the built program reads its address and opens it: an address out of place, or asking for TLS that would not prove which server answers, refused as it is read; a database that cannot be reached, that its server refuses, or whose server asks for a way to sign in that the driver lacks.
 
 use std::ffi::OsStr;
 use std::io::{Read, Write};
@@ -116,17 +116,17 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
     }
 }
 
-/// TLS asked for by an address, or by the environment's `PGSSLMODE` for an address that names no `sslmode`, is refused `usage` as the address is read, before anything connects, since this build speaks no TLS to its database; the refusal says which asked, and its fix stops that one asking.
+/// TLS that would not prove which server answers, asked for by an address, or by the environment's `PGSSLMODE` for an address that names no `sslmode`, is refused `usage` as the address is read, before anything connects; the refusal says which asked and what is missing, and its fix says how that one stops asking.
 ///
-/// Scenario: the program serves a made-up policy on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full`; then on an address held by the variable that names no `sslmode`, with `PGSSLMODE` set to `require`; then on that address with `PGSSLMODE` set to `prefer`, as the fix says, where no database answers.
+/// Scenario: the program serves a made-up policy on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full` and no authority's certificate; then on an address held by the variable that names no `sslmode`, with `PGSSLMODE` set to `require`; then on that address with `PGSSLMODE` set to `prefer`, where no database answers.
 ///
 /// Expected behavior:
-/// - the first three exit 2 with one line, which the committed schema admits: the refusal `usage`, whose message says that this build speaks no TLS;
-/// - the first two say that the address asks, by its `sslmode`, and their fix says to leave it out of the address or set it to `disable` or `prefer`;
-/// - the third says that the environment asks, by `PGSSLMODE`, and its fix says to unset it or set it to `disable` or `prefer`;
+/// - the first three exit 2 with one line, which the committed schema admits: the refusal `usage`;
+/// - the first says that the address asks, by its `sslmode`, in a mode that does not check the server, and the second that it names no authority's certificate; the fix of each names `sslrootcert`, and says to leave `sslmode` out for no TLS;
+/// - the third says that the environment asks, by `PGSSLMODE`, in a mode that does not check the server, and its fix names `sslrootcert`, and says to unset the variable for no TLS;
 /// - the last is not refused for TLS: it reads, and is `away`.
 #[test]
-fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
+fn an_address_whose_tls_proves_no_server_is_refused_as_it_is_read() {
     let policy = folder("served over tls", "OPS", "grace@example.com");
     let mut given = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     given.args([
@@ -145,22 +145,37 @@ fn an_address_that_asks_for_tls_is_refused_as_it_is_read() {
     fixed.env(VARIABLE, NOWHERE).env("PGSSLMODE", "prefer");
 
     let runs = [
-        (ended(&mut given), "by its `sslmode`", "Leave `sslmode` out"),
-        (ended(&mut held), "by its `sslmode`", "Leave `sslmode` out"),
-        (ended(&mut asked), "by `PGSSLMODE`", "Unset `PGSSLMODE`"),
+        (
+            ended(&mut given),
+            "does not check that the server is the one",
+            "by its `sslmode`",
+            "or leave `sslmode` out",
+        ),
+        (
+            ended(&mut held),
+            "names no authority's certificate",
+            "by its `sslmode`",
+            "or leave `sslmode` out",
+        ),
+        (
+            ended(&mut asked),
+            "does not check that the server is the one",
+            "by `PGSSLMODE`",
+            "or unset `PGSSLMODE`",
+        ),
     ];
     let (exit, answer) = ended(&mut fixed);
 
-    for ((exit, answer), asker, fix) in runs {
+    for ((exit, answer), missing, asker, fix) in runs {
         assert_eq!(exit, Some(2), "{answer}");
         assert!(admitted(SCHEMA, &answer), "{answer}");
         assert_eq!(answer["error"]["code"], json!("usage"));
         let message = answer["error"]["message"].as_str().unwrap();
-        assert!(message.contains("speaks no TLS"), "{message}");
+        assert!(message.contains(missing), "{message}");
         assert!(message.contains(asker), "{message}");
         let said = answer["fix"].as_str().unwrap();
-        assert!(said.starts_with(fix), "{said}");
-        assert!(said.contains("`disable` or `prefer`"), "{said}");
+        assert!(said.contains(fix), "{said}");
+        assert!(said.contains("`sslrootcert`"), "{said}");
     }
     assert_eq!(exit, Some(7), "{answer}");
     assert_eq!(answer["error"]["code"], json!("away"), "{answer}");

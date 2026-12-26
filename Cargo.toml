@@ -85,9 +85,12 @@ serde_json = { version = "1.0.154", default-features = false, features = ["prese
 # Postgres's driver, which only the crates that its line of `deny.toml` lists may name:
 # `postgres`, the one database; `runtime-tokio`, the runtime that it runs on; `macros`,
 # the queries that are checked against the schema as they are built; `migrate`, each
-# context's history of migrations; and `uuid`, the type of an id's column. No TLS
-# until its first user.
-sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
+# context's history of migrations; `uuid`, the type of an id's column; and
+# `tls-rustls-ring-native-roots`, TLS by rustls over `ring`, the build's one crypto library,
+# which believes the system's roots and the authority's that an address names. Left out: the
+# same with `webpki`, a list of roots built into the program, and with `aws-lc-rs`, a second
+# crypto library, whose build compiles C.
+sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "tls-rustls-ring-native-roots", "uuid"] }
 # The object-store library, which only the crates that its line of `deny.toml` lists may
 # name: `fs`, a folder of the machine's; a store in memory needs no feature. Left out: the
 # clouds' stores (`aws`, `azure`, `gcp`) and `http`, with the client, TLS and bases that
