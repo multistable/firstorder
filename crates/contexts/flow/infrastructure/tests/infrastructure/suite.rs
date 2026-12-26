@@ -5,7 +5,7 @@ use flow_ports::suite;
 
 use crate::empty::{DatabaseRole, Empty};
 
-/// A lease is claimed only once the last has run out, numbered past every number given before, until 45 seconds after the unit's time; it is renewed in the same way only by its engine, and only before it runs out.
+/// A lease is claimed only once the last has run out, numbered past every number given before, until 45 seconds after the claim's time; it is renewed in the same way only by its engine, and only before it runs out.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///
@@ -32,7 +32,7 @@ async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_befo
     empty.remove().await.unwrap();
 }
 
-/// A lease's number is never given twice: a claim in a unit that is not kept gives its number to no one, and supersedes no one.
+/// A lease's number is never given twice: a claim that is not kept gives its number to no one, and supersedes no one.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///
@@ -45,7 +45,7 @@ async fn a_leases_number_is_never_given_twice() {
     empty.remove().await.unwrap();
 }
 
-/// A lease's number is never given twice, by the cell's side and an organisation's store as the migrations' database role runs them, which no row rule binds.
+/// A lease's number is never given twice, by the cell's side as the migrations' database role runs it, which no row rule binds.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
 ///
@@ -58,7 +58,7 @@ async fn a_leases_number_is_never_given_twice_as_the_migrations_database_role() 
     empty.remove().await.unwrap();
 }
 
-/// Of two units that claim a lease that ran out at once, the second waits for the first's lock, and then finds the lease claimed.
+/// Of two claims at once of a lease that ran out, the second waits for the first's lock, and then finds the lease claimed.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///
@@ -71,7 +71,7 @@ async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed() {
     empty.remove().await.unwrap();
 }
 
-/// Of two units that claim a lease that ran out at once, the second waits for the first's lock, and then finds the lease claimed, as the migrations' database role runs them, which no row rule binds.
+/// Of two claims at once of a lease that ran out, the second waits for the first's lock, and then finds the lease claimed, as the migrations' database role runs them, which no row rule binds.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
 ///
@@ -85,7 +85,7 @@ async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed_as_t
     empty.remove().await.unwrap();
 }
 
-/// A unit is fenced for the lease that a kept unit claimed last, whether or not it ran out since; a unit of an engine whose lease another claimed, or that has none, is `Superseded`, and keeps nothing.
+/// A unit is fenced for the lease that was claimed last and kept, whether or not it ran out since; a unit of an engine whose lease another claimed, or that has none, is `Superseded`, and keeps nothing.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///
@@ -112,34 +112,7 @@ async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing_as_the_mi
     empty.remove().await.unwrap();
 }
 
-/// An organisation's store claims and renews the one lease that the cell's side claims and renews, alike: each renews and finds standing what the other claimed and renewed.
-///
-/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role, which the row rule binds.
-///
-/// Expected behavior:
-/// - each outcome that the clause's doc lists.
-#[tokio::test]
-async fn an_organisations_store_claims_and_renews_the_cells_lease_alike() {
-    let empty = Empty::create().await.unwrap();
-    suite::an_organisations_store_claims_and_renews_the_cells_lease_alike(&empty).await;
-    empty.remove().await.unwrap();
-}
-
-/// An organisation's store claims and renews the one lease that the cell's side claims and renews, alike, by the store's own statements, as the migrations' database role runs them, which no row rule binds.
-///
-/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
-///
-/// Expected behavior:
-/// - each outcome that the clause's doc lists.
-#[tokio::test]
-async fn an_organisations_store_claims_and_renews_the_cells_lease_alike_as_the_migrations_database_role()
- {
-    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
-    suite::an_organisations_store_claims_and_renews_the_cells_lease_alike(&empty).await;
-    empty.remove().await.unwrap();
-}
-
-/// The cell's side reads the engine's place in every organisation where it has followed a line, and each organisation that holds a card due by a time, once and by id, of what units kept alone; each organisation's own store reads its own alone.
+/// The cell's side reads the engine's place in every organisation where it has followed a line, and each organisation that holds a card due by its call's time, once and by id, of what units kept alone; each organisation's own store reads its own alone.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role, which the row rule binds.
 ///
