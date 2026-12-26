@@ -196,7 +196,7 @@ async fn another_organisations_address_is_refused_before_the_database_is_asked()
 /// How many times each of two organisations reads its card while the other reads its own.
 const ROUNDS: usize = 8;
 
-/// Two organisations that hold a card of one id, made under one command key on a board of one prefix, each reach their own alone, by its id and by its key, though both ask at once: this holds each store's own statements to one organisation, since the program connects as the database role of its migrations, which no row rule binds.
+/// Two organisations that hold a card of one id, made under one command key on a board of one prefix, each reach their own alone, by its id and by its key, though both ask at once: this holds each store's own statements to one organisation, since the program runs its stores today as the database role that the doc of `migrated`, in the host's `serve.rs`, says, which no row rule binds.
 ///
 /// Scenario: the program serves on an empty test database and writes the first token, of `local`; the organisation `beta` is made there, with the same policy and a live token of its own; each creates the card 1 on `fo` under the key `create-1`, `local` titled `Ours` and `beta` titled `Theirs`; `local` sends its card a comment; then both read the card 1 at once, each by its own token at its own address, by the card's id and by its key, [`ROUNDS`] times.
 ///
