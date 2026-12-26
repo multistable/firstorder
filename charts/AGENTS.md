@@ -9,6 +9,7 @@ Each folder here that holds a `Chart.yaml` is a chart. No check of this member r
 - **Each chart renders with each file of its values, and keeps, under `ci/rendered/`, what it renders with each, and the rules that read manifests read those rendered copies,** so that a change to a template shows in review what it changes in every manifest. Held by CHART-004; `cargo xtask charts rendered --write` writes them.
 - **Every manifest that a chart renders passes the strict schema of its kind, at each version of Kubernetes whose schemas are kept,** so that what a cluster would refuse is found with no cluster. Held by CHART-003, and `cargo xtask explain CHART-003` says what it does not see.
 - **No chart renders a Secret, and every image is named by its digest,** so that no value of a release is a secret, and no tag moves under an install. Held by CHART-005 and CHART-006.
+- **Each Deployment's and Job's pods are selected by one network policy of their namespace, by exactly their labels, which names both ways: in at the ports that their containers name alone, from peers named by labels, and nothing where they name none; out at named ports, the resolver's and the database's among them, to named destinations,** so that who reaches what, as a chart's page says it, is held of what it renders. Held by CHART-007, over the rendered copies; `cargo xtask explain CHART-007` says what it does not see.
 
 ## Map
 
@@ -26,6 +27,12 @@ Owns:
 - **rendered copy**: the file under a chart's `ci/rendered/`, by the name of a file of values, that holds what the chart renders with it.
 - **manifest**: one object of Kubernetes that a chart renders, of one kind; a rendered copy holds the chart's manifests, and the check `manifests` holds each to its kept schema.
 - **kept schema**: the strict JSON schema of one kind of manifest at one version of Kubernetes, under `tools/xtask/kubernetes/`.
+- **cell**: one deployment of the control plane with its database, as [the threat model](../docs/security/threat-model.md) states it: "One deployment of it, with its database, is a cell, and whoever runs a cell is its operator." A release of [`firstorder/`](firstorder/README.md) is to run a cell's control plane, on a database that the deployment makes. Built today: `serve`, run on its database, is one; under the chart it does not run yet.
+- **part (of `serve`)**: one of the two parts that the control plane is, as [the record of the two planes](../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) states them: "The control plane is two parts, each with its own database role." They are the front and the part that runs the engine, `serve --part engine`, each a Deployment of the chart. The front logs in as the callers' database role, and the engine as the platform's. Built today: `serve` takes no `--part`, runs both in one process, and logs in as the migrations' database role for both.
+- **the front**: the part that answers requests, as the same record states it: "The front answers requests." It is `serve --part front`, the one part that the way in reaches. Built today: the chart renders it, and the program does not run it alone.
+- **the job before a roll-out**: the Job `migrate`, which a release runs at each install and upgrade, before any Deployment changes, under a service account of its own: it brings the database's tables to the program's shape, and makes each organisation of `organisations` that is missing, with its first admin, as [the chart's page](firstorder/README.md) says. Built today: the chart renders it, and the program has no `migrate`: `serve` runs the migrations as it starts.
+
+Reads from [`flow.md`](../docs/spec/flow.md): engine, which a part runs; and from [`access.md`](../docs/spec/access.md): database role, with the callers' and the platform's. Each keeps its owner's sense.
 
 ## Commands
 
