@@ -19,7 +19,7 @@ fn noted() -> Event {
     })
 }
 
-/// Returns an empty database on which a release before ran the board's migrations below `first` under their history, and kept by hand, naming no organisation, the boards `main` and `side`, a card on each, a line on each card and the head at 2; with what a run of all the board's migrations then answered.
+/// Returns an empty database on which a release before ran the board's migrations below `first` under their history, and kept by hand, naming no organisation, the boards `main` and `side`, a card on each, a line on each card, the head at 2, a policy, a receipt and a link; with what a run of all the board's migrations then answered.
 async fn kept_before(first: i64) -> (Empty, Result<(), Failure>) {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
     let before: Vec<_> = sqlx::migrate!()
@@ -45,7 +45,14 @@ async fn kept_before(first: i64) -> (Empty, Result<(), Failure>) {
             SELECT seq, card, 1, now(), card, 'laptop', 'card.created', 1, '{}', 1
             FROM (VALUES (1, '00000000-0000-0000-0000-000000000001'::uuid),
                 (2, '00000000-0000-0000-0000-000000000002'::uuid)) AS lines (seq, card);
-            UPDATE head SET seq = 2;",
+            UPDATE head SET seq = 2;
+            INSERT INTO policies (number, files) VALUES (1, '{}');
+            INSERT INTO keys (actor, key, card, command, receipt, at)
+            VALUES ('00000000-0000-0000-0000-000000000009', 'k',
+                '00000000-0000-0000-0000-000000000001', '{}', '{}', now());
+            INSERT INTO links (card, link, form, locator)
+            VALUES ('00000000-0000-0000-0000-000000000001',
+                '00000000-0000-0000-0000-000000000003', 'address', '\"https://example.com\"');",
         )
         .await
         .unwrap();
@@ -77,11 +84,11 @@ async fn the_lines_kept_before_take_their_cards_board() {
 
 /// The rows that a release before the board's tables carried the organisation kept, which name none, are the organisation `local`'s, the one that each such release served, its head among them.
 ///
-/// Scenario: on an empty database, the board's migrations before the one that gives its tables the organisation are run under their history; the boards `main` and `side` are kept, a card on each, a line on each card and the head, naming no organisation, as such a release keeps them; then the board's migrations all run, and the organisation of every row, and the number of `local`'s head, are read.
+/// Scenario: on an empty database, the board's migrations before the one that gives its tables the organisation are run under their history; the boards `main` and `side` are kept, a card on each, a line on each card, the head, a policy, a receipt and a link, naming no organisation, as such a release keeps them; then the board's migrations all run, and the organisation of every row, and the number of `local`'s head, are read.
 ///
 /// Expected behavior:
 /// - the migrations run;
-/// - each of the seven rows of the boards, the cards, the lines and the head is `local`'s, and no other organisation's;
+/// - each of the ten rows of the seven tables, the boards, the cards, the lines, the head, the policies, the receipts and the links, is `local`'s, and no other organisation's;
 /// - `local`'s head stands at 2.
 #[tokio::test]
 async fn the_rows_kept_before_the_organisation_are_the_local_organisations() {
@@ -89,7 +96,9 @@ async fn the_rows_kept_before_the_organisation_are_the_local_organisations() {
     let mut reading = empty.database().begin().await.unwrap();
     let organisations: Vec<(String, i64)> = sqlx::query_as(
         "SELECT org, count(*) FROM (SELECT org FROM boards UNION ALL SELECT org FROM cards
-            UNION ALL SELECT org FROM events UNION ALL SELECT org FROM head) AS kept (org)
+            UNION ALL SELECT org FROM events UNION ALL SELECT org FROM head
+            UNION ALL SELECT org FROM policies UNION ALL SELECT org FROM keys
+            UNION ALL SELECT org FROM links) AS kept (org)
         GROUP BY org",
     )
     .fetch_all(reading.connection())
@@ -103,7 +112,7 @@ async fn the_rows_kept_before_the_organisation_are_the_local_organisations() {
     empty.remove().await.unwrap();
 
     assert_eq!(migrated, Ok(()));
-    assert_eq!(organisations, [("local".to_owned(), 7)]);
+    assert_eq!(organisations, [("local".to_owned(), 10)]);
     assert_eq!(head, 2);
 }
 
