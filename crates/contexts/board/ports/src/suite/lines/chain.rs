@@ -14,17 +14,18 @@ use crate::suite::given::{
     written,
 };
 use crate::suite::{ByHand, Stores};
-use crate::{Chained, Store};
+use crate::{Chained, Line, Store};
 
 /// Each line is kept with a salt of its own, the digest of the line before it, none for the log's first, and its own digest, whatever unit and whatever handle wrote it, and a run of lines reads back as a chain that holds, whole or a part at a time.
 ///
-/// Scenario: on one handle, a unit creates the card 1 and notes it; on another, a unit notes it twice; a line of a kind that this program does not know is written by hand, as a newer program keeps it. The log is read for the check whole, and judged; then two lines at a time, each part from the tip that the part before reached.
+/// Scenario: on one handle, a unit creates the card 1 and notes it; on another, a unit notes it twice, the second time as led to by the line 1; a line of a kind that this program does not know is written by hand, as a newer program keeps it. The log is read for the check whole, and judged; then two lines at a time, each part from the tip that the part before reached.
 ///
 /// Expected behavior:
 /// - before any line, the run holds none, and the check reaches no tip;
 /// - the run holds the lines 1 to 5, the last of the kind that this program does not know;
 /// - the first carries no digest of a line before, and each other carries the digest of the one before it;
 /// - no two lines carry one salt;
+/// - the line 4 says that the line 1 led to it, and no other line names one;
 /// - the check finds the run whole, at the tip 5 with that line's digest, no line redacted, read whole and read in parts alike.
 ///
 /// # Panics
@@ -39,7 +40,11 @@ pub async fn each_line_is_kept_with_its_digest_and_that_of_the_line_before_it<S:
     let empty = run(&one).await;
     let made = [created(card(1), &main, 1), note(card(1), "noted")];
     written(&one, Some(&main), &[card(1)], &made).await;
-    let noted = [note(card(1), "again"), note(card(1), "once more")];
+    let led = Line {
+        cause: Seq::new(1),
+        ..note(card(1), "once more")
+    };
+    let noted = [note(card(1), "again"), led];
     written(&other, None, &[card(1)], &noted).await;
     stores.write_by_hand(newer()).await;
 
@@ -65,6 +70,8 @@ pub async fn each_line_is_kept_with_its_digest_and_that_of_the_line_before_it<S:
     assert_eq!(before, expected);
     let salts: BTreeSet<_> = whole.lines.iter().map(|line| line.salt.0).collect();
     assert_eq!(salts.len(), 5);
+    let causes: Vec<_> = whole.lines.iter().map(|line| line.cause).collect();
+    assert_eq!(causes, [None, None, None, Seq::new(1), None]);
     let last = whole.lines.last().map(|line| Tip {
         seq: line.seq,
         digest: line.digest.clone(),
