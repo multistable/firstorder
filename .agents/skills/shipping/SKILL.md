@@ -48,11 +48,12 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
 8. **Wait for `ci-ok`,** the job that answers for the whole run of CI. `land` waits for nothing, so the wait is yours: as a command in the background, and then a look at the check itself.
 
    ```sh
-   gh pr checks <number> --watch --interval 30  # ends when every check that the head shows has ended
+   gh run list --commit <head> --workflow ci.yml --limit 1  # names the newest run of CI on the head
+   gh run watch <run> --interval 30  # ends when that run has ended, and waits for no other workflow
    gh pr checks <number> --json name,bucket --jq '.[] | select(.name == "ci-ok") | .bucket'  # `pass`, once `ci-ok` has ended well
    ```
 
-   Where the second line prints nothing, or `pending`, wait again. [The section below](#when-ci-ok-is-red) says what follows `fail`.
+   The first line prints nothing until the run exists: ask again. Where the last line prints nothing, or `pending`, wait again. [The section below](#when-ci-ok-is-red) says what follows `fail`.
 9. **Land it,** from a clean checkout of `main` as GitHub has it: on the branch `main`, pulled, or in any worktree, detached at it.
 
    ```sh
