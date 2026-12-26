@@ -392,7 +392,7 @@ case = "tools/xtask/planted/rust/print_stdout"
 shown = ["clippy/print_stdout", "clippy/print_stderr", "clippy/dbg_macro"]
 
 [OUT-003]
-rule = "A published shape only grows: no field and no known value is taken away, none changes its type, and a type that was published requires no field that it did not. An endpoint is added freely, and so is an optional parameter in the query of a published one, which keeps its method, its path, its name, the permission that it asks, its parameters, its body and its answers, while a `description` or a `summary` may change wherever the document says it."
+rule = "A published shape only grows: no field and no known value is taken away, none changes its type, and a type that was published requires no field that it did not. An endpoint is added freely, and so is an optional parameter in the query of a published one, which keeps its method, its path, its name, the permission that it asks, its parameters, its body and its answers. Whatever else the document says stays as it is written too, but that a component may be added that is no security scheme, and that a `description` or a `summary` may change wherever the document says it."
 because = "so that a program written for an older answer reads a newer one, and a program one release older still writes what a newer one accepts"
 fix = "Keep what was published, and add beside it: a new field as optional, or a new type under another name where the field must be required; beside an endpoint, an optional parameter in its query, or another endpoint. Or, where the change is meant, end a commit's message with `Shape-Change: <path> <reason>`, the reason naming the release that holds the older shape, or saying that none does."
 held = ["tools/xtask/src/checks/grown.rs"]
