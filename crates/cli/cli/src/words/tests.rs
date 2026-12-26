@@ -41,6 +41,13 @@ const ONE_AND_ALONE: Form = Form {
     either: None,
 };
 
+/// A form that takes nothing by place, and `--to` and `--token`, the first of which opens the second, each with its value.
+const ONE_OPENS_ANOTHER: Form = Form {
+    places: Places::These(&[]),
+    flags: &[Flag::valued("--to"), Flag::valued("--token")],
+    either: None,
+};
+
 /// The two flags of which [`REQUIRED_AND_EITHER`] takes one.
 const TARGET: Either = Either {
     name: "target",
@@ -306,6 +313,23 @@ fn each_reason_is_read_with_its_facts() {
     let details = json!({"argument": "size", "valid": ["low", "high"]});
     assert_eq!(Value::Object(outside.details()), details);
     assert!(!outside.message("dev planted").contains("middle"));
+}
+
+/// A value in one word with a flag that another flag of the form opens is refused as the longer flag's, so that no part of the flag is taken for the value.
+///
+/// Scenario: a form that takes `--to` and `--token` reads `--token=secret`, and then `--to=secret`.
+///
+/// Expected behavior:
+/// - the first is refused as `--token` joined to its value, and the second as `--to`.
+#[test]
+fn a_joined_value_is_the_longest_flags_that_opens_the_word() {
+    let joined = |flag| Unread::Joined { flag, alone: false };
+
+    let longer = why(&ONE_OPENS_ANOTHER, &words("--token=secret"));
+    let shorter = why(&ONE_OPENS_ANOTHER, &words("--to=secret"));
+
+    assert_eq!(longer, Some(joined("--token")));
+    assert_eq!(shorter, Some(joined("--to")));
 }
 
 /// The closest guesses are those alike enough to what was given, best first, at most three, and those as alike keep their order.
