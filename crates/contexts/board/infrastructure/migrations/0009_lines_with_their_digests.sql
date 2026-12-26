@@ -5,11 +5,13 @@
 
 -- A line kept before it carried a digest is given none here: a digest made after the fact
 -- would vouch for whatever the row says today. So a database that holds a line is refused,
--- and keeps its shape.
+-- and the board's tables are left as they were. The program asks as much before it runs any
+-- context's migrations; a line kept since is refused here, by a code that the program knows.
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM events) THEN
-        RAISE EXCEPTION 'The log of this database holds lines that were kept without a digest, and a digest given to them now would vouch for nothing: run the board''s migrations on a new database, and begin the log again there. This one is left as it was.';
+        RAISE EXCEPTION 'The log of this database holds lines that were kept without a digest, and a digest given to them now would vouch for nothing: begin the log again on a new, empty database. The board''s tables are left as they were.'
+            USING ERRCODE = 'UD001';
     END IF;
 END
 $$;

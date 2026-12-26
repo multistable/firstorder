@@ -15,15 +15,17 @@ use board_ports::suite::{ByHand, Stores};
 use jiff::Timestamp;
 use pg::{Bound, Failure as Postgres, Key, NotMade, TestDatabase, Timeouts, Transaction, Unmade};
 use sqlx::AssertSqlSafe;
+use sqlx::migrate::Migrator;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, PolicyNumber, Spot};
 
 pub use self::ended::{Child, Held, Lock, Run, run};
 use crate::failures::{of, read};
+pub use crate::history::DIGESTS;
 use crate::lines::{number, organisation, seq};
 use crate::log::{self, Salts};
-use crate::{HISTORY, PostgresCell, PostgresStore, migrate};
+use crate::{HISTORY, NotMigrated, PostgresCell, PostgresStore, migrate};
 
 /// An empty database of its own on the tests' server, brought to the board's shape or, made [`Empty::unshaped`], to none, with the store on it, which runs as the migrations' role or as the callers' database role.
 pub struct Empty {
@@ -52,7 +54,7 @@ impl Empty {
     /// # Errors
     ///
     /// [`Unmade::Server`] where the tests' server is not named or fails, and [`Unmade::Shape`] where a migration fails.
-    pub async fn create() -> Result<Self, Unmade<board_ports::Failure>> {
+    pub async fn create() -> Result<Self, Unmade<NotMigrated>> {
         Self::create_as(DatabaseRole::Migrations).await
     }
 
@@ -69,7 +71,7 @@ impl Empty {
         clippy::expect_used,
         reason = "the test database is made with the board's two database roles, so it gives the database as each"
     )]
-    pub async fn create_as(role: DatabaseRole) -> Result<Self, Unmade<board_ports::Failure>> {
+    pub async fn create_as(role: DatabaseRole) -> Result<Self, Unmade<NotMigrated>> {
         let mut empty = Self::unshaped(TestDatabase::TIMEOUTS)
             .await
             .map_err(Unmade::Server)?;
@@ -103,6 +105,19 @@ impl Empty {
             across,
             salts: Salts::counted(),
         })
+    }
+
+    /// Runs the board's migrations below `first` on the database, under their history, told its two database roles, as a release before `first` did.
+    ///
+    /// # Errors
+    ///
+    /// Why they did not run, as `firstorder-pg`'s `migrate` says.
+    pub async fn migrated_below(&self, first: i64) -> Result<(), pg::Unmigrated> {
+        let every = sqlx::migrate!();
+        let before = every.iter().filter(|one| one.version < first).cloned();
+        let before = Migrator::with_migrations(before.collect());
+        let told = TestDatabase::ROLES.told();
+        pg::migrate(self.database(), HISTORY, before, &told).await
     }
 
     /// Returns the database, for what only Postgres shows.

@@ -9,7 +9,7 @@ use std::time::Duration;
 use board_ports::suite::{Stores, board, card, created, incompressible};
 use board_ports::{Failure, Line, Replay, Store};
 use firstorder_board_infrastructure::testing::Empty;
-use firstorder_board_infrastructure::{HISTORY, PostgresStore, migrate};
+use firstorder_board_infrastructure::{HISTORY, NotMigrated, PostgresStore, migrate};
 use pg::{TestDatabase, Timeouts};
 use serde_json::json;
 use wire::Open;
@@ -38,9 +38,9 @@ async fn the_migrations_run_once_and_a_history_that_does_not_fit_them_is_corrupt
     assert_eq!(again, Ok(()));
     assert_eq!(
         changed,
-        Err(Failure::Corrupt(
+        Err(NotMigrated::Failed(Failure::Corrupt(
             "A history of migrations does not fit them: migration 1 of the history `board_migrations` ran and has since changed.".to_owned()
-        ))
+        )))
     );
 }
 
@@ -68,7 +68,9 @@ async fn a_migration_that_postgres_fails_is_corrupt_with_its_code() {
 
     assert_eq!(
         failed,
-        Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
+        Err(NotMigrated::Failed(Failure::Corrupt(
+            "Postgres failed with `42P07`.".to_owned()
+        )))
     );
     assert_eq!(history, None);
 }
@@ -136,7 +138,9 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     .unwrap();
     assert_eq!(
         failed,
-        Err(Failure::Corrupt("Postgres failed with `42P07`.".to_owned()))
+        Err(NotMigrated::Failed(Failure::Corrupt(
+            "Postgres failed with `42P07`.".to_owned()
+        )))
     );
     assert_eq!(held, 0);
 
