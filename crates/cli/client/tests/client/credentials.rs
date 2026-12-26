@@ -7,13 +7,13 @@ use std::ffi::OsString;
 use firstorder_client::{Filed, Source, Stop, found};
 use wire::{Code, Credentials};
 
-/// Returns the credentials file at `/home/ada/.config/firstorder/credentials.toml`, read, naming the server at port 7171 and the token `fo_laptop_file`.
+/// Returns the credentials file at `/home/ada/.config/firstorder/credentials.toml`, read, naming the server at port 7171 and the token `fo_laptop_acme_file`.
 fn read() -> Filed {
     Filed::Read {
         path: "/home/ada/.config/firstorder/credentials.toml".to_owned(),
         credentials: Credentials {
             url: "http://127.0.0.1:7171".to_owned(),
-            token: "fo_laptop_file".to_owned(),
+            token: "fo_laptop_acme_file".to_owned(),
         },
     }
 }
@@ -29,9 +29,9 @@ fn said(stop: &Stop) -> (Code, String) {
 /// Scenario: the server is found with both variables set; with the address set and the token only in the file; with no variable and the file read; and with the token alone set and the file read.
 ///
 /// Expected behavior:
-/// - both variables give their address and token, from the variables, and the file is not read;
+/// - both variables give their address and token, and the organisation that the token names, `beta`, from the variables, and the file is not read;
 /// - the address alone is refused `not_signed_in`, saying that `FIRSTORDER_TOKEN` is not set, with the fix to set it or to unset `FIRSTORDER_URL`; the file is not read, so its token never goes with that address;
-/// - the file alone gives its address and its token, from the file;
+/// - the file alone gives its address and its token, and the organisation that its token names, `acme`, from the file;
 /// - a token set alone does not go with the file's address: the file's own does.
 #[test]
 fn the_address_and_the_token_come_from_one_place() {
@@ -44,7 +44,7 @@ fn the_address_and_the_token_come_from_one_place() {
 
     let both = found(
         variable("http://10.0.0.1:7000/"),
-        variable("fo_laptop_env"),
+        variable("fo_laptop_beta_env"),
         file,
     )
     .unwrap();
@@ -53,8 +53,13 @@ fn the_address_and_the_token_come_from_one_place() {
     assert_eq!(asked.get(), 0);
     assert_eq!(
         (both.url(), both.token(), both.source()),
-        ("http://10.0.0.1:7000", "fo_laptop_env", &Source::Variables)
+        (
+            "http://10.0.0.1:7000",
+            "fo_laptop_beta_env",
+            &Source::Variables
+        )
     );
+    assert_eq!(both.organisation().as_str(), "beta");
     assert_eq!(
         said(&address),
         (
@@ -70,14 +75,15 @@ fn the_address_and_the_token_come_from_one_place() {
     );
 
     let filed = found(None, None, file).unwrap();
-    let token_alone = found(None, variable("fo_laptop_env"), file).unwrap();
+    let token_alone = found(None, variable("fo_laptop_beta_env"), file).unwrap();
 
     let from_file = Source::File("/home/ada/.config/firstorder/credentials.toml".to_owned());
     for server in [filed, token_alone] {
         assert_eq!(
             (server.url(), server.token(), server.source()),
-            ("http://127.0.0.1:7171", "fo_laptop_file", &from_file)
+            ("http://127.0.0.1:7171", "fo_laptop_acme_file", &from_file)
         );
+        assert_eq!(server.organisation().as_str(), "acme");
     }
 }
 
@@ -111,7 +117,7 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
             path: path.to_owned(),
             credentials: Credentials {
                 url: "http://127.0.0.1:7171/v1".to_owned(),
-                token: "fo_laptop_file".to_owned(),
+                token: "fo_laptop_acme_file".to_owned(),
             },
         }),
     ];
@@ -185,6 +191,67 @@ fn a_token_that_no_header_can_carry_is_refused_before_any_call() {
     );
 }
 
+/// A token whose text names no organisation is `usage` as the server is found, before any call, naming its variable or its file and holding nothing of the token: there is no organisation whose endpoints it could call.
+///
+/// Scenario: the server is found with each of four texts in `FIRSTORDER_TOKEN`, and then in the credentials file: `d3bug`, which opens as no token does; `fo_laptop_d3bug`, a token of before tokens named an organisation; `fo_laptop_D3bug_xxxx`, whose organisation's place holds a capital, which no id does; and `fo_laptop_d3bug_`, with nothing after its organisation.
+///
+/// Expected behavior:
+/// - each is `usage`, saying that the token's text names no organisation, naming `FIRSTORDER_TOKEN` or the file;
+/// - each fix is its place's own: to set the variable, or to write the file again;
+/// - neither holds `d3bug`, whatever its case.
+#[test]
+fn a_token_that_names_no_organisation_is_refused_before_any_call() {
+    let path = "/home/ada/.config/firstorder/credentials.toml";
+    let sentence = |whence: &str| {
+        format!(
+            "The token that {whence} holds is no token of ours: its text names no organisation."
+        )
+    };
+    let places = [
+        (
+            sentence("`FIRSTORDER_TOKEN`"),
+            "Set `FIRSTORDER_TOKEN` to the token that `serve --first-token` wrote, on one line."
+                .to_owned(),
+        ),
+        (
+            sentence(&format!("the credentials file at `{path}`")),
+            format!(
+                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or write the credentials file with `firstorder serve --policy <folder> --first-token <path>`, `<path>` being `{path}`."
+            ),
+        ),
+    ];
+
+    for token in [
+        "d3bug",
+        "fo_laptop_d3bug",
+        "fo_laptop_D3bug_xxxx",
+        "fo_laptop_d3bug_",
+    ] {
+        let refused = [
+            found(
+                Some("http://10.0.0.1:7000".into()),
+                Some(token.into()),
+                read,
+            ),
+            found(None, None, || Filed::Read {
+                path: path.to_owned(),
+                credentials: Credentials {
+                    url: "http://127.0.0.1:7171".to_owned(),
+                    token: token.to_owned(),
+                },
+            }),
+        ];
+
+        for (found, (sentence, fix)) in refused.iter().zip(&places) {
+            let stop = found.as_ref().unwrap_err();
+            assert_eq!(said(stop), (Code::Usage, sentence.clone()), "{token}");
+            assert_eq!(stop.fix.as_ref(), Some(fix), "{token}");
+            let written = format!("{stop:?}").to_lowercase();
+            assert!(!written.contains("d3bug"), "{token}: {written}");
+        }
+    }
+}
+
 /// An address of TLS is told apart, in the variable and in the file: the command line speaks no TLS yet, and its fix offers no other scheme, which would carry the token in the clear.
 ///
 /// Scenario: the server is found with `https://board.example.com` in `FIRSTORDER_URL`, and with `HTTPS://board.example.com:7443` in the credentials file.
@@ -201,7 +268,7 @@ fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
             path: path.to_owned(),
             credentials: Credentials {
                 url: "HTTPS://board.example.com:7443".to_owned(),
-                token: "fo_laptop_file".to_owned(),
+                token: "fo_laptop_acme_file".to_owned(),
             },
         }),
     ];
@@ -235,12 +302,12 @@ fn no_debug_writes_the_token() {
         path: path.to_owned(),
         credentials: Credentials {
             url: "http://127.0.0.1:7171".to_owned(),
-            token: "fo_laptop_d3bugfilexxxx".to_owned(),
+            token: "fo_laptop_acme_d3bugfilexxxx".to_owned(),
         },
     };
     let from_variables = found(
         Some("http://10.0.0.1:7000".into()),
-        Some("fo_laptop_d3bugenvxxxx".into()),
+        Some("fo_laptop_acme_d3bugenvxxxx".into()),
         filed,
     )
     .unwrap();
