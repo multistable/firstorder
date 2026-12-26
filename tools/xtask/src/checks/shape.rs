@@ -18,6 +18,14 @@ const FULL: &str = "STRUCT-006";
 /// The files of code that [`FULL`] counts: Rust's and TypeScript's.
 const CODE: [&str; 3] = ["*.rs", "*.ts", "*.tsx"];
 
+/// The files of YAML in which a comment can turn off a rule of ours: the workflows, and those of the charts.
+const YAML: [&str; 4] = [
+    ".github/workflows/*.yml",
+    ".github/workflows/*.yaml",
+    "charts/*.yml",
+    "charts/*.yaml",
+];
+
 /// The word of a comment that turns ast-grep off, written so that this file holds none.
 const IGNORE: &str = concat!("ast-grep", "-ignore");
 
@@ -30,13 +38,15 @@ const HEADER: [&str; 2] = [
 /// The two halves of the header's second line, between which it names the contract.
 const FROM: [&str; 2] = ["// Written from `", "`, and never by hand, by:"];
 
-/// The language of a file of code, which says the forms in which ast-grep's word may stand.
+/// The language of a file, which says the forms in which ast-grep's word may stand.
 #[derive(Clone, Copy)]
 enum Language {
     /// Rust's, in which the word turns off one rule on the line below it.
     Rust,
     /// TypeScript's, in which the word has no form.
     TypeScript,
+    /// YAML's, in which the word has the form that it has in Rust, in a comment of YAML's.
+    Yaml,
 }
 
 /// Returns a finding for each comment that turns ast-grep off and does not say for what and why, for each folder that holds too many files of code, and for each crate that does not take the workspace's lints and nothing beside them.
@@ -66,6 +76,10 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
             };
             found.extend(quieted(file, &text, language));
         }
+    }
+    for file in &tree::files(root, &YAML)?.files {
+        let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
+        found.extend(quieted(file, &text, Language::Yaml));
     }
     files.retain(|file| !written.contains(file));
     let mut held: BTreeMap<&str, usize> = BTreeMap::new();
@@ -116,10 +130,14 @@ fn generated(text: &str) -> bool {
         && lines.next() == Some(command)
 }
 
-/// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: in Rust, for one rule but LINTS-002, on its own line, below a line comment whose words say why, and above a line of code. In TypeScript, which has no such form, every line that holds the word.
+/// Returns a finding for each line of `text`, the file `file`, that holds the word of ast-grep's suppression and is not one: in Rust and in YAML, for one rule but LINTS-002, on its own line, below a line comment whose words say why, and above a line of code. In TypeScript, which has no such form, every line that holds the word.
 ///
-/// Ast-grep honours the word in more forms than can be told from a line, among them at the end of a line of code, where it turns off every rule on that line: so in a file of Rust it may stand in this one alone, and a mention of it in a doc comment or a string is refused too.
+/// Ast-grep honours the word in more forms than can be told from a line, among them at the end of a line of code, where it turns off every rule on that line: so in a file of Rust or of YAML it may stand in this one alone, and a mention of it in a doc comment or a string is refused too.
 fn quieted(file: &str, text: &str, language: Language) -> Vec<Finding> {
+    let opens = match language {
+        Language::Rust | Language::TypeScript => "// ",
+        Language::Yaml => "# ",
+    };
     let lines: Vec<&str> = text.lines().collect();
     let mut found = Vec::new();
     for (at, line) in lines.iter().enumerate() {
@@ -136,7 +154,7 @@ fn quieted(file: &str, text: &str, language: Language) -> Vec<Finding> {
             });
             continue;
         }
-        let said = line.trim_start().strip_prefix("// ");
+        let said = line.trim_start().strip_prefix(opens);
         let rule = said.and_then(|said| said.strip_prefix(IGNORE)?.strip_prefix(": "));
         let next = lines
             .get(at + 1)
@@ -145,7 +163,7 @@ fn quieted(file: &str, text: &str, language: Language) -> Vec<Finding> {
         let why = above.is_some_and(|above| {
             let above = above.trim_start();
             let words = above
-                .strip_prefix("// ")
+                .strip_prefix(opens)
                 .is_some_and(|said| !said.trim().is_empty());
             words && !above.contains(IGNORE)
         });
@@ -159,7 +177,7 @@ fn quieted(file: &str, text: &str, language: Language) -> Vec<Finding> {
             line: u32::try_from(at + 1).unwrap_or(u32::MAX),
             rule: "LINTS-002".to_owned(),
             message: "The line holds the word of ast-grep's suppression, and is not one for one rule on the next line below a comment that says why.".to_owned(),
-            fix: format!("Mend the code, and take the word out. Or put `// {IGNORE}: <rule>` on its own line above the one line, under a comment that says why."),
+            fix: format!("Mend the code, and take the word out. Or put `{opens}{IGNORE}: <rule>` on its own line above the one line, under a comment that says why."),
         });
     }
     found
