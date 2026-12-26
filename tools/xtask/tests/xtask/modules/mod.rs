@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::tree::Tree;
 
+mod calls;
 mod reading;
 mod sealed;
 

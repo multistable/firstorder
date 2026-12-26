@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The rules of ours that read a module: its Terraform providers, each required with a lower bound and pinned by its lock (TF-001); the modules that it calls, each in its own folder (TF-002); its tests, which plan (TF-003); that it has one (TF-004); and that none of its files is in JSON (TF-005).
+//! The rules of ours that read a module: its Terraform providers, each required with a lower bound and pinned by its lock (TF-001); the modules that it calls, itself or in a `run` of its tests, each in its own folder (TF-002); its tests, which plan (TF-003); that it has one (TF-004); and that none of its files is in JSON (TF-005).
 //!
 //! What a module calls, what its tests run and what its lock names are read from its files by a parser of Terraform's language ([`source`]), and a file that it refuses is a finding of the rule that would read it, so that none passes unread. What it requires is Terraform's own answer, `terraform providers`, of a copy of the module with no lock, once Terraform has installed the modules that it calls from their folders.
 
@@ -30,96 +30,131 @@ pub(super) fn check(
         found.push(finding("TF-005", (file, 1), what)?);
     }
     for module in &listed.modules {
-        found.extend(calls(root, module)?);
+        let own = reads(root, (listed, module))?;
         if closed(root, (listed, module))? {
             found.extend(pinned(root, sealed, module)?);
         }
-        found.extend(planned(root, module)?);
+        found.extend(own.found);
+        if own.runs == 0 {
+            let what = if module.tests.is_empty() {
+                "the module holds no test: no file `<name>.tftest.hcl` in its folder or in its `tests/`"
+            } else {
+                "the module's files of tests hold no `run`, so nothing of the module is planned"
+            };
+            found.push(finding("TF-004", (&module.folder, 1), what)?);
+        }
     }
     Ok(found)
 }
 
-/// Returns whether a module can be initialised with no registry, and its tests run with nothing made: it is closed, each of its runs plans, and its lock pins each Terraform provider that it requires.
+/// Returns whether a module can be initialised with no registry, and its tests run with nothing made: it is closed, and its lock pins each Terraform provider that it requires.
 pub(super) fn ready(
     root: &Path,
     sealed: &Sealed,
     (listed, module): (&Listed, &Module),
 ) -> Result<bool, Failure> {
-    let applies = planned(root, module)?
-        .iter()
-        .any(|one| one.rule == "TF-003");
-    Ok(!applies && closed(root, (listed, module))? && pinned(root, sealed, module)?.is_empty())
+    Ok(closed(root, (listed, module))? && pinned(root, sealed, module)?.is_empty())
 }
 
-/// Returns whether Terraform can read a module and reach nothing outside its folder: the rules of ours read each of its files, and it calls no module elsewhere.
+/// Returns whether all that Terraform would load of a module is what the rules of ours read and found nothing in: its own files, none of them in JSON, and each module that it calls, in the same way.
 fn closed(root: &Path, (listed, module): (&Listed, &Module)) -> Result<bool, Failure> {
     let inside = format!("{}/", module.folder);
     let unread = listed.json.iter().any(|file| file.starts_with(&inside));
-    Ok(!unread && calls(root, module)?.is_empty())
+    let own = reads(root, (listed, module))?;
+    if unread || !own.found.is_empty() {
+        return Ok(false);
+    }
+    // Each is in a folder below the one that calls it, so that this ends.
+    for called in own.called {
+        if !closed(root, (listed, called))? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
-/// Returns a finding of TF-002 for each `module` block of the module whose `source` is no folder `./…` within its own, which climbs out of it nowhere; and for each of its files that cannot be read.
-fn calls(root: &Path, module: &Module) -> Result<Vec<Finding>, Failure> {
-    let mut found = Vec::new();
-    for file in &module.code {
+/// What the files of a module say of what it calls and what it runs.
+struct Reads<'a> {
+    /// A finding of TF-002 or of TF-003 for each fault that they show.
+    found: Vec<Finding>,
+    /// Each module that it calls, or that a `run` of its tests does.
+    called: Vec<&'a Module>,
+    /// How many `run` blocks its files of tests hold. One that cannot be read counts as one, since its own finding says so.
+    runs: usize,
+}
+
+/// Reads the module's files: returns a finding of TF-002 for each `module` block, in its files or in a `run` of its tests, that calls what [`called`] refuses; of TF-003 for each `run` that holds no `command = plan`; and of the one or the other for a file that cannot be read.
+fn reads<'a>(root: &Path, (listed, module): (&'a Listed, &Module)) -> Result<Reads<'a>, Failure> {
+    let mut all = Reads {
+        found: Vec::new(),
+        called: Vec::new(),
+        runs: 0,
+    };
+    let code = module.code.iter().map(|file| (file, false));
+    for (file, tests) in code.chain(module.tests.iter().map(|file| (file, true))) {
         let blocks = match source::read(&read(root, file)?) {
             Ok(blocks) => blocks,
+            Err(refused) if tests => {
+                let what = "whether its runs plan";
+                all.found.push(unread("TF-003", file, &refused, what)?);
+                all.runs += 1;
+                continue;
+            }
             Err(refused) => {
-                found.push(unread("TF-002", file, &refused, "what it calls")?);
+                let what = "what it calls";
+                all.found.push(unread("TF-002", file, &refused, what)?);
                 continue;
             }
         };
         for block in source::every(&blocks, "module") {
-            let Some(source) = block.says("source") else {
+            let Some(from) = block.says("source") else {
                 continue;
             };
-            let from = source.text().unwrap_or("a value to work out");
-            let within = from.starts_with("./") && !from.split('/').any(|part| part == "..");
-            if !within {
-                let what = format!(
-                    "the module `{}` is called from `{from}`, which is no folder of this module's own",
-                    block.label(0)
-                );
-                found.push(finding("TF-002", (file, block.line), &what)?);
+            match called(from, (listed, module)) {
+                Ok(one) => all.called.push(one),
+                Err(why) => {
+                    let what = format!("the module `{}` is called from {why}", block.label(0));
+                    all.found
+                        .push(finding("TF-002", (file, block.line), &what)?);
+                }
             }
         }
-    }
-    Ok(found)
-}
-
-/// Returns a finding of TF-003 for each `run` of the module's tests that holds no `command = plan`, and for each of its files of tests that cannot be read; and of TF-004 where it has no file of tests, or none of them holds a `run`.
-fn planned(root: &Path, module: &Module) -> Result<Vec<Finding>, Failure> {
-    if module.tests.is_empty() {
-        let what = "the module holds no test: no file `<name>.tftest.hcl` in its folder or in its `tests/`";
-        return Ok(vec![finding("TF-004", (&module.folder, 1), what)?]);
-    }
-    let (mut found, mut runs) = (Vec::new(), 0_usize);
-    for file in &module.tests {
-        let blocks = match source::read(&read(root, file)?) {
-            Ok(blocks) => blocks,
-            Err(refused) => {
-                found.push(unread("TF-003", file, &refused, "whether its runs plan")?);
-                // It may hold one: its own finding says that it cannot be read.
-                runs += 1;
-                continue;
-            }
+        let runs = if tests {
+            source::every(&blocks, "run")
+        } else {
+            Vec::new()
         };
-        for block in source::every(&blocks, "run") {
-            runs += 1;
+        for block in &runs {
             if block.says("command") != Some(&Value::Word("plan".to_owned())) {
                 let what = format!(
                     "the run `{}` holds no `command = plan`, so it applies what it plans",
                     block.label(0)
                 );
-                found.push(finding("TF-003", (file, block.line), &what)?);
+                all.found
+                    .push(finding("TF-003", (file, block.line), &what)?);
             }
         }
+        all.runs += runs.len();
     }
-    if runs == 0 {
-        let what = "the module's files of tests hold no `run`, so nothing of the module is planned";
-        found.push(finding("TF-004", (&module.folder, 1), what)?);
-    }
-    Ok(found)
+    Ok(all)
+}
+
+/// Returns the module that the `source` `from` of a call in `module` names, or why the call is refused: it names no folder `./…` below the module's own, or one that holds no file `<name>.tf` that git lists.
+fn called<'a>(from: &Value, (listed, module): (&'a Listed, &Module)) -> Result<&'a Module, String> {
+    let Some(from) = from.text() else {
+        return Err("a value that Terraform works out as it runs, and not from a text".to_owned());
+    };
+    let below = from.strip_prefix("./").filter(|below| {
+        let plain = |part: &str| !part.is_empty() && part != "." && part != "..";
+        below.split('/').all(plain)
+    });
+    let Some(below) = below else {
+        return Err(format!("`{from}`, which is no folder of this module's own"));
+    };
+    let folder = format!("{}/{below}", module.folder);
+    let mut modules = listed.modules.iter();
+    let named = modules.find(|one| one.folder == folder);
+    named.ok_or_else(|| format!("`{from}`, a folder that holds no file `<name>.tf` that git lists"))
 }
 
 /// Returns the finding of `rule` for a file that the parser refused, which then says nothing of `what`.
