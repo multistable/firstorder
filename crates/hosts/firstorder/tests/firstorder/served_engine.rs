@@ -124,12 +124,12 @@ async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
     assert_eq!(first_exit, Some(0), "{first_answer}");
 }
 
-/// A card that the engine fails to advance is told on standard error, in one log line that names its organisation, the card and the failure's code, and nowhere else, whichever organisation it is of: the engine works in each that has work, and asks access for its platform's actor there.
+/// A card that the engine fails to advance is told on standard error, in one log line that names its organisation, the card and the failure's code, and nowhere else, whichever organisation it is of: the engine works in each that has work, by the policy kept there, and asks access for its platform's actor there.
 ///
-/// Scenario: a test database is brought to the program's tables, and an engine's lease that ran out long ago kept a due time, long past, for a card that the board does not hold, one in `beta` and another in the organisation that `serve` makes; then a program serves a made-up policy on it, and is sent a request to end once it listens; last, the test asks access for `beta`'s platform's actor with an id of its own.
+/// Scenario: a test database is brought to the program's tables, and an engine's lease that ran out long ago kept a due time, long past, for a card that the board does not hold, one in `beta`, which keeps no policy, and another in `local`; then a program serves a made-up policy on it, which it keeps in `local` alone, and is sent a request to end once it listens; last, the test asks access for `beta`'s platform's actor with an id of its own.
 ///
 /// Expected behavior:
-/// - its standard error holds one log line for each, at `warn`, of the program's own target: `engine.advance` that `failed`, of the organisation and the card, each by its id, with the code `no_such_card`, and its time, since its first beat claims the lease and advances the cards due, which its stop waits for;
+/// - its standard error holds one log line for each, at `warn`, of the program's own target: `engine.advance` that `failed`, of the organisation and the card, each by its id, and its time: `beta`'s with the code `board_corrupt`, since the policy of `local` does not judge it and `beta` has none, and `local`'s with the code `no_such_card`. Its first beat claims the lease and advances the cards due, which its stop waits for;
 /// - access answers the platform's actor that the program kept in `beta`, and not the test's id;
 /// - it exits 0 with its answer, with no line before it but sayings that the committed schema of what `serve` says admits.
 #[tokio::test]
@@ -149,12 +149,11 @@ async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error()
 
     assert_eq!(
         errors.iter().map(|line| logged(line)).collect::<Vec<_>>(),
-        [(BETA, theirs), (LOCAL, ours)].map(|(org, card)| engine(
-            "engine.advance",
-            Some(org),
-            Some(card),
-            "no_such_card"
-        ))
+        [
+            (BETA, theirs, "board_corrupt"),
+            (LOCAL, ours, "no_such_card")
+        ]
+        .map(|(org, card, code)| engine("engine.advance", Some(org), Some(card), code))
     );
     assert_ne!(kept, mine);
     assert_eq!(exit, Some(0), "{answer}");
