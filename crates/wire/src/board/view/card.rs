@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The card view: a card as the endpoint `GET /v1/cards/{card}` answers it, folded from its lines.
+//! The card view: a card as the endpoint `GET /v1/orgs/{org}/cards/{card}` answers it, folded from its lines.
 //!
 //! It holds all of the card but what a person, or a rule a person set, decided of it, which it shows as the gate that the card's board gives it: whether its work waits for a person's yes.
 
