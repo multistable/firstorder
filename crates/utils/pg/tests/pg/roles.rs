@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The roles of a test database: the migrations' role, which owns it, a role that a test names when it is made, which a row rule binds, and the tests' superuser; and the role that a database's handle names.
+//! The roles of a test database: the migrations' database role, which owns it, a role that a test names when it is made, which a row rule binds, and the tests' superuser; and the role that a database's handle names.
 
 use std::time::Duration;
 
@@ -14,13 +14,13 @@ const BOUND: &str = "firstorder_test_bound";
 /// What a handle's role is, as its own transaction reads it: its name, whether it is a superuser, whether it may pass a row rule by, how many rows of the table `marks` it reads, how many roles it is a member of, and how many of the database's relations it owns.
 type Seen = (String, bool, bool, i64, i64, i64);
 
-/// Each handle runs as its own role: a role that a test names owns nothing, is a member of no role, is no superuser and may pass no row rule by, so that a rule binds it; the migrations' role owns the tables and is not bound by their rules, since none is forced; the tests' superuser reads every row.
+/// Each handle runs as its own role: a role that a test names owns nothing, is a member of no role, is no superuser and may pass no row rule by, so that a rule binds it; the migrations' database role owns the tables and is not bound by their rules, since none is forced; the tests' superuser reads every row.
 ///
-/// Scenario: a test database is made with the role `firstorder_test_bound`; the migrations' role makes the table `marks`, keeps two rows in it, turns on its row rules with no policy, which lets no bound role read a row, and lets that role read it. Each of the three handles, that role's taken twice, reads what its role is.
+/// Scenario: a test database is made with the role `firstorder_test_bound`; the migrations' database role makes the table `marks`, keeps two rows in it, turns on its row rules with no policy, which lets no bound role read a row, and lets that role read it. Each of the three handles, that role's taken twice, reads what its role is.
 ///
 /// Expected behavior:
 /// - the named role is itself each time, is no superuser, may pass no rule by, reads no row, is a member of no role and owns nothing;
-/// - the migrations' role is no superuser and may pass no rule by, reads both rows as the table's owner, owns the one table, and is a member of one role alone, the one that reads every session's activity;
+/// - the migrations' database role is no superuser and may pass no rule by, reads both rows as the table's owner, owns the one table, and is a member of one role alone, the one that reads every session's activity;
 /// - the superuser's handle is a superuser, and reads both rows.
 #[tokio::test]
 async fn each_handle_is_its_own_role_and_a_row_rule_binds_a_named_one() {
@@ -58,7 +58,7 @@ async fn each_handle_is_its_own_role_and_a_row_rule_binds_a_named_one() {
 
 /// The waiter is the session that waits for a lock, whichever role it runs as.
 ///
-/// Scenario: a test database is made with a named role; the migrations' role makes the table `marks`, lets that role read it, and holds the lock that every other lock waits for; a transaction of the named role asks for the lock that a read takes, and says its session first; the waiter is asked; the hold ends.
+/// Scenario: a test database is made with a named role; the migrations' database role makes the table `marks`, lets that role read it, and holds the lock that every other lock waits for; a transaction of the named role asks for the lock that a read takes, and says its session first; the waiter is asked; the hold ends.
 ///
 /// Expected behavior:
 /// - the waiter is the named role's session;
@@ -184,10 +184,10 @@ async fn a_role_that_a_test_database_was_not_made_with_is_not_handed_out() {
 
 /// A database names the role that its connections log in as, which is the role that its transactions run as.
 ///
-/// Scenario: a test database is made with the role `firstorder_test_bound`; its handle as the migrations' role and its handle as that role each name their role, and a transaction of each reads its own.
+/// Scenario: a test database is made with the role `firstorder_test_bound`; its handle as the migrations' database role and its handle as that role each name their role, and a transaction of each reads its own.
 ///
 /// Expected behavior:
-/// - each names the role that its transaction reads: the migrations' role, then the named one.
+/// - each names the role that its transaction reads: the migrations' database role, then the named one.
 #[tokio::test]
 async fn a_database_names_the_role_that_its_connections_log_in_as() {
     let test = fresh_with(Duration::from_secs(1), Duration::from_secs(10), &[BOUND])

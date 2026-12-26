@@ -18,7 +18,7 @@ async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_befo
     empty.remove().await.unwrap();
 }
 
-/// A lease is claimed only once the last has run out, and renewed only by its engine and before it runs out, by the cell's side as the migrations' role runs it, which no row rule binds.
+/// A lease is claimed only once the last has run out, and renewed only by its engine and before it runs out, by the cell's side as the migrations' database role runs it, which no row rule binds.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
 ///
@@ -45,7 +45,7 @@ async fn a_leases_number_is_never_given_twice() {
     empty.remove().await.unwrap();
 }
 
-/// A lease's number is never given twice, by the cell's side as the migrations' role runs it, which no row rule binds.
+/// A lease's number is never given twice, by the cell's side as the migrations' database role runs it, which no row rule binds.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
 ///
@@ -71,7 +71,7 @@ async fn of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed() {
     empty.remove().await.unwrap();
 }
 
-/// Of two claims at once of a lease that ran out, the second waits for the first's lock, and then finds the lease claimed, as the migrations' role runs them, which no row rule binds.
+/// Of two claims at once of a lease that ran out, the second waits for the first's lock, and then finds the lease claimed, as the migrations' database role runs them, which no row rule binds.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
 ///
@@ -98,7 +98,7 @@ async fn a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing() {
     empty.remove().await.unwrap();
 }
 
-/// A unit is fenced for the lease that the cell's side claimed last, and a unit of an engine whose lease another claimed keeps nothing, as the migrations' role runs them, which no row rule binds.
+/// A unit is fenced for the lease that the cell's side claimed last, and a unit of an engine whose lease another claimed keeps nothing, as the migrations' database role runs them, which no row rule binds.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
 ///
@@ -125,7 +125,7 @@ async fn the_cells_side_reads_every_organisations_place_and_which_hold_cards_due
     empty.remove().await.unwrap();
 }
 
-/// The cell's side reads every organisation's place and which hold cards due, and each organisation's own store its own alone, by the store's own statements, as the migrations' role runs them, which no row rule binds. The cell's reads go across organisations by design, so they return the same as the platform's database role reads; what this run holds is what they still must not return, and that no organisation's store returns another's.
+/// The cell's side reads every organisation's place and which hold cards due, and each organisation's own store its own alone, by the store's own statements, as the migrations' database role runs them, which no row rule binds. The cell's reads go across organisations by design, so they return the same as the platform's database role reads; what this run holds is what they still must not return, and that no organisation's store returns another's.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
 ///

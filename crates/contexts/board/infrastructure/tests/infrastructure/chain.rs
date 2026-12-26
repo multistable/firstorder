@@ -54,9 +54,9 @@ async fn each_organisations_lines_are_a_chain_of_their_own() {
     empty.remove().await.unwrap();
 }
 
-/// Each organisation's log is a chain of its own, by the store's own statements, as the migrations' role runs them, which no row rule binds.
+/// Each organisation's log is a chain of its own, by the store's own statements, as the migrations' database role runs them, which no row rule binds.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' role, as `serve` runs it today.
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.

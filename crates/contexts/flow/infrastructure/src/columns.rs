@@ -2,6 +2,7 @@
 //! The numbers and the times as Postgres holds them, and as the store reads them back.
 
 use std::num::NonZeroU64;
+use std::str::FromStr;
 
 use flow_domain::LeaseNumber;
 use flow_ports::Failure;
@@ -84,11 +85,7 @@ pub(crate) fn place(followed: i64) -> Result<Option<Seq>, Failure> {
 ///
 /// [`Failure::Corrupt`] where it is no organisation's id.
 pub(crate) fn organisation(org: &str) -> Result<OrganisationId, Failure> {
-    org.parse().map_err(|_| {
-        Failure::Corrupt(format!(
-            "A row's organisation, {org:?}, is no organisation's id."
-        ))
-    })
+    OrganisationId::from_str(org).map_err(|refusal| Failure::Corrupt(refusal.to_string()))
 }
 
 /// Returns the number of the lease that a claim drew, as the fleet's row keeps it.

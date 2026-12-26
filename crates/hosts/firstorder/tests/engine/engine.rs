@@ -59,7 +59,7 @@ impl Both {
         self.next = 1;
     }
 
-    /// Returns the database bound to the organisation.
+    /// Returns the database bound to the organisation, as the migrations' database role takes it, as which every store here runs: a test here keeps policies and cards, which the platform's may not, and calls the flow's store, which the callers' may not.
     fn bound(&self) -> Bound {
         bound_to(self.empty.database().clone(), &self.organisation)
     }

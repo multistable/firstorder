@@ -54,7 +54,7 @@ pub async fn migratable(database: &Database) -> Result<(), NotMigrated> {
     Ok(())
 }
 
-/// Runs each migration of the board, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again. The migrations put the row rule on each of the board's tables, and grant the database roles of `roles`, the callers' and the platform's, what each may do of them, as the board's page states it. A server that runs as one role, as the migrations' role, names that role for both, as the role that its database names.
+/// Runs each migration of the board, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again. The migrations put the row rule on each of the board's tables, and grant the database roles of `roles`, the callers' and the platform's, what each may do of them, as the board's page states it. A server that runs as one role, as the migrations' database role, names that role for both, as the role that its database names.
 ///
 /// # Errors
 ///

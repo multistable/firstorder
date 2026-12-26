@@ -79,7 +79,7 @@ pub(crate) async fn by_hand(empty: &Empty, grants: &[GrantGiven]) {
     empty.finish(unit).await;
 }
 
-/// Makes an empty database whose organisation has the five people above as its members, each with the grant that is theirs, kept by hand, and whose store runs as the callers' database role, which will run it in production.
+/// Makes an empty database whose organisation has the five people above as its members, each with the grant that is theirs, kept by hand, and whose store runs as the callers' database role.
 pub(crate) async fn people() -> Empty {
     let empty = Empty::create().await.unwrap();
     let everyone = [ADMIN, MAINTAINER, ENGINEER, EVERY_BOARDS, NOBODY].map(actor);
