@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases, holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all.
+//! The engine's use cases, holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
+mod locks;
 mod organisations;
 
 use std::collections::BTreeMap;
