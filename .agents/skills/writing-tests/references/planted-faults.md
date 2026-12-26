@@ -7,7 +7,7 @@ A test that passes shows that the code and the test agree. It does not show that
 **A rule of ours, and a lint that the root `Cargo.toml` switches on, enters with a planted fault: a small piece of code that breaks the rule, which the rule is seen to refuse,** so that a rule which is loosened or dropped fails a test.
 
 - **A fault names the rule that must refuse it.** A file of `tools/xtask/planted/rust/` holds one fault, in the folder of its rule, or says that it holds none. A crate of `tools/xtask/planted/crates/`, for a rule that one file cannot break, holds several, each under a comment that names its rule, or the two rules that refuse it. The test runs every check over every planted fault, and holds that the findings are the planted ones, each by the rule that is named, at its own line, and nothing else. A finding that no fault names fails it, so no rule refuses a fault in another's place unseen.
-- **The rule's entry names its fault.** In [`tools/xtask/rules.toml`](../../../../tools/xtask/rules.toml), `case` is a folder of `tools/xtask/planted/` or a test, as `<file>::<test>`.
+- **The rule's entry names its fault.** In [`tools/xtask/rules.toml`](../../../../tools/xtask/rules.toml), `case` is a folder of `tools/xtask/planted/` or a test, as `<file>::<test>`; a judged rule's is the folder of its cases, under `tools/semantic/`.
 
 The first lines of [`tools/xtask/tests/xtask/planted.rs`](../../../../tools/xtask/tests/xtask/planted.rs) say where a planted file stands and how it marks its fault.
 
