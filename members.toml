@@ -37,6 +37,8 @@
 [member.crates]
 holds = "The crates of the program: the program itself, its commands and the published language."
 publishes = ["contracts", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
+# The host's tests run the TypeScript client against the built program.
+reads = ["typescript"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
@@ -138,6 +140,7 @@ fix = "Change `packaging/producer/` so that the case holds. `uv run --no-project
 
 [member.typescript]
 holds = "The TypeScript client."
+publishes = ["typescript/firstorder/src", "typescript/firstorder/tests/call.ts"]
 reads = ["crates"]
 
 # First, as the others need: an install that takes the lock as it is, and changes it never.
@@ -152,8 +155,8 @@ run = "typescript/firstorder/node_modules/.bin/prettier --list-different typescr
 report = "files"
 fix = "Do as `cargo xtask explain layout` says."
 
-# What the generator writes is judged by `gen`, as `.prettierignore` and `.oxlintrc.jsonc`
-# leave it out.
+# The types that the generator writes are judged by `gen`, as `.prettierignore` and
+# `.oxlintrc.jsonc` leave them out. The calls that it writes are code, and judged as code too.
 [member.typescript.check.rules]
 run = "ast-grep scan --json=stream --globs=!typescript/firstorder/src/contracts/** typescript"
 report = "ast-grep"
@@ -170,7 +173,7 @@ run = "typescript/firstorder/node_modules/.bin/tsc --project typescript/firstord
 report = "tsc"
 fix = "Change the code so that its types agree. `typescript/firstorder/node_modules/.bin/tsc --project typescript/firstorder` shows the whole report."
 
-# The types of the contracts, as the generator writes them now.
+# The types of the contracts and the calls of the endpoints, as the generator writes them now.
 [member.typescript.check.gen]
 run = "pnpm --dir typescript/firstorder run generate --check"
 report = "files"
