@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A person as access knows them from the policy: their email address, its case folded; the owners, in the order that `people.toml` lists them; and the role of each actor, a guest's where the policy does not list them.
+//! A person as access knows them from the policy: their email address, its ASCII case folded; the owners, in the order that `people.toml` lists them; and the role of each actor, a guest's where the policy does not list them.
 
 use std::collections::BTreeMap;
 
@@ -7,15 +7,17 @@ use wire::access::Role;
 use wire::board::ActorId;
 use wire::policy::{self, People};
 
-/// A person's email address as access keeps it: the policy's, in lower case, so that an address that two files, or two lines, write in two cases is one person. It is folded here and nowhere else, and a store keeps it as this type writes it.
+/// A person's email address as access keeps it: the policy's, its capitals `A` to `Z` in lower case, so that an address that two files, or two lines, write in two cases is one person. It is folded here and nowhere else, and a store keeps it as this type writes it.
+///
+/// No other character is folded: Unicode's lower case makes a `k` of the Kelvin sign, and so one address of two, which may be two people's. So an address that differs only by the case of a letter outside ASCII is another. Nothing is taken off either, so white space before or after an address makes another.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Email(String);
 
 impl Email {
-    /// Returns the address that the policy writes as `email`, in lower case.
+    /// Returns the address that the policy writes as `email`, its capitals `A` to `Z` in lower case.
     #[must_use]
     pub fn read(email: &policy::Email) -> Self {
-        Self(email.as_str().to_lowercase())
+        Self(email.as_str().to_ascii_lowercase())
     }
 
     /// Returns the address as it is kept.
