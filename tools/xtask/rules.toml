@@ -164,6 +164,13 @@ fix = "Add a file of tests that plans the module and asserts what it makes."
 held = ["tools/xtask/src/checks/modules/rules.rs"]
 case = "tools/xtask/tests/xtask/modules/mod.rs::a_module_with_no_test_is_refused"
 
+[TF-005]
+rule = "No file below `terraform/` is in Terraform's language as JSON: none is named `<name>.tf.json` or `<name>.tftest.json`. A module that holds one in its folder, or below it, is neither validated nor tested."
+because = "since Terraform reads such a file beside the others, and the rules of ours do not, so that what it calls and what it runs would pass unread"
+fix = "Write the file in Terraform's own syntax, as `<name>.tf` or `<name>.tftest.hcl`."
+held = ["tools/xtask/src/checks/modules/rules.rs", "tools/xtask/src/checks/modules.rs"]
+case = "tools/xtask/tests/xtask/modules/reading.rs::a_file_in_json_is_refused"
+
 [GUIDE-001]
 rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`, and each design rule's, `DS-<AREA>-<NNN>`, one that the design system's index lists; each hub is reached from the root's, hub by hub."
 because = "so that an agent sent somewhere finds it"

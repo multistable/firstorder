@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The rules of ours that read a module: its Terraform providers, each required with a lower bound and pinned by its lock (TF-001); the modules that it calls, each in its own folder (TF-002); its tests, which plan (TF-003); and that it has one (TF-004).
+//! The rules of ours that read a module: its Terraform providers, each required with a lower bound and pinned by its lock (TF-001); the modules that it calls, each in its own folder (TF-002); its tests, which plan (TF-003); that it has one (TF-004); and that none of its files is in JSON (TF-005).
 //!
 //! What a module calls, what its tests run and what its lock names are read from its files by a parser of Terraform's language ([`source`]), and a file that it refuses is a finding of the rule that would read it, so that none passes unread. What it requires is Terraform's own answer, `terraform providers`, of a copy of the module with no lock, once Terraform has installed the modules that it calls from their folders.
 
@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Output;
 
 use super::source::{self, Block, Unread, Value};
-use super::{Module, Sealed};
+use super::{Listed, Module, Sealed};
 use crate::checks::tree;
 use crate::finding::{Failure, Finding, sentence};
 use crate::registry;
@@ -23,23 +23,38 @@ const BUILT_IN: &str = "terraform.io/builtin/";
 pub(super) fn check(
     root: &Path,
     sealed: &Sealed,
-    modules: &[Module],
+    listed: &Listed,
 ) -> Result<Vec<Finding>, Failure> {
     let mut found = Vec::new();
-    for module in modules {
-        let called = calls(root, module)?;
-        if called.is_empty() {
+    for file in &listed.json {
+        let what =
+            "the file is in Terraform's language as JSON, which the rules of ours do not read";
+        found.push(finding("TF-005", (file, 1), what)?);
+    }
+    for module in &listed.modules {
+        found.extend(calls(root, module)?);
+        if closed(root, (listed, module))? {
             found.extend(pinned(root, sealed, module)?);
         }
-        found.extend(called);
         found.extend(planned(root, module)?);
     }
     Ok(found)
 }
 
-/// Returns whether a module can be initialised with no registry: it calls no module outside its folder, and its lock pins each Terraform provider that it requires.
-pub(super) fn ready(root: &Path, sealed: &Sealed, module: &Module) -> Result<bool, Failure> {
-    Ok(calls(root, module)?.is_empty() && pinned(root, sealed, module)?.is_empty())
+/// Returns whether a module can be initialised with no registry: it is closed, and its lock pins each Terraform provider that it requires.
+pub(super) fn ready(
+    root: &Path,
+    sealed: &Sealed,
+    (listed, module): (&Listed, &Module),
+) -> Result<bool, Failure> {
+    Ok(closed(root, (listed, module))? && pinned(root, sealed, module)?.is_empty())
+}
+
+/// Returns whether Terraform can read a module and reach nothing outside its folder: the rules of ours read each of its files, and it calls no module elsewhere.
+fn closed(root: &Path, (listed, module): (&Listed, &Module)) -> Result<bool, Failure> {
+    let inside = format!("{}/", module.folder);
+    let unread = listed.json.iter().any(|file| file.starts_with(&inside));
+    Ok(!unread && calls(root, module)?.is_empty())
 }
 
 /// Returns a finding of TF-002 for each `module` block of the module whose `source` is no folder `./…` within its own, which climbs out of it nowhere; and for each of its files that cannot be read.

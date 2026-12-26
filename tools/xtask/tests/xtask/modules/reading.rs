@@ -53,6 +53,35 @@ fn a_value_ends_at_the_comment_after_it() {
     assert_eq!(found, Vec::<String>::new());
 }
 
+/// A file in Terraform's language as JSON is refused by its name, wherever it stands, and the module that holds it is neither validated nor tested.
+///
+/// Scenario: the module gains a file in JSON that calls a module from an address that nothing answers, and a file of tests in JSON whose one run applies; and a folder beside it, which holds nothing else, gains a file in JSON that opens nothing.
+///
+/// Expected behavior:
+/// - the findings are TF-005's, at each of the three files, and no other check's.
+#[test]
+fn a_file_in_json_is_refused() {
+    let call = "{ \"module\": { \"x\": { \"source\": \"https://registry.invalid/x.zip\" } } }\n";
+    let tree = moduled("modules-json", |tree| {
+        tree.write(&format!("{MODULE}/calls.tf.json"), call);
+        let runs = "{ \"run\": { \"makes\": {} } }\n";
+        tree.write(&format!("{MODULE}/tests/makes.tftest.json"), runs);
+        tree.write("terraform/other/main.tf.json", "{}\n");
+    });
+
+    let found = found(&tree);
+
+    assert_eq!(
+        placed(&found),
+        [
+            format!("TF-005 {MODULE}/calls.tf.json:1"),
+            format!("TF-005 {MODULE}/tests/makes.tftest.json:1"),
+            "TF-005 terraform/other/main.tf.json:1".to_owned(),
+        ],
+        "{found:?}"
+    );
+}
+
 /// A file that cannot be read as Terraform's language is refused by the rule that would read it, and the module that holds it is neither validated nor tested.
 ///
 /// Scenario: `main.tf` and the file of tests each end in a block that nothing closes; `rules` runs, and then `validate` and `test`.

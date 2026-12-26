@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The Terraform modules of `terraform/`, each held with no cloud and no registry: to Terraform's layout (`layout`); to the rules of ours that read a module (`rules`); to tflint, with the settings of `tools/xtask/tflint.hcl` (`lint`); to `terraform validate` (`validate`); and to its own tests, which plan and apply nothing (`test`).
 //!
-//! A module is a folder below `terraform/` that holds a file `<name>.tf`, as git lists it. Its tests are the files `<name>.tftest.hcl` in its folder and in its `tests/`.
+//! A module is a folder below `terraform/` that holds a file `<name>.tf`, as git lists it. Its tests are the files `<name>.tftest.hcl` in its folder and in its `tests/`. Terraform reads each kind in JSON too, as `<name>.tf.json` and `<name>.tftest.json`, which the rules of ours do not read: so a file of such a name is refused, wherever it stands (TF-005).
 //!
-//! Terraform and tflint run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Each module is initialised in a folder of this run's own, with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. A module that a rule of `rules` refuses for what it calls or for its lock is neither validated nor tested, since its initialising would reach outside: that rule's finding is its finding.
+//! Terraform and tflint run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Each module is initialised in a folder of this run's own, with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. A module that a rule of `rules` refuses for what it calls, for a file in JSON or for its lock is neither validated nor tested, since its initialising would reach outside: that rule's finding is its finding.
 
 mod rules;
 mod source;
@@ -35,6 +35,14 @@ const MEND: &str = "Mend the module as Terraform says";
 /// What to do about a fault that a rule of tflint names.
 const LINTED: &str = "Change the module as `cargo xtask explain {code}` says";
 
+/// What git lists below `terraform/` that Terraform reads.
+pub(crate) struct Listed {
+    /// Each module, in the order of its folder.
+    modules: Vec<Module>,
+    /// Each file of Terraform's language in JSON, wherever it stands, from the root.
+    json: Vec<String>,
+}
+
 /// One module, with the files of it that git lists.
 pub(crate) struct Module {
     /// Its folder, from the root.
@@ -55,25 +63,24 @@ pub(crate) struct Sealed {
 
 /// Returns a finding for each fault of a module that `asked` holds.
 pub(crate) fn check(root: &Path, asked: Modules) -> Result<Vec<Finding>, Failure> {
-    let modules = modules(root)?;
-    if modules.is_empty() {
+    let listed = listed(root)?;
+    if listed.modules.is_empty() && listed.json.is_empty() {
         return Ok(Vec::new());
     }
     let sealed = Sealed::new(root)?;
     match asked {
         Modules::Layout => layout(root, &sealed),
-        Modules::Rules => rules::check(root, &sealed, &modules),
-        Modules::Lint => lint(root, &sealed, &modules),
-        Modules::Validate => planned(root, &sealed, &modules, "validate"),
-        Modules::Test => planned(root, &sealed, &modules, "test"),
+        Modules::Rules => rules::check(root, &sealed, &listed),
+        Modules::Lint => lint(root, &sealed, &listed.modules),
+        Modules::Validate => planned(root, &sealed, &listed, "validate"),
+        Modules::Test => planned(root, &sealed, &listed, "test"),
     }
 }
 
-/// Returns each module, in the order of its folder.
-fn modules(root: &Path) -> Result<Vec<Module>, Failure> {
+/// Returns each module, and each file in JSON.
+fn listed(root: &Path) -> Result<Listed, Failure> {
     let listed = tree::files(root, &[&format!(":(literal){TERRAFORM}/")])?.files;
     let parent = |file: &str| file.rsplit_once('/').map(|(folder, _)| folder.to_owned());
-    // Terraform reads a file of this name, in lower case, and no other.
     let is_code = |file: &&String| Path::new(file).extension() == Some(OsStr::new("tf"));
     let mut folders: Vec<String> = listed
         .iter()
@@ -97,7 +104,11 @@ fn modules(root: &Path) -> Result<Vec<Module>, Failure> {
             folder,
         }
     });
-    Ok(modules.collect())
+    let json = |file: &&String| file.ends_with(".tf.json") || file.ends_with(".tftest.json");
+    Ok(Listed {
+        modules: modules.collect(),
+        json: listed.iter().filter(json).cloned().collect(),
+    })
 }
 
 impl Sealed {
@@ -203,17 +214,17 @@ fn lint(root: &Path, sealed: &Sealed, modules: &[Module]) -> Result<Vec<Finding>
     Ok(found)
 }
 
-/// Returns a finding for each fault that `terraform <command>`, `validate` or `test`, names of a module, once it is initialised; or each that its initialising names. A module that `rules` refuses for what it calls or for its lock is passed over.
+/// Returns a finding for each fault that `terraform <command>`, `validate` or `test`, names of a module, once it is initialised; or each that its initialising names. A module that `rules` refuses for what it calls, for a file in JSON or for its lock is passed over.
 fn planned(
     root: &Path,
     sealed: &Sealed,
-    modules: &[Module],
+    listed: &Listed,
     command: &str,
 ) -> Result<Vec<Finding>, Failure> {
     let providers = format!("-plugin-dir={}", root.join(PROVIDERS).display());
     let mut found = Vec::new();
-    for module in modules {
-        if !rules::ready(root, sealed, module)? {
+    for module in &listed.modules {
+        if !rules::ready(root, sealed, (listed, module))? {
             continue;
         }
         let init = [
