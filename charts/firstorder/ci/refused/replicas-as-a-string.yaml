@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# How many fronts run written as a string, which no bound judges, since a bound judges a number
+# alone.
+# Helm says: at '/front/replicas': got string, want integer
+front:
+  replicas: "0"

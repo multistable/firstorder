@@ -7,9 +7,22 @@ host: "yes"
 front:
   resources:
     cpu: "1"
+  deliverySecret:
+    secret: "off"
+    key: "on"
 engine:
   resources:
     cpu: "0.5"
+  clientSecret:
+    secret: "off"
+    key: "2"
+network:
+  wayIn:
+    pods:
+      "true": "yes"
+  metrics:
+    namespace:
+      "no": "null"
 migrate:
   resources:
     cpu: "2"

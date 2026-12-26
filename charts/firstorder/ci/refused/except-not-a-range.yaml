@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A range that the engine's outside leaves out written as an address with no length.
+# Helm says: at '/network/outside/0/except/0': '10.0.0.0' does not match pattern
+network:
+  outside:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0

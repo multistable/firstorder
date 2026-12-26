@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# What the job before a roll-out reaches: the database and the resolver of names, and nothing
+# reaches it. It is made before the job, at each install and upgrade, as its service account is,
+# since on a first install nothing of the release exists before its hooks run.
+{{- $migrate := dict "root" . "part" "migrate" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "firstorder.name" $migrate }}
+  labels:
+    {{- include "firstorder.labels" $migrate | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "firstorder.selector" $migrate | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    {{- include "firstorder.network.database" . | nindent 4 }}
