@@ -9,6 +9,7 @@ use crate::card::link::CARD_LINK;
 use crate::card::show::CARD_SHOW;
 use crate::card::{linking, moving, show};
 use crate::policy::refused;
+use crate::takes;
 use crate::testing::{next_lines, words};
 use crate::words::{Form, Need, Places, reading};
 
@@ -189,6 +190,44 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_ad
             json!({"command": again, "description": command.says, "params": params})
         );
     }
+}
+
+/// A word that a shell would read as something else than itself is offered between quotes, so that the line runs as it is written.
+///
+/// Scenario: a card named `=ls`, which `zsh` reads as the path of the program `ls`, one named `#1`, which a shell reads as a comment, and one named `a=b#1` are offered to be shown.
+///
+/// Expected behavior:
+/// - the first two stand between single quotes, and the third as it is.
+#[test]
+fn a_word_that_a_shell_reads_as_something_else_is_offered_between_quotes() {
+    let shown = ["=ls", "#1", "a=b#1"].map(|card| show(card).command);
+
+    let quoted = [
+        "firstorder card show '=ls'",
+        "firstorder card show '#1'",
+        "firstorder card show a=b#1",
+    ];
+    assert_eq!(shown, quoted);
+}
+
+/// A policy's folder that the program would read as a flag is offered to be checked as a path that it takes.
+///
+/// Scenario: the policy in the folder `--x`, which `serve` takes as the value of `--policy`, does not hold.
+///
+/// Expected behavior:
+/// - `policy check` of `./--x` is offered, and the program takes the line.
+#[test]
+fn a_folder_that_opens_as_a_flag_is_offered_as_a_path_that_is_taken() {
+    let refusal = Refusal::new(Code::BadPolicy, "It does not hold.");
+    let unheld = json!(refused::<()>(
+        "firstorder serve",
+        refusal,
+        "--x",
+        Map::new()
+    ));
+
+    assert_eq!(next_lines(&unheld), ["firstorder policy check ./--x"]);
+    assert!(takes(&words("policy check ./--x")));
 }
 
 /// A word that holds a space is one word of a shell in each line that a command offers with words of its own choosing, and the placeholder after it stands as it is, so that the line runs as it is written.

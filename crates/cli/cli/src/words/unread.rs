@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use super::Either;
 
-/// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password: a flag is named by what comes before its first `=` or white space, and a value outside its choice is said to be so, never written again.
+/// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password, but in one case: a value that nothing, a lower-case letter or `-` joins to a flag that the form lacks cannot be told from the flag's name, and is said back. A flag of the form is named by its name alone, whatever joins a value to it, and a value outside its choice is said to be so, never written again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Unread {
     /// A word is no UTF-8 text.
@@ -14,12 +14,12 @@ pub(crate) enum Unread {
     Places(usize),
     /// A word that opens with `--` is none of the form's flags.
     NoSuchFlag {
-        /// The word, as given, up to its first `=` or white space: the flag's name, and never a value in one word with it.
+        /// The word, as given, up to the first character that is no lower-case letter and no `-`: the flag's name, and never a value that such a character joins to it. A value that nothing, a lower-case letter or `-` joins to it cannot be told from the name, and is said back.
         given: String,
         /// The form's flags that are closest to it, best first; none where none is close.
         closest: Vec<&'static str>,
     },
-    /// A flag of the form is given a value in one word with it, after `=` or white space, where the form takes its value as the next word, or takes it alone.
+    /// A flag of the form is given a value in one word with it, whatever parts the two or nothing, where the form takes its value as the next word, or takes it alone.
     Joined {
         /// The flag, by its name.
         flag: &'static str,
