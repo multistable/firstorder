@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod cell;
 #[cfg(test)]
+mod chain;
+#[cfg(test)]
 mod dropped;
 #[cfg(test)]
 mod fits;
