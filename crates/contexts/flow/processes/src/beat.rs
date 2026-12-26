@@ -15,10 +15,10 @@ use crate::portion::{Portion, Rotation};
 /// The most lines (of the log) that a beat follows, in every organisation together. The rest wait for the next beat, as the follow says that it left more.
 pub const LINES_A_BEAT: NonZeroU16 = NonZeroU16::new(500).unwrap();
 
-/// The most cards that a beat advances, in every organisation together, one step each, the earliest due first in each organisation, which bounds the work of one beat; the rest wait for the next beat. A beat that runs late writes nothing once its lease is another's, since each of its units is fenced for the lease.
+/// The most cards that a beat advances, in every organisation together, one step each, the earliest due first in each organisation, which bounds the work of one beat; the rest wait for the next beat. A beat that runs late keeps nothing once its lease is another's, but the platform's actor of an organisation where access kept none, which is then the same for every engine: each other unit in which it writes for an organisation is fenced for the lease.
 pub const CARDS_A_BEAT: NonZeroU16 = NonZeroU16::new(50).unwrap();
 
-/// The most cards whose pulls a beat reads, in every organisation together, each in one asking of the forge, which bounds how long the forge holds up one beat; a card due a read past its organisation's portion of them is advanced as it stands, and is due again at once, for the next beat. A beat of slow readings may outlast the lease, since each asking waits for the forge up to its own bound; what it writes then is kept by no unit, since each is fenced for the lease.
+/// The most cards whose pulls a beat reads, in every organisation together, each in one asking of the forge, which bounds how long the forge holds up one beat; a card due a read past its organisation's portion of them is advanced as it stands, and is due again at once, for the next beat. A beat of slow readings may outlast the lease, since each asking waits for the forge up to its own bound; once the lease is another's, it keeps no more than [`CARDS_A_BEAT`] says of a beat that runs late.
 pub const READS_A_BEAT: NonZeroU16 = NonZeroU16::new(10).unwrap();
 
 /// How long, in seconds, the engine asks the forge nothing after an asking that the forge itself failed, where the forge named no time when it takes questions again: the rest, which bounds how often a forge that is away is asked, once a minute at most.
