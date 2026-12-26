@@ -43,6 +43,7 @@ const ONE_AND_ALONE: Form = Form {
 
 /// The two flags of which [`REQUIRED_AND_EITHER`] takes one.
 const TARGET: Either = Either {
+    name: "target",
     one: "--card",
     other: "--address",
 };

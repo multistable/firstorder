@@ -3,12 +3,11 @@
 //!
 //! This crate reads the database's address, as `serve` reads it, and refuses what it gets wrong before anything connects. It knows no database: the [`DoctorReplay`] that it is handed replays the log and hands back what it found, and this leaf answers it, or refuses it `drifted` where a card as kept differs from the fold of its lines.
 
-use serde_json::Map;
 use wire::Envelope;
 use wire::board::{CardId, Replayed, drifted};
 
 use crate::commands::DOCTOR_REPLAY;
-use crate::database::{self, Addresses, database};
+use crate::database::{Addresses, database};
 use crate::describe::describe;
 use crate::refused::Refused;
 use crate::words::Given;
@@ -35,14 +34,17 @@ pub(crate) fn answer(
     let command = DOCTOR_REPLAY.line();
     let address = given.value("--database");
     let replayed = database(address, named).and_then(|database| doctor.replay(&database));
-    match replayed {
-        Ok((replayed, cards)) => match drifted(replayed, &cards) {
-            None => Envelope::answered(&command, replayed, Vec::new()),
-            Some(refusal) => Envelope::refused(&command, refusal, DRIFTED, vec![describe()]),
-        },
+    let args = DOCTOR_REPLAY.args(given);
+    let (replayed, cards) = match replayed {
+        Ok(found) => found,
         Err(refused) => {
-            let again = database::again(&command, DOCTOR_REPLAY.says, address);
-            refused.envelope(&DOCTOR_REPLAY, Map::new(), Some(again))
+            let again = DOCTOR_REPLAY.again(given);
+            return refused.envelope(&DOCTOR_REPLAY, args, Some(again));
         }
-    }
+    };
+    let answered = match drifted(replayed, &cards) {
+        None => Envelope::answered(&command, replayed, Vec::new()),
+        Some(refusal) => Envelope::refused(&command, refusal, DRIFTED, vec![describe()]),
+    };
+    answered.with_args(args)
 }
