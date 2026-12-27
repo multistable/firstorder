@@ -5,8 +5,8 @@
 // drawn alike in both: the kit's is read as text.
 import { expect, test } from "vitest";
 
-import { GLYPHS } from "../src/draw/marks.ts";
-import { committed } from "./helpers/repository.ts";
+import { GLYPHS } from "../../src/draw/marks.ts";
+import { committed } from "../helpers/repository.ts";
 
 /** The kit's marks. */
 const KIT_MARKS = "ui/packages/kit/src/state/mark.tsx";
