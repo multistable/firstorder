@@ -7,12 +7,13 @@ use access_domain::{Token, TokenType};
 use access_infrastructure::PostgresStore as AccessStore;
 use access_ports::Store as _;
 use board_infrastructure::PostgresStore as BoardStore;
-use board_ports::Store as _;
+use board_ports::{Arrival, ArrivalKind, ArrivalNumber, Inbox as _, Store as _};
 use flow_infrastructure::PostgresStore as FlowStore;
 use flow_ports::Store as _;
 use pg::Transaction;
 use wire::Sample;
 use wire::board::{ActorId, Command, CommandKey, Receipt};
+use wire::flow::{AttemptNumber, AttemptRef, TurnNumber};
 
 use super::{Both, LeaseNumber, card, creation, fo};
 use crate::policy::policy;
@@ -36,6 +37,10 @@ enum Call {
     Fence,
     /// The board's: reads the unit's time.
     Now,
+    /// The board's: locks the organisation's newest arrival, and keeps one.
+    KeepArrivals,
+    /// The board's: locks an arrival, and marks it taken.
+    TakeArrival,
     /// The board's: locks the head, and writes the card's first line.
     Append,
     /// The board's: keeps the key's receipt.
@@ -58,7 +63,7 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
 }
 
 /// One call for each step, in the order that the board's port states. A card's step has another call, the board's `lock_if_free`, which the board's suite holds.
-const ORDER: [Step; 10] = [
+const ORDER: [Step; 12] = [
     step(Call::KeepPolicy, "keep_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
     step(Call::LockBoard, "lock_board", &[]),
@@ -67,6 +72,8 @@ const ORDER: [Step; 10] = [
     step(Call::Live, "live", &[]),
     step(Call::Fence, "fence", &[]),
     step(Call::Now, "now", &[]),
+    step(Call::KeepArrivals, "keep_arrivals", &[]),
+    step(Call::TakeArrival, "take_arrival", &[Call::Now]),
     step(
         Call::Append,
         "append",
@@ -137,11 +144,15 @@ struct Stores {
 }
 
 impl Stores {
-    /// Returns the stores on `both`'s database, whose units are each at 1 s, once a lease is claimed at 0 s. No unit before a test's own takes two steps, so that steps out of order are met by a call that the test names.
+    /// Returns the stores on `both`'s database, whose units are each at 1 s, once a lease is claimed at 0 s and the arrival 1 is kept, which the units here take. No unit before a test's own takes two steps, so that steps out of order are met by a call that the test names.
     async fn of(both: &Both) -> Self {
         let lease = both.hold(0, None).await.unwrap().number;
+        let board = both.board(1);
+        let unit = board.begin().await.unwrap();
+        let unit = board.keep_arrivals(unit, &[arrival()]).await.unwrap();
+        board.finish(unit).await.unwrap();
         Self {
-            board: both.board(1),
+            board,
             access: both.access(),
             flow: both.flow(),
             lease,
@@ -161,6 +172,11 @@ impl Stores {
             Call::Live => self.access.live(unit, &[]).await?.0,
             Call::Fence => self.flow.fence(unit, self.lease).await?,
             Call::Now => self.board.now(unit).await?.0,
+            Call::KeepArrivals => self.board.keep_arrivals(unit, &[arrival()]).await?,
+            Call::TakeArrival => {
+                let first = ArrivalNumber::new(1).unwrap();
+                self.board.take_arrival(unit, first).await?
+            }
             Call::Append => self.board.append(unit, &[creation(1)]).await?.0,
             Call::KeepReceipt => {
                 let command = Command::samples().swap_remove(0);
@@ -206,11 +222,21 @@ impl Stores {
     }
 }
 
+/// Returns the arrival that every unit here keeps, that the first attempt of the card 1 was claimed: only the first unit's is kept, and any other is told again.
+fn arrival() -> Arrival {
+    let attempt = AttemptRef {
+        card: card(1),
+        turn: TurnNumber::FIRST,
+        attempt: AttemptNumber::FIRST,
+    };
+    Arrival::of_attempt(ArrivalKind::Claimed, attempt, "{}".to_owned(), None)
+}
+
 /// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
 ///
 /// The time before the head, `now` before `append`, is held by the whole unit alone: turned round, `append` is `Misused` for the time that it lacks, whatever the order.
 ///
-/// Scenario: a policy names the board `fo`, and a lease is claimed. For each two calls side by side in the order, but `now` and `append`, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card 1, the grants and the tokens, is fenced for the lease under the fleet's lock, reads the time, creates the card under the head's, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, but `now` and `append`, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card 1, the grants and the tokens, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;

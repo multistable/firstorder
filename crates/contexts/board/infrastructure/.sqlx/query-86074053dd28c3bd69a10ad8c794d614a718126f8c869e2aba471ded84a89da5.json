@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT org, number FROM arrivals ORDER BY org",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "org",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "arrivals",
+            "name": "org"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "arrivals",
+            "name": "number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "86074053dd28c3bd69a10ad8c794d614a718126f8c869e2aba471ded84a89da5"
+}

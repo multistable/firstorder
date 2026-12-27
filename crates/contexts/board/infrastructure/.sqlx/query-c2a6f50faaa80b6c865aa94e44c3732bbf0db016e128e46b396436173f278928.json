@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inbox SET body = NULL, taken_at = timestamptz 'epoch' + $3::bigint * interval '1 microsecond'\n        WHERE org = $1 AND number = $2 AND taken_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c2a6f50faaa80b6c865aa94e44c3732bbf0db016e128e46b396436173f278928"
+}
