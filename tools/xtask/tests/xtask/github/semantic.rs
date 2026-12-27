@@ -263,7 +263,7 @@ const DOWNLOADS: [(&str, &str, &str); 6] = [
 
 /// A download beside the key is found, and so is a grammar that is not pinned as the parser's own, though the workflow and its copy move together.
 ///
-/// Scenario: the copy of `semantic.yml` and a lock that names the parser's version; then the workflow with one change at a time, each of `DOWNLOADS`.
+/// Scenario: the copy of `semantic.yml` and a lock that names the parser's version; then the workflow with one change at a time, each of `DOWNLOADS`, and then each of the eight programs that fetch, run in the step with the key.
 ///
 /// Expected behavior:
 /// - the first has no fault;
@@ -277,6 +277,14 @@ fn a_download_beside_the_key_is_found() {
     for (from, to, says) in DOWNLOADS {
         assert_eq!(COPY.matches(from).count(), 1, "{from}");
         assert_eq!(found(&COPY.replacen(from, to, 1)), [says], "{from}");
+    }
+    let asks = "          status=0\n";
+    for program in [
+        "corepack", "curl", "gh", "git", "npm", "npx", "pnpm", "wget",
+    ] {
+        let runs = COPY.replacen(asks, &format!("{asks}          {program} a\n"), 1);
+        let says = format!("`Ask the model, with the key` holds the key, and runs `{program}`");
+        assert_eq!(found(&runs), [says]);
     }
 }
 
