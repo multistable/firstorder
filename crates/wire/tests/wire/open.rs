@@ -26,7 +26,10 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/settings.json", &["Envelope", "Weekday", "Holds"]),
     ("contracts/plan.json", &["Size"]),
     ("contracts/work-order.json", &["ConversationStart"]),
-    ("contracts/pool-runner.json", &["ClaimAnswer"]),
+    (
+        "contracts/pool-runner.json",
+        &["ClaimAnswer", "ReturnedLoss", "ReturnAnswer"],
+    ),
 ];
 
 /// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one. An `anyOf` is a union where each of its cases is a definition: one that gives the forms of one value, as a scalar's text and number, is none. A contract that defines nothing beside its root, as an id's, has no definition to name.

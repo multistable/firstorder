@@ -9,7 +9,10 @@ use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
     CardView, Command, Committed, Drifted, PolicyNumber, Receipt, Replayed,
 };
-use firstorder_wire::flow::{ClaimAnswer, ClaimCall, WorkOrder};
+use firstorder_wire::flow::{
+    Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
+    WorkOrder,
+};
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::Entry;
 use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
@@ -187,6 +190,20 @@ fn served() -> Served {
     }
 }
 
+/// Returns each sample of what a pool's four calls take and answer.
+fn pool_calls() -> Vec<Value> {
+    [
+        json_of(RegisterCall::samples()),
+        json_of(ClaimCall::samples()),
+        json_of(ClaimAnswer::samples()),
+        json_of(ReturnCall::samples()),
+        json_of(ReturnAnswer::samples()),
+        json_of(RetireCall::samples()),
+        json_of(Acknowledged::samples()),
+    ]
+    .concat()
+}
+
 /// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
 fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let usage = || Refusal::new(Code::Usage, "This line names no command.");
@@ -255,14 +272,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ),
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
-        (
-            "contracts/pool-runner.json",
-            [
-                json_of(ClaimCall::samples()),
-                json_of(ClaimAnswer::samples()),
-            ]
-            .concat(),
-        ),
+        ("contracts/pool-runner.json", pool_calls()),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The call `claim` of a pool, which its runner (of a pool) makes: what it takes, and what it answers.
+//! The four calls of a pool, `register`, `claim`, `return` and `retire`, which its runner (of a pool) makes: what each takes, and what each answers.
 //!
-//! The call names its runner (of a pool), and the release and the build that it runs, so that the program can refuse one of a release that it does not take. Every message about an attempt names its card, its turn and its attempt, since a turn's number is counted for its card and an attempt's for its turn: so two cards whose turns bear the same numbers are never taken for one another.
+//! Every call names its runner (of a pool), and the release and the build that it runs, so that the program can refuse one of a release that it does not take. Every message about an attempt names its card, its turn and its attempt, since a turn's number is counted for its card and an attempt's for its turn: so two cards whose turns bear the same numbers are never taken for one another.
 //!
 //! An answer hands each work order as it came, [`HandedOrder`], and it is read apart: an order that its reader does not know costs that one claim, and the attempts to stop and the other claims of the same answer are read all the same.
 
@@ -42,6 +42,17 @@ pub struct AttemptRef {
     pub attempt: AttemptNumber,
 }
 
+/// What `register` takes: a runner (of a pool) that asks to be its pool's active one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RegisterCall {
+    /// The runner (of a pool).
+    pub runner: RunnerId,
+    /// The release that it runs.
+    pub version: RunnerVersion,
+    /// The build of that release.
+    pub build: RunnerBuild,
+}
+
 /// What `claim` takes: the attempts that a pool holds, and a wait for new claims.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClaimCall {
@@ -58,12 +69,66 @@ pub struct ClaimCall {
     pub wait_s: Seconds,
 }
 
+/// What `return` takes: an attempt that a runner (of a pool) hands back, and what took it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReturnCall {
+    /// The runner (of a pool).
+    pub runner: RunnerId,
+    /// The release that it runs.
+    pub version: RunnerVersion,
+    /// The build of that release.
+    pub build: RunnerBuild,
+    /// The attempt's card.
+    pub card: CardId,
+    /// Its turn.
+    pub turn: TurnNumber,
+    /// The attempt.
+    pub attempt: AttemptNumber,
+    /// What took it.
+    pub how: ReturnedLoss,
+}
+
+/// What took an attempt that its runner (of a pool) returns, of what only that runner knows, a closed set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReturnedLoss {
+    /// It was handed out to run, and never began to.
+    NeverStarted,
+    /// Where it ran crashed.
+    Crashed,
+    /// Where it ran was taken back, to make room for other work.
+    Preempted,
+    /// It gave up, since it could not reach the program.
+    Unreachable,
+}
+
+/// What `retire` takes: a runner (of a pool) that calls no more.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RetireCall {
+    /// The runner (of a pool).
+    pub runner: RunnerId,
+    /// The release that it runs.
+    pub version: RunnerVersion,
+    /// The build of that release.
+    pub build: RunnerBuild,
+}
+
 /// What `claim` answers, a closed set: what the pool is handed, or, to a runner (of a pool) that is not its pool's active one, to retire.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ClaimAnswer {
     /// The caller is its pool's active runner (of a pool).
     Claims(Claims),
+    /// The caller is not, and the call changed nothing.
+    NotActive(NotActive),
+}
+
+/// What `return` answers, a closed set: that it was taken, or, to a runner (of a pool) that is not its pool's active one, to retire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ReturnAnswer {
+    /// The caller is its pool's active runner (of a pool), and the return was taken.
+    Acknowledged(Acknowledged),
     /// The caller is not, and the call changed nothing.
     NotActive(NotActive),
 }
@@ -157,6 +222,23 @@ impl Debug for AttemptToken {
     }
 }
 
+/// What a call answers that hands nothing back: that it was taken. It never holds `retire`, which tells a runner (of a pool) the opposite.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("not" = { "required": ["retire"] }))]
+pub struct Acknowledged {
+    /// Never there: an answer that holds it is another answer, whatever its value.
+    #[serde(default, skip_serializing, deserialize_with = "never")]
+    #[schemars(skip)]
+    retire: (),
+}
+
+/// Refuses `retire`, whatever its value: it is asked only where the field is there.
+fn never<'de, D: Deserializer<'de>>(_: D) -> Result<(), D::Error> {
+    Err(serde::de::Error::custom(
+        "an answer that says `retire` is no answer that the call was taken",
+    ))
+}
+
 /// What a call answers a runner (of a pool) that is not its pool's active one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NotActive {
@@ -182,6 +264,15 @@ fn only_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Erro
     }
 }
 
+/// The samples' runner (of a pool), with the release and the build that it runs.
+fn caller() -> (RunnerId, RunnerVersion, RunnerBuild) {
+    (
+        RunnerId::named("runner-7f9c"),
+        RunnerVersion::named("1.2.3"),
+        RunnerBuild::named("1a2b3c4"),
+    )
+}
+
 /// The samples' attempt: the first of card 1's first turn.
 fn first() -> AttemptRef {
     AttemptRef {
@@ -191,17 +282,89 @@ fn first() -> AttemptRef {
     }
 }
 
+impl Sample for RegisterCall {
+    fn samples() -> Vec<Self> {
+        let (runner, version, build) = caller();
+        vec![Self {
+            runner,
+            version,
+            build,
+        }]
+    }
+}
+
 impl Sample for ClaimCall {
     /// Returns a call that lists one attempt, and one that could not read all that its pool holds.
     fn samples() -> Vec<Self> {
-        let of = |attempts| Self {
-            runner: RunnerId::named("runner-7f9c"),
-            version: RunnerVersion::named("1.2.3"),
-            build: RunnerBuild::named("1a2b3c4"),
-            attempts,
-            wait_s: Seconds::new(NonZeroU32::new(30).unwrap_or(NonZeroU32::MIN)),
+        let of = |attempts| {
+            let (runner, version, build) = caller();
+            Self {
+                runner,
+                version,
+                build,
+                attempts,
+                wait_s: Seconds::new(NonZeroU32::new(30).unwrap_or(NonZeroU32::MIN)),
+            }
         };
         vec![of(Some(vec![first()])), of(None)]
+    }
+}
+
+impl Sample for ReturnCall {
+    /// Returns a return of the same attempt for each way in which one is lost that a runner (of a pool) says.
+    fn samples() -> Vec<Self> {
+        let AttemptRef {
+            card,
+            turn,
+            attempt,
+        } = first();
+        [
+            ReturnedLoss::NeverStarted,
+            ReturnedLoss::Crashed,
+            ReturnedLoss::Preempted,
+            ReturnedLoss::Unreachable,
+        ]
+        .into_iter()
+        .map(|how| {
+            let (runner, version, build) = caller();
+            Self {
+                runner,
+                version,
+                build,
+                card,
+                turn,
+                attempt,
+                how,
+            }
+        })
+        .collect()
+    }
+}
+
+impl Sample for RetireCall {
+    fn samples() -> Vec<Self> {
+        let (runner, version, build) = caller();
+        vec![Self {
+            runner,
+            version,
+            build,
+        }]
+    }
+}
+
+impl Sample for Acknowledged {
+    fn samples() -> Vec<Self> {
+        vec![Self::default()]
+    }
+}
+
+impl Sample for ReturnAnswer {
+    /// Returns the answer that the return was taken, and the one to a runner (of a pool) that is not its pool's active one.
+    fn samples() -> Vec<Self> {
+        vec![
+            Self::Acknowledged(Acknowledged::default()),
+            Self::NotActive(NotActive::default()),
+        ]
     }
 }
 

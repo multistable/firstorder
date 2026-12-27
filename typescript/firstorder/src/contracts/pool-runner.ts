@@ -25,6 +25,24 @@ export type RunnerVersion = string;
 export type RunnerBuild = string;
 
 /**
+ * What `register` takes: a runner (of a pool) that asks to be its pool's active one.
+ */
+export interface RegisterCall {
+  /**
+   * The runner (of a pool).
+   */
+  runner: RunnerId;
+  /**
+   * The release that it runs.
+   */
+  version: RunnerVersion;
+  /**
+   * The build of that release.
+   */
+  build: RunnerBuild;
+}
+
+/**
  * An attempt, by its card, its turn and its number.
  */
 export interface AttemptRef {
@@ -158,3 +176,70 @@ export interface NotActive {
  * What `claim` answers, a closed set: what the pool is handed, or, to a runner (of a pool) that is not its pool's active one, to retire.
  */
 export type ClaimAnswer = Claims | NotActive;
+
+/**
+ * What took an attempt that its runner (of a pool) returns, of what only that runner knows, a closed set.
+ */
+export type ReturnedLoss = "never_started" | "crashed" | "preempted" | "unreachable";
+
+/**
+ * What `return` takes: an attempt that a runner (of a pool) hands back, and what took it.
+ */
+export interface ReturnCall {
+  /**
+   * The runner (of a pool).
+   */
+  runner: RunnerId;
+  /**
+   * The release that it runs.
+   */
+  version: RunnerVersion;
+  /**
+   * The build of that release.
+   */
+  build: RunnerBuild;
+  /**
+   * The attempt's card.
+   */
+  card: CardId;
+  /**
+   * Its turn.
+   */
+  turn: TurnNumber;
+  /**
+   * The attempt.
+   */
+  attempt: AttemptNumber;
+  /**
+   * What took it.
+   */
+  how: ReturnedLoss;
+}
+
+/**
+ * What a call answers that hands nothing back: that it was taken. It never holds `retire`, which tells a runner (of a pool) the opposite.
+ */
+export interface Acknowledged {}
+
+/**
+ * What `return` answers, a closed set: that it was taken, or, to a runner (of a pool) that is not its pool's active one, to retire.
+ */
+export type ReturnAnswer = Acknowledged | NotActive;
+
+/**
+ * What `retire` takes: a runner (of a pool) that calls no more.
+ */
+export interface RetireCall {
+  /**
+   * The runner (of a pool).
+   */
+  runner: RunnerId;
+  /**
+   * The release that it runs.
+   */
+  version: RunnerVersion;
+  /**
+   * The build of that release.
+   */
+  build: RunnerBuild;
+}
