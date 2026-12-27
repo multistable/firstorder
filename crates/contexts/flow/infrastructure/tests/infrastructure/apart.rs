@@ -4,12 +4,12 @@
 use firstorder_flow_infrastructure::HISTORY;
 use flow_ports::suite::{Stores, at, card};
 use flow_ports::{Cell, Store};
-use pg::{TestDatabase, Transaction};
+use pg::{Failure as Postgres, TestDatabase, Transaction};
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 use wire::board::Seq;
 
-use crate::empty::{Empty, bound, code};
+use crate::empty::{Empty, bound};
 
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
@@ -87,8 +87,7 @@ async fn written(mut writing: Transaction) -> (u64, u64, Option<String>) {
         .execute(writing.connection())
         .await
         .err()
-        .as_ref()
-        .and_then(code);
+        .map(|error| TestDatabase::code(&Postgres::of(&error)));
     (moved[0], moved[1], kept)
 }
 
@@ -128,7 +127,7 @@ async fn the_platform_reaches_an_organisations_attempts_in_its_transactions_alon
             for statement in statements {
                 let done = sqlx::query(*statement).execute(unit.connection()).await;
                 let done = done.map(|done| done.rows_affected());
-                reached.push(done.map_err(|error| code(&error).unwrap()));
+                reached.push(done.map_err(|error| TestDatabase::code(&Postgres::of(&error))));
             }
         }
     }
@@ -199,8 +198,7 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
     .execute(writing.connection())
     .await
     .err()
-    .as_ref()
-    .and_then(code);
+    .map(|error| TestDatabase::code(&Postgres::of(&error)));
     drop(writing);
     empty.remove().await.unwrap();
 

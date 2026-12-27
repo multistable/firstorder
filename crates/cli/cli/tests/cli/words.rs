@@ -4,27 +4,16 @@
 use std::ffi::OsString;
 
 use client::testing::Answering;
-use firstorder_cli::{Program, run, takes};
+use firstorder_cli::{Program, takes};
 use serde_json::{Value, json};
 
-use firstorder_cli::testing::{self, program, words};
+use firstorder_cli::testing::{answered_json, describe_action, program, words};
 
-/// Answers the words of `line`, which follow the program's name, as the program would with `transport`: the line read as JSON, and the status to exit with.
-fn answered(line: &str, transport: &Answering) -> (Value, u8) {
-    let program = Program {
-        transport,
-        ..program()
-    };
-    let (exit, text) = testing::answered(&program, line, std::io::empty()).unwrap();
-    (serde_json::from_str(&text).unwrap(), exit)
-}
+use super::cards::answered;
 
 /// Returns `describe`, as the one command that the refusal of a line that its command's form does not take offers to run next.
 fn describe() -> Value {
-    json!([{
-        "command": "firstorder describe",
-        "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
-    }])
+    json!([describe_action()])
 }
 
 /// Returns the program's listing and `describe`, as the commands that the refusal of a line that names no command offers to run next.
@@ -34,10 +23,7 @@ fn listed_then_describe() -> Value {
             "command": "firstorder",
             "description": "List the program's groups and commands, the lowest level first.",
         },
-        {
-            "command": "firstorder describe",
-            "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
-        },
+        describe_action(),
     ])
 }
 
@@ -52,7 +38,7 @@ fn listed_then_describe() -> Value {
 fn a_wrong_commands_words_give_the_closest_built_commands() {
     let server = Answering::new(Vec::new());
 
-    let (said, exit) = answered("card shwo ABC-1", &server);
+    let (exit, said) = answered("card shwo ABC-1", &server);
 
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(
@@ -74,7 +60,7 @@ fn a_wrong_commands_words_give_the_closest_built_commands() {
 fn a_flag_that_a_command_does_not_take_gives_its_closest_flags() {
     let server = Answering::new(Vec::new());
 
-    let (said, exit) = answered("card create --titel Mend", &server);
+    let (exit, said) = answered("card create --titel Mend", &server);
 
     let refused = json!({
         "ok": false,
@@ -89,7 +75,7 @@ fn a_flag_that_a_command_does_not_take_gives_its_closest_flags() {
         "fix": "Give `card create` no flag but `--title`, `--body`, `--board` or `--key`.",
         "next_actions": describe(),
     });
-    assert_eq!((said, exit), (refused, 2));
+    assert_eq!((exit, said), (2, refused));
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
@@ -152,13 +138,13 @@ fn a_value_in_one_word_with_its_flag_is_never_said_back() {
     for (command, word, flag, sentence) in lines {
         let mut line = words(command);
         line.push(OsString::from(word));
-        let mut printed = Vec::new();
 
-        let exit = run(&program, &line, std::io::empty(), &mut printed).unwrap();
+        let (exit, said) = answered_json(&program, &line, std::io::empty()).unwrap();
 
-        let printed = String::from_utf8(printed).unwrap();
-        assert!(!printed.contains("keeper_s3cret"), "{word:?}: {printed}");
-        let said: Value = serde_json::from_str(&printed).unwrap();
+        assert!(
+            !said.to_string().contains("keeper_s3cret"),
+            "{word:?}: {said}"
+        );
         assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
         assert_eq!(said["error"]["message"], **sentence, "{word:?}");
         assert_eq!(said["error"]["details"]["flag"], flag, "{word:?}");
@@ -190,7 +176,7 @@ fn a_value_that_anything_joins_to_its_flag_is_never_said_back() {
     for (command, flag, joint, sentence) in lines {
         let line = format!("{command} {flag}{joint}postgresql://db.example/keeper_s3cret");
 
-        let (said, exit) = answered(&line, &server);
+        let (exit, said) = answered(&line, &server);
 
         assert_eq!(
             (exit, &said["error"]["code"]),
@@ -222,7 +208,7 @@ fn the_name_of_a_flag_that_a_command_lacks_ends_where_no_flags_name_goes_on() {
     for joint in ["_", "A", "2", "\"", "/"] {
         let line = format!("card create --tokn{joint}keeper_s3cret");
 
-        let (said, exit) = answered(&line, &server);
+        let (exit, said) = answered(&line, &server);
 
         assert_eq!(
             (exit, &said["error"]["code"]),
@@ -265,7 +251,7 @@ fn a_role_outside_the_declared_choice_is_refused_with_the_roles() {
     }
     let server = Answering::new(Vec::new());
 
-    let (said, exit) = answered("card move ABC-1 sideways", &server);
+    let (exit, said) = answered("card move ABC-1 sideways", &server);
 
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(said["command"], "firstorder card move");
@@ -288,8 +274,8 @@ fn a_role_outside_the_declared_choice_is_refused_with_the_roles() {
 fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
     let server = Answering::new(Vec::new());
 
-    let (odd, exit) = answered("policy check --odd", &server);
-    let (brief, _) = answered("card show ABC-1 --brief", &server);
+    let (exit, odd) = answered("policy check --odd", &server);
+    let (_, brief) = answered("card show ABC-1 --brief", &server);
 
     let refused = json!({
         "ok": false,
@@ -304,7 +290,7 @@ fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
         "fix": "Give `policy check` no flag: it takes nothing but its words and one folder; give a path that opens with `--` as `./--…`.",
         "next_actions": describe(),
     });
-    assert_eq!((odd, exit), (refused, 2));
+    assert_eq!((exit, odd), (2, refused));
     assert_eq!(
         brief["fix"],
         "Give `card show` no flag: it takes nothing but its words and one card."
@@ -364,7 +350,7 @@ fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
     ];
 
     for (line, command, details, fix) in lines {
-        let (said, exit) = answered(line, &server);
+        let (exit, said) = answered(line, &server);
 
         assert_eq!(
             (exit, &said["error"]["code"]),

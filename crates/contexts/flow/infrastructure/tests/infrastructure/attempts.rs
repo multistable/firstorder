@@ -4,11 +4,11 @@
 use flow_domain::Attempt;
 use flow_ports::suite::{self, Stores, at, card};
 use flow_ports::{Attempts, Cell, Failure, Store};
-use pg::Transaction;
+use pg::{Failure as Postgres, TestDatabase, Transaction};
 use wire::board::CardId;
 use wire::flow::WorkOrder;
 
-use crate::empty::{DatabaseRole, Empty, code};
+use crate::empty::{DatabaseRole, Empty};
 
 /// A turn has one attempt at a time: a next one is kept only once the one before is removed; and a unit dropped keeps and removes none.
 ///
@@ -170,8 +170,8 @@ async fn an_offers_row_is_its_work_order_and_its_time_and_goes_whole() {
 /// Scenario: as the migrations' database role, the attempt 1 of the card 1's turn 1 is made by hand; then the attempt 2 of that turn; then, of the turn 2, one with a runner (of a pool) alone, one with the time that it was heard alone, and one with neither that is listed, one that is stopped and one that lapsed.
 ///
 /// Expected behavior:
-/// - the second of the turn is refused with the code of a unique key already kept, `23505`;
-/// - each of the five others with that of a check that a row breaks, `23514`.
+/// - the second of the turn is refused as a row of a unique key already kept, the table's own, `attempts_pkey`;
+/// - each of the five others with the code of a check that a row breaks, `23514`.
 #[tokio::test]
 async fn a_second_attempt_of_a_turn_and_a_part_of_a_claim_are_refused() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
@@ -199,13 +199,15 @@ async fn a_second_attempt_of_a_turn_and_a_part_of_a_claim_are_refused() {
     ] {
         let mut writing = empty.begin(at(0, 0)).await;
         let written = sqlx::query(statement).execute(writing.connection()).await;
-        refused.push(written.err().as_ref().and_then(code).unwrap());
+        let error = written.err();
+        refused.push(error.map(|error| TestDatabase::code(&Postgres::of(&error))));
     }
     empty.remove().await.unwrap();
 
+    let twice = r#"Unique { constraint: Some("attempts_pkey") }"#;
     assert_eq!(
         refused,
-        ["23505", "23514", "23514", "23514", "23514", "23514"]
+        [twice, "23514", "23514", "23514", "23514", "23514"].map(|code| Some(code.to_owned()))
     );
 }
 

@@ -15,7 +15,7 @@ use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 
-use crate::empty::{DatabaseRole, Empty, bound, code};
+use crate::empty::{DatabaseRole, Empty, bound};
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 26] = [
@@ -93,19 +93,6 @@ const GRANTED: [(&str, &str, &str); 26] = [
     // when the card has failed.
     (TestDatabase::ROLES.platform, "runs", "UPDATE"),
 ];
-
-/// Every grant that the catalogue holds on a table or a sequence of the schema `public`, or on a table's column, to anyone but its owner: its grantee, `PUBLIC` where it is every role, the table or the sequence, followed by `.` and the column for a column's, and the privilege, in that order.
-const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::text, a.privilege_type
-    FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(c.relacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    UNION ALL
-    SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname || '.' || t.attname, a.privilege_type
-    FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid
-    JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(t.attacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    ORDER BY 1, 2, 3";
 
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
@@ -192,12 +179,7 @@ async fn the_tables_keep_each_organisations_rows_apart() {
 #[tokio::test]
 async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     let empty = Empty::create().await.unwrap();
-    let mut reading = empty.database().begin().await.unwrap();
-    let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap();
-    drop(reading);
+    let grants = TestDatabase::grants(empty.database()).await.unwrap();
     empty.remove().await.unwrap();
     let granted: Vec<(String, String, String)> = GRANTED
         .iter()
@@ -263,16 +245,20 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     ] {
         let mut writing = bound(role, &acme).begin().await.unwrap();
         let written = sqlx::query(statement).execute(writing.connection()).await;
-        refused.push(written.err().as_ref().and_then(code));
+        refused.push(written.err());
     }
     for role in [callers, empty.served().clone()] {
         let mut reading = role.begin().await.unwrap();
         let read = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
             .execute(reading.connection())
             .await;
-        refused.push(read.err().as_ref().and_then(code));
+        refused.push(read.err());
     }
     empty.remove().await.unwrap();
+    let refused: Vec<Option<String>> = refused
+        .into_iter()
+        .map(|error| error.map(|error| TestDatabase::code(&Postgres::of(&error))))
+        .collect();
 
     let corrupt = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
     assert_eq!([fenced, due, locked], [&corrupt; 3].map(Clone::clone));
