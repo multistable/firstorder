@@ -11,11 +11,11 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
-use pg::{Bound, TestDatabase, Timeouts};
+use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 
 use crate::logged::lost;
@@ -38,13 +38,7 @@ pub(crate) use cli::DATABASE_VARIABLE as VARIABLE;
 
 /// Makes an empty test database of its own.
 pub(crate) async fn fresh() -> TestDatabase {
-    let wait = Duration::from_secs(1);
-    TestDatabase::create(Timeouts {
-        lock: wait,
-        idle: wait,
-    })
-    .await
-    .unwrap()
+    TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap()
 }
 
 /// The id of the organisation that `serve` makes as it starts, as access names it.

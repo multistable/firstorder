@@ -197,7 +197,7 @@ async fn held(test: &TestDatabase) {
         let unit = board.begin().await.unwrap();
         match flow.fence(unit, LeaseNumber::FIRST).await {
             Ok(unit) => {
-                drop(unit);
+                board.finish(unit).await.unwrap();
                 return;
             }
             Err(Failure::Superseded) => {}

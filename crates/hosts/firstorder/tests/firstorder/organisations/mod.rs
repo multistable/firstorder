@@ -5,14 +5,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::num::NonZeroU16;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use access_application::Store as _;
 use access_domain::Email;
 use access_infrastructure::bound;
 use board_infrastructure::PostgresStore;
 use board_ports::{Fed, Store as _};
-use pg::{DatabaseRoles, TestDatabase, Timeouts};
+use pg::{DatabaseRoles, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::{At, GrantGiven, OrgCreated, OrganisationId, To};
 use wire::board::{ActorId, Via};
@@ -38,13 +37,8 @@ const ACME: [&str; 5] = ["org", "create", "acme", "--admin", "Grace@Example.com"
 
 /// Makes an empty test database whose server holds the two database roles that [`migrate`] names.
 async fn empty() -> TestDatabase {
-    let wait = Duration::from_secs(1);
     let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
-    let timeouts = Timeouts {
-        lock: wait,
-        idle: wait,
-    };
-    TestDatabase::create_with(timeouts, &[callers, platform])
+    TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
         .await
         .unwrap()
 }
