@@ -2,9 +2,9 @@
 // This product's own, beside kinegraph's tools (ORIGIN.md). The boards of the kit's ways: sending
 // (08), the phone's sizes (09), the rules before and after (10) and a link (11). `boards.ts` lists
 // every board.
-import { VIEWER } from "./boards-first.ts";
+import { VIEWER } from "./first/boards-tile.ts";
 import { PIECES, PLANS } from "./content.ts";
-import { rowNow, tileNow } from "./first.ts";
+import { rowNow, tileNow } from "./first/board.ts";
 import {
   type Board,
   esc,

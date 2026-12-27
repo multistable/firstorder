@@ -3,18 +3,24 @@
 // the overview, a board or two for each addition with every state, light and dark, at 1440 and at
 // 390, and the rules before and after. No board is over 8000 px on a side (DS-BOARD-007). Each board's post-it names the parts of
 // `additions.css` that it draws, with what each is for.
-import {
-  addedBoards,
-  boardHead,
-  columnsOf,
-  firstBoards,
-  questionAsk,
-  VIEWER,
-} from "./boards-first.ts";
 import { linksBoard, phoneBoard, rulesBoard, sendingBoard } from "./boards-kit.ts";
 import { objectsBoard } from "./boards-objects.ts";
 import { rangesBoard, stationsBoard } from "./boards-ranges.ts";
-import { askNow, asksNow, boardNow } from "./first.ts";
+import { askNow, asksNow } from "./first/ask.ts";
+import { boardNow } from "./first/board.ts";
+import { asideBoard } from "./first/boards-aside.ts";
+import { asksBoard, formsBoard, inForceBoard, questionAsk } from "./first/boards-asks.ts";
+import { frameBoard, overBoard } from "./first/boards-frame.ts";
+import { commentsBoard, planBoard, projectBoard } from "./first/boards-page.ts";
+import { closedBoard, followBoard, sideBoard, traceBoard } from "./first/boards-stream.ts";
+import {
+  boardHead,
+  columnsBoard,
+  columnsOf,
+  tileBoard,
+  tileStatesBoard,
+  VIEWER,
+} from "./first/boards-tile.ts";
 import { type Board, everywhere, grid, PHONE, section, zone } from "./html.ts";
 import { measure, meter } from "./parts.ts";
 import { link } from "./parts-record.ts";
@@ -53,14 +59,28 @@ function overviewBoard(): Board {
 export function allBoards(): Board[] {
   return [
     overviewBoard(),
+    tileStatesBoard(),
+    tileBoard(),
+    columnsBoard(),
+    projectBoard(),
+    asksBoard(),
     rangesBoard(),
     stationsBoard(),
+    sideBoard(),
     sendingBoard(),
     phoneBoard(),
     rulesBoard(),
     linksBoard(),
+    traceBoard(),
+    followBoard(),
+    commentsBoard(),
+    overBoard(),
+    planBoard(),
     objectsBoard(),
-    ...Object.values(firstBoards()),
-    ...addedBoards(),
-  ].toSorted((one, other) => one.file.localeCompare(other.file));
+    closedBoard(),
+    frameBoard(),
+    asideBoard(),
+    formsBoard(),
+    inForceBoard(),
+  ];
 }
