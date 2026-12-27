@@ -10,7 +10,7 @@ helm template pool charts/firstorder-pool --values pool.yaml
 
 ## What it cannot do yet
 
-- **It runs no session.** The program of a pool's runner does not exist: the program has no command `pool run`. So the Deployment that the chart renders does not start one.
+- **It runs no session.** The program has no command `pool run`: [the runner of a pool](../../crates/cli/runner/AGENTS.md) is code that nothing runs yet, and none of it starts an attempt in a cluster. So the Deployment that the chart renders does not start one.
 - **It says nothing of what a session's pod is.** Which image a kind of session runs, what it asks for and which Secrets it is given are no values of the chart, since nothing would read them.
 - **It refuses no Job for what it holds.** The rule by which the cluster refuses a session's Job that is not what the pool's runner makes, [admission](../../docs/security/architecture.md#the-sandbox-and-what-a-pool-says-of-itself), is still to come. Until it is rendered, whoever acts as the pool's runner can start, in the sessions' namespace, a Job of any image, that mounts any Secret there and runs as any service account there: [the runner's rights](#what-the-pools-runner-may-do) say what bounds it.
 - **It gives a pool no egress,** its one way out, which [the security architecture](../../docs/security/architecture.md#the-egress-one-way-out) designs and no build has. Until a pool has one, a session's pod holds a forge token and the model's key, which whatever runs in the pod can use, and can reach any outside address at port 443: a network policy of Kubernetes' own names addresses and never hosts, so it holds no session to a list of hosts.
@@ -75,7 +75,7 @@ The key that the pool's runner checks each work order's signature against, `orde
 
 ## Who reaches what
 
-Two network policies, one for the pool's runner and one for every pod of the sessions' namespace. Each names both ways, so that nothing that it does not name reaches those pods, and they reach nothing that it does not name.
+Two network policies, one for the pool's runner and one for every pod of the sessions' namespace. Each names both ways, so that nothing that it does not name reaches those pods, and they reach nothing that it does not name, but for one thing that no policy closes: a cluster always lets a pod and the node that it is on reach each other.
 
 ### The pool's runner
 
@@ -98,7 +98,7 @@ The policy selects every pod of the sessions' namespace, by no label, so that a 
   - `169.254.170.23`, at port 80: the one address at which EKS Pod Identity hands a pod the cloud role of its own service account. A service account that was given no role gets none there, and in a cluster of another kind nothing answers.
 - **It may open none to anything else.** Not to **the node's metadata address, `169.254.169.254`,** which hands out the node's own cloud role: a range of `sessions.outside` that holds it, and does not leave it out by an `except`, is refused by the schema. Nor, with the ranges of `values.yaml`, to the pool's runner, to another session, to any other pod or Service of a cluster whose addresses are private, or to a private address beyond it. Nor to any address at another port, so none by SSH or plain HTTP; nor to an address of IPv6.
 
-**What that leaves open.** The policy names addresses and never hosts, so a session reaches whatever answers at 443 in those ranges: every public address, as `values.yaml` has it. The cluster's own API is among them where it answers at a public address, and there a pod that mounts no token of it is nobody. A name that is looked up can carry data out by itself, whatever the ranges are. A cluster always lets a pod reach the node that it is on. Where a cluster's pods or nodes have addresses outside the private ranges, `sessions.outside` must leave those out too. And a cluster with a policy of its own kind that names hosts may be given one beside this chart, which this repository does not write.
+**What that leaves open.** The policy names addresses and never hosts, so a session reaches whatever answers at 443 in those ranges: every public address, as `values.yaml` has it. The cluster's own API is among them where it answers at a public address, and there a pod that mounts no token of it is nobody. A name that is looked up can carry data out by itself, whatever the ranges are. Where a cluster's pods or nodes have addresses outside the private ranges, `sessions.outside` must leave those out too. And a cluster with a policy of its own kind that names hosts may be given one beside this chart, which this repository does not write.
 
 ## The values
 
@@ -137,7 +137,7 @@ What the chart passes to the program, and whether `main` has it:
 | `--order-key <file>`, in whatever form the program comes to read | no |
 | the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for the card commands, and takes an address of plain HTTP alone, where this chart gives one of TLS |
 
-The control plane does its part of none of this yet either: it answers no call of a pool, knows no pool's identity, and signs no work order.
+The control plane does its part of none of this yet either: it answers no call of a pool, asks no pool for its proof, and signs no work order.
 
 What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept, and each network policy to the pods that it selects. That a pod starts, and that a policy, a quota or a Role binds, are proved only by a cluster: a cluster that enforces no network policy ignores it, and a pod may start before its policy is in force.
 
