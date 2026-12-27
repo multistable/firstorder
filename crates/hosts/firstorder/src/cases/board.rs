@@ -6,7 +6,7 @@
 use std::num::NonZeroU32;
 
 use board_domain::{
-    AgentFacts, Attempt, Author, Cited, Citing, Engineer, Entering, Gate, Presence,
+    AgentFacts, Attempt, Author, Cited, Citing, Engineer, Entering, Gate, Presence, Withdrawers,
 };
 use cli::Ruled;
 use serde::Deserialize;
@@ -63,6 +63,8 @@ struct Facts {
     cited: Option<CitedComment>,
     /// Who asked for the card.
     reporter: ActorId,
+    /// Who owns the card. Absent where its reporter does.
+    owner: Option<ActorId>,
     /// The reopen window, in whole days.
     reopen_within_days: u32,
 }
@@ -111,6 +113,8 @@ struct Citation {
     cited: Option<CitedWords>,
     /// Who asked for the card.
     reporter: ActorId,
+    /// Who owns the card. Absent where its reporter does.
+    owner: Option<ActorId>,
     /// When the card's brief was handed in.
     brief_at: Option<Time>,
 }
@@ -245,8 +249,9 @@ pub(super) fn citation(case: &Value) -> Ruled {
             by: author(words.by),
             at: words.at,
         });
+        let withdrawers = withdrawers(args.reporter, args.owner);
         let verdict =
-            board_domain::judge_citation(args.to, cited.as_ref(), &args.reporter, args.brief_at);
+            board_domain::judge_citation(args.to, cited.as_ref(), &withdrawers, args.brief_at);
         judged(verdict.map(|()| None))
     })
 }
@@ -316,8 +321,16 @@ fn facts(facts: Facts) -> AgentFacts {
             author: cited.author,
             by: author(cited.by),
         }),
-        reporter: facts.reporter,
+        withdrawers: withdrawers(facts.reporter, facts.owner),
         reopen_within_days: facts.reopen_within_days,
+    }
+}
+
+/// Returns who may withdraw a card that `reporter` asked for and `owner` owns, or its reporter where the case names no owner.
+fn withdrawers(reporter: ActorId, owner: Option<ActorId>) -> Withdrawers {
+    Withdrawers {
+        reporter,
+        owner: owner.unwrap_or(reporter),
     }
 }
 
