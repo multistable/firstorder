@@ -45,7 +45,11 @@ done
 # Held open before the tests are told that it began: what is written to a queue that
 # nothing holds is lost. Opened to be written too, it opens at once, and has no end.
 exec 3<>"$kept/end"
-(trap '' TERM TTIN; sleep 60; kill -KILL 0) &
+# What keeps the minute ignores each signal from its first moment, since it is started by a
+# shell that does: one that came before a trap of its own would end it, and nothing else would.
+trap '' TERM TTIN
+(sleep 60; kill -KILL 0) &
+trap - TERM TTIN
 case $2 in
     stays | starts | stops | replaces) trap : TERM ;;
     asked | leaves) trap 'echo yes >"$kept/asked"; exit 0' TERM ;;
