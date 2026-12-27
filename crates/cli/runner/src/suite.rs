@@ -161,36 +161,45 @@ pub fn the_list_is_every_attempt_held_or_a_failure(pool: &impl PoolUnderTest) {
     assert_holds(pool, &four);
 }
 
-/// A pool that cannot be read is never taken for one that holds nothing: a launcher starts no second run of an attempt that the pool may hold, and does not say of one that still runs that it is removed.
+/// A pool that cannot all be read is never taken for one that holds nothing, nor for one that holds no more than the part that was read: a launcher starts no second run of an attempt that the pool may hold, and does not say of one that still runs that it is removed.
 ///
-/// Card 1's attempt is started. What the pool holds cannot be read, and the attempt's claim is started again; the trait does not say whether that succeeds, and once the pool can be read, it holds the attempt, once, one thing was started for it, and it runs. Then the pool cannot be read again, and the attempt is removed. Where the removal succeeds, nothing of the attempt runs, and once the pool can be read, it holds nothing; where it fails, the pool holds the attempt still.
+/// Four attempts are started, the four with which [`the_list_is_every_attempt_held_or_a_failure`] sees the list fail, so that the fault shows here too, and a launcher that reads them apart reads a part of them. What the pool holds cannot all be read, and the claim of each is started again; the trait does not say whether that succeeds, and once the pool can be read, it holds the four, each once, one thing was started for each, and each runs. Then each in turn, the last started first, is removed while the pool cannot be read again. Where the removal succeeds, nothing of the attempt runs, and once the pool can be read, it holds the other three alone; the attempt is then started again, so that the next is removed from four too. Where it fails, the pool holds the four still.
 ///
 /// # Panics
 ///
 /// Where the launcher does otherwise, as an assertion fails.
 pub fn a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one(pool: &impl PoolUnderTest) {
-    let held = attempt(1);
-    assert_starts(pool, held);
+    let four = four_attempts();
+    for attempt in four {
+        assert_starts(pool, attempt);
+    }
 
     pool.fail_at(vec![Fault::Reading]);
-    let _ = pool.launcher().start(&claim(held));
+    for attempt in four {
+        let _ = pool.launcher().start(&claim(attempt));
+    }
     pool.fail_at(Vec::new());
 
-    assert_holds(pool, &[held]);
-    assert_eq!(pool.started(held), 1, "times that it was started");
-    assert!(pool.runs(held), "it runs");
+    assert_holds(pool, &four);
+    for attempt in four {
+        let started = pool.started(attempt);
+        assert_eq!(started, 1, "times that {attempt:?} was started");
+    }
+    assert_run(pool, &four);
 
-    pool.fail_at(vec![Fault::Reading]);
-    let removal = pool.launcher().remove(held);
-    let still_runs = pool.runs(held);
-    pool.fail_at(Vec::new());
+    for attempt in four.into_iter().rev() {
+        pool.fail_at(vec![Fault::Reading]);
+        let removal = pool.launcher().remove(attempt);
+        let still_runs = pool.runs(attempt);
+        pool.fail_at(Vec::new());
 
-    match removal {
-        Ok(()) => {
-            assert!(!still_runs, "nothing of an attempt said to be removed runs");
-            assert_holds(pool, &[]);
+        if removal.is_ok() {
+            assert!(!still_runs, "{attempt:?} is said to be removed, and runs");
+            let others = four.into_iter().filter(|other| *other != attempt);
+            assert_holds(pool, &others.collect::<Vec<_>>());
+            assert_starts(pool, attempt);
         }
-        Err(_) => assert_holds(pool, &[held]),
+        assert_holds(pool, &four);
     }
 }
 
