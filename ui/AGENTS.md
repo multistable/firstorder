@@ -8,7 +8,7 @@ The design system, its kit and its tools.
 - **The workspace has one lock, and takes no release younger than 14 days,** so that a bad release is most often withdrawn before it is taken. Held by the check `install`, which takes the lock as it is, and by `minimumReleaseAge` in `ui/pnpm-workspace.yaml`.
 - **The tools' exports need not state their types,** since nothing reads their declarations: `ui/tools/tsconfig.json` leaves out the client's `isolatedDeclarations`. The planted faults of TypeScript stand beside the tools' code, but that one. Held by `tools/xtask/tests/xtask/planted.rs`.
 - **A test ends within 4 seconds,** as in the other languages. Held by the setting `--testTimeout` in `ui/tools/package.json`.
-- **A generated file and the canvas are written by their programs, never by hand, but for the sheet that the boards link,** which no program writes: whoever signs a new one copies it there. Held by the checks `gen` and `draw`, and by the tests "the committed generated files are what their sources write", "the committed canvas is what its sources draw" and "the generated sheet is the signed-off one, byte for byte".
+- **A generated file and the canvas are written by their programs, never by hand, but for the sheet that the boards link,** which whoever signs a new one copies there. Held by the checks `gen` and `draw`, and by the tests "the committed generated files are what their sources write", "the committed canvas is what its sources draw" and "the generated sheet is the signed-off one, byte for byte".
 - **What a board of a canvas draws, and what a design rule says, changes only where the change is signed off.** The boards, the sheet that they link, `kit.css` and `additions.css` are laid out by no tool. Held by review, and by the root `.prettierignore`.
 - **Change this file in the change that adds a package to the workspace, or a word to its language.** Held by review.
 
@@ -47,12 +47,12 @@ Owns:
 - **shape (of a mark)**: one of the forms that a mark takes, each unlike every other in form or fill, so that a state reads without colour. Never a published shape, which is the wire's.
 - **tone**: the colour that the kit draws a state in, one of the five that its classes `k-tone-` give.
 - **mark (of a state)**: a state's shape in its tone, in a box of 16 by 16. Assistive technology does not read it, since the state's word stands beside it. Another sense than landing's mark, a status that the program sets on a commit.
-- **Needs you**: what waits on the reader. This word and those after it are said at a screen, and no page of the specification states them yet, but for what _way in_ names.
+- **Needs you**: what waits on the reader. This word and those after it are said at a screen, and no page of the specification states them yet, but for _way in_.
 - **Outside any plan**: the pieces of no plan.
 - **Board, Table**: the two sides of a project's control of two.
 - **Delivered**: the view of what closed, a line for each close and each revert: landed, answered, dropped, reverted. "What closed" is the part's name in the design system alone.
 - **reverts … its landing of …, by …**: what a revert's line says of the landing that it undid.
-- **trace (of a piece)**: its one timeline of events, over every session and turn. Another sense than a request's trace, which `crates/AGENTS.md` states.
+- **trace (of a piece)**: its one timeline of events, over every session and turn. Another sense than a request's, which `crates/AGENTS.md` states.
 - **Live, Back to live**: a trace kept at its end, and the press that goes back to it.
 - **calls, files changed so far**: what stands under an agent's note, and what stands at the head of a trace.
 - **reached, not yet reached**: said of a comment and its agent.
@@ -69,7 +69,7 @@ Owns:
 
 Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check.
 
-Translates at: a screen, where the pages' card is a piece, their board, the place, a project, and their project, an aim inside that place, a plan (DS-WORDS-001). Board's page owns the three words in other senses: its piece is a part of a card's work, its project a card whose work other cards do, and its plan that project's brief.
+Translates at: a screen, where the pages' card is a piece, their board, the place, a project, and their project, an aim inside that place, a plan (DS-WORDS-001). Board's page owns the three words in other senses: a part of a card's work, a card whose work other cards do, and that card's brief.
 
 Never says: lane; ledger; board, alone, for a board of a canvas. These hold for what is written for the repository; the design system's own files, its tools' among them, keep the words that they were signed off with.
 
