@@ -5,10 +5,10 @@ use client::Read;
 use wire::board::{Committed, HandBack};
 use wire::{Effect, Envelope, Level};
 
-use crate::answers::{Answer, Program, misread};
+use crate::answers::{Answer, Program};
 use crate::card::{EXPECTED, Made, Sending};
 use crate::commands::Command;
-use crate::words::{Flag, Form, Given, Place, Places, Unread};
+use crate::words::{Flag, Form, Given, Place, Places};
 
 /// A card given back to the program, on the server. A take does not put it back whole: it gives the card to its caller, and the card may have been another person's.
 pub(crate) const CARD_HAND_BACK: Command = Command {
@@ -30,13 +30,9 @@ pub(crate) const CARD_HAND_BACK: Command = Command {
 
 /// Answers `card hand-back` with what its form read of the words after its own, the card, and `--expect` and `--key` where they are given: what the hand back wrote, or the refusal whole.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let &[card] = given.places.as_slice() else {
-        return misread(&CARD_HAND_BACK, &Unread::Places(given.places.len()));
-    };
     let sending = Sending {
         entry: &CARD_HAND_BACK,
         given,
-        card,
     };
     sending.sent(program, |_| {
         Ok(Made {
