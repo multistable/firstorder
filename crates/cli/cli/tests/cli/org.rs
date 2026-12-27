@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `migrate`, `org create` and `org list` as the command line reads their words, the file of `migrate`'s organisations and the database's address, and what they answer. The work itself is held by the built program's tests, in `crates/hosts/firstorder/`, which reach a database.
+
+use std::cell::RefCell;
+
+use firstorder_cli::{Asked, Granted, Operate, Program, Refused};
+use serde_json::{Value, json};
+use wire::Sample;
+use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
+
+use firstorder_cli::testing::{self, next_lines, program};
+
+/// The address that every line names its database by.
+const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
+
+/// The two roles of a line of `migrate`.
+const ROLES: &str = "--callers-role front --platform-role engine";
+
+/// A part that notes what it was asked, a line each, and answers a value made up: `migrate`, that it made each organisation; `org create`, that it made `acme`; and `org list`, one organisation, `acme`, that others follow.
+#[derive(Default)]
+struct Notes {
+    /// What it was asked, in order.
+    asked: RefCell<Vec<String>>,
+}
+
+impl Notes {
+    /// Notes `what` was asked on `database`.
+    fn note(&self, database: &str, what: &str) {
+        self.asked.borrow_mut().push(format!("{database}: {what}"));
+    }
+}
+
+impl Operate for Notes {
+    fn migrate(
+        &self,
+        database: &str,
+        granted: Granted<'_>,
+        asked: &[Asked],
+    ) -> Result<Migrated, Box<Refused>> {
+        let Granted { callers, platform } = granted;
+        let listed: Vec<String> = asked
+            .iter()
+            .map(|asked| format!("{} {}", asked.id, asked.admin))
+            .collect();
+        self.note(database, &format!("{callers} {platform} {listed:?}"));
+        Ok(Migrated {
+            made: asked.iter().map(|asked| asked.id.clone()).collect(),
+            kept: Vec::new(),
+        })
+    }
+
+    fn create(&self, database: &str, asked: &Asked) -> Result<OrgCreated, Box<Refused>> {
+        self.note(database, &format!("{} {}", asked.id, asked.admin));
+        Ok(OrgCreated::sample())
+    }
+
+    fn list(
+        &self,
+        database: &str,
+        after: Option<&OrganisationId>,
+    ) -> Result<Organisations, Box<Refused>> {
+        self.note(database, &format!("{after:?}"));
+        Ok(Organisations::samples().pop().unwrap())
+    }
+}
+
+/// Runs the words of `line`, parted by a space, with `--database` and its address after them and `notes` as the part that works, and returns the exit status and the one line printed, read as JSON.
+fn answered(line: &str, notes: &Notes) -> (u8, Value) {
+    let program = Program {
+        operate: notes,
+        ..program()
+    };
+    let line = format!("{line} --database {ADDRESS}");
+    let (exit, text) = testing::answered(&program, &line, std::io::empty()).unwrap();
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(!text.contains("keeper"), "{text}");
+    (exit, serde_json::from_str(&text).unwrap())
+}
+
+/// Runs `migrate` with the file `name` of the folder `org/`, beside this one, named from the crate's folder, where its tests run, and returns its exit, its answer and what the part was asked.
+fn migrated(name: &str) -> (u8, Value, Vec<String>) {
+    let notes = Notes::default();
+    let line = format!("migrate {ROLES} --organisations tests/cli/org/{name}");
+    let (exit, said) = answered(&line, &notes);
+    (exit, said, notes.asked.into_inner())
+}
+
+/// `migrate` hands the part the two roles and each organisation of its file, in the file's order, and answers what the part did; with no file, it hands it none.
+///
+/// Scenario: `migrate` is run with a file that lists `beta` and then `acme`, each with an admin; and then with no file.
+///
+/// Expected behavior:
+/// - each exits 0; the first answers both made, in the file's order, and the second none;
+/// - the part was asked on the line's database with the roles `front` and `engine`, and with the two organisations and then with none.
+#[test]
+fn migrate_hands_on_the_roles_and_the_organisations_of_its_file() {
+    let (exit, said, asked) = migrated("two.json");
+    let notes = Notes::default();
+    let (alone_exit, alone) = answered(&format!("migrate {ROLES}"), &notes);
+
+    assert_eq!((exit, alone_exit), (0, 0), "{said} {alone}");
+    assert_eq!(said["command"], "firstorder migrate");
+    assert_eq!(
+        said["result"],
+        json!({"made": ["beta", "acme"], "kept": []})
+    );
+    assert_eq!(alone["result"], json!({"made": [], "kept": []}));
+    let on = |what: &str| format!("{ADDRESS}: {what}");
+    assert_eq!(
+        asked,
+        [on(
+            r#"front engine ["beta ada@example.com", "acme Alan@Example.com"]"#
+        )]
+    );
+    assert_eq!(*notes.asked.borrow(), [on("front engine []")]);
+}
+
+/// A file of organisations that does not read is refused whole, with each problem where it is, before anything connects.
+///
+/// Scenario: `migrate` is run with a file whose five entries are a good one, one whose id is `Acme`, one whose admin is no address, one with a field that no organisation has, and one of the first's id.
+///
+/// Expected behavior:
+/// - it is refused `invalid`, exit 6, with a problem at each of the four, by its place in the list;
+/// - the part is asked nothing.
+#[test]
+fn a_file_of_organisations_that_does_not_read_is_refused_with_each_problem() {
+    let (exit, said, asked) = migrated("wrong.json");
+
+    assert_eq!((exit, &said["error"]["code"]), (6, &json!("invalid")));
+    let problems = said["error"]["details"]["problems"].as_array().unwrap();
+    let pointers: Vec<&str> = problems
+        .iter()
+        .map(|problem| problem["pointer"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(pointers, ["/1/id", "/2/admin", "/3", "/4/id"], "{said}");
+    assert_eq!(asked, [""; 0]);
+}
+
+/// A file that is no list of JSON is refused whole, and one that is not there is a wrong line; neither connects.
+///
+/// Scenario: `migrate` is run with a file that holds one organisation in no list; and then with a file that nobody wrote.
+///
+/// Expected behavior:
+/// - the first is refused `invalid`, exit 6, with one problem of the whole file;
+/// - the second is refused `usage`, exit 2, with a fix that names `--organisations`;
+/// - the part is asked nothing.
+#[test]
+fn a_file_that_holds_no_list_or_is_not_there_is_refused() {
+    let (exit, said, asked) = migrated("alone.json");
+    let notes = Notes::default();
+    let (missing_exit, missing) = answered(
+        &format!("migrate {ROLES} --organisations no-such-file.json"),
+        &notes,
+    );
+
+    assert_eq!((exit, &said["error"]["code"]), (6, &json!("invalid")));
+    assert_eq!(
+        said["error"]["details"]["problems"][0]["location"], "whole",
+        "{said}"
+    );
+    assert_eq!(asked, [""; 0]);
+    assert_eq!(
+        (missing_exit, &missing["error"]["code"]),
+        (2, &json!("usage"))
+    );
+    let fix = missing["fix"].as_str().unwrap();
+    assert!(fix.contains("`--organisations`"), "{fix}");
+    assert!(notes.asked.borrow().is_empty());
+}
+
+/// `org create` hands the part the id and the address of its line, and answers the organisation made with its first admin; a line whose id or address is not written as one is refused before the part is asked.
+///
+/// Scenario: `org create acme` is run with Ada's address; then with the id `Acme`; then with `--admin` of `ada`, of `a@b@c`, of `@example.com` and of `ada@`; and then with no `--admin`.
+///
+/// Expected behavior:
+/// - the first exits 0 and answers `acme` with the actor's id that the part gave;
+/// - every other is refused `usage`, exit 2, with the facts of what is wrong, and no value of the line in them;
+/// - the part was asked once.
+#[test]
+fn org_create_hands_on_an_id_and_an_address_that_are_written_as_such() {
+    let notes = Notes::default();
+
+    let (exit, made) = answered("org create acme --admin ada@example.com", &notes);
+    let wrong = [
+        ("org create Acme --admin ada@example.com", "argument", "id"),
+        ("org create acme --admin ada", "argument", "--admin"),
+        ("org create acme --admin a@b@c", "argument", "--admin"),
+        (
+            "org create acme --admin @example.com",
+            "argument",
+            "--admin",
+        ),
+        ("org create acme --admin ada@", "argument", "--admin"),
+        ("org create acme", "flag", "--admin"),
+    ];
+
+    assert_eq!(exit, 0, "{made}");
+    assert_eq!(
+        made["result"],
+        json!({"organisation": "acme", "admin": "00000000-0000-0000-0000-000000000003"})
+    );
+    for (line, key, what) in wrong {
+        let (exit, said) = answered(line, &notes);
+        assert_eq!(
+            (exit, &said["error"]["code"], &said["error"]["details"][key]),
+            (2, &json!("usage"), &json!(what)),
+            "{line}: {said}"
+        );
+    }
+    assert_eq!(
+        *notes.asked.borrow(),
+        [format!("{ADDRESS}: acme ada@example.com")]
+    );
+}
+
+/// `org list` offers the line that lists the organisations after the last where more are left, which hands the part that id.
+///
+/// Scenario: `org list` is run, whose part answers one organisation, `acme`, that others follow; then `org list --after acme`.
+///
+/// Expected behavior:
+/// - the first exits 0 and offers `org list --after acme`, with a placeholder for the database that its line gave;
+/// - the part was asked for the organisations from the first, and then for those after `acme`.
+#[test]
+fn org_list_offers_the_line_that_lists_the_next() {
+    let notes = Notes::default();
+
+    let (exit, said) = answered("org list", &notes);
+    let (after_exit, _) = answered("org list --after acme", &notes);
+
+    assert_eq!((exit, after_exit), (0, 0), "{said}");
+    assert_eq!(said["result"]["after"], "acme");
+    assert_eq!(
+        next_lines(&said),
+        ["firstorder org list --after acme --database <database>"]
+    );
+    let after: OrganisationId = "acme".parse().unwrap();
+    assert_eq!(
+        *notes.asked.borrow(),
+        [
+            format!("{ADDRESS}: None"),
+            format!("{ADDRESS}: {:?}", Some(after))
+        ]
+    );
+}

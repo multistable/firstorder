@@ -212,7 +212,7 @@ fn created(n: u8, on: &str, number: NonZeroU32) -> Line {
     made.number = number;
     made.from = None;
     Line {
-        card: card(n),
+        card: Some(card(n)),
         event: Event::CardCreated(made),
         actor: person(),
         via: Via::Page,

@@ -92,8 +92,8 @@ struct Script {
     failing: Option<CardId>,
     /// What keeping any card's failure answers.
     keeping: Result<Failing, Failure>,
-    /// The card whose advance finds the lease another's, if one does.
-    superseding: Option<CardId>,
+    /// The card whose advance answers other than that its run is retired, and what it answers, if one does.
+    answering: Option<(CardId, Advanced)>,
     /// The organisation in which the follow finds the lease another's, if one does.
     superseding_in: Option<OrganisationId>,
     /// The call that fails in each beat, in order, or none; a beat past the script fails in none.
@@ -151,7 +151,7 @@ impl StandIn {
             shut: None,
             failing,
             keeping: Ok(Failing::Since(at(0))),
-            superseding: None,
+            answering: None,
             superseding_in: None,
             fails: Mutex::new(VecDeque::new()),
             failing_now: Mutex::new(None),
@@ -251,7 +251,12 @@ impl StandIn {
 
     /// Returns the stand-in whose advance of `card` finds the lease another's.
     pub(crate) fn superseded_at(self, card: CardId) -> Self {
-        self.scripted(|script| script.superseding = Some(card))
+        self.scripted(|script| script.answering = Some((card, Advanced::Superseded)))
+    }
+
+    /// Returns the stand-in whose advance of `card` passes it over.
+    pub(crate) fn passing_over(self, card: CardId) -> Self {
+        self.scripted(|script| script.answering = Some((card, Advanced::PassedOver)))
     }
 
     /// Returns the stand-in whose follow in `organisation` finds the lease another's.
@@ -444,8 +449,10 @@ impl InOrganisation for Within {
         if self.script.failing == Some(card) {
             return ready(Err(Failure::NoSuchCard(card)));
         }
-        if self.script.superseding == Some(card) {
-            return ready(Ok(Advanced::Superseded));
+        if let Some((of, answer)) = &self.script.answering
+            && *of == card
+        {
+            return ready(Ok(answer.clone()));
         }
         ready(Ok(Advanced::Retired))
     }

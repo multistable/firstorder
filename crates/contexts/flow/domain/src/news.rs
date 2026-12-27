@@ -77,7 +77,8 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::AttemptClaimed(_)
         | Event::AttemptStarted(_)
         | Event::GrantGiven(_)
-        | Event::GrantRevoked(_) => None,
+        | Event::GrantRevoked(_)
+        | Event::OrgCreated(_) => None,
     }
 }
 

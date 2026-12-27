@@ -8,7 +8,7 @@ mod unread;
 
 pub(crate) use unread::Unread;
 
-/// How alike a guess must be to what was given, as a share from 0 to 1 of the longer of the two that its fewest edits of one character leave unchanged, to be among the closest.
+/// How alike a guess must be to what was given, as a share from 0 to 1 of the longer of the two that its fewest edits of one character leave unchanged, to be among the closest: a guess of a flag takes the bound itself, and the search takes only what is past it.
 pub(crate) const CLOSE: f64 = 0.6;
 
 /// The most guesses that are given as the closest.

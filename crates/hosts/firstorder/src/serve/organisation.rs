@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The organisation that `serve` makes as it starts, by access's act, with the policy's first owner named first in it; one that is kept already is left as it is.
 
-use access_application::{Made, NewOrganisation, make_organisation, owners};
+use access_application::{Founders, Made, NewOrganisation, Store, make_organisation, owners};
 use cli::Refused;
 use pg::{Address, Database};
 use wire::policy::People;
 
-use super::first_token::drawn;
+use crate::machine::drawn;
 use crate::refusals::unkept;
 
-/// Makes the organisation that `serve` makes as it starts, by access's act, whose store `access` is, in a unit that it begins on `database`, which is bound to no organisation: its row, the platform's actor and the first owner that `people` lists, named first in it, each actor kept with an id drawn at random where access keeps none. One that is kept already is left as it is, which is no refusal, so that every start after the first makes nothing. Where the policy names no owner, it makes none, since an organisation is made with the person named first in it. The database is named by `address` in what it says.
+/// Makes the organisation that `serve` makes as it starts, by access's act, whose store `access` is, in a unit that it begins on `database`, which is bound to no organisation: its row, the platform's actor and the first owner that `people` lists, named first in it, each actor kept with an id drawn at random where access keeps none. One that is kept already is left as it is, which is no refusal, so that every start after the first makes nothing. It writes access's rows alone: no line of the log says that `serve` made it, and the first owner has no grant, since the policy says what each person may do there. Where the policy names no owner, it makes none, since an organisation is made with the person named first in it. The database is named by `address` in what it says.
 ///
 /// # Errors
 ///
@@ -24,10 +24,20 @@ pub(super) async fn made(
         return Ok(());
     };
     let new = NewOrganisation { first };
-    let (platform, first) = (drawn()?, drawn()?);
+    let ids = Founders {
+        platform: drawn()?,
+        first: drawn()?,
+    };
     let made = async {
         let unit = access_infrastructure::begin(database).await?;
-        make_organisation(access, unit, &new, platform, first).await
+        match make_organisation(access, unit, &new, ids).await? {
+            Made::New((unit, founders)) => {
+                access.finish(unit).await?;
+                Ok(Made::New(founders))
+            }
+            Made::Kept => Ok(Made::Kept),
+            Made::Removed => Ok(Made::Removed),
+        }
     }
     .await
     .map_err(|failure| {
@@ -39,10 +49,10 @@ pub(super) async fn made(
         )
     })?;
     match made {
-        Made::New {
+        Made::New(Founders {
             platform: _,
             first: _,
-        }
+        })
         | Made::Kept => Ok(()),
         Made::Removed => Err(Refused::usage(
             &format!(
