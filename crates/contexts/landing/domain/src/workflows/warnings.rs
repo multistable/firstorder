@@ -138,6 +138,7 @@ fn judge(workflow: &Workflow, branch: &BranchName) -> (Vec<Warned>, Vec<NotJudge
         .any(|start| reach(std::iter::once(start), branch) == Reach::NotJudged);
     let reach = reach(starts, branch);
     let started = !warned.is_empty() || reach != Reach::NotReached;
+    // Whether something said of the branch hangs on what could not be judged: nothing does where the branch starts the workflow whatever files it changes.
     let hangs = !to_branch.is_empty() && whatever_files != Reach::Reached;
     unjudged.extend((hangs && unread).then_some(Unjudged::Branches));
     unjudged.extend((hangs && reach == Reach::Reached).then_some(Unjudged::Files));

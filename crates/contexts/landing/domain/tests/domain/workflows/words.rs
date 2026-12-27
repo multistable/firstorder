@@ -202,7 +202,7 @@ fn what_a_job_reads_is_said_in_three_sentences() {
     let handed = |found: &str| {
         three(
             found,
-            "An agent's branch starts the workflow, and only the called workflow, which was not judged, says whether an environment keeps what it is handed from code of that branch.",
+            "An agent's branch starts the workflow, and whether an environment keeps what is handed on out of that branch's reach is said by the called workflow alone, which was not judged.",
             KEEP_WHERE_CALLED,
         )
     };
