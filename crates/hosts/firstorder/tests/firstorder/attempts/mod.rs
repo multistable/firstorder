@@ -246,17 +246,26 @@ fn a_runners_testing_program_follows_flows_table_of_an_attempt() {
     assert_eq!(found, []);
 }
 
-/// A stand-in that differs from flow's table is found, at the cells where it differs and at no other.
+/// A stand-in that differs from flow's table in every row and column that is played is found in each, at the cells where it differs and at no other.
 ///
-/// Scenario: the same is played, and the stand-in hears each lapse that an attempt is told in its row as a stop.
+/// Scenario: the same is played, and the stand-in hears amiss what an attempt is told in its row: a stop as a lapse, and a lapse as a stop; a call that does not name it as one that could not read the pool; and a call that could not read the pool as one that names it.
 ///
 /// Expected behavior:
-/// - it differs at the lapse of an attempt in each row but those of a stopping turn, where a stop and a lapse both leave it as it is.
+/// - it differs at a stop and at a lapse in each row but those of a stopping turn, where both leave the attempt as it is;
+/// - it differs at a call that does not name the attempt in each row but the offered one, where either call claims it;
+/// - it differs at a call that could not read the pool in the row of a claimed attempt that no call listed, and in no other, since a call that names an attempt changes nothing else.
 #[test]
-fn a_planted_stand_in_that_stops_what_lapses_differs() {
+fn a_planted_stand_in_that_hears_amiss_differs_in_every_row_and_column() {
+    use Attempt::{Claimed, Leaving, Offered};
+    use Listing::{Listed, Unlisted};
+    use Phase::{Going, Stopping};
+    use Told::{Lapse, Named, NotNamed, NotRead, Stop};
+
     let found = differences(|told| match told {
-        Told::Stop | Told::Lapse => Told::Stop,
-        Told::Named | Told::NotNamed | Told::NotRead => told,
+        Stop => Lapse,
+        Lapse => Stop,
+        NotNamed => NotRead,
+        NotRead | Named => Named,
     });
 
     let mut cells: Vec<_> = found
@@ -264,9 +273,28 @@ fn a_planted_stand_in_that_stops_what_lapses_differs() {
         .map(|found| (found.row, found.told))
         .collect();
     cells.dedup();
-    let going = ROWS.into_iter().map(|(row, _)| row).take(5);
+    // Written out, and not taken from the rows and the columns that are played, so that one of
+    // either which goes is missed here.
     assert_eq!(
         cells,
-        going.map(|row| (row, Told::Lapse)).collect::<Vec<_>>()
+        [
+            ((Offered, Unlisted, Going), Stop),
+            ((Offered, Unlisted, Going), Lapse),
+            ((Claimed, Unlisted, Going), Stop),
+            ((Claimed, Unlisted, Going), Lapse),
+            ((Claimed, Unlisted, Going), NotNamed),
+            ((Claimed, Unlisted, Going), NotRead),
+            ((Claimed, Listed, Going), Stop),
+            ((Claimed, Listed, Going), Lapse),
+            ((Claimed, Listed, Going), NotNamed),
+            ((Leaving, Unlisted, Going), Stop),
+            ((Leaving, Unlisted, Going), Lapse),
+            ((Leaving, Unlisted, Going), NotNamed),
+            ((Leaving, Listed, Going), Stop),
+            ((Leaving, Listed, Going), Lapse),
+            ((Leaving, Listed, Going), NotNamed),
+            ((Leaving, Unlisted, Stopping), NotNamed),
+            ((Leaving, Listed, Stopping), NotNamed),
+        ]
     );
 }
