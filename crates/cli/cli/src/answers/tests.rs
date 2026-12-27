@@ -4,10 +4,10 @@
 use std::io::{self, ErrorKind, Write};
 
 use serde_json::{Value, json};
-use wire::{Envelope, Level, Saying};
+use wire::{Effect, Envelope, Level, Saying};
 
 use super::{Answer, after, answered, sayer, taken};
-use crate::commands::{COMMANDS, Command, Effect};
+use crate::commands::{COMMANDS, Command};
 use crate::testing::{program, words};
 use crate::words::{Flag, Form, Need, Place, Places, Takes};
 
@@ -131,7 +131,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
             },
             {
                 "command": "firstorder describe",
-                "description": "Say what the program is, and the parts that it is made of.",
+                "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
             },
         ],
     });
@@ -156,7 +156,7 @@ fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
     let planted = [BARE, &[PLANTED]].concat();
     let describe = json!([{
         "command": "firstorder describe",
-        "description": "Say what the program is, and the parts that it is made of.",
+        "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
     }]);
 
     let before = answer(&planted, "dev planted --flag on card");
@@ -240,7 +240,7 @@ impl Write for Refusing {
 /// Scenario: each flag of each command of the program's list is given a secret, `keeper_s3cret`, joined by `=`, and then as its value before the flag is given again; and each command is given a flag that it does not take, joined to the secret by `=`; then the program's listing is given `--detail` joined to the secret, and `card`'s the secret as the value of `--detail`, and a flag that it does not take joined to it.
 ///
 /// Expected behavior:
-/// - each line is refused `usage`, exit 2, before the command runs: for its command, with the flag under `details.flag`, where the command takes words after its own, and as naming no command where it takes none;
+/// - each line is refused `usage`, exit 2, before the command runs: for its command, with the flag under `details.flag`, where the command takes words after its own, but for `describe`, whose words should name a command, with none close under `details.closest`; and as naming no command where it takes none;
 /// - no part of the line printed holds the secret.
 #[test]
 fn no_usage_refusal_holds_a_value_given_to_a_flag() {
@@ -262,9 +262,16 @@ fn no_usage_refusal_holds_a_value_given_to_a_flag() {
                 "{line}"
             );
             assert!(!said.to_string().contains(SECRET), "{line}: {said}");
-            if !command.form.takes_nothing() {
-                assert_eq!(said["command"], format!("firstorder {words}"), "{line}");
-                assert_eq!(said["error"]["details"]["flag"], flag, "{line}");
+            if command.form.takes_nothing() {
+                continue;
+            }
+            assert_eq!(said["command"], format!("firstorder {words}"), "{line}");
+            let details = &said["error"]["details"];
+            match command.form.places {
+                Places::Command(_, _) => assert_eq!(*details, json!({"closest": []}), "{line}"),
+                Places::These(_) | Places::OneOrMore(_) => {
+                    assert_eq!(details["flag"], flag, "{line}");
+                }
             }
         }
     }

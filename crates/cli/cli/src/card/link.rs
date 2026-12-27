@@ -4,12 +4,12 @@
 use client::Read;
 use serde_json::Value;
 use wire::board::{CardId, Committed, Link, LinkKind, Target};
-use wire::{Envelope, Level};
+use wire::{Effect, Envelope, Level};
 
 use crate::Refused;
 use crate::answers::{Answer, Program, misread};
 use crate::card::{EXPECTED, Made, Sending, refusing, unread};
-use crate::commands::{Command, Effect};
+use crate::commands::Command;
 use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread};
 
 /// A card linked to another card or to a thing outside the board, on the server.
