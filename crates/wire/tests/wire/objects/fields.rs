@@ -26,7 +26,7 @@ fn spec(root: &mut Value) -> &mut Map<String, Value> {
 
 /// Every contract states what each field of its objects must, and so the contracts are written.
 ///
-/// Scenario: the contracts are written from the types, and judged.
+/// Scenario: the contracts are written, and judged.
 ///
 /// Expected behavior:
 /// - a board's contract is among them, and names where the default of each of its spec's five fields comes from;
@@ -140,7 +140,7 @@ fn marks(shape: &Value) -> Vec<(String, &'static str)> {
 
 /// Every object's contract says which of its fields are the server's own, and which fields, its own or its spec's, are fixed when the object is made.
 ///
-/// Scenario: the contracts are written from the types, and each object that one of them holds, as its root or as a definition, is read for its fields' marks and for those of its spec's fields. An object is found by its field `spec`, so that a new collection is read with no list to add it to.
+/// Scenario: the contracts are written, and each object that one of them holds, as its root or as a definition, is read for its fields' marks and for those of its spec's fields. An object is found by its field `spec`, so that a new collection is read once a contract holds it, and the marks of its spec are then added to the list that the test ends on, as the mark of a board's `prefix` stands there.
 ///
 /// Expected behavior:
 /// - each object marks its `id` as `x-fixed`, its `etag`, `generation`, `defaults` and `status` as `readOnly`, and no other field of its own;

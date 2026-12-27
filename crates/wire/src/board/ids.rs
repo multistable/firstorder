@@ -65,7 +65,7 @@ macro_rules! id {
     };
 }
 
-/// Declares a name: a text of one sort that is not empty, which `parse` reads and nothing else builds. Its paths are whole, so that any module of the crate may declare one. Attributes after the sort go below the derives, as a schema's transform must.
+/// Declares a name: a text of one sort that is not empty, which `parse` reads, and only `named`, within the crate, builds otherwise. Its paths are whole, so that any module of the crate may declare one. Attributes after the sort go below the derives, as a schema's transform must.
 macro_rules! name {
     ($(#[$doc:meta])* $name:ident, $sort:literal $(, #[$after:meta])*) => {
         $(#[$doc])*
@@ -81,7 +81,7 @@ macro_rules! name {
                 schema.insert("minLength".to_owned(), 1.into());
             }
 
-            /// Returns the name `text`, for the samples.
+            /// Returns the name `text`, for the samples, and for each name that the crate itself makes, as the kind of a link that a rule reads, or a board's id, from its object's id.
             pub(crate) fn named(text: &str) -> Self {
                 Self(text.to_owned())
             }
