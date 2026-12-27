@@ -1531,8 +1531,11 @@ dependencies = [
  "rustls",
  "rustls-native-certs",
  "sha2 0.11.3",
+ "serde_json",
  "tar",
  "ureq",
+ "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 

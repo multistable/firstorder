@@ -23,3 +23,5 @@ mod platform;
 mod proxy;
 #[cfg(test)]
 mod server;
+#[cfg(test)]
+mod spans;
