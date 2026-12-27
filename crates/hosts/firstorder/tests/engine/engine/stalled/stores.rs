@@ -280,6 +280,26 @@ impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
         self.stall.through("keep_due", acting).await
     }
 
+    async fn failing_since(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+    ) -> Result<(S::Unit, Option<Time>), Flow> {
+        let acting = self.store.failing_since(unit, card);
+        self.stall.through("failing_since", acting).await
+    }
+
+    async fn keep_failing(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        since: Time,
+        due: Time,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.keep_failing(unit, card, since, due);
+        self.stall.through("keep_failing", acting).await
+    }
+
     async fn due(&self, at: Time, limit: NonZeroU16) -> Result<Vec<CardId>, Flow> {
         self.stall.through("due", self.store.due(at, limit)).await
     }

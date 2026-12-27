@@ -169,7 +169,7 @@ async fn an_engine_that_wakes_in_its_advance_within_its_lease_does_nothing_twice
 ///
 /// An accepted card is made; an engine claims a lease at 10 s, beats, and freezes at `stop`; another engine asks for the lease at 60 s, long after the first's ran out, and is refused; the test ends the first's session, and the other asks again; the first engine wakes, and its beat ends; then the other beats twice.
 ///
-/// In a deployment it is the database that ends such a session, once it has sat idle in its transaction for as long as its role's setting allows; `a_transaction_idle_for_too_long_is_lost_at_its_next_use`, of `firstorder-pg`'s own tests, holds that it does. Here a transaction may sit idle for ever, and the test ends the session, once it has seen the claim refused. So nothing races a clock: however late the first claim comes, the row is held, and its wait of 200 ms ends in the refusal; and the second comes once the session is gone, and finds the row free.
+/// In a deployment it is the database that ends such a session, once it has sat idle in its transaction for as long as its connection's setting allows; `a_transaction_idle_for_too_long_is_lost_at_its_next_use`, of `firstorder-pg`'s own tests, holds that it does. Here a transaction may sit idle for ever, and the test ends the session, once it has seen the claim refused. So nothing races a clock: however late the first claim comes, the row is held, and its wait of 200 ms ends in the refusal; and the second comes once the session is gone, and finds the row free.
 async fn check_holds_off(stop: Stop, kept: &Kept) {
     let mut both = Both::create_with(Timeouts {
         lock: Duration::from_millis(200),
