@@ -23,7 +23,7 @@ pub enum Why {
     Declined,
     /// The card asks what another card asks, and that one goes on.
     Duplicate,
-    /// Its reporter withdrew the card.
+    /// Its reporter or its owner withdrew the card.
     Withdrawn,
     /// Work on the card began.
     Begun,

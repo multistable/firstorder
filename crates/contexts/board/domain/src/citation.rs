@@ -8,6 +8,7 @@ use wire::board::{ActorId, Role};
 use wire::{Code, Time};
 
 use crate::given::{Author, counts_as_engineer};
+use crate::withdrawers::Withdrawers;
 
 /// A comment that a command cites, as the card and the given facts say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +36,7 @@ pub const fn citable(to: Role) -> bool {
     }
 }
 
-/// Judges a citation of `cited` for a move into `to`, on a card whose reporter is `reporter` and whose brief, where it has one, was handed in at `brief_at`.
+/// Judges a citation of `cited` for a move into `to`, on a card that `withdrawers` may withdraw and whose brief, where it has one, was handed in at `brief_at`.
 ///
 /// # Errors
 ///
@@ -43,7 +44,7 @@ pub const fn citable(to: Role) -> bool {
 pub fn judge_citation(
     to: Role,
     cited: Option<&Cited>,
-    reporter: &ActorId,
+    withdrawers: &Withdrawers,
     brief_at: Option<Time>,
 ) -> Result<(), Code> {
     if !citable(to) {
@@ -56,10 +57,10 @@ pub fn judge_citation(
     if brief_at.is_some_and(|brief| cited.at.seconds_since(brief) <= 0) {
         return Err(Code::BeforeBrief);
     }
-    speaks_for(to, &cited.author, cited.by, reporter)
+    speaks_for(to, &cited.author, cited.by, withdrawers)
 }
 
-/// Judges whether words by `author`, of the sort `by`, make a move into `to` on a card whose reporter is `reporter`: the one judgement of a yes or a no, which a citation and the agent's table share. An engineer's or an owner's words accept, and the reporter's withdraw.
+/// Judges whether words by `author`, of the sort `by`, make a move into `to` on a card that `withdrawers` may withdraw: the one judgement of a yes or a no, which a citation and the agent's table share. The words of a person whose role is engineer or owner accept, and those of the card's reporter, or of who owns the card, withdraw.
 ///
 /// # Errors
 ///
@@ -68,12 +69,12 @@ pub(crate) fn speaks_for(
     to: Role,
     author: &ActorId,
     by: Author,
-    reporter: &ActorId,
+    withdrawers: &Withdrawers,
 ) -> Result<(), Code> {
     let role = person(by)?;
     match to {
         Role::WaitingToStart => engineer(role),
-        Role::Dropped if author == reporter => Ok(()),
+        Role::Dropped if withdrawers.include(author) => Ok(()),
         Role::Dropped => Err(Code::NotTheReporter),
         Role::Intake
         | Role::WaitingForYes
