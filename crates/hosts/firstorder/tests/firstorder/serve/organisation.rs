@@ -2,10 +2,11 @@
 //! `serve`, run by the built program twice on one test database: it makes one organisation as it starts, once, with the policy's owner named first in it.
 
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::slice;
 use std::str::FromStr;
 
-use access_application::{Made, NewOrganisation, Store, make_organisation};
+use access_application::{Founders, Made, NewOrganisation, Store, make_organisation};
 use access_domain::Email;
 use pg::TestDatabase;
 use wire::board::ActorId;
@@ -19,15 +20,21 @@ fn actor(n: u8) -> ActorId {
     ActorId::numbered(n.into())
 }
 
-/// Returns what access's act makes of the organisation that `serve` makes as it starts, asked with Grace named first and ids that no run drew: `Kept` where a run made it.
-async fn made_again(test: &TestDatabase) -> Made {
+/// Returns what access's act makes of the organisation that `serve` makes as it starts, asked with Grace named first and ids that no run drew, in a unit that is dropped: `Kept` where a run made it, else the first member's actor.
+async fn made_again(test: &TestDatabase) -> Made<ActorId> {
     let store = access_infrastructure::PostgresStore::new(local(test));
     let grace = policy::Email::from_str("grace@example.com").unwrap();
     let new = NewOrganisation::new(&grace);
     let unit = access_infrastructure::begin(test.database()).await.unwrap();
-    make_organisation(&store, unit, &new, actor(98), actor(99))
-        .await
-        .unwrap()
+    let ids = Founders {
+        platform: actor(98),
+        first: actor(99),
+    };
+    match make_organisation(&store, unit, &new, ids).await.unwrap() {
+        Made::New((_, founders)) => Made::New(founders.first),
+        Made::Kept => Made::Kept,
+        Made::Removed => Made::Removed,
+    }
 }
 
 /// Serves the policy in the folder `name`, whose owner is Grace, on `test` once, and stops it once ready; returns the status of its readiness and its exit.
@@ -36,8 +43,20 @@ fn served(test: &TestDatabase, name: &str) -> (u16, Option<i32>) {
     served_from(test, &policy)
 }
 
+/// Returns the folder `name` of a policy that names no owner: the made-up policy's, with people who list nobody and the two tags that every policy declares, which name no one.
+pub(crate) fn unowned(name: &str) -> PathBuf {
+    let policy = folder(name, "OPS", "grace@example.com");
+    fs::write(policy.join("people.toml"), "person = []\n").unwrap();
+    fs::write(
+        policy.join("tags.toml"),
+        "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n\n[tag.quarantined]\nmeans = \"Quarantined.\"\nhold = { what = \"turns\" }\n",
+    )
+    .unwrap();
+    policy
+}
+
 /// Serves the policy in the folder `policy` on `test` once, and stops it once ready; returns the status of its readiness and its exit.
-fn served_from(test: &TestDatabase, policy: &std::path::Path) -> (u16, Option<i32>) {
+pub(crate) fn served_from(test: &TestDatabase, policy: &Path) -> (u16, Option<i32>) {
     let mut command = serve(&on(policy, LOOPBACK).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
     let (running, listen) = started(&mut command);
@@ -84,21 +103,12 @@ async fn serve_started_twice_makes_the_one_organisation_once() {
 #[tokio::test]
 async fn serve_on_a_policy_with_no_owner_makes_no_organisation() {
     let test = fresh().await;
-    let policy = folder("served no owner", "OPS", "grace@example.com");
-    fs::write(policy.join("people.toml"), "person = []\n").unwrap();
-    fs::write(
-        policy.join("tags.toml"),
-        "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n\n[tag.quarantined]\nmeans = \"Quarantined.\"\nhold = { what = \"turns\" }\n",
-    )
-    .unwrap();
+    let policy = unowned("served no owner");
 
     let run = served_from(&test, &policy);
     let after = made_again(&test).await;
     test.remove().await.unwrap();
 
     assert_eq!(run, (200, Some(0)));
-    assert!(
-        matches!(after, Made::New { platform: _, first } if first == actor(99)),
-        "{after:?}"
-    );
+    assert_eq!(after, Made::New(actor(99)));
 }

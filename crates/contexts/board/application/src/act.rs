@@ -263,7 +263,7 @@ fn lines(judging: &Judging, act: Act<'_>, written: Vec<Written>, cause: Option<S
     written
         .into_iter()
         .map(|written| Line {
-            card: written.card,
+            card: Some(written.card),
             event: written.event,
             actor,
             via,

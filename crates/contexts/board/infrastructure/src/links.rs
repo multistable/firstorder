@@ -16,13 +16,23 @@ use crate::failures::{of, read};
 /// A link as the table keeps it: its id, its target's form and its target's locator.
 pub(crate) type KeptLink = (Uuid, String, String);
 
-/// Keeps what `line` changes of its card's links, in the unit that writes it, in the organisation `org`: the row of the link that a `link.added` adds, written over a row of the same id as the fold writes over it, and no row of the link that a `link.removed` removes.
+/// Returns whether `event` changes a card's links, and so is a card's alone.
+pub(crate) const fn changes(event: &Event) -> bool {
+    if let Event::LinkAdded(_) | Event::LinkRemoved(_) = event {
+        return true;
+    }
+    false
+}
+
+/// Keeps what `line` changes of its card's links, in the unit that writes it, in the organisation `org`: the row of the link that a `link.added` adds, written over a row of the same id as the fold writes over it, and no row of the link that a `link.removed` removes. A line that names no card changes none.
 ///
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where the link's target would be written with no form or no locator; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep(unit: &mut Transaction, org: &str, line: &Line) -> Result<(), Failure> {
-    let card = line.card.as_uuid();
+    let Some(card) = line.card.map(CardId::as_uuid) else {
+        return Ok(());
+    };
     if let Event::LinkAdded(added) = &line.event {
         let (id, form, locator) = row(added)?;
         sqlx::query!(

@@ -1,6 +1,6 @@
 # The chart of a cell
 
-This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. firstorder is not ready for use, and no release of this chart is published. The chart is written ahead of the program: the commands that it runs are not all built yet, and [what it assumes](#what-it-assumes) says which.
+This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. firstorder is not ready for use, and no release of this chart is published. The chart is written ahead of the program: the program does not take yet all that the chart passes to it, and [what it assumes](#what-it-assumes) says which.
 
 ```sh
 helm template firstorder charts/firstorder --values cell.yaml
@@ -96,24 +96,24 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | `--metrics 0.0.0.0:<front.metricsPort>`, to the front: `/metrics` alone, on a listener of its own | no |
 | `--part front`, `--part engine` | no |
 | no `--policy` | no: `serve` asks for one today |
-| `--database <address>`, to each part and to `migrate`, with the database role's name as its user | yes, to `serve` |
-| `sslmode=verify-full` and `sslrootcert=<path>` in the address | yes, to `serve`: the server's certificate must name the address's host and be signed by the authority, or by one of the system's roots, those of the image, which count too. A version of the database's driver that leaves them out is taken with a test that a certificate of another root is refused |
+| `--database <address>`, to each part and to `migrate`, with the database role's name as its user | yes |
+| `sslmode=verify-full` and `sslrootcert=<path>` in the address | yes: the server's certificate must name the address's host and be signed by the authority, or by one of the system's roots, those of the image, which count too. A version of the database's driver that leaves them out is taken with a test that a certificate of another root is refused |
 | the variable `PGPASSWORD`, to a workload whose database role logs in by password | yes |
 | `--database-login password`, `--database-login token`, to each part and to `migrate` | no |
-| `migrate` | no |
-| `--callers-role <name>`, `--platform-role <name>`, to `migrate` | no |
-| `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | no |
+| `migrate` | yes |
+| `--callers-role <name>`, `--platform-role <name>`, to `migrate` | yes |
+| `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | yes |
 | `--delivery-secret <file>`, to the front; `--client-secret <file>`, to the engine | no |
 
 The keys that live in the cloud's key service are to come, each with the change to the program that first uses it, and the chart names none of them yet: the key that signs attempt tokens and gateway tokens, the front's; the forge's app's private key, and the key that signs work orders, the engine's; and, with the first desk, the desks' secrets and the key that seals what the engine keeps. So is the front's way out to the sign-in issuer and to the key service, which its policy does not name yet; and so is the way out at port 443 to the cloud's token service, which a login by `token` needs where the cloud gives the workload its role by web identity, and which the front's policy and the job's do not name yet.
 
 Where the cloud gives a workload its role by web identity, the workload's service account carries an annotation that names the role, for which the chart has no value yet. The job's service account is a hook, made again at each roll-out, so an annotation added to it by hand does not last.
 
-What the program checks, and the schema cannot: `migrate` refuses two organisations of one id when it reads them. That is not built either.
+What the program checks, and the schema cannot: `migrate` refuses two organisations of one id when it reads them.
 
-A login by `token` needs the region in which the program signs its token, and the chart passes none: it is assumed that the program finds it in the workload's own environment, or that `token` takes it as a value, which it can grow to since it is closed and empty now, as the program's reader of the login decides. That is not built either.
+A login by `token` needs the region in which the program signs its token, and the chart passes none: it is assumed that the program finds it in the workload's own environment, or that `token` takes it as a value, which it can grow to since it is closed and empty now, as the program's reader of the login decides. That is not built.
 
-Today's `serve` therefore does not run under the chart. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, whether a login by `token` reaches that agent, which no policy names, is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
+Today's `serve` and `migrate` therefore do not run under the chart: neither takes `--database-login`. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, whether a login by `token` reaches that agent, which no policy names, is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
 
 ## What it does not render
 

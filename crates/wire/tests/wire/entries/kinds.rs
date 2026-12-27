@@ -70,5 +70,6 @@ const fn placed(event: &Event) -> usize {
         Event::GrantGiven(_) => 36,
         Event::GrantRevoked(_) => 37,
         Event::CardOwnerSet(_) => 38,
+        Event::OrgCreated(_) => 39,
     }
 }
