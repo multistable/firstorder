@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An empty database of the flow's shape, made by the store's test database of `firstorder-pg`, and what the suite asks of a store's tests: the store, its units and the cell's side run as the platform's database role, as which the engine is designed to run, the pools' side as the callers', or each as the migrations' database role, which owns the tables and which no row rule binds.
 
-use std::borrow::Cow;
 use std::future::Future;
 use std::num::{NonZeroU32, NonZeroU64};
 
@@ -103,6 +102,11 @@ impl Empty {
         self.database.test().versions(HISTORY).await
     }
 
+    /// Keeps in the flow's history a migration one past the last that it holds, as [`TestDatabase::keep_a_later_migration`] does.
+    pub(crate) async fn keep_a_later_migration(&self) -> Result<(), Postgres> {
+        self.database.test().keep_a_later_migration(HISTORY).await
+    }
+
     /// Returns the name of each table that the database holds, as [`TestDatabase::tables`] reads them.
     pub(crate) async fn tables(&self) -> Result<Vec<String>, Postgres> {
         self.database.test().tables().await
@@ -119,14 +123,9 @@ pub(crate) fn bound(database: &Database, id: &OrganisationId) -> Bound {
     Bound::new(database.clone(), Key::read(id.as_str()).unwrap())
 }
 
-/// Returns the code of the database's error `error`, where it has one.
-pub(crate) fn code(error: &sqlx::Error) -> Option<String> {
-    error.as_database_error()?.code().map(Cow::into_owned)
-}
-
 /// Returns `database` bound to the suite's organisation, whose store and units [`Stores::store`] and [`Stores::begin`] give: for a unit on a handle of the test's own.
 pub(crate) fn ours(database: &Database) -> Bound {
-    Bound::new(database.clone(), Key::read(ORGANISATION).unwrap())
+    bound(database, &ORGANISATION.parse().unwrap())
 }
 
 impl Stores for Empty {

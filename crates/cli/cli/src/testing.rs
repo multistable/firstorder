@@ -2,10 +2,10 @@
 //! The values that stand in for the program's parts when a test runs the commands, each written once, and the program made of them, which a test gives the parts that it asks in place of. The crate hands them up under the feature `testing`, for its own tests, its unit tests and the program's.
 
 use std::ffi::OsString;
-use std::io::BufRead;
+use std::io::{BufRead, ErrorKind};
 
 use client::{Call, Response, Stop, Transport};
-use serde_json::Value;
+use serde_json::{Value, json};
 use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
 use wire::board::{CardId, CommandKey, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
@@ -156,10 +156,32 @@ impl Operate for NoOperate {
     }
 }
 
-/// Returns the words of `line`, parted by spaces, as a caller's shell would hand them to the program: the one way that a test makes a line's words.
+/// Returns the words of `line`, parted by spaces, with each quote kept as the mark that it is: the way that a test makes the words of a line that it writes, where no word holds a space. A line that a person would copy into a shell, as an example is, is parted by [`shell_words`].
 #[must_use]
 pub fn words(line: &str) -> Vec<OsString> {
     line.split_whitespace().map(OsString::from).collect()
+}
+
+/// Returns the words of `line` as a caller's shell would hand them to the program, for double and single quotes: a quoted part keeps its spaces and loses its quotes, and joins what it touches. Returns none where a quote is never closed, which a shell does not run. Every other mark stands as it is written, `\\` and `$` too, which a shell reads otherwise.
+#[must_use]
+pub fn shell_words(line: &str) -> Option<Vec<OsString>> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    for mark in line.chars() {
+        match quote {
+            Some(open) if mark == open => quote = None,
+            None if mark == '"' || mark == '\'' => {
+                quote = Some(mark);
+                // A quote opens a word even where it holds nothing.
+                word.get_or_insert_default();
+            }
+            None if mark.is_whitespace() => words.extend(word.take().map(OsString::from)),
+            Some(_) | None => word.get_or_insert_default().push(mark),
+        }
+    }
+    words.extend(word.map(OsString::from));
+    quote.is_none().then_some(words)
 }
 
 /// Answers `line`, the words after the program's name parted by spaces, as `program` would, with `input` as its standard input: the status to exit with, and all that it printed, as each test of the commands runs a line.
@@ -172,10 +194,39 @@ pub fn answered(
     line: &str,
     input: impl BufRead,
 ) -> std::io::Result<(u8, String)> {
+    ran(program, &words(line), input)
+}
+
+/// Answers `words`, those after the program's name, each as a caller's shell hands it over, as `program` would, with `input` as its standard input: the status to exit with, and the one line that it printed, read as JSON. It is the one way that a test reads an answer as JSON; one that judges the printed text itself runs its line by [`answered`].
+///
+/// # Errors
+///
+/// What `run` fails with, and `InvalidData` where what it printed is not one line of JSON.
+pub fn answered_json(
+    program: &Program<'_>,
+    words: &[OsString],
+    input: impl BufRead,
+) -> std::io::Result<(u8, Value)> {
+    let (exit, printed) = ran(program, words, input)?;
+    if printed.lines().count() != 1 {
+        let why = format!("The program printed more or less than one line: {printed:?}");
+        return Err(std::io::Error::new(ErrorKind::InvalidData, why));
+    }
+    let said = serde_json::from_str(&printed)
+        .map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))?;
+    Ok((exit, said))
+}
+
+/// Answers `words` as `program` would, with `input` as its standard input: the status to exit with, and all that it printed.
+fn ran(
+    program: &Program<'_>,
+    words: &[OsString],
+    input: impl BufRead,
+) -> std::io::Result<(u8, String)> {
     let mut output = Vec::new();
-    let exit = run(program, &words(line), input, &mut output)?;
+    let exit = run(program, words, input, &mut output)?;
     let printed = String::from_utf8(output)
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+        .map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))?;
     Ok((exit, printed))
 }
 
@@ -191,6 +242,15 @@ pub fn next_lines(said: &Value) -> Vec<&str> {
             line.unwrap_or_default()
         })
         .collect()
+}
+
+/// Returns `describe` as an answer offers it to run next, whole: its line and its sentence. Both are written here by hand, and never read from the command's entry, so that a test which expects them fails where the entry says another.
+#[must_use]
+pub fn describe_action() -> Value {
+    json!({
+        "command": "firstorder describe",
+        "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
+    })
 }
 
 /// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, and keys that make `k1`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.

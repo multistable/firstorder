@@ -18,7 +18,6 @@ use pg::{
     Bound, Failure as Postgres, Key, NotMade, StoreDatabase, TestDatabase, Timeouts, Transaction,
     Unmade,
 };
-use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
 use wire::Time;
 use wire::access::OrganisationId;
@@ -180,37 +179,23 @@ impl Empty {
         self.database.test().versions(HISTORY).await
     }
 
-    /// Keeps in the database's history a migration one past the last that it holds, as a newer release that ran one would.
+    /// Keeps in the board's history a migration one past the last that it holds, as [`TestDatabase::keep_a_later_migration`] does.
     ///
     /// # Errors
     ///
     /// The server's failure, as where the database keeps no history of the board's.
     pub async fn keep_a_later_migration(&self) -> Result<(), Postgres> {
-        self.changed_history(format!(
-            "INSERT INTO {HISTORY} (version, description, success, checksum, execution_time)
-            SELECT max(version) + 1, 'a later one', true, '\\x00', 0 FROM {HISTORY}"
-        ))
-        .await
+        self.database.test().keep_a_later_migration(HISTORY).await
     }
 
-    /// Takes the migration `version` out of the database's history, as an older release that had not run it would have left it.
+    /// Takes the migration `version` out of the board's history, as [`TestDatabase::take_out_the_migration`] does.
     ///
     /// # Errors
     ///
     /// The server's failure, as where the database keeps no history of the board's.
     pub async fn take_out_the_migration(&self, version: i64) -> Result<(), Postgres> {
-        self.changed_history(format!("DELETE FROM {HISTORY} WHERE version = {version}"))
-            .await
-    }
-
-    /// Runs `statement`, which changes the board's history, as the migrations' database role, in a transaction of its own, and keeps it.
-    async fn changed_history(&self, statement: String) -> Result<(), Postgres> {
-        let mut transaction = self.database().begin().await?;
-        sqlx::raw_sql(AssertSqlSafe(statement))
-            .execute(transaction.connection())
-            .await
-            .map_err(|error| Postgres::of(&error))?;
-        transaction.finish().await
+        let test = self.database.test();
+        test.take_out_the_migration(HISTORY, version).await
     }
 
     /// Drops the database from the server.
