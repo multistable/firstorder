@@ -50,7 +50,7 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 - **One machine.** Each turn works in a clone of its own, never a worktree, which would share the developer's git hooks; with a scrubbed environment, but for the model credential that the pool read as it started; and under the operating system's sandbox where the machine has one, which forbids reading credential stores and firstorder's own configuration, and writing outside the clone and a scratch folder. Where no sandbox can start, the turn runs and says so, in the record and on its card.
 - **Saved state.** A pod restores a conversation's own files and nothing else, and a saved tree is extracted with its real paths resolved, so a symbolic link cannot write outside it.
 
-**Built today:** nothing of this part.
+**Built today:** [the pool's chart](../../charts/firstorder-pool/README.md) renders the namespace in which a pool's sessions are to run, under the `restricted` profile of the cluster's pod standards, with a quota, with a network policy that leaves out the node's metadata address, and with the pool's runner's rights over that namespace alone. No program starts anything there, and the admission rule and the rest of this part are not built.
 
 ## A repository is input
 
