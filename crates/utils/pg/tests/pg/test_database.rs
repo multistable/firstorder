@@ -167,7 +167,7 @@ async fn a_test_database_connected_through_one_connection_runs_on_one_session() 
 /// How many times the test looks, at most, for a session of the superuser's that pauses between two asks, a pause of 5 ms between two looks: past a first connection on a loaded machine, and within a test's time.
 const LOOKS: u32 = 300;
 
-/// Returns whether the server shows, within [`LOOKS`] looks from `watching`, a session of the superuser's of this database whose statement is the pause between two asks of [`TestDatabase::ended`], which it runs only after an ask that found its session living. The migrations' role reads every session's statement. A transaction reads the sessions from the one snapshot that its first read took, so each look lets that snapshot go first.
+/// Returns whether the server shows, within [`LOOKS`] looks from `watching`, a session of the superuser's of this database whose statement is the pause between two asks of [`TestDatabase::ended`], which it runs only after an ask that found its session living. The migrations' database role reads every session's statement. A transaction reads the sessions from the one snapshot that its first read took, so each look lets that snapshot go first.
 async fn paused(watching: &mut Transaction) -> bool {
     for _ in 0..LOOKS {
         sqlx::query("SELECT pg_stat_clear_snapshot()")
