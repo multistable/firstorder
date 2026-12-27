@@ -12,11 +12,11 @@ use crate::tree::{Said, Tree};
 /// The value that stands for the key.
 const KEY: &str = "not-a-key";
 
-/// What stands where perch does: it keeps the words that it was given, how long the key was, where its parser would look for a grammar and then for a list of them, and each rule that it would ask; it says a line that GitHub would read as a command, and then `SAYS`; and it ends as `CODE` or `LABELLED` says, by what it was asked of.
+/// What stands where perch does: it keeps the words that it was given, how long the key was, where its parser would look for a grammar and then for a list of them, and each rule that it would ask; it says a line that GitHub would read as a command, and then `SAYS` on its standard error, as perch says why it failed; and it ends as `CODE` or `LABELLED` says, by what it was asked of.
 const STAND_IN: &str = "\
 { echo \"$@\"; echo \"key: ${#PERCH_API_KEY}\"; echo \"grammars: $TREE_SITTER_LANGUAGE_PACK_LIBS_DIR, $TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL\"; cat .perch/rules/*; } >> \"$RUNNER_TEMP/asked\"
 echo '::error::a reason of the change'
-echo \"$SAYS\"
+echo \"$SAYS\" >&2
 [ \"$2\" = crates ] && exit \"$CODE\"
 exit \"$LABELLED\"
 ";
@@ -66,7 +66,7 @@ fn before_the_key(name: &str) -> Tree {
 /// - where the cases are not owed, they are not asked, nor are they after the code could not be;
 /// - each failure of perch is its exit, with one line of error that says which was not asked, and a refusal with HTTP 401 has the same line as any other;
 /// - a refusal with HTTP 402 has one line of its own, the same for the code and for the cases, which says that payment is required and names no rule file;
-/// - no file holds the key, and no line that the step prints is what perch said.
+/// - no file holds the key, and no line that the step prints is what perch said, on its standard output or on its standard error.
 #[test]
 fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
     let asked = |name: &str, key: &str, [cases, code, labelled, says]: [&str; 4]| {
@@ -80,6 +80,7 @@ fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
             ("SAYS", says),
         ];
         let said = step(&tree, "Ask the model, with the key", &with);
+        assert_eq!(said.err, "", "{name}");
         assert_eq!(tree.run(&format!("grep -r {KEY} .")).exit, Some(1));
         let asked = tree.run("cat temp/asked").out;
         let asked = asked.replace(&*tree.run("pwd").out.trim_end().to_owned(), "");
