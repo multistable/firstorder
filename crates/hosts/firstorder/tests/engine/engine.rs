@@ -140,7 +140,7 @@ impl Both {
         let (unit, _) = board.now(unit).await.unwrap();
         let (unit, _) = board.append(unit, &lines).await.unwrap();
         board.finish(unit).await.unwrap();
-        lines.iter().map(|line| line.card).collect()
+        lines.iter().filter_map(|line| line.card).collect()
     }
 
     /// Adds a note to `card`, in a unit at `seconds`.
@@ -154,7 +154,7 @@ impl Both {
     /// Writes `lines`, each on a card that the board holds, in a unit at `seconds`.
     async fn written(&self, seconds: u32, lines: &[Line]) {
         let board = self.board(seconds);
-        let mut cards: Vec<CardId> = lines.iter().map(|line| line.card).collect();
+        let mut cards: Vec<CardId> = lines.iter().filter_map(|line| line.card).collect();
         cards.sort_unstable();
         cards.dedup();
         let mut unit = board.begin().await.unwrap();
@@ -215,7 +215,7 @@ fn creation(n: u32) -> Line {
 /// Returns a line of `event` on `card`, by one actor through a laptop, under the policy 1.
 fn line(card: CardId, event: Event) -> Line {
     Line {
-        card,
+        card: Some(card),
         event,
         actor: ActorId::from_str("00000000-0000-0000-0000-00000000a110").unwrap(),
         via: Via::Laptop,

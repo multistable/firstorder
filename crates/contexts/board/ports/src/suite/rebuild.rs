@@ -51,7 +51,7 @@ pub async fn the_log_holds_what_append_returned_and_rebuilds_each_card<S: Stores
             break;
         }
         let (unit, after) = rest.split_at(size.min(rest.len()));
-        let named: BTreeSet<CardId> = unit.iter().map(|line| line.card).collect();
+        let named: BTreeSet<CardId> = unit.iter().filter_map(|line| line.card).collect();
         let named: Vec<CardId> = named.into_iter().collect();
         entries.extend(written(&store, None, &named, unit).await);
         rest = after;

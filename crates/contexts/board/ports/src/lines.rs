@@ -7,13 +7,11 @@ use board_domain::Card;
 use wire::board::{ActorId, CardId, PolicyNumber, Seq, Via};
 use wire::log::{Entry, Event};
 
-/// A line that a unit hands to the store to write: what happened on a card, before the store gives it its `seq`, its revision and its time.
-///
-/// Every line is about a card. A line about the install, with no card, enters with its first writer.
+/// A line that a unit hands to the store to write: what happened on a card, or to the organisation itself, before the store gives it its `seq`, its card's revision and its time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
-    /// The card that it is about, which the unit has named by [`Store::lock`](crate::Store::lock).
-    pub card: CardId,
+    /// The card that it is about, which the unit has named by [`Store::lock`](crate::Store::lock). Absent from a line about the organisation, which moves no card's revision.
+    pub card: Option<CardId>,
     /// What happened.
     pub event: Event,
     /// Who did it.

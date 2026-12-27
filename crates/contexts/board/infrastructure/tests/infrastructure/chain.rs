@@ -28,6 +28,19 @@ async fn each_line_is_kept_with_its_digest_and_that_of_the_line_before_it() {
     empty.remove().await.unwrap();
 }
 
+/// A unit appends a line that names no card beside a card's: it takes the next `seq` and the log's chain, and moves no card's revision.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_line_that_names_no_card_is_appended_and_moves_no_revision() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_line_that_names_no_card_is_appended_and_moves_no_revision(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// Of two units at once, the second carries on from the line that the first kept.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
