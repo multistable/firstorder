@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line.
-// A finding in the form that GitHub reads, as both programs of `ui/tools/` print one:
+// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
+// A finding in the form that GitHub reads, as each program of `ui/tools/` prints one:
 // `::error file=<path>,line=<n>,endLine=<n>,title=<title>::<what is wrong>%0A  help: <mend>`.
 //
 // Each value is escaped as the form asks: in what is said, `%`, a carriage return and a line break

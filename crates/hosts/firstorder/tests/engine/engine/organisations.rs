@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine of every organisation of one database: which of them have work, and that a beat keeps each one's log, place, policy and platform's actor apart from every other's, though their cards share ids.
+//! The engine of every organisation of one database: which of them have work, and that a beat keeps each one's log, place, policy and platform's actor apart from every other's, though their cards share ids, and that one's locked cards hold up no other's.
 
 use std::str::FromStr;
 
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::testing::bound_to;
 use board_infrastructure::{PostgresCell as BoardCell, PostgresStore as BoardStore};
+use board_ports::Store as _;
 use flow_application::{
     Advanced, Cell as _, CellParts, Engine as _, EngineParts, Failure, Following, Organisations,
 };
@@ -196,6 +197,50 @@ async fn each_organisation_is_judged_by_its_own_policy_and_moved_by_its_own_acto
     );
     assert_ne!(numbers[0], numbers[1]);
     assert_eq!(moved, [(actors[0], numbers[0]), (actors[1], numbers[1])]);
+}
+
+/// One organisation's cards whose locks another unit holds do not hold up another organisation's: the beat passes each over, waits for none, and advances the other's cards.
+///
+/// Scenario: two cards are created in `acme` and one in `beta` at 5 s. Another unit locks both of `acme`'s and holds them while the engine beats at 10 s; the unit ends, and the engine beats at 60 s, once its first lease ran out.
+///
+/// Expected behavior:
+/// - the first beat passes over `acme`'s two cards, neither of them a failure, and then advances `beta`'s, whose investigation is left;
+/// - `acme`'s cards are still due after it, by 10 s, as the beat's follow made them;
+/// - the second works in `acme` alone, and advances both its cards, whose investigations are left.
+#[tokio::test]
+async fn one_organisations_cards_that_are_locked_do_not_hold_up_anothers_within_a_beat() {
+    let mut both = Both::create().await;
+    for (name, count) in [("beta", 1), ("acme", 2)] {
+        both.within(name);
+        both.keep(&policy()).await;
+        both.created(5, count).await;
+    }
+
+    let held = both.locked(9, &[card(1), card(2)]).await;
+    let first = both.beaten(10).await;
+    both.board(9).finish(held).await.unwrap();
+    let due = both.due(10).await;
+    let second = both.beaten(60).await;
+    both.remove().await;
+
+    let advanced = |beaten: Vec<(OrganisationId, Worked)>| -> Vec<_> {
+        let each = beaten.into_iter();
+        each.map(|(name, worked)| (name, worked.advanced)).collect()
+    };
+    let passed = |n| (card(n), Ok(Advanced::PassedOver));
+    let left = |n| (card(n), Ok(left_investigation()));
+    assert_eq!(
+        advanced(first),
+        [
+            (organisation("acme"), vec![passed(1), passed(2)]),
+            (organisation("beta"), vec![left(1)]),
+        ]
+    );
+    assert_eq!(due, [card(1), card(2)]);
+    assert_eq!(
+        advanced(second),
+        [(organisation("acme"), vec![left(1), left(2)])]
+    );
 }
 
 /// The engine keeps a place of its own in each organisation's log, which another's lines never move.

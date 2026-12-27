@@ -19,7 +19,7 @@ use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
 use flow_infrastructure::{PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore};
-use pg::{Bound, TestDatabase, Timeouts};
+use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
@@ -169,13 +169,20 @@ impl Both {
         let mut cards: Vec<CardId> = lines.iter().filter_map(|line| line.card).collect();
         cards.sort_unstable();
         cards.dedup();
-        let mut unit = board.begin().await.unwrap();
-        for card in cards {
-            unit = board.lock(unit, card).await.unwrap().0;
-        }
+        let unit = self.locked(seconds, &cards).await;
         let (unit, _) = board.now(unit).await.unwrap();
         let (unit, _) = board.append(unit, lines).await.unwrap();
         board.finish(unit).await.unwrap();
+    }
+
+    /// Begins a unit at `seconds` that locks `cards`, given in the order of their ids, and returns it: it holds their locks until it is finished.
+    async fn locked(&self, seconds: u32, cards: &[CardId]) -> Transaction {
+        let board = self.board(seconds);
+        let mut unit = board.begin().await.unwrap();
+        for card in cards {
+            unit = board.lock(unit, *card).await.unwrap().0;
+        }
+        unit
     }
 
     /// Returns the cards due by `seconds`, the earliest due first.
