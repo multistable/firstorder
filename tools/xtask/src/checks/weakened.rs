@@ -220,7 +220,7 @@ fn read(root: &Path, side: &str, files: &[String], sources: &[String]) -> Result
                 .join("---\n"),
         )
         .arg(folder)
-        .env("PATH", pins::path(root)?)
+        .env("PATH", pins::path(root, &[])?)
         .current_dir(root)
         .output();
     drop(scratch);

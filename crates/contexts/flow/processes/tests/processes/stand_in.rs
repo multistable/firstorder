@@ -6,12 +6,12 @@ use std::future::{Future, ready};
 use std::num::{NonZeroU16, NonZeroU64};
 use std::sync::{Arc, Mutex};
 
-use firstorder_flow_processes::{Beat, Worked};
+use firstorder_flow_processes::{Beat, NotAdvanced, Worked};
 pub(crate) use flow_application::testing::pull;
 use flow_application::testing::{Scripted, found};
 use flow_application::{
-    Advanced, Asking, Engine, Failure, Following, InOrganisation, Landing, Lease, LeaseNumber,
-    Look, Reading,
+    Advanced, Asking, Engine, Failing, Failure, Following, InOrganisation, Landing, Lease,
+    LeaseNumber, Look, Reading,
 };
 use serde_json::json;
 use wire::access::OrganisationId;
@@ -32,6 +32,8 @@ pub(crate) enum Call {
     Due(NonZeroU16),
     /// `advance` of the card, for the lease.
     Advance(LeaseNumber, CardId),
+    /// `keep_failure` of the card, for the lease.
+    Keep(LeaseNumber, CardId),
 }
 
 /// A call of a beat that a script makes fail, before any advance.
@@ -73,6 +75,8 @@ struct Script {
     shut: Option<OrganisationId>,
     /// The card whose advance fails, if one does.
     failing: Option<CardId>,
+    /// What keeping any card's failure answers.
+    keeping: Result<Failing, Failure>,
     /// The card whose advance finds the lease another's, if one does.
     superseding: Option<CardId>,
     /// The organisation in which the follow finds the lease another's, if one does.
@@ -100,7 +104,11 @@ impl Call {
     pub(crate) const fn is_hold(self) -> bool {
         match self {
             Self::Hold(_) => true,
-            Self::Working | Self::Follow(_, _) | Self::Due(_) | Self::Advance(_, _) => false,
+            Self::Working
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _)
+            | Self::Keep(_, _) => false,
         }
     }
 
@@ -108,19 +116,24 @@ impl Call {
     pub(crate) const fn is_advance(self) -> bool {
         match self {
             Self::Advance(_, _) => true,
-            Self::Hold(_) | Self::Working | Self::Follow(_, _) | Self::Due(_) => false,
+            Self::Hold(_)
+            | Self::Working
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Keep(_, _) => false,
         }
     }
 }
 
 impl StandIn {
-    /// Returns a stand-in whose holds answer `holds`, in order, where the organisation [`acme`] alone has work, whose cards due are `due`, and whose advance of `failing` fails.
+    /// Returns a stand-in whose holds answer `holds`, in order, where the organisation [`acme`] alone has work, whose cards due are `due`, and whose advance of `failing` fails, which is kept as failing since the tests' first instant.
     pub(crate) fn new(holds: &[Option<Lease>], due: &[CardId], failing: Option<CardId>) -> Self {
         let script = Script {
             holds: Mutex::new(holds.iter().copied().collect()),
             due: BTreeMap::from([(acme(), due.to_vec())]),
             shut: None,
             failing,
+            keeping: Ok(Failing::Since(at(0))),
             superseding: None,
             superseding_in: None,
             fails: Mutex::new(VecDeque::new()),
@@ -157,6 +170,16 @@ impl StandIn {
     /// Returns the stand-in whose look at `card` fails.
     pub(crate) fn unlooked_at(self, card: CardId) -> Self {
         self.scripted(|script| script.unlooked = Some(card))
+    }
+
+    /// Returns the stand-in whose advance of `card` fails.
+    pub(crate) fn failing_at(self, card: CardId) -> Self {
+        self.scripted(|script| script.failing = Some(card))
+    }
+
+    /// Returns the stand-in that answers `kept` where it is to keep a card's failure.
+    pub(crate) fn keeping(self, kept: Result<Failing, Failure>) -> Self {
+        self.scripted(|script| script.keeping = kept)
     }
 
     /// Returns the stand-in whose card `card` holds the link numbered `n`, of the kind `pull`, to pull `n`, due a read, which the forge answers `answer`.
@@ -240,7 +263,11 @@ impl StandIn {
         calls
             .filter(|(_, call)| match call {
                 Call::Follow(_, _) => true,
-                Call::Hold(_) | Call::Working | Call::Due(_) | Call::Advance(_, _) => false,
+                Call::Hold(_)
+                | Call::Working
+                | Call::Due(_)
+                | Call::Advance(_, _)
+                | Call::Keep(_, _) => false,
             })
             .map(|(organisation, _)| organisation)
             .collect()
@@ -383,6 +410,16 @@ impl InOrganisation for Within {
         }
         ready(Ok(Advanced::Retired))
     }
+
+    fn keep_failure(
+        &self,
+        lease: LeaseNumber,
+        card: CardId,
+    ) -> impl Future<Output = Result<Failing, Failure>> + Send {
+        self.script
+            .called(Some(&self.organisation), Call::Keep(lease, card));
+        ready(self.script.keeping.clone())
+    }
 }
 
 /// Returns the organisation's id `text`.
@@ -410,6 +447,14 @@ pub(crate) fn each(
 pub(crate) fn worked(beaten: Result<Beat, Failure>) -> Worked {
     let [(_, did)] = <[_; 1]>::try_from(each(beaten)).unwrap();
     did.unwrap()
+}
+
+/// Returns why a card was not advanced, `failure`, kept as failing since the tests' first instant, as the stand-in keeps it where a test scripts nothing else.
+pub(crate) fn not_advanced(failure: Failure) -> NotAdvanced {
+    NotAdvanced {
+        failure,
+        kept: Ok(Failing::Since(at(0))),
+    }
 }
 
 /// Returns the lease numbered `n`.

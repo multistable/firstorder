@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The table of the endpoints: one row for each that the program answers for an organisation, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers.
 //!
-//! What mounts an endpoint, publishes it or calls it reads its row, and declares nothing of it again. Each part of the program states its rows in a file beside this one, as [`CARDS`] are the cards', and [`declared`] joins them. A row holds texts, a permission and the names of contracts, so that no row brings a part's code here.
+//! What mounts an endpoint, publishes it or calls it reads its row, and declares nothing of it again. Each collection states its rows in a file beside this one, as [`CARDS`] are the cards', and [`declared`] joins them. A row holds texts, a permission and the names of contracts, so that no row brings a part's code here.
 
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
+use super::settings;
 use crate::access::Permission;
 
-/// The rows of the table, by the part that states them.
-const TABLE: &[&[Endpoint]] = &[CARDS];
+/// The rows of the table, by the collection that they are of.
+const TABLE: &[&[Endpoint]] = &[CARDS, settings::ROWS];
 
 /// Returns every endpoint of the table, each once, in the table's order.
 pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
@@ -19,7 +20,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`.
+    /// The collection that it is of, as its path says it: `cards` or `settings`.
     pub collection: &'static str,
     /// What it does there: a command's name, or `read`. No two rows of a collection have one act.
     pub act: &'static str,

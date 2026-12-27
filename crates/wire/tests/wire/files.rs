@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::contracts::{
     API, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, DOCTOR_REPLAY,
     EVENTS, LISTING, ORGANISATION_ID, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, RECEIPT,
-    REFUSAL, SERVE, SERVE_SAYINGS, WORK_ORDER, admits, schema,
+    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -57,7 +57,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the twenty-one contracts, at their paths;
+/// - the crate generates the twenty-two contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -78,6 +78,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/organisation-id.json", ORGANISATION_ID),
         ("contracts/permissions.json", PERMISSIONS),
         ("contracts/boards.json", BOARDS),
+        ("contracts/settings.json", SETTINGS),
         ("contracts/plan.json", PLAN),
         ("contracts/work-order.json", WORK_ORDER),
         ("contracts/pool-runner.json", POOL_RUNNER),
@@ -246,7 +247,7 @@ fn past_exact(root: &Value) -> Vec<String> {
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', a board's as an object, the plan's, a work order's, a pool's calls', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' two, `doctor --replay` and the listing, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' three, `doctor --replay` and the listing, only the scalar's number has neither;
 /// - each planted number is found;
 /// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
 /// - they each read a line whose seq is 9007199254740991, and each refuses 9007199254740992.
@@ -272,6 +273,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         REFUSAL,
         LISTING,
         API,
+        SETTINGS,
     ]
     .map(schema);
     let mut planted = schema(COMMANDS);
@@ -311,6 +313,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
         ]
     );
     assert_eq!(

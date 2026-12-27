@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The endpoint of an organisation's settings: its path, where a router mounts it, and its row of the table.
+
+use super::table::{Address, Asks, Endpoint, Method, Takes};
+use crate::access::Permission;
+use crate::object::SettingsSpec;
+
+/// The path of the endpoint that reads the settings of the organisation that `{org}` names: `GET`, with no body. An organisation has one object of them, so the path names no other id.
+pub const SETTINGS: &str = "/v1/orgs/{org}/settings";
+
+/// Where a router mounts [`SETTINGS`].
+pub const SETTINGS_AT: Address = Address {
+    method: Method::Get,
+    path: SETTINGS,
+};
+
+/// The rows of the settings' endpoints: the read of them.
+pub(super) const ROWS: &[Endpoint] = &[Endpoint {
+    collection: SettingsSpec::COLLECTION,
+    act: "read",
+    address: SETTINGS_AT,
+    asks: Asks::Permission(Permission::SettingsRead),
+    query: &[],
+    takes: Takes::Nothing,
+    answers: "settings.json",
+    says: "Reads an organisation's settings: what the organisation wrote of them, and each value in force that it left out, with where that value comes from. The generation stays 1 while no write of the settings is taken, so the etag alone tells two states of them apart.",
+}];

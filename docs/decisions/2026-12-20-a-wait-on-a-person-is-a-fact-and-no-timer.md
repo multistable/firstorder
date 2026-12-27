@@ -1,6 +1,6 @@
 # A wait on a person is a fact, and no timer reminds them of it
 
-Status: narrowed by 2026-12-23-nothing-enters-a-board-except-through-one-of-its-channels.md
+Status: narrowed by 2026-12-23-nothing-enters-a-board-except-through-one-of-its-channels.md and by 2026-12-26-an-organisations-settings-are-a-file-and-an-object.md
 
 ## Context
 

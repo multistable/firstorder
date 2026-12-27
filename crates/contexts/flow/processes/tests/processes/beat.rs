@@ -4,7 +4,7 @@
 use firstorder_flow_processes::{Beat, CARDS_A_BEAT, LINES_A_BEAT, Rotation, Worked, beat};
 use flow_application::{Advanced, Failure, Following};
 
-use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, worked};
+use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, not_advanced, worked};
 
 /// A beat holds the lease, then reads which organisations have work, then in the one that has follows the log, then reads the cards due, then advances each, in the order read, for the lease that it holds.
 ///
@@ -60,7 +60,7 @@ async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
 /// Scenario: an engine holding lease 1 beats once; cards 1, 2 and 3 are due, and the advance of card 2 fails.
 ///
 /// Expected behavior:
-/// - cards 1 and 3 are advanced, and card 2's failure is answered with it, between them.
+/// - cards 1 and 3 are advanced, and card 2's failure is answered with it, between them, with what keeping it answered.
 #[tokio::test]
 async fn a_failed_advance_does_not_stop_the_others() {
     let engine = StandIn::new(
@@ -82,7 +82,7 @@ async fn a_failed_advance_does_not_stop_the_others() {
         advanced,
         [
             (card(1), Ok(Advanced::Retired)),
-            (card(2), Err(Failure::NoSuchCard(card(2)))),
+            (card(2), Err(not_advanced(Failure::NoSuchCard(card(2))))),
             (card(3), Ok(Advanced::Retired)),
         ]
     );
