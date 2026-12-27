@@ -2,12 +2,11 @@
 //! `card close`: a card ended, saying how, under the run's key, expecting the card's revision where it is given, as the server answers it.
 
 use client::Read;
-use serde_json::Value;
 use wire::board::{Close, Closing, Committed};
 use wire::{Effect, Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
-use crate::card::{EXPECTED, Made, Sending};
+use crate::card::{EXPECTED, Made, Sending, named, names};
 use crate::commands::Command;
 use crate::words::{Choice, Flag, Form, Given, Need, Place, Places, Unread};
 
@@ -54,29 +53,15 @@ const CLOSINGS: [Closing; 5] = [
 
 /// Returns the name of each of [`CLOSINGS`], in their order.
 fn hows() -> Vec<String> {
-    CLOSINGS.into_iter().filter_map(name).collect()
-}
-
-/// Returns the name of `how`, as the published language writes it.
-fn name(how: Closing) -> Option<String> {
-    match serde_json::to_value(how) {
-        Ok(Value::String(name)) => Some(name),
-        Ok(_) | Err(_) => None,
-    }
+    names(&CLOSINGS)
 }
 
 /// Answers `card close` with what its form read of the words after its own, the card and `--how`, then `--words`, `--expect` and `--key` where they are given: what the close wrote, or the refusal whole.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let &[card] = given.places.as_slice() else {
-        return misread(&CARD_CLOSE, &Unread::Places(given.places.len()));
-    };
     let Some(how) = given.value("--how") else {
         return misread(&CARD_CLOSE, &Unread::Missing("--how"));
     };
-    let closing = CLOSINGS
-        .into_iter()
-        .find(|closing| name(*closing).as_deref() == Some(how));
-    let Some(how) = closing else {
+    let Some(how) = named(&CLOSINGS, how) else {
         let unread = Unread::NotOneOf {
             what: "--how",
             valid: hows(),
@@ -86,7 +71,6 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     let sending = Sending {
         entry: &CARD_CLOSE,
         given,
-        card,
     };
     sending.sent(program, |_| {
         Ok(Made {
