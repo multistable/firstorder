@@ -4,6 +4,9 @@
 [profile.default]
 fail-fast = false
 slow-timeout = { period = "4s", terminate-after = 1 }
+# Left out of a run by hand: the tests that start a real Postgres on this machine, which
+# `cargo xtask verify` runs where it is asked to. Its checks pass this filter by.
+default-filter = "not binary_id(=firstorder::postgres)"
 
 # The tool's own tests run the real tools, which build a copy of this repository.
 [[profile.default.overrides]]
@@ -26,6 +29,13 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 [[profile.default.overrides]]
 filter = "binary_id(firstorder::firstorder)"
 slow-timeout = { period = "30s", terminate-after = 1 }
+
+# The tests that start a real Postgres on this machine: each makes a cluster of its own,
+# which writes a thousand files to the disk, and starts a server once or twice. None waits
+# on real time.
+[[profile.default.overrides]]
+filter = "binary_id(=firstorder::postgres)"
+slow-timeout = { period = "60s", terminate-after = 1 }
 
 # The two tests that run two organisations' commands together and then each alone: each
 # does many commands' work, in two cases, over databases of its own, where the default is

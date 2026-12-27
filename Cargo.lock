@@ -1203,6 +1203,7 @@ dependencies = [
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
  "firstorder-pg",
+ "firstorder-postgres-server",
  "firstorder-runner",
  "firstorder-wire",
  "getrandom 0.4.3",
@@ -1530,12 +1531,12 @@ dependencies = [
  "nix 0.32.0",
  "rustls",
  "rustls-native-certs",
- "sha2 0.11.3",
  "serde_json",
+ "sha2 0.11.3",
  "tar",
- "ureq",
  "tracing",
  "tracing-subscriber",
+ "ureq",
  "uuid",
 ]
 

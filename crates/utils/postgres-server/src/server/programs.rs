@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The two programs of a build that this crate starts, `initdb` and `postgres`, and what it gives and hears of each.
 //!
-//! What stands here of Postgres's own, its arguments, its settings and what outranks them, the variables that it reads, the line that says it is ready and what it does with its standard input, is known by memory: the crate's tests start stand-ins, which do as this file expects, and only a run of a real build proves it.
+//! What stands here of Postgres's own, its arguments, its settings and what outranks them, the variables that it reads, the line that says it is ready and what it does with its standard input, is Postgres's to change: the crate's tests start stand-ins, which do as this file expects, and the tests of a real build in the host, `crates/hosts/firstorder/tests/postgres/`, which run where the door is asked for them, hold it to what Postgres does, but for the language of its words, whose setting none tries.
 
 use std::collections::VecDeque;
 use std::fs::File;

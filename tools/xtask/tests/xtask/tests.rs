@@ -42,8 +42,10 @@ fn a_test_that_fails_or_waits_is_a_finding() {
         .unwrap()
         .iter()
         .map(|(key, value)| match value.as_str() {
-            // The runner refuses a filter of a package that a workspace lacks, too.
-            Some(words) => format!("{key} = {words:?}\n").replace("=xtask", "=one"),
+            // The runner refuses a filter of a package or a program that a workspace lacks, too.
+            Some(words) => format!("{key} = {words:?}\n")
+                .replace("=xtask", "=one")
+                .replace("&!binary_id(=firstorder::postgres)", ""),
             None => format!("{key} = {}\n", value.as_integer().unwrap()),
         });
     let keys: String = keys.collect();
@@ -54,8 +56,7 @@ fn a_test_that_fails_or_waits_is_a_finding() {
     let (settings, _) = settings
         .split_once("[[profile.default.overrides]]")
         .unwrap();
-    let hidden = "fail-fast = false\ndefault-filter = \"not test(it_fails)\"";
-    let hidden = settings.replace("fail-fast = false", hidden);
+    let hidden = settings.replace("binary_id(=firstorder::postgres)", "test(it_fails)");
     assert_ne!(hidden, settings);
     tree.write(".config/nextest.toml", &hidden);
     let package = "[package]\nname = \"one\"\nedition = \"2024\"\n[workspace]\n";
@@ -85,13 +86,14 @@ fn a_test_that_fails_or_waits_is_a_finding() {
     );
 }
 
-/// Each of the tool's tests is run by one member: those of the checks of the Terraform modules, which need Terraform and tflint, by `terraform`, and every other by `crates`.
+/// Each of the tool's tests is run by one member: those of the checks of the Terraform modules, which need Terraform and tflint, by `terraform`, and every other by `crates`; and each other test by one check of `crates`: those that start a real Postgres by the one that asks first, and the rest by the other.
 ///
 /// Scenario: the filters that the two members' checks of tests give the runner are read from the repository's own `members.toml`.
 ///
 /// Expected behavior:
 /// - that of `terraform` takes the tool's tests that stand in a module `modules`, and no other;
-/// - that of `crates` takes every test but those, so that none is run by neither.
+/// - that of the check `server` of `crates` takes one test program of the host, and no other, and the check asks for a variable;
+/// - that of its check `test` takes every test but those of the two, so that none is run by neither.
 #[test]
 fn each_test_of_the_tool_is_run_by_one_member() {
     let members = concat!(env!("CARGO_MANIFEST_DIR"), "/../../members.toml");
@@ -103,7 +105,11 @@ fn each_test_of_the_tool_is_run_by_one_member() {
     };
 
     let [every_other, modules] = [filter("crates", "test"), filter("terraform", "cases")];
+    let server = filter("crates", "server");
+    let asks = members["member"]["crates"]["check"]["server"]["asks"].as_str();
 
     assert_eq!(modules, "package(=xtask)&test(/(^|::)modules::/)");
-    assert_eq!(every_other, format!("!({modules})"));
+    assert_eq!(server, "binary_id(=firstorder::postgres)");
+    assert_eq!(asks, Some("FIRSTORDER_TEST_POSTGRES_SERVER"));
+    assert_eq!(every_other, format!("!({modules})&!{server}"));
 }

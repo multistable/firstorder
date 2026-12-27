@@ -61,7 +61,7 @@ pub(crate) fn made(data: &Path, programs: &Programs, lock: &File) -> Result<Path
     programs.make(&new, lock.try_clone().map_err(unwritten)?)?;
     fs::rename(&new, &cluster).map_err(unwritten)?;
     // A person's data stands in it from now on, so its name is on the disk before it is used. The
-    // program that made it has flushed what is in it, which is known of Postgres by memory.
+    // program that made it has flushed what is in it, as Postgres's own documentation says of it.
     File::open(data)
         .and_then(|folder| folder.sync_all())
         .map_err(unwritten)?;

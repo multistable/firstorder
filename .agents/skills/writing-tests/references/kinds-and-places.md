@@ -59,6 +59,8 @@ The third is of what a context's router mounts, which a host alone may make over
 
 The fourth is of a stand-in of a lower row, held to the context whose rules it repeats, since a host alone may import both: [`attempts/mod.rs`](../../../../crates/hosts/firstorder/tests/firstorder/attempts/mod.rs) holds the program that stands in for ours in a runner's tests to flow's table of an attempt.
 
+The tests that start a real Postgres on the machine have a test program of their own too, [`tests/postgres/`](../../../../crates/hosts/firstorder/tests/postgres/main.rs), since they run what somebody else compiled, and so only where they are asked for.
+
 Held by review.
 
 ## A census
@@ -72,6 +74,6 @@ A census is a test that reads every member of one list and holds each to what ev
 
 ## What runs them
 
-`cargo xtask verify` runs the checks that [`members.toml`](../../../../members.toml) lists. Three of them run the tests of the Rust workspace: `test` of the member `crates`, which runs every test but the tool's own of the checks of the Terraform modules; `cases` of the member `terraform`, which runs those; and `examples`, which runs every example of a doc comment. A run that owes the tool's tests runs both `test` and `cases`. `--fast` leaves out every check that runs tests. A test that fails is a finding named `test`, at the line where it failed.
+`cargo xtask verify` runs the checks that [`members.toml`](../../../../members.toml) lists. Four of them run the tests of the Rust workspace: `test` of the member `crates`, which runs every test but those of the next two; `server` of the same member, which runs those that start a real Postgres, where `FIRSTORDER_TEST_POSTGRES_SERVER` is set, and says where it is not that they did not run; `cases` of the member `terraform`, which runs the tool's own of the checks of the Terraform modules; and `examples`, which runs every example of a doc comment. A run that owes the tool's tests runs both `test` and `cases`. `--fast` leaves out every check that runs tests. A test that fails is a finding named `test`, at the line where it failed.
 
 Three more checks read the tests and run none: `rules`, which holds TEST-002, TEST-005, TEST-017 and the skipped test of TEST-016; `clippy`, which holds the lints; and `weakened`, which compares each test with what it was where the change left `main`.
