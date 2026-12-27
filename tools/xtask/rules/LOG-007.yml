@@ -16,7 +16,10 @@ utils:
   listed:
     regex: |-
       (?x)^r?\#*"(
-          error\.type
+          db\.namespace
+        | db\.response\.status_code
+        | db\.system\.name
+        | error\.type
         | http\.request\.method
         | http\.response\.status_code
         | server\.address
