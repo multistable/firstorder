@@ -30,7 +30,7 @@ const LOCAL: [(&str, &str); 2] = [
     ("TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL", "file:///dev/null"),
 ];
 
-/// The programs that fetch what they are asked for, none of which may run beside the key.
+/// The programs that fetch what they are asked for, none of which the script of the step with the key may name. perch starts `git` there itself, which no script shows.
 const FETCHERS: [&str; 8] = [
     "corepack", "curl", "gh", "git", "npm", "npx", "pnpm", "wget",
 ];
@@ -210,7 +210,7 @@ fn of_the_repository() -> BTreeMap<String, String> {
 /// Scenario: each file of YAML under this repository's `.github/`, beside the copy of `semantic.yml`; and `semantic.yml` beside the lock of perch's package.
 ///
 /// Expected behavior:
-/// - the step with the key is told where its grammar is and that there is no list of others, and runs no program that fetches; the grammar is pinned by a hash, and is of the parser's version;
+/// - the step with the key is told where its grammar is and that there is no list of others, and its script names no program that fetches; the grammar is pinned by a hash, and is of the parser's version;
 /// - there is no fault: `semantic.yml` is its copy, below its opening comment, and the word `secrets` stands in no key and no value of any file but at the key of that step.
 #[test]
 fn the_key_reaches_one_step_alone() {

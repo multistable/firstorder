@@ -12,7 +12,8 @@
 # address and the hash that stand below.
 #
 # What the runner's own image holds is pinned by no file of this repository: the
-# shell and its commands, in every step, and the `python3` of two that hold no key.
+# shell and its commands, in every step; the `git` that perch starts beside the key,
+# with the key in its environment; and the `python3` of two steps that hold no key.
 #
 # The labelled cases, under `tools/semantic/`, are asked by the change's own rule
 # files, where the change touches what can turn an answer: `.perch/`, a case, a page
