@@ -10,6 +10,8 @@ mod entries;
 #[cfg(test)]
 mod fetch;
 #[cfg(test)]
+mod folders;
+#[cfg(test)]
 mod given;
 #[cfg(test)]
 mod leftover;

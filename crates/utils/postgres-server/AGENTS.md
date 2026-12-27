@@ -23,7 +23,7 @@ The crate `postgres-server/`, the package `firstorder-postgres-server`, of the r
 
 <!-- begin generated map -->
 <!-- end generated map -->
-- [`src/server.rs`](src/server.rs): `Server`, its start in order. Its parts, the one signal and `NotStarted` among them: [`src/server/`](src/server). [`src/folders.rs`](src/folders.rs): `Folders`.
+- [`src/server.rs`](src/server.rs): `Server`, its start in order. Its parts, the one signal and `NotStarted` among them: [`src/server/`](src/server). [`src/folders.rs`](src/folders.rs): `Folders`, and `cache_folder`, where a machine keeps every caller's builds.
 - [`src/archive.rs`](src/archive.rs): `Archive`, and the way from its address to its folder. [`src/builds.rs`](src/builds.rs): the six pinned builds.
 - [`src/platform.rs`](src/platform.rs): `Platform`, a `System` and a `Processor`; `NoBuild`, why a machine has none.
 - [`src/fetch.rs`](src/fetch.rs): the one request, and why it failed. [`src/unpack.rs`](src/unpack.rs): each entry judged, then the unpacking. [`src/scratch.rs`](src/scratch.rs): a call's own folder.
@@ -57,5 +57,6 @@ Never says: lane; ledger.
 ## Commands
 
 ```sh
-cargo test --package firstorder-postgres-server  # the crate's tests: a build's choice, fetch and unpacking, and a server's start and end
+cargo test --package firstorder-postgres-server  # the crate's tests
+cargo run --locked --package firstorder-postgres-server --example build  # fetches this machine's build
 ```
