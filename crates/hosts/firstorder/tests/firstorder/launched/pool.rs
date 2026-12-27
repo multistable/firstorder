@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, BufRead as _, BufReader, ErrorKind, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -109,7 +109,11 @@ impl OnThisMachine {
 
     /// Waits, where the pool holds `attempt`, until its program said that it began.
     pub(super) fn settled(&self, attempt: AttemptRef) {
-        let folder = self.folder(attempt);
+        self.settled_in(&self.folder(attempt));
+    }
+
+    /// Waits, where the folder of an attempt stands at `folder`, until its program said that it began.
+    fn settled_in(&self, folder: &Path) {
         let unsaid = || match fs::metadata(folder.join("begun")) {
             Ok(_) => false,
             Err(error) => error.kind() == ErrorKind::NotFound && folder.exists(),
@@ -157,6 +161,8 @@ impl PoolUnderTest for OnThisMachine {
                 Fault::Reading => {
                     let entries = fs::read_dir(self.place()).unwrap();
                     let first = entries.map(|entry| entry.unwrap().path()).min().unwrap();
+                    // A program that finds its folder shut before it wrote there never says that it began.
+                    self.settled_in(&first);
                     fs::set_permissions(first, Permissions::from_mode(0o000)).unwrap();
                 }
                 Fault::Starting(attempt) | Fault::Removing(attempt) => {
