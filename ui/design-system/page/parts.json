@@ -1,0 +1,328 @@
+{
+  "$comment": "Written from `kit.css` and `tokens.json` by `pnpm --dir ui run gen`, never by hand.",
+  "headings": [
+    {
+      "heading": "type styles",
+      "classes": [
+        "k-display-xl",
+        "k-display-l",
+        "k-display-m",
+        "k-text-l",
+        "k-text-m",
+        "k-text-s",
+        "k-button-text",
+        "k-caption",
+        "k-mono-readout",
+        "k-mono-title",
+        "k-mono-m",
+        "k-mono-key",
+        "k-mono-s",
+        "k-kind-line"
+      ]
+    },
+    { "heading": "base", "classes": ["k-board", "k-mono", "is-focus"] },
+    {
+      "heading": "tones: what a state is drawn in",
+      "classes": [
+        "k-tone-settled",
+        "k-tone-running",
+        "k-tone-failed",
+        "k-tone-quiet",
+        "k-tone-person"
+      ]
+    },
+    { "heading": "mark: a state's shape", "classes": ["k-mark", "k-mark--small", "k-mark--tiny"] },
+    {
+      "heading": "chip: a state, with what it waits on",
+      "classes": ["k-chip", "k-chip-sep", "k-inline"]
+    },
+    {
+      "heading": "label: a piece's tag, name and value",
+      "classes": ["k-label", "k-label-name", "k-label-text"]
+    },
+    {
+      "heading": "button: raised; primary is ink, person is amber, quiet, stop",
+      "classes": [
+        "k-button",
+        "k-button--person",
+        "k-button--quiet",
+        "k-button--stop",
+        "k-button--small",
+        "is-pressed",
+        "k-off",
+        "k-off-why"
+      ]
+    },
+    {
+      "heading": "stop: under a hinged guard",
+      "classes": [
+        "k-stop",
+        "k-stop-well",
+        "k-stop-button",
+        "k-stop-guard",
+        "k-stop--up",
+        "k-stop-hint"
+      ]
+    },
+    {
+      "heading": "field",
+      "classes": [
+        "k-field",
+        "k-field-label",
+        "k-input",
+        "k-input--multi",
+        "k-field-help",
+        "k-field-error"
+      ]
+    },
+    { "heading": "panel", "classes": ["k-panel", "k-panel-head"] },
+    {
+      "heading": "readout: figures on a dark plate",
+      "classes": [
+        "k-readout",
+        "k-readout-plate",
+        "k-readout--small",
+        "k-readout--lit",
+        "k-readout--behind"
+      ]
+    },
+    {
+      "heading": "table: two densities",
+      "classes": ["k-table", "k-table--regular", "k-table--wrap", "k-num", "is-selected"]
+    },
+    { "heading": "tabs, and the dial that echoes them", "classes": ["k-tabs", "k-tab", "k-dial"] },
+    {
+      "heading": "keeping up with the organisation's feed",
+      "classes": ["k-keep", "k-keep--paused", "k-keep--behind", "k-keep-pause"]
+    },
+    {
+      "heading": "a refusal, as the server wrote it",
+      "classes": [
+        "k-problem",
+        "k-problem--fault",
+        "k-problem-head",
+        "k-problem-title",
+        "k-problem-meta",
+        "k-problem-fix"
+      ]
+    },
+    {
+      "heading": "empty, reading, out of reach",
+      "classes": [
+        "k-empty",
+        "k-empty-body",
+        "k-reading",
+        "k-reading-row",
+        "k-reading-cell",
+        "k-banner"
+      ]
+    },
+    { "heading": "a payload", "classes": ["k-json", "k-json-key", "k-withheld"] },
+    {
+      "heading": "a key",
+      "classes": [
+        "k-kbd",
+        "k-tile",
+        "k-tile-key",
+        "k-tile-live",
+        "k-tile-live-part",
+        "k-tile-foot",
+        "k-tile--quiet",
+        "k-tile--out",
+        "k-tile-person"
+      ]
+    },
+    {
+      "heading": "who: the engineer, with the agent's mark beneath",
+      "classes": ["k-who", "k-who-person", "k-who-line", "k-who-agent", "k-row"]
+    },
+    {
+      "heading": "columns: a project's pieces as a board",
+      "classes": [
+        "k-columns",
+        "k-column",
+        "k-column-head",
+        "k-lane",
+        "k-lane-head",
+        "k-pager",
+        "k-lanes",
+        "k-lanes-head",
+        "k-lanes-head--empty",
+        "k-lane-across",
+        "k-lane-name",
+        "k-lane-cell",
+        "k-board-closed"
+      ]
+    },
+    {
+      "heading": "group head: a table's group, which stays in view and folds",
+      "classes": [
+        "k-group",
+        "k-group-head",
+        "k-group-head--sub",
+        "k-group-figures",
+        "k-group-row",
+        "k-group-row-name",
+        "k-group-member",
+        "k-cell-said",
+        "k-table--groups",
+        "k-group-fold",
+        "k-row-clock",
+        "k-row-first",
+        "k-row-second",
+        "k-row-wide",
+        "k-row-end"
+      ]
+    },
+    {
+      "heading": "needs you: an item, a flood, what is in force",
+      "classes": ["k-items", "k-item", "k-item--leads", "k-item-body", "k-item-acts", "k-force"]
+    },
+    {
+      "heading": "range: a value against where it should be; a trend with its wanted range",
+      "classes": [
+        "k-meter",
+        "k-meter-band",
+        "k-meter-value",
+        "k-meter--out",
+        "k-meter--person",
+        "k-measure",
+        "k-trend",
+        "k-trend-band",
+        "k-trend-line",
+        "k-trend-past",
+        "k-trend-ends"
+      ]
+    },
+    {
+      "heading": "stations: the nine, in order, the slowest marked",
+      "classes": [
+        "k-stations",
+        "k-station",
+        "k-station--slowest",
+        "k-station-oldest",
+        "k-station-past"
+      ]
+    },
+    {
+      "heading": "track: a pull request's steps, one track for each repository",
+      "classes": ["k-tracks", "k-track", "k-track-steps", "k-track-step", "k-track--gone"]
+    },
+    {
+      "heading": "link: an address in a sentence, a row or a band",
+      "classes": ["k-link", "k-link--hover"]
+    },
+    {
+      "heading": "out of reach: what is drawn but cannot be reached now, hatched, never taken for off or paused",
+      "classes": ["k-out", "k-keep--out"]
+    },
+    {
+      "heading": "trace: a piece's timeline of events, one line each, the agent's notes its spine",
+      "classes": [
+        "k-trace",
+        "k-event",
+        "k-event--note",
+        "k-event--thinking",
+        "k-event-status",
+        "k-event--failed",
+        "k-event--running",
+        "k-event-fold",
+        "k-event-open",
+        "k-event-foot",
+        "k-event-sep",
+        "k-boundary",
+        "k-boundary--session",
+        "k-terminal",
+        "k-terminal-head",
+        "k-terminal-line",
+        "k-terminal-more",
+        "k-diff",
+        "k-diff-head",
+        "k-diff-line",
+        "k-diff-line--added",
+        "k-diff-line--removed",
+        "k-files",
+        "k-file",
+        "k-checklist",
+        "k-check",
+        "k-check--done",
+        "k-follow",
+        "k-scrubber",
+        "k-scrubber-track",
+        "k-scrubber-turn",
+        "k-scrubber-turn--session",
+        "k-scrubber-head"
+      ]
+    },
+    {
+      "heading": "comment: who, when, its words, held for whom; a planner's summary marked as one",
+      "classes": [
+        "k-comment",
+        "k-comment-head",
+        "k-comment-reaches",
+        "k-comment--summary",
+        "k-comment--held",
+        "k-comment-acts",
+        "k-comment-box"
+      ]
+    },
+    {
+      "heading": "over the page: an act previewed, the overlay or a phone's sheet, an entry of a list, an open chooser",
+      "classes": [
+        "k-preview",
+        "k-preview-list",
+        "k-preview-acts",
+        "k-preview-working",
+        "k-sheet",
+        "k-sheet-head",
+        "k-sheet-grip",
+        "k-entries",
+        "k-entry",
+        "k-entry-kind",
+        "k-entry-hit",
+        "k-entry-was",
+        "k-entry--selected",
+        "k-chooser",
+        "k-chooser-option"
+      ]
+    },
+    {
+      "heading": "a control of two: its pressed side filled in ink, with a tick; the other open",
+      "classes": ["k-two", "k-two-side"]
+    },
+    {
+      "heading": "a block of mono text that wraps, and a lock on what a manager manages",
+      "classes": ["k-code", "k-code-flag", "k-lock"]
+    },
+    {
+      "heading": "track: who opened and who pushed, and a claim's question",
+      "classes": [
+        "k-track-who",
+        "k-outcomes",
+        "k-outcomes-head",
+        "k-outcomes-more",
+        "k-outcome",
+        "k-outcome-line",
+        "k-outcome-nofold",
+        "k-outcome-what",
+        "k-outcome-meta",
+        "k-outcome-when",
+        "k-outcome-tracks",
+        "k-outcome-taught",
+        "k-track-ask"
+      ]
+    },
+    { "heading": "sending, then confirmed", "classes": ["k-sent", "k-sent--confirmed"] },
+    {
+      "heading": "a block of mono text never joins letters, as the kit's mono parts do not (DS-TYPE-003)",
+      "classes": [
+        "k-floats",
+        "k-float",
+        "k-float-end",
+        "k-menu-head",
+        "k-sheet-foot",
+        "k-ask-value"
+      ]
+    }
+  ]
+}

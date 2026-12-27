@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: Apache-2.0
+// This product's own, beside kinegraph's tests (ORIGIN.md). What the boards of the canvas
+// `additions` draw, held where a reader held it: no frame says a word the program never says
+// (DS-WORDS-001), an agent's mark stands beside its engineer's initials (DS-AGENT-003), a tile
+// holds four children at most (DS-AGENT-001), each set of marks differs member by member
+// (DS-STATE-001), each frame says its zone once (DS-TYPE-005), and the station marked slowest is
+// the one whose oldest piece has waited longest (DS-LIST-003), and every piece a board names is held
+// once in Orchard's list, each tile with its title there (DS-BOARD-005). Each check is shown first to
+// catch a fault planted in a small board. The committed canvas is what `draw.ts` writes.
+import { fileURLToPath } from "node:url";
+
+import { expect, test } from "vitest";
+import { PEOPLE, PIECES, type PlanKey, PLANS } from "../src/draw/content.ts";
+import { closedCounts, RECORD, recordLength } from "../src/draw/record.ts";
+import { GLYPHS, SETS } from "../src/draw/marks.ts";
+import {
+  COMMITTED,
+  alike,
+  alone,
+  crowded,
+  frames,
+  miscounted,
+  mistitled,
+  slowest,
+  small,
+  strangers,
+  told,
+  unsaid,
+  untrue,
+  zones,
+} from "./helpers/canvas.ts";
+import { ROOT, run } from "./helpers/repository.ts";
+
+/** A frame's line that says its zone. */
+const ZONE = '<p class="k-caption">times in Europe/Lisbon</p>';
+
+/** Returns a station of a small board: its oldest piece's age, and its mark. */
+function station(age: string, mark: string): string {
+  return `<div class="k-station${mark}"><span>build</span><span>3</span><span>oldest ${age}</span></div>`;
+}
+
+/** Returns a tile of a small board, OR-161's, with the title given. */
+function tile(title: string): string {
+  return `<article class="k-tile"><span class="k-tile-key">OR-161</span><p>${title}</p></article>`;
+}
+
+/** Returns past tiles of a small board, with the titles given: a row, a line of what closed and a plan's entry. */
+function others(row: string, line: string, entry: string): string {
+  return `<div class="k-row"><span class="k-mono-key">OR-142</span><span class="k-text-m">${row}</span></div><p><b>landed</b> · <span class="k-mono-key">OR-124</span> · ${line} · Faster sign-in</p><div class="k-entry"><span class="k-text-s"><span class="k-mono-key">session-index</span> ${entry} · <span class="k-mono">OR-124</span></span><span class="k-entry-kind">landed</span></div>`;
+}
+
+/** Returns the closes of a small board, told as given: a tile's clock, a line's person and an entry's kind. */
+function closes(clock: string, by: string, state: string): string {
+  return `<article class="k-tile k-tile--quiet"><span class="k-tile-key">OR-121</span><div class="k-tile-foot"><span>${clock} · 5 of 5</span></div></article><div class="k-outcome-line"><b>dropped</b><span class="k-mono-key">OR-117</span><span class="k-track-who">${by}</span><span class="k-outcome-when">23 Dec 11:20</span></div><div class="k-entry"><span class="k-text-s">remember-me A remember-me box · OR-118</span><span class="k-entry-kind">${state}</span></div>`;
+}
+
+/** Returns what a check finds in the committed boards, each with its board's path. */
+function faults(check: (source: string) => readonly unknown[]): string[] {
+  return COMMITTED.flatMap(({ path, text }) =>
+    check(text).map((fault) => `${path}: ${String(fault)}`),
+  );
+}
+
+/**
+ * Each check of how the boards draw catches the fault planted for it.
+ *
+ * Scenario: small boards are planted, one fault each: a never-said word, an agent alone, a tile of
+ * five children, a frame with no zone, a station marked slowest that is not, and two members of a
+ * set of marks drawn alike.
+ *
+ * Expected behavior:
+ * - each check finds its fault, and finds none in the same board without it.
+ */
+test("each check of the boards catches the fault planted for it", () => {
+  expect(unsaid(small(`${ZONE}<p>Approve version 3 of the ticket</p>`))).toEqual([
+    "ticket",
+    "version",
+    "Approve",
+  ]);
+  expect(unsaid(small(`${ZONE}<p>Sign off revision 3 of the piece</p>`))).toEqual([]);
+  expect(alone(small('<span class="k-who"><span class="k-who-agent">B</span></span>'))).toEqual([
+    "B",
+  ]);
+  expect(
+    alone(
+      small(
+        '<span class="k-who"><span class="k-who-person">AM</span><span class="k-who-agent">B</span></span>',
+      ),
+    ),
+  ).toEqual([]);
+  expect(
+    alone(
+      small(
+        '<div class="moved-col"><span class="k-who"><span class="k-who-agent">B</span></span></div>',
+      ),
+    ),
+  ).toEqual([]);
+  expect(
+    alone(
+      small(
+        '<article class="k-comment"><span class="k-who"><span class="k-who-agent">P</span></span></article>',
+      ),
+    ),
+  ).toEqual([]);
+  expect(
+    crowded(
+      small(
+        '<article class="k-tile"><span>OR-1</span><p></p><div></div><div></div><div></div></article>',
+      ),
+    ),
+  ).toEqual(["OR-1: 5"]);
+  expect(
+    crowded(
+      small('<article class="k-tile"><span>OR-1</span><p></p><div></div><div></div></article>'),
+    ),
+  ).toEqual([]);
+  expect(zones(small("<p>no zone</p>"))).toEqual([0]);
+  expect(zones(small(`${ZONE}${ZONE}`))).toEqual([2]);
+  expect(zones(small(ZONE))).toEqual([]);
+  expect(
+    slowest(
+      small(
+        `<div class="k-stations">${station("3 d", "")}${station("6 h", " k-station--slowest")}</div>`,
+      ),
+    ),
+  ).toEqual(["marked 21600 s, longest 259200 s"]);
+  expect(
+    slowest(
+      small(
+        `<div class="k-stations">${station("3 d", " k-station--slowest")}${station("6 h", "")}</div>`,
+      ),
+    ),
+  ).toEqual([]);
+  expect(
+    alike(
+      { tags: { paused: { glyph: "a" }, held: { glyph: "b" } } },
+      { a: "<rect/>", b: "<rect/>" },
+    ),
+  ).toEqual(["tags: paused", "tags: held"]);
+  expect(
+    alike(
+      { tags: { paused: { glyph: "a" }, held: { glyph: "b" } } },
+      { a: "<rect/>", b: "<circle/>" },
+    ),
+  ).toEqual([]);
+});
+
+/**
+ * Each check of what the boards tell of Orchard catches the fault planted for it.
+ *
+ * Scenario: small boards are planted, one fault each: a piece that Orchard's list does not hold, a
+ * tile, a row, a line of what closed and a plan's entry with a stale title, a close told at another
+ * time, by another person and of another kind than Orchard's record holds it, and a quiet line, a
+ * plan's progress and a record's "and N more" that count otherwise than its plans hold.
+ *
+ * Expected behavior:
+ * - each check finds its fault, and finds none in the same board without it.
+ */
+test("each check of Orchard's list catches the fault planted for it", () => {
+  expect(
+    strangers(small("<p>OR-150 · Read and write both tables · OR-142 · OR-124 · OR-140/2</p>")),
+  ).toEqual(["OR-150"]);
+  expect(strangers(small("<p>OR-142 · OR-124 · OR-140/2</p>"))).toEqual([]);
+  expect(mistitled(small(tile("Log the reason a sign-in fails")))).toEqual([
+    "OR-161: Log the reason a sign-in fails",
+  ]);
+  expect(mistitled(small(tile(PIECES.justStarted.title)))).toEqual([]);
+  // past tiles: a row, a line of what closed and a plan's entry, each with a stale title, then with its own
+  expect(
+    mistitled(small(others("Move the sessions", "Index sessions", "Index the session table"))),
+  ).toEqual([
+    "OR-142: Move the sessions landed",
+    "OR-124: Index sessions",
+    "OR-124: Index the session table",
+  ]);
+  expect(
+    mistitled(
+      small(others(PIECES.atWork.title, PIECES.sessionIndex.title, PIECES.sessionIndex.title)),
+    ),
+  ).toEqual([]);
+  // a close told another way than the record holds it: another time on a tile, another person on a line, another kind on a plan's entry
+  expect(untrue(small(closes("landed 16:40", "by AM", "landed")))).toEqual([
+    "OR-117 dropped 23 Dec 11:20 by AM",
+    "OR-121 landed 16:40",
+    "OR-118 landed",
+  ]);
+  expect(untrue(small(closes("landed 20 Dec 15:00", "by RK", "closed")))).toEqual([
+    "OR-121 landed 20 Dec 15:00",
+  ]);
+  expect(untrue(small(closes("landed 20 Dec 14:30", "by RK", "closed")))).toEqual([]);
+  // the first release's line: who closed it by name, and a line with no bold word told as landed
+  const line = (how: string, by: string): string =>
+    `<div class="k-outcome-line"><span class="k-outcome-what">${how}<span class="k-mono-key">OR-117</span></span><span class="k-outcome-meta"><span class="k-text-s">by ${by}</span><span class="k-outcome-when">23 Dec 11:20</span></span></div>`;
+  expect(untrue(small(line("<b>dropped</b>", PEOPLE.AM)))).toEqual([
+    "OR-117 dropped 23 Dec 11:20 by AM",
+  ]);
+  expect(untrue(small(line("", PEOPLE.RK)))).toEqual(["OR-117 landed 23 Dec 11:20 by RK"]);
+  expect(untrue(small(line("<b>dropped</b>", PEOPLE.RK)))).toEqual([]);
+  // a count of what closed told another way than the content holds it: the quiet line, a plan's progress, a record's length
+  const { done, dropped } = closedCounts();
+  const counted = (closedDone: number, landed: number, more: number): string =>
+    `<p class="k-board-closed"><span>${closedDone} done</span><span>${dropped} dropped · in Delivered</span></p><p>Faster sign-in ${landed} of ${PLANS.signIn.milestone.after} · beta</p><section class="k-outcomes"><div class="k-outcome"></div><div class="k-outcome"></div><button class="k-outcomes-more">and ${more} more</button></section>`;
+  const whole = recordLength("signIn") - 2;
+  expect(miscounted(small(counted(3, 1, whole + 1)))).toEqual([
+    `the quiet line: 3 done${dropped} dropped · in Delivered`,
+    `a plan's progress: 1 of ${PLANS.signIn.milestone.after} · beta`,
+    `a record of 2 lines and ${whole + 1} more`,
+  ]);
+  expect(miscounted(small(counted(done, PLANS.signIn.done, whole)))).toEqual([]);
+});
+
+/**
+ * The committed boards hold the rules that a reader held.
+ *
+ * Scenario: every board of the canvas `additions` is read, and every set of `marks.ts`.
+ *
+ * Expected behavior:
+ * - the canvas has its 24 boards, and their frames number more than 60;
+ * - no frame says a never-said word (DS-WORDS-001);
+ * - no agent's mark stands alone, but in the alternative not chosen (DS-AGENT-003) and as the planner's signature on its summary (DS-COMMENT-002);
+ * - no tile has more than four children (DS-AGENT-001);
+ * - each frame says "times in" exactly once (DS-TYPE-005);
+ * - every station marked slowest has the oldest piece of its row (DS-LIST-003);
+ * - every piece a board names is held in Orchard's one list, open, closed or a decision's, with no
+ *   key let off by name; every place that names a piece with its title, tile, row, item, line,
+ *   preview or entry, has its title there; and every close told, on a line of what closed, a closed
+ *   tile or a plan's entry, is the record's, at its time, by its person, of its kind; and every
+ *   count of what closed, the quiet line's, a plan's progress and a record's lines with its "and N
+ *   more", is the one worked out from its plans' counts (DS-BOARD-005);
+ * - each set of marks, the roles with the tags, the stations, the steps and the acts, has a
+ *   glyph of its own for each member (DS-STATE-001).
+ */
+test("the committed boards hold the rules that a reader held", () => {
+  // 18, 20 and 21 draw the frame, a short form and what is in force; 19 draws what is set aside
+  expect(COMMITTED).toHaveLength(24);
+  expect(COMMITTED.flatMap(({ text }) => frames(text)).length).toBeGreaterThan(60);
+  expect(faults(unsaid)).toEqual([]);
+  expect(faults(alone)).toEqual([]);
+  expect(faults(crowded)).toEqual([]);
+  expect(faults(zones)).toEqual([]);
+  expect(faults(slowest)).toEqual([]);
+  expect(faults(strangers)).toEqual([]);
+  expect(faults(mistitled)).toEqual([]);
+  expect(faults(untrue)).toEqual([]);
+  expect(faults(miscounted)).toEqual([]);
+  expect(COMMITTED.flatMap(({ text }) => told(text)).length).toBeGreaterThan(20);
+  // the record's lines drawn are the newest of what closed: no plan's record draws more lines than it holds
+  expect(
+    Object.keys(PLANS)
+      .filter((key): key is PlanKey => key in PLANS)
+      .filter(
+        (plan) => RECORD.filter(({ piece }) => piece?.plan === plan).length > recordLength(plan),
+      ),
+  ).toEqual([]);
+  expect(alike(SETS, GLYPHS)).toEqual([]);
+});
+
+/**
+ * The committed canvas is what its sources draw.
+ *
+ * Scenario: `draw.ts --check` runs in this repository, and writes nothing.
+ *
+ * Expected behavior:
+ * - it exits 0, and says that no file of the canvas is stale.
+ */
+test("the committed canvas is what its sources draw", () => {
+  const [code, said] = run(fileURLToPath(ROOT), "draw.ts", "--check");
+
+  expect([code, said]).toEqual([0, ["draw: 0 stale"]]);
+});
