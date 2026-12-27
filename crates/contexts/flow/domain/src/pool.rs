@@ -49,7 +49,7 @@ pub struct Pool {
 pub struct KeptPool {
     /// The pool, as its maker said it.
     pub pool: Pool,
-    /// Its active runner (of a pool), the last that registered. None until one has.
+    /// Its active runner (of a pool), the last that registered. None until one has. No door retires a runner (of a pool) yet, so nothing here says that the last one retired and left the pool with none, as law 35 of flow's page asks.
     pub active: Option<RunnerId>,
 }
 

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
 
-/// The definitions that a contract publishes closed, by the contract's path: sums that the program matches in full, and to which no newer program adds a case. An envelope is answered or refused; a case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, an account is a person's or a bot's, a condition holds, does not, or is not known to; a day of the week is one of seven; a piece's size is one of three steps of one scale; a session's conversation starts new, resumed or forked, and another way is another shape of the order; and a claim's caller is its pool's active runner (of a pool) or is not. A contract that is not named here publishes none closed.
+/// The definitions that a contract publishes closed, by the contract's path: sums that the program matches in full, and to which no newer program adds a case. An envelope is answered or refused; a case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, an account is a person's or a bot's, a condition holds, does not, or is not known to; a day of the week is one of seven; a piece's size is one of three steps of one scale; a session's conversation starts new, resumed or forked, and another way is another shape of the order; a claim's caller, and a return's, is its pool's active runner (of a pool) or is not; and a returned attempt was lost in one of the four ways that only its runner (of a pool) knows, since the program finds every other loss itself. A contract that is not named here publishes none closed.
 const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/describe.json", &["Envelope"]),
     ("contracts/listing.json", &["Envelope"]),
@@ -29,7 +29,10 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/settings.json", &["Envelope", "Weekday", "Holds"]),
     ("contracts/plan.json", &["Size"]),
     ("contracts/work-order.json", &["ConversationStart"]),
-    ("contracts/pool-runner.json", &["ClaimAnswer"]),
+    (
+        "contracts/pool-runner.json",
+        &["ClaimAnswer", "ReturnedLoss", "ReturnAnswer"],
+    ),
 ];
 
 /// Returns the names of the definitions of `root` that are published closed, those that list their values and the unions, and first the root's own title where the root is one. An `anyOf` is a union where each of its cases is a definition: one that gives the forms of one value, as a scalar's text and number, is none. A contract that defines nothing beside its root, as an id's, has no definition to name.
