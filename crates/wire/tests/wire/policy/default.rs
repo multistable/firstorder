@@ -15,7 +15,7 @@ use firstorder_wire::policy::{
 /// Scenario: the default policy's files are listed by name, and read as the policy.
 ///
 /// Expected behavior:
-/// - they are `board.toml`, `people.toml` and `tags.toml`, and no other file: no repository and no class;
+/// - they are `board.toml`, `people.toml` and `tags.toml`, and no other file: no repository, no limit and no setting;
 /// - they read as a policy, with no problem of their reading.
 #[test]
 fn the_default_policy_is_three_files_of_the_policy_that_read() {

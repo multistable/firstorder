@@ -31,7 +31,7 @@ The settings leave `people.toml` for a file of their own, `settings.toml`, and a
 
 ## Consequences
 
-- A `people.toml` of the older shape is refused `bad_policy`, one of its two tables at a check, at that table's line, and whoever wrote it moves the values to `settings.toml` under their new names. Held by `a_people_file_of_the_older_shape_is_refused_one_key_at_a_check`.
+- A `people.toml` of the older shape is refused `bad_policy`, one of its two tables at a check, at that table's line, and whoever wrote it moves the values to `settings.toml` under their new names. Held by `a_people_file_of_the_older_shape_is_refused_one_table_at_a_check`.
 - A program that starts on a store whose last policy is of the older shape keeps the policy that it starts with, which is another, before it serves. An older program, started again on a store whose last policy holds a `settings.toml`, does not know that file: it keeps its own policy as the next.
 - The next collection copies the pattern, which `.agents/patterns/the-file-to-copy.md` names.
 - An empty `name` is taken, and a `zone` that no time zone database holds is not refused yet. A judgement of the zone comes with the first write.

@@ -277,7 +277,7 @@ const OLDER_TABLES: [(&str, &str); 2] = [
 /// - its one problem is at `people.toml`, at the line of one of the two tables, and says which keys of `settings.toml` take the place of that table's. Which of the two comes first is the order in which the TOML reader takes a file's keys, by name or as written, and not the program's to say;
 /// - the last check exits 0, with `settings.toml` among the files that it read.
 #[test]
-fn a_people_file_of_the_older_shape_is_refused_one_key_at_a_check() {
+fn a_people_file_of_the_older_shape_is_refused_one_table_at_a_check() {
     let folder = folder("older-people", "OPS", "grace@example.com");
     let mut left = OLDER_TABLES.to_vec();
 
