@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a policy depends on that is not Postgres's own: each way that a policy that prints as the row rule, or that narrows it, depends on more, and the sound policy beside each.
 
-use firstorder_pg::{Across, Bound, Gap, Key, TestDatabase, keyed_across};
+use firstorder_pg::{Across, Bound, Gap, Key, TestDatabase, keyed, keyed_across};
 
 use super::{BOUND, run};
 
-/// The read across keys of `looked` that both tests name.
+/// The read across keys of `looked` that a test names.
 const READ: Across<'static> = Across {
     tables: &["looked"],
     role: BOUND,
@@ -112,6 +112,80 @@ async fn each_policy_that_depends_on_what_is_not_postgress_own_is_a_gap() {
     });
     assert_eq!(gaps, Ok(expected.to_vec()));
     assert_eq!(counts, [2, 2, 2]);
+}
+
+/// A policy that depends on a type of another schema, and on nothing else of it, is a gap, and one that compares the same column as `text` is none.
+///
+/// Scenario: on an empty database, the superuser makes the schema `sly` with an enum, and the table `marks`, keyed by `org`, with a column `state` of that enum, under the row rule; beside it stand two restrictive policies: `typed`, which compares the column with a value of the enum, and `written`, which compares its `text` with the same word. The catalogue is read for the key `org`.
+///
+/// Expected behavior:
+/// - `typed` depends on the enum, and there is no other gap.
+#[tokio::test]
+async fn a_policy_over_a_type_of_another_schema_is_a_gap() {
+    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    run(
+        &test,
+        concat!(
+            "CREATE SCHEMA sly;
+            CREATE TYPE sly.state AS ENUM ('open', 'closed');
+            CREATE TABLE marks (org text PRIMARY KEY, state sly.state NOT NULL);
+            ALTER TABLE marks ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY one_organisation ON marks USING (",
+            rule!(),
+            ");
+            CREATE POLICY typed ON marks AS RESTRICTIVE USING (state = 'open');
+            CREATE POLICY written ON marks AS RESTRICTIVE USING (state::text = 'open');"
+        )
+        .to_owned(),
+    )
+    .await;
+
+    let gaps = keyed(test.database(), "org", &[]).await;
+    test.remove().await.unwrap();
+
+    let typed = Gap::Depends {
+        table: "marks".to_owned(),
+        policy: "typed".to_owned(),
+        on: "type sly.state".to_owned(),
+    };
+    assert_eq!(gaps, Ok(vec![typed]));
+}
+
+/// A key whose type is a domain over a type that writes itself is judged by that type's output function, which the row rule's cast to `text` calls.
+///
+/// Scenario: on an empty database, the superuser makes the schema `sly` with a type that writes itself by a function of `sly`, and a domain over it; and the table `marks`, keyed by `org` of that domain, whose one policy prints as the row rule. The catalogue is read for the key `org`.
+///
+/// Expected behavior:
+/// - the policy depends on the output function of the type beneath the domain, and there is no other gap.
+#[tokio::test]
+async fn a_key_of_a_domain_is_judged_by_the_output_function_of_the_type_beneath_it() {
+    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    run(
+        &test,
+        "CREATE SCHEMA sly;
+        CREATE TYPE sly.code;
+        CREATE FUNCTION sly.code_in(cstring) RETURNS sly.code
+            LANGUAGE internal IMMUTABLE STRICT AS 'textin';
+        CREATE FUNCTION sly.code_out(sly.code) RETURNS cstring
+            LANGUAGE internal IMMUTABLE STRICT AS 'textout';
+        CREATE TYPE sly.code (INPUT = sly.code_in, OUTPUT = sly.code_out, LIKE = text);
+        CREATE DOMAIN sly.codes AS sly.code;
+        CREATE TABLE marks (org sly.codes NOT NULL);
+        ALTER TABLE marks ENABLE ROW LEVEL SECURITY;
+        CREATE POLICY one_organisation ON marks USING (org::text = nullif(current_setting('firstorder.key', true), ''));"
+            .to_owned(),
+    )
+    .await;
+
+    let gaps = keyed(test.database(), "org", &[]).await;
+    test.remove().await.unwrap();
+
+    let written = Gap::Depends {
+        table: "marks".to_owned(),
+        policy: "one_organisation".to_owned(),
+        on: "function sly.code_out(sly.code)".to_owned(),
+    };
+    assert_eq!(gaps, Ok(vec![written]));
 }
 
 /// A policy that depends on its own table and on Postgres's own alone is no gap, a deterministic collation of the database's own counting for nothing, though the database holds an operator, an enum, collations and domains of its own, and keeps each key's rows apart.
