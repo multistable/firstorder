@@ -93,7 +93,7 @@ fn started(
     })
 }
 
-/// Starts the program at `path`, whose words are `words`, in the folder that it works in and in a group of its own, and returns its number.
+/// Starts the program at `path`, whose words are `words`, in the folder that it works in and in a group of its own, with no signal blocked and none ignored, and returns its number.
 ///
 /// The call that starts it takes no folder, so this process goes there for as long as the call lasts. Where it cannot come back, it writes no ending where the launcher looks for one, and the launcher says that nothing says how the program ended.
 ///
@@ -107,10 +107,15 @@ fn spawned(path: &OsStr, words: &[OsString], output: BorrowedFd<'_>) -> io::Resu
     let mut files = PosixSpawnFileActions::init()?;
     files.add_dup2(output.as_raw_fd(), 1)?;
     let mut how = PosixSpawnAttr::init()?;
-    how.set_flags(PosixSpawnFlags::POSIX_SPAWN_SETPGROUP | PosixSpawnFlags::POSIX_SPAWN_SETSIGDEF)?;
+    let signals = PosixSpawnFlags::POSIX_SPAWN_SETSIGDEF | PosixSpawnFlags::POSIX_SPAWN_SETSIGMASK;
+    how.set_flags(PosixSpawnFlags::POSIX_SPAWN_SETPGROUP | signals)?;
     how.set_pgroup(Pid::from_raw(0))?;
-    // A Rust program ignores this signal, and what it starts would too.
-    how.set_sigdefault(&SigSet::from(Signal::SIGPIPE))?;
+    // A program inherits each signal that is blocked or ignored where it was started, so what the runner blocks or ignores would reach the attempt's: a request to end would do nothing. This process ignores one itself, `SIGPIPE`, as each program of its language does.
+    how.set_sigmask(&SigSet::empty())?;
+    let mut settable = SigSet::all();
+    settable.remove(Signal::SIGKILL);
+    settable.remove(Signal::SIGSTOP);
+    how.set_sigdefault(&settable)?;
 
     let here = File::open(".")?;
     chdir(WORK)?;

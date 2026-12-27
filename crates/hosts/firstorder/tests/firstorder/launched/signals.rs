@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::process::Command;
 
+use nix::sys::signal::{SigSet, Signal};
 use runner::suite::{PoolUnderTest as _, attempt, claim};
 use runner::{Ending, Launcher as _, Process, Standing};
 
@@ -58,4 +59,45 @@ fn an_attempt_of_a_runner_that_ignores_the_ends_of_its_children_is_read_as_ended
     assert_eq!(own.is_err(), cfg!(target_os = "linux"), "{own:?}");
     assert_eq!(process, Ok(Some(Process::Ended(Ending::Exited(0)))));
     assert_eq!(listed, Ok(vec![held(attempt(1), Standing::Ended)]));
+}
+
+/// Starts an attempt in the pool of the test `test`, whose program ends once it is asked to, removes it, and asserts that the program was asked, and that the removal succeeds, which waits an hour before it ends a program that does not hear.
+fn assert_ends_once_asked(test: &str) {
+    let pool = OnThisMachine::new(test, "asked", NEVER);
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.settled(attempt(1));
+
+    let removal = pool.launcher().remove(attempt(1));
+
+    assert_eq!(removal, Ok(()));
+    assert!(pool.kept(attempt(1), "asked").exists());
+}
+
+/// An attempt ends once it is asked to, though its runner blocks the signal that asks.
+///
+/// Scenario: a runner that blocks `SIGTERM` starts an attempt whose program ends once it is asked to, and removes it.
+///
+/// Expected behavior:
+/// - the removal succeeds, and the program was asked.
+#[test]
+fn an_attempt_of_a_runner_that_blocks_the_request_to_end_still_ends_once_asked() {
+    SigSet::from(Signal::SIGTERM).thread_block().unwrap();
+
+    assert_ends_once_asked("blocked-request");
+}
+
+/// An attempt ends once it is asked to, though its runner ignores the signal that asks.
+///
+/// Scenario: a runner in a process that was started to ignore `SIGTERM` starts an attempt whose program ends once it is asked to, and removes it.
+///
+/// Expected behavior:
+/// - the removal succeeds, and the program was asked.
+#[test]
+fn an_attempt_of_a_runner_that_ignores_the_request_to_end_still_ends_once_asked() {
+    if deaf() {
+        assert_ends_once_asked("ignored-request");
+        return;
+    }
+    let test = "launched::signals::an_attempt_of_a_runner_that_ignores_the_request_to_end_still_ends_once_asked";
+    assert_holds_deaf_to("TERM", test);
 }
