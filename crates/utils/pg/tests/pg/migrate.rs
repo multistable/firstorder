@@ -85,13 +85,8 @@ async fn a_history_that_holds_a_later_migration_runs_nothing_again_and_a_changed
         .unwrap();
     let database = test.database();
     let first = migrate(database, HISTORY, migrations(), &[]).await;
-    test.kept(
-        "CREATE TABLE third (n integer);
-        INSERT INTO tests_migrations (version, description, success, checksum, execution_time)
-        VALUES (3, 'third', true, '\\x03', 1)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE third (n integer)").await.unwrap();
+    test.keep_a_later_migration(HISTORY).await.unwrap();
 
     let runs = [
         migrate(database, HISTORY, migrations(), &[]).await,

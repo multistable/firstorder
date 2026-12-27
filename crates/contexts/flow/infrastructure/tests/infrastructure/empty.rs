@@ -103,6 +103,11 @@ impl Empty {
         self.database.test().versions(HISTORY).await
     }
 
+    /// Keeps in the flow's history a migration one past the last that it holds, as [`TestDatabase::keep_a_later_migration`] does.
+    pub(crate) async fn keep_a_later_migration(&self) -> Result<(), Postgres> {
+        self.database.test().keep_a_later_migration(HISTORY).await
+    }
+
     /// Returns the name of each table that the database holds, as [`TestDatabase::tables`] reads them.
     pub(crate) async fn tables(&self) -> Result<Vec<String>, Postgres> {
         self.database.test().tables().await

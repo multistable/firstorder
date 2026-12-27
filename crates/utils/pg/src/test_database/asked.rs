@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of every store ask of Postgres that no store asks: every grant of a database.
+//! What the tests of every store ask of Postgres, and write into it by hand, that no store does: every grant of a database, and a history of migrations as another release would have left it.
+
+use sqlx::AssertSqlSafe;
 
 use super::TestDatabase;
 use crate::{Database, Failure};
@@ -29,5 +31,30 @@ impl TestDatabase {
             .fetch_all(reading.connection())
             .await
             .map_err(|error| Failure::of(&error))
+    }
+
+    /// Keeps in the history `history` a migration one past the last that it holds, as a newer release that ran one would; what that migration would have made is the test's to make.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, as where the database holds no such history, or one that holds no migration.
+    pub async fn keep_a_later_migration(&self, history: &str) -> Result<(), Failure> {
+        self.ran(AssertSqlSafe(format!(
+            "INSERT INTO {history} (version, description, success, checksum, execution_time)
+            SELECT max(version) + 1, 'a later one', true, '\\x00', 0 FROM {history}"
+        )))
+        .await
+    }
+
+    /// Takes the migration `version` out of the history `history`, as an older release that had not run it would have left it; what the migration made stays.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, as where the database holds no such history.
+    pub async fn take_out_the_migration(&self, history: &str, version: i64) -> Result<(), Failure> {
+        self.ran(AssertSqlSafe(format!(
+            "DELETE FROM {history} WHERE version = {version}"
+        )))
+        .await
     }
 }

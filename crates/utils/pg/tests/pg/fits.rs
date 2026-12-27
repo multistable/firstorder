@@ -69,13 +69,8 @@ async fn a_history_that_ran_each_migration_fits_and_so_does_a_later_one() {
     let ran = test.tables().await.unwrap();
     let fit = fits(database, HISTORY, migrations()).await;
     let read = test.tables().await.unwrap();
-    test.kept(
-        "CREATE TABLE third (n integer);
-        INSERT INTO tests_migrations (version, description, success, checksum, execution_time)
-        VALUES (3, 'third', true, '\\x03', 0)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE third (n integer)").await.unwrap();
+    test.keep_a_later_migration(HISTORY).await.unwrap();
     let later = test.tables().await.unwrap();
     let later_fit = fits(database, HISTORY, migrations()).await;
     let later_read = test.tables().await.unwrap();
@@ -97,9 +92,7 @@ async fn a_history_that_lacks_a_migration_is_behind_it() {
     let test = empty().await;
     let database = test.database();
     migrate(database, HISTORY, migrations(), &[]).await.unwrap();
-    test.kept("DELETE FROM tests_migrations WHERE version = 2")
-        .await
-        .unwrap();
+    test.take_out_the_migration(HISTORY, 2).await.unwrap();
 
     let fit = fits(database, HISTORY, migrations()).await;
     test.remove().await.unwrap();

@@ -10,7 +10,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection, SqlSafeStr};
 use uuid::Uuid;
 
 use crate::{Bound, Database, DatabaseRoles, Failure, Key, Timeouts, Transaction, migrations};
@@ -269,6 +269,11 @@ impl TestDatabase {
     ///
     /// The [`Failure`] of the server, where a statement failed or the transaction was not kept.
     pub async fn kept(&self, statements: &'static str) -> Result<(), Failure> {
+        self.ran(statements).await
+    }
+
+    /// Runs `statements` in one transaction of the migrations' database role, and keeps it: [`TestDatabase::kept`], for a statement that names a table by a value.
+    async fn ran(&self, statements: impl SqlSafeStr) -> Result<(), Failure> {
         let mut transaction = self.owner.begin().await?;
         sqlx::raw_sql(statements)
             .execute(transaction.connection())
