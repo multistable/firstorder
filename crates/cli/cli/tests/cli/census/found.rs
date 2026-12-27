@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census of how a command is found: a search for a command's words finds it first, and offers none of what it found.
 
-use std::ffi::OsString;
-
-use firstorder_cli::{COMMANDS, run};
+use firstorder_cli::COMMANDS;
 use serde_json::{Value, json};
 use wire::Listing;
 
-use firstorder_cli::testing::{self, program};
+use firstorder_cli::testing;
 
 use super::{answered, faults};
 
@@ -37,19 +35,15 @@ fn misfound(said: &Value) -> Vec<&'static str> {
 
 /// Each command is found first by a search for its own words, and what a search answers offers none of what it found.
 ///
-/// Scenario: `search` is given the words of each command of the list, as one word of the line.
+/// Scenario: `search` is given the words of each command of the list in quotes, as one word of the line.
 ///
 /// Expected behavior:
 /// - each exits 0, with no fault of an answer and none of a search, says under `args` what it was asked, and lists that command first.
 #[test]
 fn each_command_is_found_first_by_its_words() {
     for command in COMMANDS {
-        let line = ["search", command.words].map(OsString::from);
-        let mut printed = Vec::new();
+        let (exit, printed) = answered(&format!("search \"{}\"", command.words));
 
-        let exit = run(&program(), &line, std::io::empty(), &mut printed).unwrap();
-
-        let printed = String::from_utf8(printed).unwrap();
         let said: Value = serde_json::from_str(&printed).unwrap();
         assert_eq!(exit, 0, "{}", command.words);
         assert_eq!(faults(exit, &printed), [""; 0], "{}", command.words);

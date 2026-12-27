@@ -156,10 +156,32 @@ impl Operate for NoOperate {
     }
 }
 
-/// Returns the words of `line`, parted by spaces, as a caller's shell would hand them to the program: the one way that a test makes a line's words.
+/// Returns the words of `line`, parted by spaces, with each quote kept as the mark that it is: the way that a test makes the words of a line that it writes, where no word holds a space. A line that a person would copy into a shell, as an example is, is parted by [`shell_words`].
 #[must_use]
 pub fn words(line: &str) -> Vec<OsString> {
     line.split_whitespace().map(OsString::from).collect()
+}
+
+/// Returns the words of `line` as a caller's shell would hand them to the program, for double and single quotes: a quoted part keeps its spaces and loses its quotes, and joins what it touches. Returns none where a quote is never closed, which a shell does not run. Every other mark stands as it is written, `\\` and `$` too, which a shell reads otherwise.
+#[must_use]
+pub fn shell_words(line: &str) -> Option<Vec<OsString>> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    for mark in line.chars() {
+        match quote {
+            Some(open) if mark == open => quote = None,
+            None if mark == '"' || mark == '\'' => {
+                quote = Some(mark);
+                // A quote opens a word even where it holds nothing.
+                word.get_or_insert_default();
+            }
+            None if mark.is_whitespace() => words.extend(word.take().map(OsString::from)),
+            Some(_) | None => word.get_or_insert_default().push(mark),
+        }
+    }
+    words.extend(word.map(OsString::from));
+    quote.is_none().then_some(words)
 }
 
 /// Answers `line`, the words after the program's name parted by spaces, as `program` would, with `input` as its standard input: the status to exit with, and all that it printed, as each test of the commands runs a line.

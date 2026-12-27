@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Code, Effect, Saying, Served};
 
-use firstorder_cli::testing::{answered_json, program, words};
+use firstorder_cli::testing::{answered_json, program, shell_words};
 
 use super::command_of;
 
@@ -65,7 +65,8 @@ fn answered(line: &str, outside: &Outside) -> Value {
         serve: outside,
         ..program()
     };
-    let (_, said) = answered_json(&program, &words(line), std::io::empty()).unwrap();
+    let words = shell_words(line).unwrap();
+    let (_, said) = answered_json(&program, &words, std::io::empty()).unwrap();
     said
 }
 

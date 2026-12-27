@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census: what each command of the list owes its callers, whatever it does. A command is held to it once it is listed.
 
-use firstorder_cli::{COMMANDS, Command, takes};
+use firstorder_cli::{COMMANDS, Command, run, takes};
 use serde_json::{Value, json};
 use wire::Listing;
 
-use firstorder_cli::testing::{self, program, words};
+use firstorder_cli::testing::{program, shell_words};
 
 mod declarations;
 mod found;
@@ -14,9 +14,12 @@ mod offers;
 /// The most examples that a command gives: a pattern to copy, never a manual.
 const MOST_EXAMPLES: usize = 3;
 
-/// Answers the words of `line`, which follow the program's name, as the program would.
+/// Answers the words of `line`, which follow the program's name, parted as a shell parts them, as the program would: the status to exit with, and what it printed, as it came.
 fn answered(line: &str) -> (u8, String) {
-    testing::answered(&program(), line, std::io::empty()).unwrap()
+    let words = shell_words(line).unwrap();
+    let mut printed = Vec::new();
+    let exit = run(&program(), &words, std::io::empty(), &mut printed).unwrap();
+    (exit, String::from_utf8(printed).unwrap())
 }
 
 /// Returns the command of the list that `asked`, the words after the program's name, runs: the one whose words it is, or opens with before a space.
@@ -24,6 +27,11 @@ fn command_of(asked: &str) -> Option<&'static Command> {
     COMMANDS
         .iter()
         .find(|command| asked == command.words || asked.starts_with(&format!("{} ", command.words)))
+}
+
+/// Returns whether the program takes `line`, the words after its name, parted as a shell parts them.
+fn taken(line: &str) -> bool {
+    shell_words(line).is_some_and(|words| takes(&words))
 }
 
 /// Returns what is wrong with the answer `output` to a line that was run, which ended with `exit`.
@@ -61,7 +69,7 @@ fn faults(exit: u8, output: &str) -> Vec<&'static str> {
         } else {
             line.strip_prefix("firstorder ")
         };
-        if !asked.is_some_and(|asked| command_of(asked).is_some() || takes(&words(asked))) {
+        if !asked.is_some_and(|asked| command_of(asked).is_some() || taken(asked)) {
             faults.push("what can be run next is no command");
         }
     }
@@ -180,7 +188,7 @@ fn unexampled(own: &str, examples: &[&str]) -> Vec<&'static str> {
     for example in examples {
         if *example != own && !example.starts_with(&format!("{own} ")) {
             faults.push("an example runs another command");
-        } else if !takes(&words(example)) {
+        } else if !taken(example) {
             faults.push("an example is a line that the program does not take");
         }
     }
@@ -230,6 +238,25 @@ fn a_planted_example_is_refused() {
     ];
     for (examples, why) in planted {
         assert_eq!(unexampled("card show", examples), [why], "{examples:?}");
+    }
+}
+
+/// An example is read as a shell reads it, so that a value of more than one word is given in quotes.
+///
+/// Scenario: `search`, which takes one word, gives an example of two words in double quotes, in single quotes, in none, and after a quote that is never closed.
+///
+/// Expected behavior:
+/// - the two quoted have no fault;
+/// - the other two are lines that the program does not take.
+#[test]
+fn an_example_is_parted_as_a_shell_parts_it() {
+    let untaken = "an example is a line that the program does not take";
+
+    for good in ["search \"open pulls\"", "search 'open pulls'"] {
+        assert_eq!(unexampled("search", &[good]), [""; 0], "{good}");
+    }
+    for wrong in ["search open pulls", "search \"open pulls"] {
+        assert_eq!(unexampled("search", &[wrong]), [untaken], "{wrong}");
     }
 }
 
