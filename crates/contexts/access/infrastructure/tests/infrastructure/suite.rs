@@ -6,7 +6,7 @@ use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 
 /// A token is read by its hash as not kept, ended or live, by the database's clock as it reads it.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -19,7 +19,7 @@ async fn a_token_is_read_as_not_kept_ended_or_live_by_the_databases_clock() {
 
 /// A token is live, by a unit's time, until its type has lasted from when it was made, and only for its own actor's address.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -32,7 +32,7 @@ async fn a_token_is_live_until_its_type_has_lasted_by_the_units_time() {
 
 /// A token kept in a unit that has not locked the tokens is misused, and keeps nothing.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -45,7 +45,7 @@ async fn a_token_kept_without_the_tokens_lock_is_misused() {
 
 /// Of two units that ask at once whether an owner holds a live token, the second waits until the first ends, and finds the token that the first kept.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -58,7 +58,7 @@ async fn of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_live
 
 /// An address keeps the first id given for it, and an id that another address holds is not given again.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -71,7 +71,7 @@ async fn an_address_keeps_the_first_id_given_for_it() {
 
 /// The platform's actor keeps the first id given for it, and the actor of an address is never the platform.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the platform's database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the platform's database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -84,7 +84,7 @@ async fn the_platform_keeps_the_first_id_given_for_it() {
 
 /// Whether an owner holds a live token is answered for any actor whose address is among the owners asked.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -97,7 +97,7 @@ async fn a_token_is_live_for_any_owner_asked() {
 
 /// A token that the store keeps already is not kept again: it is `Corrupt`.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -110,7 +110,7 @@ async fn a_token_kept_twice_is_corrupt() {
 
 /// A token kept for an actor that no unit kept is `Corrupt`, and keeps nothing.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -123,7 +123,7 @@ async fn a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt() {
 
 /// The actors of the addresses asked are those that a unit kept, and an address that has none is left out.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -136,7 +136,7 @@ async fn the_actors_asked_are_those_that_a_unit_kept() {
 
 /// A token kept for the platform's actor is `Corrupt`, and keeps nothing.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -201,7 +201,7 @@ async fn of_two_units_that_make_one_organisation_at_once_the_second_finds_it_kep
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, and keeps nothing.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -227,7 +227,7 @@ async fn a_unit_of_another_organisation_or_of_none_is_misused_as_the_migrations_
 
 /// An organisation's actors and tokens are not found under another's, as a database role that the row rule binds reads them.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -254,7 +254,7 @@ async fn an_organisations_actors_and_tokens_are_not_found_under_another_as_the_m
 
 /// Each organisation keeps a platform's actor of its own.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the platform's database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the platform's database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -280,7 +280,7 @@ async fn each_organisation_keeps_a_platform_of_its_own_as_the_migrations_databas
 
 /// A token is refused for an organisation's platform by that organisation's own actor alone.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -307,7 +307,7 @@ async fn a_token_is_refused_for_the_platform_of_its_own_organisation_as_the_migr
 
 /// A store is the one organisation's whose store it is, and no other's.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which reads a request's token by it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
@@ -320,7 +320,7 @@ async fn a_store_is_its_own_organisations_alone() {
 
 /// One organisation's tokens' lock keeps no unit of another waiting.
 ///
-/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role, which will run it in production.
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
