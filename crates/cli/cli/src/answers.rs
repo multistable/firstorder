@@ -18,11 +18,13 @@ use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
-use crate::words::{Form, Unread, asks_help, closest, reading};
+use crate::words::{Form, Unread, asks_help, reading};
 
 mod listing;
+pub(crate) mod search;
 
-pub(crate) use listing::{group_of, holds};
+pub(crate) use listing::{group_of, holds, program};
+pub(crate) use search::nearest;
 
 /// The program's name, as a caller types it: each command's line opens with it, as [`Command::line`] gives it.
 pub(crate) const PROGRAM: &str = "firstorder";
@@ -105,7 +107,7 @@ pub fn run(
     written(&answer.line, answer.exit, output)
 }
 
-/// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them; or no word, or a group's words, and after them at most `--detail full`; and each of them with `--help`. A line that it takes may still be refused, as a folder that holds no policy is.
+/// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them, or `--help`, whatever else the line gives, but where it is a flag's value; or no word, or a group's words, and after them at most `--detail full`, or `--help`. `--help` after a group's words, or after none, answers the listing, whatever else the line gives from its first flag on, but where it is the value of `--detail`, and a line whose words before that flag name neither a command nor a group is refused with the closest commands. A line that it takes may still be refused, as a folder that holds no policy is.
 ///
 /// # Examples
 ///
@@ -220,19 +222,6 @@ fn sayer<'a, W: Write>(
 /// Writes the line `saying`, which a command says before its answer, and its newline to `output`, as [`written`] writes the answer: a reader that went away is no fault.
 fn said(saying: &Saying, output: &mut impl Write) -> std::io::Result<()> {
     written(&serde_json::to_string(saying)?, 0, output).map(|_| ())
-}
-
-/// Returns the words of each command of `list` that is close to the words that open `line`, as many as its own, the closest first.
-pub(crate) fn nearest(list: &[Command], line: &[&str]) -> Vec<&'static str> {
-    let openings: Vec<(&str, String)> = list
-        .iter()
-        .map(|command| {
-            let count = command.words.split(' ').count();
-            (command.words, line.get(..count).unwrap_or(line).join(" "))
-        })
-        .collect();
-    let given = openings.iter().filter(|(_, given)| !given.is_empty());
-    closest(given.map(|(command, given)| (*command, given.as_str())))
 }
 
 /// Returns the refusal of the line `words`, which names no command of `list` and no group, whose fix points at the program's listing, which it offers to run before `describe`, and whose details give the commands closest to the line under `closest`, best first. None of them is offered to run: a caller takes a guess that it is offered for a confirmation.

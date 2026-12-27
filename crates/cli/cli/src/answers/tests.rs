@@ -76,7 +76,7 @@ fn answer(list: &[Command], line: &str) -> (Value, u8) {
 /// - the list with the planted command answers `dev planted card --flag on` with what the planted command answers: the word and the flag's value, exit 0; and takes the line;
 /// - it does not take `dev planted --flag on`, which gives no word;
 /// - the line of no word lists its groups, `planted` with its two commands and then `dev` with the planted one, each of level 3, and offers to list each;
-/// - the list of two neither takes `dev planted card --flag on` nor answers it but with the refusal of a line that names no command, whose fix points at the program's listing and which offers it, and then `describe`; its line of no word lists `planted` alone.
+/// - the list of two neither takes `dev planted card --flag on` nor answers it but with the refusal of a line that names no command, whose closest are its two, whose word `planted` the line holds, whose fix points at the program's listing and which offers it, and then `describe`; its line of no word lists `planted` alone.
 #[test]
 fn a_command_is_run_taken_and_told_by_its_entry_alone() {
     let planted = [BARE, &[PLANTED]].concat();
@@ -121,7 +121,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
             "class": "usage",
             "message": "This line names no command and no group of commands, or gives a command more than it takes.",
             "retryable": false,
-            "details": {"closest": []},
+            "details": {"closest": ["planted first", "planted second"]},
         },
         "fix": "Give the words of a command, as `firstorder` lists them group by group, and what it takes.",
         "next_actions": [
@@ -150,7 +150,7 @@ fn a_command_is_run_taken_and_told_by_its_entry_alone() {
 /// Expected behavior:
 /// - the flag before the word is read as after it: the planted command answers the word and the flag's value, exit 0;
 /// - the misspelt flag is refused `usage`, exit 2, for `dev planted`, saying that it takes no such flag, with the flag and the closest of its flags, `--flag`, in its details, a fix that names its one flag, and `describe` alone to run next: the planted command, which would answer, did not run;
-/// - the misspelt command is refused for no command, with `dev planted` as the closest under `closest`, and the program's listing and then `describe` to run next, never the closest.
+/// - the misspelt command is refused for no command, with `dev planted`, the closest, first under `closest`, before the two whose word `planted` is close to one of the line's, and the program's listing and then `describe` to run next, never the closest.
 #[test]
 fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
     let planted = [BARE, &[PLANTED]].concat();
@@ -186,7 +186,7 @@ fn a_line_is_read_by_its_commands_form_before_the_command_runs() {
     assert_eq!(misspelt, (refused, 2));
     assert_eq!(
         unnamed.0["error"]["details"],
-        json!({"closest": ["dev planted"]})
+        json!({"closest": ["dev planted", "planted first", "planted second"]})
     );
     let offered: Vec<&Value> = unnamed.0["next_actions"]
         .as_array()

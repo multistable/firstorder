@@ -12,6 +12,7 @@ use wire::policy::{self, People, Policy, Requirement, Tag};
 
 use crate::failed::before_finish;
 use crate::judging::Judging;
+use crate::policy::kept_last;
 
 /// Returns what judges a request now, as [`read_judging`] reads it, or the refusal that the store's failure answers: `busy` where the same request, sent again, may pass, and `bug` otherwise.
 ///
@@ -38,20 +39,7 @@ pub async fn read_judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,
 ) -> Result<Judging, Failure> {
-    let unit = store.begin().await?;
-    let (unit, kept) = store.policy(unit).await?;
-    drop(unit);
-    let Some(kept) = kept else {
-        return Err(Failure::Corrupt(
-            "The store keeps no policy, which the program keeps before it serves.".to_owned(),
-        ));
-    };
-    let policy = Policy::read(&kept.files).map_err(|refusal| {
-        Failure::Corrupt(format!(
-            "The policy kept last, number {}, does not read: {refusal}",
-            kept.number.get()
-        ))
-    })?;
+    let (number, policy) = kept_last(store).await?;
     let emails: Vec<Email> = policy
         .people
         .person
@@ -60,7 +48,7 @@ pub async fn read_judging<S: Store, A: access_application::Store>(
         .collect();
     let actors = access.actors(&emails).await.map_err(access_failed)?;
     Ok(Judging {
-        policy: kept.number,
+        policy: number,
         boards: policy.boards.board.clone(),
         tags: declared(&policy, &actors),
         engineers: engineers(&policy.people, &actors),
