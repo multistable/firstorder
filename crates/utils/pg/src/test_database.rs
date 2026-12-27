@@ -16,8 +16,10 @@ use uuid::Uuid;
 use crate::{Bound, Database, DatabaseRoles, Failure, Key, Timeouts, Transaction, migrations};
 
 mod not_made;
+mod roles;
 
 pub use not_made::{NotMade, Unmade};
+use roles::reached;
 
 /// The variable that names the tests' server: its maintenance database, as a superuser.
 const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
@@ -25,20 +27,8 @@ const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
 /// What every test database's name opens with, so that one that a failed test left is known by it.
 const PREFIX: &str = "firstorder_test_";
 
-/// The lock that a maker of a test database holds on the tests' server while it makes the tests' roles where they are not, and sets their password and their settings: two makers that changed one role's row at once would fail the second. Each takes it on the server's maintenance database, in the one transaction of its statements, since an advisory lock is its database's own.
-const ROLES_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtext('firstorder_test_roles'))";
-
 /// The migrations' database role, which every test database of the server shares, and which owns each test database and every table in it.
 const OWNER: &str = "firstorder_test_owner";
-
-/// Makes the migrations' database role, where the server holds none, and gives it the two rights that [`TestDatabase`] says, once.
-const MADE: &str = "DO $$ BEGIN
-    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'firstorder_test_owner') THEN
-        CREATE ROLE firstorder_test_owner LOGIN;
-        GRANT SET ON PARAMETER session_replication_role TO firstorder_test_owner;
-        GRANT pg_read_all_stats TO firstorder_test_owner;
-    END IF;
-END $$";
 
 /// When [`TestDatabase::waiter`] and [`TestDatabase::ended`] stop asking the server, as they read it first, as the server writes a time: two seconds on by its own clock, half the time that the tests' runner gives a test (`.config/nextest.toml`), so that a session that never comes to wait, or never ends, fails its test in the test's own words and not by the runner's time limit, however loaded the machine.
 const UNTIL: &str = "SELECT (clock_timestamp() + interval '2 seconds')::text";
@@ -427,59 +417,6 @@ impl TestDatabase {
         dropped.map_err(failed)?;
         maintenance.close().await.map_err(failed)
     }
-}
-
-/// Lets the migrations' database role and each of `roles` reach the test database `name`, in one transaction of the server's maintenance database, which takes [`ROLES_LOCK`] first: makes the migrations' database role, and each of `roles`, where the server holds none, sets each one's password to `word`, the server's own, or to none, gives the migrations' database role the database, and sets the two settings of each in it, and the superuser's, as `timeouts` says.
-async fn reached(
-    maintenance: &mut PgConnection,
-    name: &str,
-    word: Option<&str>,
-    timeouts: Timeouts,
-    roles: &[&str],
-) -> Result<(), sqlx::Error> {
-    let password = word.map_or_else(|| "NULL".to_owned(), quoted);
-    let mut statements = vec![
-        ROLES_LOCK.to_owned(),
-        MADE.to_owned(),
-        format!("ALTER DATABASE {name} OWNER TO {OWNER}"),
-        format!("ALTER ROLE {OWNER} PASSWORD {password}"),
-    ];
-    let named: Vec<String> = roles.iter().map(|role| identifier(role)).collect();
-    for (role, named) in roles.iter().zip(&named) {
-        statements.push(format!(
-            "DO $$ BEGIN
-                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = {literal}) THEN
-                    CREATE ROLE {named} LOGIN;
-                END IF;
-            END $$",
-            literal = quoted(role),
-        ));
-        statements.push(format!("ALTER ROLE {named} PASSWORD {password}"));
-    }
-    for role in [OWNER, "CURRENT_USER"]
-        .into_iter()
-        .chain(named.iter().map(String::as_str))
-    {
-        for (setting, value) in timeouts.settings() {
-            statements.push(format!(
-                "ALTER ROLE {role} IN DATABASE {name} SET {setting} = '{value}'"
-            ));
-        }
-    }
-    sqlx::raw_sql(AssertSqlSafe(statements.join(";\n")))
-        .execute(maintenance)
-        .await?;
-    Ok(())
-}
-
-/// Returns `role` as an identifier of SQL, quoted, its quotes doubled.
-fn identifier(role: &str) -> String {
-    format!("\"{}\"", role.replace('"', "\"\""))
-}
-
-/// Returns `text` as a literal of SQL, its quotes doubled.
-fn quoted(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "''"))
 }
 
 /// Returns the tests' server, as `FIRSTORDER_TEST_POSTGRES_URL` names it: the one place that reads the variable.
