@@ -160,19 +160,21 @@ fn an_attempt_that_ended_and_cannot_be_removed_holds_no_claim_back() {
     }
 }
 
-/// An attempt that ended and that the answer says was stopped, or that its claim lapsed, is removed once.
+/// An attempt that ended and that the answer says was stopped, or that its claim lapsed, is removed once, and holds no claim back where it cannot be, since nothing of it runs.
 ///
-/// Scenario: a pool holds card 1's and card 2's attempts, and both end well; card 1's is stopped and card 2's claim lapses, and neither can be removed; the runner goes round.
+/// Scenario: a pool holds card 1's and card 2's attempts, and both end well; card 1's is stopped and card 2's claim lapses, and neither can be removed; card 3's is offered; the runner goes round.
 ///
 /// Expected behavior:
-/// - each of the two could not be removed, and each is said once.
+/// - each of the two could not be removed, and each is said once;
+/// - card 3's attempt is started.
 #[test]
-fn an_attempt_that_ended_and_was_stopped_is_removed_once() {
+fn an_attempt_that_ended_and_was_stopped_is_removed_once_and_holds_no_claim_back() {
     let (program, launcher) = holding_two();
     launcher.end(attempt(1));
     launcher.end(attempt(2));
     program.stop(attempt(1));
     program.lapse(attempt(2));
+    program.offer(claim(3));
     launcher.fail_at([1, 2].map(|card| Fault::Removing(attempt(card))).to_vec());
 
     let outcome = runner().round(&program, &launcher, last_time);
@@ -184,4 +186,5 @@ fn an_attempt_that_ended_and_was_stopped_is_removed_once() {
             why: Fault::Removing(attempt(card)).failure(),
         })
     );
+    assert_eq!(launcher.acts()[2..], [Act::Started(claim(3))]);
 }

@@ -34,7 +34,7 @@ pub struct Runner {
 pub struct Outcome {
     /// Why the `claim` did not say what the pool holds, and then nothing was started: each claim that was handed out is handed out again, since no call lists it. None where it did.
     pub unlisted: Option<LauncherFailure>,
-    /// Each removal that failed, in order. Where one of them was of an attempt that was stopped or lapsed, nothing was started: each claim that was handed out is handed out again, since no call lists it.
+    /// Each removal that failed, in order. Where one of them was of an attempt that was stopped or lapsed, and of which something may run, nothing was started: each claim that was handed out is handed out again, since no call lists it.
     pub unremoved: Vec<Unremoved>,
     /// Each claim that was not started, each returned as never started, until the round halted: one that was not returned is handed out again.
     pub unstarted: Vec<Unstarted>,
@@ -218,7 +218,7 @@ impl Runner {
         }
     }
 
-    /// Acts on what the pool was handed, in the one order. Each attempt of `ended`, which had ended before the call that named it, is removed: the program knows by that call that the pool had it, and never hands it out again. Then every attempt that was stopped or lapsed is removed, and only once each is gone is any claim started, since an attempt that still runs may be of a turn that one of them goes on with. None is started either where the call did not say what the pool holds, since the program could not say then which of it to remove. Each is started at the time that `now` gives then.
+    /// Acts on what the pool was handed, in the one order. Each attempt of `ended`, which had ended before the call that named it, is removed: the program knows by that call that the pool had it, and never hands it out again. Then every other attempt that was stopped or lapsed is removed, and only once each of those is gone is any claim started, since an attempt that still runs may be of a turn that one of them goes on with. One that had ended, or that was lost and could not be removed before the call, holds no claim back, though it was stopped too: nothing of it runs. None is started either where the call did not say what the pool holds, since the program could not say then which of it to remove. Each is started at the time that `now` gives then.
     fn act(
         &self,
         claims: &Claims,
@@ -227,13 +227,15 @@ impl Runner {
         now: impl Fn() -> Time,
         outcome: &mut Outcome,
     ) {
-        let asked: Vec<AttemptRef> = [&claims.stopped[..], &claims.lapsed].concat();
-        for attempt in ended.iter().filter(|one| !asked.contains(one)) {
+        let lost = outcome.unremoved.iter().map(|unremoved| unremoved.attempt);
+        let over: Vec<AttemptRef> = lost.chain(ended.iter().copied()).collect();
+        for attempt in ended {
             remove(*attempt, launcher, &mut outcome.unremoved);
         }
         let mut all_gone = true;
-        for attempt in asked {
-            all_gone &= remove(attempt, launcher, &mut outcome.unremoved);
+        let asked = claims.stopped.iter().chain(&claims.lapsed);
+        for attempt in asked.filter(|one| !over.contains(one)) {
+            all_gone &= remove(*attempt, launcher, &mut outcome.unremoved);
         }
         if !all_gone || outcome.unlisted.is_some() {
             return;

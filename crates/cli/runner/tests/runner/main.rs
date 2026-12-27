@@ -10,6 +10,8 @@ mod calls;
 #[cfg(test)]
 mod ends;
 #[cfg(test)]
+mod late;
+#[cfg(test)]
 mod logged;
 #[cfg(test)]
 mod made;
