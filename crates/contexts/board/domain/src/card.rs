@@ -13,6 +13,8 @@ use wire::board::{
 };
 use wire::{Open, Time};
 
+use crate::withdrawers::Withdrawers;
+
 /// A card, as the log folds it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
@@ -184,6 +186,15 @@ impl Card {
     #[must_use]
     pub const fn held_by_a_person(&self) -> bool {
         crate::moves::person_holds(&self.holder)
+    }
+
+    /// Returns who may withdraw the card as it stands.
+    #[must_use]
+    pub const fn withdrawers(&self) -> Withdrawers {
+        Withdrawers {
+            reporter: self.reporter,
+            owner: self.owner,
+        }
     }
 
     /// Returns whether words or an ask addressed `to` are for `actor` on this card: words for everyone are for every actor, and those for the card's reporter or its engineer for that actor alone; no actor is named by the reporters of the cards closed as its duplicates, whom the card alone does not name, or by an addressee that this program does not know.

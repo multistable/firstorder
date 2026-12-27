@@ -8,8 +8,8 @@ use serde_json::json;
 use wire::Sample;
 use wire::access::Kind;
 use wire::board::{
-    ActorId, CardId, CardMoved, Grounds, Holder, LinkKind, PlatformCommand, PolicyNumber, Role,
-    Seq, Spot, Via, Why,
+    ActorId, CardId, CardMoved, CardOwnerSet, Grounds, Holder, LinkKind, PlatformCommand,
+    PolicyNumber, Role, Seq, Spot, Via, Why,
 };
 use wire::flow::{
     AttemptClaimed, AttemptLost, AttemptNumber, AttemptStarted, Ending, Loss, Occasion, RunnerId,
@@ -161,11 +161,22 @@ pub(crate) fn actor(n: u32) -> ActorId {
     format!("00000000-0000-0000-0000-{n:012}").parse().unwrap()
 }
 
-/// Returns the line (of the log) that creates the card of the tests: the first sample's, reported by `reporter`.
+/// Returns the line (of the log) that creates the card of the tests: the first sample's, which `reporter` reported and owns.
 pub(crate) fn created(reporter: ActorId) -> Event {
+    created_for(reporter, Some(reporter))
+}
+
+/// Returns the line (of the log) that creates the card of the tests: the first sample's, reported by `reporter`, which names `owner` as its owner, or no owner, as an earlier program wrote it.
+pub(crate) fn created_for(reporter: ActorId, owner: Option<ActorId>) -> Event {
     let mut line = serde_json::to_value(sample("card.created")).unwrap();
     line["payload"]["reporter"] = json!(reporter);
+    line["payload"]["owner"] = json!(owner);
     serde_json::from_value(line).unwrap()
+}
+
+/// Returns the line (of the log) that gives the card to `owner`.
+pub(crate) const fn given_to(owner: ActorId) -> Event {
+    Event::CardOwnerSet(CardOwnerSet { owner })
 }
 
 /// Returns a move of the card from `from` into dropped, on `grounds`.
