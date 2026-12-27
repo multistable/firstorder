@@ -26,7 +26,7 @@ A file that can carry a comment says its origin in a line at its head: "unchange
 
 ## This product's own
 
-`README.md`, `ORIGIN.md` and `AGENTS.md`; `ui/design-system/components/additions.css`; the leaves `foundations/range.md`, `patterns/agent.md`, `patterns/lists.md`, `patterns/attention.md`, `patterns/track.md`, `patterns/trace.md`, `patterns/comments.md`, `patterns/over.md` and `patterns/plan.md`; `ui/tools/src/additions.ts`, `ui/tools/draw.ts`, `ui/tools/src/draw/`, `ui/tools/tests/additions.test.ts`, `ui/tools/tests/canvas.test.ts`, `ui/tools/tests/draw.test.ts` and `ui/tools/tests/helpers/canvas.ts`; and the canvas `ui/design-system/canvases/additions/`, which `draw.ts` writes.
+`README.md`, `ORIGIN.md` and `AGENTS.md`; `ui/design-system/components/additions.css`; the leaves `foundations/range.md`, `patterns/agent.md`, `patterns/lists.md`, `patterns/attention.md`, `patterns/track.md`, `patterns/trace.md`, `patterns/comments.md`, `patterns/over.md` and `patterns/plan.md`; `ui/tools/src/additions.ts`, `ui/tools/draw.ts`, `ui/tools/src/draw/`, `ui/tools/tests/additions.test.ts`, `ui/tools/tests/canvas.test.ts` and `ui/tools/tests/helpers/canvas.ts`; and the canvas `ui/design-system/canvases/additions/`, which `draw.ts` writes.
 
 ## What this repository changed
 
