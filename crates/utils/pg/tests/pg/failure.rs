@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use firstorder_pg::{Database, Failure, Misfit, Reading, Unfit, Unmigrated};
 
-use crate::{fresh, marks};
+use crate::{fresh, fresh_with, marks};
 
 /// Runs `statement` in a new transaction of `database`, and returns its failure.
 async fn failure_of(database: &Database, statement: &'static str) -> Option<Failure> {
@@ -78,6 +78,40 @@ async fn a_transaction_idle_for_too_long_is_lost_at_its_next_use() {
     test.remove().await.unwrap();
 
     assert_eq!(failure, Some(Failure::Lost));
+}
+
+/// A transaction that ran for longer than its role's limit is lost, at the statement that the server ended and at `finish`.
+///
+/// Scenario: a role that a test names is given a limit of 500 ms on each of its transactions; a transaction of that role sleeps on the server for 2 s, and is then finished.
+///
+/// Expected behavior:
+/// - the server ends the sleep with its code for a transaction that ran too long, `25P04`;
+/// - that failure is `Failure::Lost`;
+/// - `finish` fails as `Failure::Lost`.
+#[tokio::test]
+async fn a_transaction_that_ran_past_its_roles_limit_is_lost() {
+    let role = "firstorder_test_bound";
+    let test = fresh_with(Duration::from_secs(1), Duration::from_secs(10), &[role])
+        .await
+        .unwrap();
+    let limit = Duration::from_millis(500);
+    let limited = test.as_role_within(role, limit).await.unwrap().unwrap();
+
+    let mut long = limited.begin().await.unwrap();
+    let ended = sqlx::query("SELECT pg_sleep(2)")
+        .execute(long.connection())
+        .await
+        .err()
+        .unwrap();
+    let finished = long.finish().await;
+    test.remove().await.unwrap();
+
+    let code = ended
+        .as_database_error()
+        .and_then(sqlx::error::DatabaseError::code);
+    assert_eq!(code.as_deref(), Some("25P04"));
+    assert_eq!(Failure::of(&ended), Failure::Lost);
+    assert_eq!(finished, Err(Failure::Lost));
 }
 
 /// A transaction whose session the server ended is lost, at its next statement and at `finish`, and keeps nothing.

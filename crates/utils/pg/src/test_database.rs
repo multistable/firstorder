@@ -19,7 +19,7 @@ mod not_made;
 mod roles;
 
 pub use not_made::{NotMade, Unmade};
-use roles::reached;
+use roles::{limited, reached};
 
 /// The variable that names the tests' server: its maintenance database, as a superuser.
 const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
@@ -180,6 +180,28 @@ impl TestDatabase {
                 None => address,
             },
         ))
+    }
+
+    /// Sets how long each transaction of the role `role` may run in this database, `timeout`, and returns the database as that role takes it, as [`TestDatabase::as_role`] does. None, with nothing set, for a role that the test database was not made with, and for the migrations' database role and the tests' superuser, though it was made with them: a role has no such limit until this sets it.
+    ///
+    /// The server ends the session of a transaction that runs past the limit, which is [`Failure::Lost`] and keeps nothing. The limit is the role's own setting, Postgres's `transaction_timeout`, in whole milliseconds as [`Timeouts`] are written, zero for no limit: a connection takes it as it opens, so one that was opened before this call keeps none, and a session can lift its own.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, where the limit could not be set, as where it is longer than Postgres allows.
+    pub async fn as_role_within(
+        &self,
+        role: &str,
+        timeout: Duration,
+    ) -> Result<Option<Database>, Failure> {
+        if [OWNER, self.server.get_username()].contains(&role) {
+            return Ok(None);
+        }
+        let Some(database) = self.as_role(role) else {
+            return Ok(None);
+        };
+        limited(&self.superuser, &self.name, role, timeout).await?;
+        Ok(Some(database))
     }
 
     /// Returns the database as the tests' superuser takes it, whom no rule binds, each connection set at its start as the test database's timeouts say: for a fault that a test plants, and for nothing that a store does.

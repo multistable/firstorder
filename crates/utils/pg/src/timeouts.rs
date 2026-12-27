@@ -26,6 +26,6 @@ impl Timeouts {
 }
 
 /// Returns `duration` in whole milliseconds, rounded up from its nanoseconds, so that no time above zero becomes zero, which Postgres reads as no limit.
-fn milliseconds(duration: Duration) -> String {
+pub(crate) fn milliseconds(duration: Duration) -> String {
     format!("{}ms", duration.as_nanos().div_ceil(1_000_000))
 }

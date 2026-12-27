@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The roles that reach a test database: how the server comes to hold them, and what each is set to there.
 
+use std::time::Duration;
+
 use sqlx::{AssertSqlSafe, PgConnection};
 
 use super::OWNER;
-use crate::Timeouts;
+use crate::timeouts::milliseconds;
+use crate::{Database, Failure, Timeouts};
 
 /// The lock that a maker of a test database holds on the tests' server while it makes the tests' roles where they are not, and sets their password and their settings: two makers that changed one role's row at once would fail the second. Each takes it on the server's maintenance database, in the one transaction of its statements, since an advisory lock is its database's own.
 const ROLES_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtext('firstorder_test_roles'))";
@@ -59,6 +62,25 @@ pub(super) async fn reached(
         .execute(maintenance)
         .await?;
     Ok(())
+}
+
+/// Sets how long a transaction of `role` in the test database `name` may run, as that role's own setting there, by a transaction of `superuser`. It takes no lock, since the setting is a row of that role in that database alone.
+pub(super) async fn limited(
+    superuser: &Database,
+    name: &str,
+    role: &str,
+    timeout: Duration,
+) -> Result<(), Failure> {
+    let mut setting = superuser.begin().await?;
+    sqlx::raw_sql(AssertSqlSafe(format!(
+        "ALTER ROLE {} IN DATABASE {name} SET transaction_timeout = '{}'",
+        identifier(role),
+        milliseconds(timeout)
+    )))
+    .execute(setting.connection())
+    .await
+    .map_err(|error| Failure::of(&error))?;
+    setting.finish().await
 }
 
 /// Returns `role` as an identifier of SQL, quoted, its quotes doubled.
