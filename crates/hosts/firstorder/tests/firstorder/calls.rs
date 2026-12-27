@@ -233,7 +233,7 @@ pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
 }
 
 /// Returns the status and the JSON of the answer `text`, which must be whole.
-fn parsed(text: &str) -> (u16, Value) {
+pub(crate) fn parsed(text: &str) -> (u16, Value) {
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
     let (_, body) = text.split_once("\r\n\r\n").unwrap();
     (status, serde_json::from_str(body).unwrap())
