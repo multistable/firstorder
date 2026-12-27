@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program's one logger: each log line one JSON object on the writer that `main` hands it, standard error, of the program's own targets at `warn` and above, unless `FIRSTORDER_LOG` says which targets and levels, and of a dependency only where it names the dependency's target, since a dependency's lines are its own words. Each span that the same filter admits is written as one line too, when it closes. The log lines of what the engine tells are in `engine`.
+//! The program's one logger: each log line one JSON object on the writer that `main` hands it, standard error, of the program's own targets at `warn` and above, unless `FIRSTORDER_LOG` says which targets and levels, and of a dependency only where it names the dependency's target, since a dependency's lines are its own words. Each span that the same filter admits is written as one line too, when it closes, and a panic, of whatever crate and of any command, is one line too, in the place of the language's own words. The log lines of what the engine tells are in `engine`.
 
 mod engine;
 
 pub(crate) use engine::told;
 
 use std::ffi::OsString;
+use std::panic::{Location, PanicHookInfo};
 
 use cli::LOG_VARIABLE;
 use tracing::Subscriber;
@@ -18,7 +19,7 @@ use tracing_subscriber::layer::SubscriberExt as _;
 /// The opening of the program's own targets: the program's package's name, with which the name of each crate of the workspace, and so its module path, opens.
 const OURS: &str = env!("CARGO_PKG_NAME");
 
-/// Sets up the program's one logger, for the whole program and once, writing to what `writer` makes, and filtered as `given`, the value of [`LOG_VARIABLE`] where it is set, says. A value that is no text, or that [`filter`] does not read, leaves the default in force, and is told by one log line that names the variable and not the value, which may be anything.
+/// Sets up the program's one logger, for the whole program and once, writing to what `writer` makes, and filtered as `given`, the value of [`LOG_VARIABLE`] where it is set, says. A value that is no text, or that [`filter`] does not read, leaves the default in force, and is told by one log line that names the variable and not the value, which may be anything. From then on a panic is one log line, as [`panicked`] writes it, and the language prints nothing of it.
 pub(crate) fn set_up<W>(given: Option<OsString>, writer: W)
 where
     W: for<'a> MakeWriter<'a> + Send + Sync + 'static,
@@ -26,6 +27,8 @@ where
     let (filter, unread) = filter(given);
     // The program sets up its logger here alone, before anything logs, so that no other is ever set and none is refused.
     let _ = tracing::subscriber::set_global_default(subscriber(filter, writer));
+    // The hook that stood before, the language's own, prints the panic's message, so it is not called.
+    std::panic::set_hook(Box::new(panicked));
     if unread {
         tracing::warn!(
             event = "logging.unread",
@@ -33,6 +36,16 @@ where
             variable = LOG_VARIABLE
         );
     }
+}
+
+/// Writes the log line of a panic, whether something catches it or not: at `error`, since a panic is always the program's own fault, for a person to mend; with the file and the line where it began, as the compiler names them. It holds nothing of the panic's message, which may hold a value from outside, and no trace. It names no organisation and no card, which a panic does not say, and no outcome, since what the panic ends is said by whoever catches it, as the engine's own line says that a card was not advanced.
+fn panicked(panic: &PanicHookInfo<'_>) {
+    let place = panic.location();
+    tracing::error!(
+        event = "program.panicked",
+        file = place.map(Location::file),
+        line = place.map(Location::line)
+    );
 }
 
 /// Returns the filter that `given` says, and whether it was unread: the one that [`read`] makes of it, else the default, the program's own targets at `warn` and above, and no dependency's. No value, and an empty one or one of spaces alone, is the default, and not unread.
