@@ -14,6 +14,10 @@ mod refusals;
 mod serve;
 mod tables;
 
+/// What a logger writes, kept in a test's memory: one file, which every test that reads log lines reaches.
+#[cfg(test)]
+#[path = "../../../utils/pg/tests/shared/captured.rs"]
+mod captured;
 /// A test database's whole address, as the program's own tests give it to the program: one file, which each of them reaches here.
 #[cfg(test)]
 #[path = "../tests/shared/handed.rs"]

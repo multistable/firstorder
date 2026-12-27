@@ -3,6 +3,10 @@
 
 #[cfg(test)]
 mod bearer;
+/// What a logger writes, kept in a test's memory: one file, which every test that reads log lines reaches.
+#[cfg(test)]
+#[path = "../../../../../utils/pg/tests/shared/captured.rs"]
+mod captured;
 #[cfg(test)]
 mod check;
 #[cfg(test)]
