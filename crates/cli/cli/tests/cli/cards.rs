@@ -7,10 +7,10 @@ mod sent;
 
 use client::testing::{Answering, response};
 use client::{Filed, Stop, found};
-use firstorder_cli::{COMMANDS, Program, takes};
+use firstorder_cli::{COMMANDS, Command, Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
-use wire::{Code, Envelope, Sample};
+use wire::{Code, Effect, Envelope, Sample};
 
 use firstorder_cli::testing::{answered_json, describe_action, next_lines, program, words};
 
@@ -389,18 +389,22 @@ fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
     );
 }
 
-/// What a card command writes cannot be undone. No command of the list takes a card or a link away, and a move may accept, decline or withdraw its card or give it an engineer, which a move back leaves standing.
+/// What a card command writes cannot be undone: no later command always puts it back whole. No command of the list takes a card or a link away, and a move may accept, decline or withdraw its card or give it an engineer, which a move back leaves standing. An edit may give a card its first type, and an assignment its first engineer, and no command takes either away; a hand back gives a card to the program alone, and a take to its caller alone, whoever held it before; a reopen takes a closed card to working or intake, whichever role it left, and a move back to its role puts it back, but may give an engineer to a card that had none; and a card closed again after a reopen is closed at a new time. The program's test of a served card shows the edit's, and where a reopen takes a closed card.
 ///
-/// Scenario: the card commands that write, `card create`, `card move` and `card link`, are found among every command.
+/// Scenario: each command of the list whose words open with `card`, and whose effect is not that it reads, is read for whether it declares that it can be undone.
 ///
 /// Expected behavior:
+/// - there is one at least;
 /// - each declares that what it does cannot be undone.
 #[test]
 fn what_a_card_command_writes_cannot_be_undone() {
-    let undone = ["card create", "card move", "card link"].map(|words| {
-        let command = COMMANDS.iter().find(|command| command.words == words);
-        command.map(|command| command.reversible)
-    });
+    let writing: Vec<&Command> = COMMANDS
+        .iter()
+        .filter(|command| command.words.starts_with("card ") && command.effect != Effect::Reads)
+        .collect();
 
-    assert_eq!(undone, [Some(false); 3]);
+    assert!(!writing.is_empty());
+    for command in writing {
+        assert!(!command.reversible, "{}", command.words);
+    }
 }
