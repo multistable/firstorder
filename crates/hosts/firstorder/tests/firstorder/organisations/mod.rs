@@ -312,6 +312,43 @@ async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_
     assert!(listed.is_empty(), "{listed:?}");
 }
 
+/// `org list` lists a hundred organisations at most, and names the last of them only where the database keeps one more.
+///
+/// Scenario: on a database that `migrate` brought to the tables, 101 organisations, `org-100` to `org-200`, are kept by hand; `org list` is run, and then `org list --after org-100`, after which 100 are left.
+///
+/// Expected behavior:
+/// - each exits 0 and lists 100: the first from `org-100` to `org-199`, and the second from `org-101` to `org-200`;
+/// - the first alone names its last, `org-199`, to list from.
+#[tokio::test]
+async fn a_list_that_is_cut_names_its_last_and_a_whole_one_does_not() {
+    let test = empty().await;
+    let (migrated, _) = migrate(&test, "many", &[]);
+    test.kept(
+        "INSERT INTO organisations (id, made)
+        SELECT 'org-' || n, now() FROM generate_series(100, 200) AS n",
+    )
+    .await
+    .unwrap();
+
+    let cut = answered(&test, &["org", "list"], ORG_LIST);
+    let whole = answered(&test, &["org", "list", "--after", "org-100"], ORG_LIST);
+    test.remove().await.unwrap();
+
+    assert_eq!(migrated, Some(0));
+    for ((exit, answer), first, last, after) in [
+        (cut, "org-100", "org-199", json!("org-199")),
+        (whole, "org-101", "org-200", Value::Null),
+    ] {
+        let listed = answer["result"]["organisations"].as_array().unwrap();
+        assert_eq!((exit, listed.len()), (Some(0), 100), "{answer}");
+        assert_eq!(
+            (&listed[0]["id"], &listed[99]["id"]),
+            (&json!(first), &json!(last))
+        );
+        assert_eq!(answer["result"]["after"], after);
+    }
+}
+
 /// An organisation whose last row fails keeps nothing: neither its row nor its log, so that the same command makes it whole once the cause is gone.
 ///
 /// Scenario: on a database that `migrate` brought to the tables, a constraint is planted that refuses the engine's place, the last row of a making; `org create acme` is run; the constraint is taken away, and it is run again.
