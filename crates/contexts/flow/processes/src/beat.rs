@@ -66,12 +66,12 @@ pub struct Worked {
     pub rested: Option<(CardId, Failed)>,
 }
 
-/// Why a card was not advanced, and what the engine kept of it: its look or its advance failed, or its step panicked, which keeps nothing itself, and a unit of its own then kept the failure.
+/// Why a card was not advanced, and what the engine kept of it: its look or its advance failed, or its step panicked, which keeps nothing itself, but that a connection lost while the advance's unit finishes leaves it unknown whether that unit was kept; and a unit of its own then kept the failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotAdvanced {
     /// The failure of the look or of the advance, or that the card's step panicked.
     pub failure: Failure,
-    /// What keeping it answered: since when the card has failed, and the card is tried again after as long; or that the lease is another's, which ends the beat; or the failure of the unit that was to keep it, and the card stays due as it was.
+    /// What keeping it answered: since when the card has failed, and the card is tried again after as long; or that the lease is another's, which ends the beat; or the failure of the unit that was to keep it, and the card stays due, and failing since, as it was, but where the connection was lost while that unit finished, which leaves it unknown whether the unit was kept.
     pub kept: Result<Failing, Failure>,
 }
 

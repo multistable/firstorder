@@ -56,7 +56,7 @@ pub(crate) fn takes(asked: &Asked<'_>) -> bool {
     reading(&FORM, asked.rest).is_ok()
 }
 
-/// Answers the listing that `asked` asks of `list`: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`Listing::MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are.
+/// Answers the listing that `asked` asks of `list`, `--help` among its words or not: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`Listing::MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are.
 pub(crate) fn answer(list: &[Command], asked: &Asked<'_>) -> Envelope<Listing> {
     let words = asked.group.join(" ");
     let line = if words.is_empty() {
@@ -105,8 +105,20 @@ pub(crate) fn program() -> NextAction {
     )
 }
 
+/// Returns whether `words` are a group's of `list`.
+pub(crate) fn holds(list: &[Command], words: &[&str]) -> bool {
+    !words.is_empty() && !entries(list, words).is_empty()
+}
+
+/// Returns the group of `list` that holds `command`, listed, as a next action; none where the command stands beside the groups.
+pub(crate) fn group_of(list: &[Command], command: &Command) -> Option<NextAction> {
+    let mut words: Vec<&str> = command.words.split(' ').collect();
+    words.pop();
+    holds(list, &words).then(|| of(&words.join(" ")))
+}
+
 /// Returns the group of the words `words`, listed, as a next action.
-fn of(words: &str) -> NextAction {
+pub(crate) fn of(words: &str) -> NextAction {
     NextAction::literal(
         &format!("{PROGRAM} {words}"),
         &format!("List each command of `{words}`, the lowest level first."),

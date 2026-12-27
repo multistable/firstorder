@@ -161,7 +161,7 @@ async fn a_command_that_makes_a_card_is_not_acted_in_a_callers_unit() {
 }
 
 /// Returns a split into the cards numbered `pieces`.
-fn split(pieces: &[u8]) -> Command {
+pub(crate) fn split(pieces: &[u8]) -> Command {
     Command::Split(Split {
         pieces: pieces
             .iter()
