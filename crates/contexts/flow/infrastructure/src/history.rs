@@ -20,7 +20,7 @@ pub async fn fits(database: &Database) -> Result<Fit, Failure> {
         .map_err(unmigrated)
 }
 
-/// Runs each migration of the flow, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again; a history that holds later migrations than these, which a newer release ran, is left as it is. The migrations put a row rule on the flow's tables that carry an organisation, for the database roles of `roles`, the callers' and the platform's, and grant the platform's what it may do of the flow's tables, and the callers' nothing, as the flow's page states it. A server that runs as one role, as the migrations' database role, names that role for both, as the role that its database names.
+/// Runs each migration of the flow, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again; a history that holds later migrations than these, which a newer release ran, is left as it is. The migrations put a row rule on the flow's tables that carry an organisation, for the database roles of `roles`, the callers' and the platform's, and grant each of the two what its calls need of the flow's tables, and nothing else, as the flow's page states it. A server that runs as one role, as the migrations' database role, names that role for both, as the role that its database names.
 ///
 /// # Errors
 ///

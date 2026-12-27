@@ -85,7 +85,7 @@ fn an_attempt_that_ended_is_held_until_its_removal() {
     suite::an_attempt_that_ended_is_held_until_its_removal(&InMemory::default());
 }
 
-/// Of a start that failed the pool holds nothing, and the same claim can be started afterwards.
+/// Of an attempt that it did not hold, the pool holds nothing once its start failed, and the same claim can be started afterwards.
 ///
 /// Scenario: the suite's clause of that name, on the launcher in memory.
 ///

@@ -8,6 +8,8 @@ mod failing;
 mod given;
 mod lease;
 mod order;
+mod pools;
+mod pools_apart;
 mod stores;
 mod waits;
 
@@ -27,7 +29,7 @@ pub use failing::{
     a_card_keeps_since_when_it_failed_beside_when_it_is_due,
     a_due_time_kept_clears_since_when_the_card_failed,
 };
-pub use given::{ORGANISATION, at, card, lease};
+pub use given::{ORGANISATION, at, by_token, card, lease, runner};
 pub use lease::{
     a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before,
     a_leases_number_is_never_given_twice,
@@ -35,6 +37,15 @@ pub use lease::{
     of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed,
 };
 pub use order::a_call_out_of_the_units_order_is_misused;
+pub use pools::{
+    a_pause_is_kept_whole_until_it_is_resumed, a_pool_is_kept_once_by_its_id,
+    a_second_unit_waits_for_the_pools_locks, the_runner_kept_last_is_its_pools_active_one,
+};
+pub use pools_apart::{
+    a_call_of_the_pools_out_of_order_is_misused,
+    a_unit_that_is_not_the_pools_organisations_is_misused,
+    one_pools_id_is_kept_in_each_of_two_organisations_apart,
+};
 pub use stores::Stores;
 pub use waits::{
     a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers,
