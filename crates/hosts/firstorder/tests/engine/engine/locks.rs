@@ -8,8 +8,8 @@ use access_infrastructure::PostgresStore as AccessStore;
 use access_ports::Store as _;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{Arrival, ArrivalKind, ArrivalNumber, Inbox as _, Store as _};
-use flow_infrastructure::PostgresStore as FlowStore;
-use flow_ports::Store as _;
+use flow_infrastructure::{PostgresPools, PostgresStore as FlowStore};
+use flow_ports::{Pools as _, Store as _};
 use pg::Transaction;
 use wire::Sample;
 use wire::board::{ActorId, Command, CommandKey, Receipt};
@@ -33,6 +33,10 @@ enum Call {
     LockGrants,
     /// Access's: locks the tokens.
     Live,
+    /// The flow's: locks a pool's row.
+    LockPool,
+    /// The flow's: locks the organisation's row.
+    LockOrganisation,
     /// The flow's: locks the fleet, and fences the unit.
     Fence,
     /// The board's: reads the unit's time.
@@ -63,13 +67,15 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
 }
 
 /// One call for each step, in the order that the board's port states. A card's step has another call, the board's `lock_if_free`, which the board's suite holds.
-const ORDER: [Step; 12] = [
+const ORDER: [Step; 14] = [
     step(Call::KeepPolicy, "keep_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
     step(Call::LockBoard, "lock_board", &[]),
     step(Call::Lock, "lock", &[]),
     step(Call::LockGrants, "lock_grants", &[]),
     step(Call::Live, "live", &[]),
+    step(Call::LockPool, "lock_pool", &[]),
+    step(Call::LockOrganisation, "lock_organisation", &[]),
     step(Call::Fence, "fence", &[]),
     step(Call::Now, "now", &[]),
     step(Call::KeepArrivals, "keep_arrivals", &[]),
@@ -139,6 +145,8 @@ struct Stores {
     access: AccessStore,
     /// The flow's.
     flow: FlowStore,
+    /// The flow's, of the pools.
+    pools: PostgresPools,
     /// The lease that a unit is fenced for.
     lease: LeaseNumber,
 }
@@ -155,6 +163,7 @@ impl Stores {
             board,
             access: both.access(),
             flow: both.flow(),
+            pools: both.pools(),
             lease,
         }
     }
@@ -170,6 +179,13 @@ impl Stores {
             Call::Lock => self.board.lock(unit, card(1)).await?.0,
             Call::LockGrants => self.access.lock_grants(unit).await?,
             Call::Live => self.access.live(unit, &[]).await?.0,
+            Call::LockPool => {
+                self.pools
+                    .lock_pool(unit, &"main".parse().unwrap())
+                    .await?
+                    .0
+            }
+            Call::LockOrganisation => self.pools.lock_organisation(unit).await?.0,
             Call::Fence => self.flow.fence(unit, self.lease).await?,
             Call::Now => self.board.now(unit).await?.0,
             Call::KeepArrivals => self.board.keep_arrivals(unit, &[arrival()]).await?,
@@ -234,7 +250,7 @@ fn arrival() -> Arrival {
 
 /// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
 ///
-/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card 1, the grants and the tokens, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card 1, the grants, the tokens, a pool and the organisation's row, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;

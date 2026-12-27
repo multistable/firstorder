@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pools (org, id, slots, issuer, subject)\n            VALUES ($1, $2, json_build_object('build', $3::int, 'investigate', $4::int), $5, $6)\n            ON CONFLICT (org, id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "764f2d55a17b9a124ba54b21af64074ba93d129140d1928eaa9b9e665aba9a9b"
+}

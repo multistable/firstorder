@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since, paused_by, paused_why\n        FROM organisation_flow WHERE org = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "since",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "paused_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "organisation_flow",
+            "name": "paused_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "paused_why",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organisation_flow",
+            "name": "paused_why"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "ddd5c6ad639de37e1b4f830065a9283f6ff7fec4f49787e98a8bcff844d15f9b"
+}
