@@ -43,7 +43,7 @@ export function frameBoard(): Board {
       ),
       named(
         "a press as quiet link text, each in a line of its own: and N more, all of a list, what landed",
-        `${quietLink("and 3 more", "more", false)}${quietLink("All 6\u00a0projects", "page-projects")}${quietLink("18 landed", "delivered")}`,
+        `${quietLink("and 3 more", "more", false)}${quietLink("All 6\u00A0projects", "page-projects")}${quietLink("18 landed", "delivered")}`,
       ),
       named(
         phone ? "More on a phone: link text" : "More at a desk: the kit's quiet button",
@@ -84,7 +84,7 @@ function pieceHead(piece: Held, more: string, phone: boolean): string {
   const acts = phone
     ? more
     : `<button class="k-button k-button--quiet k-button--small" type="button">Pause</button><button class="k-button k-button--quiet k-button--small" type="button">Take over</button>${more}`;
-  return `<div class="row" style="justify-content: space-between; flex-wrap: nowrap; align-items: flex-start"><p class="k-text-m" style="margin: 0"><span class="k-mono-key">${idsHeld(piece.key)}</span>\u00a0· ${esc(piece.title)}</p><span class="row" style="flex-wrap: nowrap">${acts}</span></div>`;
+  return `<div class="row" style="justify-content: space-between; flex-wrap: nowrap; align-items: flex-start"><p class="k-text-m" style="margin: 0"><span class="k-mono-key">${idsHeld(piece.key)}</span>\u00A0· ${esc(piece.title)}</p><span class="row" style="flex-wrap: nowrap">${acts}</span></div>`;
 }
 
 /** What search finds for "sess" in Orchard's one list: two pieces, no plan and no project. */

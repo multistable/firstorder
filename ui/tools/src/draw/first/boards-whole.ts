@@ -1,8 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
-// This product's own, beside kinegraph's tools (ORIGIN.md). Board 19: what the system holds and the first
-// release does not draw.
-import { type Board, esc, section } from "../html.ts";
-import { two } from "../second.ts";
+// This product's own, beside kinegraph's tools (ORIGIN.md). The canvas's two boards of the whole system:
+// every addition of the first release once (00), and what that release does not draw (19).
+import { type Board, esc, everywhere, grid, PHONE, section, zone } from "../html.ts";
+import { measure, meter } from "../parts.ts";
+import { link } from "../parts-record.ts";
+import { askNow, asksNow } from "./ask.ts";
+import { boardNow } from "./board.ts";
+import { questionAsk } from "./boards-asks.ts";
+import { boardHead, columnsOf, VIEWER } from "./boards-tile.ts";
+
+/** Board 00: every addition of the first release once, in its commonest state. */
+export function overviewBoard(): Board {
+  const drawn = everywhere((width) =>
+    [
+      zone(),
+      // Needs you, one ask by the one pattern
+      asksNow([askNow(questionAsk(), width <= PHONE)]),
+      // Orchard's board, one plan's pieces: its head, with what landed at its end, and its four columns
+      boardHead(false, width <= PHONE),
+      boardNow(columnsOf("signIn"), VIEWER, width <= PHONE, "working"),
+      grid(width, 2, [
+        measure(meter(35, 0, 80), "$880 of $2,500"),
+        measure(meter(100, 0, 33), "6 h, 4 h past its 2 h"),
+      ]),
+      `<p class="k-text-m">Waits on ${link("OR-129", "piece-OR-129")}'s sign-off.</p>`,
+    ].join(""),
+  );
+  return {
+    file: "00-overview.dc.html",
+    title: "00 · Overview",
+    heading: "Additions to the system",
+    sub: "Every addition once, in its commonest state, at 1440 and 390, light and dark.",
+    body: section(
+      "every addition of the first release once: of Needs you, one ask; Orchard's board of four columns, one plan's pieces, its filter, what landed at its head's end; two meters; a link",
+      "boards 01a to 09, 11, 18, 20 and 21; what is set aside, board 19",
+      drawn,
+    ),
+  };
+}
 
 /**
  * The additions of the system's own that no screen of the first release draws: each its parts or its

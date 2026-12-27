@@ -57,9 +57,9 @@ export function questionAsk(out = false): AskNow {
   };
 }
 
-/** Board 04: an ask, the one pattern of every page. */
-export function asksBoard(): Board {
-  const pattern = everywhere((width) => {
+/** Returns an ask on Overview and on its thing's own page. */
+function onEachPage(): string {
+  return everywhere((width) => {
     const phone = width <= PHONE;
     const signOff: AskNow = {
       thing: askedPiece(PIECES.signOff),
@@ -81,7 +81,11 @@ export function asksBoard(): Board {
       ),
     ].join("");
   });
-  const answers = everywhere((width) => {
+}
+
+/** Returns an ask's answers: off, one that takes a value, and one that is a command. */
+function itsAnswers(): string {
+  return everywhere((width) => {
     const phone = width <= PHONE;
     const budget: AskNow = {
       thing: `<a class="k-link" href="#plan">${esc(PLANS.billing.name)}</a>`,
@@ -115,6 +119,10 @@ export function asksBoard(): Board {
       ),
     ].join("");
   });
+}
+
+/** Board 04: an ask, the one pattern of every page. */
+export function asksBoard(): Board {
   return {
     file: "04-needs-you.dc.html",
     title: "04 · An ask",
@@ -124,12 +132,12 @@ export function asksBoard(): Board {
       section(
         "the one pattern, on Overview and on the thing's own page; 1440 and 390, light and dark",
         "DS-ATTN-001, DS-ATTN-002",
-        pattern,
+        onEachPage(),
       ),
       section(
         "its answers off, an answer that takes a value, a command to copy; 1440 and 390, light and dark",
         "DS-ATTN-002, DS-COND-001",
-        answers,
+        itsAnswers(),
       ),
       section(
         "the second step: one sentence, a reason where one is taken, the act in red, Cancel; 1440 and 390, light and dark",
@@ -142,9 +150,9 @@ export function asksBoard(): Board {
 
 // ── A short form, and a value shown once ──────────────────────────────────────────────────────
 
-/** Board 20: a short form where its press stood, a field's help line, and a value shown once. */
-export function formsBoard(): Board {
-  const forms = everywhere((width) => {
+/** Returns the short forms, each where its press stood. */
+function shortForms(): string {
+  return everywhere((width) => {
     const phone = width <= PHONE;
     return [
       zone(),
@@ -212,7 +220,11 @@ export function formsBoard(): Board {
       ),
     ].join("");
   });
-  const once = everywhere((width) => {
+}
+
+/** Returns the values shown once. */
+function shownOnce(): string {
+  return everywhere((width) => {
     const phone = width <= PHONE;
     return [
       zone(),
@@ -234,6 +246,10 @@ export function formsBoard(): Board {
       ),
     ].join("");
   });
+}
+
+/** Board 20: a short form where its press stood, a field's help line, and a value shown once. */
+export function formsBoard(): Board {
   return {
     file: "20-forms.dc.html",
     title: "20 · A short form, and a value shown once",
@@ -243,12 +259,12 @@ export function formsBoard(): Board {
       section(
         "a short form: its title, its fields, its act and Cancel; a field's help line; 1440 and 390, light and dark",
         "DS-KIT-004",
-        forms,
+        shortForms(),
       ),
       section(
         "a value shown once: the sentence, the value, Copy; 1440 and 390, light and dark",
         "DS-KIT-009",
-        once,
+        shownOnce(),
       ),
     ].join(""),
   };

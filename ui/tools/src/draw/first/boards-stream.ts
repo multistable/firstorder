@@ -63,13 +63,13 @@ function opened(phone: boolean): string {
         `<span class="k-terminal-line k-mono-s" style="white-space: pre">${esc(line)}</span>`,
     )
     .join("");
-  const terminal = `<div class="k-terminal" style="overflow-x: auto"><div class="k-terminal-head k-mono-s"><span>$ make test-sessions</span><span><b>exit\u00a01</b></span></div><button class="k-button k-button--small k-button--quiet k-terminal-more" type="button">212 lines before</button>${lines}</div>`;
+  const terminal = `<div class="k-terminal" style="overflow-x: auto"><div class="k-terminal-head k-mono-s"><span>$ make test-sessions</span><span><b>exit\u00A01</b></span></div><button class="k-button k-button--small k-button--quiet k-terminal-more" type="button">212 lines before</button>${lines}</div>`;
   return `<div class="k-event-open"${phone ? ' style="padding-left: var(--space-8)"' : ""}>${terminal}</div>`;
 }
 
 /** Board 12a: a piece's stream, in Activity and on the trace. */
 export function traceBoard(): Board {
-  const activity = everywhere((width) =>
+  const activity = everywhere(() =>
     [
       zone(),
       named(

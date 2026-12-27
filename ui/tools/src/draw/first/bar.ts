@@ -30,9 +30,9 @@ export function barNow(
       ? '<button class="k-tab" type="button">Search</button>'
       : '<button class="k-input" type="button" aria-keyshortcuts="Meta+K"><span class="k-text-s" style="color:var(--ink-muted)">Search</span><kbd class="k-kbd">⌘K</kbd></button>');
   const settings = `<a class="k-tab" href="#page-settings"${at === "settings" ? ' aria-current="page"' : ""}>Settings</a>`;
-  const mark =
+  const reader =
     o.menu === undefined ? personMark(person) : floated(personMark(person), o.menu, "end");
-  const top = `<span class="row"><span class="k-mono-title">${esc(organisation)}</span><span style="flex: 1 1 0; min-width: 0"></span>${search}${settings}${mark}</span>`;
+  const top = `<span class="row"><span class="k-mono-title">${esc(organisation)}</span><span style="flex: 1 1 0; min-width: 0"></span>${search}${settings}${reader}</span>`;
   const place = (where: Place, said: string): string =>
     `<a class="k-tab" href="#page-${where}" aria-selected="${at === where}">${said}</a>`;
   return `<header class="line col">${top}<nav class="k-tabs" aria-label="Places">${place("overview", "Overview")}${place("projects", "Projects")}</nav>${(o.lines ?? []).join("")}</header>`;
@@ -55,7 +55,7 @@ export function barLine(said: readonly string[], act: string | undefined, phone:
     act === undefined
       ? ""
       : `<button class="k-button k-button--quiet${phone ? "" : " k-button--small"}" type="button">${esc(act)}</button>`;
-  return `<div class="row" role="status"><span class="k-text-s" style="flex: 1 1 0; min-width: 0; color: var(--ink-muted)">${facts(said.map(esc))}</span>${button}</div>`;
+  return `<div class="row" role="status"><span class="k-text-s" style="flex: 1 1 0; min-width: 0; color: var(--ink-muted)">${facts(said.map((one) => esc(one)))}</span>${button}</div>`;
 }
 
 /** Returns the first moment of a page, before its first read: the one quiet word under the bar. */
@@ -158,6 +158,13 @@ function withHit(whole: string, typed: string): string {
     : `${esc(whole.slice(0, at))}<mark class="k-entry-hit">${esc(whole.slice(at, at + typed.length))}</mark>${esc(whole.slice(at + typed.length))}`;
 }
 
+/** Returns a group of what search found, its rows under its caption; nothing where it has none. */
+function group(caption: string, rows: readonly string[]): string {
+  return rows.length === 0
+    ? ""
+    : `<div class="col"><h3 class="k-caption" style="margin: 0">${caption}</h3><div class="k-entries" role="listbox" aria-label="${caption}">${rows.join("")}</div></div>`;
+}
+
 /** Returns what search found, in up to three short groups under their captions, each row an entry that opens its page, the first selected, no mark; nothing found, one quiet line. */
 export function foundNow(found: Found, typed: string): string {
   let first = true;
@@ -166,10 +173,6 @@ export function foundNow(found: Found, typed: string): string {
     first = false;
     return `<a class="k-entry${selected ? " k-entry--selected" : ""}" href="#page" role="option" aria-selected="${selected}"><span></span><span class="k-text-s">${inner}</span><span class="k-text-s k-entry-kind">${esc(kind)}</span></a>`;
   };
-  const group = (caption: string, rows: readonly string[]): string =>
-    rows.length === 0
-      ? ""
-      : `<div class="col"><h3 class="k-caption" style="margin: 0">${caption}</h3><div class="k-entries" role="listbox" aria-label="${caption}">${rows.join("")}</div></div>`;
   const groups = [
     group(
       "Pieces",

@@ -109,11 +109,14 @@ export interface AskNow {
   readonly takes?: { readonly answer: string; readonly label: string; readonly value: string };
 }
 
+/** Whether a word of a command is a flag. */
+function flag(word: string | undefined): boolean {
+  return word !== undefined && /^--?[a-z]/iu.test(word);
+}
+
 /** Returns a command to copy, in one line of mono that breaks only between its words, each flag held whole with its value. */
 function commandHeld(command: string): string {
   const words = command.split(" ");
-  const flag = (word: string | undefined): boolean =>
-    word !== undefined && /^--?[a-z]/iu.test(word);
   const out: string[] = [];
   for (let at = 0; at < words.length; at += 1) {
     const word = words[at] ?? "";

@@ -10,7 +10,7 @@ import { type Piece } from "../parts.ts";
 export const QUIET = 'style="color:var(--ink-muted)"';
 
 /** A separator held to the words on both sides, for a line that the kit cuts and that holds no run of facts. */
-export const HELD = "\u00a0·\u00a0";
+export const HELD = "\u00A0·\u00A0";
 
 /**
  * Returns a run of facts, which breaks between its facts and never opens a line with its separator:
@@ -58,7 +58,7 @@ export function fourOf(role: Role): Four | null {
 
 /** Returns a person's name, from their initials (`PEOPLE`). */
 export function nameOf(initials: string): string {
-  return PEOPLE[initials as keyof typeof PEOPLE] ?? initials;
+  return Object.entries(PEOPLE).find(([held]) => held === initials)?.[1] ?? initials;
 }
 
 /** Returns whom a piece waits on: the person its wait names, else, in Needs a person, its engineer. */
@@ -126,11 +126,11 @@ export function saidOf(piece: Piece, viewer: string, onBoard: boolean): Said {
     }
   }
   const shape =
-    on !== undefined
-      ? mark("diamond", "person")
-      : piece.live === undefined
+    on === undefined
+      ? piece.live === undefined
         ? ""
-        : mark("half-lit", "running");
+        : mark("half-lit", "running")
+      : mark("diamond", "person");
   return {
     mark: shape,
     words,

@@ -54,6 +54,11 @@ function closes(clock: string, by: string, state: string): string {
   return `<article class="k-tile k-tile--quiet"><span class="k-tile-key">OR-121</span><div class="k-tile-foot"><span>${clock} · 5 of 5</span></div></article><div class="k-outcome-line"><b>dropped</b><span class="k-mono-key">OR-117</span><span class="k-track-who">${by}</span><span class="k-outcome-when">23 Dec 11:20</span></div><div class="k-entry"><span class="k-text-s">remember-me A remember-me box · OR-118</span><span class="k-entry-kind">${state}</span></div>`;
 }
 
+/** Returns a line of what closed as a project's Delivered draws it, OR-117's: how it closed, and by whom. */
+function delivered(how: string, by: string): string {
+  return `<div class="k-outcome-line"><span class="k-outcome-what">${how}<span class="k-mono-key">OR-117</span></span><span class="k-outcome-meta"><span class="k-text-s">by ${by}</span><span class="k-outcome-when">23 Dec 11:20</span></span></div>`;
+}
+
 /** Returns what a check finds in the committed boards, each with its board's path. */
 function faults(check: (source: string) => readonly unknown[]): string[] {
   return COMMITTED.flatMap(({ path, text }) =>
@@ -189,13 +194,11 @@ test("each check of Orchard's list catches the fault planted for it", () => {
   ]);
   expect(untrue(small(closes("landed 20 Dec 14:30", "by RK", "closed")))).toEqual([]);
   // the first release's line: who closed it by name, and a line with no bold word told as landed
-  const line = (how: string, by: string): string =>
-    `<div class="k-outcome-line"><span class="k-outcome-what">${how}<span class="k-mono-key">OR-117</span></span><span class="k-outcome-meta"><span class="k-text-s">by ${by}</span><span class="k-outcome-when">23 Dec 11:20</span></span></div>`;
-  expect(untrue(small(line("<b>dropped</b>", PEOPLE.AM)))).toEqual([
+  expect(untrue(small(delivered("<b>dropped</b>", PEOPLE.AM)))).toEqual([
     "OR-117 dropped 23 Dec 11:20 by AM",
   ]);
-  expect(untrue(small(line("", PEOPLE.RK)))).toEqual(["OR-117 landed 23 Dec 11:20 by RK"]);
-  expect(untrue(small(line("<b>dropped</b>", PEOPLE.RK)))).toEqual([]);
+  expect(untrue(small(delivered("", PEOPLE.RK)))).toEqual(["OR-117 landed 23 Dec 11:20 by RK"]);
+  expect(untrue(small(delivered("<b>dropped</b>", PEOPLE.RK)))).toEqual([]);
   // a count of what closed told another way than the content holds it: the quiet line, a plan's progress, a record's length
   const { done, dropped } = closedCounts();
   const counted = (closedDone: number, landed: number, more: number): string =>

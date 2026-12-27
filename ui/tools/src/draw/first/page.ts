@@ -41,16 +41,16 @@ export function commentNow(c: {
   reaches?: string;
   worked?: { took: string; open: string | null };
 }): string {
-  const mark = `<span class="k-who"><span class="${c.agent === true ? "k-who-agent" : "k-who-person"} k-mono-s">${esc(c.who)}</span></span>`;
+  const face = `<span class="k-who"><span class="${c.agent === true ? "k-who-agent" : "k-who-person"} k-mono-s">${esc(c.who)}</span></span>`;
   const worked =
     c.worked === undefined
       ? ""
       : `<p style="margin: 0"><a class="k-link k-text-s" href="#work" aria-expanded="${c.worked.open !== null}">worked ${esc(c.worked.took)}</a></p>${c.worked.open ?? ""}`;
   const foot =
-    c.reaches !== undefined
-      ? `<span class="k-text-s k-comment-reaches">${esc(c.reaches)}</span>`
-      : worked;
-  return `<article class="k-comment">${mark}<div class="col"><div class="k-comment-head"><span class="k-text-s"><b>${esc(c.name)}</b></span><span class="k-mono-s" ${QUIET}>${esc(c.at)}</span></div><p class="k-text-m" style="margin: 0">${esc(c.words)}</p>${foot}</div></article>`;
+    c.reaches === undefined
+      ? worked
+      : `<span class="k-text-s k-comment-reaches">${esc(c.reaches)}</span>`;
+  return `<article class="k-comment">${face}<div class="col"><div class="k-comment-head"><span class="k-text-s"><b>${esc(c.name)}</b></span><span class="k-mono-s" ${QUIET}>${esc(c.at)}</span></div><p class="k-text-m" style="margin: 0">${esc(c.words)}</p>${foot}</div></article>`;
 }
 
 /** Returns the live line of a plan's stream: the working mark and what its agent does now, in bold, and its time. */
@@ -110,7 +110,7 @@ export function paneGroupNow(
     return `<li class="col" style="gap: var(--space-4); padding: var(--space-8) 0; border-bottom: var(--line-hair) solid var(--rule)"><p class="k-text-m" style="margin: 0"><a class="k-link" href="#piece"><span class="k-mono-s">${idsHeld(r.key)}</span> ${esc(r.title)}</a></p>${state}</li>`;
   };
   const asks = items.length === 0 ? "" : `<ul class="k-items">${items.join("")}</ul>`;
-  return `<section class="col" style="gap: var(--space-4)"><div class="row" style="justify-content: space-between"><h3 class="k-caption" style="margin: 0">${esc(caption)}</h3><span class="k-mono-s">${items.length + rows.length}</span></div>${asks}<ul ${LIST}>${rows.map(row).join("")}</ul></section>`;
+  return `<section class="col" style="gap: var(--space-4)"><div class="row" style="justify-content: space-between"><h3 class="k-caption" style="margin: 0">${esc(caption)}</h3><span class="k-mono-s">${items.length + rows.length}</span></div>${asks}<ul ${LIST}>${rows.map((one) => row(one)).join("")}</ul></section>`;
 }
 
 /** Returns a plan's pane: Pieces and Brief as tabs, the one shown selected, then what it shows. */

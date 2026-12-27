@@ -120,12 +120,15 @@ export function followNow(behind: number): string {
   if (behind === 0) {
     return `<span class="k-text-s" ${QUIET}>Live</span>`;
   }
-  return `<span class="row"><span class="k-text-s" ${QUIET}>${behind}\u00a0new ${behind === 1 ? "line" : "lines"}</span><a class="k-link k-text-s" href="#live">Back to live</a></span>`;
+  return `<span class="row"><span class="k-text-s" ${QUIET}>${behind}\u00A0new ${behind === 1 ? "line" : "lines"}</span><a class="k-link k-text-s" href="#live">Back to live</a></span>`;
+}
+
+/** Returns a side of the switch, ticked where it is the one shown. */
+function side(said: string, on: boolean): string {
+  return `<button class="k-two-side" type="button" aria-pressed="${on}">${on ? mark("tick", "settled", "small") : ""}${said}</button>`;
 }
 
 /** Returns the switch of a piece's stream: Activity or Trace, the shown one ticked. */
 export function switchNow(trace: boolean): string {
-  const side = (said: string, on: boolean): string =>
-    `<button class="k-two-side" type="button" aria-pressed="${on}">${on ? mark("tick", "settled", "small") : ""}${said}</button>`;
   return `<span class="k-two" role="group" aria-label="The stream">${side("Activity", !trace)}${side("Trace", trace)}</span>`;
 }

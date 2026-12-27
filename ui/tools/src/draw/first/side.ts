@@ -63,10 +63,13 @@ export function sideNow(one: SideNow): string {
   return `<aside class="col">${parts.join("")}</aside>`;
 }
 
+/** Returns a fact of a phone's row: its label, quiet, over its value. */
+function fact(label: string, value: string): string {
+  return `<div class="col" style="gap: 0"><dt class="k-text-s" ${QUIET}>${esc(label)}</dt><dd class="k-text-m" style="margin: 0">${esc(value)}</dd></div>`;
+}
+
 /** Returns the side on a phone: a labelled Owner, Engineer and Money row; then one quiet link to the pull requests and checks. */
 export function sidePhoneNow(one: SideNow): string {
-  const fact = (label: string, value: string): string =>
-    `<div class="col" style="gap: 0"><dt class="k-text-s" ${QUIET}>${esc(label)}</dt><dd class="k-text-m" style="margin: 0">${esc(value)}</dd></div>`;
   const all =
     one.owner === one.engineer
       ? [fact("Owner and engineer", one.owner)]
@@ -125,7 +128,7 @@ export function closedNow(one: Closed, phone: boolean): string {
   const said = [...how, key, esc(one.piece?.title ?? ""), ...reverts];
   const plain = said.map((part) => part.replaceAll(/<[^>]*>/gu, "")).join(" · ");
   const what = phone
-    ? `<span class="k-outcome-what k-text-s" data-cut="1" title="${esc(plain)}" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${said.join("\u00a0· ")}</span>`
+    ? `<span class="k-outcome-what k-text-s" data-cut="1" title="${esc(plain)}" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${said.join("\u00A0· ")}</span>`
     : `<span class="k-outcome-what k-text-s">${facts(said)}</span>`;
   return `<div class="k-outcome"><div class="k-outcome-line"${press}>${fold}<span aria-hidden="true"></span>${what}${meta}</div></div>`;
 }

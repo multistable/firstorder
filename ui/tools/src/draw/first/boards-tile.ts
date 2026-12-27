@@ -24,12 +24,14 @@ export function planName(piece: Held): string {
  */
 export function columnsOf(plan?: PlanKey): ColumnNow[] {
   const pieces = OPEN.filter((piece) => plan === undefined || piece.plan === plan);
-  return (Object.keys(FOUR) as Four[]).map((column) => ({
-    column,
-    pieces: pieces
-      .filter((piece) => fourOf(piece.role) === column)
-      .map((piece) => [piece, plan === undefined ? planName(piece) : ""] as const),
-  }));
+  return Object.keys(FOUR)
+    .filter((name): name is Four => name in FOUR)
+    .map((column) => ({
+      column,
+      pieces: pieces
+        .filter((piece) => fourOf(piece.role) === column)
+        .map((piece) => [piece, plan === undefined ? planName(piece) : ""] as const),
+    }));
 }
 
 /**
