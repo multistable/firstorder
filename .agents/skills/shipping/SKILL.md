@@ -69,7 +69,7 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
 
 ## When `ci-ok` is red
 
-1. **Read the run before you touch the code:** `gh run list --commit <head>` names it, and `gh run view <run> --log-failed` prints what failed.
+1. **Read the run before you touch the code:** `gh run list --commit <head> --workflow ci.yml` names it, and `gh run view <run> --log-failed` prints what failed.
 2. **The change caused it:** mend the cause, verify, commit and push. The head has moved, so it owes its read and its record again, and then the wait.
 3. **Something outside the change caused it,** such as a runner that was lost or a download that failed: run the failed jobs once more, with `gh run rerun <run> --failed`, and say so in the report.
 4. **The same test fails a second time:** it is a fault to report, with its name and both runs, and never one to run again until it passes.
