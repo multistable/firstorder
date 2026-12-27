@@ -3,8 +3,9 @@
 // The program that writes the generated files, run in a small repository of the test's own: what
 // it says and how it exits when a file is stale, when the table is refused and when it is given a
 // word that it does not take; the refusal of a table whose font has no file, of contrast pairs
-// that name no colour of the table, and of a repository with no table, no contrast pairs, no kit,
-// no additions or no folder of leaves; and how a page is laid out.
+// that name no colour of the table, of a kit or additions that a parser cannot read, and of a
+// repository with no table, no contrast pairs, no kit, no additions or no folder of leaves; and how
+// a page is laid out.
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -311,6 +312,37 @@ test("a kit that the CSS parser cannot read is refused at its line", async () =>
 
   expect(faultsOf(outcome)).toEqual([[KIT, "`kit.css` cannot be read at line 4: Unclosed block"]]);
   expect([checked, found.map((line) => where(line))]).toEqual([1, [at(KIT, "refused", 4)]]);
+});
+
+/**
+ * Additions that the CSS parser cannot read are refused at their line of `additions.css`, by that
+ * name, and no file is written.
+ *
+ * Scenario: a small repository's additions, after a head of one line and an empty line, leave the
+ * block of their second rule open, beside a kit that is read; the files are written from it, then
+ * the check runs.
+ *
+ * Expected behavior:
+ * - the generated files are refused, with one reason, the CSS parser's, at `additions.css`, which it
+ *   names, and never `kit.css`;
+ * - the check exits 1, with one finding `refused` at the line of `additions.css` where the block
+ *   opens, which says the same.
+ */
+test("additions that the CSS parser cannot read are refused at their line, by their file's name", async () => {
+  const root = repository(table(), {
+    [ADDITIONS]: "/* The head. */\n\n.k-y { gap: 0; }\n.k-z { gap: 0;\n",
+  });
+  const reason = "`additions.css` cannot be read at line 4: Unclosed block";
+
+  const outcome = await generate(rooted(root));
+  const [checked, found] = run(root, PROGRAM, "--check");
+
+  expect(faultsOf(outcome)).toEqual([[ADDITIONS, reason]]);
+  expect([checked, found.map((line) => where(line)), found.map((line) => says(line))]).toEqual([
+    1,
+    [at(ADDITIONS, "refused", 4)],
+    [reason],
+  ]);
 });
 
 /**

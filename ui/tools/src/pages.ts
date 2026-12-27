@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line (ORIGIN.md).
+// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // Writes the design system's three generated pages: the design tokens (`foundations/tokens.md`),
 // the kit's classes by heading (`components/parts.md`) and the index of design rules
 // (`design-rules.md`); and the list of the kit's parts that the page's packages read
@@ -146,22 +146,22 @@ function classesOf(rule: Rule): string[] {
   return names;
 }
 
-/** The kit's headings, each with its classes; or the line of `kit.css` not read, and why. */
+/** A kit's headings, each with its classes; or the line of its file not read, and why. */
 export type KitHeadings =
   | { readonly kind: "taken"; readonly headings: [string, string[]][] }
   | { readonly kind: "refused"; readonly line: number; readonly says: string };
 
 /**
- * Returns each heading of `components/kit.css`, with the classes `k-` and `is-` that the rules
+ * Returns each heading of a kit, whose file has the name given, with the classes `k-` and `is-` that the rules
  * under it are the first to name, as a CSS parser reads what the sheet copies: the kit's parts, as
  * `parts` gives them, and not the head before them. A heading is written as each of the kit's is:
  * a comment at the sheet's top level, of one line, after an empty line, as the parts' first node
  * stands after the one that ends the head. A class is one that a rule's selector names, wherever
  * the rule stands; a comment names none. What comes before the first heading stands under `base`.
  * What the CSS parser or the selector parser cannot read in the parts is refused at its line of
- * the file.
+ * the file, which the reason names.
  */
-export function kitHeadings(kit: string): KitHeadings {
+export function kitHeadings(kit: string, file: string): KitHeadings {
   const found: [string, string[]][] = [["base", []]];
   const named = new Set<string>();
   const copied = parts(kit);
@@ -194,7 +194,7 @@ export function kitHeadings(kit: string): KitHeadings {
       return {
         kind: "refused",
         line,
-        says: `\`kit.css\` cannot be read at line ${line}: ${error.reason}`,
+        says: `\`${file}\` cannot be read at line ${line}: ${error.reason}`,
       };
     }
     throw error;

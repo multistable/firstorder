@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line (ORIGIN.md).
+// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // Writes the design system's generated files from its sources: the canvas's design tokens and
 // stylesheet, in `ui/design-system/canvas/kit/`, three pages, and the page's stylesheet and list of
 // the kit's parts, in `ui/design-system/page/`.
@@ -13,17 +13,17 @@
 // It takes no other word: given one, or a word after `--check`, it writes nothing, says what it
 // takes, and exits 1.
 //
-// A table of design tokens, its contrast pairs, a kit or a folder of leaves that does not exist is
-// said so. A table that is refused is said, reason by reason: each field that its schema refuses;
-// once the schema takes the table, each disagreement between its fields; and once none remains,
-// each font or licence file that it names and that is missing, then each contrast pair that is
-// refused, then a kit that a parser cannot read. Nothing is written, and it exits 1. With
-// `--check`, a stale file and a reason are each a line in the form that GitHub reads,
+// A table of design tokens, its contrast pairs, a kit, its additions or a folder of leaves that does
+// not exist is said so. A table that is refused is said, reason by reason: each field that its
+// schema refuses; once the schema takes the table, each disagreement between its fields; and once
+// none remains, each font or licence file that it names and that is missing, then each contrast pair
+// that is refused, then a kit or additions that a parser cannot read. Nothing is written, and it
+// exits 1. With `--check`, a stale file and a reason are each a line in the form that GitHub reads,
 // `::error file=<path>,line=<n>,…,title=<what>::<what is wrong>`, at the file that holds it: a
 // missing source at its own path, the table's reasons and its missing files at the table, the
-// pairs' reasons at `contrast.json`, each at its first line, and the kit's at its line of
-// `kit.css`, as `ui/tools/src/findings.ts` writes them. `cargo xtask verify` reads them as
-// findings.
+// pairs' reasons at `contrast.json`, each at its first line, and the kit's at its line of `kit.css` or
+// of `additions.css`, whichever holds it, as `ui/tools/src/findings.ts` writes them. `cargo xtask
+// verify` reads them as findings.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 

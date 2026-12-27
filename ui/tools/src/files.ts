@@ -3,14 +3,14 @@
 // The design system's generated files, written from its sources as the repository holds them.
 //
 // Every path here is named from the repository's root. The sources are `foundations/tokens.json`,
-// `foundations/contrast.json`, `components/kit.css`, the fonts with their licences, and the leaves;
-// the generated files are the canvas's design tokens and stylesheet, three pages, and the page's
-// stylesheet and list of the kit's parts. A page, the page's stylesheet and the list are laid out
-// by Prettier, as the check `layout` lays out every other file. A source that does not exist
-// is a reason that nothing is written: the table, the contrast pairs, the kit and the folders of the
-// leaves are looked for before the table is read, and the fonts and their licences once it is
-// taken; so is each reason that the contrast pairs are refused, read once the fonts are there, and
-// then a kit that a parser cannot read, at its line.
+// `foundations/contrast.json`, `components/kit.css`, `components/additions.css`, the fonts with their
+// licences, and the leaves; the generated files are the canvas's design tokens and stylesheet, three
+// pages, and the page's stylesheet and list of the kit's parts. A page, the page's stylesheet and the
+// list are laid out by Prettier, as the check `layout` lays out every other file. A source that does
+// not exist is a reason that nothing is written: the table, the contrast pairs, the kit, its additions
+// and the folders of the leaves are looked for before the table is read, and the fonts and their
+// licences once it is taken; so is each reason that the contrast pairs are refused, read once the
+// fonts are there, and then a kit or additions that a parser cannot read, at their line.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, normalize } from "node:path/posix";
 
@@ -240,20 +240,20 @@ function kitUnder(root: URL):
   | Extract<Outcome, { kind: "refused" }> {
   const own = readFileSync(new URL(KIT_FILE, root), "utf8");
   const added = readFileSync(new URL(ADDITIONS_FILE, root), "utf8");
-  const ownHeaded = kitHeadings(own);
+  const ownHeaded = kitHeadings(own, basename(KIT_FILE));
   if (ownHeaded.kind === "refused") {
     return {
       kind: "refused",
       faults: [{ path: KIT_FILE, line: ownHeaded.line, says: ownHeaded.says }],
     };
   }
-  const addedHeaded = kitHeadings(added);
+  const addedHeaded = kitHeadings(added, basename(ADDITIONS_FILE));
   if (addedHeaded.kind === "refused") {
     const fault = { path: ADDITIONS_FILE, line: addedHeaded.line, says: addedHeaded.says };
     return { kind: "refused", faults: [fault] };
   }
   const kit = joinedKit(own, added);
-  const headed = kitHeadings(kit);
+  const headed = kitHeadings(kit, basename(KIT_FILE));
   if (headed.kind === "refused") {
     return { kind: "refused", faults: [{ path: KIT_FILE, line: headed.line, says: headed.says }] };
   }
