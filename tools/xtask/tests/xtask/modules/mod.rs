@@ -86,6 +86,13 @@ fn defaulted(tree: &Tree) {
     changed(tree, &tests, given, "");
 }
 
+/// Returns each file at or below `path` that git does not hold, as it holds none of these repositories' files: those that the test wrote, and those that a check did, by their paths from the root, in order.
+fn written(tree: &Tree, path: &str) -> Vec<String> {
+    let listed = tree.run(&format!("git ls-files --others {path}"));
+    assert_eq!(listed.exit, Some(0), "{}", listed.err);
+    listed.out.lines().map(str::to_owned).collect()
+}
+
 /// Returns each finding of a run of the member's checks, as `<rule> <path>:<line>: <message>`, in order, once no tool has failed.
 fn found(tree: &Tree) -> Vec<String> {
     found_with(tree, &[])
@@ -150,7 +157,7 @@ fn the_member_passes_with_no_module_and_with_one_that_every_check_takes() {
     );
     assert_eq!(found, Vec::<String>::new());
     assert_eq!(
-        tree.listed(MODULE),
+        written(&tree, MODULE),
         [
             "main.tf",
             "outputs.tf",
@@ -199,8 +206,7 @@ fn the_machine_s_settings_change_no_verdict() {
 
     assert_eq!(found, Vec::<String>::new());
     assert!(
-        !tree
-            .listed(MODULE)
+        !written(&tree, MODULE)
             .iter()
             .any(|file| file.contains(".terraform"))
     );
@@ -455,7 +461,7 @@ fn a_test_that_applies_is_refused() {
         [format!("TF-003 {MODULE}/tests/plan.tftest.hcl:7")],
         "{found:?}"
     );
-    assert_eq!(tree.listed("made"), Vec::<String>::new());
+    assert_eq!(written(&tree, "made"), Vec::<String>::new());
 }
 
 /// A module with no test is refused, at its folder, and by no other check.
