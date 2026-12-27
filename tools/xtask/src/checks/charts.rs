@@ -37,8 +37,8 @@ const OWN: &str = "values.yaml";
 /// What kubeconform reads each kind's schema from, below a version's folder.
 const KIND: &str = "{{.ResourceKind}}{{.KindSuffix}}.json";
 
-/// The namespace that every render gives its release, and so that of each manifest of a rendered copy that names none.
-const NAMESPACE: &str = "default";
+/// The namespace that every render gives its release, and so that of each manifest of a rendered copy that names none. No chart writes it as a text, so that a namespace that one does write, `default` among them, is another: a release is installed into any.
+const NAMESPACE: &str = "namespace-of-the-release";
 
 /// One chart.
 pub(crate) struct Chart {

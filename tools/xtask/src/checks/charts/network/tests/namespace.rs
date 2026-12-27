@@ -2,6 +2,7 @@
 //! The policy of a namespace that the chart makes and renders no workload in, whose pods something else makes: that there is one, that it selects every pod there, and what it lets in and out.
 
 use super::found;
+use crate::checks::charts::NAMESPACE;
 
 /// A rendered copy that holds the rule: a runner with its policy, in the release's namespace; and a namespace that the chart makes, with the one policy of every pod there, let out at the resolver's port and at 443.
 const COPY: &str = r"---
@@ -53,6 +54,14 @@ fn nobodys(copy: &str, mark: &str, name: &str) -> (u32, String) {
     at(copy, mark, &said)
 }
 
+/// Returns the finding, at the namespace that `copy` makes, `name`, that no policy there is of every pod.
+fn bare(copy: &str, name: &str) -> (u32, String) {
+    let said = format!(
+        "No network policy in the namespace `{name}`, in which the chart renders no Deployment and no Job, selects every pod, by a pod selector that holds nothing."
+    );
+    at(copy, "kind: Namespace", &said)
+}
+
 /// Returns the finding, at the line of `copy` that holds `mark`, that the two policies `both` select the pods of `pods`.
 fn twice(copy: &str, mark: &str, pods: &str, both: &str) -> (u32, String) {
     let said = format!(
@@ -97,12 +106,6 @@ fn a_namespace_whose_pods_the_chart_does_not_render_has_one_policy_of_every_pod(
 
     let found = copies.map(found);
 
-    let bare = |copy: &str, name: &str| {
-        let said = format!(
-            "No network policy in the namespace `{name}`, in which the chart renders no Deployment and no Job, selects every pod, by a pod selector that holds nothing."
-        );
-        at(copy, "kind: Namespace", &said)
-    };
     let every = |copy: &str| nobodys(copy, "# the sessions'", "every");
     let runners = |copy: &str| {
         let both = "`runner`, `every`";
@@ -137,9 +140,9 @@ fn a_namespace_whose_pods_the_chart_does_not_render_has_one_policy_of_every_pod(
     );
 }
 
-/// A policy of every pod is let stand over no Job of the chart's, and over no workload in the release's own namespace, which the chart may make by its name while its workload names none.
+/// A policy of every pod is let stand over no Job of the chart's, and over no workload in the release's own namespace, which the chart may make by the template's word for it while its workload names none.
 ///
-/// Scenario: four plants in the copy: the runner, as a Job, and its policy are moved into the namespace that the chart makes; and the chart makes `default`, the namespace that every render gives its release, with a policy there of every pod, let out at 443, while the runner and its own policy, let out at the resolver's port alone, give no namespace, then a null one, and then an empty text.
+/// Scenario: four plants in the copy: the runner, as a Job, and its policy are moved into the namespace that the chart makes; and the chart makes the namespace that every render gives its release, with a policy there of every pod, let out at 443, while the runner and its own policy, let out at the resolver's port alone, give no namespace, then a null one, and then an empty text.
 ///
 /// Expected behavior:
 /// - each is refused at the runner, whose pods two policies select, and at the policy of every pod, which is nobody's; and the namespace that the chart makes is refused for nothing.
@@ -152,8 +155,12 @@ fn a_policy_of_every_pod_is_refused_over_a_job_and_in_the_releases_own_namespace
     };
     let job = given(COPY, "sessions").replacen("kind: Deployment", "kind: Job", 1);
     let own = COPY
-        .replacen("{name: sessions}", "{name: default}", 1)
-        .replacen("namespace: sessions}", "namespace: default}", 1);
+        .replacen("{name: sessions}", &format!("{{name: {NAMESPACE}}}"), 1)
+        .replacen(
+            "namespace: sessions}",
+            &format!("namespace: {NAMESPACE}}}"),
+            1,
+        );
     let copies = [
         ("Job `runner`", job),
         ("Deployment `runner`", own.clone()),
@@ -171,6 +178,37 @@ fn a_policy_of_every_pod_is_refused_over_a_job_and_in_the_releases_own_namespace
         ];
         assert_eq!(found, expected, "{copy}");
     }
+}
+
+/// A namespace that the chart makes by the text `default` is not the release's, so a policy of every pod that names no namespace is not in it.
+///
+/// Scenario: a copy that holds that namespace and a policy of every pod alone: the policy names no namespace, and then writes `default`.
+///
+/// Expected behavior:
+/// - the first is refused at the namespace, whose pods no policy selects, and at the policy, which is nobody's;
+/// - the second has no finding.
+#[test]
+fn a_policy_of_every_pod_that_names_no_namespace_is_not_in_a_made_default() {
+    let (_, sessions) = COPY.split_once("---\nkind: Namespace").unwrap();
+    let made = format!("---\nkind: Namespace{sessions}").replacen(
+        "{name: sessions}",
+        "{name: default}",
+        1,
+    );
+    let unnamed = made.replacen(", namespace: sessions}", "}", 1);
+    let written = made.replacen("namespace: sessions}", "namespace: default}", 1);
+
+    let of_unnamed = found(&unnamed);
+    let of_written = found(&written);
+
+    assert_eq!(
+        of_unnamed,
+        [
+            bare(&unnamed, "default"),
+            nobodys(&unnamed, "# the sessions'", "every"),
+        ]
+    );
+    assert_eq!(of_written, []);
 }
 
 /// The policy of a namespace whose pods the chart does not render names each port that it lets out at alone, and in each destination a range or pods; that of a workload is not held to either.

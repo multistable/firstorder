@@ -3,9 +3,9 @@
 //!
 //! A workload is a Deployment or a Job. Its pods carry the labels of its pod template, and its ports are those that its containers name. A policy is a workload's where it is in the workload's namespace, since it selects no pod of another, and its pod selector holds exactly those labels, and nothing else.
 //!
-//! A namespace that the chart makes, and in which it renders no Deployment and no Job, is held as a workload too, since something else makes the pods that run there, whose labels and ports no manifest says. The chart marks one by the manifest that makes it, a Namespace, whose name the policy gives as its own namespace. Such a policy selects every pod there, by a pod selector that holds nothing, lets nothing in, and names each port that it lets out at alone, and in each destination a range or pods.
+//! A namespace that the chart makes, and in which it renders no Deployment and no Job, is held as a workload too, since something else makes the pods that run there, whose labels and ports no manifest says. The chart marks one by the manifest that makes it, a Namespace, and the policy is in the namespace of that name. Such a policy selects every pod there, by a pod selector that holds nothing, lets nothing in, and names each port that it lets out at alone, and in each destination a range or pods.
 //!
-//! A manifest that names no namespace is in the release's, which has one name in every rendered copy. So a chart that makes that namespace by its name is read as rendering there each workload that names none.
+//! A manifest that names no namespace is in the release's, which has one name in every rendered copy. So a chart that makes that namespace, by the template's own word for it, is read as rendering there each workload that names none. No chart writes that name as a text, so a namespace that is written so, as `default`, is never read as the release's, and what is in the one is not in the other.
 
 use serde_json::{Map, Value};
 use serde_saphyr::Spanned;

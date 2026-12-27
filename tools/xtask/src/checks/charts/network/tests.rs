@@ -2,6 +2,7 @@
 //! Each network policy of a rendered copy, held to the workload whose pods it selects, or to the namespace that the chart makes for pods of another's making, every one of which it selects; that no manifest is a `List`; and, in `egress`, to what it lets them out to; in `namespace`, the policy of a namespace that the chart makes and renders no workload in; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
 
 use super::{check, manifests};
+use crate::checks::charts::NAMESPACE;
 
 mod egress;
 mod health;
@@ -258,9 +259,9 @@ fn a_policy_of_another_namespace_is_no_workloads_own() {
     assert_eq!(found, [apart.clone(), apart.clone(), apart, Vec::new()]);
 }
 
-/// A namespace that is given as nothing is the release's, which every render names `default`: Kubernetes reads a null one and an empty text as none, and helm installs what names none into its release's.
+/// A namespace that is given as nothing is the release's, which every render gives one name: Kubernetes reads a null one and an empty text as none, and helm installs what names none into its release's.
 ///
-/// Scenario: six plants: the front, and then its policy, gives its namespace as null, as an empty text, and then as `default`, where the other of the two names none.
+/// Scenario: six plants: the front, and then its policy, gives its namespace as null, as an empty text, and then by the name that every render gives the release's, where the other of the two names none.
 ///
 /// Expected behavior:
 /// - none of them has a finding.
@@ -274,15 +275,40 @@ fn a_namespace_given_as_nothing_is_the_releases() {
     let copies = [
         given(workload, "null"),
         given(workload, "\"\""),
-        given(workload, "default"),
+        given(workload, NAMESPACE),
         given(policy, "null"),
         given(policy, "\"\""),
-        given(policy, "default"),
+        given(policy, NAMESPACE),
     ];
 
     let found = copies.map(|copy| found(&copy));
 
     assert_eq!(found, [const { Vec::new() }; 6]);
+}
+
+/// The namespace `default`, written as a text, is not the release's, since a release may be installed into any other: a policy that is in the one selects no pod of the other.
+///
+/// Scenario: three plants: the front's policy writes `default`, where the front names no namespace; the front writes it, where its policy names none; and both write it.
+///
+/// Expected behavior:
+/// - each of the first two is refused at the front, which has no policy of its own, and at its policy, which is no workload's;
+/// - the last has no finding.
+#[test]
+fn the_namespace_default_is_not_the_releases() {
+    let workload = "# the front\nmetadata: {name: front";
+    let policy = "# the front's\nmetadata: {name: front";
+    let written = |text: &str| format!("{text}, namespace: default");
+    let away = planted(policy, &written(policy)).unwrap();
+    let left = planted(workload, &written(workload)).unwrap();
+    let together = away.replacen(workload, &written(workload), 1);
+
+    let found = [away, left, together].map(|copy| found(&copy));
+
+    let apart = vec![
+        alone("# the front", "Deployment `front`"),
+        nobodys("# the front's", "front"),
+    ];
+    assert_eq!(found, [apart.clone(), apart, Vec::new()]);
 }
 
 /// A `List` is refused, whatever it holds, since the rule judges each manifest of a rendered copy, and none that stands inside another.
