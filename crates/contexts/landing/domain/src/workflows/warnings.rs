@@ -8,8 +8,8 @@ use wire::landing::{BranchName, FilePath};
 use crate::delivery::EnvironmentName;
 
 use super::{
-    CacheAccess, Job, JobEnvironment, JobName, OutsiderStart, Reach, RightName, Secret, Start,
-    TokenRights, Workflow, WorkflowRead, Workflows,
+    CacheAccess, FileFilter, Job, JobEnvironment, JobName, OutsiderStart, Reach, RightName, Secret,
+    Start, TokenRights, Workflow, WorkflowRead, Workflows,
 };
 
 /// What a repository's workflows are warned of.
@@ -86,6 +86,8 @@ pub enum Unjudged {
     Whole,
     /// Whether a push to an agent's branch starts it, by the branches that it names, where something would be warned of if one does.
     Branches,
+    /// Which files a branch has to change to start it, where it is warned of for a branch and each start that the branch sets off is narrowed by files: the warnings hold of a branch that changes such a file.
+    Files,
     /// What the workflow that this job calls does with what it is given.
     Called(JobName),
 }
@@ -125,11 +127,17 @@ pub fn warnings(workflows: &Workflows, branch: &BranchName) -> Warnings {
 fn judge(workflow: &Workflow, branch: &BranchName) -> (Vec<Warned>, Vec<NotJudged>) {
     let mut warned = to_outsiders(workflow);
     let to_branch = to_branch(workflow);
-    let reach = reach(&workflow.starts, branch);
+    let starts = workflow.starts.iter();
+    let whatever_files = reach(starts.clone().filter(|start| !narrowed(start)), branch);
+    let reach = reach(starts, branch);
     let started = !warned.is_empty() || reach != Reach::NotReached;
     let mut unjudged = Vec::new();
     match reach {
-        Reach::Reached => warned.extend(to_branch),
+        Reach::Reached => {
+            let files = whatever_files != Reach::Reached && !to_branch.is_empty();
+            unjudged.extend(files.then_some(Unjudged::Files));
+            warned.extend(to_branch);
+        }
         Reach::NotReached => {}
         Reach::NotJudged => unjudged.extend((!to_branch.is_empty()).then_some(Unjudged::Branches)),
     }
@@ -145,13 +153,21 @@ fn judge(workflow: &Workflow, branch: &BranchName) -> (Vec<Warned>, Vec<NotJudge
 }
 
 /// Returns whether an agent's branch `branch` starts a workflow by one of `starts`. Where one does, what could not be judged of another changes nothing.
-fn reach(starts: &[Start], branch: &BranchName) -> Reach {
-    let each = starts.iter().map(|start| match start {
-        Start::Push(filter) => filter.reaches(branch),
-        Start::Pull | Start::BranchMade => Reach::Reached,
+fn reach<'a>(starts: impl Iterator<Item = &'a Start>, branch: &BranchName) -> Reach {
+    let each = starts.map(|start| match start {
+        Start::Push(filter, _) => filter.reaches(branch),
+        Start::Pull(_) | Start::BranchMade => Reach::Reached,
         Start::Outsiders(_) | Start::Other => Reach::NotReached,
     });
     each.max().unwrap_or(Reach::NotReached)
+}
+
+/// Returns whether the workflow narrows `start` by the files that are changed.
+fn narrowed(start: &Start) -> bool {
+    match start {
+        Start::Push(_, files) | Start::Pull(files) => *files == FileFilter::Narrowed,
+        Start::BranchMade | Start::Outsiders(_) | Start::Other => false,
+    }
 }
 
 /// Returns what `workflow` hands to people who may not write to the repository: nothing where none of its starts is open to them.
@@ -161,7 +177,7 @@ fn to_outsiders(workflow: &Workflow) -> Vec<Warned> {
         .iter()
         .filter_map(|start| match start {
             Start::Outsiders(start) => Some(*start),
-            Start::Push(_) | Start::Pull | Start::BranchMade | Start::Other => None,
+            Start::Push(_, _) | Start::Pull(_) | Start::BranchMade | Start::Other => None,
         })
         .collect();
     if starts.is_empty() {

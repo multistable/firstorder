@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use firstorder_landing_domain::EnvironmentName;
 use firstorder_landing_domain::workflows::{
-    BranchFilter, BranchPattern, CacheAccess, Job, JobEnvironment, JobName, NotJudged,
+    BranchFilter, BranchPattern, CacheAccess, FileFilter, Job, JobEnvironment, JobName, NotJudged,
     OutsiderStart, RightName, Secret, SecretName, Start, TokenRights, Unjudged, Warned, Warning,
     Warnings, Workflow, WorkflowRead, Workflows, Writes, warnings,
 };
@@ -18,6 +18,14 @@ mod words;
 
 /// The path of the workflow that most cases judge.
 const BUILD: &str = ".github/workflows/build.yml";
+
+/// A pull request, whatever files it changes.
+const PULL: Start = Start::Pull(FileFilter::Every);
+
+/// Returns a push to the branches that `filter` lets through, whatever files it changes.
+fn push(filter: BranchFilter) -> Start {
+    Start::Push(filter, FileFilter::Every)
+}
 
 /// Returns the agent's branch of every case.
 fn branch() -> BranchName {
@@ -60,7 +68,7 @@ fn stated(names: &[&str]) -> TokenRights {
 /// Returns a push to the branch `main` alone.
 fn to_main() -> Start {
     let main = BranchPattern::read("main").unwrap();
-    Start::Push(BranchFilter::Only(vec![main]))
+    push(BranchFilter::Only(vec![main]))
 }
 
 /// Returns the job `name`, which says nothing, is given no secret, and neither takes a pull request's code nor calls another workflow.
@@ -132,7 +140,7 @@ fn unjudged(what: Unjudged) -> NotJudged {
 fn what_was_not_read_is_never_answered_as_well() {
     let warned = Workflow {
         token: TokenRights::NotSaid,
-        ..workflow(&[Start::Pull], &[job("test")])
+        ..workflow(&[PULL], &[job("test")])
     };
     let broken = WorkflowRead::Unread(path(".github/workflows/broken.yml"));
 
@@ -174,17 +182,17 @@ fn an_agents_branch_starts_a_workflow_by_a_push_a_pull_request_or_its_creation()
     };
 
     for starts in [
-        vec![Start::Push(BranchFilter::Every)],
-        vec![Start::Pull],
+        vec![push(BranchFilter::Every)],
+        vec![PULL],
         vec![Start::BranchMade],
-        vec![to_main(), Start::Pull],
-        vec![Start::Pull, to_main()],
+        vec![to_main(), PULL],
+        vec![PULL, to_main()],
     ] {
         assert!(reaches(&starts), "{starts:?}");
     }
     for starts in [
         vec![to_main()],
-        vec![Start::Push(BranchFilter::NoBranch)],
+        vec![push(BranchFilter::NoBranch)],
         vec![Start::Outsiders(OutsiderStart::Comment)],
         vec![Start::Other],
         Vec::new(),
@@ -228,20 +236,20 @@ fn a_token_that_writes_is_warned_of_where_it_is_given() {
     let everything = Warning::TokenWrites(Writes::Everything);
 
     assert_eq!(
-        writes(&two, &said, &[Start::Pull]),
+        writes(&two, &said, &[PULL]),
         vec![at(None, these(&["contents", "id-token"]))]
     );
-    assert_eq!(writes(&two, &none, &[Start::Pull]), Vec::new());
+    assert_eq!(writes(&two, &none, &[PULL]), Vec::new());
     assert_eq!(
-        writes(&none, &stated(&["packages"]), &[Start::Pull]),
+        writes(&none, &stated(&["packages"]), &[PULL]),
         vec![at(Some("test"), these(&["packages"]))]
     );
     assert_eq!(
-        writes(&TokenRights::WritesEverything, &said, &[Start::Pull]),
+        writes(&TokenRights::WritesEverything, &said, &[PULL]),
         vec![at(None, everything.clone())]
     );
     assert_eq!(
-        writes(&none, &TokenRights::WritesEverything, &[Start::Pull]),
+        writes(&none, &TokenRights::WritesEverything, &[PULL]),
         vec![at(Some("test"), everything)]
     );
     assert_eq!(writes(&two, &said, &[to_main()]), Vec::new());
@@ -263,7 +271,7 @@ fn a_token_that_is_not_said_never_passes_as_one_that_reads() {
     let unsaid = |jobs: &[Job]| {
         judged(Workflow {
             token: TokenRights::NotSaid,
-            ..workflow(&[Start::Pull], jobs)
+            ..workflow(&[PULL], jobs)
         })
         .0
     };
@@ -274,7 +282,7 @@ fn a_token_that_is_not_said_never_passes_as_one_that_reads() {
     );
     assert_eq!(unsaid(&[reads("test"), reads("lint")]), Vec::new());
     assert_eq!(
-        judged(workflow(&[Start::Pull], &[job("test"), job("lint")])).0,
+        judged(workflow(&[PULL], &[job("test"), job("lint")])).0,
         Vec::new()
     );
 }
@@ -298,7 +306,7 @@ fn a_secret_is_reached_where_no_environment_is_named() {
             secrets: secrets.clone(),
             ..job("deploy")
         };
-        judged(workflow(&[Start::Pull], &[deploy])).0
+        judged(workflow(&[PULL], &[deploy])).0
     };
     let unread = |environment: Option<EnvironmentName>| {
         let secrets = all.clone();
@@ -375,16 +383,16 @@ fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
         secrets: secrets(&["DEPLOY_KEY"]),
         ..job("deploy")
     }];
-    let push = Start::Push(BranchFilter::Unread);
+    let unread = push(BranchFilter::Unread);
     let reached = at(
         Some("deploy"),
         Warning::SecretReached(secrets(&["DEPLOY_KEY"])),
     );
 
     for starts in [
-        vec![push.clone()],
-        vec![Start::Other, push.clone()],
-        vec![push.clone(), Start::Other],
+        vec![unread.clone()],
+        vec![Start::Other, unread.clone()],
+        vec![unread.clone(), Start::Other],
     ] {
         assert_eq!(
             judged(workflow(&starts, &reading)),
@@ -392,7 +400,7 @@ fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
             "{starts:?}"
         );
     }
-    for starts in [[Start::Pull, push.clone()], [push.clone(), Start::Pull]] {
+    for starts in [[PULL, unread.clone()], [unread.clone(), PULL]] {
         assert_eq!(
             judged(workflow(&starts, &reading)),
             (vec![reached.clone()], Vec::new()),
@@ -400,7 +408,61 @@ fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
         );
     }
     assert_eq!(
-        judged(workflow(&[push], &[job("test")])),
+        judged(workflow(&[unread], &[job("test")])),
+        (Vec::new(), Vec::new())
+    );
+}
+
+/// A workflow that a branch starts only by changing some files is warned of all the same, and it is said that which files those are was not judged.
+///
+/// Scenario: a workflow whose job reads a secret, started by a push to any branch and by a pull request, each narrowed by files; by each of these alone; by the one narrowed and the other not, either way round; by a push narrowed by files beside a push to `main` alone; and by a push to `main` alone that is narrowed by files; and the first two again, with nothing to warn of.
+///
+/// Expected behavior:
+/// - where each start that the branch sets off is narrowed, the secret is warned of, and the files are said as not judged, once;
+/// - where one is not, the secret is warned of and nothing is left unjudged;
+/// - where the branch sets off none, or there is nothing to warn of, nothing is said.
+#[test]
+fn files_that_narrow_every_start_are_said_beside_the_warnings() {
+    use FileFilter::Narrowed;
+    let reading = [Job {
+        secrets: secrets(&["DEPLOY_KEY"]),
+        ..job("deploy")
+    }];
+    let reached = at(
+        Some("deploy"),
+        Warning::SecretReached(secrets(&["DEPLOY_KEY"])),
+    );
+    let pushed = Start::Push(BranchFilter::Every, Narrowed);
+    let pulled = Start::Pull(Narrowed);
+    let both = [pushed.clone(), pulled.clone()];
+    let main = BranchPattern::read("main").unwrap();
+
+    for starts in [
+        both.to_vec(),
+        vec![pushed.clone()],
+        vec![pulled.clone()],
+        vec![pushed.clone(), to_main()],
+    ] {
+        assert_eq!(
+            judged(workflow(&starts, &reading)),
+            (vec![reached.clone()], vec![unjudged(Unjudged::Files)]),
+            "{starts:?}"
+        );
+    }
+    for starts in [[pushed, PULL], [push(BranchFilter::Every), pulled]] {
+        assert_eq!(
+            judged(workflow(&starts, &reading)),
+            (vec![reached.clone()], Vec::new()),
+            "{starts:?}"
+        );
+    }
+    let elsewhere = Start::Push(BranchFilter::Only(vec![main]), Narrowed);
+    assert_eq!(
+        judged(workflow(&[elsewhere], &reading)),
+        (Vec::new(), Vec::new())
+    );
+    assert_eq!(
+        judged(workflow(&both, &[job("test")])),
         (Vec::new(), Vec::new())
     );
 }
@@ -424,9 +486,9 @@ fn what_a_called_workflow_does_is_said_as_not_judged() {
     let called = unjudged(Unjudged::Called(job_name("release")));
 
     for start in [
-        Start::Pull,
+        PULL,
         Start::Outsiders(OutsiderStart::Issue),
-        Start::Push(BranchFilter::Unread),
+        push(BranchFilter::Unread),
     ] {
         let (_, not_judged) = judged(workflow(std::slice::from_ref(&start), &jobs));
         assert_eq!(not_judged, vec![called.clone()], "{start:?}");

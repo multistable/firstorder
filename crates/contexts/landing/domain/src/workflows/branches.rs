@@ -8,7 +8,7 @@ use std::str::Chars;
 
 use wire::landing::BranchName;
 
-/// Which branches a workflow that pushes start names, so that a push to one of them starts it. It answers by the branches alone: the files that a push changes, by which a workflow may narrow its starts further, are not read.
+/// Which branches a workflow that pushes start names, so that a push to one of them starts it. It answers by the branches alone: the files that a push changes, by which a workflow may narrow its starts further, are a [`super::FileFilter`]'s.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BranchFilter {
     /// It names no branch and no tag, and so a push to any branch starts it.
@@ -105,12 +105,6 @@ impl BranchPattern {
     #[must_use]
     pub fn read(text: &str) -> Option<Self> {
         (!text.is_empty()).then(|| Self(text.to_owned()))
-    }
-
-    /// Returns the pattern as it is written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
     }
 
     /// Returns the pattern judged for the branch `name`, none where it cannot be read, or where its two readings disagree on that branch.

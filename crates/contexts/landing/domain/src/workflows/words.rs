@@ -97,6 +97,9 @@ impl NotJudged {
             Unjudged::Branches => format!(
                 "Whether an agent's branch starts the workflow `{path}` is not known, since the branches that it names could not be made out; if one does, it may be given a secret, or a token that may write."
             ),
+            Unjudged::Files => format!(
+                "The workflow `{path}` starts by the files that are changed, and those that it names were not made out; what is said of it here holds of a branch that changes a file which starts it."
+            ),
             Unjudged::Called(job) => format!(
                 "The job `{}` of the workflow `{path}` calls another workflow, and what that one does with what it is given was not judged.",
                 job.as_str()

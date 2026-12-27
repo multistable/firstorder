@@ -9,7 +9,7 @@ use firstorder_landing_domain::workflows::{
 };
 use proptest::prelude::*;
 
-use super::{given, job, job_name, path, secrets, workflow};
+use super::{PULL, given, job, job_name, path, push, secrets, workflow};
 
 /// Returns the workflow at `name`, which `starts` start: its token's rights are not said, one job of it is warned of for its token and its secret and calls another workflow, and the other takes a pull request's code and asks to fill the cache.
 fn open(name: &str, starts: &[Start]) -> Workflow {
@@ -37,14 +37,14 @@ fn open(name: &str, starts: &[Start]) -> Workflow {
 fn first() -> Workflow {
     let issue = Start::Outsiders(OutsiderStart::Issue);
     let comment = Start::Outsiders(OutsiderStart::Comment);
-    open("a.yml", &[Start::Pull, issue, comment])
+    open("a.yml", &[PULL, issue, comment])
 }
 
 /// Returns a repository of four files: `first`; `b.yml`, which the same things start; `c.yml`, whose branches did not read; and `d.yml`, which did not read.
 fn repository(first: Workflow) -> Vec<WorkflowRead> {
     let mut starts = first.starts.clone();
     starts.reverse();
-    let unread = Start::Push(BranchFilter::Unread);
+    let unread = push(BranchFilter::Unread);
     vec![
         WorkflowRead::Whole(first),
         WorkflowRead::Whole(open("b.yml", &starts)),

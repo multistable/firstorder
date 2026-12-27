@@ -7,7 +7,7 @@ use firstorder_landing_domain::workflows::{
     BranchFilter, CacheAccess, Job, OutsiderStart, Start, Warning, Workflow,
 };
 
-use super::{at, job, judged, workflow};
+use super::{PULL, at, job, judged, push, workflow};
 
 /// A workflow that people who may not write to the repository can start is warned of once, by each start that lets them, and one that a pull request starts as the pull request has it is not.
 ///
@@ -44,8 +44,8 @@ fn a_workflow_that_outsiders_can_start_is_warned_of_by_each_such_start() {
         opened(&[Pull, Comment])
     );
     for start in [
-        Start::Pull,
-        Start::Push(BranchFilter::Every),
+        PULL,
+        push(BranchFilter::Every),
         Start::BranchMade,
         Start::Other,
     ] {
@@ -73,7 +73,7 @@ fn a_pull_requests_code_in_a_workflow_that_outsiders_can_start_is_a_warning_of_i
     let opened = BTreeSet::from([OutsiderStart::Pull]);
 
     let (outsiders, _) = judged(workflow(&[Start::Outsiders(OutsiderStart::Pull)], &jobs));
-    let (own, _) = judged(workflow(&[Start::Pull], &jobs));
+    let (own, _) = judged(workflow(&[PULL], &jobs));
 
     assert_eq!(
         outsiders,
@@ -109,7 +109,7 @@ fn the_cache_is_warned_of_only_where_outsiders_may_fill_it() {
         .0
     };
     let after = [Start::Outsiders(OutsiderStart::RunOfAnother)];
-    let branches = [Start::Pull, Start::Push(BranchFilter::Every)];
+    let branches = [PULL, push(BranchFilter::Every)];
     let opened = at(
         None,
         Warning::OutsidersStart(BTreeSet::from([OutsiderStart::RunOfAnother])),

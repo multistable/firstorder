@@ -42,7 +42,7 @@ pub enum WorkflowRead {
 pub struct Workflow {
     /// The path of its file.
     pub path: FilePath,
-    /// What starts it.
+    /// What starts it. One that no push starts has no [`Start::Push`] among them.
     pub starts: Vec<Start>,
     /// What the token of a job that does not say may do.
     pub token: TokenRights,
@@ -55,16 +55,25 @@ pub struct Workflow {
 /// A start (of a workflow): one thing that sets it running.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
-    /// A push to a branch that this filter lets through. A filter by path is not kept: a branch meets one by touching such a path.
-    Push(BranchFilter),
-    /// A pull request, or a review of one, run as the pull request has the repository, whatever branches it is limited to: those are the branches that it may go to, and whoever opens it chooses among them.
-    Pull,
+    /// A push to a branch that the first filter lets through, of files that the second does.
+    Push(BranchFilter, FileFilter),
+    /// A pull request of files that this filter lets through, or a review of one, run as the pull request has the repository, whatever branches it is limited to: those are the branches that it may go to, and whoever opens it chooses among them.
+    Pull(FileFilter),
     /// A branch was made.
     BranchMade,
     /// Something that people who may not write to the repository can do.
     Outsiders(OutsiderStart),
     /// Anything else that the program knows, such as a timer or a call by another workflow: no branch starts it by itself, and nobody from outside does.
     Other,
+}
+
+/// Whether a workflow narrows a start by the files that are changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileFilter {
+    /// It names no file, and so a change of any starts it.
+    Every,
+    /// It names the files that start it, or those that do not. Which they are is not kept: whoever writes to a branch chooses what it changes, and so may start the workflow all the same.
+    Narrowed,
 }
 
 /// A start that is open to people who may not write to the repository, and that runs the workflow as the default branch has it, with the repository's secrets and its token. In the order in which they are said.

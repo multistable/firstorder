@@ -183,7 +183,7 @@ fn what_a_job_reads_is_said_in_three_sentences() {
 
 /// What was not judged is said in one sentence, with the workflow, and the job where it is of one.
 ///
-/// Scenario: a file that did not read, branches that could not be judged, and a job that calls another workflow.
+/// Scenario: a file that did not read, branches that could not be judged, files that narrow every start, and a job that calls another workflow.
 ///
 /// Expected behavior:
 /// - each says its sentence, whole.
@@ -197,6 +197,10 @@ fn what_was_not_judged_is_said_in_one_sentence() {
         (
             Unjudged::Branches,
             "Whether an agent's branch starts the workflow `.github/workflows/build.yml` is not known, since the branches that it names could not be made out; if one does, it may be given a secret, or a token that may write.",
+        ),
+        (
+            Unjudged::Files,
+            "The workflow `.github/workflows/build.yml` starts by the files that are changed, and those that it names were not made out; what is said of it here holds of a branch that changes a file which starts it.",
         ),
         (
             Unjudged::Called(job_name("release")),
