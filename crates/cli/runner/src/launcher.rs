@@ -3,16 +3,16 @@
 
 use std::fmt::{self, Display, Formatter};
 
-use wire::flow::{AttemptRef, HandedClaim};
+use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss};
 
 /// What runs a pool's attempts where the pool runs turns. It knows what the pool holds from that place alone, and never from memory, so that a runner that starts again finds what the one before it left.
 pub trait Launcher {
-    /// Returns every attempt that the pool holds: each from its start until what was started for it is removed, whether or not anything of it still runs. One that ended by itself is among them, since an attempt that no call listed, and that a call leaves out, is handed out again, and would be started twice.
+    /// Returns every attempt that the pool holds, with how it stands: each from its start until what was started for it is removed, whether or not anything of it still runs. One that ended by itself is among them, since an attempt that no call listed, and that a call leaves out, is handed out again, and would be started twice.
     ///
     /// # Errors
     ///
     /// Returns why they could not all be read. Those that could be are never returned alone, since an attempt left out would be taken for gone.
-    fn held(&self) -> Result<Vec<AttemptRef>, LauncherFailure>;
+    fn held(&self) -> Result<Vec<Held>, LauncherFailure>;
 
     /// Starts the attempt of `claim`, from its work order as it came and its attempt token. One that the pool holds already is left as it is.
     ///
@@ -27,6 +27,26 @@ pub trait Launcher {
     ///
     /// Returns why it was not removed, and then the pool holds it still.
     fn remove(&self, attempt: AttemptRef) -> Result<(), LauncherFailure>;
+}
+
+/// An attempt that a pool holds, and how it stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Held {
+    /// The attempt.
+    pub attempt: AttemptRef,
+    /// How it stands.
+    pub standing: Standing,
+}
+
+/// How an attempt that a pool holds stands, a closed set. It decides what a runner does with one that ended, so a launcher that cannot tell whether anything of it still runs says that it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// Something of it still runs, or is yet to.
+    Runs,
+    /// Nothing of it runs any more, and the launcher knows of no loss: it ended well, or went with no word of why, which a launcher need not tell apart, since the program knows whether it was brought a result.
+    Ended,
+    /// Nothing of it runs any more, and the launcher knows what took it.
+    Lost(ReturnedLoss),
 }
 
 /// Why a launcher did not do what it was asked, in a sentence for a person: no code tells two of them apart.

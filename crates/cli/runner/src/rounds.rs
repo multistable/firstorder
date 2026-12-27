@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The loop of a runner: it registers, goes round until something ends it, and writes a log line for what went wrong on the way.
+
+use std::collections::BTreeSet;
+
+use wire::flow::AttemptRef;
+use wire::{Refusal, Time};
+
+use crate::{Halt, Launcher, Outcome, PoolCalls, Runner, Unanswered};
+
+/// How the runner's last call or round went, by which its caller says when the next may begin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Went {
+    /// Nothing failed: the next may begin at once, since a `claim` waits for its answer where the program answers it.
+    Well,
+    /// Something failed that the next tries again: the program did not answer, or an attempt was not read, removed or started. The next is to begin after a rest, so that a failure that lasts is not tried without end.
+    Amiss,
+}
+
+/// What a runner's caller has it do next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Word {
+    /// To go round again.
+    GoOn,
+    /// To retire, and to call no more.
+    Retire,
+}
+
+/// Why a runner calls no more. What its pool holds then runs on, for the runner that takes its place to find.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// Its caller had it retire, and the program took its `retire`.
+    Retired,
+    /// Its caller had it retire, and nothing answered its `retire`: the program may take it for its pool's active one until another registers.
+    RetiredUnheard,
+    /// Another runner is its pool's active one.
+    Replaced,
+    /// The program refused one of its calls, as this says, which a person must mend: it does not call again.
+    Refused(Box<Refusal>),
+}
+
+impl Runner {
+    /// Registers, and then goes round again and again, as [`round`](Self::round) says, until something ends it, and returns what did.
+    ///
+    /// After the call that registers it, each time that it is made, and after each round, it asks `rest` for its caller's word, saying how that went; `rest` returns once the next may begin, so that nothing here waits on a clock. It makes one call at a time, and retires only between two rounds.
+    ///
+    /// Of a round it keeps nothing but which attempts it has told of that could not be removed: each is one log line at `error`, once for as long as this runs, since a person must mend it, and until then the pool may start nothing. Everything else that went wrong is a log line at `warn`, each time.
+    #[must_use]
+    pub fn run(
+        &self,
+        calls: &impl PoolCalls,
+        launcher: &impl Launcher,
+        now: impl Fn() -> Time,
+        mut rest: impl FnMut(Went) -> Word,
+    ) -> Ended {
+        let mut told = BTreeSet::new();
+        let mut registered = false;
+        loop {
+            let went = if registered {
+                let outcome = self.round(calls, launcher, &now);
+                self.tell(&outcome, &mut told);
+                match outcome.halted {
+                    None => went(&outcome),
+                    Some(Halt::Unanswered(Unanswered::Away)) => Went::Amiss,
+                    Some(Halt::Unanswered(Unanswered::Refused(refusal))) => {
+                        return Ended::Refused(refusal);
+                    }
+                    Some(Halt::Retire) => return Ended::Replaced,
+                }
+            } else {
+                match calls.register(&self.register_call()) {
+                    Ok(_) => {
+                        registered = true;
+                        Went::Well
+                    }
+                    Err(Unanswered::Away) => {
+                        self.tell_away();
+                        Went::Amiss
+                    }
+                    Err(Unanswered::Refused(refusal)) => return Ended::Refused(refusal),
+                }
+            };
+            match rest(went) {
+                Word::GoOn => {}
+                Word::Retire => {
+                    return match calls.retire(&self.retire_call()) {
+                        Ok(_) => Ended::Retired,
+                        Err(Unanswered::Away) => Ended::RetiredUnheard,
+                        Err(Unanswered::Refused(refusal)) => Ended::Refused(refusal),
+                    };
+                }
+            }
+        }
+    }
+
+    /// Writes the log lines of what went wrong in a round that came to `outcome`, but a refusal, which the loop hands on, and an attempt of `told`, which gains each that it tells of. A line says ids and codes, and never what a launcher or an order's reader said.
+    fn tell(&self, outcome: &Outcome, told: &mut BTreeSet<AttemptRef>) {
+        if outcome.unlisted.is_some() {
+            tracing::warn!(
+                event = "runner.list",
+                outcome = "failed",
+                org = %self.org,
+                pool = %self.pool
+            );
+        }
+        for unremoved in &outcome.unremoved {
+            let AttemptRef {
+                card,
+                turn,
+                attempt,
+            } = unremoved.attempt;
+            if told.insert(unremoved.attempt) {
+                tracing::error!(
+                    event = "runner.remove",
+                    outcome = "failed",
+                    org = %self.org,
+                    pool = %self.pool,
+                    card = %card,
+                    turn = %turn,
+                    attempt = %attempt
+                );
+            }
+        }
+        for unstarted in &outcome.unstarted {
+            let AttemptRef {
+                card,
+                turn,
+                attempt,
+            } = unstarted.attempt;
+            tracing::warn!(
+                event = "runner.start",
+                outcome = "failed",
+                org = %self.org,
+                pool = %self.pool,
+                card = %card,
+                turn = %turn,
+                attempt = %attempt,
+                code = unstarted.why.code()
+            );
+        }
+        match &outcome.halted {
+            Some(Halt::Unanswered(Unanswered::Away)) => self.tell_away(),
+            None | Some(Halt::Unanswered(Unanswered::Refused(_)) | Halt::Retire) => {}
+        }
+    }
+
+    /// Writes the log line of a call that nothing answered.
+    fn tell_away(&self) {
+        tracing::warn!(
+            event = "runner.call",
+            outcome = "failed",
+            org = %self.org,
+            pool = %self.pool,
+            code = "away"
+        );
+    }
+}
+
+/// Returns how a round that went to its end and came to `outcome` went.
+const fn went(outcome: &Outcome) -> Went {
+    if outcome.unlisted.is_none() && outcome.unremoved.is_empty() && outcome.unstarted.is_empty() {
+        Went::Well
+    } else {
+        Went::Amiss
+    }
+}

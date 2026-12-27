@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The program that stands in for this one in a runner's tests, held to flow's table of an attempt: both are told the same of one attempt, and what a pool's calls are answered is compared.
 //!
-//! The stand-in has no move for an attempt that started or was returned. So five of the table's columns are played: a claim, of an offered attempt alone, by the call that hands it out; a stop; a lapse; and a call that names every attempt that the pool holds and not this one, where no call listed it before and where one did. The columns of a start and of a return, and the row of a started attempt, are not played.
+//! The stand-in has no move for an attempt that started. So six of the table's columns are played: a claim, of an offered attempt alone, by the call that hands it out; a stop; a lapse; a return, crashed; and a call that names every attempt that the pool holds and not this one, where no call listed it before and where one did. The column of a start and the row of a started attempt are not played.
 
 use flow_domain::{Afterwards, Attempt, Listing, Phase};
 use runner::PoolCalls;
 use runner::suite::{attempt, claim};
 use runner::testing::ProgramOfAPool;
 use wire::Sample;
-use wire::flow::{ClaimAnswer, ClaimCall, Claims};
+use wire::flow::{ClaimAnswer, ClaimCall, Claims, Loss, ReturnCall, ReturnedLoss};
 
 /// What the two are told of the attempt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +17,8 @@ enum Told {
     Stop,
     /// Its claim lapses.
     Lapse,
+    /// Its runner returns it, crashed.
+    Return,
     /// Its pool calls, and names it as all that the pool holds.
     Named,
     /// Its pool calls, and says that the pool holds nothing.
@@ -101,7 +103,7 @@ impl Flow {
     fn told(&mut self, told: Told) -> Option<Asks> {
         let Some(is) = self.is else {
             return match told {
-                Told::Stop | Told::Lapse => None,
+                Told::Stop | Told::Lapse | Told::Return => None,
                 Told::Named | Told::NotNamed | Told::NotRead => Some(Asks::Nothing),
             };
         };
@@ -113,6 +115,10 @@ impl Flow {
             }
             Told::Lapse => {
                 self.becomes(is.lapsed());
+                return None;
+            }
+            Told::Return => {
+                self.becomes(is.returned(Loss::Crashed));
                 return None;
             }
             Told::Named => self.listing = Listing::Listed,
@@ -144,6 +150,14 @@ fn tell(program: &ProgramOfAPool, told: Told) -> Option<Asks> {
         }
         Told::Lapse => {
             program.lapse(attempt(1));
+            return None;
+        }
+        Told::Return => {
+            let call = ReturnCall {
+                how: ReturnedLoss::Crashed,
+                ..ReturnCall::samples()[0].clone()
+            };
+            program.hand_back(&call).unwrap();
             return None;
         }
         Told::Named => Some(vec![attempt(1)]),
@@ -180,7 +194,13 @@ const ROWS: [(Row, &[Told]); 7] = {
 };
 
 /// What an attempt in each row is told: the table's columns that are played, a claim among them by any call on an offered attempt, and a call that could not read the pool, from which nothing is judged.
-const COLUMNS: [Told; 4] = [Told::Stop, Told::Lapse, Told::NotNamed, Told::NotRead];
+const COLUMNS: [Told; 5] = [
+    Told::Stop,
+    Told::Lapse,
+    Told::NotNamed,
+    Told::NotRead,
+    Told::Return,
+];
 
 /// What is told after it, so that the answers alone show where the stand-in has the attempt then: no two of its places answer all three alike.
 const NEXT: [&[Told]; 3] = [
@@ -234,7 +254,7 @@ fn differences(heard: impl Fn(Told) -> Told) -> Vec<Difference> {
 
 /// The program that stands in for this one in a runner's tests moves an attempt as flow's own table of an attempt does.
 ///
-/// Scenario: an attempt is brought to each row of the table that the stand-in has, offered, claimed, and leaving while its turn goes on and while it is stopping, the last three both where no call listed it and where one did; there it is stopped, or its claim lapses, or a call does not name it, or a call could not read the pool; and then a call could not read the pool, or does not name it, or it is stopped and a call could not read the pool. Flow's own `Attempt` is told the same.
+/// Scenario: an attempt is brought to each row of the table that the stand-in has, offered, claimed, and leaving while its turn goes on and while it is stopping, the last three both where no call listed it and where one did; there it is stopped, or its claim lapses, or a call does not name it, or a call could not read the pool, or its runner returns it; and then a call could not read the pool, or does not name it, or it is stopped and a call could not read the pool. Flow's own `Attempt` is told the same.
 ///
 /// Expected behavior:
 /// - on the way to its row, each call is answered as flow says;
@@ -248,24 +268,26 @@ fn a_runners_testing_program_follows_flows_table_of_an_attempt() {
 
 /// A stand-in that differs from flow's table in every row and column that is played is found in each, at the cells where it differs and at no other.
 ///
-/// Scenario: the same is played, and the stand-in hears amiss what an attempt is told in its row: a stop as a lapse, and a lapse as a stop; a call that does not name it as one that could not read the pool; and a call that could not read the pool as one that names it.
+/// Scenario: the same is played, and the stand-in hears amiss what an attempt is told in its row: a stop as a lapse, and a lapse as a stop; a call that does not name it as one that could not read the pool; a call that could not read the pool as one that names it; and a return as a stop.
 ///
 /// Expected behavior:
 /// - it differs at a stop and at a lapse in each row but those of a stopping turn, where both leave the attempt as it is;
 /// - it differs at a call that does not name the attempt in each row but the offered one, where either call claims it;
-/// - it differs at a call that could not read the pool in the row of a claimed attempt that no call listed, and in no other, since a call that names an attempt changes nothing else.
+/// - it differs at a call that could not read the pool in the row of a claimed attempt that no call listed, and in no other, since a call that names an attempt changes nothing else;
+/// - it differs at a return in every row, since a return ends an attempt that was claimed and changes nothing of one still offered, and a stop does neither.
 #[test]
 fn a_planted_stand_in_that_hears_amiss_differs_in_every_row_and_column() {
     use Attempt::{Claimed, Leaving, Offered};
     use Listing::{Listed, Unlisted};
     use Phase::{Going, Stopping};
-    use Told::{Lapse, Named, NotNamed, NotRead, Stop};
+    use Told::{Lapse, Named, NotNamed, NotRead, Return, Stop};
 
     let found = differences(|told| match told {
         Stop => Lapse,
         Lapse => Stop,
         NotNamed => NotRead,
         NotRead | Named => Named,
+        Return => Stop,
     });
 
     let mut cells: Vec<_> = found
@@ -280,21 +302,28 @@ fn a_planted_stand_in_that_hears_amiss_differs_in_every_row_and_column() {
         [
             ((Offered, Unlisted, Going), Stop),
             ((Offered, Unlisted, Going), Lapse),
+            ((Offered, Unlisted, Going), Return),
             ((Claimed, Unlisted, Going), Stop),
             ((Claimed, Unlisted, Going), Lapse),
             ((Claimed, Unlisted, Going), NotNamed),
             ((Claimed, Unlisted, Going), NotRead),
+            ((Claimed, Unlisted, Going), Return),
             ((Claimed, Listed, Going), Stop),
             ((Claimed, Listed, Going), Lapse),
             ((Claimed, Listed, Going), NotNamed),
+            ((Claimed, Listed, Going), Return),
             ((Leaving, Unlisted, Going), Stop),
             ((Leaving, Unlisted, Going), Lapse),
             ((Leaving, Unlisted, Going), NotNamed),
+            ((Leaving, Unlisted, Going), Return),
             ((Leaving, Listed, Going), Stop),
             ((Leaving, Listed, Going), Lapse),
             ((Leaving, Listed, Going), NotNamed),
+            ((Leaving, Listed, Going), Return),
             ((Leaving, Unlisted, Stopping), NotNamed),
+            ((Leaving, Unlisted, Stopping), Return),
             ((Leaving, Listed, Stopping), NotNamed),
+            ((Leaving, Listed, Stopping), Return),
         ]
     );
 }
