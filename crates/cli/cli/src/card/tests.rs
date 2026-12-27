@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a card command prints of its line, and its line to run again: held for each card command of the list, whose form says what is owed and no caller can read; and for one of the test's own that takes a card's words, a flag alone and a value that a shell would part, since no command of the list takes all three.
+//! What a card command prints of its line, and its line to run again: held for each card command of the list, whose form says what is owed and no caller can read; and for one of the test's own that takes a card's words, a flag alone and a flag's value that a shell would part, since no command of the list takes all three.
 
 use client::testing::{Answering, response};
 use client::{Read, Stop};
@@ -46,7 +46,6 @@ fn planted(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>
     let sending = Sending {
         entry: &PLANTED,
         given,
-        card: given.places[0],
     };
     sending.sent(program, |key| {
         Ok(Made {

@@ -15,4 +15,4 @@ pub use call::{Call, REPORT, Response, Stop, Transport};
 pub use client::{Client, Read};
 pub use credentials::{Filed, Server, Source, TOKEN_VARIABLE, URL_VARIABLE, found};
 pub use http::{CALL, Http};
-pub use ids::{card, link};
+pub use ids::{card, comment, link};

@@ -5,31 +5,35 @@
 
 pub(crate) mod assign;
 pub(crate) mod close;
+pub(crate) mod comment;
 pub(crate) mod create;
 pub(crate) mod edit;
+pub(crate) mod edit_comment;
 pub(crate) mod hand_back;
 pub(crate) mod link;
 pub(crate) mod moves;
 pub(crate) mod reopen;
 pub(crate) mod show;
 pub(crate) mod take;
+pub(crate) mod withdraw_comment;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use client::{Client, Read, Stop};
+use serde::Serialize;
 use serde_json::{Map, Value};
-use wire::board::{CommandKey, Committed, Role};
+use wire::board::{CommandKey, CommentId, Committed, Role};
 use wire::{Code, Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
-use crate::answers::Program;
+use crate::answers::{Program, misread};
 use crate::card::link::CARD_LINK;
 use crate::card::moves::CARD_MOVE;
 use crate::card::show::CARD_SHOW;
 use crate::commands::Command;
 use crate::describe::{describe, offered};
-use crate::words::{Flag, Given};
+use crate::words::{Flag, Given, Unread};
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
 pub trait Keys {
@@ -47,8 +51,47 @@ pub(crate) fn refusing(fix: &'static str) -> impl Fn(Refusal) -> Box<Refused> {
 }
 
 /// Returns what gives the refusal of a flag's value that is no id, as the command line's own: `bad_ref`, as its reader's, whose sentence holds the value, and in its place `message`, which names the flag alone; with `fix`.
-pub(crate) fn unread(message: &'static str, fix: &'static str) -> impl Fn(Refusal) -> Box<Refused> {
+pub(crate) fn unread(message: &str, fix: &str) -> impl Fn(Refusal) -> Box<Refused> {
     move |_| Refused::new(Code::BadRef, message, fix)
+}
+
+/// Returns the flag `name`, whose value is the id of a comment on the card of the line, as [`comment_of`] reads it, and which a line may leave out.
+pub(crate) const fn naming_a_comment(name: &'static str) -> Flag {
+    Flag::valued(name).read_by(|word| word.parse::<CommentId>().is_ok())
+}
+
+/// Returns the comment that `word`, the value of `flag`, names by its id: the one reader of a comment that a line names.
+///
+/// # Errors
+///
+/// The refusal of a value that is no id, `bad_ref`, whose sentence names the flag alone, with what to do about it, which sends the caller to the card.
+pub(crate) fn comment_of(flag: &str, word: &str) -> Result<CommentId, Unsent> {
+    let message = format!("The value of `{flag}` is no comment's id: an id is a UUID.");
+    let fix = format!(
+        "Give `{flag}` the id of a comment on the card, as its card view lists it under `comments`."
+    );
+    let unread = unread(&message, &fix);
+    word.parse()
+        .map_err(|refusal| Unsent::Look(unread(refusal)))
+}
+
+/// Returns the name of each of `set`, the values of a set of the published language that lists none itself, in their order.
+pub(crate) fn names<T: Serialize>(set: &[T]) -> Vec<String> {
+    set.iter().filter_map(name).collect()
+}
+
+/// Returns the value of `set` that `word` names, as the published language writes it.
+pub(crate) fn named<T: Copy + Serialize>(set: &[T], word: &str) -> Option<T> {
+    let mut set = set.iter().copied();
+    set.find(|value| name(value).as_deref() == Some(word))
+}
+
+/// Returns the name of `value`, as the published language writes it.
+fn name<T: Serialize>(value: &T) -> Option<String> {
+    match serde_json::to_value(value) {
+        Ok(Value::String(name)) => Some(name),
+        Ok(_) | Err(_) => None,
+    }
 }
 
 /// `--expect`, the revision that a command expects its card at, which each command to one card takes.
@@ -105,14 +148,12 @@ impl From<Box<Refused>> for Unsent {
     }
 }
 
-/// A command to one card, as its leaf reads its line, but for what the leaf makes once the run has its key, [`Made`]. A leaf says nothing here of what is printed: the command's form does.
+/// A command to one card, the first word by place of its line, as its leaf hands it over, but for what the leaf makes once the run has its key, [`Made`]. A leaf says nothing here of its card or of what is printed: the command's form does.
 pub(crate) struct Sending<'a> {
-    /// The leaf's entry of the list, whose form takes `--expect` and `--key`.
+    /// The leaf's entry of the list, whose form takes the card first by place, by its id or its key, and `--expect` and `--key`.
     pub(crate) entry: &'a Command,
     /// What the form read of the line.
     pub(crate) given: &'a Given<'a>,
-    /// The card, by its id or its key.
-    pub(crate) card: &'a str,
 }
 
 /// What a leaf makes of its words once the run has its key.
@@ -124,13 +165,16 @@ pub(crate) struct Made {
 }
 
 impl Sending<'_> {
-    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints its arguments as [`Command::args`] gives them too, so that no value that its flag's reader does not read is said back, and no key or id that the run would have made; it offers what its [`Unsent`] says.
+    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card of the line at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints its arguments as [`Command::args`] gives them too, so that no value that its flag's reader does not read is said back, and no key or id that the run would have made; it offers what its [`Unsent`] says.
     pub(crate) fn sent(
         self,
         program: &Program<'_>,
         make: impl FnOnce(&CommandKey) -> Result<Made, Unsent>,
     ) -> Envelope<Read<Committed>> {
-        let Self { entry, given, card } = self;
+        let Self { entry, given } = self;
+        let Some(&card) = given.places.first() else {
+            return misread(entry, &Unread::Places(given.places.len()));
+        };
         let read = key(given.value("--key"), program.keys)
             .map_err(Unsent::Line)
             .and_then(|key| {
