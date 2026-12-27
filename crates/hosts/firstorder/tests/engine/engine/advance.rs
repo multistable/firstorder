@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where the program can take it, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`.
+//! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where the program can take it, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`, and what it leaves of a card whose lock another unit holds in `passed_over`.
 
 mod clauses;
 mod failing;
+mod passed_over;
 mod reads;
 
 use std::collections::BTreeMap;
@@ -168,7 +169,8 @@ fn waits_until(advanced: &Advanced) -> Option<Time> {
         | Advanced::Newer { kind: _, v: _ }
         | Advanced::Unjudged
         | Advanced::Superseded
-        | Advanced::Overtaken => None,
+        | Advanced::Overtaken
+        | Advanced::PassedOver => None,
     }
 }
 

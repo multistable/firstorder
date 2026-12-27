@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What keeping a card's failure answers, in a beat and to the loop's caller: since when the card has failed, a lease that is another's, and a failure of its own.
+//! What keeping a card's failure answers, in a beat and to the loop's caller: since when the card has failed, a lease that is another's, and a failure of its own; and that a card passed over is no failure to keep.
 
 use std::future::ready;
 
@@ -86,6 +86,30 @@ async fn a_failure_that_is_not_kept_stops_no_other_card() {
     assert!(calls.contains(&kept(card(2))), "{calls:?}");
     assert!(!calls.contains(&kept(card(1))), "{calls:?}");
     assert!(!calls.contains(&kept(card(3))), "{calls:?}");
+}
+
+/// A card passed over is no failure: the engine keeps none of it, goes on with the next card, and the loop tells nobody.
+///
+/// Scenario: an engine holding lease 1 beats once, with cards 1, 2 and 3 due; the advance of card 2 passes it over.
+///
+/// Expected behavior:
+/// - the engine advances the three cards, in order, and is asked to keep no failure;
+/// - the loop tells nothing.
+#[tokio::test]
+async fn a_card_passed_over_keeps_no_failure_and_is_told_to_nobody() {
+    let due = [card(1), card(2), card(3)];
+    let engine = StandIn::new(&[Some(lease(1))], &due, None).passing_over(card(2));
+    let mut told = Vec::new();
+
+    run(&engine, &mut Ticking::always(), ready(()), |said| {
+        told.push(said);
+    })
+    .await;
+
+    let number = lease(1).number;
+    let advances = due.map(|card| Call::Advance(number, card));
+    assert_eq!(engine.calls()[4..], advances);
+    assert_eq!(told, []);
 }
 
 /// The loop tells a card's failure with what keeping it answered, whichever that is: since when the card has failed, that the lease is another's, or why it was not kept.
