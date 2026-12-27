@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::board::{CardId, Replayed};
 use wire::{Code, Effect};
 
-use firstorder_cli::testing::{self, Named, program};
+use firstorder_cli::testing::{self, Named, describe_action, program};
 
 /// The address that every test names its database by.
 const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
@@ -225,10 +225,7 @@ fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
     let fix = said["fix"].as_str().unwrap();
     assert!(fix.starts_with("Stop acting on the cards"), "{fix}");
     assert!(fix.contains("report this refusal whole"), "{fix}");
-    assert_eq!(
-        said["next_actions"],
-        json!([{"command": "firstorder describe", "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole."}])
-    );
+    assert_eq!(said["next_actions"], json!([describe_action()]));
 }
 
 /// A replay that the part could not run now is passed on as the part refused it, with `doctor --replay` to run again first, its database a placeholder where the line gave one.

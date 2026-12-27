@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Sample};
 
-use firstorder_cli::testing::{self, next_lines, program};
+use firstorder_cli::testing::{self, describe_action, next_lines, program};
 
 /// Returns the server that answers `answers`, in their order, each body with `usage` as what the client says where it is no envelope.
 fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Answering {
@@ -231,10 +231,6 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         Err(Box::new(nothing_answered())),
         Ok(serde_json::to_vec(&refused).unwrap()),
     ]);
-    let describe = json!({
-        "command": "firstorder describe",
-        "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
-    });
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
         "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
@@ -253,7 +249,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "args": args,
         "error": {"code": "away", "class": "transient", "message": "Nothing answered.", "retryable": true},
         "fix": "Send it again under the same key.",
-        "next_actions": [again, describe],
+        "next_actions": [again, describe_action()],
     });
     assert_eq!((exit, said), (7, expected));
 
@@ -265,7 +261,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "args": args,
         "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "since": 3},
         "fix": "The server's fix.",
-        "next_actions": [show, describe],
+        "next_actions": [show, describe_action()],
     });
     assert_eq!((exit, said), (4, expected));
 }

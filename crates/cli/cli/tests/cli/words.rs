@@ -7,7 +7,7 @@ use client::testing::Answering;
 use firstorder_cli::{Program, run, takes};
 use serde_json::{Value, json};
 
-use firstorder_cli::testing::{self, program, words};
+use firstorder_cli::testing::{self, describe_action, program, words};
 
 /// Answers the words of `line`, which follow the program's name, as the program would with `transport`: the line read as JSON, and the status to exit with.
 fn answered(line: &str, transport: &Answering) -> (Value, u8) {
@@ -21,10 +21,7 @@ fn answered(line: &str, transport: &Answering) -> (Value, u8) {
 
 /// Returns `describe`, as the one command that the refusal of a line that its command's form does not take offers to run next.
 fn describe() -> Value {
-    json!([{
-        "command": "firstorder describe",
-        "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
-    }])
+    json!([describe_action()])
 }
 
 /// Returns the program's listing and `describe`, as the commands that the refusal of a line that names no command offers to run next.
@@ -34,10 +31,7 @@ fn listed_then_describe() -> Value {
             "command": "firstorder",
             "description": "List the program's groups and commands, the lowest level first.",
         },
-        {
-            "command": "firstorder describe",
-            "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
-        },
+        describe_action(),
     ])
 }
 

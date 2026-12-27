@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::io::BufRead;
 
 use client::{Call, Response, Stop, Transport};
-use serde_json::Value;
+use serde_json::{Value, json};
 use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
 use wire::board::{CardId, CommandKey, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
@@ -191,6 +191,15 @@ pub fn next_lines(said: &Value) -> Vec<&str> {
             line.unwrap_or_default()
         })
         .collect()
+}
+
+/// Returns `describe` as an answer offers it to run next, whole: its line and its sentence. Both are written here by hand, and never read from the command's entry, so that a test which expects them fails where the entry says another.
+#[must_use]
+pub fn describe_action() -> Value {
+    json!({
+        "command": "firstorder describe",
+        "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
+    })
 }
 
 /// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, and keys that make `k1`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.
