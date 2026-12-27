@@ -11,13 +11,19 @@ import { join } from "node:path";
 
 import { beforeAll, expect, test } from "vitest";
 
-import { DESIGN, generate, GENERATED, type Outcome } from "../src/files.ts";
+import {
+  ADDITIONS_FILE as ADDITIONS,
+  CONTRAST_FILE as CONTRAST,
+  DESIGN,
+  generate,
+  GENERATED,
+  KIT_FILE as KIT,
+  type Outcome,
+  TABLE_FILE as TABLE,
+} from "../src/files.ts";
 import { LEAF_FOLDERS } from "../src/leaves.ts";
-import { holding, rooted, run, TABLE, taking } from "./helpers/repository.ts";
+import { holding, rooted, run, taking } from "./helpers/repository.ts";
 
-const CONTRAST = "ui/design-system/foundations/contrast.json";
-const KIT = "ui/design-system/components/kit.css";
-const ADDITIONS = "ui/design-system/components/additions.css";
 /** The program, by its path from `ui/tools/`. */
 const PROGRAM = "generate.ts";
 const USAGE = "give nothing, which writes the files, or `--check`";

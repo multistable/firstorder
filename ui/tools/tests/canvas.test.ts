@@ -20,47 +20,32 @@ import { closedCounts, RECORD, recordLength } from "../src/draw/record.ts";
 import { GLYPHS, SETS } from "../src/draw/marks.ts";
 import {
   COMMITTED,
+  LEFT,
+  PROGRAM,
+  SIGNED_OFF,
   alike,
   alone,
   crowded,
   frames,
+  inCanvas,
   landings,
   miscounted,
   mistitled,
   slowest,
   small,
+  smallCanvas,
   strangers,
   told,
   unsaid,
   untrue,
   zones,
 } from "./helpers/canvas.ts";
-import { holding, ROOT, run, taking } from "./helpers/repository.ts";
+import { ROOT, run } from "./helpers/repository.ts";
 
-const CANVAS = "ui/design-system/canvases/additions";
-/** A board that no source draws, which the program removes where it writes. */
-const LEFT = `${CANVAS}/99-left-over.dc.html`;
-/** The signed-off sheet, which the boards link. */
-const SIGNED_OFF = `${CANVAS}/ds/firstorder/firstorder.css`;
-/** The program, by its path from `ui/tools/`. */
-const PROGRAM = "draw.ts";
 const USAGE = "give nothing, which writes the canvas, or `--check`";
 
 /** A frame's line that says its zone. */
 const ZONE = '<p class="k-caption">times in Europe/Lisbon</p>';
-
-/** Returns the root of a small repository: the program and its code, a kit, its additions, a generated sheet that is not the signed-off one, and a canvas of one board that no source draws. */
-function smallCanvas(): string {
-  const root = holding({
-    "ui/design-system/components/kit.css": ".k-a { gap: 0; }\n",
-    "ui/design-system/components/additions.css": ".k-tile { gap: 0; }\n",
-    "ui/design-system/canvas/kit/firstorder.css": ".k-a { gap: 0; }\n",
-    [SIGNED_OFF]: "signed off",
-    [LEFT]: "left over",
-  });
-  taking(root, PROGRAM);
-  return root;
-}
 
 /** Returns a station of a small board: its oldest piece's age, and its mark. */
 function station(age: string, mark: string): string {
@@ -356,7 +341,7 @@ test("a word that the drawing program does not take is refused, and nothing is w
     [1, [], true],
   ]);
   expect(readFileSync(join(root, LEFT), "utf8")).toBe("left over");
-  expect(existsSync(join(root, CANVAS, "canvas.json"))).toBe(false);
+  expect(existsSync(join(root, inCanvas("canvas.json")))).toBe(false);
 });
 
 /**
@@ -381,7 +366,7 @@ test("a stale file of the canvas is a finding, whose mend runs from the reposito
   expect([status, lines.at(-1)]).toEqual([1, `draw: ${found.length} stale`]);
   expect(found.map((line) => line.split("::")[1])).toEqual(
     expect.arrayContaining(
-      [`${CANVAS}/canvas.json`, `${CANVAS}/02-columns.dc.html`, LEFT].map(
+      [inCanvas("canvas.json"), inCanvas("02-columns.dc.html"), LEFT].map(
         (path) => `error file=${path},line=1,endLine=1,title=stale`,
       ),
     ),
@@ -389,7 +374,7 @@ test("a stale file of the canvas is a finding, whose mend runs from the reposito
   expect(found.filter((line) => line.includes(SIGNED_OFF))).toEqual([]);
   expect(found.filter((line) => !line.includes("help: run `pnpm --dir ui run draw`"))).toEqual([]);
   expect(readFileSync(join(root, LEFT), "utf8")).toBe("left over");
-  expect(existsSync(join(root, CANVAS, "canvas.json"))).toBe(false);
+  expect(existsSync(join(root, inCanvas("canvas.json")))).toBe(false);
 });
 
 /**
@@ -409,7 +394,9 @@ test("the drawing program leaves the signed-off sheet as it stands", () => {
   const [status, lines] = run(root, PROGRAM);
 
   expect(status).toBe(0);
-  expect(lines).toEqual(expect.arrayContaining([`wrote ${CANVAS}/canvas.json`, `removed ${LEFT}`]));
+  expect(lines).toEqual(
+    expect.arrayContaining([`wrote ${inCanvas("canvas.json")}`, `removed ${LEFT}`]),
+  );
   expect(lines.filter((line) => line.includes(SIGNED_OFF))).toEqual([]);
   expect(readFileSync(join(root, SIGNED_OFF), "utf8")).toBe("signed off");
   expect(run(root, PROGRAM, "--check").slice(0, 2)).toEqual([0, ["draw: 0 stale"]]);

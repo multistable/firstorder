@@ -21,13 +21,11 @@ import { argv, exit } from "node:process";
 import { addedParts } from "./src/boards.ts";
 import { allBoards } from "./src/draw/boards.ts";
 import { additions, BOARD_WIDTH, page } from "./src/draw/html.ts";
+import { ADDITIONS_FILE, CANVAS, KIT_FILE, textOf } from "./src/files.ts";
 import { finding } from "./src/findings.ts";
 import { record } from "./src/json.ts";
 
 const ROOT = new URL("../../", import.meta.url);
-const CANVAS = "ui/design-system/canvases/additions/";
-const KIT = "ui/design-system/components/kit.css";
-const ADDITIONS = "ui/design-system/components/additions.css";
 const HEIGHTS = new URL("src/draw/heights.json", import.meta.url);
 /** The command that writes the canvas again, from the repository's root. */
 const COMMAND = "pnpm --dir ui run draw";
@@ -216,9 +214,13 @@ function addedIn(body: string, added: ReadonlySet<string>): string[] {
   return [...added].filter((name) => named.has(name));
 }
 
-/** Returns the text of a file, by its path from the root. */
-function textOf(path: string): string {
-  return readFileSync(new URL(path, ROOT), "utf8");
+/** Returns the text of a file, by its path from the root, or stops the program where it does not exist. */
+function sourceOf(path: string): string {
+  const text = textOf(ROOT, path);
+  if (text === undefined) {
+    throw new Error(`\`${path}\` does not exist`);
+  }
+  return text;
 }
 
 /** Returns the height that the render measured for each board, by its file; none where it measured none. */
@@ -234,7 +236,7 @@ function say(line: string): void {
 
 /** Returns each file of the canvas, by its path from the root, and its text. */
 function files(): Map<string, string> {
-  const added = addedParts(textOf(ADDITIONS), textOf(KIT));
+  const added = addedParts(sourceOf(ADDITIONS_FILE), sourceOf(KIT_FILE));
   const unsaid = [...added].filter((name) => ADDED[name] === undefined);
   if (unsaid.length > 0) {
     throw new Error(`no post-it entry for ${unsaid.join(", ")}`);
@@ -253,7 +255,7 @@ function files(): Map<string, string> {
     const kept = heights[board.file];
     const height = typeof kept === "number" ? kept : 4000;
     written.set(
-      `${CANVAS}${board.file}`,
+      `${CANVAS}/${board.file}`,
       page({ ...board, body: `${postIt}${board.body}` }, height),
     );
     placed[board.file] = { x, y, w: BOARD_WIDTH, h: height, title: board.title };
@@ -273,7 +275,7 @@ function files(): Map<string, string> {
     pages: [],
     boards: placed,
   };
-  written.set(`${CANVAS}canvas.json`, `${JSON.stringify(canvas, null, 2)}\n`);
+  written.set(`${CANVAS}/canvas.json`, `${JSON.stringify(canvas, null, 2)}\n`);
   return written;
 }
 
@@ -286,15 +288,14 @@ function main(words: readonly string[]): number {
   const stale: string[] = [];
   const written = files();
   for (const [path, text] of written) {
-    const where = new URL(path, ROOT);
-    const held = existsSync(where) ? readFileSync(where, "utf8") : undefined;
-    if (held === text) {
+    if (textOf(ROOT, path) === text) {
       continue;
     }
     if (check) {
       stale.push(path);
       continue;
     }
+    const where = new URL(path, ROOT);
     mkdirSync(new URL(".", where), { recursive: true });
     writeFileSync(where, text);
     say(`wrote ${path}`);
@@ -302,7 +303,7 @@ function main(words: readonly string[]): number {
   const boards = new URL(CANVAS, ROOT);
   const left = readdirSync(boards)
     .filter((file) => file.endsWith(".dc.html"))
-    .map((file) => `${CANVAS}${file}`)
+    .map((file) => `${CANVAS}/${file}`)
     .filter((path) => !written.has(path));
   for (const path of left) {
     if (check) {

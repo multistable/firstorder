@@ -3,19 +3,18 @@
 // phone value under the phone's scope (DS-SHAPE-004), an addition that reads design tokens alone
 // (DS-SHAPE-001), and a part of the additions that a board draws with no post-it naming it
 // (DS-BOARD-004).
-import { readFileSync } from "node:fs";
-
 import { expect, test } from "vitest";
 
 import { rawValues } from "../src/additions.ts";
 import { ADDITION, namesOf } from "../src/boards.ts";
+import { ADDITIONS_FILE, KIT_FILE } from "../src/files.ts";
 import { PHONE, tokensCss } from "../src/sheet.ts";
 import { board, faultsOf } from "./helpers/board.ts";
+import { committed, committedTable } from "./helpers/repository.ts";
 import { family, small, tableOf } from "./helpers/small.ts";
 
-const DESIGN = new URL("../../design-system/", import.meta.url);
-const ADDITIONS = readFileSync(new URL("components/additions.css", DESIGN), "utf8");
-const COMMITTED = tableOf(readFileSync(new URL("foundations/tokens.json", DESIGN), "utf8"));
+const ADDITIONS = committed(ADDITIONS_FILE);
+const COMMITTED = committedTable();
 
 /** Returns the block of a sheet under the phone's scope, or nothing. */
 function phoneBlock(sheet: string): string | undefined {
@@ -69,14 +68,14 @@ test("a size's phone value is written under the phone's scope", () => {
     },
   });
   const held = phoneLines(COMMITTED);
-  const committed = phoneBlock(tokensCss(COMMITTED));
+  const block = phoneBlock(tokensCss(COMMITTED));
 
   expect(phoneBlock(tokensCss(tableOf(sized)))).toBe(`${PHONE} {\n  --target-min: 44px;\n}`);
   expect(phoneBlock(tokensCss(tableOf(small({ spacing: family(["space-4", "4px"]) }))))).toBe(
     undefined,
   );
-  expect(committed).toBeDefined();
-  expect(held.filter((line) => !String(committed).includes(line))).toEqual([]);
+  expect(block).toBeDefined();
+  expect(held.filter((line) => !String(block).includes(line))).toEqual([]);
   expect(held).toEqual(
     expect.arrayContaining(["--target-min: 44px;", "--field-text: 16px;", "--field-height: 48px;"]),
   );
@@ -132,7 +131,7 @@ test("a part of the additions that no post-it names is refused", () => {
   const drawn =
     '<div class="k-tile"><span class="k-chip">working</span><input class="k-input"><span class="k-off-why">why</span></div>';
   const named = `<div class="postit"><b>${ADDITION}</b>k-tile: a piece's tile</div>`;
-  const kitParts = namesOf(readFileSync(new URL("components/kit.css", DESIGN), "utf8")).classes;
+  const kitParts = namesOf(committed(KIT_FILE)).classes;
   const alone = ADDITIONS.split("\n")
     .filter((line) => /^[.[]/u.test(line))
     .flatMap((line) => line.slice(0, line.indexOf("{")).split(","))
