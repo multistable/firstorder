@@ -17,7 +17,7 @@ pub(crate) const MOST_CLOSE: usize = 3;
 /// The one flag that no form declares and that every line takes: it asks for what the line would run to be told, and nothing runs.
 const HELP: &str = "--help";
 
-/// A closed set of values, which the type that owns the set gives, so that the choice and the code that reads its value cannot disagree.
+/// A closed set of values, listed by the type that owns it, so that the choice and the code that reads its value cannot disagree; or, where that type lists none, in the leaf, whose list a test holds to the type.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Choice {
     /// Each value of the set, as a caller writes it, in the set's order.

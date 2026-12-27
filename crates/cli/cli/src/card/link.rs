@@ -15,7 +15,7 @@ use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread};
 /// A card linked to another card or to a thing outside the board, on the server.
 pub(crate) const CARD_LINK: Command = Command {
     words: "card link",
-    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
+    says: "Link the card named after these words, by its id or the card's key, to the card of `--card`, or to a pull request or other thing outside, by the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
     effect: Effect::Writes,
     reversible: false,
     external: false,

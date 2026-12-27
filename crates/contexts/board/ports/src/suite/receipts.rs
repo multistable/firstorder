@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of a command's key: what a unit keeps under it, who reads it, how two units of one key take turns, and where the key's calls stand in a unit's order.
+//! The clauses of a command's key: what a unit keeps under it, who reads it, how two units of one key take turns, where the key's calls stand in a unit's order, and, in `held`, what a key holds that this program did not write.
+
+mod held;
 
 use std::str::FromStr;
 
@@ -11,6 +13,15 @@ use crate::suite::given::{
     board, card, case, created, instant, kept_policy, note, policy, sure, written,
 };
 use crate::{Failure, KeptReceipt, Store};
+
+pub use held::{
+    a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
+    a_kept_command_of_a_newer_name_reads_as_unknown,
+    a_kept_refusal_of_a_newer_class_is_read_and_written_back_with_it,
+    a_kept_refusal_of_a_newer_code_is_read_and_written_back_with_it,
+    a_key_of_255_characters_is_kept_and_read_back,
+    what_a_key_holds_out_of_the_published_form_is_corrupt,
+};
 
 /// A receipt kept under a key is read by a later unit of that actor's key, and of no other; a unit dropped before it finishes keeps none.
 ///
