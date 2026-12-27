@@ -14,7 +14,7 @@ use crate::registry::judged::Scope;
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
-const TOOLS: [(&str, &str); 21] = [
+const TOOLS: [(&str, &str); 22] = [
     (
         "betterleaks/",
         "`{rule}` is a rule of https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml",
@@ -78,6 +78,10 @@ const TOOLS: [(&str, &str); 21] = [
     (
         "ty/",
         "`uv run --directory python --locked ty explain rule {rule}` says what the rule asks, and why; `python/pyproject.toml` makes every rule of ty's an error",
+    ),
+    (
+        "ui/",
+        "`{rule}` is a word of the design system's own programs, in `ui/tools/`: `stale` is a file that its sources write otherwise, `refused` a source, or a board's CSS, that a program does not take, for the reason that the message gives, and a word that opens with `board-` breaks the design rule that names it in `ui/design-system/canvases/drawing.md`",
     ),
     (
         "rustc/E",
