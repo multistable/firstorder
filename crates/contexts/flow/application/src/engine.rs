@@ -12,8 +12,8 @@ use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, LinkAdded};
 
 use crate::{
-    Advanced, Failure, Following, Look, Reading, advance, cards_due, follow_once, hold_lease, look,
-    organisations_with_work,
+    Advanced, Failing, Failure, Following, Look, Reading, advance, cards_due, follow_once,
+    hold_lease, keep_failure, look, organisations_with_work,
 };
 
 /// The engine's use cases of the whole cell, as one value that holds what they run on: the loop calls it, and knows no store. What the engine does in an organisation goes through the value that [`Engine::in_organisation`] gives of that one, so that no call mixes two organisations' stores.
@@ -92,6 +92,17 @@ pub trait InOrganisation: Send + Sync {
         card: CardId,
         reading: &Reading,
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send;
+
+    /// Keeps, for the lease numbered `lease`, that the look at `card` or its advance failed, as [`keep_failure`] does.
+    ///
+    /// # Errors
+    ///
+    /// As [`keep_failure`] fails.
+    fn keep_failure(
+        &self,
+        lease: LeaseNumber,
+        card: CardId,
+    ) -> impl Future<Output = Result<Failing, Failure>> + Send;
 }
 
 /// What gives the engine's parts in one organisation. The program fills it, since it alone names each context's store and binds them to one organisation.
@@ -204,5 +215,13 @@ where
             card,
             reading,
         )
+    }
+
+    fn keep_failure(
+        &self,
+        lease: LeaseNumber,
+        card: CardId,
+    ) -> impl Future<Output = Result<Failing, Failure>> + Send {
+        keep_failure(&self.board, &self.flow, lease, card)
     }
 }

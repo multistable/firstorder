@@ -8,7 +8,7 @@ use flow_application::{Engine, Failed, Failure};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use crate::beat::{Beat, Worked, beat};
+use crate::beat::{Beat, NotAdvanced, Worked, beat};
 use crate::portion::Rotation;
 use crate::ticks::Ticks;
 
@@ -17,14 +17,14 @@ use crate::ticks::Ticks;
 pub enum Told {
     /// Another engine's lease stands, and this one stands by: told once each time it begins to.
     StandsBy,
-    /// The advance of the organisation's card failed, as given: told each time, and the card is tried again at the next beat.
+    /// The look at the organisation's card, or its advance, failed: told each time, and the card is tried again, later the longer it has failed.
     NotAdvanced {
         /// The organisation.
         organisation: OrganisationId,
         /// The card.
         card: CardId,
-        /// The failure.
-        failure: Failure,
+        /// The failure, and what the engine kept of it.
+        why: NotAdvanced,
     },
     /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it: told each time. The other organisations' portions went on, and the next beat tries again.
     NotWorked {
@@ -107,11 +107,11 @@ fn tell_work(
         });
     }
     for (card, answer) in worked.advanced {
-        if let Err(failure) = answer {
+        if let Err(why) = answer {
             tell(Told::NotAdvanced {
                 organisation: organisation.clone(),
                 card,
-                failure,
+                why,
             });
         }
     }

@@ -10,11 +10,11 @@ use crate::empty::Empty;
 
 /// The flow's migrations run once on a database, in a history of their own; a history that holds a later migration, which a newer release ran, fits them, and one whose migration has changed since it ran is `Corrupt`.
 ///
-/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 4 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
+/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 5 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
 ///
 /// Expected behavior:
-/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1, 2 and 3, each once;
-/// - the run after the migration 4 succeeds, and the history holds the migrations 1 to 4, each once;
+/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1 to 4, each once;
+/// - the run after the migration 5 succeeds, and the history holds the migrations 1 to 5, each once;
 /// - the last is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
 async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt() {
@@ -26,7 +26,7 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
         .kept(
             "CREATE TABLE later (one boolean);
             INSERT INTO flow_migrations (version, description, success, checksum, execution_time)
-            VALUES (4, 'later', true, '\\x04', 1)",
+            VALUES (5, 'later', true, '\\x05', 1)",
         )
         .await
         .unwrap();
@@ -40,9 +40,9 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
     empty.remove().await.unwrap();
 
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1, 2, 3]);
+    assert_eq!(versions, [1, 2, 3, 4]);
     assert_eq!(beside, Ok(()));
-    assert_eq!(with_later, [1, 2, 3, 4]);
+    assert_eq!(with_later, [1, 2, 3, 4, 5]);
     assert_eq!(
         changed,
         Err(Failure::Corrupt(
@@ -109,7 +109,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1, 2, 3]);
+    assert_eq!(versions, [1, 2, 3, 4]);
 }
 
 /// A run of the flow's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -154,7 +154,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(held, 0);
     assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1, 2, 3]);
+    assert_eq!(versions, [1, 2, 3, 4]);
 }
 
 /// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike.
@@ -178,13 +178,13 @@ async fn the_fleets_row_missing_is_corrupt() {
     assert_eq!((&claim, &renew, &fence), (&missing, &missing, &missing));
 }
 
-/// A value that does not read as its type is `Corrupt`: a place that is no line's number, a lease's number below 1, and a due time past what a time holds.
+/// A value that does not read as its type is `Corrupt`: a place that is no line's number, a lease's number below 1, and a due time, or since when a card has failed, past what a time holds.
 ///
-/// Scenario: the cell's side claims a lease at 0 s. In a transaction of the suite's organisation, as the platform's database role, the engine's place is set by hand to −1 and the card 1's due time to the year 20000. A unit of the lease reads the place, and another the due time, and the cell's side reads every place. Then the sequence of the leases is set by hand to give −1 next, and the cell's side at 100 s claims the lease.
+/// Scenario: the cell's side claims a lease at 0 s. In a transaction of the suite's organisation, as the platform's database role, the engine's place is set by hand to −1 and the card 1's due time, and since when it has failed, to the year 20000. A unit of the lease reads the place, another the due time and a third since when the card has failed, and the cell's side reads every place. Then the sequence of the leases is set by hand to give −1 next, and the cell's side at 100 s claims the lease.
 ///
 /// Expected behavior:
 /// - the place is `Corrupt`, saying that −1 is no line's number, as the unit reads it and as the cell's side reads it;
-/// - the due time, as `due_at` reads it, is `Corrupt`, saying that it is past what a time holds;
+/// - the due time, as `due_at` reads it, and since when the card has failed, as `failing_since` does, are each `Corrupt`, saying that it is past what a time holds;
 /// - the claim is `Corrupt`, saying that −1 numbers no lease.
 #[tokio::test]
 async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
@@ -195,7 +195,7 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
         .kept_in(
             "acme",
             "INSERT INTO places (org, followed) VALUES ('acme', -1);
-            INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', '20000-01-01 00:00:00+00')",
+            INSERT INTO runs (org, card, due_at, failing_since) VALUES ('acme', '00000000-0000-0000-0000-000000000001', '20000-01-01 00:00:00+00', '20000-01-01 00:00:00+00')",
         )
         .await
         .unwrap();
@@ -206,6 +206,9 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
     let unit = empty.begin(at(1, 0)).await;
     let unit = store.fence(unit, number).await.unwrap();
     let due = store.due_at(unit, card(1)).await.err();
+    let unit = empty.begin(at(1, 0)).await;
+    let unit = store.fence(unit, number).await.unwrap();
+    let since = store.failing_since(unit, card(1)).await.err();
     let places = empty.cell(at(1, 0)).places().await.err();
     empty
         .kept("ALTER SEQUENCE leases MINVALUE -1 RESTART WITH -1")
@@ -218,12 +221,11 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
         "The engine's place, -1, is no line's number.".to_owned(),
     ));
     assert_eq!((&place, &places), (&no_line, &no_line));
-    assert_eq!(
-        due,
-        Some(Failure::Corrupt(
-            "A time that the store keeps, 568971820800000000 µs since 1970, is past what a time holds.".to_owned()
-        ))
-    );
+    let past = Some(Failure::Corrupt(
+        "A time that the store keeps, 568971820800000000 µs since 1970, is past what a time holds."
+            .to_owned(),
+    ));
+    assert_eq!((&due, &since), (&past, &past));
     assert_eq!(
         claim,
         Some(Failure::Corrupt(

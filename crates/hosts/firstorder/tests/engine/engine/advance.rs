@@ -2,6 +2,7 @@
 //! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where the program can take it, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`.
 
 mod clauses;
+mod failing;
 mod reads;
 
 use std::collections::BTreeMap;

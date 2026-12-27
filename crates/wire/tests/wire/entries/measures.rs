@@ -42,6 +42,31 @@ fn a_seq_and_a_size_are_made_within_their_bounds_and_a_time_passes_to_and_from_j
     );
 }
 
+/// An instant is written as text exactly as its JSON holds it, with no quotes.
+///
+/// Scenario: an instant of whole seconds, one that ends on a microsecond, one a nanosecond before 1970, and the least and the greatest that jiff holds, are each written as text and as JSON.
+///
+/// Expected behavior:
+/// - each text is the one that its JSON holds;
+/// - the first is `2026-12-19T08:00:00Z`, and the second `2026-12-19T08:00:00.000001Z`.
+#[test]
+fn an_instants_text_is_what_its_json_holds() {
+    let whole = Time::from(Timestamp::constant(1_797_667_200, 0));
+    let finer = Time::from(Timestamp::constant(1_797_667_200, 1_000));
+    let before = Time::from(Timestamp::constant(0, -1));
+    let bounds = [Timestamp::MIN, Timestamp::MAX].map(Time::from);
+
+    for time in [whole, finer, before].into_iter().chain(bounds) {
+        assert_eq!(
+            json!(time.to_string()),
+            serde_json::to_value(time).unwrap(),
+            "{time:?}"
+        );
+    }
+    assert_eq!(whole.to_string(), "2026-12-19T08:00:00Z");
+    assert_eq!(finer.to_string(), "2026-12-19T08:00:00.000001Z");
+}
+
 /// A line's number is the same number as a store's column holds it, a signed one of 64 bits, from the least to the greatest.
 ///
 /// Scenario: the numbers 1, 3 and 2^53 − 1 are each turned into a column's number.

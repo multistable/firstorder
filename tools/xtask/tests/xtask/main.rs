@@ -22,6 +22,8 @@ mod land;
 #[cfg(test)]
 mod map;
 #[cfg(test)]
+mod modules;
+#[cfg(test)]
 mod planted;
 #[cfg(test)]
 mod reports;

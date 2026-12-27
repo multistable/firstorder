@@ -41,7 +41,7 @@ This narrows [`2026-12-23-postgres-is-the-one-store-on-every-machine.md`](2026-1
 
 ## Consequences
 
-- **The program carries what an outside engine would have brought.** It needs retries of its own for each act; a proof of its own, by killing and freezing the engine, that no step is lost and no act owed is forgotten; and a view of its own of the engine, for whoever runs it. The three are designed and not built: today a card that failed is tried again at the next beat, and each failure is a log line (law 17).
+- **The program carries what an outside engine would have brought.** It needs retries of its own for each act; a proof of its own, by killing and freezing the engine, that no step is lost and no act owed is forgotten; and a view of its own of the engine, for whoever runs it. The three are designed and not built. What the engine does today with a card that failed, law 17 of flow's page says.
 - Nobody outside knows this engine, so whoever runs or changes it learns it from this repository.
 - A team that already runs a workflow engine cannot put the program's cards on it. Until a second caller exists, it cannot put the acts there either.
 - Each act has to state what makes a repeat of it safe, since neither engine can promise that an outside act happens once.
