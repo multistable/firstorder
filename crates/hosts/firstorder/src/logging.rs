@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program's one logger: each log line one JSON object on the writer that `main` hands it, standard error, of the program's own targets at `warn` and above, unless `FIRSTORDER_LOG` says which targets and levels, and of a dependency only where it names the dependency's target, since a dependency's lines are its own words. Each span that the same filter admits is written as one line too, when it closes, and a panic, of whatever crate and of any command, is one line too, in the place of the language's own words. The log lines of what the engine tells are in `engine`.
+//! The program's one logger: each log line one JSON object on the writer that `main` hands it, standard error, of the program's own targets at `warn` and above, unless `FIRSTORDER_LOG` says which targets and levels, and of a dependency only where it names the dependency's target, since a dependency's lines are its own words. Each span that the same filter admits is written as one line too, when it closes, and a panic, of whatever crate and of any command, is one line too, in the place of the language's own words, where that variable does not turn it off, as `off` does. The log lines of what the engine tells are in `engine`.
 
 mod engine;
 
@@ -19,7 +19,7 @@ use tracing_subscriber::layer::SubscriberExt as _;
 /// The opening of the program's own targets: the program's package's name, with which the name of each crate of the workspace, and so its module path, opens.
 const OURS: &str = env!("CARGO_PKG_NAME");
 
-/// Sets up the program's one logger, for the whole program and once, writing to what `writer` makes, and filtered as `given`, the value of [`LOG_VARIABLE`] where it is set, says. A value that is no text, or that [`filter`] does not read, leaves the default in force, and is told by one log line that names the variable and not the value, which may be anything. From then on a panic is one log line, as [`panicked`] writes it, and the language prints nothing of it.
+/// Sets up the program's one logger, for the whole program and once, writing to what `writer` makes, and filtered as `given`, the value of [`LOG_VARIABLE`] where it is set, says. A value that is no text, or that [`filter`] does not read, leaves the default in force, and is told by one log line that names the variable and not the value, which may be anything. From then on a panic is one log line, as [`panicked`] writes it, where `given` does not turn it off, as `off` does; and the language prints nothing of it, whatever `given` says.
 pub(crate) fn set_up<W>(given: Option<OsString>, writer: W)
 where
     W: for<'a> MakeWriter<'a> + Send + Sync + 'static,
