@@ -11,7 +11,7 @@ The crate `postgres-server/`, the package `firstorder-postgres-server`, of the r
 - **A build's folder that stands is answered as it is, with nothing asked of a host and nothing checked again.** A person who doubts it removes it, and the kept archive is unpacked again. Held by [`cache.rs`](tests/postgres-server/cache.rs).
 - **An archive with one entry that could leave its own folder, or that is no file, folder or link, is refused whole:** a path or a symbolic link that holds `..` or begins at the root, a hard link to a file outside, and a folder of its own that is no folder. The library that unpacks leaves out the first without a word and writes the second, so [`unpack.rs`](src/unpack.rs) judges each entry first. Held by [`entries.rs`](tests/postgres-server/entries.rs).
 - **An archive is asked for over HTTPS alone, wherever its host leads, with no credential, and by the proxy that the environment names, if any,** since a person behind one has no other way out. Held by [`fetch.rs`](tests/postgres-server/fetch.rs) for the first address; for where a host leads, for the environment's proxy and for the bounds on a silent host, by review.
-- **A failed fetch is said in this crate's own words, and with none of the HTTP library's,** since a proxy's address may hold a name and a password, and an error of the library's may hold a part of that address. The crate logs nothing. Held by [`proxy.rs`](tests/postgres-server/proxy.rs), for each way of failing but a silent host and a name that is not found; it reads the library's own log lines too.
+- **A failed fetch is said in this crate's own words, and with none of the HTTP library's,** since a proxy's address may hold a name and a password, and an error of the library's may hold a part of that address. The crate logs nothing. Held by [`proxy.rs`](tests/postgres-server/proxy.rs), for the ways of failing that its scenario lists, and for the lines that the library logs in them; for the others, as a silent host, a name that is not found, a proxy that is itself asked over HTTPS and a host that leads to plain HTTP, by review.
 - **No test runs a program of an archive, or asks a host past the loopback address:** each serves a small archive that it makes. Held by review.
 
 ## Map
@@ -47,5 +47,5 @@ Never says: lane; ledger.
 ## Commands
 
 ```sh
-cargo test --package firstorder-postgres-server  # the crate's tests: the builds, the fetch, the cache and an archive's entries
+cargo test --package firstorder-postgres-server  # the crate's tests: the platform, the six pinned builds, the fetch, a proxy, the cache and an archive's entries
 ```
