@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 
 import { DESIGN, generate, GENERATED, type Outcome } from "../src/files.ts";
 import { LEAF_FOLDERS } from "../src/leaves.ts";
@@ -55,6 +55,14 @@ function repository(source: unknown, files: Readonly<Record<string, string>> = {
   }
   return root;
 }
+
+/** How long the first start of the program may take, in milliseconds: it reads every package from the disk. */
+const FIRST_START = 30_000;
+
+// The program is started once before a test is timed, so that no test pays for the first start.
+beforeAll(() => {
+  run(repository(table()), PROGRAM, "--check");
+}, FIRST_START);
 
 /** Returns where a finding in the form that GitHub reads is, and what it is: the part before `::`. */
 function where(line: string): string | undefined {
