@@ -57,6 +57,7 @@ fn whole(command: &Command) -> CommandWhole {
         let (valid, written) = held(place.values);
         CommandPlace {
             name: place.name.to_owned(),
+            what: (place.what != place.name).then(|| place.what.to_owned()),
             required,
             repeated,
             valid,
