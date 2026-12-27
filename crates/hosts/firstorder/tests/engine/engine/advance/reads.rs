@@ -3,8 +3,8 @@
 
 mod steps;
 
-use board_ports::Line;
-use flow_application::{Reading, look};
+use board_ports::{Line, Store as _};
+use flow_application::{Look, Reading, look};
 use flow_processes::{Rotation, beat};
 use landing_application::testing::{Scripted, found, pull};
 use landing_application::{Asking, Landing};
@@ -202,6 +202,69 @@ async fn a_merged_pull_is_final_and_a_closed_one_is_read_again() {
     assert_eq!(links, [link(2)]);
     assert_eq!(both.due(100_000).await, []);
     both.remove().await;
+}
+
+/// A look waits for no other unit: at a card whose lock another unit holds it finds no link due a read, and does not fail.
+///
+/// Scenario: a card that the program holds is created at 5 s, and linked at 6 s to pull 1. Another unit locks the card and holds it, and the engine looks at the card at 10 s; the other unit ends, and the engine looks again at 11 s.
+///
+/// Expected behavior:
+/// - the first look answers no link, and its time, 10 s;
+/// - the second finds link 1 due a read, at 11 s.
+#[tokio::test]
+async fn a_look_at_a_card_whose_lock_another_unit_holds_finds_no_link_due() {
+    let mut both = Both::create().await;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    both.written(6, &[linked(made, 1)]).await;
+
+    let held = both.locked(9, &[made]).await;
+    let skipped = look(&both.board(10), made).await;
+    both.board(9).finish(held).await.unwrap();
+    let found = look(&both.board(11), made).await.unwrap();
+    both.remove().await;
+
+    assert_eq!(
+        skipped,
+        Ok(Look {
+            links: vec![],
+            at: at(10)
+        })
+    );
+    let links: Vec<LinkId> = found.links.iter().map(|added| added.link).collect();
+    assert_eq!((links, found.at), (vec![link(1)], at(11)));
+}
+
+/// A look at a card that holds a line of a newer program's finds no link due a read, and does not fail, since this program reads none of the card's lines.
+///
+/// Scenario: a card that the program holds is created at 5 s, linked at 6 s to pull 1, and given a note at 7 s, whose line is then written by hand as one of the kind `card.weighed`, which this program does not know. The engine looks at the card at 10 s.
+///
+/// Expected behavior:
+/// - the look answers no link, and its time, 10 s.
+#[tokio::test]
+async fn a_look_at_a_card_that_holds_a_newer_programs_line_finds_no_link_due() {
+    let mut both = Both::create().await;
+    let [made] = both.created(5, 1).await[..] else {
+        panic!("one card")
+    };
+    both.written(6, &[linked(made, 1)]).await;
+    both.noted(7, made).await;
+    both.empty
+        .kept("UPDATE events SET kind = 'card.weighed' WHERE seq = 3")
+        .await
+        .unwrap();
+
+    let looked = look(&both.board(10), made).await;
+    both.remove().await;
+
+    assert_eq!(
+        looked,
+        Ok(Look {
+            links: vec![],
+            at: at(10)
+        })
+    );
 }
 
 /// A card that is due a read and is not read is advanced as it stands, and is due when it may be read: at the end of the forge's rest, or at once.
