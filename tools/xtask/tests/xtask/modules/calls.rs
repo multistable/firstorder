@@ -39,6 +39,26 @@ fn a_call_of_a_module_that_calls_outside_is_passed_over() {
     );
 }
 
+/// A call whose source ends in a `/` is taken as Terraform takes it: as the same call without it.
+///
+/// Scenario: the module calls `./parts/inner/`, a module that every check takes.
+///
+/// Expected behavior:
+/// - no check finds anything.
+#[test]
+fn a_source_that_ends_in_a_slash_is_taken() {
+    let tree = moduled("modules-slash", |tree| {
+        copied(tree, "module", &format!("{MODULE}/parts/inner"));
+        let call =
+            "\nmodule \"inner\" {\n  source   = \"./parts/inner/\"\n  greeting = var.greeting\n}\n";
+        added(tree, &format!("{MODULE}/main.tf"), call);
+    });
+
+    let found = found(&tree);
+
+    assert_eq!(found, Vec::<String>::new());
+}
+
 /// The module that a `run` of a test calls is held as any other that the module calls.
 ///
 /// Scenario: three runs that plan each call a module: one of a registry that nothing answers, at a version; one in the folder of another module; and one in a folder of the module's own that holds a module.

@@ -157,11 +157,11 @@ fn called<'a>(from: &Value, (listed, module): (&'a Listed, &Module)) -> Result<&
     let Some(from) = from.text() else {
         return Err("a value that Terraform works out as it runs, and not from a text".to_owned());
     };
-    let below = from.strip_prefix("./").filter(|below| {
-        let plain = |part: &str| !part.is_empty() && part != "." && part != "..";
-        below.split('/').all(plain)
-    });
-    let Some(below) = below else {
+    // Terraform takes a folder with a `/` at its end as the folder.
+    let below = from.strip_prefix("./");
+    let below = below.map(|below| below.strip_suffix('/').unwrap_or(below));
+    let plain = |part: &str| !part.is_empty() && part != "." && part != "..";
+    let Some(below) = below.filter(|below| below.split('/').all(plain)) else {
         return Err(format!("`{from}`, which is no folder of this module's own"));
     };
     let folder = format!("{}/{below}", module.folder);
