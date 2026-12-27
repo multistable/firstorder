@@ -6,12 +6,11 @@ use sqlx::PgConnection;
 use super::Gap;
 use crate::Bound;
 
-/// Each policy of a table that has the column `$1`, permissive or restrictive, that depends on what is not Postgres's own, by its table's name, of the oids `$3` beside the names `$4`, or as the search path writes it where those lack it, its own, and what it depends on, as Postgres describes it: each object once.
+/// Each policy of a table that has the column `$1`, permissive or restrictive, that depends on more than [`Gap::Depends`] says that it may, by its table's name, of the oids `$3` beside the names `$4`, or as the search path writes it where those lack it, its own, and what it depends on, as Postgres describes it: each object once.
 ///
 /// - Postgres records in `pg_depend` each function, operator, type, collation and table that a policy's expression or check names, whether or not the expression prints it, and leaves out those that no server can drop. Of what is recorded, the policy's own table and its columns count for nothing.
 /// - A policy that reads the column `$1` compares it by that column's collation, and may cast it to `text` by its type's output function. Postgres records the first for the column and the second for the type, and neither for the policy, so both count here as the policy's. A domain's output function is that of the type beneath it.
-/// - A collation counts only where it is not deterministic, since two keys may then be equal: under any other, two texts are equal where their bytes are.
-/// - What is Postgres's own has an oid below 16384, the first that a server gives once `initdb` has made it. So a function that was later added to the schema `pg_catalog` is none of Postgres's own.
+/// - 16384 is the first oid that a server gives once `initdb` has made it.
 const DEPENDS: &str = tables!(
     "SELECT DISTINCT coalesce(n.name, t.name), p.polname::text,
         pg_describe_object(o.class, o.oid, 0)

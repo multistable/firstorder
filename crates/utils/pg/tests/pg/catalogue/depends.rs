@@ -114,7 +114,7 @@ async fn each_policy_that_depends_on_what_is_not_postgress_own_is_a_gap() {
     assert_eq!(counts, [2, 2, 2]);
 }
 
-/// A policy that depends on its own table and on Postgres's own alone is no gap, though the database holds an operator, an enum, collations and domains of its own, and keeps each key's rows apart.
+/// A policy that depends on its own table and on Postgres's own alone is no gap, a deterministic collation of the database's own counting for nothing, though the database holds an operator, an enum, collations and domains of its own, and keeps each key's rows apart.
 ///
 /// Scenario: on an empty database made with [`BOUND`], the superuser makes the schema `sly`, with an operator `=` over `text` that always holds, a collation that is deterministic and one that is not, and four tables keyed by `org`, each under the row rule: `looked`, with the read across keys of [`READ`] beside it, both over Postgres's own `=`; `turned`, whose key is an enum with no cast of its own; `folded`, whose key is a `varchar` under the deterministic collation, so that its cast to `text` names that collation, with a restrictive policy over its column `body`, which is under the other; and `named`, whose key is a domain over a domain over `text`, with a restrictive policy over a domain of `information_schema`, which `initdb` makes. Each holds a row of the key `alpha` and a row of another, which is `al-pha` in `folded`. The catalogue is read for the key `org`, with [`READ`] named; then, as [`BOUND`] in a transaction bound to `alpha`, the rows of each are counted.
 ///
