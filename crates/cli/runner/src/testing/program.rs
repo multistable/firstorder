@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program that a test hands a runner: a small model of a pool's attempts, which acts on each call as flow's page says of a claim, and loses calls and answers where the test says.
+//! The program that a test hands a runner: a small model of a pool's attempts, which acts on each call as flow's page says of a claim, and loses calls and answers where the test says. A test of the program's host, which alone may import flow too, holds it to flow's table of an attempt.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -64,14 +64,20 @@ impl ProgramOfAPool {
         self.attempts.borrow_mut().push((claim, Place::Offered));
     }
 
-    /// Stops `attempt`: one that no pool claimed is gone at once.
+    /// Stops `attempt`: one that no pool claimed is gone at once, and one whose claim lapsed is stopped from now on.
     pub fn stop(&self, attempt: AttemptRef) {
-        self.take_back(attempt, Place::Stopped);
+        self.take_back(attempt, |at| match at {
+            Place::Offered | Place::Gone => Place::Gone,
+            Place::Unlisted | Place::Listed | Place::Stopped | Place::Lapsed => Place::Stopped,
+        });
     }
 
-    /// Lets the claim of `attempt` lapse: one that no pool claimed has none, and is gone at once.
+    /// Lets the claim of `attempt` lapse: one that no pool claimed has none, and is offered still, and one that was stopped is stopped still.
     pub fn lapse(&self, attempt: AttemptRef) {
-        self.take_back(attempt, Place::Lapsed);
+        self.take_back(attempt, |at| match at {
+            Place::Offered | Place::Stopped | Place::Gone => at,
+            Place::Unlisted | Place::Listed | Place::Lapsed => Place::Lapsed,
+        });
     }
 
     /// Gives the next calls `plays`, one each, in order. A call after them is acted on and answered.
@@ -85,14 +91,11 @@ impl ProgramOfAPool {
         self.calls.borrow().clone()
     }
 
-    /// Moves `attempt`, where the pool claimed it, to `place`.
-    fn take_back(&self, attempt: AttemptRef, place: Place) {
+    /// Moves `attempt` from the place where it stands to the one that `after` says, which a stop and a lapse each say for every place.
+    fn take_back(&self, attempt: AttemptRef, after: impl Fn(Place) -> Place) {
         for (claim, at) in self.attempts.borrow_mut().iter_mut() {
             if claim.attempt_ref() == attempt {
-                *at = match *at {
-                    Place::Offered | Place::Gone => Place::Gone,
-                    Place::Unlisted | Place::Listed | Place::Stopped | Place::Lapsed => place,
-                };
+                *at = after(*at);
             }
         }
     }
