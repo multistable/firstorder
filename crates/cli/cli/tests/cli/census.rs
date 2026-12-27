@@ -262,7 +262,7 @@ fn an_example_is_parted_as_a_shell_parts_it() {
 
 /// Each command of the list answers as every command must.
 ///
-/// Scenario: each command is run by its words alone, and then with two words after them, more than any command of the list takes; and then a word is run that is no command.
+/// Scenario: each command is run by its words alone, and then with two words after them, which it refuses by how many they are, or, where it takes as many, by what they are: neither is a role or a pull, and the two name no command; and then a word is run that is no command.
 ///
 /// Expected behavior:
 /// - no answer has a fault, and the first names the command that ran;
