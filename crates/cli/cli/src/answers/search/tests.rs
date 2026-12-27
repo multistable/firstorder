@@ -105,12 +105,13 @@ fn a_word_that_every_command_says_tells_them_apart_by_little() {
     assert_eq!(first, ["three", "common"]);
 }
 
-/// The closest commands of a line that names none are found by the words that should name one, so that a misspelt group finds its commands, and nothing else of the line is weighed.
+/// The closest commands of a line that names none are found by the words that should name one, so that a misspelt group finds its commands, and so does a command typed with no space; and nothing else of the line is weighed.
 ///
-/// Scenario: the closest commands are asked of `crd`, alone and before the flag `--policy`, of `crad shwo`, of `card shwo policy`, of `docter --replay`, of a line whose title says `policy`, and of a word that only a sentence holds, `forge`.
+/// Scenario: the closest commands are asked of `crd`, alone and before the flag `--policy`, of `crad shwo`, of `cardshow`, `cardlink`, `policycheck` and `devread`, of `card shwo policy`, of `docter --replay`, of a line whose title says `policy`, and of a word that only a sentence holds, `forge`.
 ///
 /// Expected behavior:
 /// - `crd` finds three commands of `card`, and the same three before `--policy`, since a flag names no command; `crad shwo` finds `card show` first;
+/// - each of the four typed with no space finds its command first;
 /// - `card shwo policy` finds what `card shwo` finds, since no command has a third word;
 /// - `docter --replay` finds `doctor --replay` alone;
 /// - `card crate --title policy` finds `card create` first, and nothing of `policy`;
@@ -132,6 +133,15 @@ fn a_misspelt_group_finds_its_commands() {
         "{group:?}"
     );
     assert_eq!(nearest(COMMANDS, &["crad", "shwo"])[0], "card show");
+    for (joined, words) in [
+        ("cardshow", "card show"),
+        ("cardlink", "card link"),
+        ("policycheck", "policy check"),
+        ("devread", "dev read"),
+    ] {
+        let close = nearest(COMMANDS, &[joined]);
+        assert_eq!(close.first(), Some(&words), "{joined}: {close:?}");
+    }
     assert_eq!(
         nearest(COMMANDS, &["docter", "--replay"]),
         ["doctor --replay"]

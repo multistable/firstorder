@@ -17,7 +17,7 @@ const UNNAMED: f64 = 1.0 / 3.0;
 struct Fit<'a> {
     /// The command.
     command: &'a Command,
-    /// Whether a word of the text is close to one of the command's own words, and not of its sentence alone.
+    /// Whether a word of the text is close to one of the command's own words, or to those words joined, and not of its sentence alone.
     named: bool,
     /// How well it fits: the more, the better.
     weight: f64,
@@ -67,11 +67,15 @@ pub(crate) fn nearest(list: &[Command], line: &[&str]) -> Vec<&'static str> {
 
 /// Returns each command of `list` that fits `text`, the best first; those that fit as well keep the list's order.
 ///
-/// Each word of the text is weighed against each command by the closest of the command's words, [`OWN`] times, or of its sentence's, and its weights are shares of one, or of [`UNNAMED`] where it is close to no command's own word: a word that nearly every command says, as `the`, so tells them apart by little.
+/// Each word of the text is weighed against each command by the closest of the command's words, or of those words joined, as `cardshow`, [`OWN`] times, or of its sentence's, and its weights are shares of one, or of [`UNNAMED`] where it is close to no command's own word: a word that nearly every command says, as `the`, so tells them apart by little.
 fn ranked<'a>(list: &'a [Command], text: &str) -> Vec<Fit<'a>> {
     let told: Vec<_> = list
         .iter()
-        .map(|command| (parts(command.words), parts(command.says)))
+        .map(|command| {
+            let mut own = parts(command.words);
+            own.push(own.concat());
+            (own, parts(command.says))
+        })
         .collect();
     let mut fits: Vec<Fit<'_>> = list
         .iter()
