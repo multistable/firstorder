@@ -61,7 +61,7 @@ because = "since a value may be a secret, as a database's address with its passw
 fix = "Name the flag, or the word by place by what it names, and say what is wrong with its value; never write the value."
 held = ["crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers.rs"]
 case = "crates/cli/cli/src/answers/tests.rs::no_usage_refusal_holds_a_value_given_to_a_flag"
-unseen = "What a command's leaf writes of a value that its form took, which the leaf's own rules hold, as the rule of a database's address does; and a word that is no flag and that a caller meant as a secret, which is named as the flag that it opens like."
+unseen = "What a command's leaf writes of a value that its form took, which the leaf's own rules hold, as the rule of a database's address does; a value that nothing, a lower-case letter or `-` joins to a flag that the command lacks, which cannot be told from the flag's name and is said back; and a word that is no flag and that a caller meant as a secret, which is named as the flag that it opens like."
 
 [CLI-003]
 rule = "Every command declares what it does: its effect, whether it can be undone, whether it reaches outside the program's own, its level, and one to three examples, each a line of its own command that the program takes; run by its words or an example, it reaches outside only where it declares that it does, and names no command of a higher level than its own, to run next or in its fix; and the sentence of what it takes names each word by place, each flag that a line must give and each flag of its pair, or that it takes nothing."
