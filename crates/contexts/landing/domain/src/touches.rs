@@ -6,10 +6,10 @@ mod lines;
 
 use std::collections::BTreeSet;
 
+use hidden_text::hides;
 use wire::Open;
 use wire::landing::{FileEdit, FilePath, PullFile, PullFiles};
 
-pub use hidden_text::{HIDDEN, hides};
 pub use known::{KNOWN_PATHS, KnownPath, PathPattern};
 pub use lines::{Does, TEST_LINES, TestLine};
 
@@ -32,7 +32,7 @@ pub enum Touch {
     Tests,
     /// A binary file.
     Binary,
-    /// Text that a reader does not see, as [`HIDDEN`] holds it.
+    /// Text that a reader does not see, as [`hidden_text::HIDDEN`] holds it.
     Hidden,
     /// A file whose text the forge did not show.
     Unshown,
@@ -83,7 +83,7 @@ impl Touched {
 
 /// Returns what an open pull whose files are `files` touches, none where they were not read: each file's touches, in the order of [`Touch`], in the order of the files; then [`Touched::Unlisted`], once, where the files were not read or the forge listed only part of them.
 ///
-/// A file shows what its path shows, and what the path that it was renamed or copied from shows, as [`KNOWN_PATHS`] sorts them. A test file touches [`Touch::Tests`] where the pull removes it, or renames it to a path that holds no test, and any file does where its part of the patch adds a line that skips a test, or removes more lines that declare one than it adds, as [`TEST_LINES`] reads them for its extension. A file touches [`Touch::Hidden`] where either of its paths, or a line that its part of the patch adds, holds a character of [`HIDDEN`], but for a byte-order mark that opens the file's first line. A file that the pull does not remove touches [`Touch::Unshown`] where the forge left its part of the patch out, and so does a file whose edit the program does not know.
+/// A file shows what its path shows, and what the path that it was renamed or copied from shows, as [`KNOWN_PATHS`] sorts them. A test file touches [`Touch::Tests`] where the pull removes it, or renames it to a path that holds no test, and any file does where its part of the patch adds a line that skips a test, or removes more lines that declare one than it adds, as [`TEST_LINES`] reads them for its extension. A file touches [`Touch::Hidden`] where either of its paths, or a line that its part of the patch adds, holds a character of [`hidden_text::HIDDEN`], but for a byte-order mark that opens the file's first line. A file that the pull does not remove touches [`Touch::Unshown`] where the forge left its part of the patch out, and so does a file whose edit the program does not know.
 #[must_use]
 pub fn touches(files: Option<&PullFiles>) -> Vec<Touched> {
     let Some(files) = files else {
