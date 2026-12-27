@@ -2,13 +2,16 @@
 //! The supervisor of an attempt on a machine, which is the built program under another name: what it ends whatever the attempt's program does, what the launcher believes of the files that it leaves, and that its name is no command.
 
 use std::fs::{self, File};
-use std::io::Error;
+use std::io::{self, Error, Read as _, Write as _};
 use std::os::unix::fs::symlink;
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use nix::fcntl::{FcntlArg, OFlag, fcntl};
+use nix::sys::stat::Mode;
+use nix::unistd::mkfifo;
 use runner::suite::{PoolUnderTest as _, attempt, claim};
 use runner::{Ending, Launcher as _, MachineLauncher, Process, Program, Standing, Waits};
 use wire::flow::ReturnedLoss;
@@ -130,6 +133,62 @@ fn an_ending_that_is_no_plain_file_of_the_supervisors_is_silent() {
     silent("another text");
 
     assert_eq!(before, Ok(Some(Process::Ended(Ending::Exited(0)))));
+}
+
+/// A program that ended before its supervisor watched for its end is said to have ended as it did.
+///
+/// Scenario: a supervisor is started over an attempt's folder with a program that exits with 7 at once, and with a pipe for its answer that is full, so that it waits between the program's start and the watch for its end; once the machine says that the program ended, the pipe is emptied.
+///
+/// Expected behavior:
+/// - the supervisor answers that the program began, only then, and exits with 0;
+/// - the program is said to have exited with 7.
+#[test]
+fn a_program_that_ended_before_it_was_watched_is_said_to_have_ended() {
+    let pool = OnThisMachine::staying("unwatched");
+    let folder = pool.folder(attempt(1));
+    fs::create_dir_all(folder.join("work")).unwrap();
+    let said = pool.place().with_file_name("said");
+    for queue in [&folder.join("words"), &said] {
+        mkfifo(queue, Mode::S_IRUSR | Mode::S_IWUSR).unwrap();
+    }
+    let (mut hears, mut full) = io::pipe().unwrap();
+    fcntl(&full, FcntlArg::F_SETFL(OFlag::O_NONBLOCK)).unwrap();
+    let mut filled = 0;
+    while let Ok(more) = full.write(&[b'.'; 4096]) {
+        filled += more;
+    }
+    fcntl(&full, FcntlArg::F_SETFL(OFlag::empty())).unwrap();
+
+    let mut supervisor = Command::new(SUPERVISOR)
+        .arg0(runner::SUPERVISOR)
+        .arg(&folder)
+        .arg(Path::new(STAND_INS).join("brief"))
+        .arg(&said)
+        .stdin(Stdio::null())
+        .stdout(full)
+        .stderr(File::create(folder.join("out")).unwrap())
+        .spawn()
+        .unwrap();
+    let program = fs::read_to_string(&said).unwrap();
+    // It ended, and waits to be collected.
+    while !state(program.trim()).starts_with('Z') {}
+    let mut answer = Vec::new();
+    hears.read_to_end(&mut answer).unwrap();
+    let exit = supervisor.wait().unwrap();
+
+    assert_eq!(answer.split_off(filled), b"started\n");
+    assert_eq!(exit.code(), Some(0));
+    let process = pool.launcher().process(attempt(1));
+    assert_eq!(process, Ok(Some(Process::Ended(Ending::Exited(7)))));
+}
+
+/// Returns the state of the process of the number `process`, in the machine's letters, of which `Z` is one that ended and was not collected.
+fn state(process: &str) -> String {
+    let asked = Command::new("ps")
+        .args(["-o", "stat=", "-p", process])
+        .output()
+        .unwrap();
+    String::from_utf8(asked.stdout).unwrap()
 }
 
 /// The supervisor writes how a program ended through no link that the program left.
