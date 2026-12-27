@@ -52,7 +52,7 @@ pub(crate) fn folders(root: &Path) -> Folders {
     }
 }
 
-/// The place of one test's server: a folder of its own in `/tmp`, whose path is short enough for a socket. It is removed when the value drops, so a test makes it before it starts a server. A server that a failed test leaves ends by itself within minutes, once it finds its cluster gone.
+/// The place of one test's server: a folder of its own in `/tmp`, whose path is short enough for a socket. It is removed when the value drops, so a test makes it before it starts a server; a server that a failed test leaves then ends by itself within minutes, once it finds its cluster gone. A test that a signal ends, at its limit or by a person's Ctrl-C, drops nothing: its server, which leads a process group of its own, runs on, and its folder stays, and no later start finds either, since each test draws a name of its own. A person ends such a server by removing its folder, while no test runs.
 pub(crate) struct Place {
     /// The test's folder.
     root: PathBuf,

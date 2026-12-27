@@ -24,7 +24,7 @@ const SAYS: &str = "caller";
 struct Caller {
     /// The process.
     process: Child,
-    /// What it says. The caller ends its server and itself once this end is gone, as where the test was ended.
+    /// What it says. The caller ends its server and itself once this end is gone, as where the test's own process alone was killed. A signal to the test's whole group, as the runner's at the test's limit and a Ctrl-C are, ends the caller too, and its server runs on.
     says: BufReader<UnixStream>,
 }
 
