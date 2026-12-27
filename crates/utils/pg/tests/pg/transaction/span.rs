@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each transaction, the call outward to the database, is one span, opened before it waits for its connection, named and with its fields named as OpenTelemetry's semantic conventions name those of a client of Postgres, with the key that it is bound to as `org` and how it ended as `outcome`: read as the lines that a logger like the program's writes.
 
-use std::io::{self, Write};
 use std::num::NonZeroU32;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use firstorder_pg::{
@@ -11,9 +9,9 @@ use firstorder_pg::{
 };
 use serde_json::{Value, json};
 use tracing::Level;
-use tracing::subscriber::{DefaultGuard, set_default};
 use tracing_subscriber::fmt::format::FmtSpan;
 
+use crate::captured::Captured;
 use crate::tls::{HOST, address, authority, checked, opened, proof};
 use crate::{fresh, fresh_with};
 
@@ -23,54 +21,30 @@ const OURS: &str = "firstorder_pg";
 /// A wait for a lock, and a time that a transaction may sit idle, each of which no test here waits out: longer than a test may run.
 const WAIT: Duration = Duration::from_secs(10);
 
-/// What a logger wrote.
-#[derive(Clone, Default)]
-struct Kept(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Kept {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 /// The spans of this test's thread, kept from when it was made, at every level.
-struct Spans {
-    /// What was written.
-    kept: Kept,
-    /// While it stands, the thread's spans are kept.
-    _guard: DefaultGuard,
-}
+struct Spans(Captured);
 
 impl Spans {
     /// Begins to keep the spans of this thread, each a line when it opens and another when it closes, without its times.
     fn begin() -> Self {
-        let kept = Kept::default();
-        let writer = kept.clone();
-        let logger = tracing_subscriber::fmt()
-            .json()
-            .flatten_event(true)
-            .without_time()
-            .with_max_level(Level::TRACE)
-            .with_span_events(FmtSpan::NEW | FmtSpan::CLOSE)
-            .with_span_list(false)
-            .with_writer(move || writer.clone())
-            .finish();
-        Self {
-            kept,
-            _guard: set_default(logger),
-        }
+        Self(Captured::by(|kept| {
+            tracing_subscriber::fmt()
+                .json()
+                .flatten_event(true)
+                .without_time()
+                .with_max_level(Level::TRACE)
+                .with_span_events(FmtSpan::NEW | FmtSpan::CLOSE)
+                .with_span_list(false)
+                .with_writer(kept)
+                .finish()
+        }))
     }
 
     /// Returns each line that was written so far of the targets that begin with `target`, in order.
     fn lines_of(&self, target: &str) -> Vec<Value> {
-        let written = String::from_utf8(self.kept.0.lock().unwrap().clone()).unwrap();
-        written
+        self.0
             .lines()
+            .iter()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
             .filter(|line| line["target"].as_str().unwrap().starts_with(target))
             .collect()
