@@ -10,7 +10,7 @@ use tokio::time::timeout;
 use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, Told, run};
 use flow_application::Failure;
 
-use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease};
+use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, not_advanced};
 use crate::ticking::Ticking;
 
 /// The loop tells once that it stands by, however many beats it stands by, and each failed advance each time; each beat holds the lease that the last one held.
@@ -37,12 +37,12 @@ async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time
     })
     .await;
 
-    let not_advanced = Told::NotAdvanced {
+    let failed = Told::NotAdvanced {
         organisation: acme(),
         card: card(1),
-        failure: Failure::NoSuchCard(card(1)),
+        why: not_advanced(Failure::NoSuchCard(card(1))),
     };
-    assert_eq!(told, [Told::StandsBy, not_advanced.clone(), not_advanced]);
+    assert_eq!(told, [Told::StandsBy, failed.clone(), failed]);
     let holds: Vec<Call> = engine
         .calls()
         .into_iter()

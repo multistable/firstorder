@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a change reaches, and so what it owes beside the checks that run no test, which every change owes. A pull request's plan reads this answer ([`super::plan`]).
 //!
-//! Each changed path is of one kind or more ([`Kind`]). A path that the door holds owes everything, and so does a change that reaches a crate whose folder the door holds. A file of a crate's folder owes that crate's tests, and so does a file that a crate names by a literal `include_str!` or `include_bytes!`; a change to the workspace's lock owes the tests of each crate whose locked dependencies it moves; and a change to a crate's manifest owes every crate's tests, since cargo unifies the features of the dependencies over the whole build. A crate's tests are owed with those of every crate that imports it for its code, to any depth, and of every crate whose tests import one of those. A file of a member's folder owes that member's checks, and a path that a member publishes owes the checks of each member that reads it. A member whose folder holds crates owes the tests of its crates alone: it is owed where one of them is owed, however that came, and else owes nothing beside the checks that run no test. A path of no kind owes no member's checks and no crate's tests. A change of nothing owes everything, as the plan has it.
+//! Each changed path is of one kind or more ([`Kind`]). A path that the door holds owes everything, and so does a change that reaches a crate whose folder the door holds. A file of a crate's folder owes that crate's tests, and so does a file that a crate names by a literal `include_str!` or `include_bytes!`; a change to the workspace's lock owes the tests of each crate whose locked dependencies it moves; and a change to a crate's manifest owes every crate's tests, since cargo unifies the features of the dependencies over the whole build. A crate's tests are owed with those of every crate that imports it for its code, to any depth, and of every crate whose tests import one of those. A file of a member's folder owes that member's checks, and a path that a member publishes owes the checks of each member that reads it. A member whose folder holds crates owes the tests of its crates alone: it is owed where one of them is owed, however that came, and else owes nothing beside the checks that run no test. A member whose check runs a part of a crate's tests, by a filter of its own that names the crate, is owed beside it wherever that crate's tests are, so that all of them run: `terraform` is, which runs the tool's tests of the modules' checks. A path of no kind owes no member's checks and no crate's tests. A change of nothing owes everything, as the plan has it.
 //!
 //! What this does not see is found by `main`'s whole run, one merge later: a file that a crate reads while it is built or while it runs, and a file that a crate names in any other way than by a literal `include_str!` or `include_bytes!`.
 
@@ -14,7 +14,7 @@ use super::within;
 use crate::checks::workspace::{self, Crate, Part};
 use crate::finding::Failure;
 use crate::members::{self, Member};
-use crate::{hook, tool};
+use crate::{hook, tool, verify};
 
 /// The workspace's lock, from the root.
 const LOCK: &str = "Cargo.lock";
@@ -36,7 +36,7 @@ pub(crate) enum Kind {
     Included(String),
     /// The workspace's lock: it owes the tests of each crate whose locked dependencies the change moves.
     Lock,
-    /// The manifest of a crate: it owes every crate's tests, since cargo unifies the features of the dependencies over the whole build, so that one manifest can change what any crate is built with.
+    /// The manifest of a crate: it owes every crate's tests, from each member that runs a part of them, since cargo unifies the features of the dependencies over the whole build, so that one manifest can change what any crate is built with.
     Manifest,
     /// A file of this member's folder: it owes that member's checks.
     Member(String),
@@ -165,7 +165,7 @@ pub(crate) fn owed(changed: &[String], given: &Given) -> Owed {
     if reached.iter().any(held) {
         return Owed::Everything;
     }
-    // A manifest's change owes every crate's tests, which a run of the member that holds the crates gives all of, the tool's among them.
+    // A manifest's change owes every crate's tests, the tool's among them. A run of the member that holds the crates gives all of them but the tool's tests of the modules' checks, whose member is owed below.
     let crates: Vec<&Crate> = given
         .crates
         .iter()
@@ -180,6 +180,15 @@ pub(crate) fn owed(changed: &[String], given: &Given) -> Owed {
         .iter()
         .filter(|(name, _)| holds(name, &crates));
     members.extend(holding.map(|(name, _)| name.clone()));
+    // A check whose own filter names a crate runs the part of its tests that the checks of the member that holds the crates leave out.
+    let runs_a_part = |member: &Member| {
+        let own = member.check.iter();
+        let mut own = own.filter_map(|(_, check)| verify::filter(&check.run));
+        let names = |own: &str, one: &Crate| own.starts_with(&format!("package(={})", one.name));
+        own.any(|own| crates.iter().any(|one| names(own, one)))
+    };
+    let beside = given.members.iter().filter(|(_, one)| runs_a_part(one));
+    members.extend(beside.map(|(name, _)| name.clone()));
     Owed::Some {
         members,
         crates: crates.iter().map(|one| one.name.clone()).collect(),
