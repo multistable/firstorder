@@ -27,15 +27,15 @@ enum Expect {
 /// One case, as `cases.toml` states it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Case {
+pub(super) struct Case {
     /// Its file, from the rule's folder, with `::` and the unit's name after it where the unit is no whole file.
-    unit: String,
+    pub(super) unit: String,
     /// Its label.
     expect: Expect,
     /// Where its text is from.
     from: String,
     /// The page that it is judged by, at the commit at which it was labelled, where its scope shows the model one.
-    page: Option<String>,
+    pub(super) page: Option<String>,
     /// Why it is labelled so.
     why: String,
 }
@@ -43,13 +43,13 @@ struct Case {
 /// The cases of one rule.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Cases {
+pub(super) struct Cases {
     /// Each case.
-    case: Vec<Case>,
+    pub(super) case: Vec<Case>,
 }
 
 /// Returns the list of rules as the repository holds it.
-fn list() -> Table {
+pub(super) fn list() -> Table {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let text = fs::read_to_string(root.join("rules.toml")).unwrap();
     toml::from_str(&text).unwrap()
@@ -312,7 +312,7 @@ fn held_still<'a>(id: &str, paths: &'a [String]) -> Vec<&'a str> {
 }
 
 /// Returns each file below `folder`, by its path from `root`.
-fn below(root: &Path, folder: &str) -> Vec<String> {
+pub(super) fn below(root: &Path, folder: &str) -> Vec<String> {
     let mut files = Vec::new();
     for entry in fs::read_dir(root.join(folder)).unwrap() {
         let entry = entry.unwrap();

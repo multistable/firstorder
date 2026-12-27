@@ -144,6 +144,29 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     );
 }
 
+/// The read of an object is published as one of its organisation's alone, which answers the object's own contract.
+///
+/// Scenario: the endpoint `GET /v1/orgs/{org}/settings` of the committed contract is read.
+///
+/// Expected behavior:
+/// - it names its organisation and nothing else, declares `settings.read`, takes no body, and answers what the settings' contract states.
+#[test]
+fn the_contract_holds_the_read_of_the_settings() {
+    let api = schema(API);
+    let settings = &api["paths"]["/v1/orgs/{org}/settings"]["get"];
+
+    assert_eq!(
+        settings["parameters"],
+        json!([{"$ref": "#/components/parameters/org"}])
+    );
+    assert_eq!(settings["security"], json!([{"token": ["settings.read"]}]));
+    assert_eq!(settings.get("requestBody"), None);
+    assert_eq!(
+        settings["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+        "settings.json#/$defs/Answered"
+    );
+}
+
 /// Each reference of the contract names a part of it, or a part of another contract, so that no shape is named that nothing publishes.
 ///
 /// Scenario: every reference of the committed contract is followed; then the contract is planted with one that names a definition that the commands' contract lacks, one that names a file that no type writes, and one that names a parameter that the contract lacks.

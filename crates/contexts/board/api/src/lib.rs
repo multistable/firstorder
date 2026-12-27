@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, and a card read, by its id or its key.
+//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, and an organisation's settings read.
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
@@ -8,6 +8,7 @@
 //! Nothing here writes a line to either stream: no header's value and no body is printed, at any level.
 
 mod answer;
+mod objects;
 mod read;
 
 use std::future::Future;
@@ -24,7 +25,7 @@ use board_application::{
 };
 use wire::access::OrganisationId;
 use wire::board::{CardId, Command};
-use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, commands};
+use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, SETTINGS_AT, commands};
 use wire::{Code, Refusal};
 
 pub use crate::answer::fix;
@@ -46,7 +47,7 @@ where
     A: access::Store + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    let (creating, sending, reading) = (stores.clone(), stores.clone(), stores);
+    let (creating, sending, reading) = (stores.clone(), stores.clone(), stores.clone());
     Router::new()
         .route(
             CREATE_AT.path,
@@ -115,6 +116,7 @@ where
                 },
             ),
         )
+        .merge(objects::endpoints(stores))
         .fallback(nowhere)
         .method_not_allowed_fallback(nowhere)
 }
@@ -259,7 +261,7 @@ fn unread(method: &Method, uri: &Uri) -> Response {
                 "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
             ),
             &format!(
-                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}` and `{CARD_AT}` take them."
+                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}` and `{SETTINGS_AT}` take them."
             ),
         ),
     )
@@ -273,7 +275,9 @@ async fn nowhere(method: Method, uri: Uri) -> Response {
         CARD_AT.method,
         bad_request(
             &format!("No endpoint answers `{asked}`."),
-            &format!("Send one of the endpoints: `{CREATE_AT}`, `{COMMAND_AT}` and `{CARD_AT}`."),
+            &format!(
+                "Send one of the endpoints: `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}` and `{SETTINGS_AT}`."
+            ),
         ),
     )
 }
