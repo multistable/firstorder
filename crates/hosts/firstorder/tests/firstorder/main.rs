@@ -103,7 +103,7 @@ fn describe_says_what_the_program_is() {
 ///
 /// Expected behavior:
 /// - each exits 0 with one line, which the committed schema of a listing admits;
-/// - the first lists `describe`, the group `policy`, `serve` and the group `card`, each of level 0, and only then the group `dev`, of level 3;
+/// - the first lists `describe`, `search`, the group `policy`, `serve` and the group `card`, each of level 0, and only then the group `dev`, of level 3;
 /// - the group's lists `card create`, with its sentence.
 #[test]
 fn the_program_with_no_word_lists_its_groups() {
@@ -116,13 +116,14 @@ fn the_program_with_no_word_lists_its_groups() {
     let entries = answer["result"]["listed"].as_array().unwrap();
     let first: Vec<(&Value, &Value)> = entries
         .iter()
-        .take(5)
+        .take(6)
         .map(|entry| (&entry["words"], &entry["level"]))
         .collect();
     assert_eq!(
         first,
         [
             (&json!("describe"), &json!(0)),
+            (&json!("search"), &json!(0)),
             (&json!("policy"), &json!(0)),
             (&json!("serve"), &json!(0)),
             (&json!("card"), &json!(0)),

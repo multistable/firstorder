@@ -17,7 +17,7 @@ use crate::ticks::Ticks;
 pub enum Told {
     /// Another engine's lease stands, and this one stands by: told once each time it begins to.
     StandsBy,
-    /// The look at the organisation's card, or its advance, failed: told each time, and the card is tried again, later the longer it has failed.
+    /// The look at the organisation's card, or its advance, failed, or the card's step panicked: told each time, and the card is tried again, later the longer it has failed.
     NotAdvanced {
         /// The organisation.
         organisation: OrganisationId,
