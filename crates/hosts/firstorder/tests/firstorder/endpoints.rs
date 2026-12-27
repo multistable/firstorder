@@ -15,7 +15,7 @@ use wire::endpoints::LIMIT;
 
 use crate::calls::{
     BETA, CARD, CARD_VIEW, COMMITTED, First, OTHER, answer, answer_unread, by, create, http,
-    made_up, pairs, read, read_in, request, served,
+    made_up, pairs, read, read_in, request, served, settings_of,
 };
 use crate::logged::lost;
 use crate::policy::folder;
@@ -365,11 +365,11 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 
 /// A store that went away answers that it is busy, 503, with no words of the driver's, and the program goes on serving.
 ///
-/// Scenario: the program serves on a test database and writes the first token; the test database is then removed; the card 1 is read, then created.
+/// Scenario: the program serves on a test database and writes the first token; the test database is then removed; the card 1 is read, then created, and the settings of `local` are read.
 ///
 /// Expected behavior:
-/// - both are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
-/// - the read's fix says to send it again, and the create's to send it again under the same key;
+/// - the three are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
+/// - each read's fix says to send it again, and the create's to send it again under the same key;
 /// - the program stops on a request to end, with exit 0, and its one line;
 /// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed with the code that a store lost gives, which names its failure by its code alone, and nothing of the install.
 #[tokio::test]
@@ -384,6 +384,7 @@ async fn a_store_that_went_away_answers_busy() {
     let answers = [
         read(listen, &token, CARD),
         create(listen, &token, "create-1", CARD, "fo", "Export the log"),
+        settings_of(LOCAL, listen, &token),
     ];
     let (exit, line, errors) = stopped_with_errors(server.running, "TERM");
 
@@ -405,6 +406,7 @@ async fn a_store_that_went_away_answers_busy() {
         [
             "Send the same request again once the store answers.",
             "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
+            "Send the same request again once the store answers.",
         ]
     );
     assert_eq!(exit, Some(0), "{line}");
