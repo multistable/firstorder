@@ -181,7 +181,8 @@ export function pageCss(table: Table, kit: string): string {
   const head = [
     "/* firstorder: the page's stylesheet, which the kit's parts are drawn with. It is the canvas's",
     "   stylesheet but for this head and the faces' sources, the files of `../fonts/`, each beside",
-    "   its licence. Written from foundations/tokens.json and components/kit.css: do not edit. */",
+    "   its licence. Written from foundations/tokens.json, components/kit.css and",
+    "   components/additions.css: do not edit. */",
     "",
   ];
   const sheet = [...designTokenLines(table, besidePage), "", ...typeLines(table)];

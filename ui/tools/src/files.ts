@@ -218,6 +218,8 @@ const CONTRAST_FILE = `${DESIGN}/foundations/contrast.json`;
 const KIT_FILE = `${DESIGN}/components/kit.css`;
 /** This product's additions to the kit, which the sheet carries after kinegraph's parts. */
 export const ADDITIONS_FILE = `${DESIGN}/components/additions.css`;
+/** What the two lists of the kit's classes are written from, as they say it. */
+const KIT_SOURCES = "`kit.css`, `additions.css` and `tokens.json`";
 
 /**
  * Returns the kit as the sheet carries it: `kit.css`, then the parts of `additions.css` after its
@@ -310,10 +312,10 @@ export async function generate(root: URL): Promise<Outcome> {
   });
   const pages = [
     [GENERATED.tokensPage, "`tokens.json` and `contrast.json`", tokensPage(table, listed.pairs)],
-    [GENERATED.classesPage, "`kit.css` and `tokens.json`", classesPage(table, headed.headings)],
+    [GENERATED.classesPage, KIT_SOURCES, classesPage(table, headed.headings)],
     [GENERATED.rulesPage, "the leaves", rulesPage(leaves(root), DESIGN)],
   ] as const;
-  const list = partsList(table, headed.headings, writtenFrom("`kit.css` and `tokens.json`"));
+  const list = partsList(table, headed.headings, writtenFrom(KIT_SOURCES));
   const laid = [
     ...pages.map(([path, sources, page]) => [path, `<!-- ${writtenFrom(sources)} -->\n\n${page}`]),
     [GENERATED.pageSheet, pageCss(table, kit)],

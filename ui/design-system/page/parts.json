@@ -1,5 +1,5 @@
 {
-  "$comment": "Written from `kit.css` and `tokens.json` by `pnpm --dir ui run gen`, never by hand.",
+  "$comment": "Written from `kit.css`, `additions.css` and `tokens.json` by `pnpm --dir ui run gen`, never by hand.",
   "headings": [
     {
       "heading": "type styles",
@@ -118,10 +118,10 @@
       ]
     },
     { "heading": "a payload", "classes": ["k-json", "k-json-key", "k-withheld"] },
+    { "heading": "a key", "classes": ["k-kbd"] },
     {
-      "heading": "a key",
+      "heading": "tile: a piece, in a column or a row; at a desk never narrower than its least width, the width it is drawn at, whatever the track it stands in (DS-AGENT-001); on a phone it is its column's width, the screen's",
       "classes": [
-        "k-kbd",
         "k-tile",
         "k-tile-key",
         "k-tile-live",
@@ -314,7 +314,7 @@
     },
     { "heading": "sending, then confirmed", "classes": ["k-sent", "k-sent--confirmed"] },
     {
-      "heading": "a block of mono text never joins letters, as the kit's mono parts do not (DS-TYPE-003)",
+      "heading": "a layer open under its press, which moves nothing and draws no veil, at the press's start edge or its end edge",
       "classes": [
         "k-floats",
         "k-float",

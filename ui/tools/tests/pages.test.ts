@@ -30,8 +30,9 @@ function whole(page: string): boolean[] {
  * class of another again, is read, and then the same kit after a byte-order mark. The head holds a
  * rule after its comment, then a line of spaces and a note of one line, as a heading is written.
  * Among its lines are notes: one after a rule, one on its own line with no empty line before it,
- * one of two lines after an empty line, which names a class, and one after an empty line inside a
- * rule. A rule stands inside `@media`, and another inside a rule. There are a heading with a space
+ * and one after an empty line inside a rule. A heading of two lines, which names a class, is
+ * followed by a rule of a new class, and a heading of one line by a rule whose class stands under
+ * another. A rule stands inside `@media`, and another inside a rule. There are a heading with a space
  * after it, a heading of one character, and classes of a digit, of one character, of a capital, of
  * `_` and of an escaped `/`, beside one `k-` alone. A second kit opens its parts with a heading,
  * straight after the head, and is read with and without a byte-order mark; a third has no empty
@@ -43,8 +44,9 @@ function whole(page: string): boolean[] {
  * - a heading straight after the head is a heading, after the empty line that ends the head; a
  *   kit's first comment, with no empty line in the kit, is none;
  * - what comes before the first heading stands under `base`;
- * - a comment at the sheet's top level, of one line, after an empty line, is a heading, read
- *   without the spaces around it; no note is;
+ * - a comment at the sheet's top level, after an empty line, is a heading, read without the spaces
+ *   around it, each line break as one space; no note is;
+ * - a heading that is the first to name no class is left out, `base` among them;
  * - a class is listed exactly when a rule names it, wherever the rule stands, whole and unescaped,
  *   under the first heading whose rules name it.
  */
@@ -76,6 +78,9 @@ test("the kit's classes are read under its headings", () => {
     "@media (min-width: 1px) { .k-wide { gap: 0; } }",
     ".k-outer { gap: 0; .k-inner { gap: 0; } }",
     "",
+    "/* named above */",
+    ".k-chip { margin: 0; }",
+    "",
     "/* x */",
     ".k-x { gap: 0; }",
   ].join("\n");
@@ -88,10 +93,7 @@ test("the kit's classes are read under its headings", () => {
 
   const opening = {
     kind: "taken",
-    headings: [
-      ["base", []],
-      ["first", ["k-first"]],
-    ],
+    headings: [["first", ["k-first"]]],
   };
   expect(opened).toEqual([opening, opening]);
   expect(headless).toEqual({ kind: "taken", headings: [["base", ["k-a"]]] });
@@ -100,14 +102,10 @@ test("the kit's classes are read under its headings", () => {
     kind: "taken",
     headings: [
       ["base", ["k-board"]],
+      ["chip: a state", ["k-chip", "is-focus", "k-stop", "k-stop-guard", "k-node"]],
       [
-        "chip: a state",
+        "two lines, .k-ghost too",
         [
-          "k-chip",
-          "is-focus",
-          "k-stop",
-          "k-stop-guard",
-          "k-node",
           "k-a1",
           "k-a",
           "k-",

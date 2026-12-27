@@ -152,14 +152,15 @@ export type KitHeadings =
   | { readonly kind: "refused"; readonly line: number; readonly says: string };
 
 /**
- * Returns each heading of a kit, whose file has the name given, with the classes `k-` and `is-` that the rules
- * under it are the first to name, as a CSS parser reads what the sheet copies: the kit's parts, as
- * `parts` gives them, and not the head before them. A heading is written as each of the kit's is:
- * a comment at the sheet's top level, of one line, after an empty line, as the parts' first node
- * stands after the one that ends the head. A class is one that a rule's selector names, wherever
- * the rule stands; a comment names none. What comes before the first heading stands under `base`.
- * What the CSS parser or the selector parser cannot read in the parts is refused at its line of
- * the file, which the reason names.
+ * Returns each heading of a kit, whose file has the name given, with the classes `k-` and `is-`
+ * that the rules under it are the first to name, as a CSS parser reads what the sheet copies: the
+ * kit's parts, as `parts` gives them, and not the head before them. A heading is written as each of
+ * the kit's is: a comment at the sheet's top level, after an empty line, as the parts' first node
+ * stands after the one that ends the head; where it takes several lines, each break is a space. A
+ * class is one that a rule's selector names, wherever the rule stands; a comment names none. What
+ * comes before the first heading stands under `base`. A heading whose rules are the first to name no
+ * class is left out, as it heads nothing that a reader looks up. What the CSS parser or the selector
+ * parser cannot read in the parts is refused at its line of the file, which the reason names.
  */
 export function kitHeadings(kit: string, file: string): KitHeadings {
   const found: [string, string[]][] = [["base", []]];
@@ -171,13 +172,8 @@ export function kitHeadings(kit: string, file: string): KitHeadings {
     root.walk((node) => {
       const opens = node === root.first && head !== "" ? "\n\n" : "";
       const afterEmptyLine = `${opens}${node.raws.before ?? ""}`.split("\n").length > 2;
-      if (
-        node.type === "comment" &&
-        node.parent?.type === "root" &&
-        !node.text.includes("\n") &&
-        afterEmptyLine
-      ) {
-        found.push([node.text, []]);
+      if (node.type === "comment" && node.parent?.type === "root" && afterEmptyLine) {
+        found.push([node.text.replaceAll(/\s*\n\s*/gu, " "), []]);
       }
       if (node.type === "rule") {
         for (const name of classesOf(node)) {
@@ -199,7 +195,7 @@ export function kitHeadings(kit: string, file: string): KitHeadings {
     }
     throw error;
   }
-  return { kind: "taken", headings: found };
+  return { kind: "taken", headings: found.filter(([, classes]) => classes.length > 0) };
 }
 
 /** Returns the type styles' classes, then each heading of the kit with the classes that it names. */
@@ -214,7 +210,7 @@ function classHeadings(
 export function classesPage(table: Table, headings: readonly [string, string[]][]): string {
   return [
     "# The kit's classes",
-    "Each heading of [`kit.css`](kit.css) after its head, and the classes that its rules are the first to name; the type styles come from [`tokens.json`](../foundations/tokens.json). [`kit.md`](kit.md) holds the design rules that the kit's parts keep.",
+    "Each heading of [`kit.css`](kit.css) and then of [`additions.css`](additions.css), a comment after an empty line, and the classes that its rules are the first to name; a heading that names none first is left out. The type styles come from [`tokens.json`](../foundations/tokens.json). [`kit.md`](kit.md) holds the design rules that the kit's parts keep.",
     rows(
       ["Heading", "Classes"],
       classHeadings(table, headings).map(([heading, classes]) => [heading, codes(classes)]),
