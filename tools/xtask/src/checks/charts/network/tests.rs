@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each network policy of a rendered copy, held to the workload whose pods it selects; and, in `egress`, to what it lets them out to; in `namespace`, the policy of a namespace that the chart makes and renders no workload in; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
+//! Each network policy of a rendered copy, held to the workload whose pods it selects; that no manifest is a `List`; and, in `egress`, to what it lets them out to; in `namespace`, the policy of a namespace that the chart makes and renders no workload in; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
 
 use super::{check, manifests};
 
@@ -283,6 +283,29 @@ fn a_namespace_given_as_nothing_is_the_releases() {
     let found = copies.map(|copy| found(&copy));
 
     assert_eq!(found, [const { Vec::new() }; 6]);
+}
+
+/// A `List` is refused, whatever it holds, since the rule judges each manifest of a rendered copy, and none that stands inside another.
+///
+/// Scenario: a manifest of kind `List` stands at the end of the copy that holds the rule: one that holds a policy of every pod, let in from everywhere and out to everywhere, and then one that holds a Deployment that has no policy.
+///
+/// Expected behavior:
+/// - each is refused at the `List`, by its name, and nothing else is.
+#[test]
+fn a_list_of_manifests_is_refused() {
+    let policy = "{kind: NetworkPolicy, metadata: {name: wide}, spec: {podSelector: {}, policyTypes: [Ingress, Egress], ingress: [{}], egress: [{}]}}";
+    let workload = "{kind: Deployment, metadata: {name: hidden}, spec: {template: {metadata: {labels: {part: hidden}}, spec: {containers: [{name: hidden}]}}}}";
+    let copies = [policy, workload].map(|item| {
+        format!("{COPY}---\nkind: List\nmetadata: {{name: listed}}\nitems: [{item}]\n")
+    });
+
+    let found = copies.map(|copy| found(&copy));
+
+    let refused = vec![(
+        u32::try_from(COPY.lines().count() + 2).unwrap(),
+        "The manifest `listed` is a `List`, and this rule reads none of what it holds.".to_owned(),
+    )];
+    assert_eq!(found, [refused.clone(), refused]);
 }
 
 /// A policy that does not set both types is refused, by the type that it lacks.

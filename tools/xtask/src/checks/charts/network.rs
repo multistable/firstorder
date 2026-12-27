@@ -82,7 +82,7 @@ fn manifests(copy: &str) -> Result<Vec<Manifest>, String> {
     Ok(read.into_iter().map(manifest).collect())
 }
 
-/// Returns a finding at `path` for each network policy of the rendered copy `copy` that does not hold what the rule says; for each Deployment, each Job, and each namespace that the chart makes and in which it renders neither, whose pods are not selected by one policy of its own; each with `fix`.
+/// Returns a finding at `path` for each network policy of the rendered copy `copy` that does not hold what the rule says; for each Deployment, each Job, and each namespace that the chart makes and in which it renders neither, whose pods are not selected by one policy of its own; and for each `List`; each with `fix`.
 pub(super) fn check(path: &str, copy: &str, fix: &str) -> Vec<Finding> {
     let finding = |line: u32, what: &str| Finding {
         path: path.to_owned(),
@@ -106,7 +106,18 @@ pub(super) fn check(path: &str, copy: &str, fix: &str) -> Vec<Finding> {
         .collect();
     workloads.extend(made);
     let policies: Vec<Policy> = manifests.iter().filter_map(policy).collect();
-    let mut found = Vec::new();
+    let lists = manifests
+        .iter()
+        .filter(|manifest| kind(manifest) == Some("List"));
+    let mut found: Vec<Finding> = lists
+        .map(|list| {
+            let what = format!(
+                "the manifest `{}` is a `List`, and this rule reads none of what it holds",
+                name(&list.value)
+            );
+            finding(list.line, &what)
+        })
+        .collect();
     for workload in &workloads {
         if let Some(what) = unselected(workload, &policies) {
             found.push(finding(workload.line, &what));
