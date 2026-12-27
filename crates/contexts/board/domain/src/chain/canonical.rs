@@ -10,7 +10,7 @@ use wire::board::GREATEST_EXACT;
 
 /// A JSON value that has a canonical form, which its [`Display`] writes.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Canonical {
+pub(crate) enum Canonical {
     /// Null.
     Null,
     /// True or false.
@@ -71,7 +71,7 @@ fn quoted(text: &str, formatter: &mut Formatter<'_>) -> fmt::Result {
 
 /// A name of an object, ordered as RFC 8785 orders names: by their UTF-16 code units, and so not by their bytes, which order otherwise a character past U+FFFF and one from U+E000 to U+FFFF.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Name(pub(super) String);
+pub(crate) struct Name(pub(super) String);
 
 impl Ord for Name {
     fn cmp(&self, other: &Self) -> Ordering {

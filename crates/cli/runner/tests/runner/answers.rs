@@ -2,7 +2,7 @@
 //! What a runner does with the answer to a `claim`: it removes before it starts, starts each claim once, and does nothing on an answer that it is to retire or that never came.
 
 use firstorder_runner::testing::{Act, Fault, LauncherInMemory, Play, ProgramOfAPool};
-use firstorder_runner::{LauncherFailure, Next, Unanswered, Unremoved, Unstarted, WhyUnstarted};
+use firstorder_runner::{Next, Unanswered, Unremoved, Unstarted, WhyUnstarted};
 use wire::flow::{ClaimAnswer, Claims};
 use wire::{Code, Refusal};
 
@@ -70,10 +70,7 @@ fn a_removal_that_fails_starts_nothing_until_it_is_done() {
         failed.next,
         Next::Unremoved(vec![Unremoved {
             attempt: attempt(1),
-            why: LauncherFailure::new(format!(
-                "The test says so: {:?}",
-                Fault::Removing(attempt(1))
-            )),
+            why: Fault::Removing(attempt(1)).failure(),
         }])
     );
     assert_eq!(after_the_first, 3);
@@ -108,10 +105,7 @@ fn a_lapsed_attempt_that_cannot_be_removed_starts_nothing() {
         outcome.next,
         Next::Unremoved(vec![Unremoved {
             attempt: attempt(1),
-            why: LauncherFailure::new(format!(
-                "The test says so: {:?}",
-                Fault::Removing(attempt(1))
-            )),
+            why: Fault::Removing(attempt(1)).failure(),
         }])
     );
     assert_eq!(launcher.acts()[2..], []);
@@ -250,10 +244,7 @@ fn an_attempt_that_cannot_be_started_is_left_to_return() {
         outcome.next,
         Next::Acted(vec![Unstarted {
             attempt: attempt(1),
-            why: WhyUnstarted::Failed(LauncherFailure::new(format!(
-                "The test says so: {:?}",
-                Fault::Starting(attempt(1))
-            ))),
+            why: WhyUnstarted::Failed(Fault::Starting(attempt(1)).failure()),
         }])
     );
     assert_eq!(launcher.acts(), [Act::Started(claim(2))]);

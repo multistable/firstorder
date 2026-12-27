@@ -16,6 +16,7 @@ const LOCK_NOT_AVAILABLE: &str = "55P03";
 /// - `08004`, the server rejected the connection: none was made;
 /// - `08007`, transaction resolution unknown: the connection went during a commit;
 /// - `25P03`, idle in transaction session timeout: the server ended the session, since its transaction sat idle for longer than the connection allows;
+/// - `25P04`, transaction timeout: the server ended the session, since its transaction ran for longer than the connection allows;
 /// - `57P01`, admin shutdown: the server ended the session, as an administrator or its own shutdown asked;
 /// - `57P02`, crash shutdown: the server ended the session, since another of its processes crashed;
 /// - `57P03`, cannot connect now: the server is starting or stopping, and made no connection; through `begin` the pool tries it again until its wait ends as `Busy`, so it reads as `Lost` only on a connection made off the pool, as a test database's own is;
@@ -23,9 +24,9 @@ const LOCK_NOT_AVAILABLE: &str = "55P03";
 /// - `57P05`, idle session timeout: the server ended a session that sat idle.
 ///
 /// Left out, since the connection may still stand after either: `08P01`, a message out of the protocol's order, and `57014`, a statement that was cancelled.
-const GONE: [&str; 12] = [
-    "08000", "08003", "08006", "08001", "08004", "08007", "25P03", "57P01", "57P02", "57P03",
-    "57P04", "57P05",
+const GONE: [&str; 13] = [
+    "08000", "08003", "08006", "08001", "08004", "08007", "25P03", "25P04", "57P01", "57P02",
+    "57P03", "57P04", "57P05",
 ];
 
 /// The code by which Postgres says that the database named is not there (`3D000`, invalid catalog name): no connection to it was made.
@@ -39,7 +40,7 @@ const UNIQUE_VIOLATION: &str = "23505";
 pub enum Failure {
     /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. The transaction is over and keeps nothing, unless the statement ran inside a savepoint of the caller's own that the caller then rolled back to; a try is a new transaction, which may succeed.
     Busy,
-    /// The connection went, or none was made: it failed, or the server ended it, as one of the codes by which Postgres says so tells (`57P01`, where the server shuts down or an administrator ends the session; `25P03`, where its transaction sat idle for longer than the connection allows). Before a transaction's [`finish`](crate::Transaction::finish), nothing of it was kept; during it, whether it was kept is unknown.
+    /// The connection went, or none was made: it failed, or the server ended it, as one of the codes by which Postgres says so tells (`57P01`, where the server shuts down or an administrator ends the session; `25P03`, where its transaction sat idle for longer than the connection allows; `25P04`, where its transaction ran for longer than that). Before a transaction's [`finish`](crate::Transaction::finish), nothing of it was kept; during it, whether it was kept is unknown.
     Lost,
     /// A row whose unique key is already kept (`23505`), under the constraint that the server named. The transaction is over and keeps nothing, unless the statement ran inside a savepoint of the caller's own that the caller then rolled back to: a caller that reads it as already kept goes on in a new transaction.
     Unique {

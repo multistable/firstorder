@@ -7,7 +7,7 @@ use firstorder_flow_processes::{
 use flow_application::{Advanced, Failed};
 use wire::landing::ForgeFailure;
 
-use crate::stand_in::{BUSY, StandIn, acme, at, card, lease, open, pull, worked};
+use crate::stand_in::{BUSY, StandIn, acme, at, card, lease, not_advanced, open, pull, worked};
 use crate::ticking::Ticking;
 
 /// The rest ends when the forge said that it takes questions again, where it said, and else [`REST_SECONDS`] after the asking.
@@ -174,7 +174,7 @@ async fn the_loop_tells_the_failure_that_began_a_rest_once() {
 /// Scenario: an engine holding lease 1 beats once, with cards 1, 2 and 3 due; the look at card 2 fails, the flow's store busy.
 ///
 /// Expected behavior:
-/// - cards 1 and 3 are advanced; card 2's failure is answered with it, between them, and card 2 is not advanced.
+/// - cards 1 and 3 are advanced; card 2's failure is answered with it, between them, with what keeping it answered, and card 2 is not advanced.
 #[tokio::test]
 async fn a_failed_look_is_answered_as_a_failed_advance() {
     let engine =
@@ -193,7 +193,7 @@ async fn a_failed_look_is_answered_as_a_failed_advance() {
         advanced,
         [
             (card(1), Ok(Advanced::Retired)),
-            (card(2), Err(BUSY)),
+            (card(2), Err(not_advanced(BUSY))),
             (card(3), Ok(Advanced::Retired)),
         ]
     );

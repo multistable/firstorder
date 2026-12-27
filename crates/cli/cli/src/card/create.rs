@@ -4,11 +4,11 @@
 use client::{Client, Read};
 use serde_json::Value;
 use wire::board::{BoardId, Committed, Create};
-use wire::{Envelope, Level};
+use wire::{Effect, Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
 use crate::card::{called, key, moving, refusing, show};
-use crate::commands::{Command, Effect};
+use crate::commands::Command;
 use crate::words::{Flag, Form, Given, Places, Unread};
 
 /// A new card, made on the server.

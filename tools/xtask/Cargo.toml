@@ -15,6 +15,8 @@ workspace = true
 # `preserve_order`, because a member's checks run in the order in which
 # `members.toml` lists them.
 [dependencies]
+# A file of Terraform's language, read into its blocks, each with its place (`checks/modules`).
+hcl-edit = { version = "0.10.1", default-features = false }
 # `nix`, to end a stopped check's whole process group with no program of its
 # own, such as `kill`, which a slim image lacks, and to read the machine's name,
 # which labels the tests' server, with no `unsafe`.
