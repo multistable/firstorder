@@ -56,11 +56,12 @@ fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
 
 /// A workflow that a branch starts only by changing some files is warned of all the same, and it is said that which files those are was not judged.
 ///
-/// Scenario: a workflow whose job reads a secret, started by a push to any branch and by a pull request, each narrowed by files; by each of these alone; by the one narrowed and the other not, either way round; by a push narrowed by files beside a push to `main` alone; and by a push to `main` alone that is narrowed by files; and the first two again, with nothing to warn of.
+/// Scenario: a workflow whose job reads a secret, started by a push to any branch and by a pull request, each narrowed by files; by each of these alone; by the one narrowed and the other not, either way round; by a push narrowed by files beside a push to `main` alone; by a push to `main` alone that is narrowed by files; and by a push narrowed by files beside one to branches that did not read, itself narrowed or not, either way round; and the first two again, with nothing to warn of.
 ///
 /// Expected behavior:
 /// - where each start that the branch sets off is narrowed, the secret is warned of, and the files are said as not judged, once;
 /// - where one is not, the secret is warned of and nothing is left unjudged;
+/// - where another start is a push whose branches did not read, those are said as not judged too, before the files;
 /// - where the branch sets off none, or there is nothing to warn of, nothing is said.
 #[test]
 fn files_that_narrow_every_start_are_said_beside_the_warnings() {
@@ -87,6 +88,21 @@ fn files_that_narrow_every_start_are_said_beside_the_warnings() {
         assert_eq!(
             judged(workflow(&starts, &reading)),
             (vec![reached.clone()], vec![unjudged(Unjudged::Files)]),
+            "{starts:?}"
+        );
+    }
+    let unread = |files| Start::Push(BranchFilter::Unread, files);
+    for starts in [
+        [pushed.clone(), unread(FileFilter::Every)],
+        [unread(FileFilter::Every), pushed.clone()],
+        [pushed.clone(), unread(Narrowed)],
+    ] {
+        assert_eq!(
+            judged(workflow(&starts, &reading)),
+            (
+                vec![reached.clone()],
+                vec![unjudged(Unjudged::Branches), unjudged(Unjudged::Files)]
+            ),
             "{starts:?}"
         );
     }

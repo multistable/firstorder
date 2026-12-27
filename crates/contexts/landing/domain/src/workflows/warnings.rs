@@ -86,9 +86,9 @@ pub struct NotJudged {
 pub enum Unjudged {
     /// All of it: its file did not read.
     Whole,
-    /// Whether a push to an agent's branch starts it, by the branches that it names, where something would be warned of if one does.
+    /// Whether a push to an agent's branch starts it, by the branches that it names, where something is warned of if one does, and the branch sets off no other start that is not narrowed by files.
     Branches,
-    /// Which files a branch has to change to start it, where it is warned of for a branch and each start that the branch sets off is narrowed by files: the warnings hold of a branch that changes such a file.
+    /// Which files a branch has to change to start it, where it is warned of for a branch and each start that the branch sets off is narrowed by files: those warnings hold of a branch that changes such a file.
     Files,
     /// Whether what this job checks out is a pull request's code, since it is worked out as the job runs, where people who may not write to the repository can start the workflow, by these starts.
     Checkout(JobName, BTreeSet<OutsiderStart>),
@@ -133,16 +133,16 @@ fn judge(workflow: &Workflow, branch: &BranchName) -> (Vec<Warned>, Vec<NotJudge
     let to_branch = to_branch(workflow);
     let starts = workflow.starts.iter();
     let whatever_files = reach(starts.clone().filter(|start| !narrowed(start)), branch);
+    let unread = starts
+        .clone()
+        .any(|start| reach(std::iter::once(start), branch) == Reach::NotJudged);
     let reach = reach(starts, branch);
     let started = !warned.is_empty() || reach != Reach::NotReached;
-    match reach {
-        Reach::Reached => {
-            let files = whatever_files != Reach::Reached && !to_branch.is_empty();
-            unjudged.extend(files.then_some(Unjudged::Files));
-            warned.extend(to_branch);
-        }
-        Reach::NotReached => {}
-        Reach::NotJudged => unjudged.extend((!to_branch.is_empty()).then_some(Unjudged::Branches)),
+    let hangs = !to_branch.is_empty() && whatever_files != Reach::Reached;
+    unjudged.extend((hangs && unread).then_some(Unjudged::Branches));
+    unjudged.extend((hangs && reach == Reach::Reached).then_some(Unjudged::Files));
+    if reach == Reach::Reached {
+        warned.extend(to_branch);
     }
     if started {
         let calling = workflow.jobs.iter().filter(|job| job.calls);

@@ -116,10 +116,10 @@ impl NotJudged {
                 "The workflow `{path}` could not be read, so nothing is known of what it gives to a branch."
             ),
             Unjudged::Branches => format!(
-                "Whether an agent's branch starts the workflow `{path}` is not known, since the branches that it names could not be made out; if one does, it may be given a secret, or a token that may write."
+                "Whether a push to an agent's branch starts the workflow `{path}` is not known, since the branches that it names could not be made out; if one does, it may be given a secret, or a token that may write."
             ),
             Unjudged::Files => format!(
-                "The workflow `{path}` starts by the files that are changed, and those that it names were not made out; what is said of it here holds of a branch that changes a file which starts it."
+                "The workflow `{path}` starts by the files that are changed, and those that it names were not made out; each warning here that says that an agent's branch starts it holds of a branch that changes such a file."
             ),
             Unjudged::Checkout(job, starts) => format!(
                 "What the job `{}` of the workflow `{path}` checks out is known only as the job runs, so whether it is the code of a pull request was not judged, and {}.",
