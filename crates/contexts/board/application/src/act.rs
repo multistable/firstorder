@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The body of a command's unit, with no key: it reads the time and the given facts, decides and appends, over a unit that its caller opened and locked; and what the platform found of a card's pulls, which it appends undecided.
+//! The body of a command's unit, with no key: it reads the time and the given facts, decides and appends, over a unit that its caller opened and locked; and what the platform found of a card's pulls, and the lines of its turn that flow gives, each of which it appends undecided.
+
+mod turn;
 
 use std::num::NonZeroU32;
 
@@ -16,6 +18,8 @@ use wire::{Code, Refusal, Time};
 
 use crate::judging::Judging;
 use crate::named::{self, Makes};
+
+pub use turn::TurnLine;
 
 /// What a unit acts on a card.
 #[derive(Clone, Copy, Debug)]
@@ -47,6 +51,15 @@ pub enum Act<'a> {
         /// The platform's actor.
         actor: ActorId,
     },
+    /// The lines of the card's turn that flow gives, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor. They are no command, and nothing decides them: each is written as given, in the order given.
+    Turn {
+        /// The card, as the lock read it or the last act left it.
+        card: &'a Card,
+        /// The lines, in the order that they are written in.
+        lines: &'a [TurnLine],
+        /// The platform's actor.
+        actor: ActorId,
+    },
 }
 
 /// What an act wrote: its lines, and its card as they left it, which a second act on the card in the same unit is given, since the unit locked the card once.
@@ -58,9 +71,12 @@ pub struct Acted {
     pub card: Option<Card>,
 }
 
+/// What an act writes on a card, with the line (of the log) that caused it, where one did.
+type Caused = (Written, Option<Seq>);
+
 /// Decides `act` in `unit`, a unit that its caller opened, and appends what it writes: it reads the unit's time and the given facts that the command wants, decides it, appends its lines, and hands back the card as they left it. A refused command writes nothing, and its unit goes on.
 ///
-/// Its caller has locked the card that it acts on by [`lock`](crate::lock), in the port's order, and may lock its own after the cards and before the time. A command that makes a card, a create or a split, is [`commit`](crate::commit)'s alone, which locks the card's board first. What the platform found, [`Act::Found`], is appended as given, refused by nothing.
+/// Its caller has locked the card that it acts on by [`lock`](crate::lock), in the port's order, and may lock its own after the cards and before the time. A command that makes a card, a create or a split, is [`commit`](crate::commit)'s alone, which locks the card's board first. What the platform found, [`Act::Found`], and the lines of the card's turn, [`Act::Turn`], are appended as given, refused by nothing.
 ///
 /// # Errors
 ///
@@ -96,6 +112,11 @@ fn left(act: Act<'_>, entries: &[Entry]) -> Option<Card> {
             card,
             found: _,
             actor: _,
+        }
+        | Act::Turn {
+            card,
+            lines: _,
+            actor: _,
         } => Some(card),
     }?;
     entries
@@ -120,14 +141,11 @@ pub(crate) async fn body<S: Store>(
         Err(refusal) => return Ok((unit, Err(refusal))),
     };
     let (unit, facts) = store.facts(unit, &wanted(judging, act, board)).await?;
-    let cause = facts.cause;
     let written = match decided(judging, act, board, number, facts, now)? {
         Ok(written) => written,
         Err(refusal) => return Ok((unit, Err(refusal))),
     };
-    let (unit, entries) = store
-        .append(unit, &lines(judging, act, written, cause))
-        .await?;
+    let (unit, entries) = store.append(unit, &lines(judging, act, written)).await?;
     Ok((unit, Ok(entries)))
 }
 
@@ -156,6 +174,11 @@ fn numbered(act: Act<'_>, number: Option<NonZeroU32>) -> Result<NonZeroU32, Fail
             card: _,
             found: _,
             actor: _,
+        }
+        | Act::Turn {
+            card: _,
+            lines: _,
+            actor: _,
         } => false,
     };
     match (number, locks_a_board) {
@@ -167,7 +190,7 @@ fn numbered(act: Act<'_>, number: Option<NonZeroU32>) -> Result<NonZeroU32, Fail
     }
 }
 
-/// Returns what `act` writes, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found is decided by nothing, and written as found.
+/// Returns what `act` writes, each with the line (of the log) that caused it, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found, and the lines of the card's turn, are decided by nothing, and written as given. What a command writes is caused by the words that it cites, as `facts` says.
 ///
 /// # Errors
 ///
@@ -179,8 +202,9 @@ fn decided(
     number: NonZeroU32,
     facts: Facts,
     now: Time,
-) -> Result<Result<Vec<Written>, Box<Refusal>>, Failure> {
-    match act {
+) -> Result<Result<Vec<Caused>, Box<Refusal>>, Failure> {
+    let cause = facts.cause;
+    let written = match act {
         Act::Sent {
             card,
             command,
@@ -191,23 +215,30 @@ fn decided(
                 Some(judging.author(&comment.author, &comment.via))
             });
             let given = judging.given(board, number, facts, cited);
-            Ok(decide(card, command, caller, &given, now))
+            decide(card, command, caller, &given, now)
         }
         Act::Platform {
             card,
             command,
             actor: _,
-        } => Ok(decide_platform(
-            card,
-            &command,
-            &judging.given(board, number, facts, None),
-        )),
+        } => decide_platform(card, &command, &judging.given(board, number, facts, None)),
         Act::Found {
             card,
             found: pulls,
             actor: _,
-        } => found(card, pulls).map(Ok),
-    }
+        } => Ok(found(card, pulls)?),
+        Act::Turn {
+            card,
+            lines,
+            actor: _,
+        } => return Ok(Ok(lines.iter().map(|line| line.on(card.id)).collect())),
+    };
+    Ok(written.map(|written| {
+        written
+            .into_iter()
+            .map(|written| (written, cause))
+            .collect()
+    }))
 }
 
 /// Returns the line of each state of a pull that `pulls` gives, on `card`, in their order, as [`Act::Found`] says.
@@ -241,8 +272,8 @@ fn found(card: &Card, pulls: &[(LinkId, PullState)]) -> Result<Vec<Written>, Fai
         .collect())
 }
 
-/// Returns the lines of `written`, each by `act`'s actor through its door, under `judging`'s policy, caused by `cause`.
-fn lines(judging: &Judging, act: Act<'_>, written: Vec<Written>, cause: Option<Seq>) -> Vec<Line> {
+/// Returns the lines of `written`, each by `act`'s actor through its door, under `judging`'s policy.
+fn lines(judging: &Judging, act: Act<'_>, written: Vec<Caused>) -> Vec<Line> {
     let (actor, via) = match act {
         Act::Sent {
             card: _,
@@ -258,11 +289,16 @@ fn lines(judging: &Judging, act: Act<'_>, written: Vec<Written>, cause: Option<S
             card: _,
             found: _,
             actor,
+        }
+        | Act::Turn {
+            card: _,
+            lines: _,
+            actor,
         } => (actor, Caller::Platform { actor }.via()),
     };
     written
         .into_iter()
-        .map(|written| Line {
+        .map(|(written, cause)| Line {
             card: Some(written.card),
             event: written.event,
             actor,
@@ -293,6 +329,11 @@ fn board<'a>(judging: &'a Judging, act: Act<'_>) -> Result<&'a Board, Box<Refusa
         | Act::Found {
             card,
             found: _,
+            actor: _,
+        }
+        | Act::Turn {
+            card,
+            lines: _,
             actor: _,
         } => card,
         Act::Sent {
@@ -335,6 +376,11 @@ fn wanted(judging: &Judging, act: Act<'_>, board: &Board) -> Wanted {
         | Act::Found {
             card: _,
             found: _,
+            actor: _,
+        }
+        | Act::Turn {
+            card: _,
+            lines: _,
             actor: _,
         } => {
             return Wanted {

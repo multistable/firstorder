@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a context above does in a unit that it opened: it locks a card, acts on it with no key, acts again on the card as the first act left it, and finishes.
+//! What a context above does in a unit that it opened: it locks a card, acts on it with no key, acts again on the card as the first act left it, and finishes. What it writes of a card's turn is in `turns`.
+
+mod turns;
 
 use firstorder_board_application::{Act, Card, Failure, Read, Store, act, begin, finish, lock};
 use wire::board::{ActorId, Command, Piece, PlatformCommand, Role, Split, Why};
