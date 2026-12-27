@@ -4,7 +4,7 @@ kinegraph's design system and its tools, copied whole at `bf926c90` (Apache-2.0,
 
 ## Run it
 
-`cargo xtask verify --member ui` runs every check of the workspace with the pinned Node, pnpm and ast-grep: the install from the lock, the layout, the rules of ast-grep, oxlint, the types of each package, and the tests of `ui/tools/`, among which the generated files (`generate.ts --check`), the canvas (`draw.ts --check`) and its boards (`boards.ts`) are held. `pnpm --dir ui run gen` writes the generated files, `pnpm --dir ui run draw` the canvas, and `pnpm --dir ui run boards` checks every board of a canvas.
+`cargo xtask verify --member ui` runs every check of the workspace with the pinned Node, pnpm and ast-grep: the install from the lock, the layout, the rules of ast-grep, oxlint, the types of each package, the generated files (`generate.ts --check`), the canvas (`draw.ts --check`), its boards (`boards.ts`), and the tests of `ui/tools/`, which hold the three as well. With `--fast` it runs all but the tests. `pnpm --dir ui run gen` writes the generated files, `pnpm --dir ui run draw` the canvas, and `pnpm --dir ui run boards` checks every board of a canvas.
 
 The leaves name the render, `ui/tools/render.ts`, which measures each board of the canvas in a browser and finds what a reader would: a part past its frame, a text cut that the kit does not declare cut, mono text that joins letters, an id or a figure broken across two lines, a phone's targets and fields. It is not in this repository yet, and what it holds is a reader's until it is. The height of each drawing is read from `ui/tools/src/draw/heights.json`, as the render last measured it.
 

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Code, Time};
 
-use firstorder_cli::testing::{self, next_lines, program};
+use firstorder_cli::testing::{answered_json, next_lines, program, words};
 
 /// A forge that answers what it was given, and keeps the pulls that it was asked.
 struct Answering {
@@ -39,8 +39,7 @@ fn answered(after: &str, forge: &Answering) -> (u8, Value) {
         ..program()
     };
     let line = format!("dev read {after}");
-    let (exit, text) = testing::answered(&program, &line, std::io::empty()).unwrap();
-    (exit, serde_json::from_str(&text).unwrap())
+    answered_json(&program, &words(&line), std::io::empty()).unwrap()
 }
 
 /// Returns the pull `n` of `multistable/firstorder`.

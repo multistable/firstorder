@@ -207,7 +207,7 @@ const RULES: readonly (readonly [string, string, string, string])[] = [
     "Amber fills what waits for a person, and the answer that its recommendation names, Decline included; every other answer of the item is quiet.",
   ],
   [
-    "changed: its own mark",
+    "changed: its own box",
     "DS-COND-001",
     "When a read fails, the page keeps what it holds and says so. It hatches the readouts, tries again, sooner first, and Read now asks at once.",
     "When a read fails, the page keeps what it holds and says so in a quiet line under the bar (\"Offline · showing 10:02\"), with Try again. What it last read is hatched, each on its own box (k-out): an ask's wait and its answers, which cannot be sent, so that it is never taken for paused nor for an act that is off (its reason beside it). It is for a read that failed and will be tried again; a transcript that cannot be shown from here is DS-COND-005's.",
@@ -219,7 +219,7 @@ const RULES: readonly (readonly [string, string, string, string])[] = [
     "Every role, wait, tag that holds turns, station and step of a track has a mark that differs from every other of its set in form or fill, readable in greyscale and to protan and deutan eyes. Colour is the second channel, and a word stands beside every mark. A tile and a row carry a mark only where a person is needed (the amber diamond) or an agent is at work (the working mark), and a failed call or check the bare X; every other state is said in words alone; in a column, the column's head is the word (DS-AGENT-004).",
   ],
   [
-    "changed: its cells",
+    "changed: one word",
     "DS-COND-003",
     "While a place is read it shows its frame and the word Reading, without shimmer; after 2 s it says what it is reading.",
     "While a page is read for the first time it shows its bar and, under it, the one quiet word Reading, without shimmer: the page's body is that word alone.",

@@ -6,9 +6,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rustls::crypto::CryptoProvider;
+use tracing::Span;
 use ureq::Agent;
 #[cfg(feature = "testing")]
 use ureq::Proxy;
+use ureq::http::Uri;
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
 
 /// The longest that a connection may take to open, and the longest that an answer may stand still. An archive as a whole has no bound, since a slow line takes minutes.
@@ -30,24 +32,56 @@ pub(crate) enum Over {
     PlainHttpBy(Proxy),
 }
 
-/// Returns what `address` answers, whole, or its first `size` bytes and one more where it is longer, so that no host fills the memory.
+/// Returns what `address` answers, whole, or its first `size` bytes and one more where it is longer, so that no host fills the memory. The asking is one span, [`span`], to the last byte that is read, wherever the answer leads.
 ///
 /// # Errors
 ///
 /// Why, as [`why`] says it, where nothing answers, where the answer is a failure, and where it ends before the end that it gave.
 pub(crate) fn fetch(address: &str, over: &Over, size: u64) -> Result<Vec<u8>, String> {
-    let mut answer = agent(over)
-        .get(address)
-        .call()
-        .map_err(|error| why(&error))?;
+    let span = span(address);
+    span.in_scope(|| asked(address, over, size, &span))
+        .map_err(|error| {
+            if let ureq::Error::StatusCode(status) = error {
+                span.record("http.response.status_code", status);
+                span.record("error.type", status.to_string());
+            } else {
+                span.record("error.type", "unreachable");
+            }
+            why(&error)
+        })
+}
+
+/// Returns what `address` answers, as [`fetch`] does, and records on `span` the status of an answer that is no failure.
+fn asked(address: &str, over: &Over, size: u64, span: &Span) -> Result<Vec<u8>, ureq::Error> {
+    let mut answer = agent(over).get(address).call()?;
+    span.record("http.response.status_code", answer.status().as_u16());
     let mut bytes = Vec::new();
     answer
         .body_mut()
         .as_reader()
         .take(size.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(|error| why(&error.into()))?;
+        .read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+/// Returns the span of the request for `address`, this crate's one call outward: named, and its fields named, as OpenTelemetry's semantic conventions name those of a client of HTTP. It names the host of `address`, which is public, and never the proxy on the way to it, whose address may hold a name and a password. The answer's status and the failure's type are recorded on it once known, the type as the status where that is a failure, and as `unreachable` where no whole answer came; neither holds words of the library's.
+///
+/// It is opened at `debug`, since a call outward is detail that an operator asks for, and a log line at `info` or above names what happened by an `event`.
+fn span(address: &str) -> Span {
+    let asked = address.parse::<Uri>().unwrap_or_default();
+    let port = asked.port_u16().or(match asked.scheme_str() {
+        Some("https") => Some(443),
+        Some("http") => Some(80),
+        _ => None,
+    });
+    tracing::debug_span!(
+        "GET",
+        "http.request.method" = "GET",
+        "server.address" = asked.host(),
+        "server.port" = port,
+        "http.response.status_code" = tracing::field::Empty,
+        "error.type" = tracing::field::Empty,
+    )
 }
 
 /// Returns why a request failed, in this crate's own words and with none of `error`'s. The address of a proxy may hold a name and a password, and an error of the library's may hold a part of that address, as where a proxy's certificate is for another host; so no text of the library's is passed on, whatever it holds today.

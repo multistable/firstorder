@@ -34,6 +34,8 @@ rustls-native-certs = { version = "0.8.5", default-features = false }
 sha2 = { version = "0.11.3", default-features = false }
 # Left out: `xattr`, a file's attributes past its mode, which no build needs.
 tar = { version = "0.4.46", default-features = false }
+# The span of a fetch, the crate's one call outward.
+tracing.workspace = true
 # `rustls-no-provider`: HTTPS by rustls, over the crypto library and with the authorities that
 # it is handed. `socks-proxy`: a proxy of SOCKS that the environment names, which the library
 # otherwise goes round, with a warning that nobody reads.
@@ -51,3 +53,7 @@ firstorder-postgres-server = { path = ".", features = ["testing"] }
 # What `ureq` logs through, which a test reads for a proxy's name and password. The program
 # itself hands it no logger.
 log = { version = "0.4.35", default-features = false }
+# A logger of a test's own, and the JSON of the lines that it writes, by which a test reads the
+# span of a fetch as the program's logger writes it.
+serde_json.workspace = true
+tracing-subscriber.workspace = true

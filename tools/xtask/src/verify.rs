@@ -5,7 +5,7 @@
 //!
 //! A run given crates (`--crates`) runs their tests alone ([`narrowed`]): nextest builds the workspace's tests as ever, and runs those of the crates given, by a filter for each, joined to the filter that the check has, and passes where they hold no test; a run given no crate is refused where a member that it checks runs nextest, so that a list of crates lost on its way never passes as a run. The build stays the workspace's, since cargo unifies the features of the dependencies over the crates that it is asked for, and a build of fewer would build again the dependencies that a build of the workspace kept. Every other check runs as it is, and so does one of nextest whose own filter names its package ([`narrows`]). The names are read against the workspace first, and a name of no crate of it is refused. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
 //!
-//! A run whose tests need a Postgres starts one beside the checks ([`postgres`]).
+//! A run whose tests need a Postgres starts one beside the checks ([`postgres`]). A check that asks for a variable is left out where the caller has not set it to `yes` ([`unasked`]), and a note names it, so that it never passes in silence; such a run is not a whole one, whatever else it ran.
 
 mod postgres;
 
@@ -29,6 +29,9 @@ use crate::tool::{self, Printed, Ran};
 
 /// The program of nextest's run, as `members.toml` names it.
 const NEXTEST: &str = "cargo-nextest";
+
+/// The one value by which a caller asks for a check, in the variable that the check's `asks` names.
+const YES: &str = "yes";
 
 /// How many findings are printed in words.
 const SHOWN: usize = 50;
@@ -58,10 +61,14 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
         Ok(read) => read,
         Err(refused) => return writeln!(err, "xtask: {}", sentence(&refused)).map(|()| UNJUDGED),
     };
+    let unasked = unasked(&mut members, asked);
+    for left_out in &unasked {
+        writeln!(err, "note: {left_out}")?;
+    }
     // A member that owes none of these checks is not said to have been checked.
     members.retain(|(_, of)| !owed(of, asked, chosen.as_ref()).is_empty());
     if members.is_empty() {
-        let why = "nothing was checked: `members.toml` lists no check of what was asked for, or `--fast` leaves it out";
+        let why = "nothing was checked: `members.toml` lists no check of what was asked for, or `--fast` or a variable that is not `yes` leaves it out";
         return writeln!(err, "xtask: {}", sentence(why)).map(|()| UNJUDGED);
     }
     let names: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
@@ -71,11 +78,7 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     };
     // Read before any command runs. Rust's tests build the tool again, and Linux no longer says where a running program came from once another file stands in its place.
     let own = std::env::current_exe().unwrap_or_else(|_| "xtask".into());
-    let testing = members.iter().filter(|(_, of)| {
-        let checks = owed(of, asked, chosen.as_ref());
-        checks.iter().any(|(_, check, _)| check.kind == Kind::Test)
-    });
-    let testing: Vec<String> = testing.map(|(name, _)| name.clone()).collect();
+    let testing = testing(&members, asked);
     let ((ended, (server, removal)), took) = timed(|| {
         let starting = postgres::Starting::new((&root, &path), &testing);
         let run = |(name, of): &(String, Member)| {
@@ -94,7 +97,7 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     // The checks that a server that could not be had keeps from running fail as one tool.
     let mut seen = BTreeSet::new();
     failures.retain(|failure| seen.insert(failure.print(Form::Text)));
-    let all = !asked.fast && !asked.tests && asked.crates.is_none();
+    let all = !asked.fast && !asked.tests && asked.crates.is_none() && unasked.is_empty();
     let whole = all && asked.member.is_none() && !asked.repository && failures.is_empty();
     let run = if whole { Run::Whole } else { Run::Part };
     if let Err(failure) = known::settle(&root, &mut findings, run) {
@@ -240,17 +243,52 @@ impl Chosen {
     }
 }
 
+/// Returns whether `asked` takes the checks of the kind `kind`.
+fn takes(asked: &Verify, kind: Kind) -> bool {
+    match kind {
+        Kind::Lint => !asked.tests,
+        Kind::Test => !asked.fast,
+    }
+}
+
+/// Takes out of `members` each check that asks for a variable which is not [`YES`], and returns what to say of each that the run would otherwise have run.
+fn unasked(members: &mut [(String, Member)], asked: &Verify) -> Vec<String> {
+    let mut left_out = Vec::new();
+    for (member, of) in members {
+        of.check.retain(|(own, check)| {
+            let unasked = |asks: &&String| std::env::var_os(asks).is_none_or(|set| set != YES);
+            let Some(asks) = check.asks.as_ref().filter(unasked) else {
+                return true;
+            };
+            if takes(asked, check.kind) {
+                left_out.push(format!(
+                    "`{member}/{own}` did not run: it asks for `{asks}={YES}`, any other value is as unset, and `members.toml` says why; set it so to run the check"
+                ));
+            }
+            false
+        });
+    }
+    left_out
+}
+
+/// Returns the names of `members` that `asked` takes a check of the kind that runs tests of.
+fn testing(members: &[(String, Member)], asked: &Verify) -> Vec<String> {
+    let tests = |check: &Check| check.kind == Kind::Test && takes(asked, check.kind);
+    let testing = members.iter();
+    let testing = testing.filter(|(_, of)| of.check.iter().any(|(_, check)| tests(check)));
+    testing.map(|(name, _)| name.clone()).collect()
+}
+
 /// Returns the checks of a member that are asked for, each with its words as this run runs them.
 fn owed<'a>(
     of: &'a Member,
     asked: &Verify,
     chosen: Option<&Chosen>,
 ) -> Vec<(&'a str, &'a Check, String)> {
-    let kinds = |check: &Check| match check.kind {
-        Kind::Lint => !asked.tests,
-        Kind::Test => !asked.fast,
-    };
-    let checks = of.check.iter().filter(|(_, check)| kinds(check));
+    let checks = of
+        .check
+        .iter()
+        .filter(|(_, check)| takes(asked, check.kind));
     let worded = checks.map(|(name, check)| {
         let run = match (check.kind, chosen) {
             (Kind::Test, Some(chosen)) => narrowed(&check.run, chosen),
