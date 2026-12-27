@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The use cases of a turn's attempt: one offered, and one stopped, each in a unit of the board's store that the test begins, fences and finishes, as the engine is to do.
+
+use std::sync::Mutex;
+
+use board_ports::Store as _;
+use flow_application::{
+    Attempt, Attempts, KeptAttempt, LeaseNumber, Offering, Stopping, Store as _, offer, stop,
+};
+use flow_infrastructure::PostgresAttempts;
+use flow_ports::Failure;
+use wire::board::CardId;
+use wire::flow::{AttemptNumber, TurnNumber, WorkOrder};
+use wire::{Sample, Time};
+
+use super::{Both, at, card};
+
+/// The unit that the board's store and the attempts' share.
+type Unit = <PostgresAttempts as Attempts>::Unit;
+
+/// The store of the attempts that passes every call to the real one, and notes the time that each `keep_offer` is given.
+struct Noted {
+    /// The real store.
+    real: PostgresAttempts,
+    /// The times given, in the order of the calls.
+    times: Mutex<Vec<Time>>,
+}
+
+impl Attempts for Noted {
+    type Unit = Unit;
+
+    async fn lock_attempts(
+        &self,
+        unit: Unit,
+        card: CardId,
+    ) -> Result<(Unit, Vec<KeptAttempt>), Failure> {
+        self.real.lock_attempts(unit, card).await
+    }
+
+    async fn keep_offer(
+        &self,
+        unit: Unit,
+        order: &WorkOrder,
+        at: Time,
+    ) -> Result<Option<Unit>, Failure> {
+        self.times.lock().unwrap().push(at);
+        self.real.keep_offer(unit, order, at).await
+    }
+
+    async fn remove_offer(
+        &self,
+        unit: Unit,
+        card: CardId,
+        turn: TurnNumber,
+    ) -> Result<Unit, Failure> {
+        self.real.remove_offer(unit, card, turn).await
+    }
+
+    async fn keep_stopped(
+        &self,
+        unit: Unit,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> Result<Unit, Failure> {
+        self.real.keep_stopped(unit, card, turn, since).await
+    }
+}
+
+/// Returns the work order of the attempt `attempt` of the card 1's first turn, in the organisation of `both`.
+fn order(both: &Both, attempt: AttemptNumber) -> WorkOrder {
+    let mut order = WorkOrder::samples().swap_remove(0);
+    order.org = both.organisation.clone();
+    order.attempt = attempt;
+    order
+}
+
+/// Begins a unit at `seconds`, as the engine begins one that writes an attempt of the card 1: it locks the card, then its attempts, which it returns, and is fenced for `lease`.
+async fn ready(both: &Both, seconds: u32, lease: LeaseNumber) -> (Unit, Vec<KeptAttempt>) {
+    let unit = both.locked(seconds, &[card(1)]).await;
+    let (unit, kept) = both.attempts().lock_attempts(unit, card(1)).await.unwrap();
+    (both.flow().fence(unit, lease).await.unwrap(), kept)
+}
+
+/// Offers `order`'s attempt by the store `attempts`, in a unit at `seconds`, keeps the unit where it is offered, and returns whether it was.
+async fn offered(
+    both: &Both,
+    attempts: &impl Attempts<Unit = Unit>,
+    seconds: u32,
+    lease: LeaseNumber,
+    order: &WorkOrder,
+) -> bool {
+    let board = both.board(seconds);
+    let (unit, _) = ready(both, seconds, lease).await;
+    match offer(&board, attempts, unit, order).await.unwrap() {
+        Offering::Offered(unit) => {
+            board.finish(unit).await.unwrap();
+            true
+        }
+        Offering::Stands => false,
+    }
+}
+
+/// Stops the one attempt of the card 1 in a unit at `seconds`, keeps the unit, and returns since when it is leaving, or none where it was withdrawn (of an offer), with the card's attempts after it.
+async fn stopped(
+    both: &Both,
+    seconds: u32,
+    lease: LeaseNumber,
+) -> (Option<Time>, Vec<(Attempt, Option<Time>)>) {
+    let board = both.board(seconds);
+    let (unit, kept) = ready(both, seconds, lease).await;
+    let (unit, since) = match stop(&board, &both.attempts(), unit, &kept[0])
+        .await
+        .unwrap()
+    {
+        Stopping::Withdrawn(unit) => (unit, None),
+        Stopping::Leaving(unit, since) => (unit, Some(since)),
+    };
+    board.finish(unit).await.unwrap();
+    let (_, after) = ready(both, seconds, lease).await;
+    let after = after.iter().map(|kept| (kept.place, kept.stopped));
+    (since, after.collect())
+}
+
+/// An attempt is offered at its unit's own time, and the next of its turn only once the one before no longer stands.
+///
+/// Scenario: a lease is claimed. The attempt 1 of the card 1's first turn is offered in a unit at 2 s, by a store that notes the time that it is given, and the attempt 2 in one at 3 s; a unit at 4 s stops the attempt 1; and the attempt 2 is offered in one at 5 s.
+///
+/// Expected behavior:
+/// - the attempt 1 is offered, the attempt 2 is answered that one stands, and is offered once the first is withdrawn (of an offer);
+/// - the store is given 2 s, 3 s and 5 s;
+/// - the card has the attempt 2 alone at the end, offered.
+#[tokio::test]
+async fn an_attempt_is_offered_at_its_units_time_once_the_one_before_is_gone() {
+    let both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let noted = Noted {
+        real: both.attempts(),
+        times: Mutex::default(),
+    };
+    let first = order(&both, AttemptNumber::FIRST);
+    let next = order(&both, AttemptNumber::FIRST.next());
+
+    let mut answered = vec![offered(&both, &noted, 2, lease, &first).await];
+    answered.push(offered(&both, &noted, 3, lease, &next).await);
+    let (since, left) = stopped(&both, 4, lease).await;
+    answered.push(offered(&both, &noted, 5, lease, &next).await);
+    let (_, kept) = ready(&both, 6, lease).await;
+    both.remove().await;
+
+    assert_eq!(answered, [true, false, true]);
+    assert_eq!((since, left), (None, vec![]));
+    assert_eq!(noted.times.into_inner().unwrap(), [at(2), at(3), at(5)]);
+    let stands: Vec<_> = kept
+        .iter()
+        .map(|kept| (kept.attempt.attempt, kept.place))
+        .collect();
+    assert_eq!(stands, [(next.attempt, Attempt::Offered)]);
+}
+
+/// A stop asks a claimed attempt to go, whether or not its claim lapsed before, since the time of the first stop's unit, and leaves it standing; a later stop changes nothing.
+///
+/// Scenario: a lease is claimed, and the attempt 1 of the card 1's first turn is offered at 2 s. A pool claims it, by hand, and units at 4 s and at 5 s each stop it. It is then deleted by hand, and the same is done again of an attempt whose claim lapsed, by hand too, before the stops.
+///
+/// Expected behavior:
+/// - each stop answers that the attempt is leaving since 4 s;
+/// - after each, it stands, leaving, stopped since 4 s.
+#[tokio::test]
+async fn a_stop_asks_a_claimed_attempt_to_go_since_the_first_stops_time() {
+    let both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let first = order(&both, AttemptNumber::FIRST);
+    let mut answered = Vec::new();
+    for claimed in [
+        "UPDATE attempts SET runner = 'one', heard_at = offered_at",
+        "UPDATE attempts SET runner = 'one', heard_at = offered_at, lapsed_at = offered_at",
+    ] {
+        assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+        both.empty.kept(claimed).await.unwrap();
+
+        answered.push(stopped(&both, 4, lease).await);
+        answered.push(stopped(&both, 5, lease).await);
+        both.empty.kept("DELETE FROM attempts").await.unwrap();
+    }
+    both.remove().await;
+
+    let since = Some(at(4));
+    let leaving = (since, vec![(Attempt::Leaving, since)]);
+    assert_eq!(answered, vec![leaving; 4]);
+}
