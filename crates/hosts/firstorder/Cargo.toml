@@ -74,6 +74,12 @@ board-infrastructure = { workspace = true, features = ["testing"] }
 # the client's stand-in server, with the command line's stand-ins for the program's parts.
 cli = { workspace = true, features = ["testing"] }
 client = { workspace = true, features = ["testing"] }
+# The program that stands in for this one in a runner's tests is held to flow's own table of
+# an attempt. The runner is taken by its path, since no crate's code imports it: the first
+# whose code does gives it a line under `[workspace.dependencies]`, and this one becomes
+# `runner = { workspace = true, features = ["testing"] }`.
+flow-domain.workspace = true
+runner = { package = "firstorder-runner", path = "../../cli/runner", features = ["testing"] }
 # The tests hold each answer to its committed schema. It fetches nothing, since
 # every feature is off.
 jsonschema = { version = "0.64.1", default-features = false }
