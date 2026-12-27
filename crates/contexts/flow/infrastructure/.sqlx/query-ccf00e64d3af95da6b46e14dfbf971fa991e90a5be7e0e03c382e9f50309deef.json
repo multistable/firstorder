@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE attempts\n            SET stopped_at = timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond'\n            WHERE org = $1 AND card = $2 AND turn = $3 AND runner IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ccf00e64d3af95da6b46e14dfbf971fa991e90a5be7e0e03c382e9f50309deef"
+}

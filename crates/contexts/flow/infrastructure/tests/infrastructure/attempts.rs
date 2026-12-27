@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine is designed to offer an attempt and to stop one; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, and those that do not read.
+
+use flow_domain::Attempt;
+use flow_ports::suite::{self, Stores, at, card};
+use flow_ports::{Attempts, Cell, Failure, Store};
+use wire::flow::WorkOrder;
+
+use crate::empty::{DatabaseRole, Empty, code};
+
+/// A turn has one attempt at a time: a next one is kept only once the one before is removed; and a unit dropped keeps and removes none.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_turn_has_one_attempt_at_a_time() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_turn_has_one_attempt_at_a_time(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A claimed attempt that is stopped stands, leaving, and says since when; the next attempt of its turn is not kept beside it.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_stopped_attempt_stands_and_says_since_when() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_stopped_attempt_stands_and_says_since_when(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A unit that locks a card's attempts that another holds waits until the other ends, then reads what it kept; and it does not wait for a unit that holds another card's.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_second_unit_waits_for_the_lock_of_a_cards_attempts() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_second_unit_waits_for_the_lock_of_a_cards_attempts(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A call of the attempts' side out of the unit's order, or of what the store does not keep so, is `Misused`, and the order that the port states is not.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_call_of_the_attempts_out_of_order_is_misused() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_call_of_the_attempts_out_of_order_is_misused(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// One card's id and one turn's number name an attempt in each of two organisations: what is done of the one changes nothing of the other.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn one_turn_has_an_attempt_in_each_of_two_organisations_apart() {
+    let empty = Empty::create().await.unwrap();
+    suite::one_turn_has_an_attempt_in_each_of_two_organisations_apart(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// One card's id and one turn's number name an attempt in each of two organisations, by the store's own statements, as the migrations' database role runs them, which no row rule binds, so that the store's own filters are what keeps the organisations apart.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn one_turn_has_an_attempt_in_each_of_two_organisations_apart_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::one_turn_has_an_attempt_in_each_of_two_organisations_apart(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A unit bound to another organisation than the store's, or to none, is misused by each call of the attempts' side, and keeps nothing.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_that_is_not_the_attempts_organisations_is_misused() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_unit_that_is_not_the_attempts_organisations_is_misused(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A unit bound to another organisation than the store's, or to none, is misused by each call of the attempts' side, as the migrations' database role runs them, which no row rule binds, so that the store's own refusals are what keeps the organisations apart.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_unit_that_is_not_the_attempts_organisations_is_misused_as_the_migrations_database_role()
+{
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::a_unit_that_is_not_the_attempts_organisations_is_misused(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// An offer's row says what its work order says, and when it was offered, and holds the order as it was written; and an offer removed leaves no row.
+///
+/// Scenario: the attempt 2 of the card 7's turn 3 is kept as offered at 5 s and 9 µs, by the published language's second sample of a work order, whose kind is an investigation, for the pool `spare`. The rows are read by hand; the offer is removed; the rows are counted.
+///
+/// Expected behavior:
+/// - the row holds the organisation, the card, the turn, the attempt, the kind, the pool and the time;
+/// - it names no runner (of a pool) and no time but that one, and is not listed;
+/// - its work order is the text of the order, byte for byte;
+/// - no row is left after the offer is removed.
+#[tokio::test]
+async fn an_offers_row_is_its_work_order_and_its_time_and_goes_whole() {
+    let empty = Empty::create().await.unwrap();
+    let mut order = <WorkOrder as wire::Sample>::samples().swap_remove(1);
+    order.card = card(7);
+    order.pool = "spare".parse().unwrap();
+    let number = empty.cell(at(0, 0)).claim().await.unwrap().unwrap().number;
+    let attempts = empty.attempts();
+    let begun = async |time| {
+        let unit = empty.begin(time).await;
+        let (unit, _) = attempts.lock_attempts(unit, order.card).await.unwrap();
+        empty.store().fence(unit, number).await.unwrap()
+    };
+
+    let unit = begun(at(5, 9)).await;
+    let unit = attempts.keep_offer(unit, &order, at(5, 9)).await.unwrap();
+    empty.finish(unit.unwrap()).await;
+    let row = texts(
+        &empty,
+        "SELECT concat_ws(' ', org, card, turn, attempt, kind, pool,
+            to_char(offered_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US'),
+            num_nonnulls(runner, heard_at, stopped_at, lapsed_at), listed)
+        FROM attempts",
+    )
+    .await;
+    let text = texts(&empty, "SELECT work_order::text FROM attempts").await;
+    let unit = begun(at(6, 0)).await;
+    let unit = attempts.remove_offer(unit, order.card, order.turn).await;
+    empty.finish(unit.unwrap()).await;
+    let left = texts(&empty, "SELECT org FROM attempts").await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        row,
+        ["acme 00000000-0000-0000-0000-000000000007 3 2 investigate spare 10:00:05.000009 0 f"]
+    );
+    assert_eq!(text, [serde_json::to_string(&order).unwrap()]);
+    assert_eq!(left, Vec::<String>::new());
+}
+
+/// The table refuses a second attempt of a turn that has one, a claim that lacks its runner (of a pool) or its time, and what only a claimed attempt has of one that no pool claimed, whoever writes them.
+///
+/// Scenario: as the migrations' database role, the attempt 1 of the card 1's turn 1 is made by hand; then the attempt 2 of that turn; then, of the turn 2, one with a runner (of a pool) alone, one with the time that it was heard alone, and one with neither that is listed, one that is stopped and one that lapsed.
+///
+/// Expected behavior:
+/// - the second of the turn is refused with the code of a unique key already kept, `23505`;
+/// - each of the five others with that of a check that a row breaks, `23514`.
+#[tokio::test]
+async fn a_second_attempt_of_a_turn_and_a_part_of_a_claim_are_refused() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+            VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'build', 'main', '{}', now())",
+        )
+        .await
+        .unwrap();
+    let mut refused = Vec::new();
+    for statement in [
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 2, 'build', 'main', '{}', now())",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), 'one')",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, heard_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), now())",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, listed)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), true)",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, stopped_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), now())",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, lapsed_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), now())",
+    ] {
+        let mut writing = empty.begin(at(0, 0)).await;
+        let written = sqlx::query(statement).execute(writing.connection()).await;
+        refused.push(written.err().as_ref().and_then(code).unwrap());
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        refused,
+        ["23505", "23514", "23514", "23514", "23514", "23514"]
+    );
+}
+
+/// An attempt's row reads where the attempt is, a claim that lapsed as leaving with no stop; and one that holds a number that numbers no turn or no attempt, or a time past what a time holds, is `Corrupt`.
+///
+/// Scenario: as the migrations' database role, rows are made by hand of one claimed attempt a card: the card 1's lapsed; the card 2's is of the turn 0, the card 3's of a turn past the greatest, 4294967296; the card 4's has the number 0; and the card 5's is stopped in the year 20000. Each card's attempts are locked and read.
+///
+/// Expected behavior:
+/// - the card 1's is leaving, and stopped at no time;
+/// - each other is `Corrupt`, the first three saying the card and the number, and the last the time.
+#[tokio::test]
+async fn an_attempts_row_that_does_not_read_is_corrupt() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at, stopped_at, lapsed_at)
+            SELECT 'acme', ('00000000-0000-0000-0000-00000000000' || card)::uuid, turn, attempt, 'build', 'main', '{}', now(), 'one', now(), stopped::timestamptz, lapsed::timestamptz
+            FROM (VALUES
+                (1, 1, 1, NULL, '2026-12-20 10:00:00+00'),
+                (2, 0, 1, NULL, NULL),
+                (3, 4294967296, 1, NULL, NULL),
+                (4, 1, 0, NULL, NULL),
+                (5, 1, 1, '20000-01-01 00:00:00+00', NULL)
+            ) AS made (card, turn, attempt, stopped, lapsed)",
+        )
+        .await
+        .unwrap();
+    let mut read = Vec::new();
+    for n in 1..=5 {
+        let unit = empty.begin(at(0, 0)).await;
+        let locked = empty.attempts().lock_attempts(unit, card(n)).await;
+        read.push(locked.map(|(_, kept)| (kept[0].place, kept[0].stopped)));
+    }
+    empty.remove().await.unwrap();
+
+    let corrupt = |sentence: &str| Err(Failure::Corrupt(sentence.to_owned()));
+    assert_eq!(
+        read,
+        [
+            Ok((Attempt::Leaving, None)),
+            corrupt(
+                "An attempt of the card `00000000-0000-0000-0000-000000000002` keeps the number 0, which numbers no turn and no attempt."
+            ),
+            corrupt(
+                "An attempt of the card `00000000-0000-0000-0000-000000000003` keeps the number 4294967296, which numbers no turn and no attempt."
+            ),
+            corrupt(
+                "An attempt of the card `00000000-0000-0000-0000-000000000004` keeps the number 0, which numbers no turn and no attempt."
+            ),
+            corrupt(
+                "A time that the store keeps, 568971820800000000 µs since 1970, is past what a time holds."
+            ),
+        ]
+    );
+}
+
+/// Returns what `statement`, the test's own, reads: one text a row, as the migrations' database role, which no row rule binds.
+async fn texts(empty: &Empty, statement: &'static str) -> Vec<String> {
+    let mut reading = empty.database().begin().await.unwrap();
+    sqlx::query_scalar(statement)
+        .fetch_all(reading.connection())
+        .await
+        .unwrap()
+}

@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The attempts' side of the store: each attempt of an organisation's turns that is offered, claimed, or asked to go and not yet gone, with its work order, in a unit of the board's store.
+
+use std::future::Future;
+
+use flow_domain::KeptAttempt;
+use wire::Time;
+use wire::board::CardId;
+use wire::flow::{TurnNumber, WorkOrder};
+
+use crate::Failure;
+
+/// The sentence of the [`Failure::Misused`] that every store gives for a unit of the attempts' side that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
+pub const NOT_THE_ATTEMPTS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit keeps and reads the attempts of its own organisation's turns alone.";
+
+/// The flow's store of the attempts of one organisation's turns, as the engine writes them: one attempt of a turn at most, from its offer until it is withdrawn (of an offer) or known to be gone, with the work order that a claim is to hand. It keeps and reads no other organisation's: one card's id, and its turn's number, may name an attempt in each of two organisations.
+///
+/// Its caller writes in a unit of the board's store of the same organisation, which this store names as its own [`Attempts::Unit`], as [`Store`](crate::Store) does. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
+///
+/// A unit locks a card's attempts in the order that the board's store states: after the cards' and the pools' locks, and before the organisation's row, the fleet's lock and the board's time, each card's by ascending id. So the engine never waits for a claim of a pool's while it holds the fleet. Every other call comes after that lock, of the card that it writes of, and after [`Store::fence`](crate::Store::fence), since only the engine makes it. A call out of that order fails with [`Failure::Misused`].
+///
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call reads the unit's own time.
+pub trait Attempts: Send + Sync {
+    /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
+    type Unit: Send;
+
+    /// Locks each attempt that the store keeps of `card` until the unit ends, and returns them, by their turn, read after the lock. None where it keeps none, and then nothing is locked: the caller holds the card's own lock, under which alone an attempt of it is offered.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] after the lock of the attempts of a card of a greater id, or after any lock or time that comes after the attempts'; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn lock_attempts(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> impl Future<Output = Result<(Self::Unit, Vec<KeptAttempt>), Failure>> + Send;
+
+    /// Keeps the attempt that `order` names as offered (of an attempt) at `at`, with `order` as it is, to the pool that it names. The unit, or none where the store keeps an attempt of that turn already, wherever that attempt is, which stays as it was: the unit is then dropped, and keeps nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `order` is another organisation's than the store's, where the unit has not locked the card's attempts or is not fenced, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where `order` does not write; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_offer(
+        &self,
+        unit: Self::Unit,
+        order: &WorkOrder,
+        at: Time,
+    ) -> impl Future<Output = Result<Option<Self::Unit>, Failure>> + Send;
+
+    /// Removes the attempt of `turn` of `card`, which no pool claimed, with its work order: the offer (of an attempt) is withdrawn.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked the card's attempts or is not fenced, or where the store keeps no attempt of that turn that no pool claimed; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn remove_offer(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+        turn: TurnNumber,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Keeps `since` as when the attempt of `turn` of `card`, which a pool claimed, was stopped, whatever stood before. The attempt stays kept, since it is not known to be gone.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked the card's attempts or is not fenced, where the store keeps no attempt of that turn that a pool claimed, or where `since` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_stopped(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+}

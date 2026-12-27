@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-infrastructure"
-description = "The flow's store on Postgres: the engine's lease, kept in a unit of its own, and its place in each organisation's feed and each card's due time, and each organisation's pools and its pause, kept in a unit of the board's store."
+description = "The flow's store on Postgres: the engine's lease, kept in a unit of its own, and its place in each organisation's feed and each card's due time, and each organisation's pools and its pause and the attempts of its turns, kept in a unit of the board's store."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -26,6 +26,8 @@ flow-ports.workspace = true
 # A time as Postgres holds it, in microseconds since the Unix epoch.
 jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 pg.workspace = true
+# A work order, as the text that its row keeps.
+serde_json.workspace = true
 sqlx.workspace = true
 # The ids of cards, as the columns of their type hold them.
 uuid = { version = "1.29.3", default-features = false }

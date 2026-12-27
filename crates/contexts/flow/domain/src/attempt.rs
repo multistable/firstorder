@@ -3,7 +3,8 @@
 //!
 //! An attempt is gone only where something says that nothing of it still runs: a return by its runner (of a pool), or a call of its pool that no longer lists it. A stop and a lapse only ask it to go. So the next attempt of its turn, which is offered only once the one before is gone, never works beside it, and no clock decides that.
 
-use wire::flow::Loss;
+use wire::Time;
+use wire::flow::{AttemptRef, Loss};
 
 use crate::pool::Listing;
 use crate::turn::Phase;
@@ -19,6 +20,17 @@ pub enum Attempt {
     Started,
     /// The program asked it to go, by a stop or since its claim lapsed, and it is not yet known to be gone.
     Leaving,
+}
+
+/// An attempt, as the store keeps it from its offer until it is withdrawn (of an offer) or known to be gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeptAttempt {
+    /// The attempt, by its card, its turn and its number.
+    pub attempt: AttemptRef,
+    /// Where it is, as far as the store tells: a claimed attempt that was heard to run reads as [`Attempt::Claimed`], since the log says that, and the store does not.
+    pub place: Attempt,
+    /// Since when it is stopped. None where no stop asked it to go: a leaving attempt with none is leaving since its claim lapsed.
+    pub stopped: Option<Time>,
 }
 
 /// What a thing that the program learns of an attempt makes of it.
