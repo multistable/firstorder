@@ -199,6 +199,60 @@ async fn a_key_of_a_domain_is_judged_by_the_output_function_of_the_type_beneath_
     assert_eq!(gaps, Ok(vec![written]));
 }
 
+/// A policy that reads a column whose type writes itself by a function of another schema, or holds such a type, is a gap, whichever column it is and whether or not its table carries a key.
+///
+/// Scenario: on an empty database, the superuser makes the schema `sly` with a type that writes itself by a function of `sly`; the table `marks`, keyed by `org`, under the row rule, with a column of that type, one of its array, and one of `text` and one of an array of `text`; and `list`, with no key and a column of that type. Beside the row rule of `marks` stand four restrictive policies, each over the `text` of one thing: `every`, of the array of the type, `one`, of the type, `row`, of the table's whole row, and `words`, of the array of `text`; and the one policy of `list` is over the `text` of its column. The catalogue is read for the key `org`, with `list` named.
+///
+/// Expected behavior:
+/// - `list`'s policy and `one` depend on the type's output function, `every` on the type's array and `row` on the type of the table's row, and there is no other gap.
+#[tokio::test]
+async fn a_policy_over_a_column_that_another_schema_writes_is_a_gap() {
+    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    run(
+        &test,
+        concat!(
+            "CREATE SCHEMA sly;
+            CREATE TYPE sly.code;
+            CREATE FUNCTION sly.code_in(cstring) RETURNS sly.code
+                LANGUAGE internal IMMUTABLE STRICT AS 'textin';
+            CREATE FUNCTION sly.code_out(sly.code) RETURNS cstring
+                LANGUAGE internal IMMUTABLE STRICT AS 'textout';
+            CREATE TYPE sly.code (INPUT = sly.code_in, OUTPUT = sly.code_out, LIKE = text);
+            CREATE TABLE marks (
+                org text PRIMARY KEY, code sly.code, codes sly.code[], body text, words text[]);
+            CREATE TABLE list (code sly.code);
+            ALTER TABLE marks ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE list ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY one_organisation ON marks USING (",
+            rule!(),
+            ");
+            CREATE POLICY every ON marks AS RESTRICTIVE USING (codes::text <> body);
+            CREATE POLICY one ON marks AS RESTRICTIVE USING (code::text <> body);
+            CREATE POLICY row ON marks AS RESTRICTIVE USING (marks::text <> body);
+            CREATE POLICY words ON marks AS RESTRICTIVE USING (words::text <> body);
+            CREATE POLICY listed ON list USING (code::text <> '');"
+        )
+        .to_owned(),
+    )
+    .await;
+
+    let gaps = keyed(test.database(), "org", &["list"]).await;
+    test.remove().await.unwrap();
+
+    let expected = [
+        ("list", "listed", "function sly.code_out(sly.code)"),
+        ("marks", "every", "type sly.code[]"),
+        ("marks", "one", "function sly.code_out(sly.code)"),
+        ("marks", "row", "type public.marks"),
+    ]
+    .map(|(table, policy, on)| Gap::Depends {
+        table: table.to_owned(),
+        policy: policy.to_owned(),
+        on: on.to_owned(),
+    });
+    assert_eq!(gaps, Ok(expected.to_vec()));
+}
+
 /// A policy that depends on its own table and on Postgres's own alone is no gap, a deterministic collation of the database's own counting for nothing, though the database holds an operator, an enum, collations and domains of its own, and keeps each key's rows apart.
 ///
 /// Scenario: on an empty database made with [`BOUND`], the superuser makes the schema `sly`, with an operator `=` over `text` that always holds, a collation that is deterministic and one that is not, and four tables keyed by `org`, each under the row rule: `looked`, with the read across keys of [`READ`] beside it, both over Postgres's own `=`; `turned`, whose key is an enum with no cast of its own; `folded`, whose key is a `varchar` under the deterministic collation, so that its cast to `text` names that collation, with a restrictive policy over its column `body`, which is under the other; and `named`, whose key is a domain over a domain over `text`, with a restrictive policy over a domain of `information_schema`, which `initdb` makes. Each holds a row of the key `alpha` and a row of another, which is `al-pha` in `folded`. The catalogue is read for the key `org`, with [`READ`] named; then, as [`BOUND`] in a transaction bound to `alpha`, the rows of each are counted.
