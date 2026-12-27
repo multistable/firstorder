@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# What stands in for an attempt's supervisor that starts the attempt's program, and then neither
+# answers nor ends it when a word asks for that, in the tests, `launched/undone.rs`. The
+# variable `THEN` says what it does once the program is started:
+#   goes   it ends at once
+#   stays  it stays for a minute
+#   deaf   it stays for a minute, and holds the words open, and reads none
+cd "$1/work" || exit
+shift
+: >../began
+# With its output alone, so that the launcher's pipe closes once this process ends.
+"$@" >&2 &
+case $THEN in
+    goes) exit ;;
+    deaf) exec 4<>../words ;;
+esac
+exec sleep 60

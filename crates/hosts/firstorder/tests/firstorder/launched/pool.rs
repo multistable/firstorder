@@ -104,9 +104,29 @@ impl OnThisMachine {
         self.under(supervisor, self.program.clone(), waits)
     }
 
-    /// Returns another launcher over the same place.
-    fn under(&self, supervisor: &str, program: Program, waits: Waits) -> MachineLauncher {
+    /// Returns another launcher over the same place, which starts `program` under the supervisor at `supervisor`, and waits as `waits` says.
+    pub(super) fn under(
+        &self,
+        supervisor: &str,
+        program: Program,
+        waits: Waits,
+    ) -> MachineLauncher {
         MachineLauncher::open(self.place(), supervisor.into(), program, waits).unwrap()
+    }
+
+    /// Returns the program `stand-in/lone`, for `attempt` alone, and the queue on which it says its number and its parent's, held open to be read and written, so that it has no end.
+    pub(super) fn lone(&self, attempt: AttemptRef) -> (Program, BufReader<File>) {
+        let kept = self.kept(attempt, "");
+        fs::create_dir(&kept).unwrap();
+        let numbers = kept.join("numbers");
+        mkfifo(&numbers, Mode::S_IRUSR | Mode::S_IWUSR).unwrap();
+        let numbers = OpenOptions::new().read(true).write(true).open(numbers);
+        let program = Program {
+            path: Path::new(STAND_INS).join("lone"),
+            arguments: vec![kept.into()],
+            environment: vec![("PATH".into(), "/usr/bin:/bin".into())],
+        };
+        (program, BufReader::new(numbers.unwrap()))
     }
 
     /// Returns the pool's place.
@@ -148,7 +168,7 @@ impl OnThisMachine {
         }
     }
 
-    /// Returns the path to which the launcher moves the folder of `attempt`, and at which it makes it: a file there fails both, each at a step that it comes to once it did others.
+    /// Returns the path to which the launcher moves the folder of `attempt`, and at which it makes it: a file there fails a removal once nothing of the attempt runs, and a start at its first step, before anything is made. What a start that fails later leaves is held by the tests that name a supervisor or a program which begins nothing, and by those of `undone`.
     fn aside(&self, attempt: AttemptRef) -> PathBuf {
         self.place().join(format!(".{}", name(attempt)))
     }

@@ -43,7 +43,7 @@ pub struct Waits {
     pub start: Duration,
     /// For what runs of an attempt to end well, once it is asked to, before it is ended.
     pub grace: Duration,
-    /// For what runs of an attempt to be gone, once it is ended: the machine's own time to end processes, and nothing of theirs. A supervisor looks for what is left for a second at most, which this is to be longer than.
+    /// For what runs of an attempt to be gone, once it is ended, by a removal or since its start brought no answer: the machine's own time to end processes, and nothing of theirs. A supervisor looks for what is left for a second at most, which this is to be longer than.
     pub gone: Duration,
 }
 
@@ -169,13 +169,10 @@ impl Launcher for MachineLauncher {
             None => {}
         }
         let out = folder.make(claim)?;
-        let begun = folder.begin(&self.supervisor, &self.program, out, self.waits.start);
+        let begun = folder.begin(&self.supervisor, &self.program, out, self.waits);
         begun.inspect_err(|_| {
-            // macOS frees the output a moment after it said that the supervisor ended. Where something holds it for longer, the supervisor went between the program's start and its answer, so the program runs, and the attempt is held.
-            if folder.gone(self.waits.gone) == Ok(true) {
-                // What cannot be taken away is held, and starts nothing: that is the safe side.
-                let _ = folder.take_away();
-            }
+            // A start fails only where nothing of the attempt runs, so nothing is lost with its folder. What cannot be taken away is held, and starts nothing: that is the safe side.
+            let _ = folder.take_away();
         })
     }
 

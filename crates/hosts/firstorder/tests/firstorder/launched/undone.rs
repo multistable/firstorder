@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a start leaves where the attempt's supervisor did not say in time that the program runs: nothing that runs where the start failed, and an attempt that is held as one that runs where the start could not be undone.
+
+use std::fs;
+use std::io::{BufRead as _, Write as _};
+use std::os::unix::fs::symlink;
+use std::path::Path;
+use std::time::Duration;
+
+use nix::sys::signal::{Signal, kill};
+use nix::unistd::Pid;
+use runner::suite::{PoolUnderTest as _, attempt, claim};
+use runner::{Launcher as _, LauncherFailure, MachineLauncher, Process, Standing, Waits};
+use wire::flow::ReturnedLoss;
+
+use super::listed::held;
+use super::pool::{BRIEF, NEVER, OnThisMachine, STAND_INS, SUPERVISOR};
+
+/// How long a start that is to be undone waits for that: a machine at work takes far less, and a start that is not undone fails its test by the test's own words, within the test's limit.
+const LONG: Duration = Duration::from_secs(10);
+
+/// What one start came to.
+struct Answered {
+    /// What the start answered.
+    start: Result<(), LauncherFailure>,
+    /// The launcher that made it.
+    launcher: MachineLauncher,
+    /// The number of the program that it started, which is one process.
+    program: Pid,
+}
+
+/// Starts the first attempt of `pool` under the stand-in `supervisor`, told `then`, by a launcher that waits `gone` for what it ends, and returns what came of the start that began the program.
+///
+/// The wait for the answer is a quarter of a second, in which a start is made many times over. Where a machine at work did not begin the program in that time, the start had nothing to undo and shows nothing, so it is made again with twice the wait: 16 seconds of waits together stay within the test's limit.
+fn started_under(pool: &OnThisMachine, supervisor: &str, then: &str, gone: Duration) -> Answered {
+    let supervisor = Path::new(STAND_INS).join(supervisor);
+    let (mut program, mut numbers) = pool.lone(attempt(1));
+    let found = pool.place().with_file_name("bin");
+    fs::create_dir(&found).unwrap();
+    symlink(SUPERVISOR, found.join(runner::SUPERVISOR)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", found.display());
+    program.environment = vec![("PATH".into(), path.into()), ("THEN".into(), then.into())];
+
+    let mut start = Duration::from_millis(250);
+    loop {
+        let waits = Waits {
+            start,
+            grace: NEVER,
+            gone,
+        };
+        let launcher = pool.under(supervisor.to_str().unwrap(), program.clone(), waits);
+        let start_answered = launcher.start(&claim(attempt(1)));
+        // What runs still says its number. Where nothing does, it said it, or never will.
+        if launcher.process(attempt(1)) != Ok(Some(Process::Runs)) {
+            numbers.get_mut().write_all(b"none\n").unwrap();
+        }
+        let mut line = String::new();
+        numbers.read_line(&mut line).unwrap();
+        if let Some((program, _)) = line.split_once(' ') {
+            return Answered {
+                start: start_answered,
+                launcher,
+                program: Pid::from_raw(program.parse().unwrap()),
+            };
+        }
+        start *= 2;
+    }
+}
+
+/// Ends `program`, the one process of the first attempt of `pool`, where it runs, and returns once it is gone.
+fn end(pool: &OnThisMachine, program: Pid) {
+    // It alone holds the output then, so the number is its own.
+    if pool.runs(attempt(1)) {
+        kill(program, Signal::SIGKILL).unwrap();
+    }
+    pool.gone(attempt(1));
+}
+
+/// A start whose supervisor started the program and is late with its answer fails, and leaves nothing of the attempt running.
+///
+/// Scenario: a launcher that waits for a moment starts a claim under a supervisor that starts the attempt's program, hears each word, and whose answer does not come.
+///
+/// Expected behavior:
+/// - the start fails, and says that no answer came;
+/// - nothing of the attempt runs, and the pool holds nothing.
+#[test]
+fn a_start_whose_answer_is_late_leaves_nothing_running() {
+    let pool = OnThisMachine::staying("late");
+
+    let answered = started_under(&pool, "late", "", LONG);
+
+    let runs = pool.runs(attempt(1));
+    let listed = answered.launcher.held();
+    end(&pool, answered.program);
+    let failure = answered.start.unwrap_err().to_string();
+    assert!(failure.contains("did not answer"), "{failure}");
+    assert!(!runs, "nothing of it runs");
+    assert_eq!(listed, Ok(Vec::new()));
+}
+
+/// A start that could not be undone does not fail: its attempt is held as one that runs, and is lost once its program ended.
+///
+/// Scenario: a launcher starts a claim under a supervisor that starts the attempt's program and does not answer, and that then ends, or stays and opens no words, or stays and reads none of the words that it holds open; then the test ends the program, and the attempt is removed.
+///
+/// Expected behavior, each time:
+/// - the start succeeds, the program runs, and the pool holds the attempt as one that runs;
+/// - once the program ended, the attempt is lost, crashed, since nobody said how it ended;
+/// - the removal succeeds.
+#[test]
+fn a_start_that_could_not_be_undone_is_held_as_one_that_runs() {
+    for then in ["goes", "stays", "deaf"] {
+        let pool = OnThisMachine::staying(&format!("not-undone-{then}"));
+
+        let answered = started_under(&pool, "careless", then, BRIEF);
+
+        let runs = pool.runs(attempt(1));
+        let listed = answered.launcher.held();
+        end(&pool, answered.program);
+        let ended = answered.launcher.held();
+        let removal = answered.launcher.remove(attempt(1));
+        assert_eq!(answered.start, Ok(()), "{then}");
+        assert!(runs, "{then}: the program runs");
+        let one = |standing| Ok(vec![held(attempt(1), standing)]);
+        assert_eq!(listed, one(Standing::Runs), "{then}");
+        let crashed = Standing::Lost(ReturnedLoss::Crashed);
+        assert_eq!(ended, one(crashed), "{then}");
+        assert_eq!(removal, Ok(()), "{then}");
+    }
+}
+
+/// A supervisor that ends without an answer, and that started nothing, fails the start, and the start leaves nothing of the attempt.
+///
+/// Scenario: a launcher starts a claim under a program that exits at once, and says nothing.
+///
+/// Expected behavior:
+/// - the start fails;
+/// - the pool's place holds nothing.
+#[test]
+fn a_supervisor_that_goes_and_started_nothing_fails_the_start() {
+    let pool = OnThisMachine::staying("started-nothing");
+    let waits = Waits {
+        start: NEVER,
+        grace: NEVER,
+        gone: NEVER,
+    };
+
+    let start = pool
+        .waiting("/usr/bin/true", waits)
+        .start(&claim(attempt(1)));
+
+    assert!(start.is_err(), "a start that failed says so");
+    assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+}

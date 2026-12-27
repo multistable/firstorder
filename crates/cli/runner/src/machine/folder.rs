@@ -155,15 +155,17 @@ impl Folder {
 
     /// Starts the attempt's supervisor, the program at `supervisor`, with the locked `out` as its output, for it to start `program`, and returns once the program runs.
     ///
+    /// Where the supervisor did not say in time that it does, or went and said nothing, the start is undone. One that could not be undone took effect and does not fail: something of the attempt runs, so the attempt is held as one that runs, and is lost as crashed where nobody is left to say how it ended.
+    ///
     /// # Errors
     ///
-    /// Returns why the program did not start, or that the supervisor did not say within `within` that it did. The supervisor is ended then, so that nothing of the attempt runs. Where it went between the program's start and its answer, the program runs on, and [`Self::process`] says so.
+    /// Returns why the program did not start, or that the supervisor did not say in time that it did. Nothing of the attempt is seen to run then.
     pub(super) fn begin(
         &self,
         supervisor: &Path,
         program: &Program,
         out: File,
-        within: Duration,
+        waits: Waits,
     ) -> Result<(), LauncherFailure> {
         let unbegun = |why: &dyn std::fmt::Display| {
             failed("An attempt's program did not begin", &self.path, why)
@@ -176,7 +178,7 @@ impl Folder {
             })?;
         // Its lock is to be the attempt's alone.
         drop(out);
-        let why = match answer(answers, within) {
+        let why = match answer(answers, waits.start) {
             Ok(said) if said == STARTED => {
                 // The machine keeps a process that ended until the one that started it has asked how. A thread that is not given leaves it so until the runner ends, and changes nothing else.
                 let _ = thread::Builder::new().spawn(move || collect(started));
@@ -188,12 +190,27 @@ impl Folder {
             Ok(said) => said,
             Err(error) => error.to_string(),
         };
-        // Where the runner ignores the ends of its children, the machine collects one as it ends, and its number may then be another's. So this one is ended only where the machine says that it runs still, and is a child.
-        if waitpid(started, Some(WaitPidFlag::WNOHANG)) == Ok(WaitStatus::StillAlive) {
-            let _ = kill(started, Signal::SIGKILL);
-            let _ = collect(started);
+        if !self.undone(started, waits.gone) {
+            return Ok(());
         }
         Err(unbegun(&why.trim_end().trim_end_matches('.')))
+    }
+
+    /// Ends what the supervisor `started` began, and that supervisor, and returns whether nothing of the attempt is seen to run then, as [`Self::gone`] sees it: where that could not be told, something may. It waits `wait` for each of the two ways to end it.
+    ///
+    /// The word goes first, as a removal sends it. A supervisor opens the words before it starts anything, so one that reads them ends all that it started, and what it is about to start. An end by its number, just as it starts the program, would leave the program running with nobody to end it: so that is for a supervisor that reads no words, or that the word did not end.
+    fn undone(&self, started: Pid, wait: Duration) -> bool {
+        let heard = matches!(self.say(Word::Kill), Ok(Heard::BySupervisor));
+        let ended = heard && self.gone(wait) == Ok(true);
+        // Where the runner ignores the ends of its children, the machine collects one as it ends, and its number may then be another's. So this one is ended only where the machine says that it runs still, and is a child: on Linux, a moment is left to such a runner between that answer and the signal.
+        if waitpid(started, Some(WaitPidFlag::WNOHANG)) == Ok(WaitStatus::StillAlive) {
+            if !ended {
+                let _ = kill(started, Signal::SIGKILL);
+            }
+            let _ = collect(started);
+        }
+        // macOS frees the output a moment after it said that the supervisor ended.
+        ended || self.gone(wait) == Ok(true)
     }
 
     /// Starts the program at `supervisor` as the attempt's supervisor, for it to start `program`, with nothing to read and with `out` as its standard error, and returns its number and the pipe on which it answers.

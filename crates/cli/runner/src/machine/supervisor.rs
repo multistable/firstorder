@@ -3,7 +3,7 @@
 //!
 //! **It stands outside what it ends.** It makes a session of its own, so that it has no terminal, and starts the program in a group of its own inside that session. So nothing that the program does to its own group, and nothing that a terminal does to one, stops the supervisor.
 //!
-//! **It signals one group, which it started itself, and only while the group's number is certain.** The machine gives a number to no other group while the process that leads this one was not collected, so the supervisor learns of the program's end without collecting it, ends what is left of the group, and collects it last. Nothing reads a number from a file. A launcher asks it to end the group by a word, and ends no process but a supervisor of its own that did not say that the program began.
+//! **It signals one group, which it started itself, and only while the group's number is certain.** The machine gives a number to no other group while the process that leads this one was not collected, so the supervisor learns of the program's end without collecting it, ends what is left of the group, and collects it last. Nothing reads a number from a file. A launcher asks it to end the group by a word, and ends no process but a supervisor of its own that did not say that the program began, and that the word did not end.
 //!
 //! **It starts the program by a call that starts that file, or nothing,** as [`start`](super::start) says. That call looks for no file, so a program that is given by a name alone is looked for here.
 
