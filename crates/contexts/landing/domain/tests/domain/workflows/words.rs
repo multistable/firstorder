@@ -271,7 +271,7 @@ fn what_was_not_judged_is_said_in_one_sentence() {
         ),
         (
             Unjudged::Files,
-            "The workflow `.github/workflows/build.yml` starts by the files that are changed, and those that it names were not made out; each warning here that says that an agent's branch starts it holds of a branch that changes such a file.",
+            "The workflow `.github/workflows/build.yml` starts by the files that are changed, and those that it names were not made out; each warning here that says that an agent's branch starts it holds of a branch that changes a file that starts it.",
         ),
         (
             Unjudged::Checkout(job_name("test"), BTreeSet::from([OutsiderStart::Comment])),
