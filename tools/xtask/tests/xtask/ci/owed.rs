@@ -116,6 +116,39 @@ fn a_crate_s_manifest_owes_every_crate() {
     assert_eq!(said.out, "whole=no\nmembers=crates\ncrates=a b lone\n");
 }
 
+/// Where the tool's tests are owed and not everything is, each member that runs a part of them is owed, so that all of them run.
+///
+/// Scenario: the members are the repository's own, the tool's crate stands in the workspace beside the others, and the manifest of `a`, which the door does not hold, gains a description.
+///
+/// Expected behavior:
+/// - it owes every crate, the tool among them, with `crates`, and with `terraform`, whose check `cases` runs the tool's tests that `crates` leaves out.
+#[test]
+fn the_tool_s_tests_owe_each_member_that_runs_a_part_of_them() {
+    let tree = repository("owed-tool");
+    let members = concat!(env!("CARGO_MANIFEST_DIR"), "/../../members.toml");
+    tree.write("members.toml", &std::fs::read_to_string(members).unwrap());
+    let manifest = |name: &str| {
+        format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
+    };
+    let root = tree.read("Cargo.toml");
+    let root = root.replace("\"crates/lone\"]", "\"crates/lone\", \"tools/xtask\"]");
+    tree.write("Cargo.toml", &root);
+    tree.write("tools/xtask/Cargo.toml", &manifest("xtask"));
+    tree.write("tools/xtask/src/lib.rs", "//! The tool.\n");
+    let from = commit(&tree);
+    let described = format!("{}description = \"A crate.\"\n", manifest("a"));
+    tree.write("crates/a/Cargo.toml", &described);
+    let to = commit(&tree);
+
+    let said = tree.xtask(&format!("ci owed --between {from} {to}"));
+
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+    assert_eq!(
+        said.out,
+        "whole=no\nmembers=crates terraform\ncrates=a b lone xtask\n"
+    );
+}
+
 /// `ci owed` reads a change only between two commits that it is given by their ids.
 ///
 /// Scenario: `ci owed` with no `--between`.

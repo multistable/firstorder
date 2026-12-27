@@ -93,6 +93,8 @@ pub(crate) struct Tool {
     pub(crate) program: String,
     /// The SHA-256 of that program's bytes.
     pub(crate) program_sha256: String,
+    /// The one member whose checks run it, where no other's do.
+    member: Option<String>,
 }
 
 impl Tool {
@@ -216,13 +218,18 @@ pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
     }
 }
 
-/// Returns the `PATH` that the checks run with, where the pinned tools stand before any other, or the failure of the first that is not there.
-pub(crate) fn path(root: &Path) -> Result<OsString, Failure> {
+/// Returns the `PATH` that the checks of `members` run with, where the pinned tools stand before any other, or the failure of the first that is not there. A tool that the checks of another member alone run is not asked for, so that a machine which cannot have it runs every other member's.
+pub(crate) fn path(root: &Path, members: &[&str]) -> Result<OsString, Failure> {
+    let mut tools = tools(root)?;
+    tools.retain(|tool| {
+        let whose = tool.member.as_deref();
+        whose.is_none_or(|member| members.contains(&member))
+    });
     let judge = |tool: &Tool| {
         let absent = |absence: String| Err(Failure::new(&tool.name, &absence, INSTALL));
         tool.absence(root).map_or(Ok(()), absent)
     };
-    at_once(&tools(root)?, judge)
+    at_once(&tools, judge)
         .into_iter()
         .collect::<Result<(), _>>()?;
     let others = std::env::var_os("PATH").unwrap_or_default();

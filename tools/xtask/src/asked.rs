@@ -46,6 +46,9 @@ cargo xtask charts rendered --write
     holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the rendered copy under `ci/rendered/` of what it renders with each file of its values, and each network policy of it to the workload whose pods it selects; and `manifests` each manifest of those rendered copies to the strict schema of its kind, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
     --write    writes each rendered copy as the chart renders it now, and says which it wrote
     exit 0: none, or written; 1: at least one; 2: helm or kubeconform failed, or a chart does not render
+cargo xtask modules layout|rules|lint|validate|test [--format text|json|github]
+    holds each module of `terraform/` with no cloud and no registry: `layout` to `terraform fmt`; `rules` to the rules of ours that read a module; `lint` to tflint, with `tools/xtask/tflint.hcl`; `validate` to `terraform validate`; and `test` to its own tests, which plan
+    exit 0: none; 1: at least one; 2: Terraform or tflint failed
 cargo xtask gen [--check [--format text|json|github]]
     writes each generated file from its source, and each hub's first line and map
     --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
@@ -115,6 +118,8 @@ pub(crate) enum Asked {
     Charts(Charts, Form),
     /// The rendered copies of what each chart renders, written again.
     Rendered,
+    /// The Terraform modules, held to what this check of them asks.
+    Modules(Modules, Form),
     /// The generated files.
     Gen(Gen),
     /// The files, scanned for secrets.
@@ -153,6 +158,21 @@ pub(crate) enum Charts {
     Rendered,
     /// The manifests of those rendered copies, to the kept schemas of Kubernetes' kinds.
     Manifests,
+}
+
+/// What a check of the Terraform modules holds them to.
+#[derive(Clone, Copy)]
+pub(crate) enum Modules {
+    /// `terraform fmt`.
+    Layout,
+    /// The rules of ours that read a module.
+    Rules,
+    /// tflint.
+    Lint,
+    /// `terraform validate`.
+    Validate,
+    /// Each module's own tests, which plan.
+    Test,
 }
 
 /// What to do about the generated files.
@@ -195,6 +215,7 @@ pub(crate) fn read(words: &[String]) -> Result<Asked, String> {
         Some("queries") => return form("queries", words).map(Asked::Queries),
         Some("programs") => return form("programs", words).map(Asked::Programs),
         Some("charts") => return charts(words),
+        Some("modules") => return modules(words),
         Some("gen") => {
             return match words.next() {
                 None => Ok(Asked::Gen(Gen::Write)),
@@ -399,6 +420,23 @@ fn charts<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Asked, String>
         };
     }
     form(&format!("charts {named}"), words).map(|form| Asked::Charts(check, form))
+}
+
+/// Returns what the words after `modules` ask for.
+fn modules<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Asked, String> {
+    let (named, check) = match words.next() {
+        Some("layout") => ("layout", Modules::Layout),
+        Some("rules") => ("rules", Modules::Rules),
+        Some("lint") => ("lint", Modules::Lint),
+        Some("validate") => ("validate", Modules::Validate),
+        Some("test") => ("test", Modules::Test),
+        _ => {
+            return Err(
+                "`modules` takes `layout`, `rules`, `lint`, `validate` or `test`".to_owned(),
+            );
+        }
+    };
+    form(&format!("modules {named}"), words).map(|form| Asked::Modules(check, form))
 }
 
 /// Returns what the words after `doctor` ask for.
