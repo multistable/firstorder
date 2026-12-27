@@ -40,18 +40,19 @@ Owns:
 - **sheet (over the page)**: the part that holds what stands over a page (`k-sheet`): what a search found, which hangs from its field at a desk and fills a phone, and, on a phone, a plan's pane.
 - **face**: a typeface of `fonts/`, beside its open licence.
 - **canvas**: the drawings of the design system, or of a screen, before any code of it is written; a folder under `canvases/`, with the copy of the sheet that they link.
-- **board (of a canvas)**: one drawing of a canvas. Never the board that a project's work flows on, which the context `board` keeps.
+- **board (of a canvas)**: one drawing of a canvas. Never the board that work flows on, which the context `board` keeps.
 - **post-it**: a note on a board of a canvas, which says a choice, or names the additions that the board draws.
-- **state (of the kit)**: one of the conditions that the kit draws a thing in, each with its look. Which state a value of the TypeScript client takes is a screen's to say. Never the state of a piece or of a check, which are the board's, nor of a pull or of a status, which are landing's.
+- **state (of the kit)**: one of the conditions that the kit draws a thing in, each with its look. Which state a value of the TypeScript client takes is a screen's to say. Never the state of board's piece or of a check, which are board's, nor of a pull or of a status, which are landing's.
 - **look (of a state)**: how the kit draws a state: the shape of its mark, its tone and its word.
 - **shape (of a mark)**: one of the forms that a mark takes, each unlike every other in form or fill, so that a state reads without colour. Never a published shape, which is the wire's.
 - **tone**: the colour that the kit draws a state in, one of the five that its classes `k-tone-` give.
 - **mark (of a state)**: a state's shape in its tone, in a box of 16 by 16. Assistive technology does not read it, since the state's word stands beside it. Another sense than landing's mark, a status that the program sets on a commit.
-- **Needs you**: what waits on the reader. This word and those after it are said at a screen, and no page of the specification states them yet.
+- **Needs you**: what waits on the reader. This word and those after it are said at a screen, and no page of the specification states them yet, but for what _way in_ names.
 - **Outside any plan**: the pieces of no plan.
 - **Board, Table**: the two sides of a project's control of two.
 - **Delivered**: the view of what closed, a line for each close and each revert: landed, answered, dropped, reverted. "What closed" is the part's name in the design system alone.
 - **reverts … its landing of …, by …**: what a revert's line says of the landing that it undid.
+- **trace (of a piece)**: its one timeline of events, over every session and turn. Another sense than a request's trace, which `crates/AGENTS.md` states.
 - **Live, Back to live**: a trace kept at its end, and the press that goes back to it.
 - **calls, files changed so far**: what stands under an agent's note, and what stands at the head of a trace.
 - **reached, not yet reached**: said of a comment and its agent.
@@ -63,12 +64,12 @@ Owns:
 - **out of reach, Offline**: what was read before and cannot be read now, and the word that a page says of it.
 - **Reading**: a page that is not read yet.
 - **managed by**: who manages what a lock holds.
-- **way in**: how a piece came in.
+- **way in**: how a piece came in: board's **channel**.
 - **broken**: a place of the organisation's set-up that is broken; disabled, suspended and repair are said of the places themselves.
 
 Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check.
 
-Translates at: a screen, where the pages' card is a piece, and their board, the place, a project (DS-WORDS-001).
+Translates at: a screen, where the pages' card is a piece, their board, the place, a project, and their project, an aim inside that place, a plan (DS-WORDS-001). Board's page owns the three words in other senses: its piece is a part of a card's work, its project a card whose work other cards do, and its plan that project's brief.
 
 Never says: lane; ledger; board, alone, for a board of a canvas. These hold for what is written for the repository; the design system's own files, its tools' among them, keep the words that they were signed off with.
 
