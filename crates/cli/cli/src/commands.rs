@@ -175,6 +175,12 @@ pub const COMMANDS: &[Command] = &[
     card::show::CARD_SHOW,
     card::moves::CARD_MOVE,
     card::link::CARD_LINK,
+    card::edit::CARD_EDIT,
+    card::take::CARD_TAKE,
+    card::hand_back::CARD_HAND_BACK,
+    card::assign::CARD_ASSIGN,
+    card::close::CARD_CLOSE,
+    card::reopen::CARD_REOPEN,
 ];
 
 /// The program, described; or one command, whole.
