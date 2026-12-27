@@ -1,0 +1,55 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# A stand-in for Postgres's server, for the tests of a server's start and end, which link
+# this build into a test's own folder, `<root>/cache/<build>/bin/`. It says a version; or it
+# writes its words, its environment and its process group there, names itself in the
+# cluster's `postmaster.pid`, says that it is ready, and waits for a signal, whose name it
+# writes down. The file `<root>/told` says how it fails. It ends by itself after half a
+# minute, so that a test which was ended leaves nothing running.
+#
+# It is a file of the repository, and no test writes it, as `initdb` beside it says.
+root=${0%/cache/*}
+told=$(/bin/cat "$root/told")
+
+if [ "$1" = --version ]; then
+    echo version >> "$root/ran"
+    case $told in
+        "a library is missing") echo "a library is missing" >&2; exit 3 ;;
+        "another version") echo "postgres (PostgreSQL) 17.1" ;;
+        *) echo "postgres (PostgreSQL) 17.11" ;;
+    esac
+    exit 0
+fi
+
+printf '%s\n' "$@" > "$root/postgres.words"
+/usr/bin/env > "$root/postgres.environment"
+/bin/ps -o pgid= -p $$ > "$root/postgres.group"
+echo "serves $$" >> "$root/ran"
+if [ "$told" = "the server ends" ]; then
+    line=1
+    while [ $line -le 25 ]; do
+        echo "line $line" >&2
+        line=$((line + 1))
+    done
+    exit 1
+fi
+
+cluster=$2
+ended() {
+    echo "$1 $$" >> "$root/ran"
+    /bin/rm -f "$cluster/postmaster.pid"
+    exit 0
+}
+for signal in HUP INT QUIT TERM; do
+    # The name is read now, and the rest when the signal comes.
+    trap "ended $signal" $signal
+done
+echo $$ > "$cluster/postmaster.pid"
+echo "LOG:  database system is ready to accept connections" >&2
+
+# A trap runs once the command that the shell waits for has ended, so each wait is short.
+waits=0
+while [ $waits -lt 600 ]; do
+    /bin/sleep 0.05 < /dev/null > /dev/null 2>&1
+    waits=$((waits + 1))
+done
