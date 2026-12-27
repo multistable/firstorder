@@ -116,18 +116,19 @@ fix = "Run `cargo xtask programs`, and correct what it says."
 # `terraform`'s to run: they run Terraform and tflint, and no other test does; and those
 # that `server` runs.
 [member.crates.check.test]
-run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E !(package(=xtask)&test(/(^|::)modules::/))&!binary_id(=firstorder::postgres) --cargo-message-format json --message-format libtest-json-plus"
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E !(package(=xtask)&test(/(^|::)modules::/))&!(binary_id(=firstorder::postgres)&!test(/^unasked::/)) --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"
 limit = 600
 report = "cargo"
 fix = "Do as `cargo xtask explain test` says. `cargo nextest run --workspace` shows the whole report."
 
 # The tests that start a real Postgres on this machine, of the build that its maker published.
-# They ask first, since that runs programs that somebody else compiled, and since they need
-# the build: `cargo run --locked --package firstorder-postgres-server --example build` fetches
-# it into the cache folder, checked against its pin. CI does both.
+# They ask first, and refuse by themselves where nobody asked, since that runs programs that
+# somebody else compiled; `test` runs the one test that holds the refusal. They need the
+# build: `cargo run --locked --package firstorder-postgres-server --example build` fetches it
+# into the cache folder, checked against its pin. CI does both.
 [member.crates.check.server]
-run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E binary_id(=firstorder::postgres) --cargo-message-format json --message-format libtest-json-plus"
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E binary_id(=firstorder::postgres)&!test(/^unasked::/) --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"
 limit = 600
 asks = "FIRSTORDER_TEST_POSTGRES_SERVER"

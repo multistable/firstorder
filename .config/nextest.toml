@@ -6,7 +6,7 @@ fail-fast = false
 slow-timeout = { period = "4s", terminate-after = 1 }
 # Left out of a run by hand: the tests that start a real Postgres on this machine, which
 # `cargo xtask verify` runs where it is asked to. Its checks pass this filter by.
-default-filter = "not binary_id(=firstorder::postgres)"
+default-filter = "not (binary_id(=firstorder::postgres) and not test(/^unasked::/))"
 
 # The tool's own tests run the real tools, which build a copy of this repository.
 [[profile.default.overrides]]

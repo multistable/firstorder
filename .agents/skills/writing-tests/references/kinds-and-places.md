@@ -59,7 +59,7 @@ The third is of what a context's router mounts, which a host alone may make over
 
 The fourth is of a stand-in of a lower row, held to the context whose rules it repeats, since a host alone may import both: [`attempts/mod.rs`](../../../../crates/hosts/firstorder/tests/firstorder/attempts/mod.rs) holds the program that stands in for ours in a runner's tests to flow's table of an attempt.
 
-The tests that start a real Postgres on the machine have a test program of their own too, [`tests/postgres/`](../../../../crates/hosts/firstorder/tests/postgres/main.rs), since they run what somebody else compiled, and so only where they are asked for.
+The tests that start a real Postgres on the machine have a test program of their own too, [`tests/postgres/`](../../../../crates/hosts/firstorder/tests/postgres/main.rs), since they run what somebody else compiled, and so only where they are asked for: whatever runs one, it fails where `FIRSTORDER_TEST_POSTGRES_SERVER` is not `yes`.
 
 Held by review.
 

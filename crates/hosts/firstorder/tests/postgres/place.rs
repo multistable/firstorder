@@ -9,14 +9,24 @@ use std::time::Duration;
 use pg::{Address, Database, Fit, Timeouts};
 use postgres_server::{Archive, Folders, Platform, cache_folder};
 
+/// The variable by which a person, or CI, asks for the tests that start a server: the one that the check `server` of `members.toml` asks for.
+const ASKS: &str = "FIRSTORDER_TEST_POSTGRES_SERVER";
+
+/// The one value of it that asks, as `cargo xtask verify` reads it.
+const YES: &str = "yes";
+
 /// What puts the build in the cache folder.
 const FETCH: &str = "cargo run --locked --package firstorder-postgres-server --example build";
 
 /// How long a connection waits for a lock, and how long its transaction may sit idle: no test here waits out either.
 const WAIT: Duration = Duration::from_secs(10);
 
-/// Returns the folder of the build for this machine, in the cache folder. It fetches nothing, and fails the test where no build stands there.
+/// Returns the folder of the build for this machine, in the cache folder. Every start of a program of the build takes its path from here, so this is where a test fails that nobody asked for, whatever command runs it: where [`ASKS`] is not [`YES`], before anything is looked at. It fetches nothing, and fails the test too where no build stands.
 pub(crate) fn build() -> PathBuf {
+    assert!(
+        env::var_os(ASKS).is_some_and(|set| set == YES),
+        "this test starts programs that somebody else compiled, and runs only where it is asked for: `{ASKS}={YES} cargo xtask verify --tests --member crates --crates firstorder`"
+    );
     let cache = cache_folder(
         "firstorder",
         env::consts::OS,

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A check that asks for a variable: it runs only where the caller has set it to `yes`, and any other run says so.
 
+use std::fs;
+use std::path::Path;
+
+use toml::Table;
+
 use crate::tree::{Said, Tree};
 
 /// The variable that the checks here ask for.
@@ -142,4 +147,37 @@ fn a_run_that_leaves_a_check_out_judges_no_known_finding() {
         "{}",
         whole.err
     );
+}
+
+/// The value by which a caller asks the tool for a check is the one by which the tests that start a real Postgres are asked for, and so is the variable: the two are written once each, in the tool and in those tests, since neither can read the other's code.
+///
+/// Scenario: the variable and the value that those tests read are taken from their own source, and the variable that their check asks for from the repository's `members.toml`; the members are checked with that value in the variable that the checks here ask for.
+///
+/// Expected behavior:
+/// - the variable is the one of `members.toml`;
+/// - every check that asks runs.
+#[test]
+fn the_tests_of_a_real_postgres_are_asked_for_by_the_tools_own_value() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |path: &str| fs::read_to_string(here.join(path)).unwrap();
+    let place = read("crates/hosts/firstorder/tests/postgres/place.rs");
+    let constant = |name: &str| {
+        let (_, after) = place
+            .split_once(&format!("\nconst {name}: &str = \""))
+            .unwrap();
+        after.split_once('"').unwrap().0
+    };
+    let members: Table = toml::from_str(&read("members.toml")).unwrap();
+    let asks = &members["member"]["crates"]["check"]["server"]["asks"];
+    let tree = asking("asks-by-one-value");
+
+    let (said, ran) = verified(&tree, "", &[(VARIABLE, constant("YES"))]);
+
+    assert_eq!(asks.as_str(), Some(constant("ASKS")));
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+    let names: Vec<&str> = ran
+        .iter()
+        .filter_map(|line| line.split(' ').next())
+        .collect();
+    assert_eq!(names, ["lints", "other", "server", "test"]);
 }

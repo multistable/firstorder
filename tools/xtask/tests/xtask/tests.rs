@@ -45,7 +45,10 @@ fn a_test_that_fails_or_waits_is_a_finding() {
             // The runner refuses a filter of a package or a program that a workspace lacks, too.
             Some(words) => format!("{key} = {words:?}\n")
                 .replace("=xtask", "=one")
-                .replace("&!binary_id(=firstorder::postgres)", ""),
+                .replace(
+                    "&!(binary_id(=firstorder::postgres)&!test(/^unasked::/))",
+                    "",
+                ),
             None => format!("{key} = {}\n", value.as_integer().unwrap()),
         });
     let keys: String = keys.collect();
@@ -92,7 +95,7 @@ fn a_test_that_fails_or_waits_is_a_finding() {
 ///
 /// Expected behavior:
 /// - that of `terraform` takes the tool's tests that stand in a module `modules`, and no other;
-/// - that of the check `server` of `crates` takes one test program of the host, and no other, and the check asks for a variable;
+/// - that of the check `server` of `crates` takes one test program of the host, but for its test of the refusal of a run that nobody asked for, and no other, and the check asks for a variable;
 /// - that of its check `test` takes every test but those of the two, so that none is run by neither.
 #[test]
 fn each_test_of_the_tool_is_run_by_one_member() {
@@ -109,7 +112,10 @@ fn each_test_of_the_tool_is_run_by_one_member() {
     let asks = members["member"]["crates"]["check"]["server"]["asks"].as_str();
 
     assert_eq!(modules, "package(=xtask)&test(/(^|::)modules::/)");
-    assert_eq!(server, "binary_id(=firstorder::postgres)");
+    assert_eq!(
+        server,
+        "binary_id(=firstorder::postgres)&!test(/^unasked::/)"
+    );
     assert_eq!(asks, Some("FIRSTORDER_TEST_POSTGRES_SERVER"));
-    assert_eq!(every_other, format!("!({modules})&!{server}"));
+    assert_eq!(every_other, format!("!({modules})&!({server})"));
 }
