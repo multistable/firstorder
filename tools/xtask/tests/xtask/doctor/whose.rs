@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Which members' checks ask for a pinned tool that one member alone runs.
 
-use std::fs;
-
 use crate::charts::bare;
+use crate::tree::ROOT;
 
 /// Links each of the pinned tools of the checkout `$1` but Terraform and tflint.
 const LINKS: &str = "mkdir -p target/tools
@@ -24,13 +23,11 @@ rm -f target/tools/bin/terraform target/tools/bin/tflint
 /// - `doctor` names both tools.
 #[test]
 fn a_tool_of_one_member_is_asked_for_by_its_checks_alone() {
-    let checkout = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let tree = bare("tools-whose");
     let pins = "tools/xtask/tools.toml";
-    let pinned = fs::read_to_string(format!("{checkout}/{pins}")).unwrap();
-    tree.write(pins, &pinned);
+    tree.takes(pins, pins);
     tree.write("links.sh", LINKS);
-    let linked = tree.run(&format!("sh links.sh {checkout}"));
+    let linked = tree.run(&format!("sh links.sh {ROOT}"));
     assert_eq!(linked.exit, Some(0), "{}", linked.err);
 
     let [charts, terraform, every] = [" --member charts", " --member terraform", ""]
