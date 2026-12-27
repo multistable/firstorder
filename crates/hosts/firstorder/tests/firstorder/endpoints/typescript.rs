@@ -17,8 +17,9 @@ use crate::schema::admitted;
 use crate::serve::{LOCAL, fresh};
 
 /// The client's code that no type of this crate knows, named so that a change to it owes these tests.
-const _: [&str; 3] = [
+const _: [&str; 4] = [
     include_str!("../../../../../../typescript/firstorder/src/api/cards.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/settings.ts"),
     include_str!("../../../../../../typescript/firstorder/src/send.ts"),
     include_str!("../../../../../../typescript/firstorder/tests/call.ts"),
 ];

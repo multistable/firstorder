@@ -48,11 +48,12 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
 8. **Wait for `ci-ok`,** the job that answers for the whole run of CI. `land` waits for nothing, so the wait is yours: as a command in the background, and then a look at the check itself.
 
    ```sh
-   gh pr checks <number> --watch --interval 30  # ends when every check that the head shows has ended
+   gh run list --commit <head> --workflow ci.yml --limit 1  # names the newest run of CI on the head
+   gh run watch <run> --interval 30  # ends when that run has ended, and waits for no other workflow
    gh pr checks <number> --json name,bucket --jq '.[] | select(.name == "ci-ok") | .bucket'  # `pass`, once `ci-ok` has ended well
    ```
 
-   Where the second line prints nothing, or `pending`, wait again. [The section below](#when-ci-ok-is-red) says what follows `fail`.
+   The first line prints nothing until the run exists: ask again. Where the last line prints nothing, or `pending`, wait again. [The section below](#when-ci-ok-is-red) says what follows `fail`.
 9. **Land it,** from a clean checkout of `main` as GitHub has it: on the branch `main`, pulled, or in any worktree, detached at it.
 
    ```sh
@@ -68,7 +69,7 @@ A change is done when it is on `main`, and no sooner: not at the last edit, not 
 
 ## When `ci-ok` is red
 
-1. **Read the run before you touch the code:** `gh run list --commit <head>` names it, and `gh run view <run> --log-failed` prints what failed.
+1. **Read the run before you touch the code:** `gh run list --commit <head> --workflow ci.yml` names it, and `gh run view <run> --log-failed` prints what failed.
 2. **The change caused it:** mend the cause, verify, commit and push. The head has moved, so it owes its read and its record again, and then the wait.
 3. **Something outside the change caused it,** such as a runner that was lost or a download that failed: run the failed jobs once more, with `gh run rerun <run> --failed`, and say so in the report.
 4. **The same test fails a second time:** it is a fault to report, with its name and both runs, and never one to run again until it passes.

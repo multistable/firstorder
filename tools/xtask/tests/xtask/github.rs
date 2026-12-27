@@ -3,6 +3,8 @@
 
 use crate::tree::Tree;
 
+mod semantic;
+
 /// Returns a repository on `main` with one commit.
 fn repository(name: &str) -> Tree {
     let tree = Tree::new(name, "[member.one]\nholds = \"\"\n");

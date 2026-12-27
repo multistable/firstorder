@@ -182,6 +182,36 @@ async fn a_role_that_a_test_database_was_not_made_with_is_not_handed_out() {
     assert_eq!(handed, [true, false, false]);
 }
 
+/// Making a test database never changes the password of the server's own user, though a test names that user among the roles.
+///
+/// Scenario: the tests' superuser, whom the server's address logs in as, reads which transaction last wrote the row in which the server keeps that user and its password; a test database is made with that user among the roles that it names; the superuser reads it again. A password that is set writes the row anew, the same password too, and no other test writes it.
+///
+/// Expected behavior:
+/// - the row's last writer is the same: no password was set or cleared.
+#[tokio::test]
+async fn making_a_test_database_never_changes_the_password_of_the_servers_own_user() {
+    let wait = Duration::from_secs(1);
+    let before = fresh_with(wait, wait, &[]).await.unwrap();
+    let user = before.superuser().role();
+    let first = last_writer(before.superuser()).await;
+
+    let test = fresh_with(wait, wait, &[&user]).await.unwrap();
+    let second = last_writer(before.superuser()).await;
+    before.remove().await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(second, first);
+}
+
+/// Returns the transaction that last wrote the row in which the server keeps the role that `database` logs in as, its password among the row's columns.
+async fn last_writer(database: &Database) -> String {
+    let mut reading = database.begin().await.unwrap();
+    sqlx::query_scalar("SELECT xmin::text FROM pg_authid WHERE rolname = current_user")
+        .fetch_one(reading.connection())
+        .await
+        .unwrap()
+}
+
 /// A database names the role that its connections log in as, which is the role that its transactions run as.
 ///
 /// Scenario: a test database is made with the role `firstorder_test_bound`; its handle as the migrations' database role and its handle as that role each name their role, and a transaction of each reads its own.
