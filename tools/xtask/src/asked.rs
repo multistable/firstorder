@@ -39,7 +39,7 @@ cargo xtask queries [--format text|json|github]
     prints each description of a crate's queries in its `.sqlx/` that is not what sqlx's macros write of it now against a database that the crate's migrations made, on the Postgres that `FIRSTORDER_TEST_POSTGRES_URL` names; `cargo xtask verify` gives it one
     exit 0: none; 1: at least one; 2: no server is named, or a migration, `psql` or the build failed
 cargo xtask programs [--format text|json|github]
-    runs once each program that the tests start, before any test of the member `crates` is timed: nextest's listing builds the tests as its run does and runs each test binary, and then each program of the workspace runs with no words and no input. A system that checks a newly built program on its first run makes that run slow, and each test that starts it would wait on it
+    runs once each program of the workspace that the tests start, before any test of the member `crates` is timed: nextest's listing builds the tests as its run does and runs each test binary, and then each program of the workspace runs with no words and no input. A system that checks a newly built program on its first run makes that run slow, and each test that starts it would wait on it
     exit 0: each ran, or the build failed, which the tests' check says; 2: nextest cannot be run, or its listing cannot be read
 cargo xtask charts lint|values|rendered|manifests [--format text|json|github]
 cargo xtask charts rendered --write
