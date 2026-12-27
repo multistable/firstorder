@@ -9,7 +9,7 @@ use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, LOCAL, PostgresStore, bound, migrate};
-use pg::TestDatabase;
+use pg::{StoreDatabase, TestDatabase};
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 
@@ -111,12 +111,8 @@ async fn an_actors_and_a_tokens_rows_are_reached_in_their_organisations_transact
 /// - in `beta`, the token 1 is not kept.
 #[tokio::test]
 async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
-    let test = TestDatabase::create_with(
-        TestDatabase::TIMEOUTS,
-        &[TestDatabase::ROLES.callers, TestDatabase::ROLES.platform],
-    )
-    .await
-    .unwrap();
+    let made = StoreDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    let test = made.test();
     let before: Vec<_> = sqlx::migrate!()
         .iter()
         .filter(|migration| migration.version < 5)
@@ -150,23 +146,23 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
     .unwrap();
     writing.finish().await.unwrap();
     migrate(test.database(), TestDatabase::ROLES).await.unwrap();
-    let in_organisation = |role: &str, key: &str| bound(test.as_role(role).unwrap(), &id(key));
+    let in_organisation = |role, key: &str| bound(made.as_role(role), &id(key));
     let grace = email("grace@example.com");
 
-    let local = PostgresStore::new(in_organisation(TestDatabase::ROLES.callers, LOCAL));
+    let local = PostgresStore::new(in_organisation(DatabaseRole::Callers, LOCAL));
     let found = local.token(&token(1).hash()).await.unwrap();
     let actors = local.actors(slice::from_ref(&grace)).await.unwrap();
-    let platform = in_organisation(TestDatabase::ROLES.platform, LOCAL);
+    let platform = in_organisation(DatabaseRole::Platform, LOCAL);
     let unit = platform.begin().await.unwrap();
     let (_, kept) = PostgresStore::new(platform)
         .platform(unit, actor(3))
         .await
         .unwrap();
-    let other = PostgresStore::new(in_organisation(TestDatabase::ROLES.callers, "beta"))
+    let other = PostgresStore::new(in_organisation(DatabaseRole::Callers, "beta"))
         .token(&token(1).hash())
         .await
         .unwrap();
-    test.remove().await.unwrap();
+    made.remove().await.unwrap();
 
     assert_eq!(
         found,
