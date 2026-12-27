@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE arrivals SET number = $2 WHERE org = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "246a57b05dd84071d54e89ae597bf2c6fd771ccf3a0d805db65ef5c1f242cb29"
+}
