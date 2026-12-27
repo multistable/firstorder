@@ -23,6 +23,9 @@ use super::pause;
 /// How often it looks for what is left of the group, with a [`pause`] after each: a second of looking. A process that the machine cannot end in that time is left to it, and one that holds the attempt's output is still seen by the launcher.
 const LOOKS: u8 = 100;
 
+/// The variable that a library of macOS puts in the environment of each program that uses it, as this one does. What a launcher was told is the whole environment of an attempt's program, so it goes no further.
+const OF_THE_SYSTEM: &str = "__CF_USER_TEXT_ENCODING";
+
 /// Supervises one attempt, in whose folder it is started: `words` are the program and its arguments, `answer` is where it says that the program runs, or why it does not, and `output` is where the program's standard output goes. Its standard error goes where this process's own does. Returns once nothing of the program's group is left, or could be ended.
 ///
 /// The host calls it, where the program is started under the name [`SUPERVISOR`](super::SUPERVISOR).
@@ -72,6 +75,7 @@ fn started(words: impl IntoIterator<Item = OsString>, output: Stdio) -> Result<S
     File::create(BEGAN).map_err(|error| format!("`{BEGAN}` could not be made: {error}."))?;
     let program = Command::new(&path)
         .args(words)
+        .env_remove(OF_THE_SYSTEM)
         .current_dir(WORK)
         .stdin(Stdio::null())
         .stdout(output)
