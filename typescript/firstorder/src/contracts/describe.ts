@@ -139,7 +139,7 @@ export interface CommandWhole {
  */
 export interface CommandPlace {
   /**
-   * What the word names, as `card`.
+   * The name under which an answer gives the word among its arguments, as `card`. A refusal names the place by what the word names, which may be another word, as `role` for `to`.
    */
   name: string;
   /**
