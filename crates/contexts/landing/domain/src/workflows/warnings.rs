@@ -40,10 +40,10 @@ pub struct Warned {
 /// What is warned of, of a closed set. In the order in which they are said.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Warning {
-    /// People who may not write to the repository can start the workflow, by each of these.
+    /// People who may not write to the repository can start the workflow by each of these, or by some only where what was not judged lets them, as [`OutsiderStart`] says of each.
     OutsidersStart(BTreeSet<OutsiderStart>),
-    /// People who may not write to the repository can start the workflow, and the job checks out a pull request's code, which may be theirs.
-    OutsidersCode,
+    /// People who may not write to the repository can start the workflow, by these starts, and the job checks out a pull request's code, which may be theirs.
+    OutsidersCode(BTreeSet<OutsiderStart>),
     /// An agent's branch starts the workflow, and the token may write.
     TokenWrites(Writes),
     /// An agent's branch starts the workflow, and what the token may do is said neither by the workflow nor by a job of it.
@@ -57,8 +57,8 @@ pub enum Warning {
         /// The secrets.
         secrets: BTreeSet<Secret>,
     },
-    /// People who may not write to the repository can start the workflow, and it asks for the right to fill the repository's cache.
-    CacheFilled,
+    /// People who may not write to the repository can start the workflow, by these starts, and it asks for the right to fill the repository's cache.
+    CacheFilled(BTreeSet<OutsiderStart>),
 }
 
 /// What a token that may write may write.
@@ -186,11 +186,12 @@ fn to_outsiders(workflow: &Workflow) -> Vec<Warned> {
     let jobs = &workflow.jobs;
     let own = workflow.cache == CacheAccess::Filled
         && jobs.iter().any(|job| job.cache == CacheAccess::NotSaid);
-    let mut warned = vec![at(workflow, None, Warning::OutsidersStart(starts))];
-    warned.extend(own.then(|| at(workflow, None, Warning::CacheFilled)));
+    let filled = || Warning::CacheFilled(starts.clone());
+    let mut warned = vec![at(workflow, None, Warning::OutsidersStart(starts.clone()))];
+    warned.extend(own.then(|| at(workflow, None, filled())));
     for job in jobs {
-        let code = job.takes_pull.then_some(Warning::OutsidersCode);
-        let cache = (job.cache == CacheAccess::Filled).then_some(Warning::CacheFilled);
+        let code = (job.takes_pull).then(|| Warning::OutsidersCode(starts.clone()));
+        let cache = (job.cache == CacheAccess::Filled).then(filled);
         let each = code.into_iter().chain(cache);
         warned.extend(each.map(|warning| at(workflow, Some(job), warning)));
     }

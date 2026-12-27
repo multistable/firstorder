@@ -33,12 +33,19 @@ impl Warned {
         };
         let (found, lets, mend) = match &self.warning {
             Warning::OutsidersStart(starts) => (
-                format!("starts on {}.", listed(starts.iter().map(|start| start.words()))),
-                "People who may not write to the repository can start it, and its run can be given the repository's secrets and a token that may write.",
+                format!(
+                    "starts on {}, and {}.",
+                    listed(starts.iter().map(|start| start.words())),
+                    opening(starts)
+                ),
+                "Its run can be given the repository's secrets and a token that may write, whoever starts it.",
                 "Start it on `pull_request` where that will do, since a fork's pull request then gets no secret and a token that only reads; otherwise give it no secret, and `permissions` that only read.",
             ),
-            Warning::OutsidersCode => (
-                "checks out the code of a pull request, and people who may not write to the repository can start it.".to_owned(),
+            Warning::OutsidersCode(starts) => (
+                format!(
+                    "checks out the code of a pull request, and {}.",
+                    opening(starts)
+                ),
                 "Where a later step runs that code, whoever wrote it can use the job's secrets and its token.",
                 "Take the pull request out of the checkout, so that the job has your default branch's code, or do this work in a workflow that starts on `pull_request`.",
             ),
@@ -66,13 +73,19 @@ impl Warned {
                     None => "in an environment that is known only as the job starts".to_owned(),
                 };
                 (
-                    format!("reads {} {named}, whose rules were not read.", read(secrets)),
+                    format!(
+                        "reads {} {named}, whose rules were not read.",
+                        read(secrets)
+                    ),
                     "An agent's branch starts the workflow, and those rules say whether the job then runs.",
                     KEEP_IN_ENVIRONMENT,
                 )
             }
-            Warning::CacheFilled => (
-                "asks for the right to fill the repository's cache, and people who may not write to the repository can start it.".to_owned(),
+            Warning::CacheFilled(starts) => (
+                format!(
+                    "asks for the right to fill the repository's cache, and {}.",
+                    opening(starts)
+                ),
                 "What such a run puts in the cache can be taken out by later runs on any branch, those with more rights among them.",
                 "Take `cache-mode` out, or write `cache-mode: read`, and fill the cache from a workflow that starts on a push to your default branch.",
             ),
@@ -120,8 +133,38 @@ impl OutsiderStart {
             Self::Issue => "an issue (`issues`)",
             Self::Discussion => "a discussion (`discussion`)",
             Self::DiscussionComment => "a comment on a discussion (`discussion_comment`)",
+            Self::Fork => "a fork of the repository (`fork`)",
+            Self::Star => "a star given to the repository (`watch`)",
+            Self::WikiPage => "a page of the wiki that is made or changed (`gollum`)",
         }
     }
+
+    /// Returns what has to be so for people who may not write to the repository to make this start, none where they can make it as it is.
+    const fn hangs_on(self) -> Option<&'static str> {
+        match self {
+            Self::RunOfAnother => Some(
+                "where they can start the workflow that it follows, and what starts that one was not judged",
+            ),
+            Self::WikiPage => Some("where its wiki is open to them"),
+            Self::Pull
+            | Self::Comment
+            | Self::Issue
+            | Self::Discussion
+            | Self::DiscussionComment
+            | Self::Fork
+            | Self::Star => None,
+        }
+    }
+}
+
+/// Returns the words that say who can start a workflow that `starts` start: people who may not write to the repository, as a fact where one of these is open to them as it is, and else with what each hangs on. The run of another workflow comes last, since its words go on to what was not judged.
+fn opening(starts: &BTreeSet<OutsiderStart>) -> String {
+    let opens = "people who may not write to the repository can start it";
+    let hangs: Option<Vec<&str>> = starts.iter().rev().map(|start| start.hangs_on()).collect();
+    hangs.map_or_else(
+        || opens.to_owned(),
+        |each| format!("{opens} {}", each.join(", or ")),
+    )
 }
 
 /// Returns the rights of `writes` as a warning says them.

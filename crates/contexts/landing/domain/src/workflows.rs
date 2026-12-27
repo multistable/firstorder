@@ -76,12 +76,12 @@ pub enum FileFilter {
     Narrowed,
 }
 
-/// A start that is open to people who may not write to the repository, and that runs the workflow as the default branch has it, with the repository's secrets and its token. In the order in which they are said.
+/// A start that is open to people who may not write to the repository, and that runs the workflow as the default branch has it, with the repository's secrets and its token. Its run may read the default branch's cache, and may fill it only where the workflow, a job of it or a workflow that the job calls asks for that. In the order in which they are said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OutsiderStart {
     /// A pull request, a fork's among them.
     Pull,
-    /// The run of another workflow, whoever set it going.
+    /// The run of another workflow. It is open to people who may not write to the repository where they can start that other one, and what starts that one is not kept here, and so is not judged.
     RunOfAnother,
     /// A comment on an issue or on a pull request.
     Comment,
@@ -91,6 +91,12 @@ pub enum OutsiderStart {
     Discussion,
     /// A comment on a discussion.
     DiscussionComment,
+    /// A fork that is made of the repository.
+    Fork,
+    /// A star that is given to the repository.
+    Star,
+    /// A page of the repository's wiki that is made or changed. It is open to people who may not write to the repository where the wiki is, which is a setting, and so is not judged.
+    WikiPage,
 }
 
 /// What a workflow or a job says that the token of its run may do.

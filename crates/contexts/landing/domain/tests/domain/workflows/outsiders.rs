@@ -11,15 +11,17 @@ use super::{PULL, at, job, judged, push, workflow};
 
 /// A workflow that people who may not write to the repository can start is warned of once, by each start that lets them, and one that a pull request starts as the pull request has it is not.
 ///
-/// Scenario: a workflow whose token may write nothing and whose one job reads nothing, started by each of the six starts that are open to them, by two of these named twice, and by a pull request, a push, a branch that was made and something else.
+/// Scenario: a workflow whose token may write nothing and whose one job reads nothing, started by each of the nine starts that are open to them, by two of these named twice, and by a pull request, a push, a branch that was made and something else.
 ///
 /// Expected behavior:
-/// - each of the six gives the one warning, with that start;
+/// - each of the nine gives the one warning, with that start;
 /// - the two together give one warning, with both, each once;
 /// - none of the others gives a warning.
 #[test]
 fn a_workflow_that_outsiders_can_start_is_warned_of_by_each_such_start() {
-    use OutsiderStart::{Comment, Discussion, DiscussionComment, Issue, Pull, RunOfAnother};
+    use OutsiderStart::{
+        Comment, Discussion, DiscussionComment, Fork, Issue, Pull, RunOfAnother, Star, WikiPage,
+    };
     let warned = |starts: &[OutsiderStart]| {
         let starts: Vec<Start> = starts.iter().copied().map(Start::Outsiders).collect();
         judged(workflow(&starts, &[job("label")])).0
@@ -36,6 +38,9 @@ fn a_workflow_that_outsiders_can_start_is_warned_of_by_each_such_start() {
         Issue,
         Discussion,
         DiscussionComment,
+        Fork,
+        Star,
+        WikiPage,
     ] {
         assert_eq!(warned(&[start]), opened(&[start]), "{start:?}");
     }
@@ -78,8 +83,8 @@ fn a_pull_requests_code_in_a_workflow_that_outsiders_can_start_is_a_warning_of_i
     assert_eq!(
         outsiders,
         vec![
-            at(None, Warning::OutsidersStart(opened)),
-            at(Some("test"), Warning::OutsidersCode),
+            at(None, Warning::OutsidersStart(opened.clone())),
+            at(Some("test"), Warning::OutsidersCode(opened)),
         ]
     );
     assert_eq!(own, Vec::new());
@@ -110,11 +115,9 @@ fn the_cache_is_warned_of_only_where_outsiders_may_fill_it() {
     };
     let after = [Start::Outsiders(OutsiderStart::RunOfAnother)];
     let branches = [PULL, push(BranchFilter::Every)];
-    let opened = at(
-        None,
-        Warning::OutsidersStart(BTreeSet::from([OutsiderStart::RunOfAnother])),
-    );
-    let cache = |job: Option<&str>| at(job, Warning::CacheFilled);
+    let another = BTreeSet::from([OutsiderStart::RunOfAnother]);
+    let opened = at(None, Warning::OutsidersStart(another.clone()));
+    let cache = |job: Option<&str>| at(job, Warning::CacheFilled(another.clone()));
 
     assert_eq!(warned(NotSaid, NotSaid, &after), vec![opened.clone()]);
     assert_eq!(

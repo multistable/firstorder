@@ -29,11 +29,11 @@ const KEEP: &str = "Keep the secret in an environment whose rules let in your de
 
 /// What is warned of for people who may not write to the repository is said in three sentences, and each start by the word that the workflow's file has for it.
 ///
-/// Scenario: the warning of all six starts that are open to them, that of a pull request's code at a job, and that of the cache, at the workflow and at a job.
+/// Scenario: the warning of all nine starts that are open to them, that of a pull request's code at a job, and that of the cache, at the workflow and at a job, both of a workflow that a comment starts.
 ///
 /// Expected behavior:
 /// - each says its three sentences, whole;
-/// - the six starts are named in their order, parted by commas, the last by `and`.
+/// - the nine starts are named in their order, parted by commas, the last by `and`.
 #[test]
 fn what_outsiders_may_do_is_said_in_three_sentences() {
     let all = BTreeSet::from([
@@ -43,7 +43,11 @@ fn what_outsiders_may_do_is_said_in_three_sentences() {
         OutsiderStart::Issue,
         OutsiderStart::Discussion,
         OutsiderStart::DiscussionComment,
+        OutsiderStart::Fork,
+        OutsiderStart::Star,
+        OutsiderStart::WikiPage,
     ]);
+    let comment = || BTreeSet::from([OutsiderStart::Comment]);
     let cache = |found: &str| {
         three(
             found,
@@ -55,13 +59,13 @@ fn what_outsiders_may_do_is_said_in_three_sentences() {
     assert_eq!(
         words(None, Warning::OutsidersStart(all)),
         three(
-            "The workflow `.github/workflows/build.yml` starts on a pull request, with the rights of the default branch (`pull_request_target`), the run of another workflow (`workflow_run`), a comment on an issue or a pull request (`issue_comment`), an issue (`issues`), a discussion (`discussion`) and a comment on a discussion (`discussion_comment`).",
-            "People who may not write to the repository can start it, and its run can be given the repository's secrets and a token that may write.",
+            "The workflow `.github/workflows/build.yml` starts on a pull request, with the rights of the default branch (`pull_request_target`), the run of another workflow (`workflow_run`), a comment on an issue or a pull request (`issue_comment`), an issue (`issues`), a discussion (`discussion`), a comment on a discussion (`discussion_comment`), a fork of the repository (`fork`), a star given to the repository (`watch`) and a page of the wiki that is made or changed (`gollum`), and people who may not write to the repository can start it.",
+            "Its run can be given the repository's secrets and a token that may write, whoever starts it.",
             "Start it on `pull_request` where that will do, since a fork's pull request then gets no secret and a token that only reads; otherwise give it no secret, and `permissions` that only read.",
         )
     );
     assert_eq!(
-        words(Some("test"), Warning::OutsidersCode),
+        words(Some("test"), Warning::OutsidersCode(comment())),
         three(
             "The job `test` of the workflow `.github/workflows/build.yml` checks out the code of a pull request, and people who may not write to the repository can start it.",
             "Where a later step runs that code, whoever wrote it can use the job's secrets and its token.",
@@ -69,17 +73,59 @@ fn what_outsiders_may_do_is_said_in_three_sentences() {
         )
     );
     assert_eq!(
-        words(None, Warning::CacheFilled),
+        words(None, Warning::CacheFilled(comment())),
         cache(
             "The workflow `.github/workflows/build.yml` asks for the right to fill the repository's cache, and people who may not write to the repository can start it."
         )
     );
     assert_eq!(
-        words(Some("test"), Warning::CacheFilled),
+        words(Some("test"), Warning::CacheFilled(comment())),
         cache(
             "The job `test` of the workflow `.github/workflows/build.yml` asks for the right to fill the repository's cache, and people who may not write to the repository can start it."
         )
     );
+}
+
+/// That people who may not write to the repository can start a workflow is said as a fact only where one of its starts is open to them as it is, and else with what it hangs on, in each warning that says it.
+///
+/// Scenario: the warnings of a workflow, of the pull request's code that its job takes and of the cache that it asks to fill, where the run of another workflow starts it; where a page of the wiki does; where both do; and where a comment does beside both.
+///
+/// Expected behavior:
+/// - for the run of another, each of the three says that they can start it where they can start the workflow that it follows, and that what starts that one was not judged;
+/// - for a page of the wiki, each says that they can where the wiki is open to them;
+/// - for both, each says the one and then the other;
+/// - with the comment, each says it as a fact.
+#[test]
+fn who_can_start_a_workflow_is_said_with_what_it_hangs_on() {
+    use OutsiderStart::{Comment, RunOfAnother, WikiPage};
+    for (starts, said) in [
+        (
+            vec![RunOfAnother],
+            "and people who may not write to the repository can start it where they can start the workflow that it follows, and what starts that one was not judged.",
+        ),
+        (
+            vec![WikiPage],
+            "and people who may not write to the repository can start it where its wiki is open to them.",
+        ),
+        (
+            vec![RunOfAnother, WikiPage],
+            "and people who may not write to the repository can start it where its wiki is open to them, or where they can start the workflow that it follows, and what starts that one was not judged.",
+        ),
+        (
+            vec![Comment, RunOfAnother, WikiPage],
+            "and people who may not write to the repository can start it.",
+        ),
+    ] {
+        let starts: BTreeSet<OutsiderStart> = starts.into_iter().collect();
+        for warning in [
+            Warning::OutsidersStart(starts.clone()),
+            Warning::OutsidersCode(starts.clone()),
+            Warning::CacheFilled(starts.clone()),
+        ] {
+            let found = words(None, warning.clone()).found;
+            assert!(found.ends_with(said), "{warning:?}: {found}");
+        }
+    }
 }
 
 /// What is warned of a token that an agent's branch may use is said in three sentences, each right by its name.

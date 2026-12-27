@@ -76,8 +76,8 @@ fn the_warnings_come_in_one_order() {
                 Some("deploy"),
                 Warning::SecretReached(secrets(&["DEPLOY_KEY"])),
             ),
-            (Some("test"), Warning::OutsidersCode),
-            (Some("test"), Warning::CacheFilled),
+            (Some("test"), Warning::OutsidersCode(opened.clone())),
+            (Some("test"), Warning::CacheFilled(opened.clone())),
         ]
         .map(|(job, warning)| Warned {
             path: path(name),
