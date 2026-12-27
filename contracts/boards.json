@@ -3,7 +3,8 @@
   "properties": {
     "id": {
       "$ref": "#/$defs/Id",
-      "description": "Its id, which its maker chose."
+      "description": "Its id, which its maker chose.",
+      "x-fixed": true
     },
     "etag": {
       "$ref": "#/$defs/Etag",

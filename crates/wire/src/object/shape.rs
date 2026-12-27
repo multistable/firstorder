@@ -200,6 +200,7 @@ impl Status {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Object<S> {
     /// Its id, which its maker chose.
+    #[schemars(extend("x-fixed" = true))]
     pub id: Id,
     /// Which state of it this is, for a write to send back.
     #[schemars(extend("readOnly" = true))]

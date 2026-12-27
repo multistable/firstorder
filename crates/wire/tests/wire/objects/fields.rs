@@ -138,12 +138,12 @@ fn marks(shape: &Value) -> Vec<(String, &'static str)> {
     found
 }
 
-/// Every object's contract says which of its fields are the server's own, and which field of its spec is fixed when the object is made.
+/// Every object's contract says which of its fields are the server's own, and which fields, its own or its spec's, are fixed when the object is made.
 ///
 /// Scenario: the contracts are written from the types, and each object that one of them holds, as its root or as a definition, is read for its fields' marks and for those of its spec's fields. An object is found by its field `spec`, so that a new collection is read with no list to add it to.
 ///
 /// Expected behavior:
-/// - each object marks its `etag`, `generation`, `defaults` and `status` as `readOnly`, and no other field of its own;
+/// - each object marks its `id` as `x-fixed`, its `etag`, `generation`, `defaults` and `status` as `readOnly`, and no other field of its own;
 /// - the objects are a board, whose spec marks its `prefix` as `x-fixed` and nothing else, and the settings, whose spec marks nothing.
 #[test]
 fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
@@ -155,10 +155,16 @@ fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
             let Some(spec) = object.pointer("/properties/spec/$ref") else {
                 continue;
             };
-            let servers = ["etag", "generation", "defaults", "status"];
+            let own = [
+                ("id", "x-fixed"),
+                ("etag", "readOnly"),
+                ("generation", "readOnly"),
+                ("defaults", "readOnly"),
+                ("status", "readOnly"),
+            ];
             assert_eq!(
                 marks(object),
-                servers.map(|name| (name.to_owned(), "readOnly")),
+                own.map(|(name, mark)| (name.to_owned(), mark)),
                 "{}",
                 file.path
             );
