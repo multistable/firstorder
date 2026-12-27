@@ -2,6 +2,8 @@
 //! The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status.
 //!
 //! An object carries no kind, since its collection is in its address. Its spec is what a client wrote and nothing more, so that a client that writes the same spec again changes nothing. Its defaults and its status are the server's, and no write sets them.
+//!
+//! A field marked `readOnly` is the server's own: the contract says so to a client, and [`Write::read`](crate::object::Write::read) drops each field that is marked, so that what a write drops is listed here alone.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU64;
@@ -198,10 +200,13 @@ impl Status {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Object<S> {
     /// Its id, which its maker chose.
+    #[schemars(extend("x-fixed" = true))]
     pub id: Id,
     /// Which state of it this is, for a write to send back.
+    #[schemars(extend("readOnly" = true))]
     pub etag: Etag,
     /// How many writes to its spec it has had.
+    #[schemars(extend("readOnly" = true))]
     pub generation: Generation,
     /// Who manages it. Absent while it is managed by hand.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -209,8 +214,10 @@ pub struct Object<S> {
     /// What a client wrote of it, and only that.
     pub spec: S,
     /// Each value in force that its spec leaves out, by the field's name, with where it comes from.
+    #[schemars(extend("readOnly" = true))]
     pub defaults: BTreeMap<String, InForce>,
     /// What the server observed of it.
+    #[schemars(extend("readOnly" = true))]
     pub status: Status,
 }
 

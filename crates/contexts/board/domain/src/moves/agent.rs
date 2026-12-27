@@ -7,6 +7,7 @@ use wire::{Code, Open, Time};
 use super::{accepted_work, awaits_yes};
 use crate::citation::speaks_for;
 use crate::given::Author;
+use crate::withdrawers::Withdrawers;
 
 /// What the agent's table reads of the card, the turn and the round robin when it judges a move.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,8 +26,8 @@ pub struct AgentFacts {
     pub closed_at: Option<Time>,
     /// The comment that the move cites. Absent where it cites none.
     pub cited: Option<Citing>,
-    /// Who asked for the card.
-    pub reporter: ActorId,
+    /// Who may withdraw the card.
+    pub withdrawers: Withdrawers,
     /// How many whole days after its close the board lets a card be taken back into work.
     pub reopen_within_days: u32,
 }
@@ -176,10 +177,10 @@ pub fn agent_choices(
         .collect()
 }
 
-/// Returns the cited comment where it permits the move: from a role that awaits a yes, by words that make the move as a citation's judgement says, an engineer's or an owner's into waiting to start and the reporter's into dropped.
+/// Returns the cited comment where it permits the move: from a role that awaits a yes, by words that make the move as a citation's judgement says, those of a person whose role is engineer or owner into waiting to start, and those of the card's reporter, or of who owns it, into dropped.
 fn permitted(from: Role, to: Role, facts: &AgentFacts) -> Option<CommentId> {
     let citing = facts.cited?;
-    let speaks = speaks_for(to, &citing.author, citing.by, &facts.reporter).is_ok();
+    let speaks = speaks_for(to, &citing.author, citing.by, &facts.withdrawers).is_ok();
     (awaits_yes(from) && speaks).then_some(citing.comment)
 }
 

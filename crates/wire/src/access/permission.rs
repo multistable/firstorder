@@ -26,7 +26,7 @@ pub enum Permission {
     /// Edit a card's title, type or priority.
     #[serde(rename = "card.edit")]
     CardEdit,
-    /// Move a card from one column to another. A move that means another act asks that act's permission in place of this one: the reporter's move of their own card into dropped, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`.
+    /// Move a card from one column to another. A move that means another act asks that act's permission in place of this one: the move of a card into dropped by its reporter or its owner, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`.
     #[serde(rename = "card.move")]
     CardMove,
     /// Take a card from the program, and hand it back.
