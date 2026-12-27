@@ -53,7 +53,7 @@ pub fn called_by_a_raw_string() {
 
 /// Opens the span of a call to a database, a field for the text of its statement, whose name the list does not hold.
 pub fn queried_with_its_text(statement: &str) {
-    // The fault of LOG-007: `db.query.text` is no name of the list, so that no span holds a statement.
+    // The fault of LOG-007: `db.query.text` is no name of the list, so that no span holds a statement by that name.
     let _span = tracing::debug_span!("postgresql", "db.query.text" = statement);
 }
 

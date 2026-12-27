@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The span of a transaction, the crate's one call outward: opened before the transaction waits for its connection, and closed when it is finished or dropped.
 //!
-//! It holds what the program itself knows of the transaction, and nothing that a statement says: no statement, no value and no word of Postgres's. A statement of a store's own has no span: a store runs it on the driver's connection, so this crate does not see it, and one that fails is a transaction that is dropped.
+//! It holds what the program itself knows of the transaction, and nothing that a statement says: no statement, no value and no word of Postgres's. The beginning, the binding and the finishing run in it. Every other statement on the transaction's connection, a store's own or one of this crate's, as a migration's, has no span and tells it nothing: where one fails and the transaction is then let go, it is dropped.
 
 use sqlx::error::DatabaseError;
 use sqlx::postgres::PgConnectOptions;
@@ -71,7 +71,7 @@ impl TransactionSpan {
         }
     }
 
-    /// Returns the span, for what the crate itself asks the server to run in.
+    /// Returns the span, for the beginning, the binding and the finishing of the transaction to run in.
     pub(crate) fn span(&self) -> Span {
         self.span.clone()
     }
