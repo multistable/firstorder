@@ -9,7 +9,7 @@ use flow_application::{Failure, hold_lease};
 use flow_ports::Failure as Flow;
 use pg::Timeouts;
 
-use super::{Both, FINISHED, FOLLOWED, MOVED, Moving, Part, Stop};
+use super::{Both, FINISHED, FOLLOWED, Kept, MOVED, Moving, Part, Stop, UNFOLLOWED};
 
 /// How many claims a test asks for at most while a frozen engine holds the lease's row: each waits for the row as long as the test's lock limit, so that all of them outlast its idle limit three times over.
 const CLAIMS: usize = 15;
@@ -160,17 +160,10 @@ async fn an_engine_that_wakes_in_its_advance_within_its_lease_does_nothing_twice
     check_goes_on(Part::Advance).await;
 }
 
-/// An engine frozen with the lease's row in hand holds off every claim until the database ends its idle session; the claim then succeeds, and what the engine finishes late is not kept.
+/// Checks that an engine frozen at `stop`, with the lease's row in hand, holds off every claim until the database ends its idle session, that a claim then succeeds, and that what the engine finishes late is not kept: `kept` is what the database keeps while it sleeps, and still once its beat has ended.
 ///
-/// Scenario: on a database that lets a unit wait 200 ms for a lock and sit idle for 1 s, a card is created at 5 s and accepted; an engine claims a lease at 10 s, follows the card's lines, moves the card, and freezes before it keeps that unit; another engine asks for the lease at 60 s, long after the first's ran out, again and again, each claim waiting for the row in the database, until one is given it; the first engine wakes and finishes its unit; then the other beats twice.
-///
-/// Expected behavior:
-/// - the other's first claim fails as busy, and a later one is given the lease;
-/// - what is kept is the same before the first engine woke and after: the lines followed and the card due, with no move;
-/// - after the other's beats, the card moved once, every line is followed, and the card is due at no time.
-#[tokio::test]
-async fn an_engine_frozen_with_the_leases_row_in_hand_holds_off_a_claim_until_the_database_ends_its_session()
- {
+/// On a database that lets a unit wait 200 ms for a lock and sit idle for 1 s, an accepted card is made; an engine claims a lease at 10 s, beats, and freezes at `stop`; another engine asks for the lease at 60 s, long after the first's ran out, again and again, each claim waiting for the row in the database, until one is given it; the first engine wakes, and its beat ends; then the other beats twice.
+async fn check_holds_off(stop: Stop, kept: &Kept) {
     let mut both = Both::create_with(Timeouts {
         lock: Duration::from_millis(200),
         idle: Duration::from_secs(1),
@@ -190,8 +183,7 @@ async fn an_engine_frozen_with_the_leases_row_in_hand_holds_off_a_claim_until_th
         }
         (first, last, both.kept(card).await)
     };
-    let kept_late = Stop::Before(&["keep_due", "finish"]);
-    let (first, last, asleep) = both.frozen(10, None, kept_late, claimed).await;
+    let (first, last, asleep) = both.frozen(10, None, stop, claimed).await;
     let woken = both.kept(card).await;
     let other = last.unwrap().unwrap().number;
     both.works(Some(other), &[61, 62]).await;
@@ -199,7 +191,35 @@ async fn an_engine_frozen_with_the_leases_row_in_hand_holds_off_a_claim_until_th
     both.remove().await;
 
     assert_eq!(first, Err(Failure::Flow(Flow::Busy)));
-    assert_eq!(asleep, FOLLOWED);
-    assert_eq!(woken, FOLLOWED);
+    assert_eq!(asleep, *kept);
+    assert_eq!(woken, *kept);
     assert_eq!(after, FINISHED);
+}
+
+/// An engine frozen before it keeps its follow, with the lease's row in hand, holds off a claim until its session ends; the claim then succeeds, and the follow that the engine finishes late is not kept.
+///
+/// Scenario: a card is created at 5 s and accepted; an engine claims a lease at 10 s, follows the card's lines, and freezes before it keeps that unit; another engine asks for the lease at 60 s, long after the first's ran out, and again until it is given it, once the database has ended the first engine's idle session; the first engine wakes and finishes its unit; then the other beats twice.
+///
+/// Expected behavior:
+/// - the other's first claim fails as busy, and a later one is given the lease;
+/// - what is kept is the same before the first engine woke and after: neither line followed, and the card not due;
+/// - after the other's beats, the card moved once, every line is followed, and the card is due at no time.
+#[tokio::test]
+async fn an_engine_frozen_in_its_follow_with_the_leases_row_in_hand_holds_off_a_claim_until_its_session_ends()
+ {
+    check_holds_off(Stop::Before(&["mark_due", "finish"]), &UNFOLLOWED).await;
+}
+
+/// An engine frozen before it keeps a card's move, with the lease's row in hand, holds off a claim until its session ends; the claim then succeeds, and the move that the engine finishes late is not kept.
+///
+/// Scenario: a card is created at 5 s and accepted; an engine claims a lease at 10 s, follows the card's lines, moves the card, and freezes before it keeps that unit; another engine asks for the lease at 60 s, long after the first's ran out, and again until it is given it, once the database has ended the first engine's idle session; the first engine wakes and finishes its unit; then the other beats twice.
+///
+/// Expected behavior:
+/// - the other's first claim fails as busy, and a later one is given the lease;
+/// - what is kept is the same before the first engine woke and after: the lines followed and the card due, with no move;
+/// - after the other's beats, the card moved once, every line is followed, and the card is due at no time.
+#[tokio::test]
+async fn an_engine_frozen_in_its_advance_with_the_leases_row_in_hand_holds_off_a_claim_until_its_session_ends()
+ {
+    check_holds_off(Stop::Before(&["keep_due", "finish"]), &FOLLOWED).await;
 }
