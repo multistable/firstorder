@@ -12,7 +12,7 @@ use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
-use crate::object::{BoardSpec, Object};
+use crate::object::{BoardSpec, Object, SettingsSpec};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
 use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Served};
@@ -55,7 +55,7 @@ impl Generated {
 /// Returns every file that is written from the types of this crate, and from its table of the endpoints.
 #[must_use]
 pub fn generated() -> Vec<Generated> {
-    vec![
+    let mut files = vec![
         // `describe.json` and `dev-cases.json` are written with no call of `bounded`: their one whole number, a scalar's, is published with no bounds, and a bound added now would narrow it.
         Generated {
             path: "contracts/describe.json",
@@ -114,10 +114,9 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/org-list.json", answered::<Organisations>()),
         Generated::of("contracts/organisation-id.json", schema::<OrganisationId>()),
         Generated::of("contracts/permissions.json", permissions()),
-        Generated {
-            path: "contracts/boards.json",
-            text: written(object::<BoardSpec>("Board")),
-        },
+    ];
+    files.extend(objects());
+    files.extend([
         Generated {
             path: "contracts/plan.json",
             text: written(plan()),
@@ -131,6 +130,21 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: REFUSAL,
             text: format!("{:#}\n", Value::Object(refusal())),
+        },
+    ]);
+    files
+}
+
+/// Returns the files of the configured objects, one for each collection.
+fn objects() -> [Generated; 2] {
+    [
+        Generated {
+            path: "contracts/boards.json",
+            text: written(object::<BoardSpec>("Board")),
+        },
+        Generated {
+            path: "contracts/settings.json",
+            text: written(answered::<Object<SettingsSpec>>()),
         },
     ]
 }
@@ -175,7 +189,7 @@ fn receipt() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what an endpoint of the cards answers, or a listing of the commands, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
+/// Returns the schema of what an endpoint answers, or a listing of the commands, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn answered<R: JsonSchema>() -> Map<String, Value> {
     let mut root = schema::<Envelope<R>>();
     open_within(&mut root, "Target", "form", "locator");

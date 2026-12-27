@@ -42,7 +42,8 @@ fn a_test_that_fails_or_waits_is_a_finding() {
         .unwrap()
         .iter()
         .map(|(key, value)| match value.as_str() {
-            Some(words) => format!("{key} = {words:?}\n"),
+            // The runner refuses a filter of a package that a workspace lacks, too.
+            Some(words) => format!("{key} = {words:?}\n").replace("=xtask", "=one"),
             None => format!("{key} = {}\n", value.as_integer().unwrap()),
         });
     let keys: String = keys.collect();
@@ -82,4 +83,27 @@ fn a_test_that_fails_or_waits_is_a_finding() {
         "{}",
         broken.out
     );
+}
+
+/// Each of the tool's tests is run by one member: those of the checks of the Terraform modules, which need Terraform and tflint, by `terraform`, and every other by `crates`.
+///
+/// Scenario: the filters that the two members' checks of tests give the runner are read from the repository's own `members.toml`.
+///
+/// Expected behavior:
+/// - that of `terraform` takes the tool's tests that stand in a module `modules`, and no other;
+/// - that of `crates` takes every test but those, so that none is run by neither.
+#[test]
+fn each_test_of_the_tool_is_run_by_one_member() {
+    let members = concat!(env!("CARGO_MANIFEST_DIR"), "/../../members.toml");
+    let members: Table = toml::from_str(&fs::read_to_string(members).unwrap()).unwrap();
+    let filter = |member: &str, check: &str| {
+        let run = members["member"][member]["check"][check]["run"].as_str();
+        let (_, after) = run.unwrap().split_once(" -E ").unwrap();
+        after.split(' ').next().unwrap().to_owned()
+    };
+
+    let [every_other, modules] = [filter("crates", "test"), filter("terraform", "cases")];
+
+    assert_eq!(modules, "package(=xtask)&test(/(^|::)modules::/)");
+    assert_eq!(every_other, format!("!({modules})"));
 }

@@ -29,6 +29,11 @@ pub use permission::Permission;
 pub struct OrganisationId(#[schemars(pattern(r"^[a-z][a-z0-9-]{1,38}$"))] String);
 
 impl OrganisationId {
+    /// Returns the id `text`, for the samples.
+    pub(crate) fn named(text: &str) -> Self {
+        Self(text.to_owned())
+    }
+
     /// Returns the id as it is written.
     #[must_use]
     pub fn as_str(&self) -> &str {

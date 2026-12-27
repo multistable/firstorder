@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's port: the fence for the engine's lease, the engine's place in the feed and each card's due time, in a unit of the board's store, and the cards due by a time, read outside one.
+//! The store's port: the fence for the engine's lease, the engine's place in the feed, and each card's due time with since when its step has failed, in a unit of the board's store, and the cards due by a time, read outside one.
 
 use std::future::Future;
 use std::num::NonZeroU16;
@@ -13,7 +13,7 @@ use crate::Failure;
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit is fenced for the lease, and keeps and reads the engine's place and the cards' due times, of its own organisation alone.";
 
-/// The flow's store, of one organisation: what keeps the engine's place in the organisation's feed and when each of the organisation's cards is next due, in units fenced for the engine's lease. It keeps and reads no other organisation's place or due times: one card's id may be due in each of two organisations, each at its own time, and the engine has a place in each.
+/// The flow's store, of one organisation: what keeps the engine's place in the organisation's feed and when each of the organisation's cards is next due, with since when the card's step has failed, in units fenced for the engine's lease. It keeps and reads no other organisation's place or due times: one card's id may be due in each of two organisations, each at its own time, and the engine has a place in each.
 ///
 /// What a caller writes, it writes in a unit of the board's store of the same organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
@@ -69,7 +69,7 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Seq>), Failure>> + Send;
 
-    /// Makes each of `cards` due at `at`, where it is due at no earlier time, and moves the engine's place on to `through`, in the one unit, so that a line (of the log) that the engine followed has made its card due by the time that its place is past the line. A card named twice is made due once.
+    /// Makes each of `cards` due at `at`, where it is due at no earlier time, whether or not its step has failed, and moves the engine's place on to `through`, in the one unit, so that a line (of the log) that the engine followed has made its card due by the time that its place is past the line. A card named twice is made due once.
     ///
     /// # Errors
     ///
@@ -93,7 +93,7 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
 
-    /// Keeps `due` as when `card` is next due, to the microsecond, whatever it was before: none where it is due at no time.
+    /// Keeps `due` as when `card` is next due, to the microsecond, whatever it was before: none where it is due at no time. It clears since when the card has failed, since a unit keeps a due time only where the card's step succeeded; one that failed is kept by [`Store::keep_failing`].
     ///
     /// # Errors
     ///
@@ -103,6 +103,30 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
         card: CardId,
         due: Option<Time>,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Returns since when the step of `card` has failed without a success, to the microsecond. None where its last step succeeded, or where nothing was kept of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`; [`Failure::Corrupt`] where the time kept is past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn failing_since(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
+
+    /// Keeps `since` as when the step of `card` began to fail, and `due` as when the card is next due, each to the microsecond and whatever it was before. [`Store::mark_due`] leaves `since` as it is, and [`Store::keep_due`] clears it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`, or where `since` or `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_failing(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+        since: Time,
+        due: Time,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Returns the organisation's cards due by `at`, outside any unit, the earliest due first and, among those due at one time, by ascending id, at most `limit` of them. It reads only what a unit kept.

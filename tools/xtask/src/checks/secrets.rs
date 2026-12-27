@@ -250,7 +250,7 @@ fn scan(root: &Path, own: &str, files: &[String]) -> Result<Vec<Value>, Failure>
         .args(["--report-format", "json", "--report-path", "-", "--"])
         .arg(own)
         .args(files)
-        .env("PATH", pins::path(root)?)
+        .env("PATH", pins::path(root, &[])?)
         .current_dir(root)
         .output()
         .map_err(|error| fails(&format!("it did not start: {error}")))?;
