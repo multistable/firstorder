@@ -2,7 +2,7 @@
 //! The values that stand in for the program's parts when a test runs the commands, each written once, and the program made of them, which a test gives the parts that it asks in place of. The crate hands them up under the feature `testing`, for its own tests, its unit tests and the program's.
 
 use std::ffi::OsString;
-use std::io::BufRead;
+use std::io::{BufRead, ErrorKind};
 
 use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
@@ -172,10 +172,39 @@ pub fn answered(
     line: &str,
     input: impl BufRead,
 ) -> std::io::Result<(u8, String)> {
+    ran(program, &words(line), input)
+}
+
+/// Answers `words`, those after the program's name, each as a caller's shell hands it over, as `program` would, with `input` as its standard input: the status to exit with, and the one line that it printed, read as JSON. It is the one way that a test reads an answer as JSON; one that judges the printed text itself runs its line by [`answered`].
+///
+/// # Errors
+///
+/// What `run` fails with, and `InvalidData` where what it printed is not one line of JSON.
+pub fn answered_json(
+    program: &Program<'_>,
+    words: &[OsString],
+    input: impl BufRead,
+) -> std::io::Result<(u8, Value)> {
+    let (exit, printed) = ran(program, words, input)?;
+    if printed.lines().count() != 1 {
+        let why = format!("The program printed more or less than one line: {printed:?}");
+        return Err(std::io::Error::new(ErrorKind::InvalidData, why));
+    }
+    let said = serde_json::from_str(&printed)
+        .map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))?;
+    Ok((exit, said))
+}
+
+/// Answers `words` as `program` would, with `input` as its standard input: the status to exit with, and all that it printed.
+fn ran(
+    program: &Program<'_>,
+    words: &[OsString],
+    input: impl BufRead,
+) -> std::io::Result<(u8, String)> {
     let mut output = Vec::new();
-    let exit = run(program, &words(line), input, &mut output)?;
+    let exit = run(program, words, input, &mut output)?;
     let printed = String::from_utf8(output)
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+        .map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))?;
     Ok((exit, printed))
 }
 

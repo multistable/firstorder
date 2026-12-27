@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Sample};
 
-use firstorder_cli::testing::{self, describe_action, next_lines, program};
+use firstorder_cli::testing::{answered_json, describe_action, next_lines, program, words};
 
 /// Returns the server that answers `answers`, in their order, each body with `usage` as what the client says where it is no envelope.
 fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Answering {
@@ -34,14 +34,13 @@ fn answering<R: serde::Serialize>(result: R) -> Vec<u8> {
     serde_json::to_vec(&Envelope::answered("card", result, Vec::new())).unwrap()
 }
 
-/// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON.
-fn answered(line: &str, server: &Answering) -> (u8, Value) {
+/// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON. The tests of help and of the reader of words, beside this file, run their lines by it too.
+pub(super) fn answered(line: &str, server: &Answering) -> (u8, Value) {
     let program = Program {
         transport: server,
         ..program()
     };
-    let (exit, text) = testing::answered(&program, line, std::io::empty()).unwrap();
-    (exit, serde_json::from_str(&text).unwrap())
+    answered_json(&program, &words(line), std::io::empty()).unwrap()
 }
 
 /// `card create` creates the card whose id its key makes, under that key, by one call, and prints what the create wrote, whole, as the server wrote it, with its id and its key.
@@ -332,7 +331,7 @@ fn a_fix_that_writes_the_credentials_file_quotes_a_line_that_the_program_takes()
         let filled = quoted.replace("<folder>", "policy").replace("<path>", path);
         let line = filled.strip_prefix("firstorder ").unwrap();
 
-        assert!(takes(&testing::words(line)), "{fix}");
+        assert!(takes(&words(line)), "{fix}");
     }
 }
 

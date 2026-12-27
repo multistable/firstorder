@@ -3,8 +3,8 @@
 
 use std::ffi::OsString;
 
-use firstorder_cli::testing::{next_lines, program, words};
-use firstorder_cli::{COMMANDS, Program, run, takes};
+use firstorder_cli::testing::{answered_json, next_lines, program, words};
+use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
 use wire::Sample;
 use wire::board::Committed;
@@ -195,9 +195,7 @@ fn a_value_that_a_command_to_the_card_itself_does_not_read_is_refused_before_any
             ..program()
         };
         let words: Vec<OsString> = line.iter().map(OsString::from).collect();
-        let mut printed = Vec::new();
-        let exit = run(&program, &words, std::io::empty(), &mut printed).unwrap();
-        let said: Value = serde_json::from_slice(&printed).unwrap();
+        let (exit, said) = answered_json(&program, &words, std::io::empty()).unwrap();
 
         let error = &said["error"];
         assert_eq!((exit, &error["code"]), (status, &json!(code)), "{line:?}");

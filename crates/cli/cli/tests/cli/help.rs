@@ -2,20 +2,12 @@
 //! One command told whole, by `describe` with its words or by `--help` after them, as a caller meets it. That the two are the same line for each command is held by the census.
 
 use client::testing::Answering;
-use firstorder_cli::{Program, takes};
+use firstorder_cli::takes;
 use serde_json::{Value, json};
 
-use firstorder_cli::testing::{self, program, words};
+use firstorder_cli::testing::{self, words};
 
-/// Answers the words of `line`, which follow the program's name, as the program would with `transport`: the line read as JSON, and the status to exit with.
-fn answered(line: &str, transport: &Answering) -> (Value, u8) {
-    let program = Program {
-        transport,
-        ..program()
-    };
-    let (exit, text) = testing::answered(&program, line, std::io::empty()).unwrap();
-    (serde_json::from_str(&text).unwrap(), exit)
-}
+use super::cards::answered;
 
 /// `describe` with a command's words says that command whole, beside what it says of the program, and offers its group's listing.
 ///
@@ -29,8 +21,8 @@ fn answered(line: &str, transport: &Answering) -> (Value, u8) {
 fn describe_with_a_commands_words_says_it_whole() {
     let server = Answering::new(Vec::new());
 
-    let (moved, exit) = answered("describe card move", &server);
-    let (alone, _) = answered("describe serve", &server);
+    let (exit, moved) = answered("describe card move", &server);
+    let (_, alone) = answered("describe serve", &server);
 
     assert_eq!(exit, 0);
     assert_eq!(moved["command"], "firstorder describe");
@@ -63,11 +55,11 @@ fn describe_with_a_commands_words_says_it_whole() {
 fn a_refusals_argument_finds_its_place() {
     let server = Answering::new(Vec::new());
     let refused = |line: &str| {
-        let (said, _) = answered(line, &server);
+        let (_, said) = answered(line, &server);
         said["error"]["details"]["argument"].clone()
     };
     let places = |line: &str| {
-        let (said, _) = answered(line, &server);
+        let (_, said) = answered(line, &server);
         said["result"]["command"]["places"].clone()
     };
 
@@ -107,7 +99,7 @@ fn words_that_name_no_one_command_are_refused_by_describe() {
         ("describe crad shwo", "firstorder"),
         ("describe card show ABC-1", "firstorder"),
     ] {
-        let (said, exit) = answered(line, &server);
+        let (exit, said) = answered(line, &server);
 
         assert_eq!(
             (exit, &said["error"]["code"]),
@@ -149,7 +141,7 @@ fn help_tells_a_command_and_never_runs_it() {
         ("card show --nosuch --help", "card show"),
         ("dev cases --help", "dev cases"),
     ] {
-        let (said, exit) = answered(line, &server);
+        let (exit, said) = answered(line, &server);
 
         assert_eq!(exit, 0, "{line}");
         assert_eq!(said["result"]["command"]["words"], command, "{line}");
@@ -171,7 +163,7 @@ fn help_as_a_flags_value_is_the_value() {
 
     answered("card show ABC-1 --help", &server);
     assert_eq!(server.calls().len(), 0);
-    let (said, _) = answered("card create --title --help", &server);
+    let (_, said) = answered("card create --title --help", &server);
 
     assert_eq!(said["command"], "firstorder card create");
     assert_eq!(server.calls().len(), 1);
@@ -220,7 +212,7 @@ fn help_of_a_group_is_read_before_its_form_refuses() {
         );
         assert!(takes(&words(line)), "{line}");
     }
-    let (said, exit) = answered("card --detail --help", &server);
+    let (exit, said) = answered("card --detail --help", &server);
 
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(
@@ -229,7 +221,7 @@ fn help_of_a_group_is_read_before_its_form_refuses() {
     );
     assert!(!takes(&words("card --detail --help")));
 
-    let (said, exit) = answered("card extra --help", &server);
+    let (exit, said) = answered("card extra --help", &server);
 
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(
@@ -269,7 +261,7 @@ fn a_misspelt_help_finds_it() {
             "Give `firstorder` no flag but `--detail` or `--help`.",
         ),
     ] {
-        let (said, exit) = answered(line, &server);
+        let (exit, said) = answered(line, &server);
 
         assert_eq!(
             (exit, &said["error"]["code"]),
@@ -302,7 +294,7 @@ fn help_joined_to_a_value_is_to_be_given_alone() {
         ("card --help=keeper", "card"),
         ("--help=keeper", "firstorder"),
     ] {
-        let (said, exit) = answered(line, &server);
+        let (exit, said) = answered(line, &server);
 
         let error = &said["error"];
         assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{line}");
@@ -321,7 +313,7 @@ fn help_joined_to_a_value_is_to_be_given_alone() {
         );
         assert!(!said.to_string().contains("keeper"), "{line}: {said}");
     }
-    let (longer, _) = answered("card show --helps", &server);
+    let (_, longer) = answered("card show --helps", &server);
     assert_eq!(
         longer["error"]["details"],
         json!({"flag": "--helps", "closest": ["--help"]})

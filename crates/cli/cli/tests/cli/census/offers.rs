@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use wire::board::{CardView, Committed};
 use wire::{Code, Envelope, Refusal, Sample};
 
-use firstorder_cli::testing::{self, program, words};
+use firstorder_cli::testing::{answered_json, program, words};
 
 /// What fills a placeholder that says no closed set of what it takes: a text that each such placeholder of the commands takes.
 const FILLED: &str = "example/widgets#12";
@@ -56,8 +56,8 @@ fn answered(line: &str, server: &Server) -> Value {
         transport: server,
         ..program()
     };
-    let (_, output) = testing::answered(&program, line, std::io::empty()).unwrap();
-    serde_json::from_str(&output).unwrap()
+    let (_, said) = answered_json(&program, &words(line), std::io::empty()).unwrap();
+    said
 }
 
 /// Returns what is wrong with what the answer `said` offers to run next: a placeholder of which it says nothing, or a line that the program does not take once each placeholder is filled, by the first value of its closed set or by [`FILLED`].

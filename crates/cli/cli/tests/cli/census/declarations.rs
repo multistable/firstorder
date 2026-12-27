@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Code, Effect, Saying, Served};
 
-use firstorder_cli::testing::{self, program};
+use firstorder_cli::testing::{answered_json, program, words};
 
 use super::command_of;
 
@@ -65,8 +65,8 @@ fn answered(line: &str, outside: &Outside) -> Value {
         serve: outside,
         ..program()
     };
-    let (_, output) = testing::answered(&program, line, std::io::empty()).unwrap();
-    serde_json::from_str(&output).unwrap()
+    let (_, said) = answered_json(&program, &words(line), std::io::empty()).unwrap();
+    said
 }
 
 /// Returns each command of the list that the answer `said` names: in what it offers to run next, and in each line that its fix quotes, as `` `firstorder <words>…` `` or `` `<words>…` ``.
