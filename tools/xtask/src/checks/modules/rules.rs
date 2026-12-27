@@ -35,7 +35,7 @@ pub(super) fn check(
     for module in &listed.modules {
         let own = reads(root, (listed, module))?;
         if closed(root, (listed, module))? {
-            found.extend(pinned(root, sealed, module)?);
+            found.extend(pinned(sealed, module)?);
         }
         found.extend(own.found);
         if own.runs == 0 {
@@ -56,7 +56,7 @@ pub(super) fn ready(
     sealed: &Sealed,
     (listed, module): (&Listed, &Module),
 ) -> Result<bool, Failure> {
-    Ok(closed(root, (listed, module))? && pinned(root, sealed, module)?.is_empty())
+    Ok(closed(root, (listed, module))? && pinned(sealed, module)?.is_empty())
 }
 
 /// Returns whether all that Terraform would load of a module is what the rules of ours read and found nothing in: its own files, none of them in JSON, and each module that it calls, in the same way.
@@ -180,7 +180,7 @@ fn unread(rule: &str, file: &str, refused: &Unread, what: &str) -> Result<Findin
 }
 
 /// Returns a finding of TF-001 for each Terraform provider that the module requires, beside Terraform's own, that it requires with no lower bound, or that its lock does not pin by a version and its hashes. Where Terraform cannot say what the module requires, it names none: `validate` names why.
-fn pinned(root: &Path, sealed: &Sealed, module: &Module) -> Result<Vec<Finding>, Failure> {
+fn pinned(sealed: &Sealed, module: &Module) -> Result<Vec<Finding>, Failure> {
     let got = sealed.terraform(Over::Unlocked, module, &["get", "-no-color"])?;
     if !got.status.success() {
         return Ok(Vec::new());
@@ -190,7 +190,9 @@ fn pinned(root: &Path, sealed: &Sealed, module: &Module) -> Result<Vec<Finding>,
         return Ok(Vec::new());
     }
     let lock = format!("{}/{LOCK}", module.folder);
-    let locked = locks(&fs::read_to_string(root.join(&lock)).unwrap_or_default());
+    // Read from the copy, which holds the lock only where git lists it.
+    let copy = sealed.own.path().join(Over::Whole.folder());
+    let locked = locks(&fs::read_to_string(copy.join(&lock)).unwrap_or_default());
     let mut found = Vec::new();
     for (provider, bound) in required(&String::from_utf8_lossy(&listed.stdout)) {
         if !lower(&bound) {
