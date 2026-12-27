@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An empty database of the flow's shape, made by the store's test database of `firstorder-pg`, and what the suite asks of a store's tests: the store, its units and the cell's side run as the platform's database role, as which the engine is designed to run, or as the migrations' database role, which owns the tables and which no row rule binds.
+//! An empty database of the flow's shape, made by the store's test database of `firstorder-pg`, and what the suite asks of a store's tests: the store, its units and the cell's side run as the platform's database role, as which the engine is designed to run, the pools' side as the callers', or each as the migrations' database role, which owns the tables and which no row rule binds.
 
 use std::borrow::Cow;
 use std::future::Future;
 use std::num::{NonZeroU32, NonZeroU64};
 
-use firstorder_flow_infrastructure::{HISTORY, PostgresCell, PostgresStore, migrate};
+use firstorder_flow_infrastructure::{
+    HISTORY, PostgresCell, PostgresPools, PostgresStore, migrate,
+};
 use flow_domain::{LEASE_SECONDS, LeaseNumber};
 use flow_ports::Failure;
 use flow_ports::suite::{ORGANISATION, Stores};
@@ -26,7 +28,7 @@ pub(crate) struct Empty {
 }
 
 impl Empty {
-    /// Makes an empty database on the tests' server, whose units wait and sit idle as [`TestDatabase::TIMEOUTS`] says, runs the flow's migrations on it as the migrations' database role, told the two database roles, and runs the store as the platform's database role: named, since the engine alone is designed to call the flow's store, and the default of [`StoreDatabase`] is the callers'.
+    /// Makes an empty database on the tests' server, whose units wait and sit idle as [`TestDatabase::TIMEOUTS`] says, runs the flow's migrations on it as the migrations' database role, told the two database roles, and runs the store as the platform's database role: named, since the engine alone is designed to call the store and its cell's side, and the default of [`StoreDatabase`] is the callers'.
     pub(crate) async fn create() -> Result<Self, Unmade<Failure>> {
         Self::create_as(DatabaseRole::Platform).await
     }
@@ -130,9 +132,14 @@ pub(crate) fn ours(database: &Database) -> Bound {
 impl Stores for Empty {
     type Store = PostgresStore;
     type Cell = PostgresCell;
+    type Pools = PostgresPools;
 
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
         PostgresStore::new(bound(self.served(), id))
+    }
+
+    fn pools_of(&self, id: &OrganisationId) -> PostgresPools {
+        PostgresPools::new(bound(self.served(), id))
     }
 
     /// The cell's side as the database role that the store runs as, on a database bound to none.
