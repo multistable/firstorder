@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a field of an object states before any contract is written: of a spec's, what it is for and where its default comes from; and of any, no name that Terraform reserves.
+//! What a field of an object states before any contract is written: of a spec's, what it is for and where its default comes from; and of any, no name that Terraform reserves. And which fields the contracts mark, as the server's own or as fixed when the object is made.
 
 use firstorder_wire::object::unstated;
 use firstorder_wire::{Generated, generated};
@@ -123,6 +123,60 @@ fn a_field_that_takes_a_name_that_terraform_reserves_is_found() {
         assert_eq!(in_spec, said, "{name}");
         assert_eq!(on_object, said, "{name}");
     }
+}
+
+/// Returns the marks that the fields of `shape` carry, in the order of the fields, each with its field's name.
+fn marks(shape: &Value) -> Vec<(String, &'static str)> {
+    let mut found = Vec::new();
+    for (name, field) in shape["properties"].as_object().unwrap() {
+        for mark in ["readOnly", "writeOnly", "x-fixed"] {
+            if field.get(mark) == Some(&json!(true)) {
+                found.push((name.clone(), mark));
+            }
+        }
+    }
+    found
+}
+
+/// Every object's contract says which of its fields are the server's own, and which field of its spec is fixed when the object is made.
+///
+/// Scenario: the contracts are written from the types, and each object that one of them holds, as its root or as a definition, is read for its fields' marks and for those of its spec's fields. An object is found by its field `spec`, so that a new collection is read with no list to add it to.
+///
+/// Expected behavior:
+/// - each object marks its `etag`, `generation`, `defaults` and `status` as `readOnly`, and no other field of its own;
+/// - the objects are a board, whose spec marks its `prefix` as `x-fixed` and nothing else, and the settings, whose spec marks nothing.
+#[test]
+fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
+    let mut specs = Vec::new();
+    for file in generated() {
+        let root = schema(&file.text);
+        let definitions = root["$defs"].as_object().into_iter().flatten();
+        for object in std::iter::once(&root).chain(definitions.map(|(_, shape)| shape)) {
+            let Some(spec) = object.pointer("/properties/spec/$ref") else {
+                continue;
+            };
+            let servers = ["etag", "generation", "defaults", "status"];
+            assert_eq!(
+                marks(object),
+                servers.map(|name| (name.to_owned(), "readOnly")),
+                "{}",
+                file.path
+            );
+            let spec = root.pointer(spec.as_str().unwrap().trim_start_matches('#'));
+            specs.push((file.path, marks(spec.unwrap())));
+        }
+    }
+
+    assert_eq!(
+        specs,
+        [
+            (
+                "contracts/boards.json",
+                vec![("prefix".to_owned(), "x-fixed")]
+            ),
+            ("contracts/settings.json", vec![]),
+        ]
+    );
 }
 
 /// An object that a contract holds as a definition, as an answer or a page does, is judged as one that is a contract itself.
