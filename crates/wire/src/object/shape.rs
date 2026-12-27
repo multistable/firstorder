@@ -23,7 +23,7 @@ slug_id!(
 );
 
 impl Id {
-    /// Returns the id `text`, for the samples.
+    /// Returns the id `text`, for the samples, and for the one id of an organisation's settings.
     pub(crate) fn named(text: &str) -> Self {
         Self(text.to_owned())
     }

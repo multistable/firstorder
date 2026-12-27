@@ -21,7 +21,7 @@ No part of the program: `xtask` is a crate of the Cargo workspace that stands ou
 - [`xtask/`](xtask/): the repository's own tool, run by `cargo xtask` and the name of one of its commands; `cargo xtask` alone lists them.
 <!-- end generated map -->
 - [`xtask/ORIGIN.md`](xtask/ORIGIN.md): where the tool comes from.
-- [`xtask/rules.toml`](xtask/rules.toml): each rule of ours, by its id. `xtask/rules/` and `xtask/patterns/` hold what ast-grep reads for those that read code, and `xtask/planted/` the planted faults. A design rule, `DS-<AREA>-<NNN>`, is the design system's: `explain` reads it from the index that the design system writes, `ui/design-system/design-rules.md`.
+- [`xtask/rules.toml`](xtask/rules.toml): each rule of ours, by its id. `xtask/rules/` and `xtask/patterns/` hold what ast-grep reads for those that read code, and `xtask/planted/` the planted faults. `explain` reads a design rule from the design system's index, `ui/design-system/design-rules.md`.
 - [`semantic/`](semantic/TEST-028/cases.toml): the cases of each judged rule, plain files that nothing builds.
 - [`xtask/src/reports.rs`](xtask/src/reports.rs): how the report of each tool is read, Rust's, TypeScript's, Python's, the charts' and the modules', the `report` of a check.
 - [`hooks/`](hooks/pre-push): `pre-push`, which git runs before a push, and `session`, which answers the hooks that `.claude/settings.json` names.
@@ -42,7 +42,7 @@ Owns:
 - **remainder (of a head)**: what a head holds beyond git's own merge of a commit that was read with `main`: how its tree differs from that merge, and the messages of its commits that neither holds. What a reader of that commit has not read of the head.
 - **plan (of a run of CI)**: what `cargo xtask ci plan --event <event>` answers of what a change owes: the jobs that the run owes, and whether `verify` runs whole or the checks that run no test with the tests of some members and crates, a line each; the planner is that command, run from the base's tree or the head's. Another sense than board's plan, a project's, which [`board.md`](../docs/spec/board.md) states.
 
-Reads from [`members.toml`](../members.toml): check, the key by which that file names a command that a change to a member owes. A check on a card is board's, and another thing.
+Reads from [`members.toml`](../members.toml): check, the key by which that file names a command that a change to a member owes. A check on a card is board's, and another thing. From [`ui/AGENTS.md`](../ui/AGENTS.md): design rule, a rule of the design system, `DS-<AREA>-<NNN>`.
 
 Never says: lane; ledger.
 
