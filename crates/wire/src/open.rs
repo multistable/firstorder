@@ -8,6 +8,7 @@
 //! A sum whose cases carry shapes, tagged by one field with the shape under another, is published the same way, since a union that gains a case has widened what a reader must take. Its tag is any text, with the known values, and its shape any object; each known case's shape is the definition named for the case. Adding a case then adds a known value and a definition, and changes nothing that a reader already has. A sum written as one field named for its case is published as one object of one field, whose name is any text, with the known cases as its fields; and where a case is written as a word alone, as that object or any text, with the known words. Adding a case then adds a field or a known value.
 
 use std::borrow::Cow;
+use std::fmt::{self, Display, Formatter};
 
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::de::{DeserializeOwned, Error as _};
@@ -44,6 +45,13 @@ impl<T: Serialize> Serialize for Open<T> {
             Self::Known(known) => known.serialize(serializer),
             Self::Unknown(value) => value.serialize(serializer),
         }
+    }
+}
+
+/// Writes a value of a set of texts as it is published, one of a newer program among them, from the one place that names it, its serialized form. One that is no text is not written, and fails.
+impl<T: Serialize> Display for Open<T> {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        self.serialize(formatter)
     }
 }
 

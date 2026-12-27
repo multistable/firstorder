@@ -2,7 +2,7 @@
 //! The loop: a runner registers, goes round until something ends it, and says to its caller how each round went.
 
 use firstorder_runner::testing::{Act, Call, Fault, LauncherInMemory, Play, ProgramOfAPool};
-use firstorder_runner::{Finished, PoolCalls as _, Unanswered, Went, Word};
+use firstorder_runner::{Finished, Launcher as _, PoolCalls as _, Unanswered, Went, Word};
 use wire::flow::{RegisterCall, RetireCall, ReturnCall, ReturnedLoss};
 use wire::{Code, Refusal};
 
@@ -194,9 +194,9 @@ fn a_round_that_could_not_do_all_went_amiss() {
     }
 }
 
-/// A refusal ends a runner, whichever call was refused, and is handed on whole.
+/// A refusal that would be given again ends a runner, whichever call was refused, and is handed on whole.
 ///
-/// Scenario: a runner is had to retire after its first round; the program refuses, each time in a pool of its own, its `register`, its `claim` and its `retire`.
+/// Scenario: a runner is had to retire after its first round; the program refuses as invalid, each time in a pool of its own, its `register`, its `claim`, its `retire`, and, where the pool holds card 1's attempt, which crashed, the `return` of it.
 ///
 /// Expected behavior:
 /// - each time, it ended with the refusal as the program gave it, and that call was its last.
@@ -204,23 +204,72 @@ fn a_round_that_could_not_do_all_went_amiss() {
 fn a_refusal_ends_a_runner_and_is_handed_on() {
     let refusal = Refusal::new(Code::Invalid, "The program does not take this release.");
 
-    for before in 0..3 {
+    for (before, crashed) in [(0, false), (1, false), (2, false), (1, true)] {
         let program = ProgramOfAPool::new(runner().id);
+        let launcher = LauncherInMemory::default();
+        if crashed {
+            launcher.start(&claim(1)).unwrap();
+            launcher.lose(attempt(1), ReturnedLoss::Crashed);
+        }
         let mut plays = vec![Play::Answer; before];
         plays.push(Play::Return(Err(Unanswered::Refused(Box::new(
             refusal.clone(),
         )))));
         program.play(plays);
 
-        let (ended, _) = run(&program, &LauncherInMemory::default(), 2);
+        let (ended, _) = run(&program, &launcher, 2);
 
         assert_eq!(
             ended,
             Finished::Refused(Box::new(refusal.clone())),
-            "{before}"
+            "{before} {crashed}"
         );
         assert_eq!(program.calls().len(), before + 1);
+        assert_eq!(returns(&program).len(), usize::from(crashed));
     }
+}
+
+/// A refusal that may be tried again ends no runner: the call that it answers is made again after a rest, but a `retire`, which is made once.
+///
+/// Scenario: card 1's attempt is offered to a runner whose first `register`, first `claim` and `retire` the program refuses as `busy`; it is had to retire after its second round.
+///
+/// Expected behavior:
+/// - it registers twice, goes round twice and retires once;
+/// - the call and the round that were refused went amiss, and the others well;
+/// - card 1's attempt is started, by the second round;
+/// - it ended as retired and unheard.
+#[test]
+fn a_refusal_that_may_be_tried_again_ends_no_runner() {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    let busy = Play::Return(Err(Unanswered::Refused(Box::new(Refusal::new(
+        Code::Busy,
+        "The store gave no lock in time.",
+    )))));
+    program.play(vec![
+        busy.clone(),
+        Play::Answer,
+        busy.clone(),
+        Play::Answer,
+        busy,
+    ]);
+
+    let (ended, went) = run(&program, &launcher, 4);
+
+    assert_eq!(ended, Finished::RetiredUnheard);
+    assert_eq!(went, [Went::Amiss, Went::Well, Went::Amiss, Went::Well]);
+    assert_eq!(
+        program.calls(),
+        [
+            register(),
+            register(),
+            saying(Some(Vec::new())),
+            saying(Some(Vec::new())),
+            retire(),
+        ]
+    );
+    assert_eq!(launcher.acts(), [Act::Started(claim(1))]);
 }
 
 /// A runner that is had to retire calls once more and no more, though nothing answers.

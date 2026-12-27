@@ -2,6 +2,7 @@
 //! The loop of a runner: it registers, goes round until something ends it, and writes a log line for what went wrong on the way.
 
 use std::collections::BTreeSet;
+use std::fmt::Display;
 
 use wire::flow::AttemptRef;
 use wire::{Refusal, Time};
@@ -31,11 +32,11 @@ pub enum Word {
 pub enum Finished {
     /// Its caller had it retire, and the program took its `retire`.
     Retired,
-    /// Its caller had it retire, and nothing answered its `retire`: the program may take it for its pool's active one until another registers.
+    /// Its caller had it retire, and its `retire` brought no answer, or a refusal that may be tried again, and is made once: the program may take it for its pool's active one until another registers.
     RetiredUnheard,
     /// Another runner is its pool's active one.
     Replaced,
-    /// The program refused one of its calls, as this says, which a person must mend: it does not call again.
+    /// The program refused one of its calls, as this says, and the refusal says that the same call would be refused again, so a person must mend it: it does not call again. A refusal that may be tried again ends no runner.
     Refused(Box<Refusal>),
 }
 
@@ -61,10 +62,10 @@ impl Runner {
                 self.tell(&outcome, &mut told);
                 match outcome.halted {
                     None => went(&outcome),
-                    Some(Halt::Unanswered(Unanswered::Away)) => Went::Amiss,
-                    Some(Halt::Unanswered(Unanswered::Refused(refusal))) => {
-                        return Finished::Refused(refusal);
-                    }
+                    Some(Halt::Unanswered(why)) => match self.unanswered(why) {
+                        Ok(went) => went,
+                        Err(refusal) => return Finished::Refused(refusal),
+                    },
                     Some(Halt::Retire) => return Finished::Replaced,
                 }
             } else {
@@ -73,11 +74,10 @@ impl Runner {
                         registered = true;
                         Went::Well
                     }
-                    Err(Unanswered::Away) => {
-                        self.tell_away();
-                        Went::Amiss
-                    }
-                    Err(Unanswered::Refused(refusal)) => return Finished::Refused(refusal),
+                    Err(why) => match self.unanswered(why) {
+                        Ok(went) => went,
+                        Err(refusal) => return Finished::Refused(refusal),
+                    },
                 }
             };
             match rest(went) {
@@ -86,6 +86,9 @@ impl Runner {
                     return match calls.retire(&self.retire_call()) {
                         Ok(_) => Finished::Retired,
                         Err(Unanswered::Away) => Finished::RetiredUnheard,
+                        Err(Unanswered::Refused(refusal)) if refusal.retryable() => {
+                            Finished::RetiredUnheard
+                        }
                         Err(Unanswered::Refused(refusal)) => Finished::Refused(refusal),
                     };
                 }
@@ -93,7 +96,19 @@ impl Runner {
         }
     }
 
-    /// Writes the log lines of what went wrong in a round that came to `outcome`, but a refusal, which the loop hands on, and an attempt of `told`, which gains each that it tells of. A line says ids and codes, and never what a launcher or an order's reader said.
+    /// Returns how a call that brought no answer to act on went, having written its log line, or the refusal that ends the loop, which its caller is handed and which writes none.
+    fn unanswered(&self, why: Unanswered) -> Result<Went, Box<Refusal>> {
+        match why {
+            Unanswered::Away => self.tell_unanswered("away"),
+            Unanswered::Refused(refusal) if refusal.retryable() => {
+                self.tell_unanswered(refusal.code());
+            }
+            Unanswered::Refused(refusal) => return Err(refusal),
+        }
+        Ok(Went::Amiss)
+    }
+
+    /// Writes the log lines of what went wrong in a round that came to `outcome`, but why it halted, and an attempt of `told`, which gains each that it tells of. A line says ids and codes, and never what a launcher or an order's reader said.
     fn tell(&self, outcome: &Outcome, told: &mut BTreeSet<AttemptRef>) {
         if outcome.unlisted.is_some() {
             tracing::warn!(
@@ -138,20 +153,16 @@ impl Runner {
                 code = unstarted.why.code()
             );
         }
-        match &outcome.halted {
-            Some(Halt::Unanswered(Unanswered::Away)) => self.tell_away(),
-            None | Some(Halt::Unanswered(Unanswered::Refused(_)) | Halt::Retire) => {}
-        }
     }
 
-    /// Writes the log line of a call that nothing answered.
-    fn tell_away(&self) {
+    /// Writes the log line of a call that brought no answer to act on, by its `code`: `away`, or a refusal's own.
+    fn tell_unanswered(&self, code: impl Display) {
         tracing::warn!(
             event = "runner.call",
             outcome = "failed",
             org = %self.org,
             pool = %self.pool,
-            code = "away"
+            code = %code
         );
     }
 }
