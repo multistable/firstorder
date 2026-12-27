@@ -83,7 +83,7 @@ const LIMIT: Duration = Duration::from_millis(500);
 
 /// A role's limit ends its transaction that runs past it, which keeps nothing, and binds no transaction that ends inside it, nor one of the migrations' database role.
 ///
-/// Scenario: a role that the test names is given a limit of 500 ms on each of its transactions. One of them writes the row 1 and is finished at once. A transaction of the migrations' database role writes the row 2 and stays open, while another of the named role writes the row 3, sleeps on the server for 2 s, and is finished; then the open one is finished. It began before the one that the server ended and ended after it, so it ran past the same limit.
+/// Scenario: a role that the test names is given a limit of 500 ms on each of its transactions. One of them writes the row 1 and is finished at once. A transaction of the migrations' database role, on a connection opened after the limit was set, since one opened before would keep none whatever its role was given, writes the row 2 and stays open, while another of the named role writes the row 3, sleeps on the server for 2 s, and is finished; then the open one is finished. It began before the one that the server ended and ended after it, so it ran past the same limit.
 ///
 /// Expected behavior:
 /// - the first is kept;
@@ -103,9 +103,13 @@ async fn a_roles_limit_ends_its_transaction_that_runs_past_it_and_no_other() {
     .await
     .unwrap();
     let limited = test.as_role_within(role, LIMIT).await.unwrap().unwrap();
+    let own = test
+        .connected(NonZeroU32::MIN, TestDatabase::TIMEOUTS)
+        .await
+        .unwrap();
 
     let inside = marked(&limited, 1).await.finish().await;
-    let open = marked(test.database(), 2).await;
+    let open = marked(&own, 2).await;
     let mut past = marked(&limited, 3).await;
     let slept = sqlx::query("SELECT pg_sleep(2)")
         .execute(past.connection())
