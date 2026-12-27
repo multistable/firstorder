@@ -12,7 +12,7 @@ pub(crate) const KEY: u16 = 50;
 pub(crate) const BOARD: u16 = 100;
 /// A card's lock, its key the card's id as [`card`] writes it.
 pub(crate) const CARD: u16 = 200;
-/// Reading the unit's time, which comes after its locks. It has no key.
+/// Reading the unit's time, which comes after the locks above and before those below. It has no key.
 pub(crate) const TIME: u16 = 900;
 /// The organisation's newest arrival, which a unit that keeps arrivals locks. It has no key.
 pub(crate) const ARRIVALS: u16 = 950;

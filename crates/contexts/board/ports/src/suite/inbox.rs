@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the inbox: an arrival is kept once, whenever it is told again; each organisation's are numbered from 1 with none left out, one unit after another; they are read in order and taken once; one whose unit was dropped stands whole; the cell's side reads each organisation's newest; and a call out of order, or in another organisation's unit, is misused.
+//! The clauses of the inbox: an arrival is kept once, whenever it is told again; each organisation's are numbered from 1 with none left out, one unit after another; they are read in order and taken once; one taken in a unit that was dropped stands whole; the cell's side reads each organisation's newest; and a call out of order, or in another organisation's unit, is misused.
 
 use std::num::NonZeroU32;
 
@@ -213,7 +213,7 @@ pub async fn arrivals_are_read_in_order_and_each_is_taken_once<S: Stores>(stores
     assert_eq!(left, numbered(&[(2, "card 2")]));
 }
 
-/// An arrival whose unit was dropped stands whole, as one that no unit took, and those after it are read and taken past it.
+/// An arrival taken in a unit that was dropped stands whole, as one that no unit took, and those after it are read and taken past it.
 ///
 /// Scenario: a unit of `acme` keeps the claims of the cards 1 and 2. A unit takes the arrival 1 and is dropped; the first arrival is read; the first past it is read, and taken in a unit that finishes; then the first arrival is read once more, and the first past it.
 ///

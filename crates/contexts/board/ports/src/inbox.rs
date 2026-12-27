@@ -38,7 +38,7 @@ pub trait Inbox: Store {
         past: Option<ArrivalNumber>,
     ) -> impl Future<Output = Result<(Self::Unit, Option<KeptArrival>), Failure>> + Send;
 
-    /// Marks the arrival numbered `number` taken at the unit's time, and empties its body: the inbox keeps its number, its kind and its key, so that the same thing told again is still known. A unit that is dropped leaves it whole.
+    /// Marks the arrival numbered `number` taken at the unit's time, and empties its body: the inbox keeps its number, its kind, its key, its trace and that time, so that the same thing told again is still known. A unit that is dropped leaves it whole.
     ///
     /// # Errors
     ///

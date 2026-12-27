@@ -61,7 +61,7 @@ async fn a_taken_arrival_keeps_its_key_and_its_time_and_loses_its_body() {
     );
 }
 
-/// Of the inbox, the callers' database role reads which keys it holds, and nothing else, and marks no arrival taken; the platform's keeps no arrival, changes none but as a taking does, and moves no organisation's newest number, bound to the organisation or to none.
+/// Of the inbox, the callers' database role reads which keys it holds, and nothing else, and marks no arrival taken; the platform's keeps no arrival, changes of one its body and its time alone, and moves no organisation's newest number, bound to the organisation or to none.
 ///
 /// Scenario: an arrival is kept in `acme`'s inbox. In transactions bound to `acme`, the callers' role reads the keys, then each other column of the inbox, a row whole, keeps a row as taken already, empties a body and deletes the row; the platform's keeps a row, changes a key and a number, deletes the row, and makes and moves a newest number, which it moves again bound to none. Bound to none, the platform's counts the rows of the inbox.
 ///

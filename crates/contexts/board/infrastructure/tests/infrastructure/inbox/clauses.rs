@@ -111,7 +111,7 @@ async fn arrivals_are_read_in_order_and_each_is_taken_once_as_the_migrations_dat
     empty.remove().await.unwrap();
 }
 
-/// An arrival whose unit was dropped stands whole, and those after it are taken past it.
+/// An arrival taken in a unit that was dropped stands whole, and those after it are taken past it.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the callers' database role, and arrivals taken as the platform's.
 ///
@@ -124,7 +124,7 @@ async fn an_arrival_whose_unit_was_dropped_stands_and_the_next_is_taken_past_it(
     empty.remove().await.unwrap();
 }
 
-/// An arrival whose unit was dropped stands whole, and those after it are taken past it: by the store's own statements, as the migrations' database role runs them, which no row rule binds.
+/// An arrival taken in a unit that was dropped stands whole, and those after it are taken past it: by the store's own statements, as the migrations' database role runs them, which no row rule binds.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
 ///

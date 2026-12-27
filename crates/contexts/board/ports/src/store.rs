@@ -97,7 +97,7 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Vec<Entry>), Failure>> + Send;
 
-    /// Returns the unit's time, read from the store's clock at the first call, the database's or one that a test fixed, which comes after the unit's locks and before the head, since [`Store::append`] needs the time before it locks the head. A later call answers the same time, before the head or after it.
+    /// Returns the unit's time, read from the store's clock at the first call, the database's or one that a test fixed, which comes after the unit's other locks and before the organisation's newest arrival, an arrival that the unit takes and the head, since [`Inbox::take_arrival`](crate::Inbox::take_arrival) and [`Store::append`] need the time before they lock. A later call answers the same time, wherever it comes.
     ///
     /// # Errors
     ///

@@ -33,10 +33,12 @@ CREATE TABLE arrivals (
 ALTER TABLE inbox ENABLE ROW LEVEL SECURITY;
 ALTER TABLE arrivals ENABLE ROW LEVEL SECURITY;
 
--- The callers' database role keeps arrivals, and reads of the inbox only which keys it
--- holds, which is what tells a repeat: never a body, nor a row as one already taken. The
--- platform's reads the arrivals and takes them, keeps none and moves no number; bound to no
--- organisation, it reads each organisation's newest number, a number alone, and no row of
+-- The callers' database role keeps arrivals, never one as already taken, and reads of the
+-- inbox only which keys it holds, which is what tells a repeat, and never a body. It reads
+-- its organisation's newest number, makes it and moves it on. The platform's reads the
+-- arrivals and takes them, for which it may change an arrival's body and its time and no
+-- other column; it keeps none and moves no number. Bound to an organisation it reads that
+-- one's newest number, and bound to none each organisation's, a number alone, and no row of
 -- the inbox. Neither deletes a row.
 DO $$
 DECLARE

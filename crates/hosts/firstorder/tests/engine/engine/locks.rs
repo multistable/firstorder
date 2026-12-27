@@ -234,9 +234,7 @@ fn arrival() -> Arrival {
 
 /// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
 ///
-/// The time before the head, `now` before `append`, is held by the whole unit alone: turned round, `append` is `Misused` for the time that it lacks, whatever the order.
-///
-/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, but `now` and `append`, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card 1, the grants and the tokens, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card 1, the grants and the tokens, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;
@@ -249,9 +247,7 @@ async fn the_three_stores_take_a_units_locks_in_one_order() {
     let mut faults = Vec::new();
     for pair in ORDER.windows(2) {
         let (earlier, later) = (&pair[0], &pair[1]);
-        if !later.needs.contains(&earlier.call) {
-            faults.extend(stores.turned_round(earlier, later).await.err());
-        }
+        faults.extend(stores.turned_round(earlier, later).await.err());
     }
     match stores.unit(ORDER.iter()).await {
         Ok(unit) => stores.board.finish(unit).await.unwrap(),
