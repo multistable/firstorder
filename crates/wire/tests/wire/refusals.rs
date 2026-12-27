@@ -330,6 +330,23 @@ fn a_refusal_of_a_newer_code_reads_and_is_written_back_as_it_came() {
     );
 }
 
+/// A refusal's code is printed as it is published, so that a log line says it as a caller reads it.
+///
+/// Scenario: the code of a refusal of each code, and of one of the code `overdrawn`, which this program does not know, is printed.
+///
+/// Expected behavior:
+/// - each is the text that the table gives it, and the last is `overdrawn`.
+#[test]
+fn a_code_is_printed_as_it_is_published() {
+    for (code, written, _) in CODES {
+        assert_eq!(Refusal::new(*code, "m").code().to_string(), *written);
+    }
+    let newer = json!({"code": "overdrawn", "message": "m", "retryable": true});
+    let newer = serde_json::from_value::<Refusal>(newer).unwrap();
+
+    assert_eq!(newer.code().to_string(), "overdrawn");
+}
+
 /// Each contract that holds a refusal refers to the contract of a refusal for the refusal, its code and its class, and holds none of the three itself, so that a code is written in one contract.
 ///
 /// Scenario: the definitions `Refusal`, `Code` and `Class` of each contract that the crate writes, but the refusal's own, are read.
@@ -379,6 +396,9 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/card-view.json",
             "contracts/committed.json",
             "contracts/doctor-replay.json",
+            "contracts/migrate.json",
+            "contracts/org-create.json",
+            "contracts/org-list.json",
             "contracts/settings.json",
         ]
     );

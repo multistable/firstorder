@@ -9,7 +9,7 @@ use landing_application::Landing;
 use pg::Database;
 use wire::access::OrganisationId;
 
-use super::first_token::drawn;
+use crate::machine::drawn;
 
 /// The engine's value that the program runs: its use cases on the program's database.
 pub(super) type Engine = CellParts<PostgresCell, flow_infrastructure::PostgresCell, Organisations>;

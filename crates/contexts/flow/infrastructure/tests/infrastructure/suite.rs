@@ -297,6 +297,19 @@ async fn the_engine_has_a_place_of_its_own_in_each_organisation() {
     empty.remove().await.unwrap();
 }
 
+/// The engine's place in an organisation that a unit makes is there before any line, and is none until its first move.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role, as which an organisation is made.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_place_made_before_any_line_is_none_until_its_first_move() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::a_place_made_before_any_line_is_none_until_its_first_move(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// The engine has a place of its own in each organisation's log, by the store's own statements, as the migrations' database role reads them, which no row rule binds, so that the store's own filters are what keeps the organisations apart.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.

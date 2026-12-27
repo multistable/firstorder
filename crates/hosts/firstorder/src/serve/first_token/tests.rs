@@ -14,7 +14,7 @@ use access_domain::Email;
 use access_ports::Found;
 use board_infrastructure::PostgresStore;
 use cli::Refused;
-use pg::{Address, TestDatabase, Timeouts};
+use pg::{Address, DatabaseRoles, TestDatabase, Timeouts};
 use wire::access::Role;
 use wire::policy::{self, People};
 use wire::{Code, Credentials, Sample};
@@ -23,7 +23,8 @@ use self::lossy::{Ends, Lossy};
 use super::given;
 use crate::database::local;
 use crate::refused::parts;
-use crate::serve::migrated;
+use crate::serve::COMMAND;
+use crate::tables;
 
 /// What a test found once the first token was asked for.
 struct Asked {
@@ -47,7 +48,15 @@ async fn asked(people: &People, ends: Ends) -> Asked {
     .await
     .unwrap();
     let address = Address::read("postgresql://firstorder@localhost/firstorder").unwrap();
-    migrated(test.database(), &address).await.ok().unwrap();
+    let role = test.database().role();
+    let roles = DatabaseRoles {
+        callers: &role,
+        platform: &role,
+    };
+    tables::migrated(test.database(), roles, &address, COMMAND)
+        .await
+        .ok()
+        .unwrap();
     let place = std::env::temp_dir().join(format!("firstorder-first-token-{}", test.name()));
     fs::create_dir_all(&place).unwrap();
     let path = place.join("credentials.toml");

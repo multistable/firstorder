@@ -2,29 +2,36 @@
 //! Which work orders a runner starts an attempt from, and that each is handed on as it came.
 
 use firstorder_runner::testing::{Act, LauncherInMemory, ProgramOfAPool};
-use firstorder_runner::{Next, Unstarted, WhyUnstarted};
+use firstorder_runner::{Outcome, Unstarted, WhyUnstarted};
 use serde_json::{Value, json};
 use wire::board::CardId;
-use wire::flow::HandedClaim;
+use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss};
 
-use crate::made::{attempt, claim, claim_with, last_time, runner};
+use crate::made::{attempt, claim, claim_with, last_time, returns, runner};
 
-/// Returns what a call came to, and what the launcher did, where card 1's attempt is handed out as `odd` beside card 2's, whose order can be used.
-fn beside_a_good_one(odd: HandedClaim) -> (Next, Vec<Act>) {
+/// What a round came to, what it handed back, and what the launcher did.
+type Round = (Outcome, Vec<(AttemptRef, ReturnedLoss)>, Vec<Act>);
+
+/// Returns the round where card 1's attempt is handed out as `odd` beside card 2's, whose order can be used.
+fn beside_a_good_one(odd: HandedClaim) -> Round {
     let program = ProgramOfAPool::new(runner().id);
     let launcher = LauncherInMemory::default();
     program.offer(odd);
     program.offer(claim(2));
 
-    let outcome = runner().claim(&program, &launcher, last_time);
+    let outcome = runner().round(&program, &launcher, last_time);
 
-    (outcome.next, launcher.acts())
+    (outcome, returns(&program), launcher.acts())
 }
 
-/// Returns that card 1's attempt alone was not started, as an outcome says it.
-fn unstarted(why: WhyUnstarted) -> Next {
+/// Returns the round that did `acts`, and in which card 1's attempt alone was not started, for `why`, and was returned as never started.
+fn unstarted(why: WhyUnstarted, acts: Vec<Act>) -> Round {
     let attempt = attempt(1);
-    Next::Acted(vec![Unstarted { attempt, why }])
+    let outcome = Outcome {
+        unstarted: vec![Unstarted { attempt, why }],
+        ..Outcome::default()
+    };
+    (outcome, vec![(attempt, ReturnedLoss::NeverStarted)], acts)
 }
 
 /// A work order that names another attempt, another organisation or another pool than its claim's costs its own claim alone.
@@ -32,7 +39,7 @@ fn unstarted(why: WhyUnstarted) -> Next {
 /// Scenario: card 1's attempt is handed out beside card 2's, five times, each time with a work order that differs in one name: its card, its turn, its attempt, its organisation and its pool.
 ///
 /// Expected behavior:
-/// - each time, card 1's attempt is left to return, for another attempt or another pool as the order's name says, and card 2's is started.
+/// - each time, card 1's attempt is returned as never started, for another attempt or another pool as the order's name says, and card 2's is started.
 #[test]
 fn an_order_for_another_attempt_or_pool_costs_its_claim_alone() {
     let cases: [(&str, Value, WhyUnstarted); 5] = [
@@ -52,7 +59,7 @@ fn an_order_for_another_attempt_or_pool_costs_its_claim_alone() {
 
         assert_eq!(
             beside_a_good_one(odd),
-            (unstarted(why), vec![Act::Started(claim(2))]),
+            unstarted(why, vec![Act::Started(claim(2))]),
             "{field}"
         );
     }
@@ -63,7 +70,7 @@ fn an_order_for_another_attempt_or_pool_costs_its_claim_alone() {
 /// Scenario: card 1's attempt is handed out beside card 2's, with a work order of the shape 2.
 ///
 /// Expected behavior:
-/// - card 1's attempt is left to return, with the sentence of the order's reader, which names both shapes, and card 2's is started.
+/// - card 1's attempt is returned as never started, with the sentence of the order's reader, which names both shapes, and card 2's is started.
 #[test]
 fn an_order_of_another_shape_costs_its_claim_alone() {
     let odd = claim_with(1, |order| order["v"] = json!(2));
@@ -74,7 +81,7 @@ fn an_order_of_another_shape_costs_its_claim_alone() {
     );
     assert_eq!(
         beside_a_good_one(odd),
-        (unstarted(why), vec![Act::Started(claim(2))])
+        unstarted(why, vec![Act::Started(claim(2))])
     );
 }
 
@@ -84,51 +91,53 @@ fn an_order_of_another_shape_costs_its_claim_alone() {
 ///
 /// Expected behavior:
 /// - at the last time, it is started;
-/// - a second after, it is left to return, as too late.
+/// - a second after, it is returned as never started, since it is too late.
 #[test]
 fn an_attempt_is_started_until_its_orders_last_time_and_never_after() {
     let handed_after = |seconds: u32| {
         let program = ProgramOfAPool::new(runner().id);
         let launcher = LauncherInMemory::default();
         program.offer(claim(1));
-        let outcome = runner().claim(&program, &launcher, || last_time().plus_seconds(seconds));
-        (outcome.next, launcher.acts())
+        let outcome = runner().round(&program, &launcher, || last_time().plus_seconds(seconds));
+        (outcome, returns(&program), launcher.acts())
     };
 
     assert_eq!(
         handed_after(0),
-        (Next::Acted(Vec::new()), vec![Act::Started(claim(1))])
+        (Outcome::default(), Vec::new(), vec![Act::Started(claim(1))])
     );
     assert_eq!(
         handed_after(1),
-        (unstarted(WhyUnstarted::TooLate), Vec::new())
+        unstarted(WhyUnstarted::TooLate, Vec::new())
     );
 }
 
 /// Whether an order's last time has passed is asked as its attempt is to be started, not before what came first was removed.
 ///
-/// Scenario: a pool holds card 2's attempt, which is stopped, and card 1's is offered; the runner calls at the last time of card 1's order, and to remove card 2's attempt takes a second.
+/// Scenario: a pool holds card 2's attempt, which is stopped, and card 1's is offered; the runner goes round at the last time of card 1's order, and to remove card 2's attempt takes a second.
 ///
 /// Expected behavior:
-/// - card 2's attempt is removed, and card 1's is left to return, as too late.
+/// - card 2's attempt is removed, and card 1's is returned as never started, since it is too late.
 #[test]
 fn the_time_is_asked_as_an_attempt_is_to_be_started() {
     let program = ProgramOfAPool::new(runner().id);
     let launcher = LauncherInMemory::default();
     program.offer(claim(2));
-    let _ = runner().claim(&program, &launcher, last_time);
+    let _ = runner().round(&program, &launcher, last_time);
     program.stop(attempt(2));
     program.offer(claim(1));
 
-    let outcome = runner().claim(&program, &launcher, || {
+    let outcome = runner().round(&program, &launcher, || {
         let removed = launcher.acts().contains(&Act::Removed(attempt(2)));
         last_time().plus_seconds(u32::from(removed))
     });
 
-    assert_eq!(outcome.next, unstarted(WhyUnstarted::TooLate));
     assert_eq!(
-        launcher.acts(),
-        [Act::Started(claim(2)), Act::Removed(attempt(2))]
+        (outcome, returns(&program), launcher.acts()),
+        unstarted(
+            WhyUnstarted::TooLate,
+            vec![Act::Started(claim(2)), Act::Removed(attempt(2))]
+        )
     );
 }
 
@@ -146,7 +155,7 @@ fn the_launcher_is_handed_the_order_as_it_came() {
     let came = serde_json::to_string(&newer.work_order).unwrap();
     program.offer(newer);
 
-    let _ = runner().claim(&program, &launcher, last_time);
+    let _ = runner().round(&program, &launcher, last_time);
 
     let handed: Vec<String> = launcher
         .acts()

@@ -11,6 +11,18 @@ const RELEASE: &str = "17.11.0";
 /// Where the maker's releases stand, each under its own name.
 const RELEASES: &str = "https://github.com/theseus-rs/postgresql-binaries/releases/download";
 
+/// Returns Postgres's own version of the builds, as `17.11`.
+pub(crate) fn version() -> &'static str {
+    RELEASE
+        .rsplit_once('.')
+        .map_or(RELEASE, |(version, _)| version)
+}
+
+/// Returns the major version of the builds, as `17`: the one whose servers read a data folder that another of them wrote.
+pub(crate) fn major() -> &'static str {
+    RELEASE.split_once('.').map_or(RELEASE, |(major, _)| major)
+}
+
 /// Returns the archive of the build for `platform`.
 pub(crate) fn pinned(platform: Platform) -> Archive {
     let (target, size, digest) = match (platform.system, platform.processor) {

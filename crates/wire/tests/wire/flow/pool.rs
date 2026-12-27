@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The call `claim` of a pool against `contracts/pool-runner.json`: what it takes and answers goes through its definition and back as it was; an order that cannot be read costs its own claim alone; every message about an attempt names its card, its turn and its attempt; and each type reads only what its definition admits.
+//! The four calls of a pool against `contracts/pool-runner.json`: what each takes and answers goes through its definition and back as it was; an order that cannot be read costs its own claim alone; every message about an attempt names its card, its turn and its attempt; and each type reads only what its definition admits.
 
 use std::fmt::Debug;
 
 use firstorder_wire::Sample;
 use firstorder_wire::board::CardId;
 use firstorder_wire::flow::{
-    AttemptNumber, AttemptRef, AttemptToken, ClaimAnswer, ClaimCall, Claims, TurnNumber, WorkOrder,
+    Acknowledged, AttemptNumber, AttemptRef, AttemptToken, ClaimAnswer, ClaimCall, Claims,
+    RegisterCall, RetireCall, ReturnAnswer, ReturnCall, TurnNumber, WorkOrder,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -66,6 +67,70 @@ fn what_a_claim_takes_and_answers_goes_through_its_definition_and_back() {
 
     assert_eq!(through::<ClaimCall>("ClaimCall"), [both, both]);
     assert_eq!(through::<ClaimAnswer>("ClaimAnswer"), [both, both, both]);
+}
+
+/// What `register`, `return` and `retire` take and answer goes through its definition and back as it was.
+///
+/// Scenario: each sample of what the three take, and of the two answers that they are given, is written, held to the definition of its type, and read back; and the four returns are asked how they say that their attempt was lost.
+///
+/// Expected behavior:
+/// - each definition admits each of its samples, and each reads back as it was: one `register`, one `retire`, one return for each of the four ways, the answer that a call was taken, and, of a return, that one and the one that tells its caller to retire;
+/// - the four ways are written `never_started`, `crashed`, `preempted` and `unreachable`.
+#[test]
+fn what_the_other_calls_take_and_answer_goes_through_its_definition_and_back() {
+    let both = (true, true);
+
+    assert_eq!(through::<RegisterCall>("RegisterCall"), [both]);
+    assert_eq!(through::<ReturnCall>("ReturnCall"), [both; 4]);
+    assert_eq!(through::<RetireCall>("RetireCall"), [both]);
+    assert_eq!(through::<Acknowledged>("Acknowledged"), [both]);
+    assert_eq!(through::<ReturnAnswer>("ReturnAnswer"), [both; 2]);
+    let ways: Vec<Value> = ReturnCall::samples()
+        .iter()
+        .map(|call| serde_json::to_value(call.how).unwrap())
+        .collect();
+    assert_eq!(
+        ways,
+        ["never_started", "crashed", "preempted", "unreachable"]
+    );
+}
+
+/// The answer that a call was taken is never read from one that says `retire`, and an answer that holds what its reader does not know is read all the same.
+///
+/// Scenario: an answer that holds nothing, one that holds a field that no reader knows, and three that hold `retire`, true, false and null, are each held to the definition of the answer that a call was taken, and read as it; and then as what `return` answers.
+///
+/// Expected behavior:
+/// - the first two are admitted by both definitions, and read as taken by both types;
+/// - none of the three that hold `retire` is admitted, or read, as the answer that a call was taken;
+/// - as what `return` answers, the one that is true is admitted and reads as the answer to retire, and the other two are neither admitted nor read.
+#[test]
+fn an_answer_that_says_retire_is_never_taken_for_an_acknowledgement() {
+    let [taken, returned] =
+        ["Acknowledged", "ReturnAnswer"].map(|name| definition(&schema(POOL_RUNNER), name));
+    let read = |value: &Value| serde_json::from_value::<Acknowledged>(value.clone()).ok();
+    let read_returned = |value: &Value| serde_json::from_value::<ReturnAnswer>(value.clone()).ok();
+
+    for value in [json!({}), json!({"later": 1})] {
+        assert!(
+            admits(&taken, &value) && admits(&returned, &value),
+            "{value}"
+        );
+        assert_eq!(read(&value), Some(Acknowledged::default()), "{value}");
+        assert_eq!(
+            read_returned(&value),
+            Some(ReturnAnswer::samples()[0]),
+            "{value}"
+        );
+    }
+    for retire in [json!(true), json!(false), json!(null)] {
+        let value = json!({"retire": retire});
+        let to_retire = (retire == json!(true)).then(|| ReturnAnswer::samples()[1]);
+
+        assert!(!admits(&taken, &value), "{value}");
+        assert_eq!(read(&value), None, "{value}");
+        assert_eq!(admits(&returned, &value), to_retire.is_some(), "{value}");
+        assert_eq!(read_returned(&value), to_retire, "{value}");
+    }
 }
 
 /// A work order that its reader cannot read costs its own claim alone: the attempts to remove and the other claims of the same answer are read all the same.
@@ -167,7 +232,7 @@ fn referring(node: &Value, name: &str, path: &str) -> Vec<String> {
 /// Scenario: each definition of the pool's calls and of a work order that has a field `attempt` is asked which of `card`, `turn` and `attempt` it requires, and where each refers to an earlier attempt, which names no card; then the first attempts of two cards' first turns are written.
 ///
 /// Expected behavior:
-/// - an attempt's reference, a claim handed out and a work order each require all three; an earlier attempt requires its turn and its attempt alone, and no other definition has the field;
+/// - an attempt's reference, a claim handed out, a return and a work order each require all three; an earlier attempt requires its turn and its attempt alone, and no other definition has the field;
 /// - an earlier attempt is referred to only by a work order's session, whose card is the order's, and by nothing of the pool's calls;
 /// - the two attempts are written as two values.
 #[test]
@@ -181,6 +246,7 @@ fn every_message_about_an_attempt_names_its_card_its_turn_and_its_attempt() {
         [
             ("AttemptRef".to_owned(), all.clone()),
             ("HandedClaim".to_owned(), all.clone()),
+            ("ReturnCall".to_owned(), all.clone()),
         ]
     );
     assert_eq!(

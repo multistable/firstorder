@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The engine looks at a card before it reads its pulls: which of its links are due a read, and the store's time, in a unit of their own, so that the forge is asked outside any unit.
 
-use board_application::{Card, Read, Store, begin, finish, lines, lock, now};
+use board_application::{Card, Locking, Read, Store, begin, finish, lines, lock_if_free, now};
 use flow_domain::{Run, due_a_read, fold};
 use landing_application::Asking;
 use wire::Time;
@@ -23,29 +23,35 @@ pub struct Look {
 pub enum Reading {
     /// The reading of the links that the look found due a read.
     Read(Asking),
-    /// The card was not read, and may be read at `until`, the end of the forge's rest, or at once where none: at its look no link of it was due a read, or the beat's reads were spent.
+    /// The card was not read, and may be read at `until`, the end of the forge's rest, or at once where none: at its look no link of it was found due a read, since none was or since another unit held its lock, or the beat's reads were spent.
     Unread {
         /// When the card may be read.
         until: Option<Time>,
     },
 }
 
-/// Looks at `card` in a unit of its own, which writes nothing: locks it, folds every line of it into its run, and answers its live links of the kind `pull` whose pull is due a read, as [`due_a_read`] says, and the unit's time. A card that the board does not hold, or that holds a line of a newer program's, has none.
+/// Looks at `card` in a unit of its own, which writes nothing: locks it where no other unit holds its lock, folds every line of it into its run, and answers its live links of the kind `pull` whose pull is due a read, as [`due_a_read`] says, and the unit's time. It answers no link of a card that the board does not hold, of one that holds a line of a newer program's, and of one whose lock another unit holds, for which it never waits: the advance that follows passes that card over where it is still so.
 ///
 /// # Errors
 ///
 /// [`Failure::Board`] where the board's store fails.
 pub async fn look<B: Store>(board: &B, card: CardId) -> Result<Look, Failure> {
     let unit = begin(board).await.map_err(Failure::Board)?;
-    let (unit, read) = lock(board, unit, card).await.map_err(Failure::Board)?;
-    let (unit, entries) = lines(board, unit, card).await.map_err(Failure::Board)?;
+    let locking = lock_if_free(board, unit, card)
+        .await
+        .map_err(Failure::Board)?;
+    let (unit, links) = match locking {
+        Locking::Locked(unit, Read::Card(held)) => {
+            let (unit, entries) = lines(board, unit, card).await.map_err(Failure::Board)?;
+            let run = entries.iter().fold(Run::default(), fold);
+            (unit, due_links(&held, &run).cloned().collect())
+        }
+        Locking::Locked(unit, Read::Newer { kind: _, v: _ })
+        | Locking::Elsewhere(unit)
+        | Locking::NoCard(unit) => (unit, Vec::new()),
+    };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     finish(board, unit).await.map_err(Failure::Board)?;
-    let run = entries.iter().fold(Run::default(), fold);
-    let links = match read {
-        Some(Read::Card(card)) => due_links(&card, &run).cloned().collect(),
-        Some(Read::Newer { kind: _, v: _ }) | None => Vec::new(),
-    };
     Ok(Look { links, at })
 }
 
