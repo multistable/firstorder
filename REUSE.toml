@@ -60,6 +60,7 @@ path = [
     "typescript/firstorder/generate.ts",
     "typescript/firstorder/package.json",
     "typescript/firstorder/pnpm-workspace.yaml",
+    "typescript/firstorder/references.ts",
     "typescript/firstorder/tests/**",
     "typescript/firstorder/tsconfig.json",
 ]
