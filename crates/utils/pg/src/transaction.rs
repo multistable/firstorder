@@ -4,8 +4,13 @@
 use std::collections::BTreeSet;
 
 use sqlx::{AssertSqlSafe, PgConnection, Postgres};
+use tracing::Instrument as _;
 
 use crate::{Bound, Failure, Key};
+
+mod span;
+
+pub(crate) use span::TransactionSpan;
 
 /// How much of what other transactions keep while it runs a transaction sees, as [`Transaction::isolate`] sets it. A level enters with its first caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +25,8 @@ pub enum Isolation {
 ///
 /// It keeps two more things, in the program and not on the server, for every caller that writes in it: the order of its steps and its one time. A step is a rank and a key (of a step) that the caller names, as a lock that it takes: each comes after the last, so that callers that take their locks in one order never wait on each other. Its time is read once from the server's clock, or is the time that its database's handle fixed, as [`Database::fixed`](crate::Database::fixed) says. Each caller that writes in one transaction names this type, so what they all need of it is kept here. Neither knows whether a statement failed: after one, the steps and a time already read or fixed answer as before, and a time first asked of the server then fails, as the statements and [`Transaction::finish`] do.
 ///
+/// It is one span, the call outward to the database, which says how it ended in its field `outcome`: `kept`; `dropped`, where it was dropped unfinished; `failed`, where it could not be begun, bound or finished; or `unknown`, where its commit was asked and not answered. A statement that a caller runs on its connection has no span, so one that fails is a transaction that is `dropped`, and why is the caller's to tell.
+///
 /// Dropped unfinished, it rolls back in a task that the driver starts on the Tokio runtime: a drop outside one panics, and a lock that it held may outlive the drop by a moment, until that task has run.
 pub struct Transaction {
     /// The driver's transaction, which rolls back when it is dropped.
@@ -30,19 +37,23 @@ pub struct Transaction {
     time: Option<i64>,
     /// The key (of a database) that it is bound to: by its first statement, where a [`Bound`](crate::Bound) database began it, or by [`Transaction::bind_to`]; none until then.
     key: Option<Key>,
+    /// Its span, which was opened before it waited for its connection and closes with it.
+    span: TransactionSpan,
 }
 
 impl Transaction {
-    /// Returns the transaction that the driver began, with no step taken, and its time where its database's handle fixed one, else none read.
+    /// Returns the transaction that the driver began, in its span `span`, with no step taken, and its time where its database's handle fixed one, else none read.
     pub(crate) const fn new(
         inner: sqlx::Transaction<'static, Postgres>,
         time: Option<i64>,
+        span: TransactionSpan,
     ) -> Self {
         Self {
             inner,
             steps: BTreeSet::new(),
             time,
             key: None,
+            span,
         }
     }
 
@@ -60,14 +71,17 @@ impl Transaction {
         }
         // `SET` takes no parameter, so the key is spliced: a `Key` holds a lower-case
         // letter, then lower-case letters, digits and hyphens, and nothing else.
+        let span = self.span.span();
         sqlx::raw_sql(AssertSqlSafe(format!(
             "SET LOCAL {} = '{}'",
             Bound::SETTING,
             key.as_str()
         )))
         .execute(self.connection())
+        .instrument(span)
         .await
-        .map_err(|error| Failure::of(&error))?;
+        .map_err(|error| self.span.failed(&error))?;
+        self.span.bound(&key);
         Ok(Self {
             key: Some(key),
             ..self
@@ -165,13 +179,19 @@ impl Transaction {
     /// - Where the commit itself fails, as a deferred unique key that is already kept does: the failure, and nothing of it was kept.
     /// - [`Failure::Lost`] where the connection went during the commit, which leaves it unknown whether the transaction was kept.
     pub async fn finish(mut self) -> Result<(), Failure> {
+        let span = self.span.span();
         sqlx::raw_sql("SELECT 1")
             .execute(self.connection())
+            .instrument(span.clone())
             .await
-            .map_err(|error| Failure::of(&error))?;
+            .map_err(|error| self.span.failed(&error))?;
+        self.span.committing();
         self.inner
             .commit()
+            .instrument(span)
             .await
-            .map_err(|error| Failure::of(&error))
+            .map_err(|error| self.span.failed(&error))?;
+        self.span.kept();
+        Ok(())
     }
 }

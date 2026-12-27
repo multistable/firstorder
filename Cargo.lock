@@ -1482,9 +1482,12 @@ dependencies = [
  "proptest",
  "rcgen",
  "rustls",
+ "serde_json",
  "sqlx",
  "tokio",
  "tokio-rustls",
+ "tracing",
+ "tracing-subscriber",
  "url",
  "uuid",
 ]
