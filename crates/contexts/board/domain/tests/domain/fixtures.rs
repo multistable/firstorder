@@ -51,7 +51,7 @@ pub(crate) fn reporter() -> ActorId {
     id(3)
 }
 
-/// The owner of the board's channel `direct`, who sends nothing in any test.
+/// The owner of the board's channel `direct`, who is no engineer.
 pub(crate) fn steward() -> ActorId {
     id(40)
 }
