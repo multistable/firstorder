@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases, holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all.
+//! The engine's use cases, holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
+mod locks;
 mod organisations;
 
 use std::collections::BTreeMap;
@@ -132,14 +133,8 @@ impl Both {
             .unwrap();
         let mut lines = Vec::new();
         for _ in 0..count {
-            let card = card(self.next);
-            unit = board.lock(unit, card).await.unwrap().0;
-            let mut made = CardCreated::samples().swap_remove(0);
-            made.id = card;
-            made.board = fo();
-            made.number = NonZeroU32::new(self.next).unwrap();
-            made.from = None;
-            lines.push(line(card, Event::CardCreated(made)));
+            unit = board.lock(unit, card(self.next)).await.unwrap().0;
+            lines.push(creation(self.next));
             self.next += 1;
         }
         let (unit, _) = board.now(unit).await.unwrap();
@@ -205,6 +200,16 @@ fn fo() -> BoardId {
 /// Returns the card whose id is numbered `n`.
 fn card(n: u32) -> CardId {
     CardId::numbered(n.into())
+}
+
+/// Returns the line that creates the card whose id is numbered `n`, as the card `n` of the board `fo`.
+fn creation(n: u32) -> Line {
+    let mut made = CardCreated::samples().swap_remove(0);
+    made.id = card(n);
+    made.board = fo();
+    made.number = NonZeroU32::new(n).unwrap();
+    made.from = None;
+    line(card(n), Event::CardCreated(made))
 }
 
 /// Returns a line of `event` on `card`, by one actor through a laptop, under the policy 1.

@@ -26,3 +26,11 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 [[profile.default.overrides]]
 filter = "binary_id(firstorder::firstorder)"
 slow-timeout = { period = "30s", terminate-after = 1 }
+
+# The two tests that run two organisations' commands together and then each alone: each
+# does many commands' work, in two cases, over databases of its own, where the default is
+# sized for a test of one command. Neither waits on real time, but a machine at work
+# stretches them past the default with no fault of theirs.
+[[profile.default.overrides]]
+filter = "binary_id(firstorder-board-application::application) and test(/^commit::apart::/)"
+slow-timeout = { period = "15s", terminate-after = 1 }
