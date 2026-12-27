@@ -27,11 +27,12 @@ use crate::LauncherFailure;
 
 /// What the first process of an attempt runs, with the program and its arguments as its own arguments: none of them stands in this text. It is started with its standard output on a pipe, by whose end the launcher knows that it began, and with its standard error on `out`.
 ///
-/// It makes `words`, which says that it began, and turns its output to `out`. A part of it reads `words` and signals the group; the rest runs the program, writes the status that it exits with to `exit`, and ends whatever the program left in the group. Both outlive the word `term`, which the program may take for a request to end well; nothing of the group outlives `kill`.
+/// It makes `words`, which says that it began, and holds it open before it turns its output to `out`, since a word that is written while nothing holds the queue is lost. A part of it reads `words` and signals the group; the rest runs the program, writes the status that it exits with to `exit`, and ends whatever the program left in the group. Both outlive the word `term`, which the program may take for a request to end well; nothing of the group outlives `kill`.
 const SHELL: &str = r#"
 command -v -- "$1" >/dev/null || { echo "There is no program $1 to run." >&2; exit 1; }
 command -p mkfifo words || exit 1
-exec >&2 3<>words
+exec 3<>words
+exec >&2
 trap : TERM
 (
     trap : TERM

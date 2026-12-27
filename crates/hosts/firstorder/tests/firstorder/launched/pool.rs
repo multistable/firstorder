@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions, Permissions, TryLockError};
-use std::io::{self, BufRead as _, BufReader, ErrorKind};
+use std::io::{self, BufRead as _, BufReader, ErrorKind, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::Command;
@@ -168,11 +168,12 @@ impl PoolUnderTest for OnThisMachine {
 
     fn end(&self, attempt: AttemptRef) {
         self.settled(attempt);
-        // The program reads its queue to the end, which comes as this one writer is dropped.
+        // Opened to be read too, the queue opens at once, though the program went meanwhile.
         let end = OpenOptions::new()
+            .read(true)
             .write(true)
             .open(self.kept(attempt, "end"));
-        drop(end.unwrap());
+        end.unwrap().write_all(b"end\n").unwrap();
         self.gone(attempt);
     }
 

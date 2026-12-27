@@ -29,9 +29,12 @@ ln -f out "$kept/out"
 for queue in end child; do
     [ -p "$kept/$queue" ] || mkfifo "$kept/$queue"
 done
+# Held open before the tests are told that it began: what is written to a queue that
+# nothing holds is lost. Opened to be written too, it opens at once, and has no end.
+exec 3<>"$kept/end"
 (trap '' TERM; read -r _ <"$1/alive"; kill -KILL 0) &
 case $2 in
-    stays) trap asked=yes TERM ;;
+    stays) trap : TERM ;;
     asked | leaves) trap 'echo yes >"$kept/asked"; exit 0' TERM ;;
 esac
 echo started >>"$kept/starts"
@@ -39,17 +42,16 @@ echo started >>"$kept/starts"
 echo "$name" 1<>"$1/begun"
 case $2 in
     stays)
-        exec 3<"$kept/end"
-        # A request that comes as it reads ends the reading alone.
-        while asked=; ! read -r _ <&3 && [ -n "$asked" ]; do :; done
+        # A request that comes meanwhile ends the reading at most, which then begins again.
+        until read -r _ <&3; do :; done
         ;;
     asked)
-        cat "$kept/end" &
+        cat <&3 &
         wait $!
         ;;
     leaves)
         (trap '' TERM; echo here; exec sleep 60) >"$kept/child" 2>&1 &
-        cat "$kept/end" &
+        cat <&3 &
         wait $!
         ;;
     killed) kill -KILL $$ ;;
