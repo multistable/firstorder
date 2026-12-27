@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cards' due times, each in its organisation: made due as the engine follows the organisation's feed, kept as a step decides, and read by a time; and which organisations hold cards due, read bound to none.
+//! The cards' due times, each in its organisation: made due as the engine follows the organisation's feed, kept as a step decides, or, where the step failed, with since when it has, and read by a time; and which organisations hold cards due, read bound to none.
 
 use std::num::NonZeroU16;
 
@@ -75,7 +75,65 @@ pub(crate) async fn due_at(
     Ok((unit, due))
 }
 
-/// Keeps `due` as when `card` of the organisation `org` is next due, as the port's `keep_due` says.
+/// Returns since when the step of `card` of the organisation `org` has failed, as the port's `failing_since` says.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] before the fence; [`Failure::Corrupt`] where the time kept is past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn failing_since(
+    mut unit: Transaction,
+    org: &str,
+    card: CardId,
+) -> Result<(Transaction, Option<Time>), Failure> {
+    fenced(&unit, "`failing_since` came in a unit that was not fenced.")?;
+    let since = sqlx::query_scalar!(
+        "SELECT (extract(epoch FROM failing_since) * 1000000)::bigint FROM runs WHERE org = $1 AND card = $2",
+        org,
+        card.as_uuid()
+    )
+    .fetch_optional(unit.connection())
+    .await
+    .map_err(|error| of(&error))?
+    .flatten()
+    .map(time)
+    .transpose()?;
+    Ok((unit, since))
+}
+
+/// Keeps `since` as when the step of `card` of the organisation `org` began to fail, and `due` as when it is next due, as the port's `keep_failing` says.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] before the fence, or where `since` or `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn keep_failing(
+    mut unit: Transaction,
+    org: &str,
+    card: CardId,
+    since: Time,
+    due: Time,
+) -> Result<Transaction, Failure> {
+    fenced(&unit, "`keep_failing` came in a unit that was not fenced.")?;
+    let (since, due) = (written(since)?, written(due)?);
+    sqlx::query!(
+        "INSERT INTO runs (org, card, due_at, failing_since)
+        VALUES ($1, $2,
+            timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond',
+            timestamptz 'epoch' + $5::bigint * interval '1 second' + $6::bigint * interval '1 microsecond')
+        ON CONFLICT (org, card) DO UPDATE SET due_at = EXCLUDED.due_at, failing_since = EXCLUDED.failing_since",
+        org,
+        card.as_uuid(),
+        due.seconds,
+        due.micros,
+        since.seconds,
+        since.micros
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(unit)
+}
+
+/// Keeps `due` as when `card` of the organisation `org` is next due, and clears since when it has failed, as the port's `keep_due` says.
 ///
 /// # Errors
 ///
@@ -91,7 +149,7 @@ pub(crate) async fn keep(
     sqlx::query!(
         "INSERT INTO runs (org, card, due_at)
         VALUES ($1, $2, timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond')
-        ON CONFLICT (org, card) DO UPDATE SET due_at = EXCLUDED.due_at",
+        ON CONFLICT (org, card) DO UPDATE SET due_at = EXCLUDED.due_at, failing_since = NULL",
         org,
         card.as_uuid(),
         due.map(|due| due.seconds),
