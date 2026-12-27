@@ -212,7 +212,7 @@ jobs:
                   # Of a method perch keeps, under each rule, the probability that it holds.
                   for rule in row.keys() & {folder.name for folder in folders}:
                       broken[rule, row["method"]] = (rule, 1 - row[rule])
-          counts, turned, lost = {}, [], []
+          counts, unlike, lost = {}, [], []
           for folder in folders:
               for case in tomllib.loads((folder / "cases.toml").read_text(encoding="utf-8"))["case"]:
                   file, named, name = case["unit"].partition("::")
@@ -223,14 +223,16 @@ jobs:
                       continue
                   scope, chance = broken[folder.name, unit]
                   judged = "reported" if chance > FLOOR else "holds"
-                  count = counts.setdefault(scope, [0, 0])
+                  count = counts.setdefault(scope, {"reported": [0, 0], "holds": [0, 0]})[case["expect"]]
                   count[0] += judged == case["expect"]
                   count[1] += 1
                   if judged != case["expect"]:
-                      turned.append(f"turned: {unit} is labelled {case['expect']}, and breaks {scope} with probability {chance:.2f}: {case['why']}")
-          for scope, (kept, asked) in sorted(counts.items()):
-              print(f"{scope}: {kept} of {asked} cases judged as labelled")
-          print(*turned, *lost, sep="\n")
+                      unlike.append(f"not as labelled: {unit} is labelled {case['expect']}, and breaks {scope} with probability {chance:.2f}: {case['why']}")
+          # Apart, since a model that reports nothing judges every case that holds as labelled.
+          for scope, count in sorted(counts.items()):
+              (reported, breaks), (held, holds) = count["reported"], count["holds"]
+              print(f"{scope}: {reported} of {breaks} cases labelled reported were reported, and {held} of {holds} labelled holds held")
+          print(*unlike, *lost, sep="\n")
           sys.exit(1 if lost else 0)
           PYTHON
           if [ "$failed" = yes ]; then

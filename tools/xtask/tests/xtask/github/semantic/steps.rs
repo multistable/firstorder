@@ -307,12 +307,13 @@ const ANSWERS: [&str; 4] = [
     r#"{"type":"read","method":"tools/semantic/ONE-001/a.rs::run","ONE-001":0.2}"#,
 ];
 
-/// The cases are counted against their labels by scope: one that was not asked fails the run, and one that is judged otherwise than its label is said and fails nothing.
+/// The cases are counted against their labels by scope, those that should be reported apart from those that should hold: one that was not asked fails the run, and one that is judged otherwise than its label is said and fails nothing.
 ///
-/// Scenario: two rules: one of methods, whose two cases are a type's function that should be reported and a function that should hold; and one of files, with two scopes and a case in each, one on each side of the floor of every rule file. perch answered of each; then of the last not at all; then of the first with a failure, which has no probability; then it left no answers.
+/// Scenario: two rules: one of methods, whose two cases are a type's function that should be reported and a function that should hold; and one of files, with two scopes and a case in each, one on each side of the floor of every rule file. perch answered of each; then of the file that should be reported with a probability at the floor; then of the last not at all; then of the first with a failure, which has no probability; then it left no answers.
 ///
 /// Expected behavior:
-/// - the first exits 0 and prints nothing: it counts each scope, takes `Answer::of` for perch's `Answer.of`, takes a probability of 0.71 for a report and one of 0.7 for none, and says the one that turned, with its probability and why it is labelled so;
+/// - the first exits 0 and prints nothing: it gives each scope its two counts, takes `Answer::of` for perch's `Answer.of`, takes a probability of 0.71 for a report and one of 0.7 for none, and says the one that is not as labelled, with its probability and why it is labelled so;
+/// - the second exits 0 too: the scope of that file is said to have reported none of the one that it should, and the file is said beside the first;
 /// - the next two exit 1, with one line of error, and name the case that was not asked;
 /// - the last exits 1 with the same line;
 /// - the floor is the one that `gen` writes into a rule file.
@@ -333,12 +334,26 @@ fn the_cases_are_counted_against_their_labels() {
         (said.exit, said.out, tree.read("temp/said/tally.txt"))
     };
     let lost = "::error title=semantic::A labelled case was not asked, or the cases could not be counted: the next step prints which. It holds no landing.\n";
-    let turned = "ONE-001: 1 of 2 cases judged as labelled\nTWO-001.a: 1 of 1 cases judged as labelled\nTWO-001.b: 1 of 1 cases judged as labelled\nturned: tools/semantic/ONE-001/a.rs::run is labelled holds, and breaks ONE-001 with probability 0.80: It is.\n";
+    let scope = |name: &str, [reported, of, held, all]: [u8; 4]| {
+        format!(
+            "{name}: {reported} of {of} cases labelled reported were reported, and {held} of {all} labelled holds held\n"
+        )
+    };
+    let [one, b] = [
+        scope("ONE-001", [1, 1, 0, 1]),
+        scope("TWO-001.b", [0, 0, 1, 1]),
+    ];
+    let run = "not as labelled: tools/semantic/ONE-001/a.rs::run is labelled holds, and breaks ONE-001 with probability 0.80: It is.\n";
+    let file = "not as labelled: tools/semantic/TWO-001/a/a.rs is labelled reported, and breaks TWO-001.a with probability 0.70: It is.\n";
 
-    assert_eq!(
-        counted(&ANSWERS),
-        (Some(0), String::new(), turned.to_owned())
-    );
+    let a = scope("TWO-001.a", [1, 1, 0, 0]);
+    let tally = format!("{one}{a}{b}{run}");
+    assert_eq!(counted(&ANSWERS), (Some(0), String::new(), tally));
+    let missed = ANSWERS[0].replace("0.71", "0.7");
+    let a = scope("TWO-001.a", [0, 1, 0, 0]);
+    let tally = format!("{one}{a}{b}{run}{file}");
+    let answered = counted(&[&[&*missed], &ANSWERS[1..]].concat());
+    assert_eq!(answered, (Some(0), String::new(), tally));
     let (exit, out, tally) = counted(&ANSWERS[..3]);
     assert_eq!((exit, &*out), (Some(1), lost));
     let says = "\nnot asked: tools/semantic/ONE-001/a.rs::run\n";
