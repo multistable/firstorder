@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or the engine has no actor to act by.
+//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or the engine has no actor to act by, or a card's step panicked.
 
 use landing_application::Failed;
 use wire::Refusal;
@@ -18,6 +18,8 @@ pub enum Failure {
     Refused(Box<Refusal>),
     /// The engine has no actor to act by in an organisation: the program could draw no id for the organisation's platform's actor, which it needs where access keeps none yet.
     NoActor,
+    /// A card's step panicked: the look at it, the reading of its pulls or its advance. The engine's loop answers it, where it caught the panic; no use case does. The unit that the step held then keeps nothing.
+    Panicked,
 }
 
 impl Failure {
@@ -42,6 +44,7 @@ impl Failure {
             Self::NoSuchCard(_) => "no_such_card",
             Self::Refused(_) => "refused",
             Self::NoActor => "no_actor",
+            Self::Panicked => "panicked",
         }
     }
 }

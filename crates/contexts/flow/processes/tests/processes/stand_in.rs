@@ -55,6 +55,17 @@ pub(crate) enum Step {
     Due,
 }
 
+/// A part of a card's step that a script makes panic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// `look`.
+    Look,
+    /// `read`.
+    Read,
+    /// `advance`.
+    Advance,
+}
+
 /// The stand-in of the cell, whose organisations are those that have work, and the one that each of them gives.
 pub(crate) struct StandIn {
     /// The script, which the stand-in in each organisation shares.
@@ -93,6 +104,8 @@ struct Script {
     calls: Mutex<Vec<(Option<OrganisationId>, Call)>>,
     /// The card whose look fails, if one does.
     unlooked: Option<CardId>,
+    /// The part of a card's step that panics, with its card, if one does.
+    panicking: Option<(Part, CardId)>,
     /// The links of the kind `pull` that each card's look finds due a read; a card not here has none.
     links: BTreeMap<CardId, Vec<LinkAdded>>,
     /// The store's time that each look answers.
@@ -144,6 +157,7 @@ impl StandIn {
             failing_now: Mutex::new(None),
             calls: Mutex::new(Vec::new()),
             unlooked: None,
+            panicking: None,
             links: BTreeMap::new(),
             at: Mutex::new(at(0)),
             forge: Scripted::default(),
@@ -174,6 +188,11 @@ impl StandIn {
     /// Returns the stand-in whose look at `card` fails.
     pub(crate) fn unlooked_at(self, card: CardId) -> Self {
         self.scripted(|script| script.unlooked = Some(card))
+    }
+
+    /// Returns the stand-in in which `part` of the step of `card` panics.
+    pub(crate) fn panicking_at(self, part: Part, card: CardId) -> Self {
+        self.scripted(|script| script.panicking = Some((part, card)))
     }
 
     /// Returns the stand-in whose advance of `card` fails.
@@ -296,6 +315,14 @@ impl Script {
     fn fails(&self, step: Step) -> bool {
         *self.failing_now.lock().unwrap() == Some(step)
     }
+
+    /// Panics where `part` of the step of `card` is scripted to.
+    fn panics(&self, part: Part, card: CardId) {
+        assert!(
+            self.panicking != Some((part, card)),
+            "the script makes {part:?} of {card} panic"
+        );
+    }
 }
 
 /// The failure that a scripted call answers: the flow's store busy.
@@ -379,6 +406,7 @@ impl InOrganisation for Within {
     }
 
     fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send {
+        self.script.panics(Part::Look, card);
         if self.script.unlooked == Some(card) {
             return ready(Err(BUSY));
         }
@@ -390,7 +418,13 @@ impl InOrganisation for Within {
 
     fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a {
         let landing = Landing::new(self.script.forge.clone());
-        async move { landing.read(links).await }
+        async move {
+            let mut held = self.script.links.iter();
+            if let Some((card, _)) = held.find(|(_, held)| held.as_slice() == links) {
+                self.script.panics(Part::Read, *card);
+            }
+            landing.read(links).await
+        }
     }
 
     fn advance(
@@ -406,6 +440,7 @@ impl InOrganisation for Within {
             .lock()
             .unwrap()
             .push((card, reading.clone()));
+        self.script.panics(Part::Advance, card);
         if self.script.failing == Some(card) {
             return ready(Err(Failure::NoSuchCard(card)));
         }

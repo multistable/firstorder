@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One beat of the engine's loop: hold the lease, read which organisations have work, and in each of them in turn, within its portion of the beat, follow the log and advance each card that is due, read first where its pulls are due a read and the forge is not resting.
 
+use std::future::poll_fn;
 use std::num::NonZeroU16;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::pin::pin;
+use std::task::Poll;
 
 use flow_application::{
     Advanced, Engine, Failed, Failing, Failure, Following, InOrganisation, Lease, LeaseNumber,
@@ -62,16 +66,16 @@ pub struct Worked {
     pub rested: Option<(CardId, Failed)>,
 }
 
-/// Why a card was not advanced, and what the engine kept of it: its look or its advance failed, which keeps nothing itself, and a unit of its own then kept the failure.
+/// Why a card was not advanced, and what the engine kept of it: its look or its advance failed, or its step panicked, which keeps nothing itself, and a unit of its own then kept the failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotAdvanced {
-    /// The failure of the look or of the advance.
+    /// The failure of the look or of the advance, or that the card's step panicked.
     pub failure: Failure,
     /// What keeping it answered: since when the card has failed, and the card is tried again after as long; or that the lease is another's, which ends the beat; or the failure of the unit that was to keep it, and the card stays due as it was.
     pub kept: Result<Failing, Failure>,
 }
 
-/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations taking their portions in the order of `rotation`: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it follows the log, then advances each card due, one step each. Before each advance it looks at the card, and reads the pulls that are due a read, unless the forge rests by the look's time; a reading that the forge itself failed keeps in `rest` when the rest ends, as [`rest_until`] says, for every organisation, since they share one forge. A failed look or advance does not stop the others: it is kept in a unit of its own, so that the card is tried again later the longer it has failed, and never holds the others back for good. A failure that ends one organisation's portion does not stop the other organisations'. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] cards' readings.
+/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations taking their portions in the order of `rotation`: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it follows the log, then advances each card due, one step each. Before each advance it looks at the card, and reads the pulls that are due a read, unless the forge rests by the look's time; a reading that the forge itself failed keeps in `rest` when the rest ends, as [`rest_until`] says, for every organisation, since they share one forge. A failed look or advance, or a step that panics, does not stop the others: it is kept in a unit of its own, so that the card is tried again later the longer it has failed, and never holds the others back for good. A failure that ends one organisation's portion does not stop the other organisations'. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] cards' readings.
 ///
 /// # Errors
 ///
@@ -113,7 +117,7 @@ impl Worked {
     }
 }
 
-/// Works in `organisation` for the lease numbered `lease`, within `portion`: follows its log, then looks at each of its cards due, reads its pulls where they are due a read and the forge does not rest until `rest`, and advances it; a look or an advance that fails is kept before the next card is looked at.
+/// Works in `organisation` for the lease numbered `lease`, within `portion`: follows its log, then looks at each of its cards due, reads its pulls where they are due a read and the forge does not rest until `rest`, and advances it; a look or an advance that fails, or a step that panics, is kept before the next card is looked at.
 ///
 /// # Errors
 ///
@@ -138,8 +142,8 @@ async fn work<E: Engine>(
     };
     let mut reads = portion.reads;
     for card in due {
-        let stepped = step(&within, lease, card, rest, &mut reads, &mut worked.rested).await;
-        let answer = match stepped {
+        let step = step(&within, lease, card, rest, &mut reads, &mut worked.rested);
+        let answer = match caught(step).await {
             Ok(advanced) => Ok(advanced),
             Err(failure) => Err(NotAdvanced {
                 failure,
@@ -152,6 +156,23 @@ async fn work<E: Engine>(
         }
     }
     Ok(worked)
+}
+
+/// Returns what `step`, a card's step, answers, polled in place, with no task of its own.
+///
+/// # Errors
+///
+/// The failure of the step, as it is, or [`Failure::Panicked`] where the step panicked.
+async fn caught(
+    step: impl Future<Output = Result<Advanced, Failure>>,
+) -> Result<Advanced, Failure> {
+    let mut step = pin!(step);
+    poll_fn(|context| {
+        // A step that panicked is never polled again, and is dropped before the loop goes on, so that its unit keeps nothing. What it borrowed of the loop is plain values, each whole at every moment.
+        let polled = catch_unwind(AssertUnwindSafe(|| step.as_mut().poll(context)));
+        polled.unwrap_or(Poll::Ready(Err(Failure::Panicked)))
+    })
+    .await
 }
 
 /// Takes the step of `card` for the lease numbered `lease`: looks at it, reads its pulls where they are due a read, the forge does not rest until `rest` and `reads`, what is left of its organisation's readings, are not spent, and advances it. A reading spends one of `reads`; one that the forge itself failed is kept in `rested`, and its rest's end in `rest`.
