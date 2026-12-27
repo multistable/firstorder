@@ -4,6 +4,7 @@
 use firstorder_runner::testing::{Act, Fault, LauncherInMemory, Play, ProgramOfAPool};
 use firstorder_runner::{PoolCalls as _, Runner, Unanswered, suite};
 use proptest::prelude::*;
+use proptest::sample::Index;
 use wire::flow::{AttemptNumber, AttemptRef, RegisterCall, ReturnedLoss};
 
 use crate::made::{attempt, last_time, runner};
@@ -50,6 +51,8 @@ enum Happens {
     Ends(Which, Option<ReturnedLoss>),
     /// A new runner, which knows nothing, registers in the place of the last.
     Restarts,
+    /// The program acts on one of the calls that nothing answered and that it has not acted on yet, whichever the index says. Nothing, where there is none.
+    ActsLate(Index),
     /// The launcher fails at these from now on, and at nothing else.
     Fails(Vec<FailsAt>),
 }
@@ -59,13 +62,14 @@ fn which() -> impl Strategy<Value = Which> {
     prop_oneof![Just(Which::One), Just(Which::Two)]
 }
 
-/// Returns anything that becomes of a call: it is answered, made twice, lost, or its answer is.
+/// Returns anything that becomes of a call: it is answered, made twice, lost, or its answer is, or, more often than each other, the program is yet to act on it.
 fn play() -> impl Strategy<Value = Play> {
     prop_oneof![
-        Just(Play::Answer),
-        Just(Play::Repeat),
-        Just(Play::LoseTheAnswer),
-        Just(Play::Return(Err(Unanswered::Away))),
+        2 => Just(Play::Answer),
+        1 => Just(Play::Repeat),
+        1 => Just(Play::LoseTheAnswer),
+        1 => Just(Play::Return(Err(Unanswered::Away))),
+        3 => Just(Play::ActLate),
     ]
 }
 
@@ -84,9 +88,9 @@ fn end() -> impl Strategy<Value = Option<ReturnedLoss>> {
 fn happens() -> impl Strategy<Value = Happens> {
     let who = prop_oneof![4 => Just(Who::Active), 1 => Just(Who::Replaced)];
     let fails = prop_oneof![
-        Just(FailsAt::Reading),
-        which().prop_map(FailsAt::Starting),
-        which().prop_map(FailsAt::Removing),
+        1 => Just(FailsAt::Reading),
+        1 => which().prop_map(FailsAt::Starting),
+        3 => which().prop_map(FailsAt::Removing),
     ];
     prop_oneof![
         6 => (who, prop::collection::vec(play(), 0..4)).prop_map(|(who, plays)| Happens::Round(who, plays)),
@@ -94,7 +98,8 @@ fn happens() -> impl Strategy<Value = Happens> {
         1 => which().prop_map(Happens::Lapses),
         2 => (which(), end()).prop_map(|(which, end)| Happens::Ends(which, end)),
         1 => Just(Happens::Restarts),
-        1 => prop::collection::vec(fails, 0..3).prop_map(Happens::Fails),
+        3 => any::<Index>().prop_map(Happens::ActsLate),
+        3 => prop::collection::vec(fails, 0..3).prop_map(Happens::Fails),
     ]
 }
 
@@ -118,6 +123,8 @@ struct Model {
     count: u32,
     /// Card 1 and card 2.
     cards: [Card; 2],
+    /// Each attempt that a round started while another of its card ran.
+    beside: Vec<AttemptRef>,
 }
 
 impl Model {
@@ -137,6 +144,7 @@ impl Model {
             runners: [runner(), runner()],
             count: 1,
             cards,
+            beside: Vec::new(),
         }
     }
 
@@ -159,6 +167,8 @@ impl Model {
         match happens {
             Happens::Round(who, plays) => {
                 self.program.play(plays);
+                let running = self.running().concat();
+                let done = self.launcher.acts().len();
                 let [active, replaced] = &self.runners;
                 let runner = match who {
                     Who::Active => active,
@@ -166,6 +176,7 @@ impl Model {
                 };
                 let _ = runner.round(&self.program, &self.launcher, last_time);
                 self.program.play(Vec::new());
+                self.watch(running, done);
             }
             Happens::Stops(which) => {
                 let last = self.last(which);
@@ -185,6 +196,12 @@ impl Model {
                 self.launcher.lose(last, how);
             }
             Happens::Restarts => self.restart(),
+            Happens::ActsLate(which) => {
+                let late = self.program.late();
+                if late > 0 {
+                    self.program.act_late(which.index(late));
+                }
+            }
             Happens::Fails(at) => self.fail(at),
         }
         for card in &mut self.cards {
@@ -205,6 +222,22 @@ impl Model {
                 self.program.offer(suite::claim(next));
                 card.offered.push(next);
                 card.stopped = false;
+            }
+        }
+    }
+
+    /// Follows what the launcher did in a round, after its first `done` acts, from the attempts that ran before it, `running`, and keeps each that it started while another of its card ran.
+    fn watch(&mut self, mut running: Vec<AttemptRef>, done: usize) {
+        for act in self.launcher.acts().split_off(done) {
+            match act {
+                Act::Started(claim) => {
+                    let new = claim.attempt_ref();
+                    if running.iter().any(|one| one.card == new.card) {
+                        self.beside.push(new);
+                    }
+                    running.push(new);
+                }
+                Act::Removed(gone) => running.retain(|one| *one != gone),
             }
         }
     }
@@ -280,10 +313,10 @@ impl Model {
 proptest! {
     /// Whatever happens to a pool, and in whatever order, two attempts of one turn never run at once, and no attempt is started twice.
     ///
-    /// Scenario: two cards each have an attempt offered to a pool; then up to 60 things happen in any order: a runner goes round, each of its first calls answered, made twice, lost, or its answer lost, the last runner that registered or the one that it replaced; an attempt's turn is stopped; its claim lapses; what runs of it ends, well or lost in any way; a new runner registers in the place of the last; or the launcher begins to fail, at reading, starting or removing, or to fail no more. The program offers a card's next attempt only once the one before is gone.
+    /// Scenario: two cards each have an attempt offered to a pool; then up to 60 things happen in any order: a runner goes round, each of its first calls answered, made twice, lost, its answer lost, or left for the program to act on later, the last runner that registered or the one that it replaced; an attempt's turn is stopped; its claim lapses; what runs of it ends, well or lost in any way; a new runner registers in the place of the last; the program acts on a call that was left for later, whichever, though other calls came after it; or the launcher begins to fail, at reading, starting or removing, or to fail no more. The program offers a card's next attempt only once the one before is gone.
     ///
     /// Expected behavior:
-    /// - after each thing that happens, something runs of one attempt of each card at most, and so of one attempt of each turn;
+    /// - no round starts an attempt while another of its card runs, even for a moment, and after each thing that happens, something runs of one attempt of each card at most, and so of one attempt of each turn;
     /// - after each, no attempt was started more than once.
     #[test]
     fn no_order_of_events_runs_two_attempts_of_one_turn_at_once_or_starts_one_twice(all in prop::collection::vec(happens(), 0..60)) {
@@ -291,6 +324,7 @@ proptest! {
         for happens in all {
             let said = format!("{happens:?}");
             model.play(happens);
+            prop_assert!(model.beside.is_empty(), "{:?} was started beside another of its card by {said}", model.beside);
             for running in model.running() {
                 prop_assert!(running.len() <= 1, "{running:?} run after {said}");
             }
