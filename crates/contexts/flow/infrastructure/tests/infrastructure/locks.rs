@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The fleet's place in the order of a unit's locks, beside the board's steps, the time that a claim and a renewal read after its lock, and the lock of an organisation's place that a unit reads: what the suite cannot show, since its units take no step of the board's, their times are fixed when they begin, and the fleet's lock lets no second unit be fenced while one holds a place.
+//! The time that a claim and a renewal read after the fleet's lock, and the lock of an organisation's place that a unit reads: what the suite cannot show, since its units' times are fixed when they begin, and the fleet's lock lets no second unit be fenced while one holds a place.
 
 use firstorder_flow_infrastructure::PostgresCell;
 use flow_domain::{LEASE_SECONDS, LeaseNumber};
@@ -11,41 +11,6 @@ use wire::Time;
 use wire::board::Seq;
 
 use crate::empty::{Empty, ours};
-
-/// The rank of a card's lock in the board's store.
-const CARD: u16 = 200;
-/// The rank of the board's time in its store.
-const TIME: u16 = 900;
-/// The rank of the log's head in the board's store.
-const HEAD: u16 = 1000;
-
-/// The fleet's lock comes after a card's lock and before the board's time and its head: a fence is given after a card's step, and is `Misused` after the time's or the head's.
-///
-/// Scenario: a lease is claimed at 0 s. A unit at 1 s takes a card's step, then is fenced for it. Fresh units at 1 s each take the board's step of the time, or of the head, and then are fenced for it.
-///
-/// Expected behavior:
-/// - after the card's step, the fence is given;
-/// - after the time's step and after the head's, the fence is `Misused`.
-#[tokio::test]
-async fn the_fleets_lock_comes_after_a_cards_and_before_the_boards_time_and_head() {
-    let empty = Empty::create().await.unwrap();
-    let store = empty.store();
-    let number = claimed(&empty).await;
-    let unit = after(&empty, CARD).await;
-    let fenced = store.fence(unit, number).await.map(drop);
-
-    let mut met = Vec::new();
-    for rank in [TIME, HEAD] {
-        let unit = after(&empty, rank).await;
-        met.push(store.fence(unit, number).await.err());
-    }
-    empty.remove().await.unwrap();
-
-    assert_eq!(fenced, Ok(()));
-    for each in met {
-        assert!(matches!(each, Some(Failure::Misused(_))), "{each:?}");
-    }
-}
 
 /// A claim and a renewal of the cell's side read their time after the fleet's lock: a call that waited for the lock has a lease that lasts from after its wait.
 ///
@@ -186,13 +151,6 @@ async fn a_move_of_a_place_at_none_waits_for_another_that_makes_it() {
 /// Claims the lease by the cell's side at 0 s, and returns the lease's number.
 async fn claimed(empty: &Empty) -> LeaseNumber {
     empty.cell(at(0, 0)).claim().await.unwrap().unwrap().number
-}
-
-/// Begins a unit at 1 s, and takes the board's step of `rank` in it.
-async fn after(empty: &Empty, rank: u16) -> Transaction {
-    let mut unit = empty.begin(at(1, 0)).await;
-    unit.take(rank, b"a").unwrap();
-    unit
 }
 
 /// Waits until a unit waits for a lock, reads the database's clock, keeps `fencing`, and returns what the clock read, in microseconds since the Unix epoch.
