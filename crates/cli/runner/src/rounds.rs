@@ -29,9 +29,9 @@ pub enum Word {
 /// Why a runner calls no more. What its pool holds then runs on, for the runner that takes its place to find.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Finished {
-    /// Its caller had it retire, and the program took its `retire`.
+    /// Its caller had it retire, and the program took its `retire`: its pool has no active runner until another registers.
     Retired,
-    /// Its caller had it retire, and its `retire` brought no answer, or a refusal that may be tried again, and is made once: the program may take it for its pool's active one until another registers.
+    /// Its caller had it retire, and its `retire` brought no answer, or a refusal that may be tried again, and is made once. Where the program took it, the pool has no active runner until another registers; where it did not, this one may be the active one until then, though it calls no more.
     RetiredUnheard,
     /// Another runner is its pool's active one.
     Replaced,

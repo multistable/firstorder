@@ -59,7 +59,7 @@ enum Place {
 /// The program, as one pool's runner calls it. It acts on each call and answers it, but where the test gave a [`Play`] for that call, and it keeps every call.
 #[derive(Debug)]
 pub struct ProgramOfAPool {
-    /// The pool's active runner, or none once it retired.
+    /// The pool's active runner, the last that registered, or none from when the program took its `retire` until another registers.
     active: RefCell<Option<RunnerId>>,
     /// The attempts, each with the claim that hands it out, in the order in which they were offered.
     attempts: RefCell<Vec<(HandedClaim, Place)>>,
@@ -173,7 +173,7 @@ impl ProgramOfAPool {
         Acknowledged::default()
     }
 
-    /// Leaves the pool with no active runner, where the runner of `call` is that one, and returns the answer.
+    /// Leaves the pool with no active runner until another registers, where the runner of `call` is that one, and returns the answer. The pool's claims stand, nothing new is handed out, and a later `claim` or `return` of that runner is answered that it is to retire, and changes nothing.
     fn take_retire(&self, call: &RetireCall) -> Acknowledged {
         if self.is_active(&call.runner) {
             self.active.replace(None);
