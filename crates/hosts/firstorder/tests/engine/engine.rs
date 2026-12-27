@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases, holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
+//! The engine's use cases, holding the lease and following the log here, advancing a card in `advance`, keeping pools and a pause in `pools`, and working in every organisation in `organisations`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
 mod locks;
 mod organisations;
+mod pools;
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -16,7 +17,7 @@ use board_ports::{Line, Store as _};
 use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
-use flow_infrastructure::{PostgresCell as FlowCell, PostgresStore as FlowStore};
+use flow_infrastructure::{PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore};
 use pg::{Bound, TestDatabase};
 use serde_json::json;
 use wire::access::OrganisationId;
@@ -99,6 +100,11 @@ impl Both {
     /// Returns the flow's store.
     fn flow(&self) -> FlowStore {
         FlowStore::new(self.bound())
+    }
+
+    /// Returns the flow's store of the organisation's pools.
+    fn pools(&self) -> PostgresPools {
+        PostgresPools::new(self.bound())
     }
 
     /// Returns access's store, of the organisation that the board's units are bound to.
