@@ -138,7 +138,7 @@ pub enum ReturnAnswer {
 pub struct Claims {
     /// The attempts that the pool claimed by this call, each to start.
     pub claims: Vec<HandedClaim>,
-    /// The attempts that the program stopped, each to remove.
+    /// The attempts that the program stopped, or that the call names and that the program no longer has, each to remove.
     pub stopped: Vec<AttemptRef>,
     /// The attempts whose claims lapsed, each to remove.
     pub lapsed: Vec<AttemptRef>,

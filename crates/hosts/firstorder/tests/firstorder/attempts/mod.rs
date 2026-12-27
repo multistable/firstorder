@@ -99,12 +99,13 @@ impl Flow {
         false
     }
 
-    /// Takes `told`, and returns what its answer asks, where it is a call: an attempt that is offered is claimed by the call and handed out, and one that is leaving is to be removed.
+    /// Takes `told`, and returns what its answer asks, where it is a call: an attempt that is offered is claimed by the call and handed out, and one that is leaving, or that is gone and named still, is to be removed.
     fn told(&mut self, told: Told) -> Option<Asks> {
         let Some(is) = self.is else {
             return match told {
                 Told::Stop | Told::Lapse | Told::Return => None,
-                Told::Named | Told::NotNamed | Told::NotRead => Some(Asks::Nothing),
+                Told::Named => Some(Asks::RemoveStopped),
+                Told::NotNamed | Told::NotRead => Some(Asks::Nothing),
             };
         };
         match told {

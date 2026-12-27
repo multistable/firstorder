@@ -140,7 +140,7 @@
           "items": {
             "$ref": "#/$defs/AttemptRef"
           },
-          "description": "The attempts that the program stopped, each to remove."
+          "description": "The attempts that the program stopped, or that the call names and that the program no longer has, each to remove."
         },
         "lapsed": {
           "type": "array",
