@@ -15,6 +15,7 @@ mod plan;
 pub mod policy;
 mod round_robin;
 mod tags;
+mod withdrawers;
 
 pub use card::{Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Standing};
 pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
@@ -37,3 +38,4 @@ pub use plan::{
 };
 pub use round_robin::{Entering, engineer_for, pick, reassignee};
 pub use tags::{disagreement, in_effect};
+pub use withdrawers::Withdrawers;

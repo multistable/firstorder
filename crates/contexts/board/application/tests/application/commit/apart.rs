@@ -45,7 +45,7 @@ const ADDRESS: &str = "https://example.com/threads/1";
 const LAST_CARD: u8 = 4;
 
 /// What empties the board's tables, but its history of migrations, before a run: a table whose rows name another's comes before it. It deletes the few rows that a run keeps, which takes less time than to truncate the tables.
-const EMPTIED: &str = "DELETE FROM links; DELETE FROM events; DELETE FROM cards; DELETE FROM boards; DELETE FROM head; DELETE FROM policies; DELETE FROM keys";
+const EMPTIED: &str = "DELETE FROM links; DELETE FROM events; DELETE FROM cards; DELETE FROM boards; DELETE FROM head; DELETE FROM policies; DELETE FROM keys; DELETE FROM inbox; DELETE FROM arrivals";
 
 /// Which of the two organisations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
