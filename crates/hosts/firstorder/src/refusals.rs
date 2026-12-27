@@ -86,7 +86,7 @@ pub(crate) fn unmigrated(failure: NotMigrated, address: &Address, command: &str)
     let refused = Refused::usage(
         &format!("The database at `{address}` was not brought to this program's tables. {why}"),
         &format!(
-            "Name a new, empty database, in `--database` or `{}`, and begin the log again there: `{command}` brings it to this program's tables as it starts. The release that kept this log still serves it.",
+            "Name a new, empty database, in `--database` or `{}`, and begin the log again there: `{command}` brings it to this program's tables. The release that kept this log still serves it.",
             cli::DATABASE_VARIABLE
         ),
     );

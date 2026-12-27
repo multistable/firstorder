@@ -10,6 +10,13 @@ mod commands;
 mod database;
 mod describe;
 mod doctor;
+/// The commands of those who run the program on a database: `migrate`, `org create` and `org list`, each a leaf's file in `src/org/`.
+mod org {
+    pub(crate) mod create;
+    pub(crate) mod list;
+    pub(crate) mod migrate;
+    pub(crate) mod operate;
+}
 mod policy;
 mod read;
 mod refused;
@@ -25,6 +32,10 @@ pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, DOCTOR_REPLAY, Effect, SERVE};
 pub use database::{AddressRead, Addresses, DATABASE_VARIABLE};
 pub use doctor::DoctorReplay;
+pub use org::create::ORG_CREATE;
+pub use org::list::ORG_LIST;
+pub use org::migrate::MIGRATE;
+pub use org::operate::{Asked, Granted, Operate};
 pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;

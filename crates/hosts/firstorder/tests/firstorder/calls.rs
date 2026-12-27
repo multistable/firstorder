@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::slice;
 use std::str::FromStr;
 
-use access_application::{Made, NewOrganisation, Store, Token, TokenType, make_organisation};
+use access_application::{
+    Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
+};
 use access_domain::Email;
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
@@ -108,21 +110,18 @@ pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
         &access,
         unit,
         &NewOrganisation::new(&grace),
-        ActorId::numbered(0xb0),
-        ActorId::numbered(0xb1),
+        Founders {
+            platform: ActorId::numbered(0xb0),
+            first: ActorId::numbered(0xb1),
+        },
     )
     .await
     .unwrap();
-    assert!(
-        matches!(
-            made,
-            Made::New {
-                platform: _,
-                first: _
-            }
-        ),
-        "{made:?}"
-    );
+    let (unit, _) = match made {
+        Made::New(made) => made,
+        Made::Kept | Made::Removed => panic!("the organisation `beta` was there already"),
+    };
+    unit.finish().await.unwrap();
     let files: BTreeMap<String, String> = ["board.toml", "people.toml", "tags.toml"]
         .map(|name| {
             let content = fs::read_to_string(policy.join(name)).unwrap();

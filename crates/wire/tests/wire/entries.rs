@@ -60,6 +60,7 @@ const KINDS: &[&str] = &[
     "grant.given",
     "grant.revoked",
     "card.owner_set",
+    "org.created",
 ];
 
 /// Returns each sample entry as it is written.
@@ -209,7 +210,7 @@ fn an_entry_with_a_malformed_id_or_time_is_refused() {
     assert!(serde_json::from_value::<Entry>(worded).is_err());
 }
 
-/// A line has a whole spot or none: half a spot, or a malformed one, is refused, and a line with none is about the install.
+/// A line has a whole spot or none: half a spot, or a malformed one, is refused, and a line with none is about the organisation.
 ///
 /// Scenario: the first sample entry is given a card without its revision, a revision without its card, the revision 0, and a card that is no UUID; then it is stripped of both.
 ///

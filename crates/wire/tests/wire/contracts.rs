@@ -18,6 +18,15 @@ pub(crate) const DEV_READ: &str = include_str!("../../../../contracts/dev-read.j
 /// The schema of `doctor --replay`, as the repository holds it.
 pub(crate) const DOCTOR_REPLAY: &str = include_str!("../../../../contracts/doctor-replay.json");
 
+/// The schema of `migrate`, as the repository holds it.
+pub(crate) const MIGRATE: &str = include_str!("../../../../contracts/migrate.json");
+
+/// The schema of `org create`, as the repository holds it.
+pub(crate) const ORG_CREATE: &str = include_str!("../../../../contracts/org-create.json");
+
+/// The schema of `org list`, as the repository holds it.
+pub(crate) const ORG_LIST: &str = include_str!("../../../../contracts/org-list.json");
+
 /// The schema of the log's entries, as the repository holds it.
 pub(crate) const EVENTS: &str = include_str!("../../../../contracts/events.json");
 

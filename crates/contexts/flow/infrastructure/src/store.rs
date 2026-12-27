@@ -51,6 +51,11 @@ impl Store for PostgresStore {
         fleet::fence(unit, number).await
     }
 
+    async fn make_place(&self, unit: Transaction) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        places::make(unit, org).await
+    }
+
     async fn place(&self, unit: Transaction) -> Result<(Transaction, Option<Seq>), Failure> {
         let org = self.ours(&unit)?;
         places::followed(unit, org).await

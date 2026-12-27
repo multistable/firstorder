@@ -125,12 +125,45 @@ pub async fn the_engine_has_a_place_of_its_own_in_each_organisation<S: Stores>(s
     );
 }
 
-/// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, by the port's one sentence for it, and keeps nothing.
+/// The engine's place in an organisation that a unit makes is there before any line, with no fence, and is none; making it again leaves it where it is.
 ///
-/// Scenario: a lease is claimed at 0 s. `acme`'s store is handed units of `beta` at 1 s, one for each call: to be fenced for the lease, a unit that nothing fenced; and to read the place, to make the card 1 due through the line 1, to read when the card 1 is due and to keep it due, each a unit that `beta`'s store fenced for the lease. It is then handed units bound to none, one for each of the same five calls; these cannot be fenced, so that each call after the fence would refuse one for its order too, were its organisation not asked first. Last, each organisation reads its place and when its card 1 is due, fenced for the lease claimed at 0 s.
+/// Scenario: a unit of `acme` at 0 s that nothing fenced makes the place, twice; a lease is claimed at 0 s, and a unit at 1 s reads the place and makes the card 1 due through the line 1; a unit at 2 s that nothing fenced makes the place once more.
 ///
 /// Expected behavior:
-/// - each of the ten calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - the place is none until its first move, and the line 1 after it, whatever makes it again.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_place_made_before_any_line_is_none_until_its_first_move<S: Stores>(stores: &S) {
+    let acme = organisation(ORGANISATION);
+    let store = stores.store_of(&acme);
+    let unit = stores.begin_in(acme.clone(), at(0, 0)).await;
+    let unit = sure(store.make_place(unit).await, "make_place");
+    let unit = sure(store.make_place(unit).await, "make_place");
+    stores.finish(unit).await;
+    let number = engine(stores, at(0, 0)).await;
+    let unit = fenced_in(stores, &acme, at(1, 0), number).await;
+    let (unit, before) = sure(store.place(unit).await, "place");
+    let unit = sure(
+        store.mark_due(unit, &[card(1)], at(1, 0), seq(1)).await,
+        "mark_due",
+    );
+    stores.finish(unit).await;
+    let unit = stores.begin_in(acme.clone(), at(2, 0)).await;
+    let unit = sure(store.make_place(unit).await, "make_place");
+    stores.finish(unit).await;
+    let (after, _) = kept_in(stores, &acme, at(3, 0), number, &[]).await;
+
+    assert_eq!((before, after), (None, Some(seq(1))));
+}
+
+/// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, by the port's one sentence for it, and keeps nothing.
+///
+/// Scenario: a lease is claimed at 0 s. `acme`'s store is handed units of `beta` at 1 s, one for each call: to be fenced for the lease and to make the place, each a unit that nothing fenced; and to read the place, to make the card 1 due through the line 1, to read when the card 1 is due and to keep it due, each a unit that `beta`'s store fenced for the lease. It is then handed units bound to none, one for each of the same six calls; these cannot be fenced, so that each call after the fence would refuse one for its order too, were its organisation not asked first. Last, each organisation reads its place and when its card 1 is due, fenced for the lease claimed at 0 s.
+///
+/// Expected behavior:
+/// - each of the twelve calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - each organisation's place is none, and its card 1 due at no time, and the lease claimed at 0 s is still the last claimed.
 ///
 /// # Panics
@@ -141,10 +174,12 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     let store = stores.store_of(&acme);
     let number = engine(stores, at(0, 0)).await;
     let other = stores.begin_in(beta.clone(), at(1, 0)).await;
+    let unfenced = stores.begin_in(beta.clone(), at(1, 0)).await;
     let fenced = || fenced_in(stores, &beta, at(1, 0), number);
 
     let mut met = vec![
         store.fence(other, number).await.err(),
+        store.make_place(unfenced).await.err(),
         store.place(fenced().await).await.err(),
         store
             .mark_due(fenced().await, &[card(1)], at(1, 0), seq(1))
@@ -158,6 +193,7 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     ];
     met.extend([
         store.fence(stores.unbound().await, number).await.err(),
+        store.make_place(stores.unbound().await).await.err(),
         store.place(stores.unbound().await).await.err(),
         store
             .mark_due(stores.unbound().await, &[card(1)], at(1, 0), seq(1))
@@ -173,6 +209,6 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     let in_beta = kept_in(stores, &beta, at(2, 0), number, &[card(1)]).await;
 
     let refused = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 10]);
+    assert_eq!(met, vec![refused; 12]);
     assert_eq!((in_acme, in_beta), ((None, vec![None]), (None, vec![None])));
 }

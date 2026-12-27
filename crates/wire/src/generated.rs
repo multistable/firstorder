@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::access::{OrganisationId, Permission};
+use crate::access::{Migrated, OrgCreated, OrganisationId, Organisations, Permission};
 use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
@@ -109,14 +109,11 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/doctor-replay.json",
             text: written(replayed()),
         },
-        Generated {
-            path: "contracts/organisation-id.json",
-            text: written(schema::<OrganisationId>()),
-        },
-        Generated {
-            path: "contracts/permissions.json",
-            text: written(permissions()),
-        },
+        Generated::of("contracts/migrate.json", answered::<Migrated>()),
+        Generated::of("contracts/org-create.json", answered::<OrgCreated>()),
+        Generated::of("contracts/org-list.json", answered::<Organisations>()),
+        Generated::of("contracts/organisation-id.json", schema::<OrganisationId>()),
+        Generated::of("contracts/permissions.json", permissions()),
         Generated {
             path: "contracts/boards.json",
             text: written(object::<BoardSpec>("Board")),

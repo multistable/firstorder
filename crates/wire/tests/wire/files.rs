@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 
 use crate::contracts::{
     API, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, DOCTOR_REPLAY,
-    EVENTS, LISTING, ORGANISATION_ID, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, RECEIPT,
-    REFUSAL, SERVE, SERVE_SAYINGS, WORK_ORDER, admits, schema,
+    EVENTS, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID, PERMISSIONS, PLAN,
+    POLICY_CHECK, POOL_RUNNER, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -57,7 +57,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the twenty-one contracts, at their paths;
+/// - the crate generates the twenty-four contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -75,6 +75,9 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/card-view.json", CARD_VIEW),
         ("contracts/committed.json", COMMITTED),
         ("contracts/doctor-replay.json", DOCTOR_REPLAY),
+        ("contracts/migrate.json", MIGRATE),
+        ("contracts/org-create.json", ORG_CREATE),
+        ("contracts/org-list.json", ORG_LIST),
         ("contracts/organisation-id.json", ORGANISATION_ID),
         ("contracts/permissions.json", PERMISSIONS),
         ("contracts/boards.json", BOARDS),

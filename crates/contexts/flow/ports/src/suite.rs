@@ -11,6 +11,7 @@ mod stores;
 mod waits;
 
 pub use apart::{
+    a_place_made_before_any_line_is_none_until_its_first_move,
     a_unit_of_another_organisation_or_of_none_is_misused,
     one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time,
     the_engine_has_a_place_of_its_own_in_each_organisation,

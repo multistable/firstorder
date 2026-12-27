@@ -5,7 +5,7 @@ use std::fs;
 use std::slice;
 use std::str::FromStr;
 
-use access_application::{Made, NewOrganisation, Store, make_organisation};
+use access_application::{Founders, Made, NewOrganisation, Store, make_organisation};
 use access_domain::Email;
 use pg::TestDatabase;
 use wire::board::ActorId;
@@ -19,15 +19,21 @@ fn actor(n: u8) -> ActorId {
     ActorId::numbered(n.into())
 }
 
-/// Returns what access's act makes of the organisation that `serve` makes as it starts, asked with Grace named first and ids that no run drew: `Kept` where a run made it.
-async fn made_again(test: &TestDatabase) -> Made {
+/// Returns what access's act makes of the organisation that `serve` makes as it starts, asked with Grace named first and ids that no run drew, in a unit that is dropped: `Kept` where a run made it, else the first member's actor.
+async fn made_again(test: &TestDatabase) -> Made<ActorId> {
     let store = access_infrastructure::PostgresStore::new(local(test));
     let grace = policy::Email::from_str("grace@example.com").unwrap();
     let new = NewOrganisation::new(&grace);
     let unit = access_infrastructure::begin(test.database()).await.unwrap();
-    make_organisation(&store, unit, &new, actor(98), actor(99))
-        .await
-        .unwrap()
+    let ids = Founders {
+        platform: actor(98),
+        first: actor(99),
+    };
+    match make_organisation(&store, unit, &new, ids).await.unwrap() {
+        Made::New((_, founders)) => Made::New(founders.first),
+        Made::Kept => Made::Kept,
+        Made::Removed => Made::Removed,
+    }
 }
 
 /// Serves the policy in the folder `name`, whose owner is Grace, on `test` once, and stops it once ready; returns the status of its readiness and its exit.
@@ -97,8 +103,5 @@ async fn serve_on_a_policy_with_no_owner_makes_no_organisation() {
     test.remove().await.unwrap();
 
     assert_eq!(run, (200, Some(0)));
-    assert!(
-        matches!(after, Made::New { platform: _, first } if first == actor(99)),
-        "{after:?}"
-    );
+    assert_eq!(after, Made::New(actor(99)));
 }

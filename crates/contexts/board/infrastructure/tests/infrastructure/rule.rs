@@ -280,7 +280,7 @@ async fn a_row_is_reached_in_its_organisations_transactions_alone() {
 /// Scenario: for each kind that the program writes, and the kind `org.unknown`, each database role keeps a line of it that names no card, in a transaction of its own bound to `acme`.
 ///
 /// Expected behavior:
-/// - the callers' is refused, with the code of a right not held, `42501`, each kind that only the engine writes and the kind that the program does not know, and keeps every other;
+/// - the callers' is refused, with the code of a right not held, `42501`, each kind that only the engine writes, `org.created`, which the migrations' role alone writes, and the kind that the program does not know, and keeps every other;
 /// - the platform's keeps a line of every kind.
 #[tokio::test]
 async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
@@ -319,8 +319,12 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
     }
     empty.remove().await.unwrap();
 
-    let engines: Vec<&str> = THE_ENGINES.iter().copied().chain(["org.unknown"]).collect();
-    assert_eq!(refused.get(CALLERS), Some(&engines));
+    let not_theirs: Vec<&str> = THE_ENGINES
+        .iter()
+        .copied()
+        .chain(["org.created", "org.unknown"])
+        .collect();
+    assert_eq!(refused.get(CALLERS), Some(&not_theirs));
     assert_eq!(refused.get(PLATFORM), None);
 }
 

@@ -379,6 +379,9 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/card-view.json",
             "contracts/committed.json",
             "contracts/doctor-replay.json",
+            "contracts/migrate.json",
+            "contracts/org-create.json",
+            "contracts/org-list.json",
         ]
     );
 }

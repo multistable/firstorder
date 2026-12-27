@@ -25,7 +25,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 /// }
 /// ```
 ///
-/// A unit takes its locks in the order that the board's store states, and the fleet's lock, which [`Store::fence`] takes, comes after the cards' and before the board's time and its head. Every other call of a unit comes after `fence`, which checks that the lease is the caller's, and which a unit takes once. A call out of that order fails with [`Failure::Misused`].
+/// A unit takes its locks in the order that the board's store states, and the fleet's lock, which [`Store::fence`] takes, comes after the cards' and before the board's time and its head. Every other call of a unit but [`Store::make_place`] comes after `fence`, which checks that the lease is the caller's, and which a unit takes once. A call out of that order fails with [`Failure::Misused`].
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
 ///
@@ -47,6 +47,16 @@ pub trait Store: Send + Sync {
         &self,
         unit: Self::Unit,
         number: LeaseNumber,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Makes the engine's place in the feed of an organisation that the unit makes, before the first line (of the log), so that the organisation is kept with its place or not at all. It takes no fence and no lock of the unit's order, at any time of the unit: until the unit is kept, no engine reads the organisation. A place that is there already is left where it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`], [`Failure::Lost`] or [`Failure::Corrupt`] as anywhere.
+    fn make_place(
+        &self,
+        unit: Self::Unit,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Returns the engine's place in the organisation's feed: the `seq` of the last line (of the log) that it followed there. None where it has followed none. A place that the engine has moved stays locked from its read until the unit ends, so that no other unit moves it meanwhile. A place that still stands at none holds no lock: another may make it meanwhile, and [`Store::mark_due`] then moves it only past where that one left it, or is [`Failure::Misused`]; of two units that make it at once, the second waits for the first.

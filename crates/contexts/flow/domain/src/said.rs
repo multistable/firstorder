@@ -85,7 +85,8 @@ impl<'a> Said<'a> {
             | Event::CheckSet(_)
             | Event::CheckWaived(_)
             | Event::GrantGiven(_)
-            | Event::GrantRevoked(_) => Self::Nothing,
+            | Event::GrantRevoked(_)
+            | Event::OrgCreated(_) => Self::Nothing,
         }
     }
 }
