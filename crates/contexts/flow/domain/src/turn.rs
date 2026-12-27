@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's turn, as its run keeps it: one runs, going or stopping, or none does and the last one ended as it says. Each of a turn's events moves it as the table of the flow's page says, matched by the turn's state first.
+//! A card's turn, as its run keeps it: one runs, going or stopping, or none does and the last one ended as it says. Each of a turn's events moves it as the table of the flow's page says, matched by the turn's state first. Which line each thing that happens to it writes is in `lines`.
+
+mod lines;
 
 use wire::board::Seq;
 use wire::flow::{
@@ -10,6 +12,8 @@ use wire::{Open, Time};
 
 use crate::attempt::{Afterwards, Attempt};
 use crate::loss::counts;
+
+pub use lines::{GoneLine, StopLine, claim_line, gone_line, limit_line, start_line, stop_line};
 
 /// How many minutes a turn may run, from its first claim, before it reaches its limit.
 pub const TURN_MINUTES: u32 = 240;

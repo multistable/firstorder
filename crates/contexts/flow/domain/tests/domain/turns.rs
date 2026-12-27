@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that events of other kinds move nothing of it; and where the running turn's attempt is, when a pool first claimed one of its attempts, and what its lost attempts spent.
+//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that events of other kinds move nothing of it; and where the running turn's attempt is, when a pool first claimed one of its attempts, and what its lost attempts spent. Which line (of the log) each thing that happens to a turn writes is in `lines`.
+
+mod lines;
 
 use std::collections::BTreeSet;
 
