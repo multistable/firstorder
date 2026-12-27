@@ -9,7 +9,7 @@ use crate::Bound;
 /// Each policy of a table that has the column `$1`, permissive or restrictive, that depends on more than [`Gap::Depends`] says that it may, by its table's name, of the oids `$3` beside the names `$4`, or as the search path writes it where those lack it, its own, and what it depends on, as Postgres describes it: each object once.
 ///
 /// - Postgres records in `pg_depend` each function, operator, type, collation and table that a policy's expression or check names, whether or not the expression prints it, and leaves out those that no server can drop. Of what is recorded, the policy's own table and its columns count for nothing.
-/// - A policy that reads the column `$1` compares it by that column's collation, and may cast it to `text` by its type's output function. Postgres records the first for the column and the second for the type, and neither for the policy, so both count here as the policy's. A domain's output function is that of the type beneath it.
+/// - A policy that reads the column `$1` compares it by that column's collation, and may cast it to `text` by its type's output function. Postgres records the first for the column, and for the policy too only where its expression names it, as a `varchar`'s cast to `text` does, and the second for the type alone, so both are read here from the column. A domain's output function is that of the type beneath it.
 /// - 16384 is the first oid that a server gives once `initdb` has made it.
 const DEPENDS: &str = tables!(
     "SELECT DISTINCT coalesce(n.name, t.name), p.polname::text,

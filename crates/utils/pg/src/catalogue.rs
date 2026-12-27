@@ -260,7 +260,7 @@ pub enum Gap {
     },
     /// A policy of the table, permissive or restrictive, depends on more than a policy may. It may depend on its own table; on what is Postgres's own, which is what `initdb` made, told by an oid below 16384, and so neither an extension's object nor one that was added to `pg_catalog` later; and on a collation that is deterministic, whoever made it, since two texts are then equal only where their bytes are. All else is a gap, whether or not the policy's expression prints it: an operator, a function, a type, another table, or a collation that is not deterministic, as Postgres's catalogue records it for the policy; and, where the policy reads the key's column, that column's collation and its type's output function by the same measure, which the catalogue records for the column and for the type.
     ///
-    /// The check reads nothing of what such an object does, so that a sound policy over one is a gap too: a policy over one may let through a row of another key though it prints as the row rule's form, and a restrictive policy may hand it a row of each key.
+    /// The check reads nothing of what such an object does, so that a sound policy over one is a gap too: a policy over one may let through a row of another key though it prints as the row rule's form, and a restrictive policy may hand it a row of each key. Write the comparison over Postgres's own operators and types, as an enum's `text`, or write the function's expression out in the policy.
     ///
     /// Two things may show a transaction a row of another key and are no gap yet: a restrictive policy that calls one of Postgres's own functions that writes a setting, as `set_config` of the key's, which binds the transaction to another key, since Postgres records no dependency on its own functions; and an index over the key's column whose operator class is another schema's, which only a superuser makes, since Postgres may look the key up by that class, and records the class for the index alone.
     Depends {
@@ -268,7 +268,7 @@ pub enum Gap {
         table: String,
         /// The policy's name.
         policy: String,
-        /// What the policy depends on, as Postgres describes it, with its schema, as `operator other.=(text,text)`.
+        /// What the policy depends on, as Postgres describes it, with its schema but where that is `pg_catalog`, as `operator other.=(text,text)`.
         on: String,
     },
     /// A role other than the one that [`Across`] names, and no superuser, is a member of that role, directly or through others, whether it inherits that role's rights, may only `SET ROLE` to it, or neither: either of the first two reads every key as that role does, and the last is one grant away from it.
