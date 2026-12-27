@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of an engine that is killed between two calls of its stores: what it kept stands, what it had not kept is lost whole, and the next engine goes on from there. After a kill a test waits for nothing: a unit that the dead engine held is rolled back by the database, and the next unit waits for its locks until then.
+//! The clauses of an engine that is killed between two calls of its stores: what it kept stands, what it had not kept is lost whole, and the next engine goes on from there. A unit that the dead engine held is rolled back by the database. The next engine waits for the lease's row until then, but passes over a card whose lock is held, so a kill waits for that rollback before the next engine comes to the card.
 
 use super::{Both, FINISHED, FOLLOWED, Kept, MANY, MOVED, Part, Stop, UNFOLLOWED, accepted};
 use wire::Open;
@@ -16,7 +16,7 @@ async fn check_survives(part: Part) {
         let start = 200 * u32::try_from(number).unwrap();
         let card = both.yes(start).await;
 
-        let last = both.killed(start + 10, Stop::After(number)).await;
+        let last = both.killed(start + 10, card, Stop::After(number)).await;
         both.works(None, &[start + 55]).await;
         let kept = both.kept(card).await;
         both.settled().await;
@@ -40,7 +40,7 @@ async fn check_survives(part: Part) {
 /// - its two lines are followed, and the move's line waits for the next beat.
 #[tokio::test]
 async fn a_card_survives_an_engine_killed_at_any_call_of_its_follow_and_the_next_finishes_it() {
-    check_survives(Part::Follow).await;
+    Box::pin(check_survives(Part::Follow)).await;
 }
 
 /// A card survives an engine killed after any call between its follow and its advance, and the next engine finishes it.
@@ -52,7 +52,7 @@ async fn a_card_survives_an_engine_killed_at_any_call_of_its_follow_and_the_next
 /// - its two lines are followed, and the move's line waits for the next beat.
 #[tokio::test]
 async fn a_card_survives_an_engine_killed_at_any_call_of_its_look_and_the_next_finishes_it() {
-    check_survives(Part::Look).await;
+    Box::pin(check_survives(Part::Look)).await;
 }
 
 /// A card survives an engine killed after any call of the advance that moves it, the one that keeps the move among them, and the next engine finishes it.
@@ -64,7 +64,7 @@ async fn a_card_survives_an_engine_killed_at_any_call_of_its_look_and_the_next_f
 /// - its two lines are followed; the move's line is, where the dead engine had kept the move, and else waits for the next beat.
 #[tokio::test]
 async fn a_card_survives_an_engine_killed_at_any_call_of_its_advance_and_the_next_finishes_it() {
-    check_survives(Part::Advance).await;
+    Box::pin(check_survives(Part::Advance)).await;
 }
 
 /// A stand-by takes over once the lease of an engine that died has run out, and not a second before.
@@ -81,7 +81,7 @@ async fn a_stand_by_takes_over_once_the_killed_engines_lease_ran_out_and_not_bef
     let card = both.yes(5).await;
     let followed = Stop::Before(&["mark_due", "finish", "begin"]);
 
-    let last = both.killed(10, followed).await;
+    let last = both.killed(10, card, followed).await;
     let dead = both.kept(card).await;
     both.works(None, &[54]).await;
     let before = both.kept(card).await;
@@ -109,7 +109,7 @@ async fn a_line_written_while_no_engine_runs_is_acted_on_by_the_next() {
         panic!("one card")
     };
 
-    let last = both.killed(10, Stop::After(1)).await;
+    let last = both.killed(10, card, Stop::After(1)).await;
     both.written(20, &[accepted(card)]).await;
     let written = both.kept(card).await;
     both.works(None, &[55, 56]).await;
@@ -138,7 +138,7 @@ async fn a_line_is_followed_once_however_often_engines_are_killed() {
 
     let mut deaths = Vec::new();
     while let Some(last) = both
-        .killed(at_death(deaths.len()), Stop::After(deaths.len() + 1))
+        .killed(at_death(deaths.len()), card, Stop::After(deaths.len() + 1))
         .await
     {
         deaths.push(last);
@@ -177,7 +177,7 @@ async fn a_step_and_the_due_time_that_it_owes_are_kept_together_or_not_at_all() 
     let mut deaths = Vec::new();
     while kept.last().unwrap().lines == UNFOLLOWED.lines {
         let stop = Stop::After(deaths.len() + 1);
-        let Some(last) = both.killed(at_death(deaths.len()), stop).await else {
+        let Some(last) = both.killed(at_death(deaths.len()), card, stop).await else {
             panic!("a beat ended and the card did not move, after {deaths:?}")
         };
         deaths.push(last);

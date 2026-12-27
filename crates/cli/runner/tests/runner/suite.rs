@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stand-in for where a pool runs turns, held to each clause of the launchers' suite, as every launcher is.
 
-use firstorder_runner::suite::{self, Fault, PoolUnderTest};
+use firstorder_runner::suite::{self, End, Fault, PoolUnderTest};
 use firstorder_runner::testing::{Act, LauncherInMemory};
-use wire::flow::{AttemptRef, AttemptToken, HandedClaim, HandedOrder};
+use wire::flow::{AttemptRef, AttemptToken, HandedClaim, HandedOrder, ReturnedLoss};
 
 /// What the stand-in's tests hand the suite: a launcher in memory, which is itself its pool.
 #[derive(Default)]
@@ -34,8 +34,11 @@ impl PoolUnderTest for InMemory {
         self.0.fail_at(faults);
     }
 
-    fn end(&self, attempt: AttemptRef) {
-        self.0.end(attempt);
+    fn end(&self, attempt: AttemptRef, how: End) {
+        match how {
+            End::Well => self.0.end(attempt),
+            End::Crashed => self.0.lose(attempt, ReturnedLoss::Crashed),
+        }
     }
 
     fn started(&self, attempt: AttemptRef) -> usize {
@@ -85,7 +88,18 @@ fn an_attempt_that_ended_is_held_until_its_removal() {
     suite::an_attempt_that_ended_is_held_until_its_removal(&InMemory::default());
 }
 
-/// Of a start that failed the pool holds nothing, and the same claim can be started afterwards.
+/// How each attempt stands is told with it.
+///
+/// Scenario: the suite's clause of that name, on the launcher in memory.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn how_each_attempt_stands_is_told_with_it() {
+    suite::how_each_attempt_stands_is_told_with_it(&InMemory::default());
+}
+
+/// Of an attempt that it did not hold, the pool holds nothing once its start failed, and the same claim can be started afterwards.
 ///
 /// Scenario: the suite's clause of that name, on the launcher in memory.
 ///

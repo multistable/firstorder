@@ -32,6 +32,8 @@ tokio.workspace = true
 # `aws_lc_rs`, a second one, whose build compiles C with a C toolchain and cmake; `tls12`, an
 # older TLS, which the stand-in does not need; and `logging`.
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"], optional = true }
+# The span of each transaction, the call outward to the database.
+tracing.workspace = true
 # The text of a database's address, read for its scheme before the driver reads the rest.
 url = { version = "2.5.9", default-features = false, features = ["std"] }
 # `v4`: a test database's name, new for each test.
@@ -48,3 +50,7 @@ proptest.workspace = true
 # library of the build. Left out: `aws_lc_rs` and `fips`, a second one, and `x509-parser`, the
 # reading of a certificate that was made elsewhere.
 rcgen = { version = "0.14.12", default-features = false, features = ["pem", "ring"] }
+# Tests only: a logger of the test's own, and the JSON of the lines that it writes, by which a
+# test reads the spans of its transactions as the program's logger writes them.
+serde_json.workspace = true
+tracing-subscriber.workspace = true

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The suite that every launcher is held to, a stand-in among them: each clause is a function that a launcher's tests call with a pool that holds nothing, and that asserts for them what [`Launcher`] says. [`PoolUnderTest`] is what the tests hand each clause, and says what a clause asks of the place where the pool runs turns.
 //!
-//! One sentence of the trait, and no more, is held by no clause yet: that a launcher knows what the pool holds from that place alone, and never from memory. The change that brings a launcher of real processes brings its clause too, since to keep them in a map is that launcher's easy mistake: a second launcher, made anew over the same pool, is asked what the pool holds. The launcher in memory is itself its pool, so there is no second one to ask, and it could only pass such a clause without showing anything.
+//! Two things that the trait says, and no more, are held by no clause yet. The first is that a launcher knows what the pool holds from that place alone, and never from memory. The change that brings a launcher of real processes brings its clause too, since to keep them in a map is that launcher's easy mistake: a second launcher, made anew over the same pool, is asked what the pool holds. The launcher in memory is itself its pool, so there is no second one to ask, and it could only pass such a clause without showing anything. The second is that an attempt that the pool held is held still once a start of it failed, where the pool could be read: [`a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one`] holds it only of a start that fails since the pool cannot be read. The same change brings its clause, which makes the start of a held attempt fail.
 
 use serde_json::{Value, json};
 use wire::Sample;
 use wire::board::CardId;
 use wire::flow::{
-    AttemptNumber, AttemptRef, AttemptToken, HandedClaim, HandedOrder, TurnNumber, WorkOrder,
+    AttemptNumber, AttemptRef, AttemptToken, HandedClaim, HandedOrder, ReturnedLoss, TurnNumber,
+    WorkOrder,
 };
 
-use crate::Launcher;
+use crate::{Launcher, Standing};
 
 /// Something that a clause makes a launcher fail at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +22,15 @@ pub enum Fault {
     Starting(AttemptRef),
     /// Removing this attempt. The removal fails as late as the launcher's tests can make it, so that there is something of the attempt that it could have taken away already.
     Removing(AttemptRef),
+}
+
+/// How a clause has what runs of an attempt end by itself: the two ends that every launcher tells apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// It ends well.
+    Well,
+    /// It crashes.
+    Crashed,
 }
 
 /// What a launcher's tests hand each clause: one pool, which holds nothing, with its launcher, and a way to script and to see the place where it runs turns. What [`started`](Self::started), [`started_from`](Self::started_from) and [`runs`](Self::runs) say is read from that place, and never asked of the launcher.
@@ -36,8 +46,8 @@ pub trait PoolUnderTest {
     /// Makes the launcher fail at each of `faults`, and at nothing else, from now on.
     fn fail_at(&self, faults: Vec<Fault>);
 
-    /// Lets what runs of `attempt` end by itself, and returns once nothing of it runs.
-    fn end(&self, attempt: AttemptRef);
+    /// Lets what runs of `attempt` end by itself, as `how` says, and returns once nothing of it runs.
+    fn end(&self, attempt: AttemptRef, how: End);
 
     /// Returns how many times something was started for `attempt`. It is asked beside [`runs`](Self::runs), since a launcher that ends a first run and starts a second has one that runs and two that were started. Where what was started takes time to begin, the tests wait for it here, so that a second start that has not shown itself yet is counted.
     fn started(&self, attempt: AttemptRef) -> usize;
@@ -105,7 +115,7 @@ pub fn an_attempt_that_ended_is_held_until_its_removal(pool: &impl PoolUnderTest
     let ended = attempt(1);
     assert_starts(pool, ended);
 
-    pool.end(ended);
+    pool.end(ended, End::Well);
 
     assert_holds(pool, &[ended]);
     assert_starts(pool, ended);
@@ -116,7 +126,39 @@ pub fn an_attempt_that_ended_is_held_until_its_removal(pool: &impl PoolUnderTest
     assert_holds(pool, &[]);
 }
 
-/// Of a start that failed the pool holds nothing, and nothing runs, so that the same claim can be started afterwards.
+/// How each attempt stands is told with it: one that runs, one that ended well, and one that crashed.
+///
+/// Four attempts are started, of which each after the first differs from the first in one alone of its card, its turn and its number; the second ends well, and the third crashes. The first and the fourth are said to run, the second to have ended, and the third to be lost, crashed. The other losses are asked of no launcher, since not every pool can bring them about.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn how_each_attempt_stands_is_told_with_it(pool: &impl PoolUnderTest) {
+    let four = four_attempts();
+    let [first, well, crashed, fourth] = four;
+    for attempt in four {
+        assert_starts(pool, attempt);
+    }
+
+    pool.end(well, End::Well);
+    pool.end(crashed, End::Crashed);
+
+    let mut expected = [
+        (first, Standing::Runs),
+        (well, Standing::Ended),
+        (crashed, Standing::Lost(ReturnedLoss::Crashed)),
+        (fourth, Standing::Runs),
+    ];
+    expected.sort_unstable_by_key(|(attempt, _)| *attempt);
+    let told = pool.launcher().held().map(|held| {
+        let mut told: Vec<_> = held.iter().map(|one| (one.attempt, one.standing)).collect();
+        told.sort_unstable_by_key(|(attempt, _)| *attempt);
+        told
+    });
+    assert_eq!(told, Ok(expected.to_vec()), "how each stands");
+}
+
+/// Of an attempt that it did not hold, the pool holds nothing once its start failed, and nothing of it runs, so that the same claim can be started afterwards.
 ///
 /// Card 1's attempt cannot be started, and its claim is started; then it can be, and its claim is started again. The first start fails, the pool holds nothing, and nothing of the attempt runs; the second succeeds, the pool holds the attempt, and it runs.
 ///
@@ -163,7 +205,7 @@ pub fn the_list_is_every_attempt_held_or_a_failure(pool: &impl PoolUnderTest) {
 
 /// A pool that cannot all be read is never taken for one that holds nothing, nor for one that holds no more than the part that was read: a launcher starts no second run of an attempt that the pool may hold, and does not say of one that still runs that it is removed.
 ///
-/// Four attempts are started, the four with which [`the_list_is_every_attempt_held_or_a_failure`] sees the list fail, so that the fault shows here too, and a launcher that reads them apart reads a part of them. What the pool holds cannot all be read, and the claim of each is started again; the trait does not say whether that succeeds, and once the pool can be read, it holds the four, each once, one thing was started for each, and each runs. Then each in turn, the last started first, is removed while the pool cannot be read again. Where the removal succeeds, nothing of the attempt runs, and once the pool can be read, it holds the other three alone; the attempt is then started again, so that the next is removed from four too. Where it fails, the pool holds the four still.
+/// Four attempts are started, the four with which [`the_list_is_every_attempt_held_or_a_failure`] sees the list fail, so that the fault shows here too, and a launcher that reads them apart reads a part of them. What the pool holds cannot all be read, and the claim of each is started again; each of these starts may fail, and once the pool can be read, it holds the four, each once, one thing was started for each, and each runs. Then each in turn, the last started first, is removed while the pool cannot be read again. Where the removal succeeds, nothing of the attempt runs, and once the pool can be read, it holds the other three alone; the attempt is then started again, so that the next is removed from four too. Where it fails, the pool holds the four still.
 ///
 /// # Panics
 ///
@@ -377,7 +419,8 @@ fn assert_run(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
 fn assert_holds(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
     let mut expected = attempts.to_vec();
     expected.sort_unstable();
-    let held = pool.launcher().held().map(|mut held| {
+    let held = pool.launcher().held().map(|held| {
+        let mut held: Vec<_> = held.iter().map(|one| one.attempt).collect();
         held.sort_unstable();
         held
     });

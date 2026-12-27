@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one logger as the program sets it up, over a writer of the test's own: what its filter admits, and the log lines of what the engine tells.
+//! The one logger as the program sets it up, over a writer of the test's own: what its filter admits, the log lines of what the engine tells, and that of a panic.
 
 use std::ffi::OsString;
-use std::io::{self, Write};
+use std::io;
 use std::os::unix::ffi::OsStringExt as _;
+use std::process::Command;
 use std::str::FromStr;
-use std::sync::{Arc, Mutex};
 
 use board_application::Failure;
 use flow_application::Failing;
@@ -16,49 +16,32 @@ use tracing::Level;
 use wire::Saying;
 use wire::board::CardId;
 
-use super::{filter, subscriber, told};
+use super::{filter, set_up, subscriber, told};
+use crate::captured::Captured;
 use crate::logged::{ENGINE, engine, logged, ours};
 
-/// What the logger wrote, kept in the test's memory.
-#[derive(Clone, Default)]
-struct Kept(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Kept {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
+/// Returns each log line that `captured` holds, as [`logged`] reads it.
+fn read(captured: &Captured) -> Vec<Value> {
+    captured.lines().iter().map(|line| logged(line)).collect()
 }
 
 /// Hands each of `told` to the engine's log lines under the program's logger, filtered by its default, and returns what each answered and each log line that it wrote, as [`logged`] reads it.
 fn written(told_each: &[Told]) -> (Vec<Option<Saying>>, Vec<Value>) {
-    let kept = Kept::default();
-    let writer = kept.clone();
-    let logger = subscriber(filter(None).0, move || writer.clone());
-    let answered =
-        tracing::subscriber::with_default(logger, || told_each.iter().map(told).collect());
-    let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
-    (answered, written.lines().map(logged).collect())
+    let captured = Captured::by(|kept| subscriber(filter(None).0, kept));
+    let answered = told_each.iter().map(told).collect();
+    (answered, read(&captured))
 }
 
 /// Opens a span at `debug` under the program's logger, filtered as `given` says, records a status on it, enters and leaves it, and closes it; and returns each line that the logger wrote, as [`logged`] reads it.
 fn spanned(given: Option<&str>) -> Vec<Value> {
-    let kept = Kept::default();
-    let writer = kept.clone();
-    let logger = subscriber(filter(given.map(OsString::from)).0, move || writer.clone());
-    tracing::subscriber::with_default(logger, || {
-        let span = tracing::debug_span!(
-            "GET /pulls",
-            "http.response.status_code" = tracing::field::Empty
-        );
-        span.in_scope(|| span.record("http.response.status_code", 200_u16));
-    });
-    let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
-    written.lines().map(logged).collect()
+    let captured = Captured::by(|kept| subscriber(filter(given.map(OsString::from)).0, kept));
+    let span = tracing::debug_span!(
+        "GET /pulls",
+        "http.response.status_code" = tracing::field::Empty
+    );
+    span.in_scope(|| span.record("http.response.status_code", 200_u16));
+    drop(span);
+    read(&captured)
 }
 
 /// A span is written as one line when it closes, with its name, the fields that it recorded and how long it lived, where the filter admits its target at its level, and never at the default.
@@ -95,6 +78,67 @@ fn a_span_is_one_line_when_it_closes_where_the_filter_admits_it() {
             "spans": [],
         })
     );
+}
+
+/// The variable that makes a process of these tests the one that panics, and gives the value by which it sets up its logger.
+const PANICS: &str = "FIRSTORDER_TEST_PANICS";
+
+/// The line of this file on which [`panics`] panics.
+const PLANTED: u32 = line!() + 4;
+
+/// Panics, with a message of marked words.
+fn panics() {
+    panic!("{}", ["Tapir", "words"].concat());
+}
+
+/// Runs the test `test` of this program alone, in a process of its own whose environment gives [`PANICS`] the value `given`, and returns what that process wrote on its standard error; it fails the test where the process fails.
+fn erred(test: &str, given: &str) -> String {
+    let ran = Command::new(std::env::current_exe().unwrap())
+        .args([test, "--exact", "--nocapture", "--test-threads=1"])
+        .env(PANICS, given)
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "{ran:?}");
+    String::from_utf8(ran.stderr).unwrap()
+}
+
+/// A panic is one log line, with its event and its place, whether something catches it or not, and its message reaches neither the line nor standard error, which holds nothing beside.
+///
+/// Scenario: the test runs itself again in a process of its own, which sets up the program's logger on its standard error as `main` does, panics with marked words where it catches the panic, and panics so again on a thread that nothing catches it on; once with the empty value of the logger's variable, once with `error` and once with `off`.
+///
+/// Expected behavior:
+/// - with the empty value, the default, and with `error`, its standard error is two log lines, one for each panic, and nothing else: each at `error`, of the program's own target, `program.panicked`, with this file and the line that panics, and no other field;
+/// - with `off`, its standard error is empty;
+/// - each time, the marked words are nowhere in it.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the process that panics hands its logger standard error, as `main` does, so that what the language prints there is read too"
+)]
+fn a_panic_is_one_log_line_and_its_words_are_nowhere() {
+    if let Some(given) = std::env::var_os(PANICS) {
+        set_up(Some(given), io::stderr);
+        assert!(std::panic::catch_unwind(panics).is_err());
+        assert!(std::thread::spawn(panics).join().is_err());
+        return;
+    }
+    let test = "logging::tests::a_panic_is_one_log_line_and_its_words_are_nowhere";
+    let line = json!({
+        "level": "ERROR",
+        "event": "program.panicked",
+        "file": file!(),
+        "line": PLANTED,
+        "target": "firstorder::logging",
+    });
+
+    let [default, error, off] = ["", "error", "off"].map(|given| erred(test, given));
+
+    for written in [&default, &error] {
+        assert!(!written.contains("Tapirwords"), "{written}");
+        let lines: Vec<Value> = written.lines().map(logged).collect();
+        assert_eq!(lines, [line.clone(), line.clone()]);
+    }
+    assert_eq!(off, "");
 }
 
 /// The organisation of the engine's log lines in these tests.

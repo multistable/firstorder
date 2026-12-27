@@ -15,7 +15,15 @@ macro_rules! rule {
     };
 }
 
+/// The form of a read bound to none, over the setting of a bound transaction, as a context's migration writes it.
+macro_rules! none {
+    () => {
+        "nullif(current_setting('firstorder.key', true), '') IS NULL"
+    };
+}
+
 mod across;
+mod depends;
 
 /// A role that the test database makes for a name passes no rule by, on a database whose tables the migrations' database role owns.
 ///

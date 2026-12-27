@@ -203,12 +203,20 @@ pub(super) fn note(card: CardId, text: &str) -> Line {
 /// Returns a line of `event` on `card`, by one actor through a laptop, under the policy 1.
 pub(super) fn line(card: CardId, event: Event) -> Line {
     Line {
-        card,
+        card: Some(card),
         event,
         actor: ActorId::numbered(0xa110),
         via: Via::Laptop,
         policy: PolicyNumber::new(NonZeroU32::MIN),
         cause: None,
+    }
+}
+
+/// Returns a line of `event` that names no card, by the actor and through the door of [`line`].
+pub(super) fn about_none(event: Event) -> Line {
+    Line {
+        card: None,
+        ..line(card(1), event)
     }
 }
 

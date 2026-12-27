@@ -116,12 +116,12 @@ fn parts(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Returns how alike `word` and the closest of `words` are, from 0 to 1; 0 where none is close.
+/// Returns how alike `word` and the closest of `words` are, from 0 to 1; 0 where none is close. A word is close only where it is more alike than [`CLOSE`], since a command's words are short, and at the bound itself a word of three letters is close to any word of five that holds it.
 fn alike(word: &str, words: &[String]) -> f64 {
     words
         .iter()
         .map(|one| strsim::normalized_damerau_levenshtein(one, word))
-        .filter(|alike| *alike >= CLOSE)
+        .filter(|alike| *alike > CLOSE)
         .fold(0.0, f64::max)
 }
 

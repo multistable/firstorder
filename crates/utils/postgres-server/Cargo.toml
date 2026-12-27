@@ -11,3 +11,43 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# The tests' helpers: an empty cache folder, an archive of chosen entries, a host on the
+# loopback address that serves it, over plain HTTP, and the folders of a server whose programs
+# are stand-ins. Only tests turn it on.
+testing = []
+
+[dependencies]
+# `rust_backend`: gzip read by the library's own Rust, and by no C.
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+# `alloc`: a digest, written as hexadecimal text.
+hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
+# `signal`: the request to end that a server is sent, since the standard library can only kill.
+# `user`: whether this program runs as root. Both with no `unsafe`.
+nix = { version = "0.32.0", default-features = false, features = ["signal", "user"] }
+# `ring`: the one crypto library of the build, which `ureq` is handed. Left out: `aws_lc_rs`,
+# a second one, whose build compiles C.
+rustls = { version = "0.23.49", default-features = false, features = ["ring"] }
+# The authorities that the machine trusts, as the build's other clients of HTTPS read them.
+rustls-native-certs = { version = "0.8.5", default-features = false }
+sha2 = { version = "0.11.3", default-features = false }
+# Left out: `xattr`, a file's attributes past its mode, which no build needs.
+tar = { version = "0.4.46", default-features = false }
+# `rustls-no-provider`: HTTPS by rustls, over the crypto library and with the authorities that
+# it is handed. `socks-proxy`: a proxy of SOCKS that the environment names, which the library
+# otherwise goes round, with a warning that nobody reads.
+# Left out: `rustls`, which brings its own choice of both; `platform-verifier`,
+# whose crates carry a licence that `deny.toml` does not allow; and `gzip`, which would unpack
+# an answer before it is checked.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "socks-proxy"] }
+# `v4`: the name of a call's own scratch folder, new for each call.
+uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
+
+[dev-dependencies]
+# The crate itself, with the feature `testing` for its own tests, under its own name: cargo
+# links a crate's dependency on itself by that name alone.
+firstorder-postgres-server = { path = ".", features = ["testing"] }
+# What `ureq` logs through, which a test reads for a proxy's name and password. The program
+# itself hands it no logger.
+log = { version = "0.4.35", default-features = false }
