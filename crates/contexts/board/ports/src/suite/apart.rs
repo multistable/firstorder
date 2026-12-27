@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; an organisation's lines wait for its own head alone; the lock that waits for no other unit finds its own organisation's card alone; and, in `reads`, what a unit reads of its own organisation alone.
+//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; a command's key waits for its own organisation's units alone, and an organisation's lines for its own head alone; the lock that waits for no other unit finds its own organisation's card alone; and, in `reads`, what a unit reads of its own organisation alone.
 
 mod reads;
 
@@ -160,6 +160,53 @@ pub async fn a_commands_key_is_its_organisations_alone<S: Stores>(stores: &S) {
     ]
     .map(|receipt| receipt.map(|receipt| receipt.card));
 
+    assert_eq!(read, [Some(card(1)), Some(card(2))]);
+}
+
+/// A command's key waits for its own organisation's units alone: a unit of one organisation that holds an actor's key keeps no unit of another from locking the same actor's same key, and from keeping its receipt under it.
+///
+/// Scenario: on one database, a unit of the store's organisation locks an actor's key `same`, and holds it; while it holds it, a unit of `beta` locks the same actor's key `same`, keeps a receipt under it, sent to the card 2, and finishes; then the store's own unit keeps a receipt under the key, sent to the card 1, and finishes. Then each reads its own.
+///
+/// Expected behavior:
+/// - `beta`'s unit is kept while the store's own still holds its key, where a wait for that key would end `Busy`;
+/// - the store's own unit is then kept;
+/// - the store's own reads its receipt, sent to the card 1, and `beta` its own, sent to the card 2.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_commands_key_waits_for_its_own_organisations_units_alone<S: Stores>(stores: &S) {
+    let (ours, theirs) = (stores.store(), stores.store_of(&organisation(OTHER)));
+    let [(first, first_receipt), (second, second_receipt)] = sent();
+    let same = key("same");
+
+    let unit = sure(ours.begin().await, "begin");
+    let (holding, _) = sure(ours.receipt(unit, actor(9), &same).await, "receipt");
+    let other = async {
+        let unit = theirs.begin().await?;
+        let (unit, _) = theirs.receipt(unit, actor(9), &same).await?;
+        let (unit, _) = theirs.now(unit).await?;
+        let unit = theirs
+            .keep_receipt(unit, actor(9), &same, card(2), &second, &second_receipt)
+            .await?;
+        theirs.finish(unit).await
+    }
+    .await;
+    let (unit, _) = sure(ours.now(holding).await, "now");
+    let unit = sure(
+        ours.keep_receipt(unit, actor(9), &same, card(1), &first, &first_receipt)
+            .await,
+        "keep_receipt",
+    );
+    let held = ours.finish(unit).await;
+    let read = [
+        under(&ours, actor(9), "same").await,
+        under(&theirs, actor(9), "same").await,
+    ]
+    .map(|receipt| receipt.map(|receipt| receipt.card));
+
+    assert_eq!(other, Ok::<(), Failure>(()));
+    assert_eq!(held, Ok(()));
     assert_eq!(read, [Some(card(1)), Some(card(2))]);
 }
 
