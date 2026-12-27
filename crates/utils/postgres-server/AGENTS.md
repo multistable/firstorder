@@ -10,7 +10,8 @@ The crate `postgres-server/`, the package `firstorder-postgres-server`, of the r
 - **A kept archive and a build's folder each take their name in one move, once they are whole,** so that a fetch or an unpacking that was cut off is never taken for either, and two calls at once need no lock. What a killed call leaves is its scratch folder, which no call reads or removes. Held by [`fetch.rs`](tests/postgres-server/fetch.rs) and [`cache.rs`](tests/postgres-server/cache.rs).
 - **A build's folder that stands is answered as it is, with nothing asked of a host and nothing checked again.** A person who doubts it removes it, and the kept archive is unpacked again. Held by [`cache.rs`](tests/postgres-server/cache.rs).
 - **An archive with one entry that could leave its own folder, or that is no file, folder or link, is refused whole:** a path or a symbolic link that holds `..` or begins at the root, a hard link to a file outside, and a folder of its own that is no folder. The library that unpacks leaves out the first without a word and writes the second, so [`unpack.rs`](src/unpack.rs) judges each entry first. Held by [`entries.rs`](tests/postgres-server/entries.rs).
-- **An archive is asked for over HTTPS alone, wherever its host leads, with no credential, and by the proxy that the environment names, if any,** since a person behind one has no other way out. Held by [`fetch.rs`](tests/postgres-server/fetch.rs) for the first address; for where a host leads, for the proxy and for the bounds on a silent host, by review.
+- **An archive is asked for over HTTPS alone, wherever its host leads, with no credential, and by the proxy that the environment names, if any,** since a person behind one has no other way out. Held by [`fetch.rs`](tests/postgres-server/fetch.rs) for the first address; for where a host leads, for the environment's proxy and for the bounds on a silent host, by review.
+- **A failed fetch is said in this crate's own words, and with none of the HTTP library's,** since a proxy's address may hold a name and a password, and an error of the library's may hold a part of that address. The crate logs nothing. Held by [`proxy.rs`](tests/postgres-server/proxy.rs), for each way of failing but a silent host and a name that is not found; it reads the library's own log lines too.
 - **No test runs a program of an archive, or asks a host past the loopback address:** each serves a small archive that it makes. Held by review.
 
 ## Map
@@ -19,7 +20,7 @@ The crate `postgres-server/`, the package `firstorder-postgres-server`, of the r
 <!-- end generated map -->
 - [`src/archive.rs`](src/archive.rs): `Archive`, and the way from its address to its folder. [`src/builds.rs`](src/builds.rs): the six pinned builds.
 - [`src/platform.rs`](src/platform.rs): `Platform`, a `System` and a `Processor`; `NoBuild`, why a machine has none.
-- [`src/fetch.rs`](src/fetch.rs): the one request. [`src/unpack.rs`](src/unpack.rs): each entry judged, then the unpacking. [`src/scratch.rs`](src/scratch.rs): a call's own folder.
+- [`src/fetch.rs`](src/fetch.rs): the one request, and why it failed. [`src/unpack.rs`](src/unpack.rs): each entry judged, then the unpacking. [`src/scratch.rs`](src/scratch.rs): a call's own folder.
 - [`src/failure.rs`](src/failure.rs): `NotUnpacked`, why an archive was not unpacked.
 - Under the feature `testing`: [`src/test_cache.rs`](src/test_cache.rs), `TestCache`; [`src/test_archive.rs`](src/test_archive.rs), `packed` and its `TestEntry`; [`src/test_host.rs`](src/test_host.rs), `TestHost` and its `Answer`.
 
@@ -35,7 +36,7 @@ Owns:
 - **scratch folder**: a folder of one call's own inside the cache folder, in which what is not whole yet stands.
 - **stray (entry)**: an entry for which an archive is refused (`NotUnpacked::Stray`).
 - **test cache**: an empty cache folder of its own for one test, removed when it drops (`TestCache`); so a test names nothing of the machine, as TEST-002 asks.
-- **test host**: a host of one test's own on the loopback address, which serves one archive as the test says (`TestHost`).
+- **test host**: a host of one test's own on the loopback address, which serves one archive as the test says, or is the proxy on the way to it (`TestHost`).
 
 Reads from Postgres: server, in Postgres's own sense. Reads from tar: entry, link and hard link.
 

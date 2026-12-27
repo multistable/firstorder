@@ -110,7 +110,7 @@ impl Archive {
         }
 
         let bytes =
-            fetch(&self.address, self.over, self.size).map_err(|why| NotUnpacked::NotFetched {
+            fetch(&self.address, &self.over, self.size).map_err(|why| NotUnpacked::NotFetched {
                 address: self.address.clone(),
                 why,
             })?;

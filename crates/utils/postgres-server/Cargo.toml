@@ -42,3 +42,6 @@ uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 # The crate itself, with the feature `testing` for its own tests, under its own name: cargo
 # links a crate's dependency on itself by that name alone.
 firstorder-postgres-server = { path = ".", features = ["testing"] }
+# What `ureq` logs through, which a test reads for a proxy's name and password. The program
+# itself hands it no logger.
+log = { version = "0.4.35", default-features = false }

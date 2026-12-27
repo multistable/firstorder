@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The host that stands in for the maker's when a test fetches an archive: on the loopback address, over plain HTTP.
+//! The host that stands in for the maker's when a test fetches an archive, and for a proxy on the way to it: on the loopback address, over plain HTTP.
 
-use std::io::{self, BufRead as _, BufReader, Write as _};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::io::{self, BufRead, BufReader, Write as _};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
+
+use ureq::{Proxy, ProxyProtocol};
 
 use crate::Archive;
 use crate::archive::digest;
 use crate::fetch::Over;
 
-/// What a [`TestHost`] answers one request with.
+/// What a [`TestHost`] answers one request with. Asked as a proxy, it opens the way to the archive's host and answers there, in that host's place.
 pub enum Answer {
     /// The archive, whole, once the given work is done, as where another call is quicker than this one.
     After(Box<dyn FnOnce() + Send>),
@@ -25,6 +27,10 @@ pub enum Answer {
     Instead(Vec<u8>),
     /// No such archive: the status 404.
     Missing,
+    /// A word that is neither HTTP nor HTTPS.
+    Noise,
+    /// No way to the archive's host, as a proxy that refuses the name and the password: the status 407.
+    NoWay,
     /// The archive, whole.
     Whole,
 }
@@ -99,6 +105,44 @@ impl TestHost {
         }
     }
 
+    /// Returns the same archive at a host that nobody has, asked for by a proxy that this host is, whose address holds `name` and `password`.
+    ///
+    /// # Errors
+    ///
+    /// The library's error where the two make no address.
+    pub fn archive_by_proxy(&self, name: &str, password: &str) -> io::Result<Archive> {
+        let by = Over::PlainHttpBy(proxy(self.listens.port(), name, password)?);
+        Ok(self.elsewhere("http", by))
+    }
+
+    /// Returns the same as [`TestHost::archive_by_proxy`], asked for over HTTPS alone, as the maker's is.
+    ///
+    /// # Errors
+    ///
+    /// The library's error where the two make no address.
+    pub fn archive_over_https_by_proxy(&self, name: &str, password: &str) -> io::Result<Archive> {
+        let by = Over::HttpsBy(proxy(self.listens.port(), name, password)?);
+        Ok(self.elsewhere("https", by))
+    }
+
+    /// Returns the same as [`TestHost::archive_by_proxy`], by a proxy that does not answer: at port 1 of the loopback address, which a machine gives to nobody who asks for any port.
+    ///
+    /// # Errors
+    ///
+    /// The library's error where the two make no address.
+    pub fn archive_by_absent_proxy(&self, name: &str, password: &str) -> io::Result<Archive> {
+        Ok(self.elsewhere("http", Over::PlainHttpBy(proxy(1, name, password)?)))
+    }
+
+    /// Returns the archive at `archive.invalid`, a name that the internet's own rules give to nobody, so that only a proxy answers for it.
+    fn elsewhere(&self, scheme: &str, over: Over) -> Archive {
+        Archive {
+            address: format!("{scheme}://archive.invalid/{}.tar.gz", self.archive.name),
+            over,
+            ..self.archive.clone()
+        }
+    }
+
     /// Returns how many times it was asked.
     #[must_use]
     pub fn asked(&self) -> usize {
@@ -118,11 +162,36 @@ impl Drop for TestHost {
     }
 }
 
+/// Returns the proxy at `port` of the loopback address, over plain HTTP, whose address holds `name` and `password`.
+fn proxy(port: u16, name: &str, password: &str) -> io::Result<Proxy> {
+    Proxy::builder(ProxyProtocol::Http)
+        .host(&Ipv4Addr::LOCALHOST.to_string())
+        .port(port)
+        .username(name)
+        .password(password)
+        .build()
+        .map_err(ureq::Error::into_io)
+}
+
 /// Reads one request from `stream`, and answers it with `answer`, of the archive `bytes`.
 fn respond(mut stream: &TcpStream, answer: Answer, bytes: &[u8]) -> io::Result<()> {
-    for line in BufReader::new(stream).lines() {
-        if line?.is_empty() {
-            break;
+    let mut asks = BufReader::new(stream);
+    let opened = "HTTP/1.1 200 OK\r\n\r\n";
+    if head(&mut asks)?.starts_with("CONNECT ") {
+        match answer {
+            Answer::NoWay => {}
+            // Not read first, since what a client of HTTPS says has no end of a line to read to.
+            Answer::Noise => write!(stream, "{opened}")?,
+            Answer::After(_)
+            | Answer::CutOff
+            | Answer::CutOffUnsaid
+            | Answer::Elsewhere
+            | Answer::Instead(_)
+            | Answer::Missing
+            | Answer::Whole => {
+                write!(stream, "{opened}")?;
+                head(&mut asks)?;
+            }
         }
     }
     let (half, _) = bytes.split_at(bytes.len() / 2);
@@ -140,8 +209,30 @@ fn respond(mut stream: &TcpStream, answer: Answer, bytes: &[u8]) -> io::Result<(
         ),
         Answer::Instead(other) => ("200 OK".to_owned(), other),
         Answer::Missing => ("404 Not Found\r\ncontent-length: 0".to_owned(), Vec::new()),
+        Answer::Noise => {
+            stream.write_all(b"noise\r\n\r\n")?;
+            stream.shutdown(Shutdown::Write)?;
+            // Read to its end, since a machine that closes over unread bytes may cut the connection before the noise is heard.
+            return io::copy(&mut asks, &mut io::sink()).map(drop);
+        }
+        Answer::NoWay => (
+            "407 Proxy Authentication Required\r\ncontent-length: 0".to_owned(),
+            Vec::new(),
+        ),
         Answer::Whole => (sized, bytes.to_vec()),
     };
     write!(stream, "HTTP/1.1 {head}\r\nconnection: close\r\n\r\n")?;
     stream.write_all(&body)
+}
+
+/// Reads the head of one request from `asks`, to the empty line that ends it, and returns its first line.
+fn head(asks: &mut BufReader<&TcpStream>) -> io::Result<String> {
+    let mut lines = asks.lines();
+    let first = lines.next().transpose()?.unwrap_or_default();
+    for line in lines {
+        if line?.is_empty() {
+            break;
+        }
+    }
+    Ok(first)
 }

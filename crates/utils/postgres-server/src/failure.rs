@@ -13,7 +13,7 @@ pub enum NotUnpacked {
     NotFetched {
         /// Where it was asked for.
         address: String,
-        /// What the client of HTTP said of it.
+        /// Why, in this crate's own words. Where the environment names a proxy, they hold nothing of its address, which may hold a name and a password.
         why: String,
     },
     /// What was fetched is not of the pinned size.

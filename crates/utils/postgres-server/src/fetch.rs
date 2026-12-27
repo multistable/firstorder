@@ -7,50 +7,114 @@ use std::time::Duration;
 
 use rustls::crypto::CryptoProvider;
 use ureq::Agent;
+#[cfg(feature = "testing")]
+use ureq::Proxy;
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
 
 /// The longest that a connection may take to open, and the longest that an answer may stand still. An archive as a whole has no bound, since a slow line takes minutes.
 const STILL: Duration = Duration::from_secs(30);
 
 /// What an archive is fetched over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Over {
     /// HTTPS alone, at the address and wherever its answer leads, by the proxy that the environment names, if it names one.
     Https,
+    /// The same, by a proxy of a test's own in place of the environment's.
+    #[cfg(feature = "testing")]
+    HttpsBy(Proxy),
     /// Plain HTTP, by no proxy: a test's own host, on the loopback address.
     #[cfg(feature = "testing")]
     PlainHttp,
+    /// Plain HTTP, by a proxy of a test's own.
+    #[cfg(feature = "testing")]
+    PlainHttpBy(Proxy),
 }
 
 /// Returns what `address` answers, whole, or its first `size` bytes and one more where it is longer, so that no host fills the memory.
 ///
 /// # Errors
 ///
-/// What the client of HTTP says, where nothing answers, where the answer is a failure, and where it ends before the end that it gave.
-pub(crate) fn fetch(address: &str, over: Over, size: u64) -> Result<Vec<u8>, String> {
+/// Why, as [`why`] says it, where nothing answers, where the answer is a failure, and where it ends before the end that it gave.
+pub(crate) fn fetch(address: &str, over: &Over, size: u64) -> Result<Vec<u8>, String> {
     let mut answer = agent(over)
         .get(address)
         .call()
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| why(&error))?;
     let mut bytes = Vec::new();
     answer
         .body_mut()
         .as_reader()
         .take(size.saturating_add(1))
         .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| why(&error.into()))?;
     Ok(bytes)
 }
 
+/// Returns why a request failed, in this crate's own words and with none of `error`'s. The address of a proxy may hold a name and a password, and an error of the library's may hold a part of that address, as where a proxy's certificate is for another host; so no text of the library's is passed on, whatever it holds today.
+fn why(error: &ureq::Error) -> String {
+    let words = match error {
+        ureq::Error::StatusCode(status) => {
+            return format!("it was answered with the status {status}");
+        }
+        ureq::Error::Io(under) if matches!(under.get_ref(), Some(cause) if cause.is::<rustls::Error>()) => {
+            NO_TLS
+        }
+        // A kind is a word of the standard library's own, and holds nothing of the connection's.
+        ureq::Error::Io(under) => {
+            return format!("the connection failed ({})", under.kind());
+        }
+        ureq::Error::Tls(_)
+        | ureq::Error::Pem(_)
+        | ureq::Error::Rustls(_)
+        | ureq::Error::TlsRequired => NO_TLS,
+        ureq::Error::Timeout(_) => {
+            "nothing was heard in the time that a connection may stand still"
+        }
+        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => "no host was reached",
+        ureq::Error::ConnectProxyFailed(_) => {
+            "the proxy that the environment names opened no way to it"
+        }
+        ureq::Error::RequireHttpsOnly(_) => {
+            "it, or an address that it leads to, is not one of HTTPS"
+        }
+        ureq::Error::TooManyRedirects | ureq::Error::RedirectFailed => {
+            "its host led from address to address without an end"
+        }
+        ureq::Error::Protocol(_)
+        | ureq::Error::LargeResponseHeader(_, _)
+        | ureq::Error::BodyStalled => "what answered does not speak HTTP as a host does",
+        ureq::Error::Http(_)
+        | ureq::Error::BadUri(_)
+        | ureq::Error::InvalidProxyUrl
+        | ureq::Error::BodyExceedsLimit(_)
+        | ureq::Error::Other(_) => "the request could not be made",
+        // What the library adds later, and this match does not name yet.
+        _ => "the library of HTTP failed in a way that this program does not know",
+    };
+    words.to_owned()
+}
+
+/// Why a connection over HTTPS did not stand.
+const NO_TLS: &str =
+    "what answered does not speak HTTPS, or showed a certificate that this machine does not trust";
+
 /// Returns the client of HTTP that asks over `over`.
-fn agent(over: Over) -> Agent {
+fn agent(over: &Over) -> Agent {
     let config = Agent::config_builder()
         .timeout_connect(Some(STILL))
         .timeout_per_read(Some(STILL));
     match over {
         Over::Https => config.https_only(true).tls_config(tls()).build(),
         #[cfg(feature = "testing")]
+        Over::HttpsBy(proxy) => config
+            .https_only(true)
+            .tls_config(tls())
+            .proxy(Some(proxy.clone()))
+            .build(),
+        #[cfg(feature = "testing")]
         Over::PlainHttp => config.proxy(None).build(),
+        #[cfg(feature = "testing")]
+        Over::PlainHttpBy(proxy) => config.proxy(Some(proxy.clone())).build(),
     }
     .into()
 }

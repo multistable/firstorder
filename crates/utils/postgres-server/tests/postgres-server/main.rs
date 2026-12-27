@@ -13,3 +13,5 @@ mod fetch;
 mod given;
 #[cfg(test)]
 mod platform;
+#[cfg(test)]
+mod proxy;

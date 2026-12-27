@@ -1521,6 +1521,7 @@ dependencies = [
  "firstorder-postgres-server",
  "flate2",
  "hex",
+ "log",
  "rustls",
  "rustls-native-certs",
  "sha2 0.11.3",
