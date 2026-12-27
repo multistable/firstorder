@@ -13,7 +13,7 @@ pub(crate) const ORGANISATION: u16 = 760;
 /// The fleet's lock, taken by a claim, a renewal and a fence. It has no key.
 pub(crate) const FLEET: u16 = 800;
 
-/// The fence: the check that the lease is the caller's, which `fence` passes right after the fleet's lock, and which every other call of a unit needs, but the pools' side's. It has no key.
+/// The fence: the check that the lease is the caller's, which `fence` passes right after the fleet's lock, and which every other call of a unit needs, but `make_place` and the pools' side's. It has no key.
 pub(crate) const FENCED: u16 = 801;
 
 /// Answers whether `unit` is fenced, and [`Failure::Misused`] with `misused` where it is not.

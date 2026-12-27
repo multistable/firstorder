@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use firstorder_wire::access::{OrganisationId, Permission};
+use firstorder_wire::access::{Migrated, OrgCreated, OrganisationId, Organisations, Permission};
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
     CardView, Command, Committed, Drifted, PolicyNumber, Receipt, Replayed,
@@ -179,6 +179,16 @@ fn case_answers() -> CaseAnswers {
     ])
 }
 
+/// Returns the refusal of a line that names no command.
+fn usage() -> Refusal {
+    Refusal::new(Code::Usage, "This line names no command.")
+}
+
+/// Returns, for the file at `path`, whose root is the envelope of `R`, each sample of `R` in an answer, beside a refusal that holds no details.
+fn plain<R: Sample + Serialize>(path: &'static str) -> (&'static str, Vec<Value>) {
+    (path, envelopes(R::samples(), vec![usage()]))
+}
+
 /// Returns what `serve` answers once it has stopped listening.
 fn served() -> Served {
     Served {
@@ -189,7 +199,6 @@ fn served() -> Served {
 
 /// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
 fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
-    let usage = || Refusal::new(Code::Usage, "This line names no command.");
     let bad_policy = Problems::samples()
         .iter()
         .filter_map(|problems| policy::refusal(&problems.problems))
@@ -228,18 +237,15 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(vec![served()], vec![usage()]),
         ),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
-        (
-            "contracts/card-view.json",
-            envelopes(CardView::samples(), vec![usage()]),
-        ),
-        (
-            "contracts/committed.json",
-            envelopes(Committed::samples(), vec![usage()]),
-        ),
+        plain::<CardView>("contracts/card-view.json"),
+        plain::<Committed>("contracts/committed.json"),
         (
             "contracts/doctor-replay.json",
             envelopes(Replayed::samples(), drifted),
         ),
+        plain::<Migrated>("contracts/migrate.json"),
+        plain::<OrgCreated>("contracts/org-create.json"),
+        plain::<Organisations>("contracts/org-list.json"),
         (
             "contracts/organisation-id.json",
             json_of(["organisation".parse::<OrganisationId>().unwrap()]),

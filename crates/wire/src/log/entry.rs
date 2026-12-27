@@ -19,7 +19,7 @@ use crate::{Open, Time};
 pub struct Entry {
     /// The line's number in the whole log, which orders every line.
     pub seq: Seq,
-    /// The card that the line is about, and the card's revision after it. Absent from a line about the install.
+    /// The card that the line is about, and the card's revision after it. Absent from a line about the organisation.
     pub spot: Option<Spot>,
     /// When the line was written, by the database's clock.
     pub at: Time,
@@ -43,10 +43,10 @@ pub struct Entry {
 struct Line {
     /// The line's number in the whole log, which orders every line.
     seq: Seq,
-    /// The card that the line is about. Absent from a line about the install, and present where `revision` is.
+    /// The card that the line is about. Absent from a line about the organisation, and present where `revision` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     card: Option<CardId>,
-    /// The card's revision after the line: how many lines the card has, this one the last, from 1. Absent from a line about the install, and present where `card` is.
+    /// The card's revision after the line: how many lines the card has, this one the last, from 1. Absent from a line about the organisation, and present where `card` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     revision: Option<NonZeroU32>,
     /// When the line was written, by the database's clock.

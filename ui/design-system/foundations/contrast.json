@@ -1,0 +1,348 @@
+{
+  "text": [
+    {
+      "text": "ink",
+      "beside": "ground"
+    },
+    {
+      "text": "ink",
+      "beside": "surface"
+    },
+    {
+      "text": "ink-muted",
+      "beside": "ground"
+    },
+    {
+      "text": "ink-muted",
+      "beside": "surface"
+    },
+    {
+      "text": "signal-text",
+      "beside": "ground"
+    },
+    {
+      "text": "signal-text",
+      "beside": "surface"
+    },
+    {
+      "text": "progress",
+      "beside": "ground"
+    },
+    {
+      "text": "progress",
+      "beside": "surface"
+    },
+    {
+      "text": "failure",
+      "beside": "ground"
+    },
+    {
+      "text": "failure",
+      "beside": "surface"
+    },
+    {
+      "text": "on-signal",
+      "beside": "signal"
+    },
+    {
+      "text": "on-failure",
+      "beside": "failure"
+    },
+    {
+      "text": "button-ink",
+      "beside": "button-fill"
+    },
+    {
+      "text": "tab-on-ink",
+      "beside": "tab-on-fill"
+    },
+    {
+      "text": "on-plate",
+      "beside": "plate"
+    },
+    {
+      "text": "readout-lit",
+      "beside": "readout-plate"
+    },
+    {
+      "text": "ink",
+      "beside": "tile-fill"
+    },
+    {
+      "text": "ink-muted",
+      "beside": "tile-fill"
+    },
+    {
+      "text": "signal-text",
+      "beside": "tile-fill"
+    },
+    {
+      "text": "progress",
+      "beside": "tile-fill"
+    },
+    {
+      "text": "failure",
+      "beside": "tile-fill"
+    },
+    {
+      "text": "who-agent-ink",
+      "beside": "who-agent-fill"
+    },
+    {
+      "text": "ink",
+      "beside": "column-fill"
+    },
+    {
+      "text": "ink-muted",
+      "beside": "column-fill"
+    },
+    {
+      "text": "ink",
+      "beside": "group-head-fill"
+    },
+    {
+      "text": "ink-muted",
+      "beside": "group-head-fill"
+    },
+    {
+      "text": "ink",
+      "beside": "range-band"
+    },
+    {
+      "text": "banner-ink",
+      "beside": "banner-fill"
+    },
+    {
+      "text": "banner-muted",
+      "beside": "banner-fill"
+    },
+    {
+      "text": "link-ink",
+      "beside": "ground"
+    },
+    {
+      "text": "link-ink",
+      "beside": "surface"
+    },
+    {
+      "text": "terminal-ink",
+      "beside": "terminal-fill"
+    },
+    {
+      "text": "terminal-muted",
+      "beside": "terminal-fill"
+    }
+  ],
+  "marks": [
+    {
+      "mark": "frame",
+      "beside": "ground",
+      "need": 3,
+      "draws": "a tile's edge, a field's edge, a hollow lamp"
+    },
+    {
+      "mark": "frame",
+      "beside": "surface",
+      "need": 3,
+      "draws": "the same, on a panel"
+    },
+    {
+      "mark": "ink",
+      "beside": "ground",
+      "need": 3,
+      "draws": "a settled lamp, a delivery's track"
+    },
+    {
+      "mark": "ink",
+      "beside": "surface",
+      "need": 3,
+      "draws": "the same, on a panel"
+    },
+    {
+      "mark": "ring",
+      "beside": "ground",
+      "need": 3,
+      "draws": "the focus ring"
+    },
+    {
+      "mark": "ring",
+      "beside": "surface",
+      "need": 3,
+      "draws": "the focus ring, on a panel"
+    },
+    {
+      "mark": "on-signal",
+      "beside": "signal",
+      "need": 3,
+      "draws": "the edge and marks on an amber fill"
+    },
+    {
+      "mark": "ink-muted",
+      "beside": "ground",
+      "need": 3,
+      "draws": "a not-taken edge, a skipped or cancelled lamp"
+    },
+    {
+      "mark": "ink-muted",
+      "beside": "surface",
+      "need": 3,
+      "draws": "the same, on a panel"
+    },
+    {
+      "mark": "progress",
+      "beside": "surface",
+      "need": 3,
+      "draws": "a running lamp and outline"
+    },
+    {
+      "mark": "failure",
+      "beside": "surface",
+      "need": 3,
+      "draws": "a failed lamp, outline and edge"
+    },
+    {
+      "mark": "signal-text",
+      "beside": "surface",
+      "need": 3,
+      "draws": "amber written as a mark on a panel"
+    },
+    {
+      "mark": "signal",
+      "beside": "ground",
+      "need": 0,
+      "draws": "an amber fill: its dark edge carries it (DS-COLOUR-005)"
+    },
+    {
+      "mark": "rule",
+      "beside": "ground",
+      "need": 0,
+      "draws": "a divider: decor"
+    },
+    {
+      "mark": "rule",
+      "beside": "surface",
+      "need": 0,
+      "draws": "a divider: decor"
+    },
+    {
+      "mark": "tile-edge",
+      "beside": "column-fill",
+      "need": 3,
+      "draws": "a tile's edge in its column"
+    },
+    {
+      "mark": "who-person-edge",
+      "beside": "tile-fill",
+      "need": 3,
+      "draws": "a person's initials' edge"
+    },
+    {
+      "mark": "who-agent-fill",
+      "beside": "tile-fill",
+      "need": 3,
+      "draws": "an agent's mark on a tile"
+    },
+    {
+      "mark": "who-line",
+      "beside": "tile-fill",
+      "need": 3,
+      "draws": "the line from an engineer to their agent"
+    },
+    {
+      "mark": "group-head-edge",
+      "beside": "group-head-fill",
+      "need": 3,
+      "draws": "a group's head's edge"
+    },
+    {
+      "mark": "range-edge",
+      "beside": "surface",
+      "need": 3,
+      "draws": "a band's edges on a panel"
+    },
+    {
+      "mark": "range-edge",
+      "beside": "range-band",
+      "need": 3,
+      "draws": "a band's edges against its fill"
+    },
+    {
+      "mark": "range-value",
+      "beside": "range-band",
+      "need": 3,
+      "draws": "a value inside its band"
+    },
+    {
+      "mark": "range-value",
+      "beside": "surface",
+      "need": 3,
+      "draws": "a value out of its band, a trend's line"
+    },
+    {
+      "mark": "range-past",
+      "beside": "surface",
+      "need": 3,
+      "draws": "a trend's earlier values"
+    },
+    {
+      "mark": "station-edge",
+      "beside": "surface",
+      "need": 3,
+      "draws": "a station's frame"
+    },
+    {
+      "mark": "station-slowest",
+      "beside": "surface",
+      "need": 3,
+      "draws": "the slowest station's edge"
+    },
+    {
+      "mark": "track-line",
+      "beside": "surface",
+      "need": 3,
+      "draws": "a pull request's track"
+    },
+    {
+      "mark": "track-gone",
+      "beside": "surface",
+      "need": 3,
+      "draws": "a closed and replaced pull request"
+    },
+    {
+      "mark": "sending-edge",
+      "beside": "surface",
+      "need": 3,
+      "draws": "an act that is sending"
+    },
+    {
+      "mark": "lamp-running",
+      "beside": "tile-fill",
+      "need": 3,
+      "draws": "a running lamp on a tile"
+    },
+    {
+      "mark": "lamp-failed",
+      "beside": "tile-fill",
+      "need": 3,
+      "draws": "a failed mark on a tile"
+    },
+    {
+      "mark": "signal",
+      "beside": "tile-fill",
+      "need": 0,
+      "draws": "an amber fill on a tile, or an item's amber bar: its dark edge carries it (DS-COLOUR-005)"
+    },
+    {
+      "mark": "link-line",
+      "beside": "ground",
+      "need": 3,
+      "draws": "a link's underline at rest"
+    },
+    {
+      "mark": "link-line",
+      "beside": "surface",
+      "need": 3,
+      "draws": "the same, on a panel"
+    }
+  ]
+}

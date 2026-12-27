@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO places (org, followed) VALUES ($1, 0) ON CONFLICT (org) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "16f15f1730da60bc258d77d44099501ba485add3c5d18f6895c1dc510518eb55"
+}

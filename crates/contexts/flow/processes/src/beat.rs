@@ -203,7 +203,7 @@ async fn step<W: InOrganisation>(
     within.advance(lease, card, &reading).await
 }
 
-/// Returns the reading of a card that `look` found, where this beat does not read it: unread, to be read at once, where no link of it is due a read, or `reads`, what is left of its organisation's readings, are spent; unread until the end of the forge's rest, `rest`, where that is after the look's time. None where the beat reads it now.
+/// Returns the reading of a card that `look` found, where this beat does not read it: unread, to be read at once, where the look found no link of it due a read, or `reads`, what is left of its organisation's readings, are spent; unread until the end of the forge's rest, `rest`, where that is after the look's time. None where the beat reads it now.
 fn unread(look: &Look, rest: Option<Time>, reads: u16) -> Option<Reading> {
     if look.links.is_empty() {
         return Some(Reading::Unread { until: None });

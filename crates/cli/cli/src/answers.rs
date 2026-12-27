@@ -15,6 +15,7 @@ use crate::commands::{COMMANDS, Command};
 use crate::database::Addresses;
 use crate::describe::{self, describe};
 use crate::doctor::DoctorReplay;
+use crate::org::operate::Operate;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
@@ -41,7 +42,7 @@ pub struct Program<'a> {
     pub rules: &'a dyn Rules,
     /// What judges the policy that `policy check` and `serve` read.
     pub judgements: &'a dyn Judgements,
-    /// What names and reads the database that `serve` and `doctor --replay` open.
+    /// What names and reads the database that a command opens.
     pub database: &'a dyn Addresses,
     /// What serves.
     pub serve: &'a dyn Serve,
@@ -49,6 +50,8 @@ pub struct Program<'a> {
     pub dev_read: &'a dyn DevRead,
     /// What `doctor --replay` replays the board's log with.
     pub doctor_replay: &'a dyn DoctorReplay,
+    /// What `migrate`, `org create` and `org list` work on a database with.
+    pub operate: &'a dyn Operate,
     /// What carries the card commands' calls to the server.
     pub transport: &'a dyn Transport,
     /// What makes the card commands' keys.
