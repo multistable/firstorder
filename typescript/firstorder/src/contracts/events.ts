@@ -109,7 +109,7 @@ export type Role = string;
 export type ChannelId = string;
 
 /**
- * Why the platform moved a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `accepted`: A person accepted the card. `declined`: A person declined the card. `duplicate`: The card asks what another card asks, and that one goes on. `withdrawn`: Its reporter withdrew the card. `begun`: Work on the card began. `signoff_needed`: The card's work needs a person's sign-off. `signed_off`: A person signed the card's work off. `changes_asked`: A person asked for changes to the card's work. `signoff_voided`: The card's work changed after its sign-off, which no longer holds. `build_owed`: The card's work must be built again before it can merge. `handed_on`: The card was handed on to a person. `answered`: A person answered what the card waited on. `all_merged`: Every pull request of the card merged. `reverted`: A merged pull request of the card was reverted. `pull_opened`: A pull request was opened for a card that a person holds. `last_merged`: The last open pull request of a card that a person holds merged.
+ * Why the platform moved a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `accepted`: A person accepted the card. `declined`: A person declined the card. `duplicate`: The card asks what another card asks, and that one goes on. `withdrawn`: Its reporter or its owner withdrew the card. `begun`: Work on the card began. `signoff_needed`: The card's work needs a person's sign-off. `signed_off`: A person signed the card's work off. `changes_asked`: A person asked for changes to the card's work. `signoff_voided`: The card's work changed after its sign-off, which no longer holds. `build_owed`: The card's work must be built again before it can merge. `handed_on`: The card was handed on to a person. `answered`: A person answered what the card waited on. `all_merged`: Every pull request of the card merged. `reverted`: A merged pull request of the card was reverted. `pull_opened`: A pull request was opened for a card that a person holds. `last_merged`: The last open pull request of a card that a person holds merged.
  */
 export type Why = string;
 
@@ -270,7 +270,7 @@ export type TurnNumber = number;
 export type SessionNumber = number;
 
 /**
- * A kind of session: what a session may read and do, as the policy states it for each kind, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `build`: A session that changes code, and reads no confidential data. `investigate`: A session that may read production, and changes nothing.
+ * A kind of session: what a session may read and do, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `build`: A session that changes code, and reads no confidential data. `investigate`: A session that may read production, and changes nothing.
  */
 export type Kind = string;
 

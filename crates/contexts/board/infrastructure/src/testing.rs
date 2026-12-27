@@ -332,6 +332,11 @@ impl Stores for Empty {
         self.store_on(bound_to(self.database.served().clone(), id))
     }
 
+    /// Returns the store of the organisation `id`, as the database role that the cell's side runs as takes it: the platform's, which takes arrivals, or the migrations' where the store runs as that one.
+    fn taking_of(&self, id: &OrganisationId) -> PostgresStore {
+        self.store_on(bound_to(self.across.clone(), id))
+    }
+
     /// Returns the cell's side on the database, as the database role that it runs as takes it, bound to no organisation.
     fn cell(&self) -> PostgresCell {
         PostgresCell::new(self.across.clone())

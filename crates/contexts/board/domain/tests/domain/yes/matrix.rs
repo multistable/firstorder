@@ -8,8 +8,8 @@ use serde_json::json;
 use wire::Code;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, Close, Closing, Command, Comment, CommentId, Decline, Link, LinkKind, Move, Role, Take,
-    Target, Why,
+    Accept, Close, Closing, Command, Comment, CommentId, Decline, Link, LinkKind, Move, Role,
+    SetOwner, Take, Target, Why,
 };
 use wire::log::Event;
 
@@ -25,7 +25,7 @@ mod rows;
 struct Column {
     /// Who sends.
     caller: Caller,
-    /// Whether it acts on the card that the engineer grace reported, else on the reporter's.
+    /// Whether it acts on the card that the engineer grace may withdraw, else on the one that the reporter may.
     on_graces: bool,
     /// The comment that it cites, and its author's sort.
     cites: Option<(u128, PersonRole)>,
@@ -60,8 +60,17 @@ fn the_platform() -> Caller {
     Caller::Platform { actor: id(70) }
 }
 
-/// Returns the bug that `reporter` created, awaiting a decision in intake, with the reporter's comment 32, ada's comment 33 and a link of the kind `duplicate`.
-fn waiting(reporter: &Caller) -> Card {
+/// How the person of a column who may withdraw the card came to be so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum By {
+    /// They reported the card, and own it.
+    Reporting,
+    /// A guest reported the card, and ada gave it to them.
+    Owning,
+}
+
+/// Returns the bug that `withdrawer` may withdraw as `by` says, awaiting a decision in intake, with their comment 32, ada's comment 33 and a link of the kind `duplicate`.
+fn waiting(withdrawer: &Caller, by: By) -> Card {
     let mut seq = 0;
     let said = |n| {
         Command::Comment(Comment {
@@ -77,13 +86,23 @@ fn waiting(reporter: &Caller) -> Card {
         kind: LinkKind::duplicate(),
         target: Target::Card(id(101)),
     });
-    let mut card = apply(None, &create_bug(), reporter, now(), &mut seq).0;
-    for (command, by) in [
-        (said(32), reporter),
+    let mut card = match by {
+        By::Reporting => apply(None, &create_bug(), withdrawer, now(), &mut seq).0,
+        By::Owning => {
+            let guest = person(id(41), PersonRole::Guest);
+            let reported = apply(None, &create_bug(), &guest, now(), &mut seq).0;
+            let given = Command::SetOwner(SetOwner {
+                owner: *withdrawer.actor(),
+            });
+            apply(reported, &given, &engineer(), now(), &mut seq).0
+        }
+    };
+    for (command, caller) in [
+        (said(32), withdrawer),
         (said(33), &engineer()),
         (link, &engineer()),
     ] {
-        card = apply(card, &command, by, now(), &mut seq).0;
+        card = apply(card, &command, caller, now(), &mut seq).0;
     }
     card.unwrap()
 }
@@ -194,10 +213,19 @@ fn said(met: Result<(Vec<Event>, Card), Code>) -> String {
     }
 }
 
-/// Returns what the row `row` meets from `column` on the card in `from`, as the table writes it: in waiting for a yes, the card came there by ada's move.
-fn cell(from: Role, row: &str, column: &Column) -> String {
+/// Returns what the row `row` meets from each sort of caller on the card in `from`, where whoever may withdraw it does so as `by` says, as the table writes it.
+fn cells(from: Role, row: &str, by: By) -> String {
+    let met: Vec<String> = columns()
+        .iter()
+        .map(|column| cell(from, row, column, by))
+        .collect();
+    met.join(" ")
+}
+
+/// Returns what the row `row` meets from `column` on the card in `from`, which the column's reporter may withdraw as `by` says, as the table writes it: in waiting for a yes, the card came there by ada's move.
+fn cell(from: Role, row: &str, column: &Column, by: By) -> String {
     let (way, before) = state(row);
-    let reporter = if column.on_graces {
+    let withdrawer = if column.on_graces {
         person(grace(), PersonRole::Engineer)
     } else {
         person(reporter(), PersonRole::Reporter)
@@ -211,18 +239,18 @@ fn cell(from: Role, row: &str, column: &Column) -> String {
     }
     acts.extend(before);
     let mut seq = 10;
-    let card = acts.iter().fold(waiting(&reporter), |card, act| {
+    let card = acts.iter().fold(waiting(&withdrawer, by), |card, act| {
         apply(Some(card), act, &engineer(), now(), &mut seq)
             .0
             .unwrap()
     });
     let cites = column.cites.map(|(n, _)| id(n));
-    let by = Author::Person(column.cites.map_or(PersonRole::Engineer, |(_, role)| role));
+    let author = Author::Person(column.cites.map_or(PersonRole::Engineer, |(_, role)| role));
     let sent = commands(way, cites);
     if !sent.is_empty() {
         let mut met: Vec<String> = sent
             .iter()
-            .map(|command| said(decided(&card, command, &column.caller, by)))
+            .map(|command| said(decided(&card, command, &column.caller, author)))
             .collect();
         met.dedup();
         return met.join("|");
@@ -242,19 +270,34 @@ fn cell(from: Role, row: &str, column: &Column) -> String {
 /// - each row of [`FROM_INTAKE`] is met in intake, and each of [`FROM_WAITING`] in waiting for a yes, cell for cell, as it is written, by each move that it names.
 #[test]
 fn every_way_out_of_a_role_that_waits_for_a_yes_meets_its_cell_of_the_table() {
-    let columns = columns();
-
     for (from, rows) in [
         (Role::Intake, FROM_INTAKE),
         (Role::WaitingForYes, FROM_WAITING),
     ] {
         for (row, expected) in rows {
-            let met: Vec<String> = columns
-                .iter()
-                .map(|column| cell(from, row, column))
-                .collect();
+            assert_eq!(
+                cells(from, row, By::Reporting),
+                *expected,
+                "{from:?}: {row}"
+            );
+        }
+    }
+}
 
-            assert_eq!(met.join(" "), *expected, "{from:?}: {row}");
+/// An owner who did not report the card meets the reporter's cells of the page's table of yes and no, by themselves, by their laptop and by a turn that cites them, and an owner who is an engineer those of a reporter who is one: owning a card gives its owner the withdrawal, and no other way out of a role that waits for a yes.
+///
+/// Scenario: a guest reports the bug, and ada gives it to the person who reported it in [`every_way_out_of_a_role_that_waits_for_a_yes_meets_its_cell_of_the_table`], whose comment 32 it then carries; each command and move of that test is sent again, by each sort of caller.
+///
+/// Expected behavior:
+/// - each row of [`FROM_INTAKE`] is met in intake, and each of [`FROM_WAITING`] in waiting for a yes, cell for cell, as it is written.
+#[test]
+fn an_owner_who_did_not_report_the_card_meets_the_reporters_cells() {
+    for (from, rows) in [
+        (Role::Intake, FROM_INTAKE),
+        (Role::WaitingForYes, FROM_WAITING),
+    ] {
+        for (row, expected) in rows {
+            assert_eq!(cells(from, row, By::Owning), *expected, "{from:?}: {row}");
         }
     }
 }

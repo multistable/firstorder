@@ -25,7 +25,7 @@ pub(super) fn cite(
     judge_citation(
         to,
         cited.as_ref(),
-        &card.reporter,
+        &card.withdrawers(),
         card.brief.map(|brief| brief.at),
     )
     .map_err(|code| citation_refusal(code, to))?;
@@ -82,7 +82,7 @@ const CITATION_SENTENCES: &[(Code, &str)] = &[
     ),
     (
         Code::NotTheReporter,
-        "The cited words are not the reporter's, and only the reporter's drop a card.",
+        "The cited words are neither the reporter's nor the owner's of the card, and only theirs drop it.",
     ),
 ];
 

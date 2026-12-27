@@ -9,8 +9,8 @@ use wire::flow::{Ending, Occasion};
 use wire::log::Event;
 
 use crate::fixtures::{
-    Log, actor, at, begun, created, declined, dropped, ended, moved, person, platform, sample,
-    session, situation, started, stopping, turn,
+    Log, actor, at, begun, created, created_for, declined, dropped, ended, given_to, moved, person,
+    platform, sample, session, situation, started, stopping, turn,
 };
 
 /// Returns the step that begins turn `n` in session `s`, of `kind`, for `occasion`.
@@ -306,7 +306,7 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
 
 /// A no said by an engineer's move of the card into dropped owes its reporter the telling, as a no by `decline` does; the reporter's withdrawal, by their own move or by a turn's on their cited words, owes none, nor does a move into dropped from past the gate, which says no no.
 ///
-/// Scenario: a card that actor 7 reported is investigated in session 1, and then moved into dropped out of waiting for a yes: by actor 5, an engineer, on their own right, after which it carries a no; by actor 7, its reporter; and by a turn, citing a comment. Another such card is moved into dropped out of working by actor 5. A card that no turn worked is moved into dropped out of waiting for a yes by actor 5, after which it carries a no. Each is asked its step a minute after noon, in dropped, carrying what was decided before the move where the move decides nothing.
+/// Scenario: a card that actor 7 reported and owns is investigated in session 1, and then moved into dropped out of waiting for a yes: by actor 5, an engineer, on their own right, after which it carries a no; by actor 7, its reporter; and by a turn, citing a comment. Another such card is moved into dropped out of working by actor 5. A card that no turn worked is moved into dropped out of waiting for a yes by actor 5, after which it carries a no. Each is asked its step a minute after noon, in dropped, carrying what was decided before the move where the move decides nothing.
 ///
 /// Expected behavior:
 /// - the engineer's move out of waiting for a yes owes the telling, and begins turn 2 to tell the decline, in the investigation's session 1;
@@ -388,6 +388,60 @@ fn a_no_said_by_a_move_owes_the_telling_and_a_withdrawal_none() {
 
         assert_eq!(run.owed, owed, "{name}");
         assert_eq!(next_step(&run, &card, at(60)), expected, "{name}");
+    }
+}
+
+/// The move into dropped of whoever owns the card then is their withdrawal, as its reporter's is, and owes no telling; anyone else's is a no that owes it, though they owned the card before it was given to another.
+///
+/// Scenario: a card is investigated in session 1 and then moved into dropped out of waiting for a yes, by a person's own right. Actor 7 reported each card. One names actor 5 as its owner, and is moved by 5, by 7 and by 6; the same card is given to actor 8 before it is moved by 8, by 5 and by 7; and one names no owner, as an earlier program wrote it, and is moved by 5 and by 7. Each is asked what it owes.
+///
+/// Expected behavior:
+/// - the owner's move, its new owner's after the giving, and the reporter's in each case owe nothing;
+/// - the move of actor 6, that of actor 5 once 8 owns the card, and that of actor 5 where the line names no owner each owe the telling of the decline.
+#[test]
+fn the_move_of_whoever_owns_the_card_then_is_a_withdrawal_and_owes_no_telling() {
+    let investigated = |created: Event| {
+        Log::default()
+            .program(created)
+            .program(started(1, 1, Kind::Investigate))
+            .program(ended(1, 1, Ending::Completed))
+    };
+    let fives = investigated(created_for(actor(7), Some(actor(5))));
+    let given = fives.clone().person(0, given_to(actor(8)));
+    let older = investigated(created_for(actor(7), None));
+    let cases: [(&str, &Log, u32, Option<Owed>); 8] = [
+        ("its owner", &fives, 5, None),
+        ("its reporter, who does not own it", &fives, 7, None),
+        ("an engineer", &fives, 6, Some(Owed::Declined)),
+        ("its new owner", &given, 8, None),
+        ("its owner before", &given, 5, Some(Owed::Declined)),
+        ("its reporter, once it was given", &given, 7, None),
+        (
+            "an engineer, of a card whose line names no owner",
+            &older,
+            5,
+            Some(Owed::Declined),
+        ),
+        (
+            "its reporter, of a card whose line names no owner",
+            &older,
+            7,
+            None,
+        ),
+    ];
+
+    for (name, log, who, owed) in cases {
+        let run = log
+            .clone()
+            .acted(
+                actor(who),
+                Via::Page,
+                dropped(Role::WaitingForYes, Grounds::Own),
+                0,
+            )
+            .run();
+
+        assert_eq!(run.owed, owed, "{name}");
     }
 }
 
