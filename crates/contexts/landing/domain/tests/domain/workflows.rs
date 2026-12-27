@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Laws 20 and 21: what a repository's workflows would hand to an agent's branch: each warning in a case that gives it and in the nearest one that does not, and what could not be judged. What they hand to people who may not write to the repository is in `outsiders`, the branches that a workflow names in `branches`, the order of the answer in `order`, and the sentences of a warning in `words`.
+//! Laws 20 and 21: what a repository's workflows would hand to an agent's branch: each warning in a case that gives it and in the nearest one that does not. What they hand to people who may not write to the repository is in `outsiders`, what could not be judged in `not_judged`, the branches that a workflow names in `branches`, the order of the answer in `order`, and the sentences of a warning in `words`.
 
 use std::collections::BTreeSet;
 
@@ -12,6 +12,7 @@ use firstorder_landing_domain::workflows::{
 use wire::landing::{BranchName, FilePath};
 
 mod branches;
+mod not_judged;
 mod order;
 mod outsiders;
 mod words;
@@ -366,135 +367,4 @@ fn a_name_of_another_form_is_not_read() {
     for name in ["", "Contents", "id token"] {
         assert_eq!(RightName::read(name), None, "{name}");
     }
-}
-
-/// Branches that a workflow names in a way that cannot be judged are said wherever something hangs on them, and are never taken for a filter that keeps the branch out.
-///
-/// Scenario: a workflow whose job reads a secret, started by a push to branches that did not read; the same with a timer starting it too, before the push and after it; the same with a pull request in the timer's place; and the same push starting a workflow with nothing to warn of.
-///
-/// Expected behavior:
-/// - the first gives no warning, and says that whether a branch starts it was not judged;
-/// - with the timer, whichever comes first, it is answered the same;
-/// - with the pull request, whichever comes first, the secret is warned of and nothing is left unjudged;
-/// - where nothing hangs on it, nothing is said.
-#[test]
-fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
-    let reading = [Job {
-        secrets: secrets(&["DEPLOY_KEY"]),
-        ..job("deploy")
-    }];
-    let unread = push(BranchFilter::Unread);
-    let reached = at(
-        Some("deploy"),
-        Warning::SecretReached(secrets(&["DEPLOY_KEY"])),
-    );
-
-    for starts in [
-        vec![unread.clone()],
-        vec![Start::Other, unread.clone()],
-        vec![unread.clone(), Start::Other],
-    ] {
-        assert_eq!(
-            judged(workflow(&starts, &reading)),
-            (Vec::new(), vec![unjudged(Unjudged::Branches)]),
-            "{starts:?}"
-        );
-    }
-    for starts in [[PULL, unread.clone()], [unread.clone(), PULL]] {
-        assert_eq!(
-            judged(workflow(&starts, &reading)),
-            (vec![reached.clone()], Vec::new()),
-            "{starts:?}"
-        );
-    }
-    assert_eq!(
-        judged(workflow(&[unread], &[job("test")])),
-        (Vec::new(), Vec::new())
-    );
-}
-
-/// A workflow that a branch starts only by changing some files is warned of all the same, and it is said that which files those are was not judged.
-///
-/// Scenario: a workflow whose job reads a secret, started by a push to any branch and by a pull request, each narrowed by files; by each of these alone; by the one narrowed and the other not, either way round; by a push narrowed by files beside a push to `main` alone; and by a push to `main` alone that is narrowed by files; and the first two again, with nothing to warn of.
-///
-/// Expected behavior:
-/// - where each start that the branch sets off is narrowed, the secret is warned of, and the files are said as not judged, once;
-/// - where one is not, the secret is warned of and nothing is left unjudged;
-/// - where the branch sets off none, or there is nothing to warn of, nothing is said.
-#[test]
-fn files_that_narrow_every_start_are_said_beside_the_warnings() {
-    use FileFilter::Narrowed;
-    let reading = [Job {
-        secrets: secrets(&["DEPLOY_KEY"]),
-        ..job("deploy")
-    }];
-    let reached = at(
-        Some("deploy"),
-        Warning::SecretReached(secrets(&["DEPLOY_KEY"])),
-    );
-    let pushed = Start::Push(BranchFilter::Every, Narrowed);
-    let pulled = Start::Pull(Narrowed);
-    let both = [pushed.clone(), pulled.clone()];
-    let main = BranchPattern::read("main").unwrap();
-
-    for starts in [
-        both.to_vec(),
-        vec![pushed.clone()],
-        vec![pulled.clone()],
-        vec![pushed.clone(), to_main()],
-    ] {
-        assert_eq!(
-            judged(workflow(&starts, &reading)),
-            (vec![reached.clone()], vec![unjudged(Unjudged::Files)]),
-            "{starts:?}"
-        );
-    }
-    for starts in [[pushed, PULL], [push(BranchFilter::Every), pulled]] {
-        assert_eq!(
-            judged(workflow(&starts, &reading)),
-            (vec![reached.clone()], Vec::new()),
-            "{starts:?}"
-        );
-    }
-    let elsewhere = Start::Push(BranchFilter::Only(vec![main]), Narrowed);
-    assert_eq!(
-        judged(workflow(&[elsewhere], &reading)),
-        (Vec::new(), Vec::new())
-    );
-    assert_eq!(
-        judged(workflow(&both, &[job("test")])),
-        (Vec::new(), Vec::new())
-    );
-}
-
-/// A job that calls another workflow is said as not judged for what that one does, wherever a branch or an outsider may start it.
-///
-/// Scenario: a workflow with two jobs, one of which calls another workflow, started by a pull request, by an outsider's issue, by a push to branches that did not read, and by a push to `main` alone.
-///
-/// Expected behavior:
-/// - by each of the first three, the job that calls is said, and the other is not;
-/// - by the last, nothing is.
-#[test]
-fn what_a_called_workflow_does_is_said_as_not_judged() {
-    let jobs = [
-        Job {
-            calls: true,
-            ..job("release")
-        },
-        job("test"),
-    ];
-    let called = unjudged(Unjudged::Called(job_name("release")));
-
-    for start in [
-        PULL,
-        Start::Outsiders(OutsiderStart::Issue),
-        push(BranchFilter::Unread),
-    ] {
-        let (_, not_judged) = judged(workflow(std::slice::from_ref(&start), &jobs));
-        assert_eq!(not_judged, vec![called.clone()], "{start:?}");
-    }
-    assert_eq!(
-        judged(workflow(&[to_main()], &jobs)),
-        (Vec::new(), Vec::new())
-    );
 }
