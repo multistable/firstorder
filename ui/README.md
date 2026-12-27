@@ -55,7 +55,7 @@ In `ui/design-system/canvases/additions/`, written by `pnpm --dir ui run draw` f
 
 | Drawing                       | What it draws                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `00-overview`                 | every addition of the first release once, in its commonest state                                                                                                                                       |
+| `00-overview`                 | one ask; a project's four columns with one plan's pieces, under its filter and what landed; two meters; a link                                                                                         |
 | `01a-tile-states`             | every open state of a tile in its column: a key, a title, one line of state, a foot of its plan's name and its age                                                                                     |
 | `01b-tile-ways`               | a tile in its column against its row in a table, its column's word first and its engineer at its end; its age                                                                                          |
 | `02-columns`                  | a project's four columns, which share the width, each head its name and its count; what landed a quiet link; one plan's pieces alone; on a phone one line of four presses and one column               |

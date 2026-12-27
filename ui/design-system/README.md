@@ -13,9 +13,13 @@ What firstorder's screens are drawn to: kinegraph's design system at bf926c90, a
 | a value against its range, a meter or a trend                          | [`foundations/range.md`](foundations/range.md)                                                          |
 | a part of the kit, or an addition to it                                | [`components/kit.md`](components/kit.md), then [`components/parts.md`](components/parts.md)             |
 | a piece's tile, an agent at work, or who works a piece                 | [`patterns/agent.md`](patterns/agent.md)                                                                |
-| columns and lanes, a table's groups, or the stations                   | [`patterns/lists.md`](patterns/lists.md)                                                                |
+| a project's columns, a table's groups, or the stations                 | [`patterns/lists.md`](patterns/lists.md)                                                                |
 | Needs you, or what is in force for everyone                            | [`patterns/attention.md`](patterns/attention.md)                                                        |
-| a piece's pull requests                                                | [`patterns/track.md`](patterns/track.md)                                                                |
+| a piece's pull requests, or what closed                                | [`patterns/track.md`](patterns/track.md)                                                                |
+| a piece's trace: its calls, its output or its checklist                | [`patterns/trace.md`](patterns/trace.md)                                                                |
+| a comment, a planner's summary, or an agent's held words               | [`patterns/comments.md`](patterns/comments.md)                                                          |
+| search's sheet, an entry of a list, an act previewed, or a small menu  | [`patterns/over.md`](patterns/over.md)                                                                  |
+| the marks of a plan's pieces and milestones, or a revision's ask       | [`patterns/plan.md`](patterns/plan.md)                                                                  |
 | how a piece's state is drawn                                           | [`patterns/state.md`](patterns/state.md)                                                                |
 | a place that is empty, being read, out of reach or keeping up          | [`patterns/conditions.md`](patterns/conditions.md)                                                      |
 | the focus ring, or an act by keyboard                                  | [`patterns/keys.md`](patterns/keys.md)                                                                  |
@@ -28,7 +32,7 @@ What firstorder's screens are drawn to: kinegraph's design system at bf926c90, a
 - `foundations/`: `tokens.json`, the one source of the design tokens, in the Design System artifact's own shape, a size's phone value among them; `contrast.json`, the pairs whose contrast is held; the leaves of colour, type, shape, motion and ranges; and `tokens.md`, written from the first two.
 - `fonts/`: the three open faces, each file as published, with its licence.
 - `components/`: `kit.css`, kinegraph's parts; `additions.css`, this product's, which the sheet carries after them; their leaf; and `parts.md`, written from both and `tokens.json`.
-- `patterns/`: the leaves of the tile and the agent, the lists, Needs you, the pull requests, the states, the conditions and the keys.
+- `patterns/`: the leaves of the tile and the agent, the lists, Needs you, the pull requests and what closed, the trace, the comments, what stands over the page, a plan's pieces and milestones, the states, the conditions and the keys.
 - `words/`: the leaf of what a screen says.
 - `page/`: the page's stylesheet, `firstorder.css`, the canvas's but with the faces by their files of `fonts/`, and `parts.json`, the kit's classes by heading; `pnpm --dir ui run gen` writes both.
 - `canvas/kit/`: the canvas's design tokens and stylesheet, which `pnpm --dir ui run gen` writes. `firstorder.css` is written from five sources, `tokens.json`, `components/kit.css`, `components/additions.css`, the faces in `fonts/` and their licences; it is the one stylesheet that a board links, and stands alone.
