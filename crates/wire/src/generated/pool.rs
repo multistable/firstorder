@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The contracts of a pool: the work order that a claim hands its runner (of a pool), and the call that the runner makes.
+//! The contracts of a pool: the work order that a claim hands its runner (of a pool), and the four calls that the runner makes.
 
 use serde_json::{Map, Value};
 
 use super::{KEPT, bounded, said, schema};
-use crate::flow::{ClaimAnswer, ClaimCall, WorkOrder};
+use crate::flow::{
+    Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
+    WorkOrder,
+};
 
 /// Returns the schema of a work order: every whole number bounded, and each set that may grow kept as the log's are.
 pub(super) fn work_order() -> Map<String, Value> {
@@ -13,11 +16,19 @@ pub(super) fn work_order() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the definitions of a pool's calls, what `claim` takes and what it answers, each named for its type, beside every definition that they refer to. No union of them is published, since a call's name is its endpoint.
+/// Returns the definitions of a pool's four calls, what each takes and what it answers, each named for its type, beside every definition that they refer to. No union of them is published, since a call's name is its endpoint.
 pub(super) fn runner() -> Map<String, Value> {
     let mut root = Map::new();
     let mut definitions = Map::new();
-    for mut shape in [schema::<ClaimCall>(), schema::<ClaimAnswer>()] {
+    for mut shape in [
+        schema::<RegisterCall>(),
+        schema::<ClaimCall>(),
+        schema::<ClaimAnswer>(),
+        schema::<ReturnCall>(),
+        schema::<ReturnAnswer>(),
+        schema::<RetireCall>(),
+        schema::<Acknowledged>(),
+    ] {
         if let Some(Value::Object(below)) = shape.shift_remove("$defs") {
             definitions.extend(below);
         }

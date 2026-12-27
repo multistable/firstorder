@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The log lines of the loop: one at `warn` for each thing that went wrong, each time that it did; and none that holds what a launcher said.
+
+use std::io::{self, Write};
+use std::sync::{Arc, Mutex};
+
+use firstorder_runner::testing::{Fault, LauncherInMemory, Play, ProgramOfAPool};
+use firstorder_runner::{Unanswered, Went, Word};
+use serde_json::{Value, json};
+use tracing_subscriber::fmt;
+use wire::{Code, Refusal};
+
+use crate::answers::holding_two;
+use crate::made::{attempt, claim, last_time, runner};
+
+/// What a logger wrote.
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Kept {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Returns each log line, without its time and its target, that the runner writes as it registers and goes round `rounds` times.
+fn lines_of(program: &ProgramOfAPool, launcher: &LauncherInMemory, rounds: usize) -> Vec<Value> {
+    let kept = Kept::default();
+    let writer = kept.clone();
+    let logger = fmt()
+        .json()
+        .flatten_event(true)
+        .with_writer(move || writer.clone())
+        .finish();
+    let mut asked = 0;
+    let rest = |_: Went| {
+        asked += 1;
+        if asked > rounds {
+            Word::Retire
+        } else {
+            Word::GoOn
+        }
+    };
+
+    tracing::subscriber::with_default(logger, || {
+        let _ = runner().run(program, launcher, last_time, rest);
+    });
+
+    let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
+    written
+        .lines()
+        .map(|line| {
+            let mut line = serde_json::from_str::<Value>(line).unwrap();
+            let fields = line.as_object_mut().unwrap();
+            fields.remove("timestamp").unwrap();
+            fields.remove("target").unwrap();
+            line
+        })
+        .collect()
+}
+
+/// An attempt that cannot be removed is a log line at `warn`, each time that its removal fails.
+///
+/// Scenario: a pool holds card 1's and card 2's attempts, both stopped, and neither can be removed; the runner registers and goes round twice.
+///
+/// Expected behavior:
+/// - each round writes two lines, and no other: one at `warn` for each of the two, with the organisation, the pool and the attempt, and none of what the launcher said.
+#[test]
+fn an_attempt_that_cannot_be_removed_is_a_warning_each_time() {
+    let (program, launcher) = holding_two();
+    program.stop(attempt(1));
+    program.stop(attempt(2));
+    launcher.fail_at([1, 2].map(|card| Fault::Removing(attempt(card))).to_vec());
+
+    let lines = lines_of(&program, &launcher, 2);
+
+    let line = |card: u128| {
+        json!({
+            "level": "WARN",
+            "event": "runner.remove",
+            "outcome": "failed",
+            "org": "acme",
+            "pool": "default",
+            "card": attempt(card).card,
+            "turn": "1",
+            "attempt": "1",
+        })
+    };
+    assert_eq!(lines, [line(1), line(2), line(1), line(2)]);
+}
+
+/// What else went wrong is a log line at `warn` each time, by its code where it has one, and never by what a launcher said.
+///
+/// Scenario: a runner registers, which nothing answers, and registers again; it goes round, and its `claim` is lost; it goes round again, and its `claim` is refused as `busy`; and it goes round twice more, where what its pool holds cannot be read. Another, of a pool of its own, registers and goes round, and card 1's attempt, which is offered, cannot be started.
+///
+/// Expected behavior:
+/// - each call that nothing answered is a line, `away`, and the one that was refused, which may be tried again, is one, `busy`;
+/// - each pool that could not be read is a line;
+/// - the attempt that was not started is a line, with its code, `launcher_failed`.
+#[test]
+fn what_else_went_wrong_is_a_warning_each_time() {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    launcher.fail_at(vec![Fault::Reading]);
+    let lost = Play::Return(Err(Unanswered::Away));
+    let busy = Unanswered::Refused(Box::new(Refusal::new(Code::Busy, "Not now.")));
+    program.play(vec![
+        lost.clone(),
+        Play::Answer,
+        lost,
+        Play::Return(Err(busy)),
+    ]);
+
+    let mut lines = lines_of(&program, &launcher, 5);
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    launcher.fail_at(vec![Fault::Starting(attempt(1))]);
+    lines.extend(lines_of(&program, &launcher, 1));
+
+    let line = |event: &str| {
+        json!({
+            "level": "WARN",
+            "event": event,
+            "outcome": "failed",
+            "org": "acme",
+            "pool": "default",
+        })
+    };
+    let unanswered = |code: &str| {
+        let mut unanswered = line("runner.call");
+        unanswered["code"] = json!(code);
+        unanswered
+    };
+    let unstarted = {
+        let mut unstarted = line("runner.start");
+        unstarted["card"] = json!(attempt(1).card);
+        unstarted["turn"] = json!("1");
+        unstarted["attempt"] = json!("1");
+        unstarted["code"] = json!("launcher_failed");
+        unstarted
+    };
+    let unread = line("runner.list");
+    assert_eq!(
+        lines,
+        [
+            unanswered("away"),
+            unread.clone(),
+            unanswered("away"),
+            unread.clone(),
+            unanswered("busy"),
+            unread.clone(),
+            unread,
+            unstarted,
+        ]
+    );
+}
