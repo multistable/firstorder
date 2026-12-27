@@ -26,9 +26,7 @@ pub(crate) fn runner() -> Runner {
 
 /// Returns the claim of [`attempt`], whose work order is changed by `change`.
 pub(crate) fn claim_with(card: u128, change: impl FnOnce(&mut Value)) -> HandedClaim {
-    let mut handed = serde_json::to_value(claim(card)).unwrap();
-    change(&mut handed["work_order"]);
-    serde_json::from_value(handed).unwrap()
+    suite::claim_with(attempt(card), change)
 }
 
 /// Returns the claim of [`attempt`], whose work order can be used.

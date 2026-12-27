@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The suite that every launcher is held to, a stand-in among them: each clause is a function that a launcher's tests call with a pool that holds nothing, and that asserts for them what [`Launcher`] says. [`PoolUnderTest`] is what the tests hand each clause, and says what a clause asks of the place where the pool runs turns.
 //!
-//! One sentence of the trait is held by no clause yet: that a launcher knows what the pool holds from that place alone, and never from memory. The change that brings a launcher of real processes brings its clause too, since to keep them in a map is that launcher's easy mistake: a second launcher, made anew over the same pool, is asked what the pool holds. The launcher in memory is itself its pool, so there is no second one to ask, and it could only pass such a clause without showing anything.
+//! One sentence of the trait, and no more, is held by no clause yet: that a launcher knows what the pool holds from that place alone, and never from memory. The change that brings a launcher of real processes brings its clause too, since to keep them in a map is that launcher's easy mistake: a second launcher, made anew over the same pool, is asked what the pool holds. The launcher in memory is itself its pool, so there is no second one to ask, and it could only pass such a clause without showing anything.
 
-use serde_json::json;
+use serde_json::{Value, json};
 use wire::Sample;
 use wire::board::CardId;
-use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, TurnNumber, WorkOrder};
+use wire::flow::{
+    AttemptNumber, AttemptRef, AttemptToken, HandedClaim, HandedOrder, TurnNumber, WorkOrder,
+};
 
 use crate::Launcher;
 
@@ -21,7 +23,7 @@ pub enum Fault {
     Removing(AttemptRef),
 }
 
-/// What a launcher's tests hand each clause: one pool, which holds nothing, with its launcher, and a way to script and to see the place where it runs turns. What [`started`](Self::started) and [`runs`](Self::runs) say is read from that place, and never asked of the launcher.
+/// What a launcher's tests hand each clause: one pool, which holds nothing, with its launcher, and a way to script and to see the place where it runs turns. What [`started`](Self::started), [`started_from`](Self::started_from) and [`runs`](Self::runs) say is read from that place, and never asked of the launcher.
 ///
 /// What a claim starts there runs until it is ended, and does not end at the first request where the place lets it stay, so that a removal that returns too early is seen.
 pub trait PoolUnderTest {
@@ -40,8 +42,36 @@ pub trait PoolUnderTest {
     /// Returns how many times something was started for `attempt`. It is asked beside [`runs`](Self::runs), since a launcher that ends a first run and starts a second has one that runs and two that were started.
     fn started(&self, attempt: AttemptRef) -> usize;
 
+    /// Returns the work order and the attempt token that what was last started for `attempt` was given, as it was given them, or nothing where nothing was started for it. Where a launcher starts a program, its tests have that program write down what it was given.
+    fn started_from(&self, attempt: AttemptRef) -> Option<(HandedOrder, AttemptToken)>;
+
     /// Returns whether anything of `attempt` runs now.
     fn runs(&self, attempt: AttemptRef) -> bool;
+}
+
+/// An attempt is started from its claim's work order as it came, and from its claim's token.
+///
+/// Four attempts are started, of which each after the first differs from the first in one alone of its card, its turn and its number, and the work order of each holds a field that this program does not know. What was started for each was given the order and the token of its own claim: written again, they are the text that came, with every field of the order, in its place.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn an_attempt_is_started_from_its_order_as_it_came_and_its_token(pool: &impl PoolUnderTest) {
+    let handed = four_attempts()
+        .map(|attempt| claim_with(attempt, |order| order["later"] = json!({"b": 1, "a": [2]})));
+
+    for claim in &handed {
+        assert_starts_from(pool, claim);
+    }
+
+    for claim in handed {
+        let attempt = claim.attempt_ref();
+        let came = json!([claim.work_order, claim.attempt_token]).to_string();
+        let given = pool
+            .started_from(attempt)
+            .map(|(order, token)| json!([order, token]).to_string());
+        assert_eq!(given, Some(came), "what {attempt:?} was started from");
+    }
 }
 
 /// A claim whose attempt the pool holds already is left as it is, however often it is handed.
@@ -211,28 +241,35 @@ pub const fn attempt(card: u128) -> AttemptRef {
 }
 
 /// Returns the claim of `attempt`, with a token that is that attempt's alone. Its work order is the first sample's, for that attempt, and can be used.
+#[must_use]
+pub fn claim(attempt: AttemptRef) -> HandedClaim {
+    claim_with(attempt, |_| {})
+}
+
+/// Returns the claim of `attempt`, as [`claim`] makes it, whose work order is changed by `change`.
 ///
 /// # Panics
 ///
-/// Never: each such claim reads.
+/// Where `change` leaves an order that is no object, which no claim holds.
 #[must_use]
 #[expect(
     clippy::panic,
     reason = "a clause asserts for the test that calls it, and its claims are written to read"
 )]
-pub fn claim(attempt: AttemptRef) -> HandedClaim {
+pub fn claim_with(attempt: AttemptRef, change: impl FnOnce(&mut Value)) -> HandedClaim {
     let AttemptRef {
         card,
         turn,
         attempt,
     } = attempt;
     let handed = WorkOrder::samples().into_iter().next().and_then(|sample| {
-        let order = WorkOrder {
+        let mut order = json!(WorkOrder {
             card,
             turn,
             attempt,
             ..sample
-        };
+        });
+        change(&mut order);
         serde_json::from_value(json!({
             "card": card,
             "turn": turn,
@@ -268,8 +305,14 @@ const fn four_attempts() -> [AttemptRef; 4] {
 /// Asserts that the launcher starts the claim of `attempt`, or leaves it as it is, without a failure.
 #[track_caller]
 fn assert_starts(pool: &impl PoolUnderTest, attempt: AttemptRef) {
-    let start = pool.launcher().start(&claim(attempt));
-    assert_eq!(start, Ok(()), "the start of {attempt:?}");
+    assert_starts_from(pool, &claim(attempt));
+}
+
+/// Asserts that the launcher starts the attempt of `claim`, or leaves it as it is, without a failure.
+#[track_caller]
+fn assert_starts_from(pool: &impl PoolUnderTest, claim: &HandedClaim) {
+    let start = pool.launcher().start(claim);
+    assert_eq!(start, Ok(()), "the start of {:?}", claim.attempt_ref());
 }
 
 /// Asserts that the launcher removes `attempt` without a failure.

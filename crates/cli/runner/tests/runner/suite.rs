@@ -3,11 +3,25 @@
 
 use firstorder_runner::suite::{self, Fault, PoolUnderTest};
 use firstorder_runner::testing::{Act, LauncherInMemory};
-use wire::flow::AttemptRef;
+use wire::flow::{AttemptRef, AttemptToken, HandedClaim, HandedOrder};
 
 /// What the stand-in's tests hand the suite: a launcher in memory, which is itself its pool.
 #[derive(Default)]
 struct InMemory(LauncherInMemory);
+
+impl InMemory {
+    /// Returns each claim from which the launcher started `attempt`, in order.
+    fn claims_started(&self, attempt: AttemptRef) -> Vec<HandedClaim> {
+        self.0
+            .acts()
+            .into_iter()
+            .filter_map(|act| match act {
+                Act::Started(claim) => (claim.attempt_ref() == attempt).then_some(claim),
+                Act::Removed(_) => None,
+            })
+            .collect()
+    }
+}
 
 impl PoolUnderTest for InMemory {
     type Launcher = LauncherInMemory;
@@ -25,19 +39,28 @@ impl PoolUnderTest for InMemory {
     }
 
     fn started(&self, attempt: AttemptRef) -> usize {
-        self.0
-            .acts()
-            .iter()
-            .filter(|act| match act {
-                Act::Started(claim) => claim.attempt_ref() == attempt,
-                Act::Removed(_) => false,
-            })
-            .count()
+        self.claims_started(attempt).len()
+    }
+
+    fn started_from(&self, attempt: AttemptRef) -> Option<(HandedOrder, AttemptToken)> {
+        let last = self.claims_started(attempt).pop()?;
+        Some((last.work_order, last.attempt_token))
     }
 
     fn runs(&self, attempt: AttemptRef) -> bool {
         self.0.runs(attempt)
     }
+}
+
+/// An attempt is started from its claim's work order as it came, and from its claim's token.
+///
+/// Scenario: the suite's clause of that name, on the launcher in memory.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn an_attempt_is_started_from_its_order_as_it_came_and_its_token() {
+    suite::an_attempt_is_started_from_its_order_as_it_came_and_its_token(&InMemory::default());
 }
 
 /// A claim whose attempt the pool holds already is left as it is, however often it is handed.
