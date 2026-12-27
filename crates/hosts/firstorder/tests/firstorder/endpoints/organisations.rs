@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::calls::{
     BETA, CARD, COMMITTED, First, OTHER, beta, by, cards_of, create, ended_token, http, made_up,
-    pairs, read, read_in, served,
+    pairs, read, read_in, served, settings_of,
 };
 use crate::policy::folder;
 use crate::schema::admitted;
@@ -18,8 +18,8 @@ use crate::serve::{LOCAL, fresh};
 /// The organisations that no token of `local` is of: `beta`, which a test may make; `gamma`, which no test makes; and a text that is no organisation's id.
 const OTHERS: [&str; 3] = [BETA, "gamma", "No-Id"];
 
-/// Sends by `token` one request to each of the three endpoints of the organisation that `org` gives in the address: a create of the card 2, a comment to the card 1 and a read of the card 1; returns what each answers.
-fn at_each_endpoint(listen: SocketAddr, org: &str, token: &str) -> [(u16, Value); 3] {
+/// Sends by `token` one request to each of the four endpoints of the organisation that `org` gives in the address: a create of the card 2, a comment to the card 1, a read of the card 1 and a read of the settings; returns what each answers.
+fn at_each_endpoint(listen: SocketAddr, org: &str, token: &str) -> [(u16, Value); 4] {
     let cards = cards_of(org);
     let created = json!({ "id": OTHER, "title": "Elsewhere", "board": "fo", "tags": [] });
     let comment = json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Words." });
@@ -39,6 +39,7 @@ fn at_each_endpoint(listen: SocketAddr, org: &str, token: &str) -> [(u16, Value)
             &comment.to_string(),
         ),
         read_in(org, listen, token, CARD),
+        settings_of(org, listen, token),
     ]
 }
 
@@ -82,10 +83,10 @@ fn refusal((status, answer): &(u16, Value)) -> (u16, Value, Value) {
 
 /// A token of one organisation at another's address is refused by one answer, whether that organisation exists, never was, or is a text that no organisation's id is, and whether the token is live, ended or made up, so that a caller learns of no organisation but their own whether it exists; and nothing is written.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token, of `local`; the card 1 is created; a token of `local` that has ended is kept, and the organisation `beta` is made, with a policy and a live token of its own; then the first token, the ended one and a made-up one of `local`, which is not kept, are each sent to the three endpoints of each of [`OTHERS`]; last, the first token reads the cards 1 and 2 of `local`, and `beta`'s token the cards 1 and 2 of `beta`.
+/// Scenario: the program serves on an empty test database and writes the first token, of `local`; the card 1 is created; a token of `local` that has ended is kept, and the organisation `beta` is made, with a policy and a live token of its own; then the first token, the ended one and a made-up one of `local`, which is not kept, are each sent to the four endpoints of each of [`OTHERS`]; last, the first token reads the cards 1 and 2 of `local`, and `beta`'s token the cards 1 and 2 of `beta`.
 ///
 /// Expected behavior:
-/// - each of the 27 answers is 404 `no_organisation`, with one error and one fix, word for word, neither of which holds the text that the address gave;
+/// - each of the 36 answers is 404 `no_organisation`, with one error and one fix, word for word, neither of which holds the text that the address gave;
 /// - the card 1 of `local` stands at its revision 1, and there is no card 2 there, and neither card in `beta`.
 #[tokio::test]
 async fn another_organisations_address_is_refused_alike_whether_or_not_it_exists() {
@@ -113,7 +114,7 @@ async fn another_organisations_address_is_refused_alike_whether_or_not_it_exists
     drop(server);
     test.remove().await.unwrap();
 
-    assert_eq!(answers.len(), 27);
+    assert_eq!(answers.len(), 36);
     for (org, answer) in &answers {
         assert_eq!(refusal(answer), no_organisation(), "{org}");
     }
@@ -129,10 +130,10 @@ async fn another_organisations_address_is_refused_alike_whether_or_not_it_exists
 
 /// A made-up token whose checksum is right, sent to the organisation that it names, is refused by one answer whether that organisation exists or not, so that no one who makes a token up learns which organisations there are.
 ///
-/// Scenario: the program serves on an empty test database, and the organisation `beta` is made there; a made-up token of `beta` is sent to the three endpoints of `beta`, and one of `gamma`, which there is none of, to those of `gamma`.
+/// Scenario: the program serves on an empty test database, and the organisation `beta` is made there; a made-up token of `beta` is sent to the four endpoints of `beta`, and one of `gamma`, which there is none of, to those of `gamma`.
 ///
 /// Expected behavior:
-/// - each of the 6 answers is 401 `not_signed_in`, with one error and one fix, word for word.
+/// - each of the 8 answers is 401 `not_signed_in`, with one error and one fix, word for word.
 #[tokio::test]
 async fn a_made_up_token_is_refused_alike_whether_or_not_its_organisation_exists() {
     let test = fresh().await;
@@ -156,7 +157,7 @@ async fn a_made_up_token_is_refused_alike_whether_or_not_its_organisation_exists
 
 /// An address that names no organisation of the caller's is refused before the database is asked anything, so that not even the time that the answer takes, or a store that is gone, tells one organisation from another.
 ///
-/// Scenario: the program serves on a test database and writes the first token, of `local`; the test database is then removed; the first token is sent to the three endpoints of each of [`OTHERS`], and a made-up token of `beta` to those of `local`; then the first token to those of `local`, and a made-up token of `beta` to those of `beta`.
+/// Scenario: the program serves on a test database and writes the first token, of `local`; the test database is then removed; the first token is sent to the four endpoints of each of [`OTHERS`], and a made-up token of `beta` to those of `local`; then the first token to those of `local`, and a made-up token of `beta` to those of `beta`.
 ///
 /// Expected behavior:
 /// - each answer at an address that is not the token's own is 404 `no_organisation`, as where the database stands;
@@ -225,7 +226,7 @@ async fn two_organisations_reach_their_own_card_of_one_id_and_one_key() {
         )
     });
     let (_, ours, _) = &callers[0];
-    let [_, commented, _] = at_each_endpoint(listen, LOCAL, ours);
+    let [_, commented, _, _] = at_each_endpoint(listen, LOCAL, ours);
 
     let together = Barrier::new(callers.len());
     let reads = thread::scope(|scope| {
@@ -277,7 +278,7 @@ async fn two_organisations_reach_their_own_card_of_one_id_and_one_key() {
 /// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created; the first token then creates the card 2, comments on the card 1 and reads it, each at its address with no organisation in it; the cards are read at `local`.
 ///
 /// Expected behavior:
-/// - each of the three is 422 `bad_request`, that no endpoint answers it, by its method and its path, and its fix names the three endpoints as they are;
+/// - each of the three is 422 `bad_request`, that no endpoint answers it, by its method and its path, and its fix names the four endpoints as they are;
 /// - the card 1 stands at its revision 1, and there is no card 2.
 #[tokio::test]
 async fn an_address_that_names_no_organisation_is_no_endpoints() {
@@ -323,7 +324,7 @@ async fn an_address_that_names_no_organisation_is_no_endpoints() {
         );
         assert_eq!(
             fix,
-            "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}` and `GET /v1/orgs/{org}/cards/{card}`."
+            "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}` and `GET /v1/orgs/{org}/settings`."
         );
     }
     assert_eq!(first["result"]["revision"], 1, "{first}");

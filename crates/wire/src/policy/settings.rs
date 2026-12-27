@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An organisation's settings: a value of each, and the program's own, which hold where the organisation writes none.
 //!
-//! What an organisation writes of them, in the policy's file `settings.toml`, is [`SettingsSpec`](crate::object::SettingsSpec), which leaves out whatever the organisation leaves to the program. The program's own values stand here alone, so the default policy holds no such file: values written there would read as the organisation's.
+//! What an organisation writes of them, in the policy's file `settings.toml` as in the object that the API answers, is [`SettingsSpec`](crate::object::SettingsSpec), which leaves out whatever the organisation leaves to the program. The program's own values stand here alone, so the default policy holds no such file: values written there would read as the organisation's.
 
 use std::num::NonZeroU32;
 
-use serde::Deserialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::access::OrganisationId;
 use crate::{Code, Refusal};
@@ -43,8 +44,9 @@ impl Settings {
 }
 
 /// The days of the week that are worked, in the order in which they are written: one at least, and each once.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "Vec<Weekday>")]
+#[schemars(extend("minItems" = 1, "uniqueItems" = true))]
 pub struct WorkingDays(Vec<Weekday>);
 
 impl WorkingDays {
@@ -75,7 +77,9 @@ impl TryFrom<Vec<Weekday>> for WorkingDays {
 }
 
 /// A day of the week.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Weekday {
     /// Monday.
