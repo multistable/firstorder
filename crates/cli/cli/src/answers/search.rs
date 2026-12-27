@@ -10,6 +10,9 @@ use crate::words::{CLOSE, Given, MOST_CLOSE, Unread};
 /// How many times more a word of a command's own words counts than one of its sentence.
 const OWN: f64 = 2.0;
 
+/// What the shares of a word come to where no command has it, or one close to it, among its own words: less than the one of a word that names a command, so that `another`, which one sentence alone holds, does not outweigh `link`.
+const UNNAMED: f64 = 1.0 / 3.0;
+
 /// A command that fits a text, with how well.
 struct Fit<'a> {
     /// The command.
@@ -64,7 +67,7 @@ pub(crate) fn nearest(list: &[Command], line: &[&str]) -> Vec<&'static str> {
 
 /// Returns each command of `list` that fits `text`, the best first; those that fit as well keep the list's order.
 ///
-/// Each word of the text is weighed against each command by the closest of the command's words, [`OWN`] times, or of its sentence's, and its weights are shares of one: a word that nearly every command says, as `the`, so tells them apart by little.
+/// Each word of the text is weighed against each command by the closest of the command's words, [`OWN`] times, or of its sentence's, and its weights are shares of one, or of [`UNNAMED`] where it is close to no command's own word: a word that nearly every command says, as `the`, so tells them apart by little.
 fn ranked<'a>(list: &'a [Command], text: &str) -> Vec<Fit<'a>> {
     let told: Vec<_> = list
         .iter()
@@ -87,10 +90,12 @@ fn ranked<'a>(list: &'a [Command], text: &str) -> Vec<Fit<'a>> {
             })
             .collect();
         let whole: f64 = weighed.iter().map(|(_, weight)| weight).sum();
+        let names = weighed.iter().any(|(own, _)| *own > 0.0);
+        let shared = if names { 1.0 } else { UNNAMED };
         if whole > 0.0 {
             for (fit, (own, weight)) in fits.iter_mut().zip(weighed) {
                 fit.named |= own > 0.0;
-                fit.weight += weight / whole;
+                fit.weight += shared * weight / whole;
             }
         }
     }
