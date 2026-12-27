@@ -68,7 +68,7 @@ jobs:
           git worktree add --quiet --detach "$RUNNER_TEMP/base" "$BASE"
           mkdir -p .perch/rules
           cp -R .perch/rules "$RUNNER_TEMP/head-rules"
-          find .perch/rules ! -type d | while IFS= read -r file; do
+          find .perch/rules ! -type d -print0 | while IFS= read -r -d '' file; do
             rm "$file"
             : > "$file"
           done

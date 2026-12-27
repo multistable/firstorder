@@ -134,11 +134,11 @@ fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
 
 /// Before the key, the base's rules stand in the checkout and no rule of the change's does; the cases are owed where the change touches what can turn an answer; and a file of perch's own settings is refused.
 ///
-/// Scenario: a repository whose base has one rule, with a page; then one change at a time: to a page that no rule names; to the page of the rule; one that adds a rule; to the base's rule; to a case; to the workflow; and one that adds `perch.yaml`, and `.env`.
+/// Scenario: a repository whose base has one rule, with a page; then one change at a time: to a page that no rule names; to the page of the rule; one that adds a rule; one that adds a rule file whose name holds a line break, beside a file at each of the two paths that the name reads as, line by line; to the base's rule; to a case; to the workflow; and one that adds `perch.yaml`, and `.env`.
 ///
 /// Expected behavior:
-/// - the first six exit 0, and the cases are owed by each but the first;
-/// - the rule that the change adds is empty in the checkout, and not taken away, since perch would then read it from the commit; the rule that it alters is the base's; and both are kept aside as the change has them;
+/// - the first seven exit 0, and the cases are owed by each but the first;
+/// - the rule that the change adds is empty in the checkout, and not taken away, since perch would then read it from the commit; so is the one whose name holds a line break, and the file at the root, which is no rule file, stays as it is; the rule that the change alters is the base's; and each is kept aside as the change has it;
 /// - each of the last two exits 1, with one line of error that names the file.
 #[test]
 fn the_base_s_rules_are_laid_over_the_change_s() {
@@ -180,6 +180,16 @@ fn the_base_s_rules_are_laid_over_the_change_s() {
     assert_eq!(tree.read(".perch/rules/c/b.yaml"), "");
     assert_eq!(tree.read("temp/head-rules/c/b.yaml"), rule("b"));
     assert_eq!(tree.read("temp/output"), "cases=yes\n");
+    let broken = ".perch/rules/d\ne.yaml";
+    let adds = [
+        (broken, &*rule("b")),
+        (".perch/rules/d", "d\n"),
+        ("e.yaml", "e\n"),
+    ];
+    assert_eq!(changed(&adds), owed("yes"));
+    let left = [broken, ".perch/rules/d", "e.yaml"].map(|file| tree.read(file));
+    assert_eq!(left, ["", "", "e\n"]);
+    assert_eq!(tree.read("temp/head-rules/d\ne.yaml"), rule("b"));
     let own = rule("a").replace("70", "71");
     assert_eq!(changed(&[(".perch/rules/a.yaml", &own)]), owed("yes"));
     assert_eq!(tree.read(".perch/rules/a.yaml"), rule("a"));
