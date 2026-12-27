@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A turn's share of every budget above it: what it may spend, worked out from what each budget stands at, or the level whose budget holds it back; and the allowance that a lost attempt is counted to have spent beyond its last report.
 //!
-//! Nothing here reads a clock or a store, and no program calls it yet: each budget's figures, the least that a turn may start with and the times come as values.
+//! Nothing here reads a clock or a store, and no program calls it yet: each budget's figures, the policy's limits, which say the least that a turn may start with, and the times come as values.
 
 mod allowance;
 mod judged;

@@ -2,11 +2,13 @@
 //! The numbers and the times as Postgres holds them, and as the store reads them back.
 
 use std::num::NonZeroU64;
+use std::str::FromStr;
 
 use flow_domain::LeaseNumber;
 use flow_ports::Failure;
 use jiff::Timestamp;
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::board::Seq;
 
 /// The least time that the store keeps, 24 November 4714 BC, 00:00:00 UTC, Postgres's least, in microseconds since the Unix epoch. The greatest that it keeps is past every time that a time holds.
@@ -77,9 +79,13 @@ pub(crate) fn place(followed: i64) -> Result<Option<Seq>, Failure> {
         })
 }
 
-/// Returns `seq` as a column holds it. A `seq` is at most 2^53 − 1, so every one fits.
-pub(crate) fn seq_column(seq: Seq) -> i64 {
-    i64::try_from(seq.get().get()).unwrap_or(i64::MAX)
+/// Returns the organisation's id that a row's key holds.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no organisation's id.
+pub(crate) fn organisation(org: &str) -> Result<OrganisationId, Failure> {
+    OrganisationId::from_str(org).map_err(|refusal| Failure::Corrupt(refusal.to_string()))
 }
 
 /// Returns the number of the lease that a claim drew, as the fleet's row keeps it.

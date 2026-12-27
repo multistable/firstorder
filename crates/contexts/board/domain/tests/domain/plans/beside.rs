@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The judging of a plan at hand-in beside its project's facts: the ceiling of a budget, the card's asks, the ids and the criteria's numbers that earlier revisions dropped, the pieces cut already, the board's types, the declared tags, and the people who may sign.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{Declared, PlanGiven, Setter};
@@ -18,6 +19,9 @@ const ONE: &str = "\n[[piece]]\nid = \"one\"\ntitle = \"One\"\nproves = [1]\n";
 /// A milestone that the tests add to the least plan: `m`, which its project's owner signs.
 const M: &str = "\n[[milestone]]\nid = \"m\"\ntitle = \"M\"\n";
 
+/// What the tests add to a milestone so that the person numbered 9, who is none of the organisation's, signs it.
+const SIGNED_BY_9: &str = "signs = \"00000000-0000-0000-0000-000000000009\"\n";
+
 /// Returns the declared tag `name` of the group `area`, with no other effect.
 fn of_area(name: &str) -> (TagName, Declared) {
     (
@@ -31,10 +35,10 @@ fn of_area(name: &str) -> (TagName, Declared) {
 
 /// Each refusal of a plan beside its project's facts is given by the smallest plan that earns it, at the value that it is said of.
 ///
-/// Scenario: beside the tests' project, the least plan, each time with one fault: a budget of 1001 over the ceiling of 1000; a decision on the ask 8 of a card of seven; a decision on the ask 7 that reverses the ask 9; a piece, and then a milestone, whose id an earlier revision dropped; the piece `one`, cut as it is, now retitled; a piece of the type `chore`; a piece that names its plain tag twice; a piece with two declared tags of one group; a milestone signed by the owner of a project with none; a milestone signed by the person numbered 9, who is none of the organisation's.
+/// Scenario: beside the tests' project, the least plan, each time with one fault: a budget of 1001 over the ceiling of 1000; a decision on the ask 8 of a card of seven; a decision on the ask 7 that reverses the ask 9; a piece, and then a milestone, whose id an earlier revision dropped; the piece `one`, cut as it is, now retitled; a piece of the type `chore`; a piece that names its plain tag twice; a piece with two declared tags of one group; a milestone signed by the person numbered 9, who is none of the organisation's.
 ///
 /// Expected behavior:
-/// - each is refused of the code of its one problem, which it holds, as the board's law of the plan at hand-in states it: `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask` and `/decision/0/reverses/0`; `piece_id_reused` at `/piece/0/id` and `/milestone/0/id`; `piece_already_cut` at `/piece/0`; `type_unknown` at `/piece/0/type`; `duplicate` and `tag_conflict` at `/piece/0/tags/1`; `signer_unknown` at `/milestone/0/signs` twice.
+/// - each is refused of the code of its one problem, which it holds, as the board's law of the plan at hand-in states it: `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask` and `/decision/0/reverses/0`; `piece_id_reused` at `/piece/0/id` and `/milestone/0/id`; `piece_already_cut` at `/piece/0`; `type_unknown` at `/piece/0/type`; `duplicate` and `tag_conflict` at `/piece/0/tags/1`; `signer_unknown` at `/milestone/0/signs`.
 #[test]
 fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it() {
     let dropped = PlanGiven {
@@ -47,10 +51,6 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
     };
     let areas = PlanGiven {
         tags: [of_area("area:log"), of_area("area:read")].into(),
-        ..given()
-    };
-    let ownerless = PlanGiven {
-        owner: None,
         ..given()
     };
     let cases = [
@@ -100,12 +100,7 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
             said("tag_conflict", "/piece/0/tags/1"),
         ),
         (
-            format!("{LEAST}{M}"),
-            ownerless,
-            said("signer_unknown", "/milestone/0/signs"),
-        ),
-        (
-            format!("{LEAST}{M}signs = \"00000000-0000-0000-0000-000000000009\"\n"),
+            format!("{LEAST}{M}{SIGNED_BY_9}"),
             given(),
             said("signer_unknown", "/milestone/0/signs"),
         ),
@@ -114,6 +109,27 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
     for (text, beside, expected) in cases {
         assert_eq!(refused(&text, &beside)["code"], json!(expected.0), "{text}");
         assert_eq!(problems(&text, &beside), [expected], "{text}");
+    }
+}
+
+/// A milestone that its project's owner signs is never refused for its signer, since every project has an owner, whoever the organisation's people are.
+///
+/// Scenario: beside the tests' project, and then beside one whose organisation has no person, the least plan with the milestone `m` is handed in twice: with no signer named, which its project's owner signs; and with `owner` named as its signer.
+///
+/// Expected behavior:
+/// - none of the four answers a problem.
+#[test]
+fn a_milestone_that_the_owner_signs_is_never_refused_for_its_signer() {
+    let nobody = PlanGiven {
+        people: BTreeSet::new(),
+        ..given()
+    };
+    let unnamed = format!("{LEAST}{M}");
+    let named = format!("{LEAST}{M}signs = \"owner\"\n");
+
+    for beside in [given(), nobody] {
+        assert_eq!(problems(&unnamed, &beside), []);
+        assert_eq!(problems(&named, &beside), []);
     }
 }
 
@@ -307,15 +323,14 @@ fn a_cut_piece_carried_as_it_was_is_not_judged_by_its_cards_type_and_tags() {
 
 /// The refusals beside a project's facts say what is wrong and how to mend it, in one refusal of the code and the class of the first.
 ///
-/// Scenario: beside a project with no owner whose newest revision is the 4th, whose card holds no ask, whose earlier revision dropped `one` and the criterion number 1, whose board takes `change` alone and whose ceiling of a budget is 1000 US dollars, a plan is handed in written against the revision 3, with a budget of 1001, a decision on the ask 1, a piece `one` of the type `chore`, and a milestone `m` that its owner signs.
+/// Scenario: beside a project whose newest revision is the 4th, whose card holds no ask, whose earlier revision dropped `one` and the criterion number 1, whose board takes `change` alone and whose ceiling of a budget is 1000 US dollars, a plan is handed in written against the revision 3, with a budget of 1001, a decision on the ask 1, a piece `one` of the type `chore`, and a milestone `m` signed by the person numbered 9, who is none of the organisation's.
 ///
 /// Expected behavior:
 /// - it is refused `stale`, of the class `conflict`, its message "The plan has 7 problems, each in `details`; the first is at `/on`: …";
-/// - its problems are, in this order: `stale`, "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."; `budget_over_ceiling`, "The plan's budget is 1001 US dollars, above the ceiling of a budget, 1000 US dollars: give it 1000 at most."; `decision_unknown`, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `criterion_number_reused`, "The criterion number 1 was dropped by an earlier revision of the plan, and a criterion's number is never given again: give the criterion a number of its own."; `type_unknown`, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first.".
+/// - its problems are, in this order: `stale`, "The plan was written against the revision 3, and its project's newest is the revision 4: read that revision, and hand the plan in again written against it, with `on = 4`."; `budget_over_ceiling`, "The plan's budget is 1001 US dollars, above the ceiling of a budget, 1000 US dollars: give it 1000 at most."; `decision_unknown`, "The decision names the ask 1, and the project's card holds no ask: name an ask of the card by its number, from 1."; `piece_id_reused`, "The id `one` was dropped by an earlier revision of the plan, and an id is never taken again: give the piece an id of its own."; `criterion_number_reused`, "The criterion number 1 was dropped by an earlier revision of the plan, and a criterion's number is never given again: give the criterion a number of its own."; `type_unknown`, "The piece `one` is of the type `chore`, which its board does not take: give it one of `change`."; `signer_unknown`, "The milestone `m` is signed by `00000000-0000-0000-0000-000000000009`, who is no person of the organisation: name one by their id, or `owner`.".
 #[test]
 fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
     let beside = PlanGiven {
-        owner: None,
         asks: 0,
         dropped_ids: ["one".parse::<Id>().unwrap()].into(),
         dropped_criteria: [NonZeroU32::new(1).unwrap()].into(),
@@ -323,7 +338,7 @@ fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
         ..given()
     };
     let text = format!(
-        "{}\n[[decision]]\nask = 1\n{ONE}type = \"chore\"\n{M}",
+        "{}\n[[decision]]\nask = 1\n{ONE}type = \"chore\"\n{M}{SIGNED_BY_9}",
         LEAST.replace("v = 2\n", "v = 2\non = 3\nbudget = 1001\n")
     );
 
@@ -370,7 +385,7 @@ fn the_refusals_beside_the_project_say_how_to_mend_the_plan() {
             ),
             row(
                 "signer_unknown",
-                "The milestone `m` is signed by the project's owner, and the project has none: name in `signs` a person of the organisation, by their id, or give the project an owner first."
+                "The milestone `m` is signed by `00000000-0000-0000-0000-000000000009`, who is no person of the organisation: name one by their id, or `owner`."
             ),
         ]
     );

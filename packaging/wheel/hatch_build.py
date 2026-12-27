@@ -11,8 +11,8 @@ and the tag; hatchling writes `METADATA`, `WHEEL`, the licence files and
 
 from pathlib import Path
 
-from hatchling.builders.config import BuilderConfig
-from hatchling.builders.hooks.plugin.interface import BuildHookInterface
+from hatchling.builders.config import BuilderConfig  # ty: ignore[import-not-found] -- `build.txt` holds it, `python/uv.lock` does not
+from hatchling.builders.hooks.plugin.interface import BuildHookInterface  # ty: ignore[import-not-found] -- `build.txt` holds it, `python/uv.lock` does not
 
 
 class ProgramHook(BuildHookInterface[BuilderConfig]):

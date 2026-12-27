@@ -4,7 +4,7 @@
 use access_ports::Failure;
 use pg::{Failure as Postgres, Reading, Unmigrated};
 
-/// What a row of a unique key already kept means in access: its caller gave again an actor's id that another address holds, or a token that the store keeps already, and the rows are sound. No caller that draws its ids and its tokens at random meets one.
+/// What a row of a unique key already kept means in access: its caller gave again an actor's id that another address holds, a token or a grant's id that the store keeps already, or the id of a grant that is revoked already, to revoke it, and the rows are sound. No caller that draws its ids and its tokens at random, and that reads a grant under the grants' lock before it revokes it, meets one.
 const UNIQUE: &str =
     "Another row already holds that id or that token, which its caller gave again.";
 

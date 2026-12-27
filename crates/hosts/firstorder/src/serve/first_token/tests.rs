@@ -37,7 +37,7 @@ struct Asked {
     found: Option<Found>,
 }
 
-/// Asks for the first token for `people` on an empty database, migrated as `serve` migrates it, whose stores are bound to the one organisation that the program serves, as `serve` binds them, where the board's store ends the unit as `ends` says, and returns what it found.
+/// Asks for the first token for `people` on an empty database, migrated as `serve` migrates it, whose stores are bound to the organisation that `serve` makes as it starts, as it binds them, where the board's store ends the unit as `ends` says, and returns what it found.
 async fn asked(people: &People, ends: Ends) -> Asked {
     let wait = Duration::from_secs(1);
     let test = TestDatabase::create(Timeouts {
@@ -93,7 +93,7 @@ fn people() -> People {
 /// Scenario: the first token is asked for on an empty database, where the board's store keeps the unit and then answers that the connection went.
 ///
 /// Expected behavior:
-/// - the refusal is `away`, says that it is not known whether the token was kept and names the file as left, and its fix says to use the token and, where it is refused, to remove the file;
+/// - the refusal is `away`, says that it is not known whether the token was kept and names the file as left, and its fix says to use the token and, where it is refused, to remove the file and run `serve --first-token` again, `serve` named as the command line lists it;
 /// - the file holds the server's address and the token, which the store finds live, of the type `laptop`.
 #[tokio::test]
 async fn a_token_kept_whose_answer_was_lost_stays_in_its_file() {
@@ -109,10 +109,11 @@ async fn a_token_kept_whose_answer_was_lost_stays_in_its_file() {
         message.contains("credentials.toml` that holds it is left"),
         "{message}"
     );
-    assert!(
-        fix.contains("where it is refused, remove the file"),
-        "{fix}"
+    let again = format!(
+        "where it is refused, remove the file and run `{} --first-token` again.",
+        cli::SERVE.words
     );
+    assert!(fix.ends_with(&again), "{fix}");
     assert_eq!(asked.file.unwrap().url, "http://127.0.0.1:8080");
     assert!(matches!(
         asked.found,
@@ -169,7 +170,7 @@ async fn a_token_that_the_store_refused_to_keep_leaves_no_file() {
 /// Scenario: the first token is asked for on an empty database, for the made-up people with their owner made an engineer.
 ///
 /// Expected behavior:
-/// - the refusal is `usage`, and says that the policy names no owner;
+/// - the refusal is `usage`, and says that the policy names no owner; its fix says to name one, or to run `serve`, named as the command line lists it, without `--first-token`;
 /// - no file is left, and the made-up owner holds no live token.
 #[tokio::test]
 async fn a_policy_that_names_no_owner_leaves_no_file() {
@@ -181,9 +182,16 @@ async fn a_policy_that_names_no_owner_leaves_no_file() {
     }
     let asked = asked(&people, Ends::KeptThenLost).await;
 
-    let (code, message, _, _) = parts(&asked.answer.err().unwrap());
+    let (code, message, fix, _) = parts(&asked.answer.err().unwrap());
     assert_eq!(code, Code::Usage);
     assert!(message.contains("names no owner"), "{message}");
+    assert_eq!(
+        fix,
+        format!(
+            "Name an owner in the policy's `people.toml`, or run `{}` without `--first-token`.",
+            cli::SERVE.words
+        )
+    );
     assert!(asked.file.is_none());
     assert!(!asked.live);
 }
@@ -207,7 +215,7 @@ async fn two_first_tokens_drawn_differ() {
     for token in &tokens {
         assert!(
             token.starts_with("fo_laptop_local_"),
-            "a laptop's token of the one organisation"
+            "a laptop's token of the organisation that `serve` makes"
         );
     }
     let [first, second] = tokens;

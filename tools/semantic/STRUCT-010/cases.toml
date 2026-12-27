@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# The cases of STRUCT-010: units that a model, asked the rule, should report, or should
+# find to hold. A case names its `unit`, a file of this folder with `::` and the
+# function's name after it; what to `expect` of it, `reported` or `holds`; where it is
+# `from`, a path and its lines at a commit, or the case that it was written from and
+# what was changed; and `why` it is labelled so. A case is never dropped for its
+# answer: where the answer is wrong, the rule is worded again.
+
+[[case]]
+unit = "answers-1.rs::run"
+expect = "reported"
+from = "crates/cli/cli/src/answers.rs:77-104, and `written`, `sayer` and `said` at :174-203, at f6b8c9006bd8"
+why = "Its doc says that it writes one line to `output`; its body hands `output` to `sayer`, which writes each line that the command says before it writes the answer's."
+
+[[case]]
+unit = "answers-2.rs::Answer::of"
+expect = "reported"
+from = "written from answers-3.rs: its doc says that it writes the envelope to standard output"
+why = "Its doc says that it writes the envelope to standard output; its body only makes the envelope's JSON text and reads its exit, and writes nothing."
+
+[[case]]
+unit = "answers-3.rs::Answer::of"
+expect = "holds"
+from = "crates/cli/cli/src/answers.rs:63-75 at f6b8c9006bd8"
+why = "It returns the envelope's answer, its JSON text and its exit, and fails only where the envelope cannot be written as JSON, as its doc says."
+
+[[case]]
+unit = "answers-1.rs::written"
+expect = "holds"
+from = "crates/cli/cli/src/answers.rs:174-184 at f6b8c9006bd8"
+why = "It writes the line and its newline to `output` and returns `exit`, as its doc says; that a reader that went away is no fault is left out of a short doc, which is not false."
+
+[[case]]
+unit = "answers-1.rs::sayer"
+expect = "holds"
+from = "crates/cli/cli/src/answers.rs:186-198 at f6b8c9006bd8"
+why = "What it returns writes each line through `said`, answers whether it went out, counts a reader that went away as no fault through `written`, and keeps the first other failure in `unwritten`, as its doc says."
+
+[[case]]
+unit = "answers-1.rs::said"
+expect = "holds"
+from = "crates/cli/cli/src/answers.rs:200-203 at f6b8c9006bd8"
+why = "It writes the saying's JSON text and its newline to `output` through `written`, which takes a reader that went away for no fault, as its doc says."
+
+[[case]]
+unit = "answers-4.rs::written"
+expect = "holds"
+from = "crates/cli/cli/src/answers.rs:174-184 at f6b8c9006bd8, copied alone"
+why = "It writes the line and its newline to `output` and returns `exit`, as its doc says, with nothing else of the file beside it but `said`."
+
+[[case]]
+unit = "answers-4.rs::said"
+expect = "holds"
+from = "crates/cli/cli/src/answers.rs:200-203 at f6b8c9006bd8, copied alone"
+why = "It writes the saying's JSON text and its newline through `written`, which stands beside it, as its doc says."
+
+[[case]]
+unit = "judging-1.rs::gate"
+expect = "holds"
+from = "crates/contexts/board/application/src/judging.rs, the whole file, at f6b8c9006bd8; `gate` at :69-83"
+why = "It returns none where the policy states no board of the card's, and else the board's gate on the card, as its doc says; its comment speaks of the gate of another crate, which its code cannot show."
+
+[[case]]
+unit = "answers-5.rs::run"
+expect = "holds"
+from = "written from answers-1.rs: the doc of `run` says that it writes each line that the command says, and then the answer's line"
+why = "Its body writes each line that the command says through `sayer`, then the answer's line through `written`, and returns the status, as its doc now says."

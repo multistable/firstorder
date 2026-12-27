@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use wire::access::Permission;
+use wire::access::{Permission, RoleId};
 
 /// A role that the program carries, by its id. `admin` and the role `member` are the organisation's; the other five are a board's, and one granted at the organisation holds on every board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -119,6 +119,15 @@ impl DefaultRole {
             Self::Viewer => "viewer",
             Self::Guest => "guest",
         }
+    }
+
+    /// Returns the role whose id is `id`, as a grant names it; none where no default role has that id.
+    #[must_use]
+    pub fn read(id: &RoleId) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|role| role.id() == id.as_str())
     }
 
     /// Returns whether the role is the organisation's, given at the organisation alone: `admin` and the role `member`. Every other is a board's.

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
 use wire::{Code, Time};
 
-use firstorder_cli::testing::{self, program};
+use firstorder_cli::testing::{self, next_lines, program};
 
 /// A forge that answers what it was given, and keeps the pulls that it was asked.
 struct Answering {
@@ -144,14 +144,8 @@ fn the_offers_to_ask_again_follow_the_first_pull_that_each_holds() {
 
     let (_, said) = answered(&named.join(" "), &forge);
 
-    let commands: Vec<&Value> = said["next_actions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|action| &action["command"])
-        .collect();
     assert_eq!(
-        commands,
+        next_lines(&said),
         [
             "firstorder dev read multistable/firstorder#1",
             "firstorder dev read multistable/firstorder#2",

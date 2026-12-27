@@ -1,18 +1,179 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of the cards: the path of each, the headers that each reads, the name that a command's query may hold and the one reader of its value, and the most bytes of body that each reads.
+//! The endpoints of the cards: the path of each and where a router mounts it, their rows of the table, the headers that each reads, the name that a command's query may hold and the one reader of its value, and the most bytes of body that each reads.
+//!
+//! Each path begins `/v1/orgs/{org}`, where `{org}` is the id of the organisation whose cards they are, the one that the caller's token names.
 
 use std::num::NonZeroU32;
 
+use super::table::{Address, Asks, Endpoint, Method, Query, Shape, Takes};
+use crate::access::Permission;
 use crate::board::{Command, Create};
 
-/// The endpoint that creates a card: `POST`, with the arguments of `create` as its body.
-pub const CREATE: &str = "/v1/cards";
+/// The path of the endpoint that creates a card: `POST`, with the arguments of `create` as its body.
+pub const CREATE: &str = "/v1/orgs/{org}/cards";
 
-/// The endpoint that sends a command to a card, named by its id or its key: `POST`, with the command's name in the path and its arguments as its body. `create` is sent to [`CREATE`].
-pub const COMMAND: &str = "/v1/cards/{card}/{command}";
+/// The path that the endpoints of a card's commands share, one for each command that is sent to a card, which is named by its id or its key: `POST`, with the command's name in the place of `{command}` and its arguments as its body. `create` is sent to [`CREATE`].
+pub const COMMAND: &str = "/v1/orgs/{org}/cards/{card}/{command}";
 
-/// The endpoint that reads a card, named by its id or its key: `GET`, with no body.
-pub const CARD: &str = "/v1/cards/{card}";
+/// The path of the endpoint that reads a card, named by its id or its key: `GET`, with no body.
+pub const CARD: &str = "/v1/orgs/{org}/cards/{card}";
+
+/// Where a router mounts [`CREATE`].
+pub const CREATE_AT: Address = Address {
+    method: Method::Post,
+    path: CREATE,
+};
+
+/// Where a router mounts [`COMMAND`]: the one address that the endpoints of every command but `create` share.
+pub const COMMAND_AT: Address = Address {
+    method: Method::Post,
+    path: COMMAND,
+};
+
+/// Where a router mounts [`CARD`].
+pub const CARD_AT: Address = Address {
+    method: Method::Get,
+    path: CARD,
+};
+
+/// The rows of the cards' endpoints: one for each command, in the order of the commands, and last the read of a card.
+pub(super) const CARDS: &[Endpoint] = &[
+    Endpoint {
+        address: CREATE_AT,
+        query: &[],
+        ..asking("create", Permission::CardCreate, "Creates a new card.")
+    },
+    asking(
+        "edit",
+        Permission::CardEdit,
+        "Changes a card's title, body, type or priority.",
+    ),
+    asking(
+        "move",
+        Permission::CardMove,
+        "Moves a card to another role. A move that means another act asks that act's permission in place of `card.move`, as `permissions.json` says of it.",
+    ),
+    asking(
+        "accept",
+        Permission::CardAccept,
+        "Accepts a card, so that its work may begin.",
+    ),
+    asking("decline", Permission::CardDecline, "Declines a card."),
+    asking("close", Permission::CardClose, "Closes a card."),
+    asking(
+        "reopen",
+        Permission::CardReopen,
+        "Opens a closed card again.",
+    ),
+    asking(
+        "split",
+        Permission::CardSplit,
+        "Splits a card's work among new cards.",
+    ),
+    asking(
+        "take",
+        Permission::CardTake,
+        "Takes a card, so that the program stops acting on it.",
+    ),
+    asking(
+        "hand-back",
+        Permission::CardTake,
+        "Hands a card back to the program.",
+    ),
+    asking(
+        "assign",
+        Permission::CardAssign,
+        "Gives a card an engineer.",
+    ),
+    asking(
+        "set-owner",
+        Permission::CardAssign,
+        "Gives a card another owner.",
+    ),
+    asking("comment", Permission::CardComment, "Adds words to a card."),
+    asking(
+        "edit-comment",
+        Permission::CardComment,
+        "Writes a comment again.",
+    ),
+    asking(
+        "withdraw-comment",
+        Permission::CardComment,
+        "Withdraws a comment.",
+    ),
+    asking(
+        "note",
+        Permission::CardNote,
+        "Notes a step that an agent took, for people to see.",
+    ),
+    asking(
+        "tag",
+        Permission::CardTag,
+        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`.",
+    ),
+    asking(
+        "untag",
+        Permission::CardTag,
+        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`.",
+    ),
+    asking(
+        "link",
+        Permission::CardLink,
+        "Ties a card to a thing outside it, or to another card.",
+    ),
+    asking("unlink", Permission::CardLink, "Takes a link away."),
+    asking(
+        "attach",
+        Permission::CardAttach,
+        "Attaches a file to a card.",
+    ),
+    asking("ask", Permission::CardAsk, "Puts an ask to a person."),
+    asking(
+        "answer",
+        Permission::CardAnswer,
+        "Answers an ask. An answer that settles another sort of ask than a question asks that act's permission in place of `card.answer`.",
+    ),
+    asking("withdraw-ask", Permission::CardAsk, "Withdraws an ask."),
+    sending(
+        "confirm-shown",
+        Asks::Connector,
+        "Confirms that an ask reached its addressee.",
+    ),
+    asking("check", Permission::CardCheck, "Sets the state of a check."),
+    asking("waive", Permission::CardWaive, "Waives a check."),
+    Endpoint {
+        collection: "cards",
+        act: "read",
+        address: CARD_AT,
+        asks: Asks::Permission(Permission::CardRead),
+        query: &[],
+        takes: Takes::Nothing,
+        answers: "card-view.json",
+        says: "Reads a card.",
+    },
+];
+
+/// Returns the row of the endpoint that sends the command `act` to a card, and asks `permission`.
+const fn asking(act: &'static str, permission: Permission, says: &'static str) -> Endpoint {
+    sending(act, Asks::Permission(permission), says)
+}
+
+/// Returns the row of the endpoint that sends the command `act` to a card, whose arguments the commands' contract defines under the command's own name.
+const fn sending(act: &'static str, asks: Asks, says: &'static str) -> Endpoint {
+    Endpoint {
+        collection: "cards",
+        act,
+        address: COMMAND_AT,
+        asks,
+        query: &[Query::Expect],
+        takes: Takes::Command(Shape {
+            contract: "commands.json",
+            definition: act,
+        }),
+        answers: "committed.json",
+        says,
+    }
+}
 
 /// The header that holds the caller's token, as `Bearer <token>`.
 pub const TOKEN: &str = "authorization";

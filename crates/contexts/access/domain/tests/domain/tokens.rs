@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A token's text, which a caller shows and which names its organisation and ends in its checksum, and its hash, which a store keeps.
+//! A token's text, which a caller shows, which names its organisation and ends in its checksum, and of which a redaction leaves nothing; and its hash, which a store keeps.
 
 use std::fmt::Write;
 
 use firstorder_access_domain::{NotAToken, Token, TokenType};
+use sessions::Rules;
+use wire::access::OrganisationId;
 
 use crate::checks::organisation;
 
 /// Returns the 32 bytes 0 to 31, which the tests draw in place of random ones.
-fn counted() -> [u8; 32] {
+pub(crate) fn counted() -> [u8; 32] {
     let mut bytes = [0; 32];
     for (byte, n) in bytes.iter_mut().zip(0..) {
         *byte = n;
@@ -23,7 +25,7 @@ fn of_acme(random: &[u8; 32]) -> Token {
 
 /// A token is `fo_`, its type, `_`, its organisation, `_`, 43 characters of the URL-safe alphabet and 6 of a checksum, the first 4 bytes of the sha256 of all that precedes them; a text of any other form, or whose checksum is not that of what precedes it, is not read as one.
 ///
-/// Scenario: a laptop's token of `acme` is made from the bytes 0 to 31 and read back from its text; then texts are read that miss a part; that have a type or an organisation that is none, each with the checksum of what precedes it, so that the part alone is wrong; that have 42 or 50 characters after the organisation, or one outside the alphabet; or that change one character of the checksum, of the random characters or of the organisation and keep the checksum. Every checksum that the test writes was worked out apart from the code, as the first 4 bytes of the sha256 of the text before it.
+/// Scenario: a laptop's token of `acme` is made from the bytes 0 to 31 and read back from its text; then texts are read that miss a part; that have a type or an organisation that is none, each with the checksum of what precedes it, so that the part alone is wrong; that lack one of the 49 characters after the organisation, have one more, or have one outside the alphabet; that have 42 or 44 before the checksum of what precedes it, or one outside the alphabet; or that change one character of the checksum, of the random characters or of the organisation and keep the checksum. Every checksum that the test writes was worked out apart from the code, as the first 4 bytes of the sha256 of the text before it.
 ///
 /// Expected behavior:
 /// - the token is written as `fo_laptop_acme_`, the 43 characters of its bytes and the checksum `eDx5CQ`, and reads back as the same token, of the type `laptop` and of the organisation `acme`;
@@ -44,6 +46,9 @@ fn a_token_is_its_type_its_organisation_its_characters_and_their_checksum() {
         format!("fo_laptop_acme_{}{sum}", characters.get(1..).unwrap()),
         format!("fo_laptop_acme_{characters}{sum}A"),
         format!("fo_laptop_acme_{}+{sum}", characters.get(1..).unwrap()),
+        format!("fo_laptop_acme_{}6Nt9yw", characters.get(1..).unwrap()),
+        format!("fo_laptop_acme_{characters}AJXtwkg"),
+        format!("fo_laptop_acme_{}+1nvdxA", characters.get(1..).unwrap()),
         format!("fo_laptop_acme_{characters}eDx5CR"),
         format!("fo_laptop_acme_B{}{sum}", characters.get(1..).unwrap()),
         format!("fo_laptop_acmf_{characters}{sum}"),
@@ -98,6 +103,41 @@ fn a_tokens_debug_writes_its_type_alone() {
     assert_eq!(format!("{token:?}"), "Token(fo_laptop_…)");
 }
 
+/// The binary's redaction leaves nothing of a token that `Token` makes, whatever its type and its organisation: the form that the redaction's rule states and the one that `Token` writes are two copies of one fact, and this compares them.
+///
+/// Scenario: for each type, and for the shortest id of an organisation, `local` and the longest, a token is made from the bytes 0 to 31, and another from 32 bytes of 239, whose characters are `7`, `-`, `_` and `v`; each is put between two words, whole and then with the 6 characters of its checksum cut off, and redacted. Then a text one character shorter than the shortest id is read as an id, and one a character longer than the longest.
+///
+/// Expected behavior:
+/// - each text becomes the two words with `[redacted:firstorder-token]` between them;
+/// - neither of the last two texts is an organisation's id, so no token names a shorter one or a longer.
+#[test]
+fn a_redaction_leaves_nothing_of_a_token() {
+    let rules = Rules::binary();
+    let longest = "a2345678901234567890123456789012345678-";
+    let mut left: Vec<String> = Vec::new();
+
+    for r#type in TokenType::ALL {
+        for id in ["a1", "local", longest] {
+            for random in [counted(), [239; 32]] {
+                let token = Token::made(r#type, &organisation(id), &random);
+                let whole = token.written();
+                let cut = whole.get(..whole.len() - 6).unwrap();
+                for text in [whole, cut] {
+                    let redacted = rules.redact(&format!("before {text} after")).into_owned();
+                    if redacted != "before [redacted:firstorder-token] after" {
+                        left.push(format!("{} of {id}: {redacted}", r#type.word()));
+                    }
+                }
+            }
+        }
+    }
+
+    assert_eq!(left, Vec::<String>::new());
+    for id in ["a", &format!("{longest}0")] {
+        assert!(id.parse::<OrganisationId>().is_err(), "{id}");
+    }
+}
+
 /// A laptop's token lasts 30 days, and each type reads back from its word.
 ///
 /// Scenario: each type's word and life are asked, and a word that is no type's is read.
@@ -114,7 +154,7 @@ fn a_laptops_token_lasts_30_days() {
 }
 
 /// Returns `bytes` in hexadecimal, two digits to a byte.
-fn hexadecimal(bytes: &[u8]) -> String {
+pub(crate) fn hexadecimal(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut text, byte| {
         write!(text, "{byte:02x}").unwrap();
         text

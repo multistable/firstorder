@@ -4,25 +4,25 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Attempt, Card, Given, Stored, decide, evolve, replay};
+use firstorder_board_domain::{Attempt, Card, Given, decide, evolve, replay};
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Bytes, Check, CheckState,
-    Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack,
-    Link, LinkKind, Move, Need, Note, Piece, Priority, Reopen, Split, Subject, Tag, Take, Target,
-    Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Check, CheckState, Close,
+    Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack, Link,
+    LinkKind, Move, Need, Note, Piece, Priority, Reopen, SetOwner, Split, Subject, Tag, Take,
+    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Entry;
 
 use crate::fixtures::{
-    ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,
+    a_bug, a_file, ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,
 };
 
-/// The board's 26 kinds of entry, as the published language writes them.
-const KINDS: [&str; 26] = [
+/// The board's 27 kinds of entry, as the published language writes them.
+const KINDS: [&str; 27] = [
     "card.created",
     "card.edited",
     "card.moved",
@@ -34,6 +34,7 @@ const KINDS: [&str; 26] = [
     "card.taken",
     "card.handed_back",
     "card.assigned",
+    "card.owner_set",
     "comment.added",
     "comment.edited",
     "comment.withdrawn",
@@ -54,13 +55,7 @@ const KINDS: [&str; 26] = [
 /// Returns the given facts of the logs: the tests' board, with file 500 in the store.
 fn stored() -> Given {
     Given {
-        file: Some(Stored {
-            file: id(500),
-            name: "export.csv".to_owned(),
-            media_type: "text/csv".to_owned(),
-            bytes: Bytes::new(120).unwrap(),
-            sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08".to_owned(),
-        }),
+        file: Some(a_file()),
         ..given()
     }
 }
@@ -80,21 +75,16 @@ fn create() -> impl Strategy<Value = (Command, usize)> {
     let card_type = proptest::sample::select(vec![Some("bug"), Some("question"), None]);
     (card_type, 0_u8..5, 0_usize..2).prop_map(|(card_type, priority, caller)| {
         let create = Command::Create(Create {
-            id: card_id(),
-            title: "The export drops the last line".to_owned(),
             body: Some("Every file loses it.".to_owned()),
             r#type: card_type.map(|name| name.parse().unwrap()),
             priority: Some(Priority::try_from(priority).unwrap()),
-            tags: Vec::new(),
-            board: None,
-            from: None,
-            take: None,
+            ..a_bug()
         });
         (create, caller)
     })
 }
 
-/// Returns the commands of a card's own facts: edit, move, accept, decline, close, reopen, split, take, hand back and assign.
+/// Returns the commands of a card's own facts: edit, move, accept, decline, close, reopen, split, take, hand back, assign and set owner.
 fn card_commands() -> impl Strategy<Value = Command> {
     let role = proptest::sample::select(firstorder_board_domain::ROLES.to_vec());
     let how = proptest::sample::select(vec![
@@ -138,6 +128,8 @@ fn card_commands() -> impl Strategy<Value = Command> {
         Just(Command::HandBack(HandBack {})),
         proptest::sample::select(vec![ada(), grace()])
             .prop_map(|engineer| Command::Assign(Assign { engineer })),
+        proptest::sample::select(vec![ada(), grace(), reporter()])
+            .prop_map(|owner| Command::SetOwner(SetOwner { owner })),
     ]
 }
 
@@ -312,12 +304,12 @@ proptest! {
     }
 }
 
-/// The property's logs write every one of the board's 26 kinds of entry, so that each kind is written to the store, read back and replayed.
+/// The property's logs write every one of the board's 27 kinds of entry, so that each kind is written to the store, read back and replayed.
 ///
 /// Scenario: 300 logs are drawn by the property's generator with a fixed seed, and decided as the property decides them.
 ///
 /// Expected behavior:
-/// - the kinds of the lines that they write about their card are, between them, the board's 26.
+/// - the kinds of the lines that they write about their card are, between them, the board's 27.
 #[test]
 fn the_propertys_logs_write_every_kind_of_entry() {
     let mut runner = TestRunner::deterministic();

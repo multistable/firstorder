@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The rendered copies of what each chart renders, one under `ci/rendered/` for each file of its values, by that file's name (CHART-004), which `cargo xtask charts rendered --write` writes. A rendered copy is what helm renders with the schema passed, so that a value that the schema does not take is one finding, `values`'. A file of values that helm does not render with, by a value that a template asks for by `required` or `fail` or by a template that breaks, is a finding here, at that file, with helm's words: `helm lint` passes the first two with a warning.
+//! The rendered copies of what each chart renders, one under `ci/rendered/` for each file of its values, by that file's name (CHART-004), which `cargo xtask charts rendered --write` writes; and each network policy of each kept copy, held to the workload whose pods it selects (CHART-007, `network`). A rendered copy is what helm renders with the schema passed, so that a value that the schema does not take is one finding, `values`'. A file of values that helm does not render with, by a value that a template asks for by `required` or `fail` or by a template that breaks, is a finding here, at that file, with helm's words: `helm lint` passes the first two with a warning.
 
 use std::path::Path;
 
-use super::{Chart, Helm, Schema, charts, yaml};
+use super::{Chart, Helm, Schema, charts, network, yaml};
 use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
@@ -14,6 +14,7 @@ const RULE: &str = "CHART-004";
 /// Returns a finding for each file under `ci/values/` and `ci/rendered/` that is not named as the checks read it, for each file of values that the chart does not render with, for each rendered copy that is not what its chart renders now, for each file of values whose rendered copy is not kept, and for each rendered copy that no file of values renders.
 pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Finding>, Failure> {
     let fix = registry::fix(RULE)?;
+    let networked = registry::fix(network::RULE)?;
     let finding = |path: String, line: u32, message: String| Finding {
         path,
         line,
@@ -50,6 +51,8 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
                 found.push(finding(copy, 1, what));
                 continue;
             };
+            // The kept bytes, which this check holds to what the chart renders now.
+            found.extend(network::check(&copy, &was, &networked));
             if let Some((line, what)) = differs(&was, &now) {
                 let what = format!(
                     "what the chart renders with `{}` is not its rendered copy here: {what}",

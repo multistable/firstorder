@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who may act on a card and who answers for it: the holder, the engineer, and the events and commands that change them.
+//! Who may act on a card, who answers for it and whose it is: the holder, the engineer, the owner, and the events and commands that change them.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -80,6 +80,13 @@ pub struct CardAssigned {
     pub how: Open<Assignment>,
 }
 
+/// The payload of `card.owner_set`, whose line says by its actor who set the owner.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CardOwnerSet {
+    /// The person who owns the card from this line on.
+    pub owner: ActorId,
+}
+
 /// What `take` takes, which is nothing: the caller holds the card, and the program stops acting on it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Take {}
@@ -93,6 +100,13 @@ pub struct HandBack {}
 pub struct Assign {
     /// The engineer to answer for the card.
     pub engineer: ActorId,
+}
+
+/// What `set-owner` takes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SetOwner {
+    /// The person to own the card, who may own one on its board.
+    pub owner: ActorId,
 }
 
 impl Sample for CardTaken {
@@ -130,6 +144,14 @@ impl Sample for CardAssigned {
     }
 }
 
+impl Sample for CardOwnerSet {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            owner: ActorId::numbered(4),
+        }]
+    }
+}
+
 impl Sample for Take {
     fn samples() -> Vec<Self> {
         vec![Self {}]
@@ -146,6 +168,14 @@ impl Sample for Assign {
     fn samples() -> Vec<Self> {
         vec![Self {
             engineer: ActorId::numbered(4),
+        }]
+    }
+}
+
+impl Sample for SetOwner {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            owner: ActorId::numbered(4),
         }]
     }
 }

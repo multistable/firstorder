@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the number to give, today's count for each capped tag, the engineers in their order, the cited comment's author, and an attached file's facts.
+//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the number to give, today's count for each capped tag, the engineers in their order, the cited comment's author, and an attached file's facts.
 //!
 //! The store and the policy's reader build it in the transaction that decides, and speak ids throughout: a name that a person wrote in a policy file is translated at the policy's edge, never here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use wire::access::{Kind, Role as PersonRole};
-use wire::board::{ActorId, Bytes, CardType, CheckName, FileId, Stage, TagName};
+use wire::board::{ActorId, Bytes, CardType, ChannelId, CheckName, FileId, Stage, TagName};
 use wire::policy::{Board, GroupName, Hold, Runner};
 
 /// The given facts, as the page names them: what a decision reads beside the card, the command and the caller.
@@ -15,6 +15,10 @@ use wire::policy::{Board, GroupName, Hold, Runner};
 pub struct Given {
     /// The card's board, as the policy states it.
     pub board: Board,
+    /// The board's channels, `direct` among them.
+    pub channels: Vec<Channel>,
+    /// Who may own a card on the board, as [`may_own`] judges it.
+    pub may_own: BTreeSet<ActorId>,
     /// The declared tags, each with the effects that the board judges, and those that it keeps as written for the contexts that judge them.
     pub tags: BTreeMap<TagName, Declared>,
     /// The reporter of the card that a new card grows out of, which passes to it. Absent where the command names no such card.
@@ -29,6 +33,51 @@ pub struct Given {
     pub cited: Option<Author>,
     /// The file that an `attach` names, as the store holds it. Absent from any other command.
     pub file: Option<Stored>,
+}
+
+/// A channel of a board, as the board judges a create by it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Channel {
+    /// Its id, by which a create and a card name it.
+    pub id: ChannelId,
+    /// Its owner. Absent where no one can be named.
+    pub owner: Option<ActorId>,
+    /// Who owns the cards that come through it.
+    pub owned_by: OwnedBy,
+}
+
+impl Channel {
+    /// Returns the channel `direct` of a board, whose owner is `owner`: its rule gives each card to its reporter.
+    #[must_use]
+    pub fn direct(owner: Option<ActorId>) -> Self {
+        Self {
+            id: ChannelId::direct(),
+            owner,
+            owned_by: OwnedBy::Reporter,
+        }
+    }
+}
+
+/// Returns who of `people`, each with their role (of a person), may own a card on a board: whoever has a role but a guest's, on every board, until grants say who may on each.
+#[must_use]
+pub fn may_own(people: &BTreeMap<ActorId, PersonRole>) -> BTreeSet<ActorId> {
+    people
+        .iter()
+        .filter(|(_, role)| match role {
+            PersonRole::Owner | PersonRole::Engineer | PersonRole::Reporter => true,
+            PersonRole::Guest => false,
+        })
+        .map(|(actor, _)| *actor)
+        .collect()
+}
+
+/// Who owns the cards that come through a channel, as the channel's rule says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnedBy {
+    /// Each card's reporter, where they may own a card on the board, and else the channel's owner.
+    Reporter,
+    /// The channel's owner, always.
+    Channel,
 }
 
 /// An engineer of the round robin.

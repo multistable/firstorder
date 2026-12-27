@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO grants (org, id, member, role, board, given_by, since) VALUES (\n            $1::text, $2, $3, $4, $5, $6,\n            timestamptz 'epoch' + $7::bigint * interval '1 microsecond'\n        )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f4a3299c9e982fd34a546bd902f9c2c65568be2828c585e04cdcec4ad04473b"
+}

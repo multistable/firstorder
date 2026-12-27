@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, and a declared tag's group, cap and setters.
+//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, a card's owner, and a declared tag's group, cap and setters.
 
 #[cfg(test)]
 mod guards;
 #[cfg(test)]
 mod ids;
+#[cfg(test)]
+mod owner;
 
 use std::num::NonZeroU32;
 
@@ -20,8 +22,8 @@ use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, code_of, create_bug, declared, engineer, given, id, in_role, now,
-    person, refused, reporter, turn,
+    a_bug, ada, apply, bug, card_id, code_of, create_bug, declared, engineer, given, id, in_role,
+    now, person, refused, reporter, steward, turn,
 };
 
 /// Returns a comment of id `n`.
@@ -40,7 +42,7 @@ fn comment(n: u128) -> Command {
 /// Scenario: an extension creates a card with the tag `form`, which the extension may set, gives the type `question`, is routed with a cap of 3, and lets the extension accept by creating; 2 cards came by it today.
 ///
 /// Expected behavior:
-/// - it writes `card.created` in intake with the type `question`, the number 7, no priority said, the program as holder, the extension as reporter and the present engineer by the round robin; then `tag.added` of `form`, declared; then `card.accepted` with no brief and no citation, all about the new card.
+/// - it writes `card.created` in intake with the type `question`, the number 7, no priority said, the program as holder, the extension as reporter, through `direct`, whose owner owns it, and the present engineer by the round robin; then `tag.added` of `form`, declared; then `card.accepted` with no brief and no citation, all about the new card.
 #[test]
 fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
     let extension = id(60);
@@ -61,15 +63,10 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
     given.tags.insert("form".parse().unwrap(), form);
     given.today.insert("form".parse().unwrap(), 2);
     let create = Command::Create(Create {
-        id: card_id(),
         title: "Can the export keep the last line?".to_owned(),
-        body: None,
         r#type: None,
-        priority: None,
         tags: vec!["form".parse().unwrap()],
-        board: None,
-        from: None,
-        take: None,
+        ..a_bug()
     });
 
     let written = decide(
@@ -99,6 +96,8 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
                 holder: Open::Known(Holder::Program),
                 role: Open::Known(Role::Intake),
                 from: None,
+                channel: Some("direct".parse().unwrap()),
+                owner: Some(steward()),
             }),
             Event::TagAdded(TagAdded {
                 name: "form".parse().unwrap(),
@@ -138,15 +137,10 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
     given.tags.insert("p2".parse().unwrap(), grouped);
     given.today.insert("form".parse().unwrap(), 3);
     let create = Command::Create(Create {
-        id: card_id(),
         title: "A card".to_owned(),
-        body: None,
         r#type: None,
-        priority: None,
         tags: vec!["form".parse().unwrap()],
-        board: None,
-        from: None,
-        take: None,
+        ..a_bug()
     });
     let mut card = bug().0;
     card.tags.insert(

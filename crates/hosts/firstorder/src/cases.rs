@@ -83,18 +83,15 @@ const RULES: &[Rule] = &[
 
 /// A diff's patch ids, written as a case writes them: both ids under the type's name, or null where the diff has none.
 fn patch_ids(case: &Value) -> Ruled {
-    let diff = match bytes(case, "diff") {
-        Ok(diff) => diff,
-        Err(why) => return Ruled::Unreadable(why),
-    };
-    let answer = diffs::patch_ids(&diff).map_or(Value::Null, |ids| {
-        json!({
-            "$type": "PatchIds",
-            "stable": ids.stable.to_string(),
-            "verbatim": ids.verbatim.to_string(),
+    ruled(bytes(case, "diff").map(|diff| {
+        diffs::patch_ids(&diff).map_or(Value::Null, |ids| {
+            json!({
+                "$type": "PatchIds",
+                "stable": ids.stable.to_string(),
+                "verbatim": ids.verbatim.to_string(),
+            })
         })
-    });
-    Ruled::Outcome(Outcome::Ok(answer))
+    }))
 }
 
 /// Reads the argument `name` of `case` as bytes: its text, or what its `$base64` holds.
@@ -126,8 +123,13 @@ fn bytes(case: &Value, name: &str) -> Result<Vec<u8>, String> {
 
 /// Reads a case's arguments into `T`, and answers with what `rule` makes of them.
 fn answer<T: DeserializeOwned>(case: &Value, rule: impl FnOnce(T) -> Value) -> Ruled {
-    match args(case) {
-        Ok(args) => Ruled::Outcome(Outcome::Ok(rule(args))),
+    ruled(args(case).map(rule))
+}
+
+/// Returns what a case answers of `answer`: what its rule made of its values, as its outcome; or why the rule cannot read them, as unreadable. It is the one place where a rule's answer becomes a case's.
+fn ruled(answer: Result<Value, String>) -> Ruled {
+    match answer {
+        Ok(answer) => Ruled::Outcome(Outcome::Ok(answer)),
         Err(why) => Ruled::Unreadable(why),
     }
 }

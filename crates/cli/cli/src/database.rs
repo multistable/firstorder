@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The database that a command opens: its address, read from `--database` or from `FIRSTORDER_DATABASE` as every such command reads it, and the line that runs the command again without it.
+//! The database that a command opens: its address, read from `--database` or from `FIRSTORDER_DATABASE` as every such command reads it.
 
-use std::collections::BTreeMap;
 use std::ffi::OsString;
-
-use wire::{NextAction, Param};
 
 use crate::refused::Refused;
 
@@ -34,26 +31,6 @@ pub trait Addresses {
 
     /// Reads `text` as a database's address, as the program reads the one that a command opens, and answers what it finds.
     fn read(&self, text: &str) -> AddressRead;
-}
-
-/// Returns `line`, which `says` says, to be run again: with the address of `--database` as a placeholder that the caller fills, where `given` holds one, since no line that the program writes holds it, and it may name a user.
-pub(crate) fn again(line: &str, says: &str, given: Option<&str>) -> NextAction {
-    if given.is_none() {
-        return NextAction::literal(line, says);
-    }
-    let database = Param {
-        value: None,
-        default: None,
-        choices: None,
-        description: Some(
-            "The database's address that `--database` was given, which no line of the program holds."
-                .to_owned(),
-        ),
-    };
-    NextAction {
-        params: Some(BTreeMap::from([("database".to_owned(), database)])),
-        ..NextAction::literal(&format!("{line} --database <database>"), says)
-    }
 }
 
 /// Returns the text of the database's address that `--database` gives, else the one that `FIRSTORDER_DATABASE` holds, as each command that opens a database gives it, once the program's reader, which `reader` holds, reads it as an address; an argument that holds a password is refused too, since every user of the machine sees a program's arguments.

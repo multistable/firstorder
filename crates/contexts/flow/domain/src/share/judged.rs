@@ -4,6 +4,7 @@
 use std::num::NonZeroU64;
 
 use wire::flow::UsdMicros;
+use wire::policy::Limits;
 
 use super::{Balance, Balances, Level, Share};
 
@@ -22,11 +23,12 @@ impl Balance {
     }
 }
 
-/// Returns the share of a turn under `balances`, where `least` is the least that a turn may start with.
+/// Returns the share of a turn under `balances`, judged by the least that a turn may start with, which the policy's `limits` say.
 ///
-/// A budget with no limit never holds the turn back, and its level is never named. Where some level is at its budget, what is left of its budget under `least` whatever is promised, the widest such is named. Else, where some budget's part for one more turn is under `least`, the widest such level is named, promised out. Else the turn's share is the smallest of the budgets' parts. So at its budget is named before promised out, and within each the widest level first, the order of [`Level::ALL`], so that one cause is named once for every card that it holds.
+/// A budget with no limit never holds the turn back, and its level is never named. Where some level is at its budget, what is left of its budget under the least whatever is promised, the widest such is named. Else, where some budget's part for one more turn is under the least, the widest such level is named, promised out. Else the turn's share is the smallest of the budgets' parts. So at its budget is named before promised out, and within each the widest level first, the order of [`Level::ALL`], so that one cause is named once for every card that it holds.
 #[must_use]
-pub fn share(balances: &Balances, least: UsdMicros) -> Share {
+pub fn share(balances: &Balances, limits: &Limits) -> Share {
+    let least = limits.turn.least.get();
     let limited = || {
         Level::ALL
             .into_iter()

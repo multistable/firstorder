@@ -3,14 +3,12 @@
 //!
 //! This crate reads the pulls that the command's words name, each held by its form to the way that a pull is written, so that a word that names none is refused before the forge is asked. It knows no forge: the [`DevRead`] that it is handed asks it, once for each pull.
 
-use serde_json::{Map, Value};
 use wire::landing::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullRef};
 use wire::{Envelope, NextAction};
 
 use crate::answers::misread;
 use crate::commands::{DEV_READ, PULL};
 use crate::refused::Refused;
-use crate::shell::quoted;
 use crate::words::{Given, Unread};
 
 /// The variable of the program's environment that holds the token that says who asks the forge; with none, the forge is asked by no account.
@@ -38,10 +36,7 @@ pub(crate) fn answer(dev_read: &dyn DevRead, given: &Given<'_>) -> Envelope<Forg
         };
         return misread(&DEV_READ, &unread);
     };
-    let args = Map::from_iter([(
-        "pulls".to_owned(),
-        Value::from(pulls.iter().map(ToString::to_string).collect::<Vec<_>>()),
-    )]);
+    let args = DEV_READ.args(given);
     match dev_read.read(&pulls) {
         Ok(found) => {
             let answers: Vec<ForgeAnswer> = pulls
@@ -91,17 +86,12 @@ fn again(answers: &[ForgeAnswer]) -> Vec<NextAction> {
     });
     for (sentence, pull) in mendable {
         match lines.iter_mut().find(|(said, _)| *said == sentence) {
-            Some((_, pulls)) => pulls.push(quoted(&pull.to_string())),
-            None => lines.push((sentence, vec![quoted(&pull.to_string())])),
+            Some((_, pulls)) => pulls.push(pull.to_string()),
+            None => lines.push((sentence, vec![pull.to_string()])),
         }
     }
     lines
         .into_iter()
-        .map(|(sentence, pulls)| {
-            NextAction::literal(
-                &format!("{} {}", DEV_READ.line(), pulls.join(" ")),
-                &sentence,
-            )
-        })
+        .map(|(sentence, pulls)| NextAction::literal(&DEV_READ.with(&pulls), &sentence))
         .collect()
 }

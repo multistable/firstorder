@@ -96,7 +96,10 @@ fn a_planted_map_differs() {
     let added = planted(r#""wire", "utils"]"#, r#""wire", "utils", "extras"]"#)
         + "\n[row.extras]\nsays = \"More.\"\n";
     let exchanged = planted(r#""flow", "landing","#, r#""landing", "flow","#);
-    let reworded = planted("The commands, and the typed client.", "The commands.");
+    let reworded = planted(
+        "The commands, the typed client, and the programs of a pool: its runner, a turn's host and its egress.",
+        "The commands, the typed client, and the programs of a pool.",
+    );
     let layerless = planted(r#""ports", "domain"]"#, r#""ports"]"#);
     let relayered = planted("Long coordination that keeps state.", "Coordination.");
 

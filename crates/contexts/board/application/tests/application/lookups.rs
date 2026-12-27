@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cards that a door finds outside any unit.
+//! What a door or a context above finds outside any unit: a card by its key, the cards linked to an address, and the organisations whose logs moved.
 
-use firstorder_board_application::{Read, card, linked};
+use board_ports::suite::Stores;
+use firstorder_board_application::{Read, card, heads, linked};
 use wire::Code;
-use wire::board::{CardId, CardKey, Command, Link, LinkId, LinkKind, Target, Unlink};
+use wire::access::OrganisationId;
+use wire::board::{CardId, CardKey, Command, Link, LinkId, LinkKind, Seq, Target, Unlink};
 
 use crate::commit::code;
 use crate::given::{self, create, judging, kept, sent};
@@ -100,6 +102,34 @@ async fn the_cards_linked_to_an_address_are_found_each_once() {
         found,
         (Ok(vec![given::card(1), given::card(2)]), Ok(Vec::new()))
     );
+}
+
+/// The head of an organisation's log is answered with no organisation named, so that a context above finds the logs that moved in one read of them all.
+///
+/// Scenario: on a store whose policy states the board `main`, the heads are read; then the card 1 is created, and they are read again.
+///
+/// Expected behavior:
+/// - before the card, the store's organisation, `test`, is not among them;
+/// - after it, `test`'s head is the card's first line, 1.
+#[tokio::test]
+async fn the_head_of_an_organisations_log_is_answered_with_none_named() {
+    let empty = kept(&["main"]).await;
+    let cell = empty.cell();
+    let before = heads(&cell).await.unwrap();
+    sent(
+        &empty.store(),
+        given::card(1),
+        &create(1, Some("main")),
+        "create-1",
+    )
+    .await
+    .unwrap();
+    let after = heads(&cell).await.unwrap();
+    empty.remove().await.unwrap();
+
+    let test: OrganisationId = "test".parse().unwrap();
+    assert!(before.iter().all(|(id, _)| *id != test), "{before:?}");
+    assert!(after.contains(&(test, Seq::new(1))), "{after:?}");
 }
 
 /// Returns the command that links a card to `address`, by the link numbered `n`, of the kind `related`.

@@ -11,57 +11,32 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::board::{GREATEST_EXACT, name};
+use crate::board::{GREATEST_EXACT, name, slug_id};
 use crate::{Code, Grows, Open, Refusal, Time};
 
-/// The most characters of an object's id, so that a cluster would take it as a name.
-const LONGEST: usize = 63;
-
-/// An object's id: a slug that its maker chooses and that never changes, of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most.
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(try_from = "String")]
-pub struct Id(#[schemars(regex(pattern = r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"))] String);
+slug_id!(
+    /// An object's id: a slug that its maker chooses and that never changes, of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most.
+    Id,
+    "object"
+);
 
 impl Id {
     /// Returns the id `text`, for the samples.
     pub(crate) fn named(text: &str) -> Self {
         Self(text.to_owned())
     }
-
-    /// Returns the id as it is written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for Id {
-    type Error = Refusal;
-
-    /// Reads an id, and refuses any text that is not a slug of 1 to 63 characters, ending with a letter or a digit.
-    fn try_from(text: String) -> Result<Self, Refusal> {
-        if !slug(&text, 1..=LONGEST, Ending::LetterOrDigit) {
-            return Err(Refusal::new(
-                Code::BadRef,
-                "An object's id is a slug: a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most.",
-            ));
-        }
-        Ok(Self(text))
-    }
 }
 
 /// How a slug may end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ending {
-    /// With a letter or a digit, so that a cluster takes it as a name: an object's id.
+    /// With a letter or a digit, so that a cluster takes it as a name: each id that `slug_id!` declares, an object's, a channel's and a role's.
     LetterOrDigit,
     /// With a hyphen too: an organisation's id. The organisation's id keeps its published pattern, which admits a final hyphen; a change of its own narrows it, since the door refuses to narrow a published shape.
     OrHyphen,
 }
 
-/// Whether `text` is a slug of `lengths` characters that ends as `ending` says: a lower-case letter, then lower-case letters, digits and hyphens. An object's id and an organisation's are each one, of its own length and ending.
+/// Whether `text` is a slug of `lengths` characters that ends as `ending` says: a lower-case letter, then lower-case letters, digits and hyphens. An object's id, a channel's and a role's are each one, of the length and the ending that `slug_id!` gives them; an organisation's is one of its own length and ending.
 pub(crate) fn slug(text: &str, lengths: RangeInclusive<usize>, ending: Ending) -> bool {
     let bytes = text.as_bytes();
     let begins = bytes.first().is_some_and(u8::is_ascii_lowercase);

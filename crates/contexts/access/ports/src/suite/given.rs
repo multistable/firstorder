@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the clauses are given: organisations, instants, actors, addresses and tokens, and the units that keep a token.
+//! What the clauses are given: organisations and their members, instants, actors, addresses, tokens and grants, and the units that keep a token or grants.
 
 use std::fmt::Debug;
 use std::str::FromStr;
@@ -7,7 +7,7 @@ use std::str::FromStr;
 use access_domain::{Email, Token, TokenType};
 use jiff::Timestamp;
 use wire::Time;
-use wire::access::OrganisationId;
+use wire::access::{At, GrantGiven, GrantId, OrganisationId, To};
 use wire::board::ActorId;
 use wire::policy;
 
@@ -107,6 +107,63 @@ pub(super) async fn kept<S: Stores>(stores: &S, at: Time, address: &str, id: u8,
     );
     stores.finish(unit).await;
     true
+}
+
+/// Keeps each of `actors` in the organisation `id`, by an address that its id makes, and makes them members of it. A store's own tests take it too.
+pub async fn members<S: Stores>(stores: &S, id: &OrganisationId, actors: &[ActorId]) {
+    let store = stores.store_of(id);
+    let mut unit = stores.begin_in(id.clone(), at(0, 0)).await;
+    for &member in actors {
+        let address = email(&format!("{member}@example.com"));
+        (unit, _) = sure(store.actor(unit, &address, member).await, "actor");
+    }
+    stores.finish(unit).await;
+    stores.members_in(id, actors).await;
+}
+
+/// Returns the grant numbered `n` of the role `role` to `member` at the board `factory`. A store's own tests take it too.
+#[must_use]
+pub fn at_board(n: u128, member: ActorId, role: &str) -> GrantGiven {
+    at_the_board("factory", n, member, role)
+}
+
+/// Returns the grant numbered `n` of the role `role` to `member` at the board `board`.
+pub(super) fn at_the_board(board: &str, n: u128, member: ActorId, role: &str) -> GrantGiven {
+    GrantGiven {
+        at: At::Board(sure(board.parse(), "a board's id")).into(),
+        ..organisation_wide(n, member, role)
+    }
+}
+
+/// Returns the grant numbered `n` of the role `role` to `member` at the organisation.
+pub(super) fn organisation_wide(n: u128, member: ActorId, role: &str) -> GrantGiven {
+    GrantGiven {
+        grant: GrantId::numbered(n),
+        to: To::Member(member).into(),
+        role: sure(role.parse(), "a role's id"),
+        at: At::Organisation.into(),
+    }
+}
+
+/// Returns `unit`, which has locked the grants, once `store` has kept each of `grants` in it, given by the actor `by`.
+pub(super) async fn granted<S: Store>(
+    store: &S,
+    mut unit: S::Unit,
+    grants: &[GrantGiven],
+    by: ActorId,
+) -> S::Unit {
+    for grant in grants {
+        unit = sure(store.keep_grant(unit, grant, by).await, "keep_grant");
+    }
+    unit
+}
+
+/// Keeps each of `grants`, given by the actor `by`, in one unit of the suite's organisation at `seconds`, and keeps the unit.
+pub(super) async fn given<S: Stores>(stores: &S, seconds: i64, grants: &[GrantGiven], by: ActorId) {
+    let store = stores.store();
+    let unit = stores.begin(at(seconds, 0)).await;
+    let unit = sure(store.lock_grants(unit).await, "lock_grants");
+    stores.finish(granted(&store, unit, grants, by).await).await;
 }
 
 /// Returns whether any actor of `address` holds a live token, as a unit whose time is `at` asks it; the unit writes nothing.

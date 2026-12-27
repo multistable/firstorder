@@ -60,6 +60,7 @@ path = [
     "typescript/firstorder/generate.ts",
     "typescript/firstorder/package.json",
     "typescript/firstorder/pnpm-workspace.yaml",
+    "typescript/firstorder/references.ts",
     "typescript/firstorder/tests/**",
     "typescript/firstorder/tsconfig.json",
 ]
@@ -134,6 +135,23 @@ SPDX-FileCopyrightText = [
     "The kinegraph Authors",
     "The munus Authors",
 ]
+SPDX-License-Identifier = "Apache-2.0"
+
+# The cases of the judged rules: copies of this repository's own files, or of parts of
+# them, some changed. A part carries no licence line, since its `cases.toml` says where it
+# is from.
+[[annotations]]
+path = "tools/semantic/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The firstorder Authors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# https://github.com/multistable/kinegraph at
+# f65881b1aa9aaf788f384861dd0fcc9b58813bec: the package that pins perch, and its lock.
+[[annotations]]
+path = [".perch/package.json", ".perch/pnpm-lock.yaml"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The kinegraph Authors"]
 SPDX-License-Identifier = "Apache-2.0"
 
 # The guides that follow those of https://github.com/multistable/ordy at

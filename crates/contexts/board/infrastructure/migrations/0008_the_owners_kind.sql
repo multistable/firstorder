@@ -1,0 +1,11 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- The callers' database role keeps the line of a card's new owner too, which a command of
+-- the board writes. A restrictive policy only narrows, so the condition of the one that
+-- names the kinds is written again whole, with this one.
+ALTER POLICY the_callers_kinds ON events WITH CHECK (kind = ANY (ARRAY[
+    'card.created', 'card.edited', 'card.moved', 'card.accepted', 'card.declined',
+    'card.closed', 'card.reopened', 'card.split', 'card.taken', 'card.handed_back',
+    'card.assigned', 'card.owner_set', 'comment.added', 'comment.edited',
+    'comment.withdrawn', 'note.added', 'tag.added', 'tag.removed', 'link.added',
+    'link.removed', 'file.attached', 'ask.put', 'ask.shown', 'ask.answered',
+    'ask.withdrawn', 'check.set', 'check.waived', 'grant.given', 'grant.revoked']));

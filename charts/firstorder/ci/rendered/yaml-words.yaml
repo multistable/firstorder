@@ -646,17 +646,17 @@ spec:
       containers:
         - name: migrate
           image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          # The migrations make the tables' rules on rows for the front's database role and the
-          # engine's, which it names.
+          # The migrations make the tables' row rules for the callers' database role, the
+          # front's, and the platform's, the engine's, which it names.
           args:
             - migrate
             - --database
             - "postgres://firstorder_migrations@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
             - password
-            - --front-role
+            - --callers-role
             - "on"
-            - --engine-role
+            - --platform-role
             - "null"
             - --organisations
             - /etc/firstorder/organisations/organisations.json

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with.
+//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with; and the organisation whose endpoints are called, read from the token's own text, so that neither goes with another's.
 
 use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
 
 use ureq::http::Uri;
 use ureq::http::uri::Scheme;
-use wire::{Code, Credentials};
+use wire::access::OrganisationId;
+use wire::{Code, Credentials, organisation_of};
 
 use crate::call::Stop;
 
@@ -28,13 +29,15 @@ pub enum Source {
     File(String),
 }
 
-/// The server that the command line calls, and the token that it calls with, with where they were found.
+/// The server that the command line calls, the token that it calls with and the organisation that the token names, with where they were found.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Server {
     /// The server's address, as `http://<host>:<port>`, with no `/` after it.
     url: String,
     /// The token.
     token: String,
+    /// The organisation that the token's text names.
+    organisation: OrganisationId,
     /// Where both were found.
     source: Source,
 }
@@ -52,6 +55,12 @@ impl Server {
         &self.token
     }
 
+    /// Returns the organisation that the token's text names, whose endpoints each call asks.
+    #[must_use]
+    pub const fn organisation(&self) -> &OrganisationId {
+        &self.organisation
+    }
+
     /// Returns where the address and the token were found.
     #[must_use]
     pub const fn source(&self) -> &Source {
@@ -60,7 +69,7 @@ impl Server {
 }
 
 impl Debug for Server {
-    /// Writes the address and where it was found, and never the token.
+    /// Writes the address and where it was found, and never the token, nor the organisation that its text names.
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Server")
@@ -119,7 +128,7 @@ impl Debug for Filed {
 ///
 /// # Errors
 ///
-/// `not_signed_in` where neither names a server, the file is not read, or `url` is set and `token` is not; `usage` where an address or a token is not one, or a token that no header can carry, naming its variable or its file.
+/// `not_signed_in` where neither names a server, the file is not read, or `url` is set and `token` is not; `usage` where an address or a token is not one, a token that no header can carry, or one whose text names no organisation, naming its variable or its file.
 pub fn found(
     url: Option<OsString>,
     token: Option<OsString>,
@@ -133,57 +142,44 @@ pub fn found(
 
 /// Returns the server of `url`, the value of [`URL_VARIABLE`], called with `token`, that of [`TOKEN_VARIABLE`]; a token that only the credentials file holds never goes with that address, and no call goes with none, so a `url` with no `token` is refused.
 fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
-    let url = url.into_string().ok();
-    if url.as_deref().is_some_and(secure) {
-        return Err(unspoken(&format!("`{URL_VARIABLE}`")));
-    }
-    let url = url
-        .and_then(|url| address(&url))
-        .ok_or_else(|| {
-            Stop::new(
-                Code::Usage,
-                &format!("The address that `{URL_VARIABLE}` holds is no `http://<host>:<port>`."),
-                &format!(
-                    "Give `{URL_VARIABLE}` the server's address, as `http://127.0.0.1:7171`, which `serve` answers once it serves."
-                ),
-            )
-        })?;
     let fix = format!(
         "Set `{TOKEN_VARIABLE}` to the token that `serve --first-token` wrote, on one line."
     );
-    let token = token
-        .filter(|token| !token.is_empty())
-        .ok_or_else(|| {
-            Stop::new(
-                Code::NotSignedIn,
-                &format!("`{URL_VARIABLE}` is set and `{TOKEN_VARIABLE}` is not, and no call goes without a token."),
-                &format!(
-                    "Set `{TOKEN_VARIABLE}` to the token that `serve --first-token` wrote, or unset `{URL_VARIABLE}`, and both are read from the credentials file."
-                ),
-            )
-        })?
-        .into_string()
-        .map_err(|_| {
+    let token = match token.filter(|token| !token.is_empty()) {
+        Some(token) => token.into_string().map_err(|_| {
             Stop::new(
                 Code::Usage,
                 &format!("`{TOKEN_VARIABLE}` is no UTF-8 text, and a token is."),
                 &fix,
             )
-        })?;
-    if !carried(&token) {
-        return Err(Stop::new(
-            Code::Usage,
+        }),
+        None => Err(Stop::new(
+            Code::NotSignedIn,
             &format!(
-                "The token that `{TOKEN_VARIABLE}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
+                "`{URL_VARIABLE}` is set and `{TOKEN_VARIABLE}` is not, and no call goes without a token."
             ),
-            &fix,
-        ));
-    }
-    Ok(Server {
-        url,
-        token,
-        source: Source::Variables,
-    })
+            &format!(
+                "Set `{TOKEN_VARIABLE}` to the token that `serve --first-token` wrote, or unset `{URL_VARIABLE}`, and both are read from the credentials file."
+            ),
+        )),
+    };
+    // An address that is no UTF-8 text is no address, as an empty one is none.
+    let url = url.into_string().unwrap_or_default();
+    judged(
+        Held {
+            value: &url,
+            whence: &format!("`{URL_VARIABLE}`"),
+            fix: &format!(
+                "Give `{URL_VARIABLE}` the server's address, as `http://127.0.0.1:7171`, which `serve` answers once it serves."
+            ),
+        },
+        Held {
+            value: token,
+            whence: &format!("`{TOKEN_VARIABLE}`"),
+            fix: &fix,
+        },
+        Source::Variables,
+    )
 }
 
 /// Returns the server that the credentials file, as `filed` says the host found it, names, called with its token.
@@ -225,34 +221,75 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
             &write(&path),
         )),
         Filed::Read { path, credentials } => {
-            if !carried(&credentials.token) {
-                return Err(Stop::new(
-                    Code::Usage,
-                    &format!(
-                        "The token that the credentials file at `{path}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
-                    ),
-                    &write(&path),
-                ));
-            }
-            if secure(&credentials.url) {
-                return Err(unspoken(&format!("the credentials file at `{path}`")));
-            }
-            let url = address(&credentials.url).ok_or_else(|| {
-                Stop::new(
-                    Code::Usage,
-                    &format!(
-                        "The address that the credentials file at `{path}` holds is no `http://<host>:<port>`."
-                    ),
-                    &write(&path),
-                )
-            })?;
-            Ok(Server {
-                url,
-                token: credentials.token,
-                source: Source::File(path),
-            })
+            let whence = format!("the credentials file at `{path}`");
+            let fix = write(&path);
+            judged(
+                Held {
+                    value: &credentials.url,
+                    whence: &whence,
+                    fix: &fix,
+                },
+                Held {
+                    value: Ok(credentials.token),
+                    whence: &whence,
+                    fix: &fix,
+                },
+                Source::File(path),
+            )
         }
     }
+}
+
+/// A value that a place holds, with what a refusal of it says of that place.
+#[derive(Clone, Copy)]
+struct Held<'a, T> {
+    /// The value.
+    value: T,
+    /// The place, as a refusal names it: a variable, or the credentials file at its path.
+    whence: &'a str,
+    /// What to do in that place about a value that is refused.
+    fix: &'a str,
+}
+
+/// Returns the server at `address`, called with `token`, both found in `source`: the one judgement of an address and a token, whichever place holds them. The address is judged first, since a token goes only to the address that it came with, and so a token that its place could not give is told only once the address is one.
+///
+/// # Errors
+///
+/// `usage` for an address of TLS, then for one that is no `http://<host>:<port>`; then what `token` holds in a token's place; then `usage` for a token that no header can carry, and for one whose text names no organisation. Each names its own place.
+fn judged(
+    address: Held<'_, &str>,
+    token: Held<'_, Result<String, Stop>>,
+    source: Source,
+) -> Result<Server, Stop> {
+    let Held { value, whence, fix } = address;
+    if secure(value) {
+        return Err(unspoken(whence));
+    }
+    let url = self::address(value).ok_or_else(|| {
+        Stop::new(
+            Code::Usage,
+            &format!("The address that {whence} holds is no `http://<host>:<port>`."),
+            fix,
+        )
+    })?;
+    let Held { value, whence, fix } = token;
+    let token = value?;
+    if !carried(&token) {
+        return Err(Stop::new(
+            Code::Usage,
+            &format!(
+                "The token that {whence} holds cannot be carried in a header: it holds a line break, or another character that no header may."
+            ),
+            fix,
+        ));
+    }
+    let organisation = organisation_of(&token).ok_or_else(|| unnamed(whence, fix))?;
+    Ok(Server {
+        url,
+        token,
+        organisation,
+        source,
+    })
 }
 
 /// Returns `text` as a server's address, `http://` and a host with its port, with no `/` after it, as the library of HTTP reads an address; none where it is not one: an address of another scheme, as one of TLS, which the command line does not speak yet; with no host; with no port, or one that is no port from 1 to 65535; with a user; or with a path but `/`, or a query.
@@ -282,6 +319,17 @@ fn unspoken(whence: &str) -> Stop {
             "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
         ),
         "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `serve` runs on this machine.",
+    )
+}
+
+/// Returns the refusal of a token that `whence` holds and whose text names no organisation, with `fix`, its place's own: there is no organisation whose endpoints it could call. It holds nothing of the token.
+fn unnamed(whence: &str, fix: &str) -> Stop {
+    Stop::new(
+        Code::Usage,
+        &format!(
+            "The token that {whence} holds is no token of ours: its text names no organisation."
+        ),
+        fix,
     )
 }
 

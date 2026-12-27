@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands that change the card itself: edit, close, reopen, take, hand back and assign.
+//! The commands that change the card itself: edit, close, reopen, take, hand back, assign and set owner.
 
 use wire::access::Caller;
 use wire::board::{
-    Assign, Assignment, CardAssigned, CardClosed, CardEdited, CardHandedBack, CardReopened,
-    CardTaken, Close, Closing, Edit, Holder, Reopen,
+    Assign, Assignment, CardAssigned, CardClosed, CardEdited, CardHandedBack, CardOwnerSet,
+    CardReopened, CardTaken, Close, Closing, Edit, Holder, Reopen, SetOwner,
 };
 use wire::log::Event;
 use wire::{Code, Open};
@@ -169,5 +169,33 @@ pub(super) fn assign(
     Ok(vec![Event::CardAssigned(CardAssigned {
         engineer: command.engineer,
         how: Open::Known(Assignment::Person),
+    })])
+}
+
+/// Decides a card's change of owner, which an engineer makes: the card's owner makes it only where they are one.
+pub(super) fn set_owner(
+    card: &Card,
+    command: &SetOwner,
+    caller: &Caller,
+    given: &Given,
+) -> Result<Vec<Event>, Refused> {
+    may(Who::of(caller), ENGINEERS, "set a card's owner")?;
+    if !given.may_own.contains(&command.owner) {
+        return Err(refuse(
+            Code::NotAnOwner,
+            &format!(
+                "The actor may not own a card on the board `{}`.",
+                given.board.id
+            ),
+        ));
+    }
+    if card.owner == command.owner {
+        return Err(refuse(
+            Code::Duplicate,
+            "The card's owner is this one already.",
+        ));
+    }
+    Ok(vec![Event::CardOwnerSet(CardOwnerSet {
+        owner: command.owner,
     })])
 }

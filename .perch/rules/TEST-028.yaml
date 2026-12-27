@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Written by `cargo xtask gen` from `tools/xtask/rules.toml`, and never by hand.
+[
+  {
+    "name": "TEST-028",
+    "each": "test",
+    "where": "{crates/**/*.rs,tools/semantic/TEST-028/*.rs}",
+    "sees": "calls",
+    "min": 70,
+    "gate": false,
+    "ensure": "The text above a test claims nothing that its body does not set up or check. Its scenario is the situation that the body sets up. Each item of its list is an outcome that an assertion checks: in the body, in a helper that the body calls whose name opens with `assert_` or `check_`, or in the clause of a port's suite that the body calls, which asserts for it. Its first line says what holds, and no outcome that its list does not name. Every assertion stands under an item; an assertion that a list the body goes through is not empty stands under the item of that loop. The test breaks this rule where its scenario says another situation than the body's, where an item or the first line names an outcome that no assertion checks, or where the body asserts an outcome that no item names. One assertion may check several items, as an equality of a whole value or an assertion in a loop over every member does. A test with no such text keeps this rule, since TEST-005 holds its form."
+  }
+]

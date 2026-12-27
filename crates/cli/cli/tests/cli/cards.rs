@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
+//! The card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
 
-use client::testing::Answering;
-use client::{Filed, Response, Stop, found};
+mod refused;
+mod sent;
+
+use client::testing::{Answering, response};
+use client::{Filed, Stop, found};
 use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Code, Envelope, Sample};
 
-use firstorder_cli::testing::{self, program};
+use firstorder_cli::testing::{self, next_lines, program};
 
 /// Returns the server that answers `answers`, in their order, each body with `usage` as what the client says where it is no envelope.
 fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Answering {
-    let unread = Stop::new(Code::Usage, "No envelope.", "Mend the address.");
-    let answers = answers.into_iter().map(|answer| {
-        answer.map(|body| Response {
-            body,
-            unread: unread.clone(),
-        })
-    });
+    let answers = answers.into_iter().map(|answer| answer.map(response));
     Answering::new(answers.collect())
 }
 
@@ -29,11 +26,6 @@ fn nothing_answered() -> Stop {
         "Nothing answered.",
         "Send it again under the same key.",
     )
-}
-
-/// Returns the first of the samples of `T`.
-fn sample<T: Sample>() -> T {
-    T::samples().remove(0)
 }
 
 /// Returns the server's envelope that answers `result`.
@@ -60,7 +52,7 @@ fn answered(line: &str, server: &Answering) -> (u8, Value) {
 /// - the line printed is what the create wrote, `newer` with it, with the card's id and `k1` as its arguments, and `card show` of it to run first, then `card move`; exit 0.
 #[test]
 fn card_create_creates_the_card_of_its_key_and_prints_it() {
-    let mut committed = serde_json::to_value(sample::<Committed>()).unwrap();
+    let mut committed = serde_json::to_value(Committed::sample()).unwrap();
     committed["newer"] = json!({"what": "a field of a newer server"});
     let server = recording(vec![Ok(answering(committed.clone()))]);
     let card = "8606a6b6-44e6-8a90-b72b-d0ff8958d04a";
@@ -74,14 +66,8 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
     assert_eq!(said["command"], "firstorder card create");
     assert_eq!(said["args"], json!({"card": card, "key": "k1"}));
     assert_eq!(said["result"], committed);
-    let next: Vec<&str> = said["next_actions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|action| action["command"].as_str().unwrap())
-        .collect();
     assert_eq!(
-        next,
+        next_lines(&said),
         [
             format!("firstorder card show {card}"),
             format!("firstorder card move {card} <role>")
@@ -99,11 +85,7 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
 /// - the two links under `k9` are the same command.
 #[test]
 fn the_same_line_under_the_same_key_is_the_same_command() {
-    let server = recording(
-        (0..5)
-            .map(|_| Ok(answering(sample::<Committed>())))
-            .collect(),
-    );
+    let server = recording((0..5).map(|_| Ok(answering(Committed::sample()))).collect());
     let create = "card create --title Flaky --key k9";
     let linking = "card link ABC-1 --kind pull --address multistable/firstorder#12 --key k9";
 
@@ -133,27 +115,33 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
     assert_eq!(links[0].to_string(), links[1].to_string());
 }
 
-/// A line whose words do not read is refused before any call: a role that is none is `usage`, a key that is none `bad_key`, and a revision expected that is none `usage`.
+/// A line whose words do not read is refused before any call: a role that is none is `usage`, a key that is none `bad_key`, a revision expected that is none `usage`, and an id that is none `bad_ref`; and it offers the card of the line where its fix sends the caller to that card's view.
 ///
-/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card, `card link ABC-1 --kind pull` with no target, `card move` expecting the revision 0, and `card link` expecting `+2`, run against a server that answers nothing.
+/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card, `card link ABC-1 --kind pull` with no target, `card move` expecting the revision 0, `card link` expecting `+2`, `card move` of the card `it's;ls`, which a shell would part, citing the comment `7`, and `card link ABC-1` to the card `7`, run against a server that answers nothing.
 ///
 /// Expected behavior:
-/// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2; each revision expected `usage`, exit 2;
-/// - the key's fix says to give `--key` a key that an earlier run printed, and each revision's to give `--expect` the revision that the card view shows;
-/// - the key and each revision offer `describe` alone to run next, and never the same line, which no repeat mends;
+/// - the role is refused `usage`, exit 2; the key `bad_key`, exit 6; the show and the link `usage`, exit 2; each revision expected `usage`, exit 2; the comment and the card linked to `bad_ref`, exit 6;
+/// - the key's fix says to give `--key` a key that an earlier run printed, and each revision's to give `--expect` the revision that the card view shows, the comment's to give `--cites` a comment's id on the card, and the card's to give `--card` the id of the card to link to;
+/// - each revision and the comment offer `card show` of the card, one word of a shell, and then `describe`; the key and the card linked to, whose fix sends no one to the line's own card, offer `describe` alone; and none offers the same line, which no repeat mends;
 /// - no call is made.
 #[test]
 fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
     let server = recording(Vec::new());
     let key = "Give `--key` a key that an earlier run printed";
     let expect = "Give `--expect` the revision of the card that you read";
+    let cites = "Give `--cites` the id of a comment on the card";
+    let other = "Give `--card` the id of the card to link to";
+    let describe = "firstorder describe";
+    let alone: &[&str] = &[describe];
+    let card: &[&str] = &["firstorder card show ABC-1", describe];
+    let parted: &[&str] = &[r"firstorder card show 'it'\''s;ls'", describe];
     let lines = [
         ("card move ABC-1 sideways", "usage", 2, None),
         (
             "card move ABC-1 working --key café",
             "bad_key",
             6,
-            Some(key),
+            Some((key, alone)),
         ),
         ("card show", "usage", 2, None),
         ("card link ABC-1 --kind pull", "usage", 2, None),
@@ -161,13 +149,25 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
             "card move ABC-1 working --expect 0",
             "usage",
             2,
-            Some(expect),
+            Some((expect, card)),
         ),
         (
             "card link ABC-1 --kind pull --address example/widgets#12 --expect +2",
             "usage",
             2,
-            Some(expect),
+            Some((expect, card)),
+        ),
+        (
+            "card move it's;ls done --cites 7",
+            "bad_ref",
+            6,
+            Some((cites, parted)),
+        ),
+        (
+            "card link ABC-1 --kind duplicate --card 7",
+            "bad_ref",
+            6,
+            Some((other, alone)),
         ),
     ];
 
@@ -179,19 +179,35 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
             (status, Some(code)),
             "{line}"
         );
-        if let Some(fix) = fix {
+        if let Some((fix, next)) = fix {
             let given = said["fix"].as_str().unwrap_or_default();
             assert!(given.starts_with(fix), "{line}: {given}");
-            let next: Vec<&str> = said["next_actions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|action| action["command"].as_str().unwrap())
-                .collect();
-            assert_eq!(next, ["firstorder describe"], "{line}");
+            assert_eq!(next_lines(&said), next, "{line}");
         }
     }
     assert_eq!(server.calls(), Vec::<Value>::new());
+}
+
+/// An answer that is no envelope, as a proxy's page, is refused as the client says of it, and none of it is printed.
+///
+/// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that answers a page of HTML, of which the client says `usage`.
+///
+/// Expected behavior:
+/// - the command prints the client's `usage`, its sentence and its fix, exit 2, with `describe` alone to run next;
+/// - it prints the line's arguments and the run's key, and no word of the page.
+#[test]
+fn an_answer_that_is_no_envelope_is_refused_as_the_client_says() {
+    let server = recording(vec![Ok(b"<html>Planned works</html>".to_vec())]);
+
+    let (exit, said) = answered("card move ABC-1 working", &server);
+
+    let refused = (&said["error"]["code"], &said["error"]["message"]);
+    assert_eq!(refused, (&json!("usage"), &json!("No envelope.")));
+    assert_eq!((exit, &said["fix"]), (2, &json!("Mend the address.")));
+    assert_eq!(next_lines(&said), ["firstorder describe"]);
+    let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
+    assert_eq!(said["args"], args);
+    assert!(!said.to_string().contains("Planned works"), "{said}");
 }
 
 /// A refusal is printed whole, a field that a newer server wrote inside it too, with the same line under its key to run first where trying again may help.
@@ -200,7 +216,7 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
 ///
 /// Expected behavior:
 /// - the first is the transport's `away`, its sentence and its fix, exit 7, with `card move ABC-1 working --key k1` and then `describe` to run next;
-/// - the second is the server's refusal, its sentence, `since` and its fix, exit 4, with `describe` alone to run next.
+/// - the second is the server's refusal, its sentence, `since` and its fix, exit 4, with `card show ABC-1` and then `describe` to run next, since its fix sends the caller to the card.
 #[test]
 fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     let refused = json!({
@@ -221,6 +237,10 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
         "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+    });
+    let show = json!({
+        "command": "firstorder card show ABC-1",
+        "description": "Give the card named after these words, by its id or its key, as the server answers it.",
     });
     let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
 
@@ -244,7 +264,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "args": args,
         "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "since": 3},
         "fix": "The server's fix.",
-        "next_actions": [describe],
+        "next_actions": [show, describe],
     });
     assert_eq!((exit, said), (4, expected));
 }
@@ -273,12 +293,14 @@ fn move_and_link_send_the_revision_that_they_expect() {
         assert_eq!(call["expect"], 3, "{call}");
     }
     assert_eq!(moved.0, 7);
+    assert_eq!(moved.1["error"]["code"], "away");
     assert_eq!(moved.1["args"]["expect"], 3);
     assert_eq!(
         first(&moved.1),
         "firstorder card move ABC-1 working --expect 3 --key k5"
     );
     assert_eq!(linked.0, 7);
+    assert_eq!(linked.1["error"]["code"], "away");
     assert_eq!(linked.1["args"]["expect"], 3);
     assert_eq!(
         first(&linked.1),

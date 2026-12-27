@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A share of the processor that YAML reads as a number.
+# Helm says: at '/runner/resources/cpu': got number, want string
+runner:
+  resources:
+    cpu: 1

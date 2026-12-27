@@ -3,24 +3,17 @@
 
 use std::fmt::{self, Debug, Formatter};
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use sha2::{Digest, Sha256};
 use wire::access::OrganisationId;
+
+use crate::drawn::{CHARACTERS, Digest, Drawn, url_safe};
 
 /// What every token opens with.
 const OPENING: &str = "fo_";
 
-/// How many characters follow a token's organisation and its `_`, before its checksum: its 32 random bytes in the URL-safe alphabet, unpadded.
-const CHARACTERS: usize = 43;
-
-/// How many characters a token's checksum is: its 4 bytes in the URL-safe alphabet, unpadded.
-const CHECKSUM: usize = 6;
-
 /// The type (of a token): whom a token is given to, which says how long it lasts. A laptop's is the one type today.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TokenType {
-    /// A person's own machine, which acts as that person: the type that the first token is, and that a sign-in will give.
+    /// A person's own machine, which acts as that person: the type that the first token is.
     Laptop,
 }
 
@@ -69,7 +62,7 @@ impl Token {
         let body = format!(
             "{OPENING}{}_{organisation}_{}",
             r#type.word(),
-            URL_SAFE_NO_PAD.encode(random)
+            Drawn::made(random).written()
         );
         let text = format!("{body}{}", checksum(&body));
         Self {
@@ -88,13 +81,9 @@ impl Token {
         let rest = text.strip_prefix(OPENING).ok_or(NotAToken)?;
         let (word, rest) = rest.split_once('_').ok_or(NotAToken)?;
         let (organisation, characters) = rest.split_once('_').ok_or(NotAToken)?;
-        let alphabet = characters
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-        if characters.len() != CHARACTERS + CHECKSUM || !alphabet {
-            return Err(NotAToken);
-        }
-        let (_, sum) = characters.split_at_checked(CHARACTERS).ok_or(NotAToken)?;
+        let (drawn, sum) = characters.split_at_checked(CHARACTERS).ok_or(NotAToken)?;
+        Drawn::read(drawn).map_err(|_| NotAToken)?;
+        // A text equal to a checksum is 6 characters of the alphabet, so neither is asked of `sum`.
         let body = text.strip_suffix(sum).ok_or(NotAToken)?;
         if checksum(body) != sum {
             return Err(NotAToken);
@@ -123,7 +112,7 @@ impl Token {
     /// Returns its hash, by which alone a store keeps it.
     #[must_use]
     pub fn hash(&self) -> Hash {
-        Hash(Sha256::digest(self.text.as_bytes()).into())
+        Hash(Digest::of(&self.text))
     }
 
     /// Returns the token as it is written, for the one place that hands it to whom it is given.
@@ -142,20 +131,19 @@ impl Debug for Token {
 
 /// Returns the checksum of `body`, a token's text before its checksum: the first 4 bytes of its sha256, in the URL-safe alphabet, unpadded, so 6 characters. Four bytes are what a scanner for leaked secrets is asked to check, and sha256, which a token's hash takes already, needs nothing more to compute them.
 fn checksum(body: &str) -> String {
-    let digest: [u8; 32] = Sha256::digest(body.as_bytes()).into();
-    let [first, second, third, fourth, ..] = digest;
-    URL_SAFE_NO_PAD.encode([first, second, third, fourth])
+    let [first, second, third, fourth, ..] = *Digest::of(body).bytes();
+    url_safe(&[first, second, third, fourth])
 }
 
-/// A token's hash: the sha256 of its text, the one thing of it that a store keeps, so that what a store holds signs nobody in.
+/// A token's hash: the token's own name for the digest of its text, the one thing of it that a store keeps, so that what a store holds signs nobody in. It is a type of its own, so that no other text's digest is looked up as a token's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Hash([u8; 32]);
+pub struct Hash(Digest);
 
 impl Hash {
     /// Returns its 32 bytes.
     #[must_use]
     pub const fn bytes(&self) -> &[u8; 32] {
-        &self.0
+        self.0.bytes()
     }
 }
 

@@ -1,0 +1,178 @@
+---
+# Source: firstorder-pool/templates/networkpolicy-runner.yaml
+# SPDX-License-Identifier: Apache-2.0
+# What the pool's runner reaches, and that nothing reaches it. The policy names both ways, so that
+# the pod that it selects is reached by nothing, and reaches nothing that the policy does not name.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firstorder-pool-runner
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: runner
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder-pool
+      app.kubernetes.io/instance: firstorder-pool
+      app.kubernetes.io/component: runner
+  # No rule of `ingress`: nothing reaches the pool's runner.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # The cluster's resolver of names.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "names"
+          podSelector:
+            matchLabels:
+              "app.kubernetes.io/name": "resolver"
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # The control plane, at the port of its address.
+    - to:
+        - ipBlock:
+            cidr: "0.0.0.0/0"
+            except:
+              - "10.0.0.0/8"
+              - "100.64.0.0/10"
+              - "169.254.0.0/16"
+              - "172.16.0.0/12"
+              - "192.168.0.0/16"
+      ports:
+        - port: 8443
+          protocol: TCP
+    # The cluster's API, at its port.
+    - to:
+        - ipBlock:
+            cidr: "10.96.0.1/32"
+        - ipBlock:
+            cidr: "10.20.0.0/16"
+      ports:
+        - port: 6443
+          protocol: TCP
+
+---
+# Source: firstorder-pool/templates/serviceaccount.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The service account of the pool's runner, by which the cluster and the control plane know it. It
+# mounts no token of the cluster's API into a pod that does not ask for one: the pod of the pool's
+# runner asks. The chart gives it no right in the cluster: `README.md` says what follows.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: firstorder-pool-runner
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: runner
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+automountServiceAccountToken: false
+
+---
+# Source: firstorder-pool/templates/deployment-runner.yaml
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: firstorder-pool-runner
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: runner
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+spec:
+  # A pool has one active runner, so one runs, and two only while a roll-out puts one in the
+  # other's place.
+  replicas: 1
+  # It listens on nothing, so no probe asks it, and a pod is ready once its program runs. So a new
+  # pod counts only once it has run for a minute, and one that ends as it starts replaces none.
+  minReadySeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: firstorder-pool
+      app.kubernetes.io/instance: firstorder-pool
+      app.kubernetes.io/component: runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: firstorder-pool
+        app.kubernetes.io/instance: firstorder-pool
+        app.kubernetes.io/component: runner
+    spec:
+      serviceAccountName: firstorder-pool-runner
+      # The token of the cluster's API, by which the pool's runner is to make a Job for each
+      # attempt. The chart gives the service account no right yet, so the token makes none.
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: runner
+          image: registry.example/firstorder@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+          args:
+            - pool
+            - run
+            - --organisation
+            - "example-one"
+            - --pool
+            - "large"
+            - --pool-token
+            - /etc/firstorder/identity/pool-token
+            - --order-key
+            - /etc/firstorder/orders/order-key
+          env:
+            # The control plane's address, in the variable that the program's client reads.
+            - name: FIRSTORDER_URL
+              value: "https://cells.example:8443"
+          resources:
+            requests:
+              cpu: "0.5"
+              memory: "1Gi"
+            limits:
+              memory: "1Gi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: identity
+              mountPath: /etc/firstorder/identity
+              readOnly: true
+            - name: order-key
+              mountPath: /etc/firstorder/orders
+              readOnly: true
+      volumes:
+        - name: identity
+          secret:
+            secretName: "pool-example"
+            items:
+              - key: "token"
+                path: pool-token
+        - name: order-key
+          configMap:
+            name: "pool-example-orders"
+            items:
+              - key: "orders.pub"
+                path: order-key

@@ -19,6 +19,8 @@ pub struct Project {
     pub board: BoardId,
     /// Who asked for the project.
     pub reporter: ActorId,
+    /// The project's owner, who owns each piece's card.
+    pub owner: ActorId,
     /// The project's engineer, who holds the card of a piece that a person works.
     pub engineer: ActorId,
     /// The newest revision of its plan that was accepted; none where none was.
@@ -38,8 +40,8 @@ pub struct CutCard {
     pub board: BoardId,
     /// The card that it grows out of, the project's.
     pub from: CardId,
-    /// Its owner, the project's; none where the project has none.
-    pub owner: Option<ActorId>,
+    /// Its owner, the project's.
+    pub owner: ActorId,
     /// Its engineer, the project's.
     pub engineer: ActorId,
     /// Its reporter, the project's.
@@ -154,7 +156,7 @@ pub fn decide_cut(
             holder,
             board: project.board.clone(),
             from: project.card,
-            owner: given.owner,
+            owner: project.owner,
             engineer: project.engineer,
             reporter: project.reporter,
             r#type: piece.r#type.clone(),

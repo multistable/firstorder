@@ -3,6 +3,7 @@
 
 use board_domain::{Ask, Card, Comment, Gate, Settled, Standing};
 use board_ports::{Failure, Read, Store};
+use hidden_text::hides;
 use wire::access::Caller;
 use wire::board::{self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId};
 use wire::{Code, Open, Refusal};
@@ -15,7 +16,7 @@ use crate::lookups;
 ///
 /// # Errors
 ///
-/// `bad_ref` where `named` is neither an id nor a key; `not_found` where no card has it; `newer_card` where the card holds a line that a newer program wrote; and `busy` or `bug` where the store failed, as a read before a unit's end answers.
+/// `bad_ref` where `named` is neither an id nor a key; `no_card` where no card has it; `newer_card` where the card holds a line that a newer program wrote; and `busy` or `bug` where the store failed, as a read before a unit's end answers.
 pub async fn card_named<S: Store>(
     store: &S,
     judging: &Judging,
@@ -49,13 +50,13 @@ pub async fn card_named<S: Store>(
     }
 }
 
-/// Returns the view of `card` under `judging`, as `caller` reads it: all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the words of each comment and ask that are private and that `caller` neither wrote nor is whom they are for.
+/// Returns the view of `card` under `judging`, as `caller` reads it: all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the words of each comment and ask that are private and that `caller` neither wrote nor is whom they are for. Beside each title, body, comment and ask whose words it shows, it says whether they hold hidden text.
 ///
 /// # Errors
 ///
-/// `bug` where the policy states no board of the card's prefix's, since each card's board was stated when it was created.
+/// `bug` where the policy states no board of the card's, since each card's board was stated when it was created.
 pub fn view(card: Card, judging: &Judging, caller: &Caller) -> Result<CardView, Box<Refusal>> {
-    let Some(board) = judging.boards.iter().find(|board| board.id == card.board) else {
+    let Some(board) = judging.board(&card.board) else {
         return Err(Box::new(before_finish(Failure::Corrupt(format!(
             "The card `{}` is on the board `{}`, which the policy in force does not state.",
             card.id, card.board
@@ -76,7 +77,9 @@ pub fn view(card: Card, judging: &Judging, caller: &Caller) -> Result<CardView, 
         key,
         board: card.board,
         number: card.number,
+        title_hides: hides(&card.title),
         title: card.title,
+        body_hides: hides(&card.body),
         body: card.body,
         r#type: card.card_type,
         priority: card.priority,
@@ -111,6 +114,8 @@ pub fn view(card: Card, judging: &Judging, caller: &Caller) -> Result<CardView, 
             revision: brief.revision,
             at: brief.at,
         }),
+        channel: Some(card.channel),
+        owner: Some(card.owner),
     })
 }
 
@@ -173,8 +178,9 @@ impl Said<'_> {
     }
 }
 
-/// Returns the view of the comment `id`, `comment`, with its words where `words` says so.
+/// Returns the view of the comment `id`, `comment`, with its words, and whether they hide something, where `words` says so.
 fn comment_view(id: CommentId, comment: Comment, words: Words) -> published::CommentView {
+    let body = (words == Words::Shown).then_some(comment.body);
     published::CommentView {
         comment: id,
         author: comment.author,
@@ -183,13 +189,14 @@ fn comment_view(id: CommentId, comment: Comment, words: Words) -> published::Com
         reply_to: comment.reply_to,
         to: comment.to,
         private: comment.private,
-        body: (words == Words::Shown).then_some(comment.body),
+        body_hides: body.as_deref().is_some_and(hides),
+        body,
         revision: comment.revision,
         standing: standing(comment.standing).into(),
     }
 }
 
-/// Returns the view of `ask`: whom it is for, as it was put where `words` says so, and how it was settled, with the option that answered it where it shows it as put.
+/// Returns the view of `ask`: whom it is for, as it was put and whether that hides something where `words` says so, and how it was settled, with the option that answered it where it shows it as put.
 fn ask_view(ask: Ask, words: Words) -> published::AskView {
     let shown = words == Words::Shown;
     let (settled, option) = match ask.settled {
@@ -201,12 +208,22 @@ fn ask_view(ask: Ask, words: Words) -> published::AskView {
         ask: ask.put.ask,
         to: ask.put.to.clone(),
         private: ask.put.private,
+        put_hides: shown && put_hides(&ask.put),
         put: shown.then_some(ask.put),
         asker: ask.asker,
         shown: ask.shown,
         settled,
         option: option.filter(|_| shown),
     }
+}
+
+/// Returns whether an ask, as it was put, holds hidden text: in its question, or in the key or the text of an option.
+fn put_hides(put: &published::AskPut) -> bool {
+    hides(&put.question)
+        || put
+            .options
+            .iter()
+            .any(|option| hides(option.key.as_str()) || hides(&option.text))
 }
 
 /// Returns whether a comment stands, as the view writes it.

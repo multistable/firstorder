@@ -8,11 +8,11 @@ use std::time::Duration;
 
 use client::{CALL, Client, Filed, Http, Stop, found};
 use serde_json::{Value, json};
-use wire::board::{CardView, CommandKey, Create};
-use wire::{Code, Envelope, Refusal, Sample};
+use wire::board::{CardView, Command, CommandKey, Create};
+use wire::{Code, Credentials, Envelope, Refusal, Sample};
 
-/// The token that every call of these tests carries.
-const TOKEN: &str = "fo_laptop_xxxx";
+/// The token that every call of these tests carries, but where a test says another: one that names the organisation `acme`.
+const TOKEN: &str = "fo_laptop_acme_xxxx";
 
 /// A listener on a port of the system's choosing, which takes one connection, reads its request whole and answers it with the bytes that the test gave, as far as the client reads them, then closes it.
 pub(crate) struct Canned {
@@ -112,8 +112,8 @@ fn answer(status: &str, body: &str) -> &'static [u8] {
 /// Scenario: the client reads a card from a listener that answers the card view of the samples at 200; then creates a card, which a listener refuses at 409 with `duplicate`, its sentence and its fix.
 ///
 /// Expected behavior:
-/// - the card read is the card answered, and the request was `GET /v1/cards/ABC-1` with the token;
-/// - the create is refused with that refusal and that fix, and the request was `POST /v1/cards` with the token, the key and the card as JSON.
+/// - the card read is the card answered, and the request was `GET /v1/orgs/acme/cards/ABC-1` with the token;
+/// - the create is refused with that refusal and that fix, and the request was `POST /v1/orgs/acme/cards` with the token, the key and the card as JSON.
 #[test]
 fn an_envelope_is_read_whatever_its_status() {
     let card = CardView::samples().remove(0);
@@ -125,7 +125,7 @@ fn an_envelope_is_read_whatever_its_status() {
     assert_eq!(read.value, card);
     let asked = listener.asked();
     assert!(
-        asked.starts_with("get /v1/cards/abc-1 http/1.1\r\n"),
+        asked.starts_with("get /v1/orgs/acme/cards/abc-1 http/1.1\r\n"),
         "{asked}"
     );
     assert!(
@@ -159,7 +159,10 @@ fn an_envelope_is_read_whatever_its_status() {
     };
     assert_eq!(*stop, expected);
     let asked = listener.asked();
-    assert!(asked.starts_with("post /v1/cards http/1.1\r\n"), "{asked}");
+    assert!(
+        asked.starts_with("post /v1/orgs/acme/cards http/1.1\r\n"),
+        "{asked}"
+    );
     assert!(
         asked.contains(&format!("\r\nauthorization: bearer {TOKEN}\r\n")),
         "{asked}"
@@ -169,6 +172,63 @@ fn an_envelope_is_read_whatever_its_status() {
         asked.ends_with(&serde_json::to_string(&create).unwrap().to_lowercase()),
         "{asked}"
     );
+}
+
+/// Each call asks the organisation that its own token names, and never another's: a token's organisation goes with that token, wherever both were found and whatever else is there.
+///
+/// Scenario: a create, a comment and a read are each made with a token of `beta` from the environment, while the credentials file, which is not read, holds a token of `acme`; then a read with the file's token alone.
+///
+/// Expected behavior:
+/// - the first three are sent to the paths of `beta`, each with the token of `beta`;
+/// - the last is sent to the path of `acme`, with the token of `acme`.
+#[test]
+fn a_tokens_organisation_goes_with_that_token() {
+    let theirs = "fo_laptop_beta_yyyy";
+    let key: CommandKey = "k1".parse().unwrap();
+    let create: Create =
+        serde_json::from_value(json!({"id": client::card(&key), "title": "Flaky", "tags": []}))
+            .unwrap();
+    let comment: Command = serde_json::from_value(json!({"command": "comment", "args": {"comment": "00000000-0000-4000-8000-0000000000c1", "body": "Words."}})).unwrap();
+    let sent = |variables: bool, call: &dyn Fn(&Client<'_>)| {
+        let listener = Canned::answering(answer("200 OK", "{}"));
+        let file = Filed::Read {
+            path: "/home/ada/.config/firstorder/credentials.toml".to_owned(),
+            credentials: Credentials {
+                url: listener.address.clone(),
+                token: TOKEN.to_owned(),
+            },
+        };
+        let url = variables.then(|| listener.address.clone().into());
+        let token = variables.then(|| theirs.into());
+        call(&Client::new(&Http::new(found(url, token, || file), CALL)));
+        listener.asked()
+    };
+
+    let asked = [
+        sent(true, &|client| drop(client.create(&create, &key))),
+        sent(true, &|client| {
+            drop(client.send("ABC-1", &comment, &key, None));
+        }),
+        sent(true, &|client| drop(client.card("ABC-1"))),
+        sent(false, &|client| drop(client.card("ABC-1"))),
+    ];
+
+    let expected = [
+        ("post /v1/orgs/beta/cards http/1.1\r\n", theirs),
+        (
+            "post /v1/orgs/beta/cards/abc-1/comment http/1.1\r\n",
+            theirs,
+        ),
+        ("get /v1/orgs/beta/cards/abc-1 http/1.1\r\n", theirs),
+        ("get /v1/orgs/acme/cards/abc-1 http/1.1\r\n", TOKEN),
+    ];
+    for (asked, (opening, token)) in asked.iter().zip(expected) {
+        assert!(asked.starts_with(opening), "{asked}");
+        assert!(
+            asked.contains(&format!("\r\nauthorization: bearer {token}\r\n")),
+            "{asked}"
+        );
+    }
 }
 
 /// An answer that is no envelope is `usage`, naming the address's variable, with its status in `details`; but one of the 5xx kind is `away`. A redirect is no envelope, and is not followed.
@@ -184,7 +244,7 @@ fn what_is_no_envelope_is_refused_by_its_status() {
     let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
     elsewhere.set_nonblocking(true).unwrap();
     let moved = format!(
-        "HTTP/1.1 302 Found\r\nlocation: http://{}/v1/cards/ABC-1\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+        "HTTP/1.1 302 Found\r\nlocation: http://{}/v1/orgs/acme/cards/ABC-1\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
         elsewhere.local_addr().unwrap()
     );
     let answers = [

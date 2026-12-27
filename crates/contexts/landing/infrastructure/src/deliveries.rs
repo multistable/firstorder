@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The deliveries (of the forge) that GitHub sends, told from anyone else's, and each read into its envelope.
+//! The deliveries (of the forge) that GitHub sends, told from anyone else's, and each read into its envelope and into what it says.
 //!
 //! GitHub signs a delivery's body, and nothing beside it, with the secret that its app and the program share: the header `x-hub-signature-256` holds `sha256=` and the HMAC-SHA256 of the body in hexadecimal. So a delivery whose signature holds has a body that GitHub made, while its id and the name of its event, which stand in headers of their own, are as whoever sent it wrote them, and nothing signed says when it was sent.
 //!
-//! [`verify`] takes the body as the bytes that arrived. A body that was parsed and written again is another body.
+//! [`verify`] takes the body as the bytes that arrived. A body that was parsed and written again is another body. [`envelope`] and [`said`] each parse it for themselves, since whoever takes a delivery in needs its envelope before the body is kept, and whoever acts on it reads what it says from the body that was kept.
 
+mod events;
 mod fields;
+mod states;
 
 use std::fmt::{self, Debug, Display, Formatter};
 
@@ -13,6 +15,7 @@ use http::{HeaderMap, HeaderName};
 use landing_domain::{DeliveryId, Envelope, EventName, Heading, InstallationId};
 use octocrab::models::webhook_events::verify_signature;
 
+pub use events::said;
 use fields::Fields;
 pub use fields::Unreadable;
 
@@ -25,16 +28,28 @@ const ID: HeaderName = HeaderName::from_static("x-github-delivery");
 /// The name of a delivery's event.
 const EVENT: HeaderName = HeaderName::from_static("x-github-event");
 
-/// The secret that GitHub signs the app's deliveries with. It is never empty, since anyone could sign with an empty one.
+/// The secret that GitHub signs the app's deliveries with. It is never blank, since anyone could sign with one that is, and it holds no NUL, since HMAC fills a short key with them: a secret with NULs after it is the same key without them, and NULs alone are the empty key.
 pub struct Secret(String);
 
-/// Why a text is no [`Secret`]: it is empty.
+/// Why a text is no [`Secret`]. No case holds anything of the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EmptySecret;
+pub enum UnfitSecret {
+    /// It is empty, or white space alone.
+    Blank,
+    /// It holds a NUL.
+    HoldsNul,
+}
 
-impl Display for EmptySecret {
+impl Display for UnfitSecret {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str("The secret that the forge signs its deliveries with is empty.")
+        formatter.write_str(match self {
+            Self::Blank => {
+                "The secret that the forge signs its deliveries with is empty, or white space alone."
+            }
+            Self::HoldsNul => {
+                "The secret that the forge signs its deliveries with holds a NUL character."
+            }
+        })
     }
 }
 
@@ -43,10 +58,13 @@ impl Secret {
     ///
     /// # Errors
     ///
-    /// [`EmptySecret`] where `text` is empty.
-    pub fn new(text: String) -> Result<Self, EmptySecret> {
-        if text.is_empty() {
-            return Err(EmptySecret);
+    /// The first of these that holds: [`UnfitSecret::Blank`], [`UnfitSecret::HoldsNul`].
+    pub fn new(text: String) -> Result<Self, UnfitSecret> {
+        if text.trim().is_empty() {
+            return Err(UnfitSecret::Blank);
+        }
+        if text.contains('\0') {
+            return Err(UnfitSecret::HoldsNul);
         }
         Ok(Self(text))
     }
@@ -117,12 +135,12 @@ pub fn envelope(heading: Heading, body: &[u8]) -> Result<Envelope, Unreadable> {
         heading,
         installation: fields
             .hold("installation")
-            .then(|| fields.number("installation.id"))
+            .then(|| fields.value("installation.id"))
             .transpose()?
             .map(InstallationId::numbered),
         repository: fields
             .hold("repository")
-            .then(|| fields.text("repository.full_name"))
+            .then(|| fields.value("repository.full_name"))
             .transpose()?,
     })
 }

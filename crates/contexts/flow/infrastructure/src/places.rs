@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's place in an organisation's log: read under its row's lock, and moved on, or made, by one statement.
+//! The engine's place in an organisation's log: read under its row's lock, and moved on, or made, by one statement; and every organisation's, read bound to none.
 
 use flow_ports::Failure;
 use pg::Transaction;
+use wire::access::OrganisationId;
 use wire::board::Seq;
 
-use crate::columns::{place, seq_column};
+use crate::columns::{organisation, place};
 use crate::failures::of;
 use crate::steps::fenced;
 
@@ -29,6 +30,27 @@ pub(crate) async fn followed(
     Ok((unit, place))
 }
 
+/// Returns the engine's place in each organisation's log where it has followed a line there, by ascending id, as the cell's `places` says, in `reading`, which is bound to no organisation, so that it gives every organisation's row to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds. A row at 0, which is no place, is left out.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where a place is no line's number, or a row's organisation is no organisation's id; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn every(
+    reading: &mut Transaction,
+) -> Result<Vec<(OrganisationId, Seq)>, Failure> {
+    let rows = sqlx::query!("SELECT org, followed FROM places ORDER BY org")
+        .fetch_all(reading.connection())
+        .await
+        .map_err(|error| of(&error))?;
+    let mut every = Vec::new();
+    for row in rows {
+        if let Some(followed) = place(row.followed)? {
+            every.push((organisation(&row.org)?, followed));
+        }
+    }
+    Ok(every)
+}
+
 /// Moves the engine's place in the log of the organisation `org` on to `through`, in a fenced unit. An organisation that has no row stands at 0, and the statement that moves its place makes its row, under the row's lock, as it moves one that is there; of two units that make one organisation's row at once, the second waits for the first and then moves the row that the first kept.
 ///
 /// # Errors
@@ -45,7 +67,7 @@ pub(crate) async fn follow_to(
         WHERE kept.followed < EXCLUDED.followed
         RETURNING followed",
         org,
-        seq_column(through)
+        i64::from(through)
     )
     .fetch_optional(unit.connection())
     .await

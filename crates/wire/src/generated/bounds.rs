@@ -3,9 +3,19 @@
 
 use serde_json::{Map, Value};
 
-/// Gives each whole number of `value`, at any depth, the bounds of what its type reads, where the schema leaves one out: an unsigned number's least is 0, a `NonZero` one's is 1 already, and each one's greatest is its width's.
+/// Bounds each whole number of every definition of `root`, the schema of an envelope, but its scalar's, as [`bounded`] does. A definition added after the call is not bounded.
 ///
-/// The contracts of the board are written through it. `describe` and `dev cases` are not: their one whole number, a scalar's `int64`, was published unbounded, and a bound added now would narrow it, which a published shape never does. `dev read`, `policy check`, `serve` and `doctor --replay` keep the same scalar's unbounded, and bound their own definitions.
+/// The scalar's whole number is any 64-bit one, whose bounds would pass 2^53 − 1, and it is published with none: a bound added now would narrow it, which a published shape never does.
+pub(super) fn own_bounded(root: &mut Map<String, Value>) {
+    if let Some(Value::Object(definitions)) = root.get_mut("$defs") {
+        definitions
+            .iter_mut()
+            .filter(|(name, _)| name.as_str() != "Scalar")
+            .for_each(|(_, definition)| bounded(definition));
+    }
+}
+
+/// Gives each whole number of `value`, at any depth, the bounds of what its type reads, where the schema leaves one out: an unsigned number's least is 0, a `NonZero` one's is 1 already, and each one's greatest is its width's.
 pub(super) fn bounded(value: &mut Value) {
     match value {
         Value::Object(object) => {

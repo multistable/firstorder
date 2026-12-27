@@ -24,6 +24,9 @@ percent-encoding = { version = "2.3.2", default-features = false, features = ["s
 # A guide's Markdown, read as it renders (`checks/guides`).
 pulldown-cmark = { version = "0.13.6", default-features = false }
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
+# A chart's rendered copies, read as data, each document with its place (`checks/charts/network`).
+# Its reader alone, and none of its writer.
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
 serde_json.workspace = true
 # To end the checks when this program is told to end, with no `unsafe`.
 signal-hook = "0.4.6"

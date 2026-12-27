@@ -22,6 +22,16 @@ pub(crate) struct Said {
     pub(crate) err: String,
 }
 
+impl Said {
+    /// Returns the rule and the place of each finding, as `[<rule>] <path>:<line>`, in order.
+    pub(crate) fn placed(&self) -> Vec<&str> {
+        let place = |line| str::split_once(line, ": ").map_or(line, |(place, _)| place);
+        let mut placed: Vec<&str> = self.out.lines().map(place).collect();
+        placed.sort_unstable();
+        placed
+    }
+}
+
 impl Tree {
     /// Returns a new repository for the test `name`, with `members` in its `members.toml`.
     pub(crate) fn new(name: &str, members: &str) -> Self {
@@ -41,6 +51,8 @@ impl Tree {
         let tree = Self(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
         fs::create_dir_all(&tree.0).unwrap();
         tree.run("git init --quiet");
+        // Git takes away no file that it holds, and an earlier run may have committed one that this repository has no more.
+        tree.run("git read-tree --empty");
         tree.run("git clean --quiet --force -d -x --exclude=/target/");
         let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let listed = Command::new("git")
@@ -59,6 +71,34 @@ impl Tree {
         tree
     }
 
+    /// Returns a repository of the test `name` with one check, the check `check` of the member `member` as this repository's `members.toml` runs it, with the pinned tools and the files `settings` that it reads.
+    pub(crate) fn checked(name: &str, [member, check]: [&str; 2], settings: &[&str]) -> Self {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let read = |path: &str| fs::read_to_string(here.join(path)).unwrap();
+        let members: toml::Table = toml::from_str(&read("members.toml")).unwrap();
+        let own = &members["member"][member]["check"][check];
+        let [run, report] = ["run", "report"].map(|key| own[key].as_str().unwrap());
+        let members = format!(
+            "[member.one]\nholds = \"\"\n[member.one.check.{check}]\nrun = \"{run}\"\nreport = \"{report}\"\nfix = \"x\"\n"
+        );
+        let tree = Self::new(name, &members);
+        for file in ["tools/xtask/tools.toml"].iter().chain(settings) {
+            tree.write(file, &read(file));
+        }
+        tree.tools();
+        tree
+    }
+
+    /// Returns a repository of the test `name` with one check, the member `member`'s of our rules, which reads the rule of the file `rule` alone, and with each folder that the check names.
+    pub(crate) fn ruled(name: &str, member: &str, rule: &str) -> Self {
+        let rule = format!("tools/xtask/rules/{rule}.yml");
+        let tree = Self::checked(name, [member, "rules"], &["sgconfig.yml", &rule]);
+        tree.run(
+            "mkdir -p .github charts crates tools/xtask/src tools/xtask/tests tools/xtask/patterns",
+        );
+        tree
+    }
+
     /// Links this repository's pinned tools there.
     pub(crate) fn tools(&self) {
         let tools = self.0.join("target/tools");
@@ -69,9 +109,9 @@ impl Tree {
         }
     }
 
-    /// Returns each file below `folder`, by its path from the root, in order.
+    /// Returns each file below `folder` that git holds, by its path from the root, in order.
     pub(crate) fn listed(&self, folder: &str) -> Vec<String> {
-        let listed = self.run(&format!("git ls-files --others {folder}")).out;
+        let listed = self.run(&format!("git ls-files {folder}")).out;
         listed.lines().map(str::to_owned).collect()
     }
 

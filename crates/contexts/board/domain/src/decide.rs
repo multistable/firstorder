@@ -5,6 +5,7 @@
 
 mod asks;
 mod card;
+mod channels;
 mod checks;
 mod citing;
 mod create;
@@ -74,6 +75,7 @@ fn decided(
             | Command::Take(_)
             | Command::HandBack(_)
             | Command::Assign(_)
+            | Command::SetOwner(_)
             | Command::Comment(_)
             | Command::EditComment(_)
             | Command::WithdrawComment(_)
@@ -126,6 +128,7 @@ fn on_card(
         Command::Take(_) => card::take(card, caller),
         Command::HandBack(_) => card::hand_back(card, caller),
         Command::Assign(assign) => card::assign(card, assign, caller, given),
+        Command::SetOwner(set) => card::set_owner(card, set, caller, given),
         Command::Comment(comment) => words::comment(card, comment),
         Command::EditComment(edit) => words::edit(card, edit, caller),
         Command::WithdrawComment(withdraw) => words::withdraw(card, withdraw, caller),
@@ -158,6 +161,7 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
         | Command::Take(_)
         | Command::HandBack(_)
         | Command::Assign(_)
+        | Command::SetOwner(_)
         | Command::Comment(_)
         | Command::EditComment(_)
         | Command::WithdrawComment(_)

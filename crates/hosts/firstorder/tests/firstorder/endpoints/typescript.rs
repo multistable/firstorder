@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The calls of the TypeScript client against the built program: `node` runs `typescript/firstorder/tests/call.ts`, which makes each by the client's own function, and what the program answers it is held beside its answer to the same request written byte by byte. What the client does where no envelope answers is held by its own tests, over a listener that answers what the program would not.
+
+use std::fs;
+use std::io::Write as _;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
+use wire::endpoints::{Endpoint, Method, Takes, declared};
+use wire::{Sample as _, board};
+
+use crate::calls::{CARD, First, OTHER, Served, by, http, made_up, pairs, served};
+use crate::policy::folder;
+use crate::running::{Running, line};
+use crate::schema::admitted;
+use crate::serve::{LOCAL, fresh};
+
+/// The client's code that no type of this crate knows, named so that a change to it owes these tests.
+const _: [&str; 3] = [
+    include_str!("../../../../../../typescript/firstorder/src/api/cards.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/send.ts"),
+    include_str!("../../../../../../typescript/firstorder/tests/call.ts"),
+];
+
+/// Makes `calls` of the program at `server` by `token` through the client, in order, in one run of `node`, and returns the answer to each. Neither the address nor the token is among the words that the run is started with.
+fn made(server: &Served, token: &str, calls: &[Value]) -> Vec<Value> {
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../typescript/firstorder");
+    let mut node = Command::new("node");
+    node.arg("tests/call.ts")
+        .current_dir(package)
+        .env("FIRSTORDER_URL", format!("http://{}", server.listen))
+        .env("FIRSTORDER_TOKEN", token)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut running = Running::spawn(&mut node);
+    write!(running.input(), "{}", json!(calls)).unwrap();
+    let output = running.output();
+    let answers = line(&output).unwrap_or_else(|| panic!("one line of answers: {output:?}"));
+    answers.as_array().unwrap().clone()
+}
+
+/// Returns each request that the table's endpoints take, as its endpoint, the key that it is sent under and its body: of a command, one for each sample of its arguments, and of a read, one without a body.
+fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
+    let commands: Vec<Value> = board::Command::samples()
+        .iter()
+        .map(|command| serde_json::to_value(command).unwrap())
+        .collect();
+    let mut all = Vec::new();
+    for endpoint in declared() {
+        match endpoint.takes {
+            Takes::Nothing => all.push((endpoint, String::new(), None)),
+            Takes::Command(_) => {
+                let own = commands
+                    .iter()
+                    .filter(|command| command["command"] == endpoint.act);
+                for (number, command) in own.enumerate() {
+                    let key = format!("{}-{number}", endpoint.act);
+                    all.push((endpoint, key, Some(command["args"].clone())));
+                }
+            }
+        }
+    }
+    all
+}
+
+/// The client has a call for each endpoint of the table, which reaches that endpoint and no other, and brings back what it answers.
+///
+/// Scenario: the program serves on an empty test database; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there; then the same request of each is written byte by byte, in the same order.
+///
+/// Expected behavior:
+/// - every endpoint of the table is called;
+/// - each answer is one that the contract of its row admits, a command's names the command, and none says that the request could not be read, so each was judged by what it holds;
+/// - each is the answer that the same request has when it is written byte by byte, so the client left out none of its path, its key and its body.
+#[tokio::test]
+async fn the_typescript_client_calls_each_endpoint_of_the_table() {
+    let test = fresh().await;
+    let policy = folder("typescript each", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "typescript each", First::Token, &[]);
+    let token = server.token.clone().unwrap();
+    let requests = requests();
+    let calls: Vec<Value> = requests
+        .iter()
+        .map(|(endpoint, key, body)| {
+            json!({
+                "collection": endpoint.collection,
+                "act": endpoint.act,
+                "at": { "org": LOCAL, "card": OTHER, "key": key },
+                "body": body,
+            })
+        })
+        .collect();
+
+    let answers = made(&server, &token, &calls);
+    let written: Vec<Value> = requests
+        .iter()
+        .map(|(endpoint, key, body)| {
+            let (method, key) = match endpoint.address.method {
+                Method::Get => ("GET", None),
+                Method::Post => ("POST", Some(key.as_str())),
+            };
+            let path = endpoint
+                .path()
+                .replace("{org}", LOCAL)
+                .replace("{card}", OTHER);
+            let body = body.as_ref().map_or_else(String::new, Value::to_string);
+            http(
+                server.listen,
+                method,
+                &path,
+                &pairs(&by(&token, key)),
+                &body,
+            )
+            .1
+        })
+        .collect();
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert!(
+        declared().all(|row| requests.iter().any(|(endpoint, ..)| *endpoint == row)),
+        "{calls:?}"
+    );
+    assert_eq!(answers.len(), requests.len());
+    let contracts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../contracts");
+    for (((endpoint, ..), answer), written) in requests.iter().zip(&answers).zip(&written) {
+        match endpoint.takes {
+            Takes::Nothing => {}
+            Takes::Command(_) => assert_eq!(answer["command"], endpoint.act, "{answer}"),
+        }
+        let schema = fs::read_to_string(contracts.join(endpoint.answers)).unwrap();
+        assert!(admitted(&schema, answer), "{answer}");
+        assert_ne!(answer["error"]["code"], "bad_request", "{answer}");
+        assert_eq!(answer, written);
+    }
+}
+
+/// A call of the client writes once under its key, is judged by the revision that it gives, and brings back a refusal as an answer.
+///
+/// Scenario: the program serves on an empty test database; in one run, the client creates the card 1, edits it at its revision 1 under the key `edit-1`, sends that edit again, edits it at its revision 1 under another key, and reads it; then it reads the card by a token that the program does not keep.
+///
+/// Expected behavior:
+/// - the card is created, and the edit answered alike both times;
+/// - the edit at a revision that has passed is refused `stale`;
+/// - the card read is at its revision 2, with the title of the first edit;
+/// - the call of the unknown token is refused `not_signed_in`.
+#[tokio::test]
+async fn a_call_of_the_typescript_client_writes_once_and_brings_back_a_refusal() {
+    let test = fresh().await;
+    let policy = folder("typescript once", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "typescript once", First::Token, &[]);
+    let token = server.token.clone().unwrap();
+    let edit = |key: &str, title: &str| {
+        json!({
+            "collection": "cards",
+            "act": "edit",
+            "at": { "org": LOCAL, "card": CARD, "key": key, "expect": 1 },
+            "body": { "title": title },
+        })
+    };
+    let read =
+        json!({ "collection": "cards", "act": "read", "at": { "org": LOCAL, "card": CARD } });
+    let calls = [
+        json!({
+            "collection": "cards",
+            "act": "create",
+            "at": { "org": LOCAL, "key": "create-1" },
+            "body": { "id": CARD, "title": "Export the log", "board": "fo", "tags": [] },
+        }),
+        edit("edit-1", "Export the whole log"),
+        edit("edit-1", "Export the whole log"),
+        edit("edit-2", "Export no log"),
+        read.clone(),
+    ];
+
+    let answers = made(&server, &token, &calls);
+    let unsigned = made(&server, &made_up(LOCAL), &[read]);
+    drop(server);
+    test.remove().await.unwrap();
+
+    let [created, first, again, stale, card] = answers.as_slice() else {
+        panic!("an answer for each call: {answers:?}");
+    };
+    assert_eq!(created["ok"], true, "{created}");
+    assert_eq!(first["ok"], true, "{first}");
+    assert_eq!(first, again);
+    assert_eq!(stale["error"]["code"], "stale", "{stale}");
+    let view = &card["result"];
+    assert_eq!(
+        (&view["revision"], &view["title"]),
+        (&json!(2), &json!("Export the whole log")),
+        "{card}"
+    );
+    assert_eq!(unsigned[0]["error"]["code"], "not_signed_in");
+}

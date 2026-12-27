@@ -24,9 +24,13 @@ mod migrate;
 #[cfg(test)]
 mod roles;
 #[cfg(test)]
+mod store_database;
+#[cfg(test)]
 mod test_database;
 #[cfg(test)]
 mod timeouts;
+#[cfg(test)]
+mod tls;
 #[cfg(test)]
 mod transaction;
 

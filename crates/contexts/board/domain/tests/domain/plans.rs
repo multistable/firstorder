@@ -36,7 +36,7 @@ says = "An exported log reads back."
 oracle = "cases"
 "#;
 
-/// Returns what the tests' project gives beside its plan: its board takes the type `change`; Ada is its owner and a person of the organisation, as is the person numbered 4; its card holds seven asks; the ceiling of a budget is 1000 US dollars; it holds no plan yet; nothing is cut, no milestone has a check, no revision dropped an id, and no tag is declared.
+/// Returns what the tests' project gives beside its plan: its board takes the type `change`; Ada is a person of the organisation, as is the person numbered 4; its card holds seven asks; the ceiling of a budget is 1000 US dollars; it holds no plan yet; nothing is cut, no milestone has a check, no revision dropped an id, and no tag is declared.
 pub(crate) fn given() -> PlanGiven {
     PlanGiven {
         newest: None,
@@ -44,7 +44,6 @@ pub(crate) fn given() -> PlanGiven {
         milestones: BTreeMap::new(),
         dropped_ids: BTreeSet::new(),
         dropped_criteria: BTreeSet::new(),
-        owner: Some(ada()),
         people: [ada(), id(4)].into(),
         asks: 7,
         board: taking(&["change"]),

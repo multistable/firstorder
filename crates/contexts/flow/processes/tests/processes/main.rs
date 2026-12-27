@@ -3,11 +3,13 @@
 
 #[cfg(test)]
 mod beat;
+mod portion;
 #[cfg(test)]
 mod reads;
 #[cfg(test)]
 mod run;
 #[cfg(test)]
 mod stand_in;
+mod ticking;
 #[cfg(test)]
 mod ticks;

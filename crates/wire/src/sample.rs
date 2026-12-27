@@ -5,4 +5,10 @@
 pub trait Sample: Sized {
     /// Returns one value of the shape for each of its cases: one for a struct, and one for each case of a sum.
     fn samples() -> Vec<Self>;
+
+    /// Returns the first of [`samples`](Self::samples), which holds one at least, for a test that any one value serves.
+    #[must_use]
+    fn sample() -> Self {
+        Self::samples().remove(0)
+    }
 }

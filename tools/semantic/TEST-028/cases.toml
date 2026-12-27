@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# The cases of TEST-028: units that a model, asked the rule, should report, or should
+# find to hold. A case names its `unit`, a file of this folder with `::` and the test's
+# name after it; what to `expect` of it, `reported` or `holds`; where it is `from`, a
+# path and its lines at a commit, or the case that it was written from and what was
+# changed; and `why` it is labelled so. A case is never dropped for its answer: where
+# the answer is wrong, the rule is worded again.
+
+[[case]]
+unit = "cards-1.rs::move_and_link_send_the_revision_that_they_expect"
+expect = "reported"
+from = "crates/cli/cli/tests/cli/cards.rs:261-299 at 6ca9130d29e1"
+why = "Its first line says that both commands offer the revision again in the line to run again; the body asserts the move's next action alone, and nothing of the link's."
+
+[[case]]
+unit = "cards-2.rs::move_and_link_send_the_revision_that_they_expect"
+expect = "reported"
+from = "crates/cli/cli/tests/cli/cards.rs:252-287 at f6b8c9006bd8"
+why = "Its second item says that each is `away`, exit 7; the body checks exit 7 alone, which another transient refusal gives too, and no assertion reads the code `away`."
+
+[[case]]
+unit = "cards-4.rs::move_and_link_send_the_revision_that_they_expect"
+expect = "reported"
+from = "written from cards-3.rs: its scenario has the link run against a server that answers what a command committed"
+why = "Its scenario says that the link runs against a server that answers what a command committed; the body's server answers neither call, and the body asserts that the link is `away`."
+
+[[case]]
+unit = "marks-2.rs::check_set_puts_or_replaces_the_check_and_keeps_its_setter"
+expect = "reported"
+from = "written from marks-1.rs: its second `assert_eq!` taken out"
+why = "Its second item is checked by no assertion, and its third by the first card alone: the body never folds the second card."
+
+[[case]]
+unit = "kills-1.rs::a_create_killed_while_it_waits_for_its_key_keeps_nothing"
+expect = "reported"
+from = "crates/contexts/board/application/tests/application/kills.rs:15-32, and `check_killed` at :129-180, at f6b8c9006bd8"
+why = "`check_killed`, which the body calls and whose name opens with `check_`, asserts that the child came to wait and that the server ended its session, and no item of the list names either."
+
+[[case]]
+unit = "cards-3.rs::move_and_link_send_the_revision_that_they_expect"
+expect = "holds"
+from = "written from cards-2.rs: an assertion that each line's code is `away`"
+why = "Every item is checked: the revision that each call expects and each line prints, the code `away` and exit 7 of each, and each line's first next action."
+
+[[case]]
+unit = "marks-1.rs::check_set_puts_or_replaces_the_check_and_keeps_its_setter"
+expect = "holds"
+from = "crates/contexts/board/domain/tests/domain/folds/marks.rs:196-243 at f6b8c9006bd8"
+why = "Two equalities of whole cards check its three items: the first card's check and its setter, the second's check, its setter and `lint`, and the revision of each."
+
+[[case]]
+unit = "roles-1.rs::every_permission_is_held_given_and_published_as_the_golden_file_says"
+expect = "holds"
+from = "crates/contexts/access/domain/tests/domain/roles.rs:87-132 at f6b8c9006bd8"
+why = "Its one item is checked by the count of the golden file's lines and by one equality of every judged line with them."
+
+[[case]]
+unit = "kills-2.rs::a_create_killed_while_it_waits_for_its_key_keeps_nothing"
+expect = "holds"
+from = "written from kills-1.rs: an item that the child came to wait at the key's lock, and that the server ended its session"
+why = "Each assertion of `check_killed`, the helper that the body calls, stands under an item, and each item is checked by one."
+
+[[case]]
+unit = "suite-1.rs::a_token_kept_without_the_tokens_lock_is_misused"
+expect = "holds"
+from = "crates/contexts/access/infrastructure/tests/infrastructure/suite.rs:33-44, and its clause at crates/contexts/access/ports/src/suite/tokens.rs:77-102, at f6b8c9006bd8"
+why = "Its item is each outcome that the clause's doc lists, and the clause of the port's suite that the body calls asserts both of them."

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A runner of a pool that asks for nothing.
+# Helm says: at '/runner': missing property 'resources'
+runner:
+  resources: null

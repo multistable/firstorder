@@ -5,7 +5,9 @@ import { readdir, readFile } from "node:fs/promises";
 
 import { expect, test } from "vitest";
 
-import { files, named, orphans, stale, written } from "../generate.ts";
+import { files, orphans, stale, written } from "../generate.ts";
+import { named } from "../references.ts";
+import { header as opened, placed, SIGHTING } from "./placed.ts";
 
 const SCHEMA = "contracts/describe.json";
 
@@ -44,15 +46,16 @@ const committed = await readFile(new URL("../src/contracts/describe.ts", import.
 /**
  * Each schema of `contracts/` is written to a module of its own, named as the schema is.
  *
- * Scenario: the generated files are listed beside the schemas that the repository holds.
+ * Scenario: the generated files are listed beside the contracts that the repository holds.
  *
  * Expected behavior:
- * - each schema, and nothing else, is listed, in the order of its name;
+ * - each contract but `api.json`, which is no schema, and nothing else, is listed, in the order of its name;
  * - the schema `describe.json` is written to `src/contracts/describe.ts`.
  */
 test("each schema has a module of its own", async () => {
   const names = await readdir(new URL("../../../contracts/", import.meta.url));
-  const schemas = names.filter((name) => name.endsWith(".json")).toSorted();
+  const contracts = names.filter((name) => name.endsWith(".json")).toSorted();
+  const schemas = contracts.filter((name) => name !== "api.json");
 
   const listed = await files();
 
@@ -60,6 +63,26 @@ test("each schema has a module of its own", async () => {
   expect(listed.find(({ schema }) => schema === SCHEMA)?.path).toBe(
     "typescript/firstorder/src/contracts/describe.ts",
   );
+});
+
+/**
+ * A document of OpenAPI is told from a schema by what it says, and not by its file's name.
+ *
+ * Scenario: a folder holds two schemas, one of them with a field named `openapi`, and a document that says its version of OpenAPI, each under a name of no meaning.
+ *
+ * Expected behavior:
+ * - the two schemas are listed, and the document is not.
+ */
+test("a document of OpenAPI has no module", async () => {
+  const place = await placed({
+    "a.json": SIGHTING,
+    "b.json": { openapi: "3.1.0", paths: {} },
+    "c.json": { type: "object", properties: { openapi: { type: "string" } } },
+  });
+
+  const listed = await files(place);
+
+  expect(listed.map(({ schema }) => schema)).toEqual(["contracts/a.json", "contracts/c.json"]);
 });
 
 /**
@@ -93,6 +116,53 @@ test("every definition of every contract is a type of the TypeScript client", as
   );
   expect(wrong).toEqual([]);
   expect(counted.length).toBeGreaterThan(0);
+});
+
+/**
+ * A part of a schema that says what it is and states no shape may be any value, so it is of no type that would refuse one.
+ *
+ * Scenario: the types are written of a schema with a field that is a description alone, a field that is an object of any fields, and a field named `description`; and with a definition that is a description alone.
+ *
+ * Expected behavior:
+ * - the field and the definition that are descriptions alone are `unknown`, each under its sentence;
+ * - the object of any fields stays an object, and the field named `description` keeps its type.
+ */
+test("a part that states no shape may be any value", async () => {
+  const place = await placed({
+    "seen.json": {
+      title: "Seen",
+      type: "object",
+      required: ["any", "open", "described"],
+      properties: {
+        any: { description: "Whatever was seen." },
+        open: { type: "object", additionalProperties: true },
+        described: { type: "object", properties: { description: { type: "string" } } },
+      },
+      $defs: { Other: { description: "Whatever else was seen." } },
+    },
+  });
+
+  const text = await written("contracts/seen.json", place);
+
+  expect(text).toBe(`${opened("seen.json")}
+export interface Seen {
+  /**
+   * Whatever was seen.
+   */
+  any: unknown;
+  open: {
+    [k: string]: unknown;
+  };
+  described: {
+    description?: string;
+  };
+}
+
+/**
+ * Whatever else was seen.
+ */
+export type Other = unknown;
+`);
 });
 
 /** Returns the strings of a constant of two that the shape check, `tools/xtask/src/checks/shape.rs`, declares, as `const HEADER: [&str; 2] = ["…", "…"];`. */

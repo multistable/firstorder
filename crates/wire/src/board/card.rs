@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::{ActorId, BoardId, CardId, CardType, Holder, Role, TagName};
+use crate::board::{ActorId, BoardId, CardId, CardType, ChannelId, Holder, Role, TagName};
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
@@ -94,6 +94,12 @@ pub struct CardCreated {
     /// The card that it grew out of. Absent from a card that grew out of none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<CardId>,
+    /// The channel that it came through. Absent from a line that an earlier program wrote, whose card came through `direct`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<ChannelId>,
+    /// Who answers for what it asks, and for whether the outcome is right. Absent from a line that an earlier program wrote, whose card its reporter owns.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<ActorId>,
 }
 
 /// The payload of `card.edited`: each field that changed, at its new value.
@@ -164,6 +170,9 @@ pub struct Create {
     /// Whether the caller takes it at once, so that no agent starts on it. Absent where they do not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub take: Option<bool>,
+    /// The channel of its board that it comes through, by its id. Absent where it comes through `direct`, the board's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<ChannelId>,
 }
 
 /// What `edit` takes: each field to change, at its new value.
@@ -238,6 +247,8 @@ impl Sample for CardCreated {
                 holder: Holder::Program.into(),
                 role: Role::Intake.into(),
                 from: Some(CardId::numbered(10)),
+                channel: Some(ChannelId::direct()),
+                owner: Some(ActorId::numbered(5)),
             },
             Self {
                 id: CardId::numbered(11),
@@ -252,6 +263,8 @@ impl Sample for CardCreated {
                 holder: Holder::NoOne.into(),
                 role: Role::Intake.into(),
                 from: None,
+                channel: None,
+                owner: None,
             },
         ]
     }
@@ -308,7 +321,7 @@ impl Sample for CardSplit {
 }
 
 impl Sample for Create {
-    /// Returns a new card that says its body, priority, board and whether to take the card, and one that says only its title.
+    /// Returns a new card that says its body, priority, board, channel and whether to take the card, and one that says only its title.
     fn samples() -> Vec<Self> {
         vec![
             Self {
@@ -321,6 +334,7 @@ impl Sample for Create {
                 board: Some(BoardId::named("factory")),
                 from: None,
                 take: Some(false),
+                channel: Some(ChannelId::direct()),
             },
             Self {
                 id: CardId::numbered(11),
@@ -332,6 +346,7 @@ impl Sample for Create {
                 board: None,
                 from: None,
                 take: None,
+                channel: None,
             },
         ]
     }

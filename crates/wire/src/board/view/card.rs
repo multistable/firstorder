@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The card view: a card as the endpoint `GET /v1/cards/{card}` answers it, folded from its lines.
+//! The card view: a card as the endpoint `GET /v1/orgs/{org}/cards/{card}` answers it, folded from its lines.
 //!
 //! It holds all of the card but what a person, or a rule a person set, decided of it, which it shows as the gate that the card's board gives it: whether its work waits for a person's yes.
 
@@ -9,9 +9,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{
-    ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, CheckSet,
-    Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority, Role,
-    TagAdded, Via,
+    ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, ChannelId,
+    CheckSet, Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority,
+    Role, TagAdded, Via,
 };
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
@@ -29,8 +29,14 @@ pub struct CardView {
     pub number: NonZeroU32,
     /// Its title.
     pub title: String,
+    /// Whether its title holds hidden text. Absent where it holds none, and from the answer of an earlier program, which did not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub title_hides: bool,
     /// Its body.
     pub body: String,
+    /// Whether its body holds hidden text. Absent where it holds none, and from the answer of an earlier program, which did not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub body_hides: bool,
     /// Its type. Absent until someone gives it one.
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub r#type: Option<CardType>,
@@ -75,6 +81,12 @@ pub struct CardView {
     /// Its latest brief. Absent until one is handed in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief: Option<BriefView>,
+    /// The channel that it came through. Absent from the answer of an earlier program, which said none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<ChannelId>,
+    /// Who answers for what it asks, and for whether the outcome is right. Absent from the answer of an earlier program, which said none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<ActorId>,
 }
 
 /// Whether a card's work waits for a person's yes, as its board judges it, from a set that may grow.
@@ -123,6 +135,9 @@ pub struct CommentView {
     /// Its words, as last written. Absent where they are private, and the reader neither wrote them nor is whom they are for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
+    /// Whether its words hold hidden text. Absent where they hold none, where they are left out, and from the answer of an earlier program, which did not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub body_hides: bool,
     /// How many times it was written, from 1.
     pub revision: NonZeroU32,
     /// Whether it stands or was withdrawn.
@@ -154,6 +169,9 @@ pub struct AskView {
     /// The ask, as it was put. Absent where it is private, and the reader neither asked it nor is whom it is for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub put: Option<AskPut>,
+    /// Whether its question, or the key or the text of an option of it, holds hidden text. Absent where none does, where the ask as it was put is left out, and from the answer of an earlier program, which did not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub put_hides: bool,
     /// Who asked.
     pub asker: ActorId,
     /// When it reached its addressee. Absent until then.
@@ -201,7 +219,7 @@ pub struct BriefView {
 }
 
 impl Sample for CardView {
-    /// Returns a closed card with a comment, a tag, a link, a file, an ask, a check and a brief, and an open one that leaves out each field that it may.
+    /// Returns a closed card with a comment, a tag, a link, a file, an ask, a check and a brief, whose title, body, first comment and first ask each hold hidden text, and an open one that leaves out each field that it may.
     fn samples() -> Vec<Self> {
         let open = Self {
             id: CardId::numbered(1),
@@ -209,7 +227,9 @@ impl Sample for CardView {
             board: BoardId::named("factory"),
             number: NonZeroU32::MIN,
             title: "Export the log".to_owned(),
+            title_hides: false,
             body: String::new(),
+            body_hides: false,
             r#type: None,
             priority: CardCreated::samples().remove(0).priority,
             reporter: ActorId::numbered(3),
@@ -229,8 +249,14 @@ impl Sample for CardView {
             asks: Vec::new(),
             checks: Vec::new(),
             brief: None,
+            channel: None,
+            owner: None,
         };
         let closed = Self {
+            title: "Export the log\u{e0041}".to_owned(),
+            title_hides: true,
+            body: "Every line.\u{202e}".to_owned(),
+            body_hides: true,
             r#type: Some(CardType::named("feature")),
             engineer: Some(ActorId::numbered(4)),
             from: Some(CardId::numbered(10)),
@@ -257,6 +283,8 @@ impl Sample for CardView {
                 revision: NonZeroU32::MIN,
                 at: Time::sample(),
             }),
+            channel: Some(ChannelId::direct()),
+            owner: Some(ActorId::numbered(5)),
             ..open.clone()
         };
         vec![closed, open]
@@ -274,7 +302,8 @@ fn comments() -> Vec<CommentView> {
             reply_to: Some(CommentId::numbered(29)),
             to: Addressee::Everyone.into(),
             private: false,
-            body: Some("The export writes every line.".to_owned()),
+            body: Some("The export writes every line.\u{e0041}".to_owned()),
+            body_hides: true,
             revision: NonZeroU32::MIN,
             standing: Standing::Stands.into(),
         },
@@ -287,6 +316,7 @@ fn comments() -> Vec<CommentView> {
             to: Addressee::Reporter.into(),
             private: true,
             body: None,
+            body_hides: false,
             revision: NonZeroU32::MIN,
             standing: Standing::Stands.into(),
         },
@@ -300,7 +330,11 @@ fn asks() -> Vec<AskView> {
             ask: AskPut::samples().remove(0).ask,
             to: AskPut::samples().remove(0).to,
             private: AskPut::samples().remove(0).private,
-            put: Some(AskPut::samples().remove(0)),
+            put: Some(AskPut {
+                question: "Does the export keep the policy column?\u{e0041}".to_owned(),
+                ..AskPut::samples().remove(0)
+            }),
+            put_hides: true,
             asker: ActorId::numbered(5),
             shown: Some(Time::sample()),
             settled: Some(Settling::Answered.into()),
@@ -315,6 +349,7 @@ fn asks() -> Vec<AskView> {
             to: Addressee::Engineer.into(),
             private: true,
             put: None,
+            put_hides: false,
             asker: ActorId::numbered(5),
             shown: None,
             settled: None,

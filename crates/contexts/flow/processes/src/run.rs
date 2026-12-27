@@ -5,9 +5,11 @@ use std::future::Future;
 use std::pin::pin;
 
 use flow_application::{Engine, Failed, Failure};
+use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use crate::beat::{Beat, beat};
+use crate::beat::{Beat, Worked, beat};
+use crate::portion::Rotation;
 use crate::ticks::Ticks;
 
 /// What the loop tells its caller, for a person to read.
@@ -15,17 +17,28 @@ use crate::ticks::Ticks;
 pub enum Told {
     /// Another engine's lease stands, and this one stands by: told once each time it begins to.
     StandsBy,
-    /// The advance of the card failed, as given: told each time, and the card is tried again at the next beat.
+    /// The advance of the organisation's card failed, as given: told each time, and the card is tried again at the next beat.
     NotAdvanced {
+        /// The organisation.
+        organisation: OrganisationId,
         /// The card.
         card: CardId,
         /// The failure.
         failure: Failure,
     },
-    /// The beat failed, as given, before it advanced any card: told each time, and the next beat tries again.
+    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it: told each time. The other organisations' portions went on, and the next beat tries again.
+    NotWorked {
+        /// The organisation.
+        organisation: OrganisationId,
+        /// The failure.
+        failure: Failure,
+    },
+    /// The beat failed, as given, before any organisation's portion: told each time, and the next beat tries again.
     Failed(Failure),
-    /// The forge itself failed the reading of the card's pulls, as given, and the engine asks it nothing until its rest ends: told once a rest.
+    /// The forge itself failed the reading of the pulls of the organisation's card, as given, and the engine asks it nothing until its rest ends: told once a rest.
     NotRead {
+        /// The organisation.
+        organisation: OrganisationId,
         /// The card.
         card: CardId,
         /// Why the reading failed.
@@ -43,30 +56,21 @@ pub async fn run<E: Engine>(
     let mut stop = pin!(stop);
     let mut mine = None;
     let mut rest = None;
+    let mut rotation = Rotation::default();
     let mut standing_by = false;
     ticks.tick().await;
     loop {
-        match beat(engine, &mut mine, &mut rest).await {
+        match beat(engine, &mut mine, &mut rest, &mut rotation).await {
             Ok(Beat::StandsBy) => {
                 if !standing_by {
                     standing_by = true;
                     tell(Told::StandsBy);
                 }
             }
-            Ok(Beat::Held {
-                lease: _,
-                followed: _,
-                advanced,
-                rested,
-            }) => {
+            Ok(Beat::Held { lease: _, worked }) => {
                 standing_by = false;
-                if let Some((card, failed)) = rested {
-                    tell(Told::NotRead { card, failed });
-                }
-                for (card, answer) in advanced {
-                    if let Err(failure) = answer {
-                        tell(Told::NotAdvanced { card, failure });
-                    }
+                for (organisation, did) in worked {
+                    tell_work(&organisation, did, &mut tell);
                 }
             }
             Err(failure) => tell(Told::Failed(failure)),
@@ -75,6 +79,40 @@ pub async fn run<E: Engine>(
             biased;
             () = &mut stop => return,
             () = ticks.tick() => {}
+        }
+    }
+}
+
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the reading that began the forge's rest and each failed advance, or the failure that ended the organisation's portion.
+fn tell_work(
+    organisation: &OrganisationId,
+    did: Result<Worked, Failure>,
+    tell: &mut impl FnMut(Told),
+) {
+    let worked = match did {
+        Ok(worked) => worked,
+        Err(failure) => {
+            tell(Told::NotWorked {
+                organisation: organisation.clone(),
+                failure,
+            });
+            return;
+        }
+    };
+    if let Some((card, failed)) = worked.rested {
+        tell(Told::NotRead {
+            organisation: organisation.clone(),
+            card,
+            failed,
+        });
+    }
+    for (card, answer) in worked.advanced {
+        if let Err(failure) = answer {
+            tell(Told::NotAdvanced {
+                organisation: organisation.clone(),
+                card,
+                failure,
+            });
         }
     }
 }

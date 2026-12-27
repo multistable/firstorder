@@ -26,19 +26,27 @@ pub struct BoardSpec {
         skip_serializing_if = "Option::is_none",
         serialize_with = "prefix_written"
     )]
-    #[schemars(with = "Option<String>", regex(pattern = r"^[A-Z]+$"))]
+    #[schemars(
+        with = "Option<String>",
+        regex(pattern = r"^[A-Z]+$"),
+        extend("x-default-from" = "binary")
+    )]
     pub prefix: Option<Prefix>,
     /// Whether the board is left out of the lists that show every board. Absent where the default board's word holds.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-default-from" = "binary"))]
     pub hidden: Option<bool>,
     /// The board's columns, each with its name and its role (of a column). Absent where the default board's hold.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-default-from" = "binary"))]
     pub columns: Option<Vec<Column>>,
     /// The types of card that the board takes, each with what the board says of it. Absent where the default board's hold.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-default-from" = "binary"))]
     pub types: Option<BTreeMap<CardType, Type>>,
     /// How many whole days after its close a card may be taken back into work; a day is 24 hours. Absent where the default board's holds.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-default-from" = "binary"))]
     pub reopen_within_days: Option<u32>,
 }
 

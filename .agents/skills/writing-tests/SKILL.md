@@ -39,7 +39,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 | The root of a crate's tests names each other file with `#[cfg(test)] mod`, so that a helper there may panic as a test may | `unwrap_used` and the lints beside it, for a helper that panics outside the mark; review |
 | A file of tests is named for the concept that it holds, as the file of code is | review |
 | A test asks its crate as a caller does: through what the crate publishes, or by running the program | review |
-| A host's tests run the built program, and hold what only a process shows, or a use case that runs over the stores of two contexts | review |
+| A host's tests run the built program, and hold what only a process shows, or a use case, or an order, that holds over the stores of several contexts | review |
 | An example in a doc comment runs | the check `examples` |
 
 [`form.md`](references/form.md):
@@ -50,7 +50,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 | A test says its scenario in three parts: what holds, `Scenario:`, and `Expected behavior:` with a list | TEST-005, for the three parts; review, for whether the list and the body agree |
 | Every test asserts something that the code could get wrong | TEST-017, a net for the empty test; `unreachable_code`; `assertions_on_constants`, for an `assert!` of a constant; review |
 | A test names the exact value that it expects, and takes it from what states the behaviour, never from the code under test | review |
-| A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate; those of `utils/pg` reach the server that `verify` starts, through its own helper | TEST-002 |
+| A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate; those of `utils/pg` reach the server that `verify` starts, through its own helper, or a stand-in of its own | TEST-002 |
 | A test reads no clock and never sleeps | `disallowed_methods` |
 | A test runs for less than 4 seconds | TEST-027 |
 | A test is seen to fail before it is trusted | review |
@@ -59,7 +59,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 
 | Rule | Held by |
 |---|---|
-| A rule of ours, and a lint that the root `Cargo.toml` switches on, enters with a planted fault that it is seen to refuse | the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses`, `every_lint_of_the_workspace_has_a_planted_fault` and `each_planted_fault_is_refused_by_its_own_rule_alone` |
+| A rule of ours, but for a [judged one](../../../tools/AGENTS.md), and a lint that the root `Cargo.toml` switches on, enters with a planted fault that it is seen to refuse | the tests `every_rule_names_what_holds_it_and_a_fault_that_it_refuses`, `every_lint_of_the_workspace_has_a_planted_fault` and `each_planted_fault_is_refused_by_its_own_rule_alone` |
 | A function that finds faults enters with an input that it passes, and with a planted input for each fault that it can say | review |
 | A list is tested member by member, and a bound on both its sides | review |
 | A statement that names the test which holds it is confirmed by opening the test | review |
@@ -89,7 +89,7 @@ cargo xtask explain TEST-016  # what a rule holds, why, and what it does not see
 
 ## Pointers
 
-- [`tools/xtask/rules.toml`](../../../tools/xtask/rules.toml): each rule of ours, with its reason, its fix, the planted fault that it refuses and what it does not see
+- [`tools/xtask/rules.toml`](../../../tools/xtask/rules.toml): each rule of ours, with its reason, its fix, the planted fault that it refuses, or its cases, and what it does not see
 - [`.config/nextest.toml`](../../../.config/nextest.toml): how the tests run, and how long one may
 - [`clippy.toml`](../../../clippy.toml): what a test may do that other code may not, and the calls that are refused
 - [`CONTRIBUTING.md`](../../../CONTRIBUTING.md): the trailers that a commit may end with

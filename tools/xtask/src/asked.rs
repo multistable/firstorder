@@ -43,7 +43,7 @@ cargo xtask programs [--format text|json|github]
     exit 0: each ran, or the build failed, which the tests' check says; 2: nextest cannot be run, or its listing cannot be read
 cargo xtask charts lint|values|rendered|manifests [--format text|json|github]
 cargo xtask charts rendered --write
-    holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the rendered copy under `ci/rendered/` of what it renders with each file of its values; and `manifests` each manifest of those rendered copies to the strict schema of its kind, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
+    holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the rendered copy under `ci/rendered/` of what it renders with each file of its values, and each network policy of it to the workload whose pods it selects; and `manifests` each manifest of those rendered copies to the strict schema of its kind, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
     --write    writes each rendered copy as the chart renders it now, and says which it wrote
     exit 0: none, or written; 1: at least one; 2: helm or kubeconform failed, or a chart does not render
 cargo xtask gen [--check [--format text|json|github]]

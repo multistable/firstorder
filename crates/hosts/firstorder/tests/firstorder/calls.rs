@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves with its first token, a token that has ended, and a request over HTTP, written byte by byte, with its answer.
+//! What the tests of the endpoints call: a program that serves with its first token, a token that has ended, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -8,17 +9,18 @@ use std::path::{Path, PathBuf};
 use std::slice;
 use std::str::FromStr;
 
-use access_application::{Store, Token, TokenType};
+use access_application::{Made, NewOrganisation, Store, Token, TokenType, make_organisation};
 use access_domain::Email;
-use pg::TestDatabase;
+use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
+use wire::access::OrganisationId;
 use wire::board::ActorId;
 use wire::{Credentials, policy};
 
 use crate::running::{Running, WAIT};
 use crate::serve::{LOCAL, LOOPBACK, VARIABLE, asked, local, on, serve, started};
 
-/// The schema of what `GET /v1/cards/{card}` answers, as the repository holds it.
+/// The schema of what `GET /v1/orgs/{org}/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
 
 /// The schema of what a command sent to an endpoint answers, as the repository holds it.
@@ -29,6 +31,9 @@ pub(crate) const CARD: &str = "00000000-0000-4000-8000-000000000001";
 
 /// Another card's id, made by its caller.
 pub(crate) const OTHER: &str = "00000000-0000-4000-8000-000000000002";
+
+/// The id of the second organisation, which [`beta`] makes.
+pub(crate) const BETA: &str = "beta";
 
 /// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
 const LONG_AGO: i64 = 978_307_200_000_000;
@@ -80,12 +85,64 @@ pub(crate) fn served(
     }
 }
 
-/// Keeps on `test`, which a program has brought to access's shape, a laptop's token of `local`, the one organisation that the program serves, for the policy's reporter, `alan@example.com`, made on 1 January 2001, so that it has ended; returns its text, as a request shows it.
+/// Keeps on `test`, which a program has brought to access's shape, a laptop's token of `local`, the organisation that `serve` makes as it starts, for the policy's reporter, `alan@example.com`, made on 1 January 2001, so that it has ended; returns its text, as a request shows it.
 pub(crate) async fn ended_token(test: &TestDatabase) -> String {
-    let store = access_infrastructure::PostgresStore::new(local(test));
-    let address = Email::read(&policy::Email::from_str("alan@example.com").unwrap());
-    let token = Token::made(TokenType::Laptop, &LOCAL.parse().unwrap(), &[9; 32]);
-    let unit = local(test).fixed(LONG_AGO).begin().await.unwrap();
+    let at = local(test).fixed(LONG_AGO);
+    kept_token(&at, LOCAL, "alan@example.com").await
+}
+
+/// Returns the text of a laptop's token of the organisation `org` that no test keeps: its checksum is right, so that only a store tells it from one that is kept.
+pub(crate) fn made_up(org: &str) -> String {
+    Token::made(TokenType::Laptop, &org.parse().unwrap(), &[8; 32])
+        .written()
+        .to_owned()
+}
+
+/// Makes the organisation `beta` on `test`, which a program has brought to its shape and serves, beside the one that the program made: Grace is named first in it, the files of the folder `policy` are its policy, and she holds a live laptop's token of it, whose text it returns, as a request shows it.
+pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
+    let bound = access_infrastructure::bound(test.database().clone(), &BETA.parse().unwrap());
+    let access = access_infrastructure::PostgresStore::new(bound.clone());
+    let grace = policy::Email::from_str("grace@example.com").unwrap();
+    let unit = access_infrastructure::begin(test.database()).await.unwrap();
+    let made = make_organisation(
+        &access,
+        unit,
+        &NewOrganisation::new(&grace),
+        ActorId::numbered(0xb0),
+        ActorId::numbered(0xb1),
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(
+            made,
+            Made::New {
+                platform: _,
+                first: _
+            }
+        ),
+        "{made:?}"
+    );
+    let files: BTreeMap<String, String> = ["board.toml", "people.toml", "tags.toml"]
+        .map(|name| {
+            let content = fs::read_to_string(policy.join(name)).unwrap();
+            (name.to_owned(), content)
+        })
+        .into();
+    let board = board_infrastructure::PostgresStore::new(bound.clone());
+    board_application::keep_policy_files(&board, &files)
+        .await
+        .unwrap();
+    kept_token(&bound, BETA, "grace@example.com").await
+}
+
+/// Keeps a laptop's token of the organisation `org`, to which `bound` is bound, for the person of `address`, made at the time of the unit that `bound` begins; returns its text, as a request shows it.
+async fn kept_token(bound: &Bound, org: &str, address: &str) -> String {
+    let organisation: OrganisationId = org.parse().unwrap();
+    let store = access_infrastructure::PostgresStore::new(bound.clone());
+    let address = Email::read(&policy::Email::from_str(address).unwrap());
+    let token = Token::made(TokenType::Laptop, &organisation, &[9; 32]);
+    let unit = bound.begin().await.unwrap();
     let (unit, _) = store.live(unit, slice::from_ref(&address)).await.unwrap();
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
     let (unit, actor) = store.actor(unit, &address, id).await.unwrap();
@@ -186,7 +243,12 @@ pub(crate) fn pairs<'a>(headers: &'a [(&'static str, String)]) -> Vec<(&'static 
         .collect()
 }
 
-/// Creates the card `id` on the board `board`, titled `title`, by `token` under the key `key`, and returns what it answers.
+/// Returns the path of the cards of the organisation that `org` gives in the address, whatever text it is.
+pub(crate) fn cards_of(org: &str) -> String {
+    format!("/v1/orgs/{org}/cards")
+}
+
+/// Creates in `local` the card `id` on the board `board`, titled `title`, by `token` under the key `key`, and returns what it answers.
 pub(crate) fn create(
     listen: SocketAddr,
     token: &str,
@@ -199,18 +261,23 @@ pub(crate) fn create(
     http(
         listen,
         "POST",
-        "/v1/cards",
+        &cards_of(LOCAL),
         &pairs(&by(token, Some(key))),
         &body,
     )
 }
 
-/// Reads the card that `card` names by `token`, and returns what it answers.
+/// Reads the card of `local` that `card` names by `token`, and returns what it answers.
 pub(crate) fn read(listen: SocketAddr, token: &str, card: &str) -> (u16, Value) {
+    read_in(LOCAL, listen, token, card)
+}
+
+/// Reads the card that `card` names, of the organisation that `org` gives in the address, by `token`, and returns what it answers.
+pub(crate) fn read_in(org: &str, listen: SocketAddr, token: &str, card: &str) -> (u16, Value) {
     http(
         listen,
         "GET",
-        &format!("/v1/cards/{card}"),
+        &format!("{}/{card}", cards_of(org)),
         &pairs(&by(token, None)),
         "",
     )

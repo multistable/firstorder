@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The cell's side of the store on Postgres: every organisation's head, read in a transaction of its own on a database bound to no organisation.
+
+use std::str::FromStr;
+
+use board_ports::{Cell, Failure};
+use pg::Database;
+use wire::access::OrganisationId;
+use wire::board::Seq;
+
+use crate::failures::{of, read};
+use crate::lines::head;
+
+/// The cell's side of the board's store on a Postgres database whose shape [`migrate`](crate::migrate) made: its call is a transaction of its own on the database, which is bound to no organisation, and writes nothing. It is designed to run as the platform's database role, whose read of the heads bound to none reaches every organisation's by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds.
+pub struct PostgresCell {
+    /// The database, bound to no organisation, whose connections its transactions take.
+    database: Database,
+}
+
+impl PostgresCell {
+    /// Returns the cell's side of the store on `database`, which is bound to no organisation. It is built from such a database alone: a bound one is refused as it is built.
+    ///
+    /// ```compile_fail,E0308
+    /// fn built(database: pg::Bound) -> firstorder_board_infrastructure::PostgresCell {
+    ///     firstorder_board_infrastructure::PostgresCell::new(database)
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn new(database: Database) -> Self {
+        Self { database }
+    }
+}
+
+impl Cell for PostgresCell {
+    async fn heads(&self) -> Result<Vec<(OrganisationId, Option<Seq>)>, Failure> {
+        let mut reading = self.database.begin().await.map_err(read)?;
+        reading.read_only().await.map_err(read)?;
+        let rows = sqlx::query!("SELECT org, seq FROM head ORDER BY org")
+            .fetch_all(reading.connection())
+            .await
+            .map_err(|error| of(&error))?;
+        reading.finish().await.map_err(read)?;
+        rows.into_iter()
+            .map(|row| {
+                let id = OrganisationId::from_str(&row.org)
+                    .map_err(|refusal| Failure::Corrupt(refusal.to_string()))?;
+                Ok((id, head(row.seq)?))
+            })
+            .collect()
+    }
+}

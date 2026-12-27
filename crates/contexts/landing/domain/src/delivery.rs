@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A delivery (of the forge), as values: its heading, which its headers give, and its envelope, which is what every delivery says before what it tells is read.
+//! A delivery (of the forge), as values: its heading, which its headers give; its envelope, which is what every delivery says before what it tells is read; and what it says, [`Said`].
 //!
-//! No rule stands here, and no word of the forge's own: landing's infrastructure proves a delivery and reads it into these, and whatever acts on a delivery names them from here.
+//! No rule stands here, and no word of the forge's own but where a value keeps one as it came: landing's infrastructure proves a delivery and reads it into these, and whatever acts on a delivery names them from here.
+
+mod said;
 
 use wire::landing::RepositoryName;
+
+pub use said::{InstallationAct, PullAct, PushAct, PushedTo, ReviewAct, Said, ThreadAct};
 
 /// A delivery's id, which the forge gives it and gives again where it sends the same delivery again: any text but the empty one.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -28,6 +32,24 @@ impl DeliveryId {
 pub struct EventName(String);
 
 impl EventName {
+    /// Returns the name `text`, or none where it is empty.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        written(text).map(Self)
+    }
+
+    /// Returns the name as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// An environment, by the name that the forge's deployments give it: any text but the empty one.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EnvironmentName(String);
+
+impl EnvironmentName {
     /// Returns the name `text`, or none where it is empty.
     #[must_use]
     pub fn read(text: &str) -> Option<Self> {

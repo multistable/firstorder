@@ -162,11 +162,6 @@ fn each_answer_of_an_endpoint_is_what_its_contract_admits() {
     );
 }
 
-/// Returns the first of the samples of `T`.
-fn sample<T: Sample>() -> T {
-    T::samples().remove(0)
-}
-
 /// An envelope reads back as it was written: an answer with its arguments and its next actions, and a refusal with its details, its fix and its next actions.
 ///
 /// Scenario: the answer of the card view of the samples, with arguments and a next action whose part is a choice of two, and the answer of a commit; and a refusal with details, a fix and a next action, written and read back.
@@ -190,11 +185,11 @@ fn an_envelope_reads_back_as_it_was_written() {
     ]);
     let card = Envelope::answered(
         "firstorder card show",
-        sample::<CardView>(),
+        CardView::sample(),
         vec![next.clone()],
     )
     .with_args(args.clone());
-    let committed = Envelope::answered("firstorder card move", sample::<Committed>(), Vec::new());
+    let committed = Envelope::answered("firstorder card move", Committed::sample(), Vec::new());
     let details = Map::from_iter([("status".to_owned(), json!(502))]);
     let refusal = Refusal::new(Code::Away, "Nothing answered.").with_details(details);
     let refused = Envelope::<CardView>::passed(

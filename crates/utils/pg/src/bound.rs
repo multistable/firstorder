@@ -3,7 +3,7 @@
 
 use crate::{Database, Failure, Key, Transaction};
 
-/// A database bound to one [`Key`] when it is made. It gives transactions alone, never a connection of its own, and each transaction's first statement sets the key as the setting [`Bound::SETTING`], for that transaction and no longer. A table's row rule compares its rows with that setting, so that, for a role that the rule binds (one that owns no table under it, is a member of no role that does, is no superuser and may not pass it by), a transaction of a bound database reaches the rows of its key alone, and one of a [`Database`], which is bound to none, reaches none of a table under such a rule. The table's owner, a member of its role and a superuser reach every row, bound or not, since the rule is not forced.
+/// A database bound to one [`Key`] when it is made. It gives transactions alone, never a connection of its own, and each transaction's first statement sets the key as the setting [`Bound::SETTING`], for that transaction and no longer. A table's row rule compares its rows with that setting, so that, for a role that the rule binds (one that owns no table under it, is a member of no role that does, is no superuser and may not pass it by), a transaction of a bound database reaches the rows of its key alone, and one of a [`Database`], which is bound to none, reaches none of a table under such a rule, but where a policy of the table lets that role read across keys, as [`Across`](crate::Across) says. The table's owner, a member of its role and a superuser reach every row, bound or not, since the rule is not forced.
 ///
 /// A clone is another handle on the same connections and the same key.
 #[derive(Clone)]

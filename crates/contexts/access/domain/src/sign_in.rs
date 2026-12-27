@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What decides who is signed in. First, that whoever signs in answers the request that was made: the request to sign in, which the program keeps from when a person asks until their issuer sends them back; the judgement of that return against it; and the judgement of what the issuer's identity token claims, once its signature is checked. Then, which member they are: the invitation by which a member first signs in, and the binding that ties them to one identity from then on.
+//!
+//! Each judgement answers with a value that nothing else makes, and the next asks for it: no claims are judged but on a [`Returned`], nobody is known by their issuer, or found among the members, but through a [`Proven`], and nobody is signed in, or unbound, but by an [`Admitted`] or an [`Unbound`].
+
+mod binding;
+mod claims;
+mod invitation;
+mod request;
+
+pub use crate::drawn::{Digest, NotDrawn};
+pub use binding::{
+    Admitted, Binding, Linked, Member, NotAdmitted, NotBound, Unbound, Unlinked, admit, unbind,
+};
+pub use claims::{
+    ClaimedAddress, Claims, Client, Expected, Identity, Issuer, NotAClient, NotASubject,
+    NotAnIssuer, NotProven, Proven, Required, Subject, judge,
+};
+pub use invitation::{Invitation, InvitationCode};
+pub use request::{
+    Asked, Challenge, Draws, Nonce, NotReturned, Request, RequestState, Return, Returned, Secret,
+    Use, Verifier, ask,
+};

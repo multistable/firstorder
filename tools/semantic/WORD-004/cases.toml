@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: Apache-2.0
+# The cases of WORD-004: files of a context that a model, asked the rule with the
+# context's page, should report, or should find to hold. A case names its `unit`, a
+# file of this folder by its path from here, which is its own unit; what to `expect`
+# of it, `reported` or `holds`; where it is `from`, a path at a commit, or the case
+# that it was written from and what was changed; the `page` that it is judged by, at
+# the commit at which its label was given; and `why` it is labelled so. A page that
+# changes may turn a label: the change that turns one relabels its case and says why.
+# A case is never dropped for its answer: where the answer is wrong, the rule is
+# worded again.
+
+[[case]]
+unit = "access/access-1.rs"
+expect = "reported"
+from = "crates/contexts/access/infrastructure/src/store.rs at f6b8c9006bd8"
+page = "docs/spec/access.md at a862710f8655"
+why = "It says `row.kind` (lines 342 and 345) for a token's type, which the page lists under `Never says`; the comment above it, that the column keeps its first name, does not save a name that is the bare word. It also names a person's address by the type `Email` (lines 6, 156, 198 and 354), where the page owns address (of a person): that is the lesser breach, since the argument that holds it is named `address`."
+
+[[case]]
+unit = "access/access-2.rs"
+expect = "reported"
+from = "written from access-3.rs: 'a sign-in will give', in the doc of `TokenType::Laptop`, said as 'a person's session on the web pages will give'"
+page = "docs/spec/access.md at a862710f8655"
+why = "It says session for a person signed in, which the page lists under `Never says`: that is a sign-in."
+
+[[case]]
+unit = "access/access-3.rs"
+expect = "holds"
+from = "crates/contexts/access/domain/src/token.rs at f6b8c9006bd8"
+page = "docs/spec/access.md at a862710f8655"
+why = "It says token, type (of a token), organisation and sign-in in the page's senses; `base64::Engine` is a dependency's name, in that crate's sense."
+
+[[case]]
+unit = "access/access-4.rs"
+expect = "holds"
+from = "crates/contexts/access/application/src/bearer.rs at f6b8c9006bd8"
+page = "docs/spec/access.md at a862710f8655"
+why = "It says bearer, token, type (of a token), actor, organisation and store in the page's senses, and no word that the page lists under `Never says`."
+
+[[case]]
+unit = "board/board-1.rs"
+expect = "reported"
+from = "written from board-2.rs: 'each milestone', in the doc of `listed`, said as 'each gate'"
+page = "docs/spec/board.md at a862710f8655"
+why = "It calls a plan's milestone a gate, which the page lists under `Never says`: the page's gate is the step into a card's work."
+
+[[case]]
+unit = "board/board-2.rs"
+expect = "holds"
+from = "crates/contexts/board/domain/src/plan.rs at f6b8c9006bd8"
+page = "docs/spec/board.md at a862710f8655"
+why = "Its field `role` is the page's word, and its doc says the qualifier, the role of its card's column: a name of the code writes no brackets, and its doc gives them."
+
+[[case]]
+unit = "board/board-3.rs"
+expect = "holds"
+from = "crates/contexts/board/domain/src/tags.rs at f6b8c9006bd8"
+page = "docs/spec/board.md at a862710f8655"
+why = "It says a type's word on the gate in the page's own sense of the gate, the step into a card's work."
+
+[[case]]
+unit = "flow/flow-1.rs"
+expect = "reported"
+from = "crates/contexts/flow/domain/src/attempt.rs at f6b8c9006bd8"
+page = "docs/spec/flow.md at a862710f8655"
+why = "The variant `Afterwards::Withdrawn` (lines 32 and 62) is the bare word withdrawn, which the page lists under `Never says` for an attempt that a stop took back while it was offered; the qualifier in its doc does not save a name that is the bare word."
+
+[[case]]
+unit = "flow/flow-2.rs"
+expect = "holds"
+from = "written from flow-1.rs: the variant named `OfferWithdrawn`, where it is declared and where it is used"
+page = "docs/spec/flow.md at a862710f8655"
+why = "The variant's name writes the page's word withdrawn (of an offer) with its qualifier, and the file says attempt, claim, pool and queue (of offers) in the page's senses."
+
+[[case]]
+unit = "flow/flow-3.rs"
+expect = "reported"
+from = "written from flow-2.rs: 'the claim', in the doc of `Afterwards::HandedAgain`, said as 'the lease'"
+page = "docs/spec/flow.md at a862710f8655"
+why = "It calls a pool's claim a lease, which the page lists under `Never says`: a lease is the engine's."
+
+[[case]]
+unit = "landing/landing-1.rs"
+expect = "holds"
+from = "crates/contexts/landing/domain/src/policy.rs at f6b8c9006bd8"
+page = "docs/spec/landing.md at a862710f8655"
+why = "It says status for what the forge reports, and `Requirement::Check` is board's check, a word of a part that the page reads from, in that part's sense."
+
+[[case]]
+unit = "landing/landing-2.rs"
+expect = "reported"
+from = "written from landing-1.rs: 'since a status reports on one repository's pulls' said as 'since the forge reports a check on one repository's pulls'"
+page = "docs/spec/landing.md at a862710f8655"
+why = "It calls what the forge reports of a pull a check, which the page lists under `Never says`: that is a status."
+
+[[case]]
+unit = "landing/landing-3.rs"
+expect = "holds"
+from = "crates/contexts/landing/infrastructure/src/pull.rs at 2fa244f10448"
+page = "docs/spec/landing.md at 2fa244f10448"
+why = "Its field `body` (lines 26 and 27) is the forge's word for what the page owns as text (of a pull), and it stands in the infrastructure layer, where the page's `Translates at` says that the forge's body becomes a pull's text, as line 109 makes it: an outside system's word, at the place that the page names."

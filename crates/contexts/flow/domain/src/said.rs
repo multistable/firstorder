@@ -69,6 +69,7 @@ impl<'a> Said<'a> {
             | Event::CardTaken(_)
             | Event::CardHandedBack(_)
             | Event::CardAssigned(_)
+            | Event::CardOwnerSet(_)
             | Event::CommentAdded(_)
             | Event::CommentEdited(_)
             | Event::CommentWithdrawn(_)
@@ -82,7 +83,9 @@ impl<'a> Said<'a> {
             | Event::AskAnswered(_)
             | Event::AskWithdrawn(_)
             | Event::CheckSet(_)
-            | Event::CheckWaived(_) => Self::Nothing,
+            | Event::CheckWaived(_)
+            | Event::GrantGiven(_)
+            | Event::GrantRevoked(_) => Self::Nothing,
         }
     }
 }

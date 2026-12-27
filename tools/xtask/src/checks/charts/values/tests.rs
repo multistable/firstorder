@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The objects of a schema that take keys they do not name.
+//! The objects of a schema that take keys they do not name; and the chart's schema, held to the program's published contract where it restates one of its patterns.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{Opening, opened};
 
@@ -312,4 +312,30 @@ fn a_definition_is_judged_on_its_own_where_a_reference_that_is_not_followed_may_
         embedded,
         [vec!["/$defs/e/$defs/g".to_owned()], Vec::new(), Vec::new()]
     );
+}
+
+/// The chart takes an organisation's id by the pattern that the program publishes for it, since `migrate` makes each organisation that the chart lists.
+///
+/// Scenario: the published contract of an organisation's id, and the chart's schema of values, which the firstorder chart holds; each read as the repository keeps it.
+///
+/// Expected behavior:
+/// - each states a pattern, and the two are the same, character for character.
+#[test]
+fn the_chart_takes_an_organisation_s_id_by_its_published_pattern() {
+    let contract: Value = serde_json::from_str(include_str!(
+        "../../../../../../contracts/organisation-id.json"
+    ))
+    .unwrap();
+    let schema: Value = serde_json::from_str(include_str!(
+        "../../../../../../charts/firstorder/values.schema.json"
+    ))
+    .unwrap();
+
+    let published = contract.pointer("/pattern").and_then(Value::as_str);
+    let taken = schema
+        .pointer("/definitions/organisation/properties/id/pattern")
+        .and_then(Value::as_str);
+
+    assert!(published.is_some(), "the contract states no pattern");
+    assert_eq!(taken, published);
 }

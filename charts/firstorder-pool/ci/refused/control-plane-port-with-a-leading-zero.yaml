@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A port of the control plane's address with a leading zero.
+# Helm says: at '/controlPlane': 'https://cells.example:0443' does not match pattern
+controlPlane: https://cells.example:0443

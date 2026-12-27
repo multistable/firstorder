@@ -6,9 +6,8 @@ use std::num::NonZeroU16;
 use board_ports::suite::{ByHand, Stores, board, card, created, created_on};
 use board_ports::{Failure, Store};
 use firstorder_board_infrastructure::testing::Empty;
-use firstorder_board_infrastructure::{HISTORY, migrate};
-use pg::TestDatabase;
-use sqlx::migrate::Migrator;
+use firstorder_board_infrastructure::{DIGESTS, HISTORY, NotMigrated, migratable, migrate};
+use pg::{Failure as Postgres, TestDatabase, Unmigrated};
 use wire::board::NoteAdded;
 use wire::log::Event;
 
@@ -19,22 +18,10 @@ fn noted() -> Event {
     })
 }
 
-/// Returns an empty database on which a release before ran the board's migrations below `first` under their history, and kept by hand, naming no organisation, the boards `main` and `side`, a card on each, a line on each card, the head at 2, a policy, a receipt and a link; with what a run of all the board's migrations then answered.
-async fn kept_before(first: i64) -> (Empty, Result<(), Failure>) {
+/// Returns an empty database on which a release before ran the board's migrations below `first` under their history, and kept by hand, naming no organisation, the boards `main` and `side`, a card on each, a line on each card, the head at 2, a policy, a receipt and a link; with what a run of the board's migrations below [`DIGESTS`] then answered.
+async fn kept_before(first: i64) -> (Empty, Result<(), Unmigrated>) {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
-    let before: Vec<_> = sqlx::migrate!()
-        .iter()
-        .filter(|migration| migration.version < first)
-        .cloned()
-        .collect();
-    pg::migrate(
-        empty.database(),
-        HISTORY,
-        Migrator::with_migrations(before),
-        &TestDatabase::ROLES.told(),
-    )
-    .await
-    .unwrap();
+    empty.migrated_below(first).await.unwrap();
     empty
         .kept(
             "INSERT INTO boards (id, next_number) VALUES ('main', 2), ('side', 2);
@@ -56,13 +43,13 @@ async fn kept_before(first: i64) -> (Empty, Result<(), Failure>) {
         )
         .await
         .unwrap();
-    let migrated = migrate(empty.database(), TestDatabase::ROLES).await;
+    let migrated = empty.migrated_below(DIGESTS).await;
     (empty, migrated)
 }
 
 /// The lines that the log held before its lines said their board each take the board of their card, as its row says it.
 ///
-/// Scenario: on an empty database, the board's migrations up to the one before lines say their board are run under their history; the boards `main` and `side` are kept, a card on each, and a line on each card; then the board's migrations all run, the one that makes lines say their board among them, and the lines' boards are read in their order.
+/// Scenario: on an empty database, the board's migrations up to the one before lines say their board are run under their history; the boards `main` and `side` are kept, a card on each, and a line on each card; then the board's migrations before the one that keeps each line with its digest run, the one that makes lines say their board among them, and the lines' boards are read in their order.
 ///
 /// Expected behavior:
 /// - the migrations run;
@@ -84,7 +71,7 @@ async fn the_lines_kept_before_take_their_cards_board() {
 
 /// The rows that a release before the board's tables carried the organisation kept, which name none, are the organisation `local`'s, the one that each such release served, its head among them.
 ///
-/// Scenario: on an empty database, the board's migrations before the one that gives its tables the organisation are run under their history; the boards `main` and `side` are kept, a card on each, a line on each card, the head, a policy, a receipt and a link, naming no organisation, as such a release keeps them; then the board's migrations all run, and the organisation of every row, and the number of `local`'s head, are read.
+/// Scenario: on an empty database, the board's migrations before the one that gives its tables the organisation are run under their history; the boards `main` and `side` are kept, a card on each, a line on each card, the head, a policy, a receipt and a link, naming no organisation, as such a release keeps them; then the board's migrations before the one that keeps each line with its digest run, and the organisation of every row, and the number of `local`'s head, are read.
 ///
 /// Expected behavior:
 /// - the migrations run;
@@ -114,6 +101,54 @@ async fn the_rows_kept_before_the_organisation_are_the_local_organisations() {
     assert_eq!(migrated, Ok(()));
     assert_eq!(organisations, [("local".to_owned(), 10)]);
     assert_eq!(head, 2);
+}
+
+/// A database whose log holds a line that was kept without a digest is refused by the migration that keeps each line with one, with why and what to do, and is left as it was; one that holds no line takes it.
+///
+/// Scenario: on two empty databases, the board's migrations before that one are run under their history. On the first, two lines are kept as such a release keeps them, and then all the board's migrations are run, told both database roles, as `pg` runs them and then as the board does; whether they would run is asked beside; the versions that its history then holds are read, and its lines counted. On the second, which holds no line, the same is asked, and they are run too.
+///
+/// Expected behavior:
+/// - the first run is refused, with the migration's own code, `UD001`, and the sentence that says why and what to do;
+/// - the board's own run is refused as one of lines that carry no digest, in the program's sentence, and so is the question;
+/// - the first database's history holds the migrations that it held, and its log the two lines;
+/// - on the second, the question is answered well, and the run ends well.
+#[tokio::test]
+async fn a_log_whose_lines_carry_no_digest_is_refused_and_left_as_it_was() {
+    let (empty, before) = kept_before(DIGESTS).await;
+    let told = TestDatabase::ROLES.told();
+
+    let refused = pg::migrate(empty.database(), HISTORY, sqlx::migrate!(), &told).await;
+    let run = migrate(empty.database(), TestDatabase::ROLES).await;
+    let asked = migratable(empty.database()).await;
+    let versions = empty.versions().await.unwrap();
+    let mut reading = empty.database().begin().await.unwrap();
+    let lines: i64 = sqlx::query_scalar("SELECT count(*) FROM events")
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
+    drop(reading);
+    empty.remove().await.unwrap();
+    let lineless = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    lineless.migrated_below(DIGESTS).await.unwrap();
+    let answered = migratable(lineless.database()).await;
+    let taken = migrate(lineless.database(), TestDatabase::ROLES).await;
+    lineless.remove().await.unwrap();
+
+    assert_eq!(before, Ok(()));
+    assert_eq!(
+        refused,
+        Err(Unmigrated::Failed(Postgres::Reported {
+            code: Some("UD001".to_owned()),
+            words: "The log of this database holds lines that were kept without a digest, and a digest given to them now would vouch for nothing: begin the log again on a new, empty database. The board's tables are left as they were.".to_owned(),
+        }))
+    );
+    let undigested = Err(NotMigrated::Undigested(
+        "Its log holds lines that were kept without a digest, and a digest given to them now would vouch for nothing.",
+    ));
+    assert_eq!((run, asked), (undigested.clone(), undigested));
+    assert_eq!(versions, (1..DIGESTS).collect::<Vec<_>>());
+    assert_eq!(lines, 2);
+    assert_eq!((answered, taken), (Ok(()), Ok(())));
 }
 
 /// A line that names no card, of a kind and a shape that this program knows, that does not read is `Corrupt` in a replay as in a follow, in the same words.

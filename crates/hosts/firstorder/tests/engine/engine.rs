@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases, holding the lease and following the log here and advancing a card in `advance`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all.
+//! The engine's use cases, holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
+mod locks;
+mod organisations;
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -9,14 +11,15 @@ use std::str::FromStr;
 
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
-use board_infrastructure::testing::Empty;
+use board_infrastructure::testing::{Empty, bound_to};
 use board_ports::{Line, Store as _};
 use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
-use flow_infrastructure::PostgresStore as FlowStore;
-use pg::TestDatabase;
+use flow_infrastructure::{PostgresCell as FlowCell, PostgresStore as FlowStore};
+use pg::{Bound, TestDatabase};
 use serde_json::json;
+use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
 use wire::log::{Entry, Event};
 use wire::{Sample, Time};
@@ -27,46 +30,44 @@ const EPOCH: i64 = 1_798_761_600;
 /// The most lines that a test follows at once, where it states no fewer.
 const MANY: u16 = 100;
 
-/// One database of its own on the tests' server, of the board's shape, the flow's and access's.
+/// One database of its own on the tests' server, of the board's shape, the flow's and access's, and the organisation whose stores a test works on.
 struct Both {
     /// The database, made empty, of the board's shape.
     empty: Empty,
-    /// The next card's id and its number on the board, from 1.
+    /// The organisation.
+    organisation: OrganisationId,
+    /// The next card's id and its number on the organisation's board, from 1.
     next: u32,
 }
 
 impl Both {
-    /// Makes the database, runs access's migrations, the board's and the flow's on it, in the order that `serve` runs them, and keeps a policy of one board.
+    /// Makes the database, brings it to the program's tables, as `serve` does, and keeps a policy of one board in the organisation `local`.
     async fn create() -> Self {
         let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
-        let role = empty.database().role();
-        let roles = pg::DatabaseRoles {
-            callers: &role,
-            platform: &role,
+        crate::shaped::shaped(empty.database()).await;
+        let both = Self {
+            empty,
+            organisation: "local".parse().unwrap(),
+            next: 1,
         };
-        access_infrastructure::migrate(empty.database(), roles)
-            .await
-            .unwrap();
-        board_infrastructure::migrate(empty.database(), roles)
-            .await
-            .unwrap();
-        flow_infrastructure::migrate(
-            empty.database(),
-            pg::DatabaseRoles {
-                callers: &role,
-                platform: &role,
-            },
-        )
-        .await
-        .unwrap();
-        let both = Self { empty, next: 1 };
         both.keep(&crate::policy::policy()).await;
         both
     }
 
+    /// Works on the stores of the organisation `organisation` from now on, whose cards are numbered from 1 again, so that two organisations' cards share their ids.
+    fn within(&mut self, organisation: &str) {
+        self.organisation = organisation.parse().unwrap();
+        self.next = 1;
+    }
+
+    /// Returns the database bound to the organisation, as the migrations' database role takes it, as which every store here runs: a test here keeps policies and cards, which the platform's may not, and calls the flow's store, which the callers' may not.
+    fn bound(&self) -> Bound {
+        bound_to(self.empty.database().clone(), &self.organisation)
+    }
+
     /// Keeps the policy that `files` state as the next, the last kept from then on, and returns its number.
     async fn keep(&self, files: &BTreeMap<String, String>) -> PolicyNumber {
-        let board = self.empty.store();
+        let board = BoardStore::new(self.bound());
         let unit = board.begin().await.unwrap();
         let (unit, number) = board.keep_policy(unit, files).await.unwrap();
         board.finish(unit).await.unwrap();
@@ -75,7 +76,7 @@ impl Both {
 
     /// Returns every line of `card`, in the card's order, as the log holds them.
     async fn entries(&self, card: CardId) -> Vec<Entry> {
-        let board = self.empty.store();
+        let board = BoardStore::new(self.bound());
         let (unit, _) = board
             .lock(board.begin().await.unwrap(), card)
             .await
@@ -92,25 +93,27 @@ impl Both {
 
     /// Returns the board's store, whose units each take `seconds` as their time.
     fn board(&self, seconds: u32) -> BoardStore {
-        let micros = (EPOCH + i64::from(seconds)) * 1_000_000;
-        BoardStore::new(self.empty.bound().fixed(micros))
+        BoardStore::new(self.bound().fixed(micros(seconds)))
     }
 
     /// Returns the flow's store.
     fn flow(&self) -> FlowStore {
-        FlowStore::new(self.empty.bound())
+        FlowStore::new(self.bound())
     }
 
     /// Returns access's store, of the organisation that the board's units are bound to.
     fn access(&self) -> AccessStore {
-        AccessStore::new(self.empty.bound())
+        AccessStore::new(self.bound())
     }
 
-    /// Holds the lease numbered `mine`, or none, in a unit at `seconds`.
+    /// Returns the cell's side of the flow's store, bound to no organisation, each of whose calls is at `seconds`.
+    fn cell(&self, seconds: u32) -> FlowCell {
+        FlowCell::new(self.empty.database().fixed(micros(seconds)))
+    }
+
+    /// Holds the lease numbered `mine`, or none, at `seconds`.
     async fn hold(&self, seconds: u32, mine: Option<LeaseNumber>) -> Option<Lease> {
-        hold_lease(&self.board(seconds), &self.flow(), mine)
-            .await
-            .unwrap()
+        hold_lease(&self.cell(seconds), mine).await.unwrap()
     }
 
     /// Follows the log once for the lease numbered `lease`, in a unit at `seconds`, at most `limit` lines.
@@ -130,14 +133,8 @@ impl Both {
             .unwrap();
         let mut lines = Vec::new();
         for _ in 0..count {
-            let card = card(self.next);
-            unit = board.lock(unit, card).await.unwrap().0;
-            let mut made = CardCreated::samples().swap_remove(0);
-            made.id = card;
-            made.board = fo();
-            made.number = NonZeroU32::new(self.next).unwrap();
-            made.from = None;
-            lines.push(line(card, Event::CardCreated(made)));
+            unit = board.lock(unit, card(self.next)).await.unwrap().0;
+            lines.push(creation(self.next));
             self.next += 1;
         }
         let (unit, _) = board.now(unit).await.unwrap();
@@ -176,6 +173,11 @@ impl Both {
     }
 }
 
+/// Returns the instant `seconds` after the tests' epoch, in microseconds since the Unix epoch, as a database's clock is fixed at it.
+fn micros(seconds: u32) -> i64 {
+    (EPOCH + i64::from(seconds)) * 1_000_000
+}
+
 /// Returns the instant `seconds` after the tests' epoch.
 fn at(seconds: u32) -> Time {
     let epoch: Time = serde_json::from_value(json!("2027-01-01T00:00:00Z")).unwrap();
@@ -198,6 +200,16 @@ fn fo() -> BoardId {
 /// Returns the card whose id is numbered `n`.
 fn card(n: u32) -> CardId {
     CardId::numbered(n.into())
+}
+
+/// Returns the line that creates the card whose id is numbered `n`, as the card `n` of the board `fo`.
+fn creation(n: u32) -> Line {
+    let mut made = CardCreated::samples().swap_remove(0);
+    made.id = card(n);
+    made.board = fo();
+    made.number = NonZeroU32::new(n).unwrap();
+    made.from = None;
+    line(card(n), Event::CardCreated(made))
 }
 
 /// Returns a line of `event` on `card`, by one actor through a laptop, under the policy 1.

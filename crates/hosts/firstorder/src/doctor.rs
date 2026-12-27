@@ -87,7 +87,7 @@ const UNKEPT: Lacking = Lacking {
 /// A database whose history of the board's lacks some of its migrations: the program's database, which an earlier program brought where it is.
 const BEHIND: Lacking = Lacking {
     is: "is behind this program's tables",
-    fix: "This program's `serve` brings the database to the program's tables as it starts, and `doctor --replay` writes nothing: run `doctor --replay` again once `serve` has started on it.",
+    fix: "This program's `serve` brings the database to the program's tables as it starts, unless it refuses the database, and its refusal then says what to do. `doctor --replay` writes nothing: run `doctor --replay` again once `serve` has started on the database.",
 };
 
 /// The refusal `usage` of a database at `address` that lacks the board's migrations of `versions`, saying what it is as `lacking` does: `doctor --replay` writes nothing to bring it to the program's tables. Its details name the database, by its host and its name alone, and the migrations.

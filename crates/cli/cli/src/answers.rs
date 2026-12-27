@@ -18,14 +18,14 @@ use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
-use crate::words::{Either, Form, Unread, closest, reading};
+use crate::words::{Form, Unread, closest, reading};
 
 mod listing;
 
 /// The program's name, as a caller types it: each command's line opens with it, as [`Command::line`] gives it.
 pub(crate) const PROGRAM: &str = "firstorder";
 
-/// The variable of the program's environment that says which log lines the program writes on standard error, beside its answer on standard output, in the syntax of `tracing-subscriber`'s filter of targets: a bare level, which is the program's own targets' alone, a `<target>=<level>`, or a list of them, by commas. Empty, it is the default; a bare word that is no level, which the filter would read as a target, is unread. The program's host reads it, and sets up its one logger by it.
+/// The variable of the program's environment that says which log lines the program writes on standard error, beside its answer on standard output. Its reader is the host's one logger; what a caller sets it to is said in `.agents/skills/writing-clis/references/the-answer.md`.
 pub const LOG_VARIABLE: &str = "FIRSTORDER_LOG";
 
 /// The parts of the program that the commands are answered with, which its host makes once. A part enters here with the first command that needs it.
@@ -55,7 +55,7 @@ pub struct Program<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Answer {
     /// The envelope, as one line of JSON.
-    line: String,
+    pub(crate) line: String,
     /// The status to exit with, which the envelope's code gives.
     exit: u8,
 }
@@ -74,7 +74,7 @@ impl Answer {
     }
 }
 
-/// Answers the `words` that follow the program's name with the parts of `program`: writes one line to `output`, and returns the status to exit with.
+/// Answers the `words` that follow the program's name with the parts of `program`: writes to `output` each line that the command says before its answer and then its answer, one line each, and returns the status to exit with.
 ///
 /// `dev cases` reads its cases from `input`. A caller that closed the output has read all that it wants, so that is no error.
 ///
@@ -291,9 +291,10 @@ pub(crate) fn unread_by<R>(
             format!("Give `{words}` each `{what}` written `{written}`.")
         }
         Unread::Missing(flag) => format!("Give `{words}` `{flag}` and its value."),
-        Unread::Neither(Either { one, other }) | Unread::Both(Either { one, other }) => {
-            format!("Give `{words}` either `{one}` or `{other}`, with its value, and not both.")
-        }
+        Unread::Neither(either) | Unread::Both(either) => format!(
+            "Give `{words}` either `{}` or `{}`, with its value, and not both.",
+            either.one, either.other
+        ),
     };
     let details = unread.details();
     let refusal = Refusal::new(Code::Usage, &unread.message(words));

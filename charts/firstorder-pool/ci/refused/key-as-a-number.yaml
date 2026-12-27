@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A key of a ConfigMap's data that YAML reads as a number.
+# Helm says: at '/orderKey/key': got number, want string
+orderKey:
+  key: 1

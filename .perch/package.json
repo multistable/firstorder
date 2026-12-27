@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "perch, at exactly its pin: it is installed from this lock with `pnpm --dir .perch install --frozen-lockfile --ignore-scripts`, and run from its own file.",
+  "packageManager": "pnpm@12.26.0",
+  "dependencies": {
+    "@lakeday/perch": "0.5.2"
+  }
+}

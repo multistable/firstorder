@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-landing-infrastructure"
-description = "Landing's adapters: the forge, read on GitHub, and its deliveries, told from anyone else's."
+description = "Landing's adapters: the forge, read on GitHub, and its deliveries, told from anyone else's and read into what they say."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

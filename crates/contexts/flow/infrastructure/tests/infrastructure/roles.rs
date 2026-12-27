@@ -4,33 +4,37 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
-use firstorder_flow_infrastructure::{HISTORY, PostgresStore, migrate};
-use flow_ports::suite::at;
-use flow_ports::{Failure, Store};
+use firstorder_flow_infrastructure::{HISTORY, PostgresCell, PostgresStore, migrate};
+use flow_ports::suite::{Stores, at, lease};
+use flow_ports::{Cell, Failure, Store};
 use jiff::Timestamp;
 use pg::{Across, Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed_across};
 use sqlx::AssertSqlSafe;
 use wire::access::OrganisationId;
 
-use crate::empty::{Empty, bound, code};
+use crate::empty::{DatabaseRole, Empty, bound, code};
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 9] = [
-    // `claim`, `renew` and `fence`, which read the fleet's row under its lock.
+    // The cell's `claim` and `renew`, and `fence`, which read the fleet's row under its
+    // lock.
     (TestDatabase::ROLES.platform, "fleet", "SELECT"),
-    // `claim` and `renew`, which write the lease into it; and its lock, which asks it.
+    // The cell's `claim` and `renew`, which write the lease into it; and its lock, which
+    // asks it.
     (TestDatabase::ROLES.platform, "fleet", "UPDATE"),
-    // `claim`, which draws the lease's number.
+    // The cell's `claim`, which draws the lease's number.
     (TestDatabase::ROLES.platform, "leases", "USAGE"),
     // `mark_due`, which makes an organisation's place where it has none.
     (TestDatabase::ROLES.platform, "places", "INSERT"),
-    // `place`, which reads it under its lock; and `mark_due`, which reads it as it moves it.
+    // `place`, which reads it under its lock; `mark_due`, which reads it as it moves it;
+    // and the cell's `places`, which reads every organisation's.
     (TestDatabase::ROLES.platform, "places", "SELECT"),
     // `mark_due`, which moves it; and `place`'s lock, which asks it.
     (TestDatabase::ROLES.platform, "places", "UPDATE"),
     // `mark_due` and `keep_due`, which make a card's due time where it has none.
     (TestDatabase::ROLES.platform, "runs", "INSERT"),
-    // `due_at` and `due`, which read it; and `mark_due`, which reads it as it moves it.
+    // `due_at` and `due`, which read it; `mark_due`, which reads it as it moves it; and the
+    // cell's `organisations_due`, which reads every organisation's.
     (TestDatabase::ROLES.platform, "runs", "SELECT"),
     // `mark_due` and `keep_due`, which move it.
     (TestDatabase::ROLES.platform, "runs", "UPDATE"),
@@ -52,6 +56,37 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
     text.parse().unwrap()
+}
+
+/// The store runs as the database role that a test makes it as, and as the platform's where the test names none.
+///
+/// Scenario: an empty database of the flow's shape is made with no database role named, one with the callers' named and one with the migrations'; a unit of the store on each, and one bound to no organisation, read the role that they run as.
+///
+/// Expected behavior:
+/// - with none named, both run as the platform's database role; with one named, as that one.
+#[tokio::test]
+async fn the_store_runs_as_the_database_role_that_it_is_made_as() {
+    let made = tokio::join!(
+        Empty::create(),
+        Empty::create_as(DatabaseRole::Callers),
+        Empty::create_as(DatabaseRole::Migrations),
+    );
+    let mut ran = Vec::new();
+    for made in <[_; 3]>::from(made) {
+        let empty = made.unwrap();
+        for mut unit in [empty.begin(at(0, 0)).await, empty.unbound().await] {
+            let role: String = sqlx::query_scalar("SELECT current_user::text")
+                .fetch_one(unit.connection())
+                .await
+                .unwrap();
+            ran.push(role);
+        }
+        empty.remove().await.unwrap();
+    }
+
+    let (callers, platform) = (TestDatabase::ROLES.callers, TestDatabase::ROLES.platform);
+    let owner = "firstorder_test_owner";
+    assert_eq!(ran, [platform, platform, callers, callers, owner, owner]);
 }
 
 /// The flow's migrations leave its two database roles passing no row rule by.
@@ -118,12 +153,12 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store; the platform's, a due time's removal, which no call makes; and either, the history of migrations, which the migrations' role alone writes.
+/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them; the platform's, a due time's removal, which no call makes; and either, the history of migrations, which the migrations' database role alone writes.
 ///
-/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role claims the lease in a unit, and reads the cards due outside one; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`; then the callers' database role and the platform's each read the history.
+/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role is fenced for the lease 1 in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, renews the lease 1, reads every place and reads which organisations hold cards due; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`; then the callers' database role and the platform's each read the history.
 ///
 /// Expected behavior:
-/// - each of the callers' calls is `Corrupt`, with the code of a right not held, `42501`;
+/// - each of the callers' six calls is `Corrupt`, with the code of a right not held, `42501`;
 /// - the removal, and each read of the history, is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
@@ -133,8 +168,15 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     let store = PostgresStore::new(bound(&callers, &acme));
     let micros = Timestamp::from(at(0, 0)).as_microsecond();
     let unit = bound(&callers, &acme).fixed(micros).begin().await.unwrap();
-    let claimed = store.claim(unit).await.err();
+    let fenced = store.fence(unit, lease(1)).await.err();
     let due = store.due(at(0, 0), NonZeroU16::MIN).await.err();
+    let cell = PostgresCell::new(callers.fixed(micros));
+    let cell_calls = [
+        cell.claim().await.err(),
+        cell.renew(lease(1)).await.err(),
+        cell.places().await.map(drop).err(),
+        cell.organisations_due().await.map(drop).err(),
+    ];
     let mut refused = Vec::new();
     let mut removing = bound(empty.served(), &acme).begin().await.unwrap();
     let removed = sqlx::query("DELETE FROM runs")
@@ -152,7 +194,11 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     empty.remove().await.unwrap();
 
     let corrupt = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
-    assert_eq!([claimed, due], [corrupt.clone(), corrupt]);
+    assert_eq!([fenced, due], [corrupt.clone(), corrupt.clone()]);
+    assert_eq!(
+        cell_calls,
+        [corrupt.clone(), corrupt.clone(), corrupt.clone(), corrupt]
+    );
     assert_eq!(refused, vec![Some("42501".to_owned()); 3]);
 }
 

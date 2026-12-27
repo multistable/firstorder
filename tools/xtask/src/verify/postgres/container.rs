@@ -119,6 +119,8 @@ fn answered(place: (&Path, &OsStr), name: &str, limit: u64) -> Result<(), Failur
     let wait = format!(
         "until pg_isready --host 127.0.0.1 --username {USER} --dbname {DATABASE} --quiet; do sleep 0.1; done"
     );
+    // A wait is a loop, which needs a shell: this one runs inside the container, and every word of its script is a constant of the tool's.
+    // ast-grep-ignore: SEC-001
     let ask = ["docker", "exec", name, "sh", "-c", &wait];
     let (what, fix) = match asked(place, "postgres-ready", &ask, limit) {
         Ok(_) => return Ok(()),

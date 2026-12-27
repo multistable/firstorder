@@ -45,7 +45,8 @@ pub(super) fn case(failure: Option<&Failure>) -> Option<&'static str> {
 pub(super) const OTHER: &str = "beta";
 
 /// Returns the organisation's id `id`.
-pub(super) fn organisation(id: &str) -> OrganisationId {
+#[must_use]
+pub fn organisation(id: &str) -> OrganisationId {
     sure(OrganisationId::from_str(id), "an organisation's id")
 }
 
@@ -103,6 +104,15 @@ pub(super) fn grown(card: CardId, board: &BoardId, number: u32, from: Option<Car
     made.number = sure(NonZeroU32::new(number).ok_or("zero"), "a card's number");
     made.from = from;
     line(card, Event::CardCreated(made))
+}
+
+/// Returns a line that creates `card` on `board`, numbered `number`, its reporter `reporter`, as [`created`] does.
+pub(super) fn reported(card: CardId, board: &BoardId, number: u32, reporter: ActorId) -> Line {
+    let mut made = created(card, board, number);
+    if let Event::CardCreated(creation) = &mut made.event {
+        creation.reporter = reporter;
+    }
+    made
 }
 
 /// Returns a line that adds the tag `name` to `card`.
@@ -247,7 +257,7 @@ pub(super) fn policy(boards: &[&str]) -> BTreeMap<String, String> {
         })
         .collect::<Vec<_>>()
         .concat();
-    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
+    let people = "person = []\n";
     BTreeMap::from([
         ("board.toml".to_owned(), board_toml),
         ("people.toml".to_owned(), people.to_owned()),

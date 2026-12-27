@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The contract of the API, against the table that it is put together from, the other contracts that it refers to, and what the endpoints read.
+
+use firstorder_wire::board::CommandKey;
+use firstorder_wire::endpoints::{LIMIT, declared, revision};
+use firstorder_wire::generated;
+use serde_json::{Value, json};
+
+use crate::contracts::{API, admits, schema};
+
+/// Returns each reference that `node` holds, at any depth.
+fn references(node: &Value) -> Vec<&str> {
+    let below: Vec<&str> = match node {
+        Value::Object(fields) => fields.values().flat_map(references).collect(),
+        Value::Array(items) => items.iter().flat_map(references).collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Vec::new(),
+    };
+    node["$ref"].as_str().into_iter().chain(below).collect()
+}
+
+/// Returns each reference of `document` that names nothing: no part of its own, and no part of another contract that the crate writes.
+fn unresolved(document: &Value) -> Vec<&str> {
+    let files = generated();
+    references(document)
+        .into_iter()
+        .filter(|reference| {
+            let (file, pointer) = reference.split_once('#').unwrap_or((reference, ""));
+            let path = format!("contracts/{file}");
+            let named = if file.is_empty() {
+                document.pointer(pointer).cloned()
+            } else {
+                files
+                    .iter()
+                    .find(|other| other.path == path)
+                    .and_then(|other| schema(&other.text).pointer(pointer).cloned())
+            };
+            named.is_none()
+        })
+        .collect()
+}
+
+/// Returns the name of each endpoint of `document`, with the path that it stands at, in its order.
+fn published(document: &Value) -> Vec<(String, String)> {
+    let paths = document["paths"].as_object().unwrap();
+    paths
+        .iter()
+        .flat_map(|(path, methods)| {
+            methods.as_object().unwrap().values().map(move |operation| {
+                let name = operation["operationId"].as_str().unwrap();
+                (name.to_owned(), path.clone())
+            })
+        })
+        .collect()
+}
+
+/// The contract holds each endpoint of the table, and what it says of one is what the row declares.
+///
+/// Scenario: the endpoints of the committed contract are listed beside the table, and those of a command, of the read and of the one that asks no permission are read whole or in part.
+///
+/// Expected behavior:
+/// - the contract holds each row once, by its name, at its path, and nothing else, and no path holds `{command}`;
+/// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
+/// - `cards.read` takes no key, no query and no body, and answers the card's view;
+/// - `cards.confirm-shown` lists no permission, and says who alone calls it;
+/// - the one scheme is a bearer's token, and says that no endpoint is judged by its permission yet.
+#[test]
+fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
+    let api = schema(API);
+    let rows: Vec<_> = declared()
+        .map(|endpoint| (endpoint.name(), endpoint.path()))
+        .collect();
+    let cards = &api["paths"]["/v1/orgs/{org}/cards/{card}"]["get"];
+    let shown = &api["paths"]["/v1/orgs/{org}/cards/{card}/confirm-shown"]["post"];
+    let schemes = &api["components"]["securitySchemes"];
+
+    assert_eq!(published(&api), rows);
+    assert!(rows.iter().all(|(_, path)| !path.contains("{command}")));
+    assert_eq!(
+        api["paths"]["/v1/orgs/{org}/cards/{card}/edit"],
+        json!({"post": {
+            "operationId": "cards.edit",
+            "description": "Changes a card's title, body, type or priority.",
+            "security": [{"token": ["card.edit"]}],
+            "parameters": [
+                {"$ref": "#/components/parameters/org"},
+                {"$ref": "#/components/parameters/card"},
+                {"$ref": "#/components/parameters/key"},
+                {"$ref": "#/components/parameters/expect"},
+            ],
+            "requestBody": {
+                "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+                "required": true,
+                "content": {"application/json": {"schema": {"$ref": "commands.json#/$defs/edit"}}},
+            },
+            "responses": {
+                "200": {
+                    "description": "It did what was asked.",
+                    "content": {"application/json": {"schema": {"$ref": "committed.json#/$defs/Answered"}}},
+                },
+                "default": {
+                    "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+                    "content": {"application/json": {"schema": {"$ref": "committed.json#/$defs/Refused"}}},
+                },
+            },
+        }})
+    );
+    assert_eq!(LIMIT, 262_144, "say the new limit in the endpoint above");
+    assert_eq!(
+        (&cards["parameters"], cards.get("requestBody")),
+        (
+            &json!([
+                {"$ref": "#/components/parameters/org"},
+                {"$ref": "#/components/parameters/card"},
+            ]),
+            None
+        )
+    );
+    assert_eq!(
+        cards["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+        "card-view.json#/$defs/Answered"
+    );
+    assert_eq!(shown["security"], json!([{"token": []}]));
+    assert!(
+        shown["description"]
+            .as_str()
+            .unwrap()
+            .ends_with("A connector alone calls it, or the platform, and it asks no permission."),
+        "{shown}"
+    );
+    assert_eq!(
+        schemes.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["token"]
+    );
+    assert_eq!(
+        (&schemes["token"]["type"], &schemes["token"]["scheme"]),
+        (&json!("http"), &json!("bearer"))
+    );
+    assert!(
+        schemes["token"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("No endpoint is judged by its permission yet"),
+        "{schemes}"
+    );
+}
+
+/// Each reference of the contract names a part of it, or a part of another contract, so that no shape is named that nothing publishes.
+///
+/// Scenario: every reference of the committed contract is followed; then the contract is planted with one that names a definition that the commands' contract lacks, one that names a file that no type writes, and one that names a parameter that the contract lacks.
+///
+/// Expected behavior:
+/// - none of the committed contract's names nothing, and it holds more references than it has endpoints;
+/// - each planted one is found.
+#[test]
+fn each_reference_of_the_contract_names_what_is_published() {
+    let api = schema(API);
+    let planted = [
+        "commands.json#/$defs/frobnicate",
+        "frobnicated.json",
+        "#/components/parameters/command",
+    ];
+
+    assert_eq!(unresolved(&api), Vec::<&str>::new());
+    assert!(references(&api).len() > declared().count());
+    for reference in planted {
+        let mut document = api.clone();
+        document["paths"]["/planted"] = json!({"get": {"schema": {"$ref": reference}}});
+        assert_eq!(unresolved(&document), [reference]);
+    }
+}
+
+/// The contract's parameters admit what the endpoints read, and refuse what they refuse.
+///
+/// Scenario: texts are read as a command's key and given to the key's schema, each bound of it on both its sides; then the revision that a query expects is read, and given to its schema as the number that it writes, likewise.
+///
+/// Expected behavior:
+/// - a key of one character, of 255, and of the first and the last visible character of ASCII is read and admitted; one that is empty, of 256, or holds a space, a line feed or a letter of another script is refused by both;
+/// - the revisions 1 and 4294967295 are read and admitted, and 0 and 4294967296 are refused by both.
+#[test]
+fn the_contracts_parameters_admit_what_the_endpoints_read() {
+    let api = schema(API);
+    let parameters = &api["components"]["parameters"];
+    let (most, past) = ("k".repeat(255), "k".repeat(256));
+
+    for (text, reads) in [
+        ("k", true),
+        (most.as_str(), true),
+        ("!~", true),
+        ("", false),
+        (past.as_str(), false),
+        ("a b", false),
+        ("a\n", false),
+        ("\u{e9}", false),
+    ] {
+        assert_eq!(text.parse::<CommandKey>().is_ok(), reads, "{text:?}");
+        assert_eq!(
+            admits(&parameters["key"]["schema"], &json!(text)),
+            reads,
+            "{text:?}"
+        );
+    }
+    for (number, reads) in [
+        (1_u64, true),
+        (4_294_967_295, true),
+        (0, false),
+        (4_294_967_296, false),
+    ] {
+        assert_eq!(revision(&number.to_string()).is_some(), reads, "{number}");
+        assert_eq!(
+            admits(&parameters["expect"]["schema"], &json!(number)),
+            reads,
+            "{number}"
+        );
+    }
+}

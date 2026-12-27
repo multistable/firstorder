@@ -2,8 +2,8 @@
 # It reads names, and not what a call reaches: a helper that does the reading passes it. A
 # host and an `infrastructure` crate are what reaches the machine, so their tests may. The
 # tests of `utils/pg` reach the server that `verify` starts through the crate's own helper,
-# and are read here as any other, so they name nothing of the machine themselves. The
-# rule's other half, `TEST-002.beside`, reads the tests that stand inside `src/`.
+# or a stand-in of the crate's own, and are read here as any other, so they name nothing of
+# the machine themselves. The rule's other half, `TEST-002.beside`, reads the tests that stand inside `src/`.
 #
 # The names are from https://github.com/multistable/munus at
 # e06e7d3f60f17ab052b3eab815d2788ebc3fb2bb, by The munus Authors.

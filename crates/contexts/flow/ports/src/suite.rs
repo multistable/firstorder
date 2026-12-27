@@ -2,6 +2,7 @@
 //! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
 
 mod apart;
+mod cell;
 mod due;
 mod given;
 mod lease;
@@ -14,6 +15,7 @@ pub use apart::{
     one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time,
     the_engine_has_a_place_of_its_own_in_each_organisation,
 };
+pub use cell::the_cells_side_reads_every_organisations_place_and_which_hold_cards_due;
 pub use due::{
     a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it,
     a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time,

@@ -5,6 +5,7 @@ use axum::body::Body;
 use axum::http::{StatusCode, header};
 use axum::response::Response;
 use serde::Serialize;
+use wire::endpoints::Method;
 use wire::{Code, Envelope, Open, Refusal};
 
 /// A request's refusal, with what to do about it where the step that refused it says.
@@ -23,17 +24,6 @@ impl From<Box<Refusal>> for Stop {
     }
 }
 
-/// Which endpoint answers a request, since what a refusal's fix says differs by it: a read takes no key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Endpoint {
-    /// `POST /v1/cards`, which creates a card.
-    Create,
-    /// `POST /v1/cards/{card}/{command}`, which sends a command to a card.
-    Command,
-    /// `GET /v1/cards/{card}`, which reads a card.
-    Read,
-}
-
 /// Returns the answer of `command`, which gives `result`: 200, and the envelope.
 pub(crate) fn answered<R: Serialize>(command: &str, result: R) -> Response {
     written(
@@ -42,13 +32,13 @@ pub(crate) fn answered<R: Serialize>(command: &str, result: R) -> Response {
     )
 }
 
-/// Returns the answer of `command`, which `stop` refused at `endpoint`: the status of its class, and the envelope, with the step's fix, or the one that its code gives at `endpoint`.
-pub(crate) fn refused(command: &str, endpoint: Endpoint, stop: Stop) -> Response {
+/// Returns the answer of `command`, which `stop` refused at an endpoint of `method`: the status of its class, and the envelope, with the step's fix, or the one that its code gives there.
+pub(crate) fn refused(command: &str, method: Method, stop: Stop) -> Response {
     let status =
         StatusCode::from_u16(stop.refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let fix = stop
         .fix
-        .unwrap_or_else(|| fix(&stop.refusal.code(), endpoint).to_owned());
+        .unwrap_or_else(|| fix(&stop.refusal.code(), method).to_owned());
     written(
         status,
         &Envelope::<()>::refused(command, *stop.refusal, &fix, Vec::new()),
@@ -98,6 +88,10 @@ const NO_LINK: &str = "Name a link that the card holds, by an id that its card v
 /// The fix of `no_tag`.
 const NO_TAG: &str = "Send nothing, or name under a new key a tag that the card carries, by a name that its card view lists under `tags`.";
 
+/// The fix of `no_organisation`.
+const NO_ORGANISATION: &str =
+    "Name the organisation that the token is of, which the token's own text names after its type.";
+
 /// The fix of `already_settled`.
 const ALREADY_SETTLED: &str =
     "Send nothing: the ask is settled, as its card view shows under `asks`.";
@@ -126,6 +120,9 @@ const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that
 /// The fix of `not_an_engineer`.
 const NOT_AN_ENGINEER: &str = "Name an engineer of the policy in force: cite words that one wrote, or assign the card to one, and send the command again under a new key.";
 
+/// The fix of `not_an_owner`.
+const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, never a `guest`, and send the command again under a new key.";
+
 /// The fix of `not_on_card`.
 const NOT_ON_CARD: &str = "Cite a comment that stands on the card, by an id that its card view lists under `comments`, and send the command again under a new key.";
 
@@ -147,7 +144,7 @@ const NO_CARD: (&str, &str) = (
 
 /// The fixes of `bad_ref`: where a command is sent, and where a card is read.
 const BAD_REF: (&str, &str) = (
-    "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
+    "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a channel that the board has, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
     "Read the card by its id or by its key, as its card view gives both.",
 );
 
@@ -160,19 +157,20 @@ const BUSY: (&str, &str) = (
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
-/// Returns what to do about a refusal of `code` that `endpoint` answers: each code's own fix, true for every caller that can meet it over this door, where each caller is a laptop's session. A code that this program does not know is a newer program's, and is reported.
+/// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where each caller is a laptop's session. What it says differs by the method alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
-pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
+pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
     let code = match code {
         Open::Known(code) => code,
         Open::Unknown(_) => return REPORT,
     };
     match *code {
-        Code::NoCard => by_endpoint(endpoint, NO_CARD.0, NO_CARD.1),
+        Code::NoCard => by_method(method, NO_CARD.0, NO_CARD.1),
         Code::NoComment => NO_COMMENT,
         Code::NoAsk => NO_ASK,
         Code::NoLink => NO_LINK,
         Code::NoTag => NO_TAG,
+        Code::NoOrganisation => NO_ORGANISATION,
         Code::AlreadySettled => ALREADY_SETTLED,
         Code::Duplicate => DUPLICATE,
         Code::PersonOnly => A_PERSON,
@@ -186,16 +184,17 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
         Code::NotYours => NOT_YOURS,
         Code::NeverWaivable => NEVER_WAIVABLE,
         Code::NotAnEngineer => NOT_AN_ENGINEER,
+        Code::NotAnOwner => NOT_AN_OWNER,
         Code::NotOnCard => NOT_ON_CARD,
         Code::EmptyWords => EMPTY_WORDS,
-        Code::BadRef => by_endpoint(endpoint, BAD_REF.0, BAD_REF.1),
-        Code::BadRequest => by_endpoint(
-            endpoint,
+        Code::BadRef => by_method(method, BAD_REF.0, BAD_REF.1),
+        Code::BadRequest => by_method(
+            method,
             "Send the command again as the refusal's sentence says, under a new key.",
             "Name the card by its id or by its key.",
         ),
         Code::BadKey => BAD_KEY,
-        Code::Busy => by_endpoint(endpoint, BUSY.0, BUSY.1),
+        Code::Busy => by_method(method, BUSY.0, BUSY.1),
         Code::Bug => REPORT,
         Code::Taken
         | Code::NoBrief
@@ -243,10 +242,10 @@ pub const fn fix(code: &Open<Code>, endpoint: Endpoint) -> &'static str {
     }
 }
 
-/// Returns `sent`, the fix where `endpoint` takes a command and its key, or `read`, where it reads a card.
-const fn by_endpoint(endpoint: Endpoint, sent: &'static str, read: &'static str) -> &'static str {
-    match endpoint {
-        Endpoint::Create | Endpoint::Command => sent,
-        Endpoint::Read => read,
+/// Returns `sent`, the fix where an endpoint of `method` takes a command and its key, or `read`, where it reads a card.
+const fn by_method(method: Method, sent: &'static str, read: &'static str) -> &'static str {
+    match method {
+        Method::Post => sent,
+        Method::Get => read,
     }
 }
