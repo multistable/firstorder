@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE organisation_flow\n            SET paused_since = timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond',\n                paused_by = $4, paused_why = $5\n            WHERE org = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "182651eea738178c64a523350d726900b1b05f48d7b074e0eb08156a90002411"
+}

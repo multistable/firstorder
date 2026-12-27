@@ -7,6 +7,8 @@ use firstorder_pg::Failure;
 
 use crate::{fresh, marks};
 
+mod span;
+
 /// A transaction's writes are kept by `finish`, and lost when it is dropped.
 ///
 /// Scenario: one transaction writes the row 1 and is finished; another writes the row 2 and is dropped unfinished; a third reads the table.
