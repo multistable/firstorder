@@ -24,8 +24,11 @@ serde_json.workspace = true
 # A UUID of version 8 made from a command's key: the name-based form over SHA-256.
 sha2 = { version = "0.11.3", default-features = false }
 # HTTP, called once and as written: no TLS until an install serves it, no redirect
-# followed, no proxy taken from the environment, and no second try.
-ureq = { version = "3.5.0", default-features = false }
+# followed, no proxy taken from the environment, and no second try. `rustls-no-provider`: the
+# library's failures of TLS, which the client names among those that its settings rule out. A
+# build that also holds a crate that speaks TLS has them whatever is asked for here, since
+# cargo joins the features, and a match on the failures names each.
+ureq = { version = "3.5.0", default-features = false, features = ["rustls-no-provider"] }
 wire.workspace = true
 
 [dev-dependencies]

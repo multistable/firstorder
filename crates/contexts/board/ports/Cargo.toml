@@ -15,12 +15,11 @@ workspace = true
 [features]
 # The suite that every store is held to, and the store that twists one call of
 # another. Only tests turn it on: a store's, and those of a store's callers.
-suite = ["dep:jiff", "dep:serde_json"]
+suite = ["dep:jiff"]
 
 [dependencies]
 board-domain.workspace = true
 # The instants at which the suite fixes a store's clock.
 jiff = { version = "1.1.0", default-features = false, features = ["std"], optional = true }
-# The written form of a receipt that a newer program kept, which the suite holds a store to keep as it came.
-serde_json = { workspace = true, optional = true }
+serde_json.workspace = true
 wire.workspace = true

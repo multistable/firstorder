@@ -61,7 +61,7 @@ fn each_command_is_found_first_by_its_words() {
 
 /// The census refuses what a search answers that breaks one of its rules.
 ///
-/// Scenario: the answer of `search card` is planted with one fault at a time: thirteen commands; a count of one left out where the listing has room; an entry that is no command; and its first hit offered to run after the program's listing.
+/// Scenario: the answer of `search card` is planted with one fault at a time: thirteen commands; its first hit alone, with a count of one left out; an entry that is no command; and its first hit offered to run after the program's listing.
 ///
 /// Expected behavior:
 /// - the answer has no fault, and each plant is refused for its own fault alone.
@@ -80,11 +80,11 @@ fn a_planted_search_is_refused() {
     ]);
     let planted = [
         (
-            with("/result/listed", json!(vec![first; 13])),
+            with("/result/listed", json!(vec![&first; 13])),
             "the search lists more commands than a listing holds",
         ),
         (
-            with("/result/more", json!(1)),
+            with("/result", json!({"listed": [first], "more": 1})),
             "the search says that it leaves out what it had room for",
         ),
         (
