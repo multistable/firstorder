@@ -108,7 +108,7 @@ impl Programs {
         })
     }
 
-    /// Starts the server of the cluster in `cluster`, on a socket in the folder `socket` and on no port, and returns it once it takes connections. It keeps `lock` as its standard input, and the processes that it starts inherit it, so the lock is held until the last of them has ended. It leads a process group of its own, so that a Ctrl-C at a person's terminal reaches this program and not the server, which this program ends last.
+    /// Starts the server of the cluster in `cluster`, on a socket in the folder `socket` and on no port, and returns it once it takes connections. The first of its words are `-D`, that folder and `-k`, by which `serves` knows it again. It keeps `lock` as its standard input, and the processes that it starts inherit it, so the lock is held until the last of them has ended. It leads a process group of its own, so that a Ctrl-C at a person's terminal reaches this program and not the server, which ends where this program then drops it.
     ///
     /// # Errors
     ///

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server's process, and the one signal that this crate sends.
+//! The server's process, the words that a process was started with, and the one signal that this crate sends.
 
+use std::fs;
 use std::io;
-use std::process::{Child, ExitStatus};
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::Path;
+use std::process::{Child, Command, ExitStatus, Stdio};
 
 use nix::errno::Errno;
 use nix::sys::signal::{Signal, kill};
@@ -46,7 +49,31 @@ impl Drop for Process {
     }
 }
 
-/// Asks the process `process` to end, by SIGINT, at which a server of Postgres rolls back what is open, and ends.
+/// Returns whether the process `process` was started as the server of the cluster in `cluster`, a whole path with its links resolved: its words hold `-D` and then that folder, as `Programs::serve` gives them. Which program it runs is not asked, since a leftover may be of an older build, and a server of this build may be another cluster's. A process that is gone, or whose words cannot be read, is no such server.
+pub(crate) fn serves(process: u32, cluster: &Path) -> bool {
+    let cluster = cluster.as_os_str().as_bytes();
+    if cfg!(target_os = "linux") {
+        // The words, each with a zero after it.
+        let words = fs::read(format!("/proc/{process}/cmdline")).unwrap_or_default();
+        let words: Vec<&[u8]> = words.split(|byte| *byte == 0).collect();
+        return words.windows(2).any(|pair| pair == [b"-D", cluster]);
+    }
+    // `ps` parts the words by a space, which a folder's name may hold as well, so the word that
+    // comes next is looked for too. In the locale `C` it writes a letter past ASCII as an escape.
+    let words = Command::new("/bin/ps")
+        .args(["-ww", "-o", "command=", "-p", &process.to_string()])
+        .env_clear()
+        .env("LC_ALL", "en_US.UTF-8")
+        .stdin(Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map_or_else(Vec::new, |output| output.stdout);
+    let served = [b" -D ", cluster, b" -k "].concat();
+    words.windows(served.len()).any(|part| part == served)
+}
+
+/// Asks the process `process` to end, by SIGINT, at which a server of Postgres rolls back what is open, and ends, with nothing to recover at its next start. That is known of Postgres by memory.
 ///
 /// # Errors
 ///

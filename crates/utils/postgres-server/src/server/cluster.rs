@@ -10,7 +10,16 @@ use super::programs::Programs;
 use crate::builds;
 
 /// The name of the cluster's folder in the data folder.
-pub(crate) const CLUSTER: &str = "pgdata";
+const CLUSTER: &str = "pgdata";
+
+/// Returns the folder of the cluster of the data folder `data`: its whole path, with its links resolved, so that two spellings of one folder are one. A server is given it, and a leftover is known by it.
+///
+/// # Errors
+///
+/// The machine's error where no cluster stands there.
+pub(crate) fn folder(data: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(data.join(CLUSTER))
+}
 
 /// Checks that the data folder `data` holds no cluster, or one that the pinned major version of Postgres wrote. It writes nothing.
 ///
@@ -33,7 +42,7 @@ pub(crate) fn check(data: &Path) -> Result<(), NotStarted> {
     })
 }
 
-/// Returns the folder of the cluster of the data folder `data`, which `programs` make where there is none. It takes its name in one move, once it is whole, so that a making that was cut off is never taken for a cluster; what such a one left is removed first. `lock` is the server's lock, which the program that makes the cluster holds as a server does.
+/// Returns the [`folder`] of the cluster of the data folder `data`, which `programs` make where there is none. It takes its name in one move, once it is whole, so that a making that was cut off is never taken for a cluster; what such a one left is removed first. `lock` is the server's lock, which the program that makes the cluster holds as a server does.
 ///
 /// # Errors
 ///
@@ -42,7 +51,7 @@ pub(crate) fn made(data: &Path, programs: &Programs, lock: &File) -> Result<Path
     let unwritten = |error: io::Error| NotStarted::folder(data, &error);
     let cluster = data.join(CLUSTER);
     if cluster.try_exists().map_err(unwritten)? {
-        return Ok(cluster);
+        return folder(data).map_err(unwritten);
     }
     let new = data.join("pgdata.new");
     match fs::remove_dir_all(&new) {
@@ -56,5 +65,5 @@ pub(crate) fn made(data: &Path, programs: &Programs, lock: &File) -> Result<Path
     File::open(data)
         .and_then(|folder| folder.sync_all())
         .map_err(unwritten)?;
-    Ok(cluster)
+    folder(data).map_err(unwritten)
 }

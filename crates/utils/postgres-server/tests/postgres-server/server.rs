@@ -46,7 +46,7 @@ fn a_first_start_makes_the_cluster_and_starts_its_server() {
         test.lines("postgres.words").unwrap(),
         [
             "-D",
-            &format!("{data}/pgdata"),
+            &test.resolved("data/pgdata").unwrap().display().to_string(),
             "-k",
             &socket,
             "-p",

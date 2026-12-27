@@ -135,6 +135,24 @@ impl TestFolders {
         fs::create_dir_all(self.root.path().join(name))
     }
 
+    /// Makes a link at `name` in the test's folder to what stands at `to` there.
+    ///
+    /// # Errors
+    ///
+    /// The machine's error where it cannot be made.
+    pub fn link(&self, name: &str, to: &str) -> io::Result<()> {
+        symlink(self.root.path().join(to), self.root.path().join(name))
+    }
+
+    /// Returns the whole path of what stands at `name` in the test's folder, with its links resolved, since `/tmp` is itself a link on macOS.
+    ///
+    /// # Errors
+    ///
+    /// The machine's error where nothing stands there.
+    pub fn resolved(&self, name: &str) -> io::Result<PathBuf> {
+        fs::canonicalize(self.root.path().join(name))
+    }
+
     /// Returns whether anything stands at `name` in the test's folder.
     #[must_use]
     pub fn holds(&self, name: &str) -> bool {
