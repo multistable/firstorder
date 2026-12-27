@@ -9,7 +9,7 @@ Each folder below this one that holds a file `<name>.tf` is a module, written in
 - **A module calls no module outside its own folder,** so that no module reaches into another. Held by TF-002.
 - **A module reads no state that is kept elsewhere,** so that a plan asks for nothing outside the module. Held by TF-006.
 - **Every module holds a test, and every `run` of it plans,** so that a module is seen to plan what it is for and the door makes nothing. Held by TF-003 and TF-004; `terraform test` runs them, in the check `test`.
-- **Each file is in Terraform's own syntax, and none in JSON,** so that the rules of ours read all that Terraform reads. Held by TF-005.
+- **No file of a module's code or of its tests is in JSON,** so that the rules of ours read each call and each `run` that Terraform reads. Held by TF-005.
 - **Each module validates, and passes tflint with every rule of its bundled ruleset,** so that what Terraform and its linter refuse is found before a plan. Held by the checks `validate` and `lint`, with [`../tools/xtask/tflint.hcl`](../tools/xtask/tflint.hcl).
 - **The checks run Terraform alone, and OpenTofu is not checked:** [`the record`](../docs/decisions/2026-12-25-the-modules-are-checked-with-terraform-alone.md) says why. Held by review.
 
