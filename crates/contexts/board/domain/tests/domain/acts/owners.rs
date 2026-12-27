@@ -144,12 +144,13 @@ fn an_owner_withdraws_a_card_and_neither_closes_accepts_nor_declines_it_by_ownin
 
 /// Once a card is given to another, the withdrawal is the new owner's: whoever owned it before, and did not report it, is refused, by themselves and by a turn that cites them, or, where they are an engineer, declines it by the same move.
 ///
-/// Scenario: ada gives the reporter's bug to the steward, then to herself, and then to grace, who is an engineer. The steward drags it into dropped, and a build's turn moves it there citing their comment; ada drags it into dropped; grace drags it into dropped, and declines it.
+/// Scenario: ada gives the reporter's bug to the steward, then to herself, and then to grace, who is an engineer. The steward drags it into dropped, and a build's turn moves it there citing their comment; ada drags it into dropped; grace drags it into dropped, and declines it; and her laptop drags it there from working, whence any other engineer's laptop may.
 ///
 /// Expected behavior:
 /// - the steward is refused `not_yours`, and the turn `not_the_reporter`, each by a sentence that names the card's reporter and its owner as those who may;
 /// - ada's drag writes `card.moved`, and the card is declined;
-/// - grace's drag writes `card.moved`, and the card still awaits a decision; her `decline` leaves it declined.
+/// - grace's drag writes `card.moved`, and the card still awaits a decision; her `decline` leaves it declined;
+/// - her laptop is refused `person_only`.
 #[test]
 fn a_card_given_to_another_is_the_new_owners_to_withdraw_and_no_more_the_formers() {
     let card = owned_by(&[steward(), ada(), grace()]);
@@ -192,5 +193,16 @@ fn a_card_given_to_another_is_the_new_owners_to_withdraw_and_no_more_the_formers
     assert_eq!(
         met(&card, &decline(), &graces).map(|(_, decision)| decision),
         Ok(Decision::Declined)
+    );
+    assert_eq!(
+        met(
+            &in_role(&card, Role::Working),
+            &to(Role::Dropped),
+            &Caller::Laptop {
+                actor: grace(),
+                role: PersonRole::Engineer,
+            },
+        ),
+        Err(Code::PersonOnly)
     );
 }
