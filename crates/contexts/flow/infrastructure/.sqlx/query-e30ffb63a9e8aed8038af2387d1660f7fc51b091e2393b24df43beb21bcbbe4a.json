@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO runners (org, pool, runner, version, build, heard_at)\n            VALUES ($1, $2, $3, $4, $5, timestamptz 'epoch' + $6::bigint * interval '1 second' + $7::bigint * interval '1 microsecond')\n            ON CONFLICT (org, pool, runner) DO UPDATE\n            SET version = EXCLUDED.version, build = EXCLUDED.build, heard_at = EXCLUDED.heard_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e30ffb63a9e8aed8038af2387d1660f7fc51b091e2393b24df43beb21bcbbe4a"
+}
