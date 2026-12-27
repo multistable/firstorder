@@ -8,7 +8,7 @@ The design system, its kit and its tools.
 - **The workspace has one lock, and takes no release younger than 14 days,** so that a bad release is most often withdrawn before it is taken. Held by the check `install`, which takes the lock as it is, and by `minimumReleaseAge` in `ui/pnpm-workspace.yaml`.
 - **The tools' exports need not state their types,** since nothing reads their declarations: `ui/tools/tsconfig.json` leaves out the client's `isolatedDeclarations`. The planted faults of TypeScript stand beside the tools' code, but that one. Held by `tools/xtask/tests/xtask/planted.rs`.
 - **A test ends within 4 seconds,** as in the other languages. Held by the setting `--testTimeout` in `ui/tools/package.json`.
-- **A generated file and the canvas are written by their programs, never by hand.** Held by the tests "the committed generated files are what their sources write" and "the committed canvas is what its sources draw".
+- **A generated file and the canvas are written by their programs, never by hand, but for the sheet that the boards link,** which no program writes: whoever signs a new one copies it there. Held by the checks `gen` and `draw`, and by the tests "the committed generated files are what their sources write", "the committed canvas is what its sources draw" and "the generated sheet is the signed-off one, byte for byte".
 - **What a board of a canvas draws, and what a design rule says, changes only where the change is signed off.** The boards, the sheet that they link, `kit.css` and `additions.css` are laid out by no tool. Held by review, and by the root `.prettierignore`.
 - **Change this file in the change that adds a package to the workspace, or a word to its language.** Held by review.
 

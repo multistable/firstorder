@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// This product's own, beside kinegraph's tools (ORIGIN.md). Writes the canvas `additions`: its
-// boards, its `canvas.json` and its copy of the canvas's stylesheet, from
-// `ui/tools/src/draw/` and the generated sheet. Each board's post-it headed "Addition to the
-// system" names the parts of `additions.css` that the board draws, from `ADDED` below; a part that
-// has no entry there stops the program. A board's height is the one that `render.ts` measured,
-// in `src/draw/heights.json`.
+// This product's own, beside kinegraph's tools (ORIGIN.md). Writes the canvas `additions`, its
+// boards and its `canvas.json`, from `ui/tools/src/draw/`, and never the stylesheet that the boards
+// link, which is the signed-off one: a person moves it, with a sign-off. Each board's post-it
+// headed "Addition to the system" names the parts of `additions.css` that the board draws, from
+// `ADDED` below; a part that has no entry there stops the program. A board's height is the one that
+// `render.ts` measured, in `src/draw/heights.json`.
 //
 // Run from the repository's root:
 //
@@ -25,7 +25,6 @@ import { record } from "./src/json.ts";
 
 const ROOT = new URL("../../", import.meta.url);
 const CANVAS = "ui/design-system/canvases/additions/";
-const SHEET = "ui/design-system/canvas/kit/firstorder.css";
 const KIT = "ui/design-system/components/kit.css";
 const ADDITIONS = "ui/design-system/components/additions.css";
 const HEIGHTS = new URL("src/draw/heights.json", import.meta.url);
@@ -281,7 +280,6 @@ function files(): Map<string, string> {
     boards: placed,
   };
   written.set(`${CANVAS}canvas.json`, `${JSON.stringify(canvas, null, 2)}\n`);
-  written.set(`${CANVAS}ds/firstorder/firstorder.css`, textOf(SHEET));
   return written;
 }
 

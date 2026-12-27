@@ -55,7 +55,8 @@ test("the committed generated files are what their sources write", () => {
 /**
  * The canvas's stylesheet, written from the code, is the one that the system canvas was signed off with.
  *
- * Scenario: the generated `firstorder.css` is compared with the copy of the canvas `additions`.
+ * Scenario: the generated `firstorder.css` is compared with the one that the canvas `additions`
+ * links, which no program writes.
  *
  * Expected behavior:
  * - they are equal, byte for byte.

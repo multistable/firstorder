@@ -7,8 +7,8 @@
 // the one whose oldest piece has waited longest (DS-LIST-003), and every piece a board names is held
 // once in Orchard's list, each tile with its title there (DS-BOARD-005). Each check is shown first to
 // catch a fault planted in a small board. The committed canvas is what `draw.ts` writes, and that
-// program, run in a small repository of the test's own, refuses a word that it does not take and
-// says each file of the canvas that is stale.
+// program, run in a small repository of the test's own, refuses a word that it does not take, says
+// each file of the canvas that is stale, and leaves the signed-off sheet as it stands.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +40,8 @@ import { holding, ROOT, run, taking } from "./helpers/repository.ts";
 const CANVAS = "ui/design-system/canvases/additions";
 /** A board that no source draws, which the program removes where it writes. */
 const LEFT = `${CANVAS}/99-left-over.dc.html`;
+/** The signed-off sheet, which the boards link. */
+const SIGNED_OFF = `${CANVAS}/ds/firstorder/firstorder.css`;
 /** The program, by its path from `ui/tools/`. */
 const PROGRAM = "draw.ts";
 const USAGE = "give nothing, which writes the canvas, or `--check`";
@@ -47,12 +49,13 @@ const USAGE = "give nothing, which writes the canvas, or `--check`";
 /** A frame's line that says its zone. */
 const ZONE = '<p class="k-caption">times in Europe/Lisbon</p>';
 
-/** Returns the root of a small repository: the program and its code, a kit, its additions, the sheet, and a canvas of one board that no source draws. */
+/** Returns the root of a small repository: the program and its code, a kit, its additions, a generated sheet that is not the signed-off one, and a canvas of one board that no source draws. */
 function smallCanvas(): string {
   const root = holding({
     "ui/design-system/components/kit.css": ".k-a { gap: 0; }\n",
     "ui/design-system/components/additions.css": ".k-tile { gap: 0; }\n",
     "ui/design-system/canvas/kit/firstorder.css": ".k-a { gap: 0; }\n",
+    [SIGNED_OFF]: "signed off",
     [LEFT]: "left over",
   });
   taking(root, PROGRAM);
@@ -364,8 +367,8 @@ test("a word that the drawing program does not take is refused, and nothing is w
  * the files that the sources write, the check runs.
  *
  * Expected behavior:
- * - it exits 1, with a finding `stale` at the first line of `canvas.json`, of the sheet's copy and
- *   of the board that no source draws, among the others;
+ * - it exits 1, with a finding `stale` at the first line of `canvas.json`, of a board and of the
+ *   board that no source draws, among the others, and none at the signed-off sheet;
  * - each finding's help names `pnpm --dir ui run draw`, and the last line counts them;
  * - nothing is written or removed.
  */
@@ -378,12 +381,36 @@ test("a stale file of the canvas is a finding, whose mend runs from the reposito
   expect([status, lines.at(-1)]).toEqual([1, `draw: ${found.length} stale`]);
   expect(found.map((line) => line.split("::")[1])).toEqual(
     expect.arrayContaining(
-      [`${CANVAS}/canvas.json`, `${CANVAS}/ds/firstorder/firstorder.css`, LEFT].map(
+      [`${CANVAS}/canvas.json`, `${CANVAS}/02-columns.dc.html`, LEFT].map(
         (path) => `error file=${path},line=1,endLine=1,title=stale`,
       ),
     ),
   );
+  expect(found.filter((line) => line.includes(SIGNED_OFF))).toEqual([]);
   expect(found.filter((line) => !line.includes("help: run `pnpm --dir ui run draw`"))).toEqual([]);
   expect(readFileSync(join(root, LEFT), "utf8")).toBe("left over");
   expect(existsSync(join(root, CANVAS, "canvas.json"))).toBe(false);
+});
+
+/**
+ * The program writes the canvas, and never the signed-off sheet that its boards link.
+ *
+ * Scenario: in a small repository whose generated sheet is not the signed-off one, the program runs,
+ * then its check.
+ *
+ * Expected behavior:
+ * - it exits 0, writes `canvas.json`, removes the board that no source draws, and names the
+ *   signed-off sheet nowhere;
+ * - the signed-off sheet stands as it stood, and the check says that nothing is stale.
+ */
+test("the drawing program leaves the signed-off sheet as it stands", () => {
+  const root = smallCanvas();
+
+  const [status, lines] = run(root, PROGRAM);
+
+  expect(status).toBe(0);
+  expect(lines).toEqual(expect.arrayContaining([`wrote ${CANVAS}/canvas.json`, `removed ${LEFT}`]));
+  expect(lines.filter((line) => line.includes(SIGNED_OFF))).toEqual([]);
+  expect(readFileSync(join(root, SIGNED_OFF), "utf8")).toBe("signed off");
+  expect(run(root, PROGRAM, "--check").slice(0, 2)).toEqual([0, ["draw: 0 stale"]]);
 });
