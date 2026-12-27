@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The committed files against the types that they are written from.
+//! The committed files against the types and the table of the endpoints that they are written from.
 
 use firstorder_wire::board::GREATEST_EXACT;
 use firstorder_wire::log::Entry;
@@ -52,7 +52,7 @@ fn a_planted_schema_is_stale() {
     assert!(file.stale(None));
 }
 
-/// Each committed contract is what its type writes now.
+/// Each committed contract is what its source, a type or the table of the endpoints, writes now.
 ///
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///

@@ -10,6 +10,8 @@ mod dropped;
 #[cfg(test)]
 mod fits;
 #[cfg(test)]
+mod inbox;
+#[cfg(test)]
 mod lines;
 #[cfg(test)]
 mod organisations;

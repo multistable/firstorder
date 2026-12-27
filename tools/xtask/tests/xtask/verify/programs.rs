@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The programs that the tests start, run once before any test is timed: `cargo xtask programs`. A stand-in for nextest writes down its words and prints a listing, and a stand-in for a program of the workspace writes down that it ran.
+//! The programs that the tests start, run once before any test of the member `crates` is timed: `cargo xtask programs`. A stand-in for nextest writes down its words and prints a listing, and a stand-in for a program of the workspace writes down that it ran.
 
 use std::path::Path;
 
@@ -94,7 +94,7 @@ fn a_build_that_fails_runs_nothing_and_a_listing_that_cannot_be_read_fails() {
     assert!(read.err.contains(failed), "{}", read.err);
 }
 
-/// The repository runs the programs before any test is timed: of the checks of `crates`, which `verify` runs one after another in the file's order, `programs` comes before `test`.
+/// The repository runs the programs before any test of the member `crates` is timed: of its checks, which `verify` runs one after another in the file's order, `programs` comes before `test`.
 ///
 /// Scenario: the repository's own `members.toml` is read.
 ///
