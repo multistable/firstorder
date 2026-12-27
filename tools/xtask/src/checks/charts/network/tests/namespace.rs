@@ -213,10 +213,10 @@ fn a_policy_of_every_pod_that_names_no_namespace_is_not_in_a_made_default() {
 
 /// The policy of a namespace whose pods the chart does not render names each port that it lets out at alone, and in each destination a range or pods; that of a workload is not held to either.
 ///
-/// Scenario: in the way outside of that policy, seven plants: its port opens a range of them, by `endPort`; its destination is an empty mapping, then null, and then names a selector of pods as null; an empty one stands beside the range of addresses; and its destination is pods by their own labels, and then by their namespace's. Then the runner's policy is let out at such a range of ports, to an empty destination.
+/// Scenario: in the way outside of that policy, nine plants: its port opens a range of them, by `endPort`; a second port beside it does; its port gives an `endPort` of null; its destination is an empty mapping, then null, and then names a selector of pods as null; an empty one stands beside the range of addresses; and its destination is pods by their own labels, and then by their namespace's. Then the runner's policy is let out at such a range of ports, to an empty destination.
 ///
 /// Expected behavior:
-/// - the range of ports, and each destination that names nothing, are refused at that policy, each for its own fault alone;
+/// - each `endPort`, the null one too, and each destination that names nothing, are refused at that policy, each for its own fault alone;
 /// - pods named by either selector alone are a destination, and have no finding;
 /// - the runner's policy has no finding.
 #[test]
@@ -227,6 +227,12 @@ fn the_policy_of_a_namespace_names_each_port_and_each_destination() {
     let nothing = Some("to a destination that names nothing");
     let plants = [
         (port, "[{port: 1, endPort: 65535, protocol: TCP}]", range),
+        (
+            port,
+            "[{port: 443, protocol: TCP}, {port: 1, endPort: 65535, protocol: TCP}]",
+            range,
+        ),
+        (port, "[{port: 443, endPort: null, protocol: TCP}]", range),
         (to, "[{}]", nothing),
         (to, "[null]", nothing),
         (to, "[{podSelector: null}]", nothing),
