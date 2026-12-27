@@ -92,12 +92,13 @@ fn a_pull_requests_code_in_a_workflow_that_outsiders_can_start_is_a_warning_of_i
 
 /// The repository's cache is warned of where a workflow that people who may not write to the repository can start asks for the right to fill it, and a job's own word takes the place of its workflow's.
 ///
-/// Scenario: a workflow with one job, started by the run of another workflow: neither says anything of the cache; the workflow asks to fill it; so does the job; the workflow asks and the job asks not to; and then the workflow and the job both ask, started by a pull request and a push to any branch.
+/// Scenario: a workflow with one job, started by the run of another workflow: neither says anything of the cache; the workflow asks to fill it; so does the job; the workflow asks and the job asks not to; the workflow asks, with a second job that asks not to beside the silent one; and then the workflow and the job both ask, started by a pull request and a push to any branch.
 ///
 /// Expected behavior:
 /// - where neither says, only that outsiders can start it is warned of;
 /// - where the workflow asks and the job is silent, the cache is warned of at the workflow, and where the job asks, at the job;
 /// - where the job asks not to, the cache is not warned of;
+/// - with the two jobs, the cache is warned of at the workflow, since one of them says nothing of its own;
 /// - nor is it where only a branch starts the workflow.
 #[test]
 fn the_cache_is_warned_of_only_where_outsiders_may_fill_it() {
@@ -128,6 +129,18 @@ fn the_cache_is_warned_of_only_where_outsiders_may_fill_it() {
         warned(NotSaid, Filled, &after),
         vec![opened.clone(), cache(Some("test"))]
     );
-    assert_eq!(warned(Filled, NotFilled, &after), vec![opened]);
+    assert_eq!(warned(Filled, NotFilled, &after), vec![opened.clone()]);
+    let two = [
+        job("test"),
+        Job {
+            cache: NotFilled,
+            ..job("lint")
+        },
+    ];
+    let (beside, _) = judged(Workflow {
+        cache: Filled,
+        ..workflow(&after, &two)
+    });
+    assert_eq!(beside, vec![opened, cache(None)]);
     assert_eq!(warned(Filled, Filled, &branches), Vec::new());
 }

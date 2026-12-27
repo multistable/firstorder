@@ -11,12 +11,13 @@ use super::{PULL, at, job, job_name, judged, push, secrets, to_main, unjudged, w
 
 /// Branches that a workflow names in a way that cannot be judged are said wherever something hangs on them, and are never taken for a filter that keeps the branch out.
 ///
-/// Scenario: a workflow whose job reads a secret, started by a push to branches that did not read; the same with a timer starting it too, before the push and after it; the same with a pull request in the timer's place; and the same push starting a workflow with nothing to warn of.
+/// Scenario: a workflow whose job reads a secret, started by a push to branches that did not read; the same with a timer starting it too, before the push and after it; the same with a pull request in the timer's place; the same with an outsider's comment there; and the same push starting a workflow with nothing to warn of.
 ///
 /// Expected behavior:
 /// - the first gives no warning, and says that whether a branch starts it was not judged;
 /// - with the timer, whichever comes first, it is answered the same;
 /// - with the pull request, whichever comes first, the secret is warned of and nothing is left unjudged;
+/// - with the comment, whichever comes first, outsiders are warned of, and that whether a branch starts it was not judged is said all the same;
 /// - where nothing hangs on it, nothing is said.
 #[test]
 fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
@@ -48,6 +49,21 @@ fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
             "{starts:?}"
         );
     }
+    let comment = Start::Outsiders(OutsiderStart::Comment);
+    let opened = Warning::OutsidersStart(BTreeSet::from([OutsiderStart::Comment]));
+    for starts in [
+        [comment.clone(), unread.clone()],
+        [unread.clone(), comment.clone()],
+    ] {
+        assert_eq!(
+            judged(workflow(&starts, &reading)),
+            (
+                vec![at(None, opened.clone())],
+                vec![unjudged(Unjudged::Branches)]
+            ),
+            "{starts:?}"
+        );
+    }
     assert_eq!(
         judged(workflow(&[unread], &[job("test")])),
         (Vec::new(), Vec::new())
@@ -56,13 +72,14 @@ fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
 
 /// A workflow that a branch starts only by changing some files is warned of all the same, and it is said that which files those are was not judged.
 ///
-/// Scenario: a workflow whose job reads a secret, started by a push to any branch and by a pull request, each narrowed by files; by each of these alone; by the one narrowed and the other not, either way round; by a push narrowed by files beside a push to `main` alone; by a push to `main` alone that is narrowed by files; and by a push narrowed by files beside one to branches that did not read, itself narrowed or not, either way round; and the first two again, with nothing to warn of.
+/// Scenario: a workflow whose job reads a secret, started by a push to any branch and by a pull request, each narrowed by files; by each of these alone; by the one narrowed and the other not, either way round; by a push narrowed by files beside a push to `main` alone; by a push to `main` alone that is narrowed by files; and by a push narrowed by files beside one to branches that did not read, itself narrowed or not, either way round; the first two again, with nothing to warn of; and a pull request narrowed by files beside an outsider's comment, with nothing to warn of for the branch.
 ///
 /// Expected behavior:
 /// - where each start that the branch sets off is narrowed, the secret is warned of, and the files are said as not judged, once;
 /// - where one is not, the secret is warned of and nothing is left unjudged;
 /// - where another start is a push whose branches did not read, those are said as not judged too, before the files;
-/// - where the branch sets off none, or there is nothing to warn of, nothing is said.
+/// - where the branch sets off none, or there is nothing to warn of, nothing is said;
+/// - where outsiders alone are warned of, the files are not said, since no warning hangs on them.
 #[test]
 fn files_that_narrow_every_start_are_said_beside_the_warnings() {
     use FileFilter::Narrowed;
@@ -106,6 +123,12 @@ fn files_that_narrow_every_start_are_said_beside_the_warnings() {
             "{starts:?}"
         );
     }
+    let comment = Start::Outsiders(OutsiderStart::Comment);
+    let opened = Warning::OutsidersStart(BTreeSet::from([OutsiderStart::Comment]));
+    assert_eq!(
+        judged(workflow(&[comment, pulled.clone()], &[job("test")])),
+        (vec![at(None, opened)], Vec::new())
+    );
     for starts in [[pushed, PULL], [push(BranchFilter::Every), pulled]] {
         assert_eq!(
             judged(workflow(&starts, &reading)),
@@ -171,10 +194,10 @@ fn a_checkout_that_is_worked_out_is_said_as_not_judged_where_outsiders_can_start
 
 /// A job that calls another workflow is said as not judged for what that one does, wherever a branch or an outsider may start it.
 ///
-/// Scenario: a workflow with two jobs, one of which calls another workflow, started by a pull request, by an outsider's issue, by a push to branches that did not read, and by a push to `main` alone.
+/// Scenario: a workflow with two jobs, one of which calls another workflow, started by a pull request, by a push and by a pull request that are each narrowed by files, by an outsider's issue, by a push to branches that did not read, and by a push to `main` alone.
 ///
 /// Expected behavior:
-/// - by each of the first three, the job that calls is said, and the other is not;
+/// - by each of the first five, the job that calls is said, and the other is not;
 /// - by the last, nothing is.
 #[test]
 fn what_a_called_workflow_does_is_said_as_not_judged() {
@@ -189,6 +212,8 @@ fn what_a_called_workflow_does_is_said_as_not_judged() {
 
     for start in [
         PULL,
+        Start::Push(BranchFilter::Every, FileFilter::Narrowed),
+        Start::Pull(FileFilter::Narrowed),
         Start::Outsiders(OutsiderStart::Issue),
         push(BranchFilter::Unread),
     ] {

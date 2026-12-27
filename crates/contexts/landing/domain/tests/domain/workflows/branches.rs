@@ -160,7 +160,7 @@ fn a_list_that_only_takes_away_is_not_judged() {
 
 /// What the forge leaves open of a pattern is judged only for a branch on which it makes no difference: whether `**/` stands for no folder too, and whether letters are told apart by their case.
 ///
-/// Scenario: `**/mend`, `robots/**/mend`, `**/**`, `robots**/door` and `[a-z]**/x` against a branch with a folder at that place and one with none; `Robots/*` and `[A-Z]end` against a branch in the same letters of the other case, against one in the same case, and against one of other letters; `[a-z]end` against a branch that opens with a letter in upper case; and, with either in the pattern and the other in the branch, `ẞ` and `ß`, a letter outside ASCII in its two cases, `i` and `İ`, and `S` and `ß`, of which the second has the first in a case that is more than one character, and `ϴ` and `ϑ`, which only a third letter joins; `[a-z]` against `ſ`, `ı`, `ß` and `İ`, and `[A-Z]` against `ſ`, `ı`, `ß` and the sign of the kelvin, each of which has a letter of the brackets for one of its cases, or for a case of that; both, and `[0-9]`, against letters and a digit with none there; and `SS` against `ß`.
+/// Scenario: `**/mend`, `robots/**/mend`, `**/**`, `robots**/door` and `[a-z]**/x` against a branch with a folder at that place and one with none; `Robots/*` and `[A-Z]end` against a branch in the same letters of the other case, against one in the same case, and against one of other letters; `[a-z]end` against a branch that opens with a letter in upper case; and, with either in the pattern and the other in the branch, `ẞ` and `ß`, a letter outside ASCII in its two cases, `i` and `İ`, and `S` and `ß`, and `N` in the pattern and `ŉ` in the branch, of which the second has the first in a case that is more than one character, as its first or, of `ŉ`, as its last, and `ϴ` and `ϑ`, which only a third letter joins; `[a-z]` against `ſ`, `ı`, `ß` and `İ`, and `[A-Z]` against `ſ`, `ı`, `ß` and the sign of the kelvin, each of which has a letter of the brackets for one of its cases, or for a case of that; both, and `[0-9]`, against letters and a digit with none there; and `SS` against `ß`.
 ///
 /// Expected behavior:
 /// - with a folder, `**/` lets the branch in, wherever in the pattern it stands, and with none it is not judged;
@@ -198,6 +198,7 @@ fn what_the_forge_leaves_open_is_not_judged_where_it_matters() {
         ("İ", "i", NotJudged),
         ("S", "ß", NotJudged),
         ("ß", "S", NotJudged),
+        ("N", "ŉ", NotJudged),
         ("ß", "é", NotReached),
         ("ϴ", "ϑ", NotJudged),
         ("ϑ", "ϴ", NotJudged),
