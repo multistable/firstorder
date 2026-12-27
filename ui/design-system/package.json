@@ -1,0 +1,11 @@
+{
+  "name": "firstorder-design-system",
+  "private": true,
+  "description": "firstorder's design system, kinegraph's adapted (ORIGIN.md), as a page reads it: the page's stylesheet and the list of the kit's parts, which `pnpm --dir ui run gen` writes.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./page.css": "./page/firstorder.css",
+    "./parts.json": "./page/parts.json"
+  }
+}
