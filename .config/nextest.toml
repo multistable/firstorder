@@ -34,7 +34,7 @@ slow-timeout = { period = "30s", terminate-after = 1 }
 # which writes a thousand files to the disk, and starts a server once or twice. None waits
 # on real time.
 [[profile.default.overrides]]
-filter = "binary_id(=firstorder::postgres)"
+filter = "binary_id(=firstorder::postgres) and not test(/^unasked::/)"
 slow-timeout = { period = "60s", terminate-after = 1 }
 
 # The two tests that run two organisations' commands together and then each alone: each
