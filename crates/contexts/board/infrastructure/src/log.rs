@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a unit writes its lines: under its organisation's head, each with the organisation's next `seq`, its card's next revision, the unit's time, a salt of its own, the digest of the line before it and its own digest, and with each card's row, each board's next number and each card's links moved on, all in the unit's organisation.
+//! How a unit writes its lines: under its organisation's head, each with the organisation's next `seq`, its card's next revision where it names one, the unit's time, a salt of its own, the digest of the line before it and its own digest, and with each card's row, each board's next number and each card's links moved on, all in the unit's organisation.
 
 mod salts;
 
@@ -23,7 +23,7 @@ pub(crate) use salts::Salts;
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the time was read, for a line on a card that the unit did not name by its lock, for a card created without its board's lock, for a line other than a card's creation on a card that the store does not hold, or for a line that has no canonical text; [`Failure::Raced`] where another unit kept a card of the same id first; [`Failure::Corrupt`] for a number past its bound, where the log lacks the line that its head says is its last, or where the system gives no random bytes; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the time was read, for a line on a card that the unit did not name by its lock, for a card created without its board's lock, for a line other than a card's creation on a card that the store does not hold, for a card's creation or a change of its links that names no card, or for a line that has no canonical text; [`Failure::Raced`] where another unit kept a card of the same id first; [`Failure::Corrupt`] for a number past its bound, where the log lacks the line that its head says is its last, or where the system gives no random bytes; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn append(
     mut unit: Transaction,
     org: &str,
@@ -41,21 +41,22 @@ pub(crate) async fn append(
     let mut created: BTreeMap<BoardId, u32> = BTreeMap::new();
     let mut entries = Vec::with_capacity(lines.len());
     for (line, seq) in lines.iter().zip(first..) {
-        let revision = if let Some(card) = creation(&line.event) {
-            keep_card(&mut unit, org, line.card, &card.board, card.number).await?;
-            let count = created.entry(card.board.clone()).or_default();
-            *count = count.saturating_add(1);
-            NonZeroU32::MIN
+        let spot = if let Some(card) = line.card {
+            let revision = if let Some(made) = creation(&line.event) {
+                keep_card(&mut unit, org, card, &made.board, made.number).await?;
+                let count = created.entry(made.board.clone()).or_default();
+                *count = count.saturating_add(1);
+                NonZeroU32::MIN
+            } else {
+                let last = revisions.get(&card).copied();
+                next_revision(&mut unit, org, card, last).await?
+            };
+            revisions.insert(card, revision);
+            Some(Spot { card, revision })
         } else {
-            let last = revisions.get(&line.card).copied();
-            next_revision(&mut unit, org, line, last).await?
+            None
         };
-        revisions.insert(line.card, revision);
         let seq = Seq::new(seq.unsigned_abs()).ok_or_else(|| past_seq(seq))?;
-        let spot = Some(Spot {
-            card: line.card,
-            revision,
-        });
         let kept = KeptLine {
             organisation: &organisation,
             seq,
@@ -100,13 +101,21 @@ pub(crate) async fn append(
     Ok((unit, entries))
 }
 
-/// Refuses `lines` where the unit has not read its time, has not named one of their cards by its lock, or creates a card without its board's lock.
+/// Refuses `lines` where the unit has not read its time, has not named one of their cards by its lock, or creates a card without its board's lock, or where a line that creates a card, or changes a card's links, names no card.
 fn named(unit: &Transaction, lines: &[Line]) -> Result<(), Failure> {
     if !unit.taken(TIME, &[]) {
         return Err(Failure::Misused("`append` came before the time was read."));
     }
     for line in lines {
-        if !unit.taken(CARD, &steps::card(line.card)) {
+        let Some(card) = line.card else {
+            if creation(&line.event).is_some() || links::changes(&line.event) {
+                return Err(Failure::Misused(
+                    "`append` created a card, or changed a card's links, by a line that names no card.",
+                ));
+            }
+            continue;
+        };
+        if !unit.taken(CARD, &steps::card(card)) {
             return Err(Failure::Misused(
                 "`append` wrote a line on a card that the unit did not name by `lock`.",
             ));
@@ -190,11 +199,11 @@ async fn keep_card(
     .map_err(|error| raced_on(pg::Failure::of(&error), Some(CARD_ID)))
 }
 
-/// Returns the revision of `line`'s card after it: one past `last`, its revision after the unit's last line on it, or else past the revision that its row in the organisation `org` keeps.
+/// Returns the revision of `card` after its next line: one past `last`, its revision after the unit's last line on it, or else past the revision that its row in the organisation `org` keeps.
 async fn next_revision(
     unit: &mut Transaction,
     org: &str,
-    line: &Line,
+    card: CardId,
     last: Option<NonZeroU32>,
 ) -> Result<NonZeroU32, Failure> {
     let last = match last {
@@ -202,7 +211,7 @@ async fn next_revision(
         None => sqlx::query_scalar!(
             "SELECT revision FROM cards WHERE org = $1 AND id = $2",
             org,
-            line.card.as_uuid()
+            card.as_uuid()
         )
         .fetch_optional(unit.connection())
         .await
@@ -213,8 +222,7 @@ async fn next_revision(
     };
     last.checked_add(1).and_then(number).ok_or_else(|| {
         Failure::Corrupt(format!(
-            "The card `{}`'s revision would pass {}.",
-            line.card,
+            "The card `{card}`'s revision would pass {}.",
             u32::MAX
         ))
     })

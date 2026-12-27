@@ -229,16 +229,20 @@ impl Both {
         Moving(calls)
     }
 
-    /// Has an engine with no lease beat at `seconds`, and kills it at `stop`: its beat is dropped there, with every unit that it holds. Returns the last call that it made, or none where its beat ended before the stop.
-    async fn killed(&self, seconds: u32, stop: Stop) -> Option<&'static str> {
+    /// Has an engine with no lease beat at `seconds`, and kills it at `stop`: its beat is dropped there, with every unit that it holds. Waits until `card`, the one that it works on, is free of its lock, and returns the last call that it made, or none where its beat ended before the stop.
+    async fn killed(&self, seconds: u32, card: CardId, stop: Stop) -> Option<&'static str> {
         let stall = Stall::at(stop);
         let engine = self.stalled(seconds, &stall);
         let (mine, rest, rotation) = (&mut None, &mut None, &mut Rotation::default());
-        tokio::select! {
+        let last = tokio::select! {
             biased;
             () = stall.reached() => stall.calls().pop(),
             _ = beat(&engine, mine, rest, rotation) => None,
-        }
+        };
+        // This unit's lock waits for the dead engine's rollback. The unit is finished, and not dropped, since a dropped one is rolled back later, by a task of the driver's.
+        let free = self.locked(seconds, &[card]).await;
+        self.board(seconds).finish(free).await.unwrap();
+        last
     }
 
     /// Has an engine, whose lease is numbered `mine` or that has none, beat at `seconds`, freezes it at `stop`, lets it go once `meanwhile` has ended, waits for the end of its beat, and returns what `meanwhile` answered. What the beat answers is not asked: the test reads what was kept.

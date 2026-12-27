@@ -250,6 +250,11 @@ impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
         self.stall.through("fence", acting).await
     }
 
+    async fn make_place(&self, unit: S::Unit) -> Result<S::Unit, Flow> {
+        let acting = self.store.make_place(unit);
+        self.stall.through("make_place", acting).await
+    }
+
     async fn place(&self, unit: S::Unit) -> Result<(S::Unit, Option<Seq>), Flow> {
         self.stall.through("place", self.store.place(unit)).await
     }

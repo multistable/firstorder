@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the organisations: their ids, as the table's domain takes them, are the ids that an organisation's type takes, each a key of a database; and a member's row is reached in its organisation's transactions alone.
+//! What only Postgres shows of the organisations: their ids, as the table's domain takes them, are the ids that an organisation's type takes, each a key of a database; and a member's row is reached in its organisation's transactions alone; and the organisations are read across all of them, by their ids.
 
 use std::borrow::Cow;
 
 use access_ports::suite::{Stores, actor, email};
 use access_ports::{Organisation, Store};
-use firstorder_access_infrastructure::bound;
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
+use firstorder_access_infrastructure::{bound, organisations};
 use pg::{Key, TestDatabase};
 use wire::access::OrganisationId;
 use wire::board::ActorId;
@@ -140,5 +140,43 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
             .and_then(sqlx::error::DatabaseError::code)
             .as_deref(),
         Some("42501")
+    );
+}
+
+/// The organisations of a database are read by their ids, a run of them at a time, each with when it was made and, where it was, removed.
+///
+/// Scenario: `beta`, `a-1`, `a1` and `acme` are made, in that order, and `acme` is marked removed; the first three are read, then those after the last of them, and then those after `beta-1`, an id that none has.
+///
+/// Expected behavior:
+/// - the three are `a-1`, `a1` and `acme`, in the order of their bytes; after `acme` is `beta` alone; and after `beta-1`, none;
+/// - `acme` alone was removed, at the time at which it was made.
+#[tokio::test]
+async fn the_organisations_are_read_by_their_ids_a_run_at_a_time() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    for (n, id) in (1..).zip(["beta", "a-1", "a1", "acme"]) {
+        made(&empty, id, "grace@example.com", n).await;
+    }
+    let mut removing = empty.database().begin().await.unwrap();
+    sqlx::raw_sql("UPDATE organisations SET removed = made WHERE id = 'acme'")
+        .execute(removing.connection())
+        .await
+        .unwrap();
+    removing.finish().await.unwrap();
+
+    let id = |text: &str| -> OrganisationId { text.parse().unwrap() };
+    let first = organisations(empty.database(), None, 3).await.unwrap();
+    let rest = organisations(empty.database(), Some(&id("acme")), 3).await;
+    let none = organisations(empty.database(), Some(&id("beta-1")), 3).await;
+    empty.remove().await.unwrap();
+
+    let ids: Vec<&str> = first.iter().map(|kept| kept.id.as_str()).collect();
+    assert_eq!(ids, ["a-1", "a1", "acme"]);
+    let rest: Vec<OrganisationId> = rest.unwrap().into_iter().map(|kept| kept.id).collect();
+    assert_eq!(rest, [id("beta")]);
+    assert_eq!(none, Ok(Vec::new()));
+    let removed = first.iter().map(|kept| kept.removed);
+    assert_eq!(
+        removed.collect::<Vec<_>>(),
+        [None, None, Some(first[2].made)]
     );
 }

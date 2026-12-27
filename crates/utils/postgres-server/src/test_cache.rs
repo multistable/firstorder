@@ -22,10 +22,14 @@ impl TestCache {
     ///
     /// The machine's error where the folder cannot be made.
     pub fn new() -> io::Result<Self> {
-        let root = std::env::temp_dir().join(format!(
+        Self::at(std::env::temp_dir().join(format!(
             "firstorder-postgres-server-{}",
             Uuid::new_v4().simple()
-        ));
+        )))
+    }
+
+    /// Makes a new empty folder at `root`, where nothing stands.
+    pub(crate) fn at(root: PathBuf) -> io::Result<Self> {
         fs::create_dir(&root)?;
         Ok(Self { root })
     }

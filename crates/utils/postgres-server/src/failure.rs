@@ -74,7 +74,7 @@ impl NotUnpacked {
 }
 
 /// Returns what `error` says, and then what each error under it says, since the reader of an archive names the file in the first and the cause in the next.
-fn said(error: &io::Error) -> String {
+pub(crate) fn said(error: &io::Error) -> String {
     let mut words = error.to_string();
     let mut under = error.source();
     while let Some(cause) = under {
