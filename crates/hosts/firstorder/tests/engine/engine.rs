@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases, holding the lease and following the log here, advancing a card in `advance`, keeping pools and a pause in `pools`, and working in every organisation in `organisations`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
+//! The flow's use cases, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, and those of an organisation's pools and its pause in `pools`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
 mod locks;
@@ -61,7 +61,7 @@ impl Both {
         self.next = 1;
     }
 
-    /// Returns the database bound to the organisation, as the migrations' database role takes it, as which every store here runs: a test here keeps policies and cards, which the platform's may not, and calls the flow's store, which the callers' may not.
+    /// Returns the database bound to the organisation, as the migrations' database role takes it, as which every store here runs: a test here keeps policies and cards, which the platform's may not, and fences units for the engine's lease, which the callers' may not.
     fn bound(&self) -> Bound {
         bound_to(self.empty.database().clone(), &self.organisation)
     }

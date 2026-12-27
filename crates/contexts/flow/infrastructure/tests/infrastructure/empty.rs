@@ -28,7 +28,7 @@ pub(crate) struct Empty {
 }
 
 impl Empty {
-    /// Makes an empty database on the tests' server, whose units wait and sit idle as [`TestDatabase::TIMEOUTS`] says, runs the flow's migrations on it as the migrations' database role, told the two database roles, and runs the store as the platform's database role: named, since the engine alone is designed to call the flow's store, and the default of [`StoreDatabase`] is the callers'.
+    /// Makes an empty database on the tests' server, whose units wait and sit idle as [`TestDatabase::TIMEOUTS`] says, runs the flow's migrations on it as the migrations' database role, told the two database roles, and runs the store as the platform's database role: named, since the engine alone is designed to call the store and its cell's side, and the default of [`StoreDatabase`] is the callers'.
     pub(crate) async fn create() -> Result<Self, Unmade<Failure>> {
         Self::create_as(DatabaseRole::Platform).await
     }

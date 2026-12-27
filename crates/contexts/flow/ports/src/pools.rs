@@ -27,7 +27,7 @@ pub trait Pools: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after the lock of a pool of a greater id, or after any lock or time that comes after the pools'; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] after the lock of a pool of a greater id, or after any lock or time that comes after the pools'; [`Failure::Corrupt`] where the organisation's row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_pool(
         &self,
         unit: Self::Unit,

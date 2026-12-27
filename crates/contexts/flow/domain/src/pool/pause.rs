@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An organisation's pause: a person's word that no pool of it is handed an attempt.
+//! An organisation's pause: a person's word that the whole organisation's work stops. It is kept here, and nothing obeys it yet.
 
 use wire::Time;
 use wire::board::ActorId;
