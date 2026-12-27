@@ -143,12 +143,12 @@ pub async fn a_pause_is_kept_whole_until_it_is_resumed<S: Stores>(stores: &S) {
     assert_eq!(read, [None, stands.clone(), stands.clone(), stands, None]);
 }
 
-/// A unit that locks a pool, or the organisation's row, that another holds waits until the other ends, then reads what it kept; and of two units that make a pool of one id at once, the second waits for the first, and makes none.
+/// A unit that locks a pool, or the organisation's row, that another holds waits until the other ends, though the other has changed nothing of it yet, then reads what it kept; and of two units that make a pool of one id at once, the second waits for the first, and makes none.
 ///
-/// Scenario: a unit at 1 s keeps the pool `main` and does not end; a unit at 2 s is asked to keep a pool `main`, and the first is kept once it waits. A unit at 3 s keeps the runner `one` as `main`'s active one; a unit at 4 s locks `main`, and the first is kept once it waits. A unit at 5 s keeps a pause; a unit at 6 s locks the organisation's row, and the first is kept once it waits.
+/// Scenario: a unit at 1 s keeps the pool `main` and does not end; a unit at 2 s is asked to keep a pool `main`, and the first is kept once it waits. A unit at 3 s locks `main`, and changes nothing; a unit at 4 s locks `main`, and once it waits, the first keeps the runner `one` as the active one, and is kept. A unit at 5 s locks the organisation's row, which stands since `main` was made, and changes nothing; a unit at 6 s locks it, and once it waits, the first keeps a pause, and is kept.
 ///
 /// Expected behavior:
-/// - each second unit waits, which the store's tests see;
+/// - each second unit waits, which the store's tests see: the last two for the first's lock alone, since it has written nothing that a second unit could wait for;
 /// - the second `main` is answered as none, the lock of the pool reads `one` as active, and that of the organisation's row the pause.
 ///
 /// # Panics
@@ -160,20 +160,18 @@ pub async fn a_second_unit_waits_for_the_pools_locks<S: Stores>(stores: &S) {
     let making = stores.begin(at(1, 0)).await;
     let making = sure(pools.keep_pool(making, &main).await, "keep_pool");
     let second = stores.begin(at(2, 0)).await;
-    let made = freed(
-        stores,
-        other.keep_pool(second, &main),
-        sure(making.ok_or("kept already"), "main"),
-    );
+    let made = freed(stores, other.keep_pool(second, &main), async {
+        sure(making.ok_or("kept already"), "main")
+    });
     let made = sure(made.await, "keep_pool").is_some();
 
     let unit = stores.begin(at(3, 0)).await;
     let (unit, _) = sure(pools.lock_pool(unit, &id).await, "lock_pool");
     let one = runner("one", "a");
-    let registering = sure(
-        pools.keep_active(unit, &id, &one, at(3, 0)).await,
-        "keep_active",
-    );
+    let registering = async {
+        let kept = pools.keep_active(unit, &id, &one, at(3, 0)).await;
+        sure(kept, "keep_active")
+    };
     let second = stores.begin(at(4, 0)).await;
     let locked = freed(stores, other.lock_pool(second, &id), registering).await;
     let (unit, pool) = sure(locked, "lock_pool");
@@ -182,7 +180,7 @@ pub async fn a_second_unit_waits_for_the_pools_locks<S: Stores>(stores: &S) {
     let unit = stores.begin(at(5, 0)).await;
     let (unit, _) = sure(pools.lock_organisation(unit).await, "lock_organisation");
     let pause = a_pause();
-    let pausing = sure(pools.keep_pause(unit, Some(&pause)).await, "keep_pause");
+    let pausing = async { sure(pools.keep_pause(unit, Some(&pause)).await, "keep_pause") };
     let second = stores.begin(at(6, 0)).await;
     let locked = freed(stores, other.lock_organisation(second), pausing).await;
     let (_, standing) = sure(locked, "lock_organisation");
@@ -193,16 +191,16 @@ pub async fn a_second_unit_waits_for_the_pools_locks<S: Stores>(stores: &S) {
     assert_eq!(standing, Some(pause));
 }
 
-/// Runs `call`, whose unit waits for a lock that `holding` has, keeps `holding` once it waits, and returns what `call` answered.
-async fn freed<S: Stores, C: Future>(
+/// Runs `call`, whose unit waits for a lock that another holds, lets `holding` write what the other has left to write once it waits, keeps the unit that `holding` gives back, and returns what `call` answered.
+async fn freed<S: Stores, C: Future, H: Future<Output = <S::Store as Store>::Unit>>(
     stores: &S,
     call: C,
-    holding: <S::Store as Store>::Unit,
+    holding: H,
 ) -> C::Output {
     let (answered, ()) = stores
         .both(call, async {
             stores.waiting().await;
-            stores.finish(holding).await;
+            stores.finish(holding.await).await;
         })
         .await;
     answered
