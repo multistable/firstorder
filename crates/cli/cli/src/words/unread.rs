@@ -12,14 +12,18 @@ pub(crate) enum Unread {
     NotText,
     /// The line gives this many words by place, and the form takes fewer or more.
     Places(usize),
-    /// A word that opens with `--` is none of the form's flags.
+    /// The words that should name a command are a group's: these, which are the program's own.
+    Group(String),
+    /// The words that should name a command name none: the commands closest to them, best first; none where none is close.
+    NoSuchCommand(Vec<&'static str>),
+    /// A word that opens with `--` is none of the form's flags, nor `--help`.
     NoSuchFlag {
         /// The word, as given, up to the first character that is no lower-case letter and no `-`: the flag's name, and never a value that such a character joins to it. A value that nothing, a lower-case letter or `-` joins to it cannot be told from the name, and is said back.
         given: String,
-        /// The form's flags that are closest to it, best first; none where none is close.
+        /// The form's flags, and `--help`, that are closest to it, best first; none where none is close.
         closest: Vec<&'static str>,
     },
-    /// A flag of the form is given a value in one word with it, whatever parts the two or nothing, where the form takes its value as the next word, or takes it alone.
+    /// A flag of the form is given a value in one word with it, whatever parts the two or nothing, where the form takes its value as the next word, or takes it alone; or `--help` is, which every form takes alone.
     Joined {
         /// The flag, by its name.
         flag: &'static str,
@@ -46,9 +50,9 @@ pub(crate) enum Unread {
     },
     /// A flag that the form requires is not given.
     Missing(&'static str),
-    /// Neither flag of the form's pair is given.
+    /// Neither flag of the form's either is given.
     Neither(Either),
-    /// Both flags of the form's pair are given.
+    /// Both flags of the form's either are given.
     Both(Either),
 }
 
@@ -60,6 +64,12 @@ impl Unread {
             Self::Places(count) => format!(
                 "This line gives `{command}` {count} words by place, a number that it does not take."
             ),
+            Self::Group(group) => format!(
+                "`{group}` is a group of commands, and `{command}` takes the words of one command."
+            ),
+            Self::NoSuchCommand(_) => {
+                format!("This line gives `{command}` words that name no command.")
+            }
             Self::NoSuchFlag { given, closest: _ } => {
                 format!("`{command}` takes no flag `{given}`.")
             }
@@ -106,6 +116,8 @@ impl Unread {
         let facts = match self {
             Self::NotText => Vec::new(),
             Self::Places(count) => vec![("places", Value::from(*count))],
+            Self::Group(group) => vec![("group", Value::from(group.as_str()))],
+            Self::NoSuchCommand(closest) => vec![("closest", Value::from(closest.clone()))],
             Self::NoSuchFlag { given, closest } => vec![
                 ("flag", Value::from(given.as_str())),
                 ("closest", Value::from(closest.clone())),

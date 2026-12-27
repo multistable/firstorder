@@ -3,11 +3,11 @@
 
 use client::Read;
 use wire::board::{CommentId, Committed, Move, Role};
-use wire::{Envelope, Level};
+use wire::{Effect, Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
 use crate::card::{EXPECTED, Made, Sending, Unsent, roles, unread};
-use crate::commands::{Command, Effect};
+use crate::commands::Command;
 use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread};
 
 /// A card moved to a role, on the server.
