@@ -2,10 +2,10 @@
 //! What a runner's `claim` says: who calls, and what its pool holds, read again for each call.
 
 use firstorder_runner::Outcome;
-use firstorder_runner::testing::{Call, Fault, LauncherInMemory, ProgramOfAPool};
+use firstorder_runner::testing::{Act, Call, Fault, LauncherInMemory, ProgramOfAPool};
 use wire::flow::{AttemptRef, ClaimCall};
 
-use crate::made::{attempt, claim, last_time, runner};
+use crate::made::{attempt, claim, last_time, returns, runner};
 
 /// Returns the `claim` of the tests' runner that says `attempts`.
 pub(crate) fn saying(attempts: Option<Vec<AttemptRef>>) -> Call {
@@ -75,6 +75,38 @@ fn a_pool_not_read_whole_sends_no_list() {
         [saying(None), saying(Some(vec![attempt(1)]))]
     );
     assert_eq!(launcher.acts().len(), 1);
+}
+
+/// Where what the pool holds could not be read, no claim is started, since an attempt that the program no longer has may run there unnamed: the claim is handed out again.
+///
+/// Scenario: card 1's attempt is offered to a runner that cannot read what its pool holds; it goes round, and then can read it, and goes round again.
+///
+/// Expected behavior:
+/// - the first round says why the pool was not read, starts nothing and returns nothing;
+/// - the second starts card 1's attempt.
+#[test]
+fn a_pool_not_read_starts_nothing_until_it_is() {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    launcher.fail_at(vec![Fault::Reading]);
+
+    let unread = runner().round(&program, &launcher, last_time);
+    let done_unread = launcher.acts();
+    launcher.fail_at(Vec::new());
+    let read = runner().round(&program, &launcher, last_time);
+
+    assert_eq!(
+        unread,
+        Outcome {
+            unlisted: Some(Fault::Reading.failure()),
+            ..Outcome::default()
+        }
+    );
+    assert_eq!(done_unread, []);
+    assert_eq!(read, Outcome::default());
+    assert_eq!(launcher.acts(), [Act::Started(claim(1))]);
+    assert_eq!(returns(&program), []);
 }
 
 /// A runner keeps nothing between two calls: another one, on the same pool, makes the same next call.

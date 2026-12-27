@@ -32,7 +32,7 @@ pub struct Runner {
 /// What one round came to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
-    /// Why the `claim` did not say what the pool holds. None where it did.
+    /// Why the `claim` did not say what the pool holds, and then nothing was started: each claim that was handed out is handed out again, since no call lists it. None where it did.
     pub unlisted: Option<LauncherFailure>,
     /// Each removal that failed, in order. Where one of them was of an attempt that was stopped or lapsed, nothing was started: each claim that was handed out is handed out again, since no call lists it.
     pub unremoved: Vec<Unremoved>,
@@ -104,7 +104,7 @@ pub struct Unremoved {
 }
 
 impl Runner {
-    /// Goes round once: it reads what the pool holds, returns each attempt that was lost and removes it, makes one `claim`, and acts on the answer before it returns. The `claim` says every attempt that `launcher` holds, or none of them where they could not all be read, and then none is returned or removed as ended either. `now` gives the time, and is asked as each claim is to be started, since to wait for the answer and to remove what was stopped each take time.
+    /// Goes round once: it reads what the pool holds, returns each attempt that was lost and removes it, makes one `claim`, and acts on the answer before it returns. The `claim` says every attempt that `launcher` holds, or none of them where they could not all be read, and then none is returned or removed as ended, and no claim is started: an attempt that the program no longer has may run in the pool still, unnamed, and one of the claims may be the next of its turn. `now` gives the time, and is asked as each claim is to be started, since to wait for the answer and to remove what was stopped each take time.
     ///
     /// A call that is answered to retire, or that brings no answer to act on, ends the round there. The next one begins from what the pool holds, so nothing that a round left undone is lost.
     #[must_use]
@@ -218,7 +218,7 @@ impl Runner {
         }
     }
 
-    /// Acts on what the pool was handed, in the one order. Each attempt of `ended`, which had ended before the call that named it, is removed: the program knows by that call that the pool had it, and never hands it out again. Then every attempt that was stopped or lapsed is removed, and only once each is gone is any claim started, since an attempt that still runs may be of a turn that one of them goes on with. Each is started at the time that `now` gives then.
+    /// Acts on what the pool was handed, in the one order. Each attempt of `ended`, which had ended before the call that named it, is removed: the program knows by that call that the pool had it, and never hands it out again. Then every attempt that was stopped or lapsed is removed, and only once each is gone is any claim started, since an attempt that still runs may be of a turn that one of them goes on with. None is started either where the call did not say what the pool holds, since the program could not say then which of it to remove. Each is started at the time that `now` gives then.
     fn act(
         &self,
         claims: &Claims,
@@ -235,7 +235,7 @@ impl Runner {
         for attempt in asked {
             all_gone &= remove(attempt, launcher, &mut outcome.unremoved);
         }
-        if !all_gone {
+        if !all_gone || outcome.unlisted.is_some() {
             return;
         }
         for claim in &claims.claims {

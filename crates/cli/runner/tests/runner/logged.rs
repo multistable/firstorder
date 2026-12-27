@@ -93,24 +93,28 @@ fn an_attempt_that_cannot_be_removed_is_one_error_line_however_often_it_is_tried
     assert_eq!(lines, [line(1), line(2)]);
 }
 
-/// What the next round tries again is a log line at `warn` each time, by its code, and never by what a launcher said.
+/// What else went wrong is a log line at `warn` each time, by its code where it has one, and never by what a launcher said.
 ///
-/// Scenario: a runner registers, which nothing answers, and registers again; it goes round, and its `claim` is lost; and it goes round twice more, where what its pool holds cannot be read, and card 1's attempt, which is offered, cannot be started.
+/// Scenario: a runner registers, which nothing answers, and registers again; it goes round, and its `claim` is lost; and it goes round twice more, where what its pool holds cannot be read. Another, of a pool of its own, registers and goes round, and card 1's attempt, which is offered, cannot be started.
 ///
 /// Expected behavior:
 /// - each call that nothing answered is a line, `away`;
 /// - each pool that could not be read is a line;
 /// - the attempt that was not started is a line, with its code, `launcher_failed`.
 #[test]
-fn what_the_next_round_tries_again_is_a_warning_each_time() {
+fn what_else_went_wrong_is_a_warning_each_time() {
     let program = ProgramOfAPool::new(runner().id);
     let launcher = LauncherInMemory::default();
-    program.offer(claim(1));
-    launcher.fail_at(vec![Fault::Reading, Fault::Starting(attempt(1))]);
+    launcher.fail_at(vec![Fault::Reading]);
     let lost = Play::Return(Err(Unanswered::Away));
     program.play(vec![lost.clone(), Play::Answer, lost]);
 
-    let lines = lines_of(&program, &launcher, 4);
+    let mut lines = lines_of(&program, &launcher, 4);
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    launcher.fail_at(vec![Fault::Starting(attempt(1))]);
+    lines.extend(lines_of(&program, &launcher, 1));
 
     let line = |event: &str| {
         json!({
@@ -142,8 +146,8 @@ fn what_the_next_round_tries_again_is_a_warning_each_time() {
             unread.clone(),
             away,
             unread.clone(),
-            unstarted,
             unread,
+            unstarted,
         ]
     );
 }
