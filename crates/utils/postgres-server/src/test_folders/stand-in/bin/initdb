@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # A stand-in for Postgres's `initdb`, for the tests of a server's start, which link this
 # build into a test's own folder, `<root>/cache/<build>/bin/`. It writes its words and its
-# environment there, makes the folder that it is asked for, and refuses one that stands. It
-# fails halfway where the file `<root>/told` says so.
+# environment there, and its name through its standard input, which is the lock's file. It
+# makes the folder that it is asked for, and refuses one that stands. It fails halfway where
+# the file `<root>/told` says so.
 #
 # It is a file of the repository, and no test writes it: on Linux, a file that a thread
 # writes and then runs is refused as a program ("Text file busy") where another thread of
@@ -12,6 +13,8 @@ root=${0%/cache/*}
 printf '%s\n' "$@" > "$root/initdb.words"
 /usr/bin/env > "$root/initdb.environment"
 echo initdb >> "$root/ran"
+echo initdb >&0
+read -r told < "$root/told"
 
 cluster=${1#--pgdata=}
 if [ -e "$cluster" ]; then
@@ -19,7 +22,7 @@ if [ -e "$cluster" ]; then
     exit 1
 fi
 mkdir "$cluster"
-if [ "$(cat "$root/told")" = "initdb fails" ]; then
+if [ "$told" = "initdb fails" ]; then
     echo half > "$cluster/half"
     echo "no space is left" >&2
     exit 1

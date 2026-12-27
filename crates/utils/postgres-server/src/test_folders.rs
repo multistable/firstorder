@@ -25,7 +25,7 @@ const OF_THE_SHELL: [&str; 4] = ["OLDPWD=", "PWD=", "SHLVL=", "_="];
 
 /// The folders of one test's server, `cache`, `data` and `socket`, under a folder of the test's own in `/tmp`, whose path is short enough for a socket on every system. It is removed with all that it holds when the value drops.
 ///
-/// The stand-ins write in the test's folder: a line of `ran` for each thing that they do, and the words and the variables that each was given. The file `told` there says how they fail, where a test asks for it.
+/// The stand-ins write in the test's folder: a line of `ran` for each thing that they do, and the words and the variables that each was given. The file `told` there says how they fail, or `say the group`, at which the server writes down its process group too.
 #[derive(Debug)]
 pub struct TestFolders {
     /// The test's folder.

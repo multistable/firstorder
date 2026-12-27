@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # A stand-in for Postgres's server, for the tests of a server's start and end, which link
 # this build into a test's own folder, `<root>/cache/<build>/bin/`. It says a version; or it
-# writes its words, its environment and its process group there, names itself in the
-# cluster's `postmaster.pid`, says that it is ready, and waits for a signal, whose name it
-# writes down. The file `<root>/told` says how it fails. It ends by itself after half a
-# minute, so that a test which was ended leaves nothing running.
+# writes its words and its environment there, names itself in the cluster's
+# `postmaster.pid`, says that it is ready, and waits for a signal, whose name it writes
+# down. The file `<root>/told` says how it fails, or that it writes its process group too.
+# It ends by itself after half a minute, so that a test which was ended leaves nothing
+# running.
 #
 # It is a file of the repository, and no test writes it, as `initdb` beside it says.
 root=${0%/cache/*}
-told=$(/bin/cat "$root/told")
+read -r told < "$root/told"
 
 if [ "$1" = --version ]; then
     echo version >> "$root/ran"
@@ -23,9 +24,12 @@ fi
 
 printf '%s\n' "$@" > "$root/postgres.words"
 /usr/bin/env > "$root/postgres.environment"
-/bin/ps -o pgid= -p $$ > "$root/postgres.group"
+if [ "$told" = "say the group" ]; then
+    /bin/ps -o pgid= -p $$ > "$root/postgres.group"
+fi
 echo "serves $$" >> "$root/ran"
 if [ "$told" = "the server ends" ]; then
+    echo "LOG:  starting PostgreSQL 17.11" >&2
     line=1
     while [ $line -le 25 ]; do
         echo "line $line" >&2

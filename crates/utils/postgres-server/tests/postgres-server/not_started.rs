@@ -37,6 +37,28 @@ fn a_data_folder_of_another_major_version_is_left_as_it_was() {
     assert_eq!(test.lines("ran").unwrap(), [""; 0]);
 }
 
+/// A cluster whose version cannot be read is taken neither for the pinned version's nor for none, and is left as it was.
+///
+/// Scenario: a cluster in which a folder stands in the place of the file that says the version; a start.
+///
+/// Expected behavior:
+/// - the refusal names the data folder, and what the machine said;
+/// - nothing in the folder is changed or added, and no program is started.
+#[test]
+fn a_cluster_whose_version_cannot_be_read_is_left_as_it_was() {
+    let test = TestFolders::new().unwrap();
+    test.make("data/pgdata/PG_VERSION").unwrap();
+    let before = test.data().unwrap();
+
+    let refused = test.start().unwrap_err();
+
+    let folder = test.folders().data.clone();
+    let why = "Is a directory (os error 21)".to_owned();
+    assert_eq!(refused, NotStarted::Folder { folder, why });
+    assert_eq!(test.data().unwrap(), before);
+    assert_eq!(test.lines("ran").unwrap(), [""; 0]);
+}
+
 /// Root is refused before anything is written or fetched.
 ///
 /// Scenario: a start by the user root, where the cache folder holds no build.
@@ -129,9 +151,10 @@ fn a_build_that_does_not_run_is_named_by_its_folder() {
 
 /// A server that ends before it is ready is answered with its last twenty lines.
 ///
-/// Scenario: a server that says 25 lines, `line 1` to `line 25`, and ends with the status 1.
+/// Scenario: a server that says `LOG:  starting PostgreSQL 17.11`, which is not yet that it is ready, then 25 lines, `line 1` to `line 25`, and ends with the status 1.
 ///
 /// Expected behavior:
+/// - the start is refused, and not made at the first line;
 /// - the refusal names the program and its status, and holds `line 6` to `line 25`;
 /// - the data folder is let go: a start whose server lives is made next.
 #[test]
@@ -202,6 +225,30 @@ fn a_data_folder_that_cannot_be_used_is_named() {
         test.start_in(&folders).unwrap_err(),
         NotStarted::Folder { folder, why }
     );
+}
+
+/// A socket folder that cannot be made is named, with what the machine said, and no server is started.
+///
+/// Scenario: a socket folder under a file.
+///
+/// Expected behavior:
+/// - the refusal names the socket folder, and not the data folder;
+/// - the cluster was made, and no server was started over it.
+#[test]
+fn a_socket_folder_that_cannot_be_made_is_named() {
+    let test = TestFolders::new().unwrap();
+    test.root().write("plain", b"").unwrap();
+    let folder = test.root().path().join("plain/socket");
+    let folders = Folders {
+        socket: folder.clone(),
+        ..test.folders().clone()
+    };
+
+    let refused = test.start_in(&folders).unwrap_err();
+
+    let why = "Not a directory (os error 20)".to_owned();
+    assert_eq!(refused, NotStarted::Folder { folder, why });
+    assert_eq!(test.lines("ran").unwrap(), ["version", "initdb"]);
 }
 
 /// Each reason is said to a person in full sentences, with the folder, the version or the program that it is about.

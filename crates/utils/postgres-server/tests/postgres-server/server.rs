@@ -9,8 +9,10 @@ use firstorder_postgres_server::{NotStarted, TestFolders};
 ///
 /// Expected behavior:
 /// - the build is asked for its version, then the cluster is made, then the server is started;
+/// - the program that makes the cluster holds the server's lock as its standard input, through which it writes its name;
 /// - the cluster is of UTF-8 text sorted by `C.UTF-8`, and lets in nobody by a port;
-/// - the server listens on no port, on a socket that this user alone may open, and is not told to leave out its writes to the disk;
+/// - the server is given its cluster by the whole path, with links resolved, listens on no port, on a socket that this user alone may open, and is not told to leave out its writes to the disk;
+/// - what it says goes to its standard error, from a warning up and in English, whatever the cluster's own files say;
 /// - each program has the variables that are stated for it and no other;
 /// - the data folder and the socket folder are open to this user alone;
 /// - the address names the socket folder, the user and the database, and no TLS.
@@ -28,6 +30,7 @@ fn a_first_start_makes_the_cluster_and_starts_its_server() {
         test.lines("ran").unwrap(),
         ["version", "initdb", &format!("serves {id}")]
     );
+    assert_eq!(test.lines("data/server.lock").unwrap(), ["initdb"]);
     assert_eq!(
         test.lines("initdb.words").unwrap(),
         [
@@ -55,9 +58,6 @@ fn a_first_start_makes_the_cluster_and_starts_its_server() {
             "listen_addresses=",
             "-c",
             "unix_socket_permissions=0700",
-        ]
-    );
-    assert_eq!(
             "-c",
             "logging_collector=off",
             "-c",
@@ -66,6 +66,9 @@ fn a_first_start_makes_the_cluster_and_starts_its_server() {
             "log_min_messages=warning",
             "-c",
             "lc_messages=C",
+        ]
+    );
+    assert_eq!(
         test.environment("initdb").unwrap(),
         ["LC_ALL=C", "PATH=/usr/bin:/bin", "TZ=UTC"]
     );
@@ -88,6 +91,7 @@ fn a_first_start_makes_the_cluster_and_starts_its_server() {
 #[test]
 fn a_server_is_ended_by_sigint_and_waited_for() {
     let test = TestFolders::new().unwrap();
+    test.root().write("told", b"say the group").unwrap();
     let server = test.start().unwrap();
     let id = test.lines("data/pgdata/postmaster.pid").unwrap().remove(0);
     assert_eq!(test.lines("postgres.group").unwrap(), [id.as_str()]);
