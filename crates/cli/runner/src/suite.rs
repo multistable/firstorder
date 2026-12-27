@@ -116,7 +116,7 @@ pub fn an_attempt_that_ended_is_held_until_its_removal(pool: &impl PoolUnderTest
     assert_holds(pool, &[]);
 }
 
-/// Of a start that failed the pool holds nothing, and nothing runs, so that the same claim can be started afterwards.
+/// Of an attempt that it did not hold, the pool holds nothing once its start failed, and nothing of it runs, so that the same claim can be started afterwards.
 ///
 /// Card 1's attempt cannot be started, and its claim is started; then it can be, and its claim is started again. The first start fails, the pool holds nothing, and nothing of the attempt runs; the second succeeds, the pool holds the attempt, and it runs.
 ///
@@ -163,7 +163,7 @@ pub fn the_list_is_every_attempt_held_or_a_failure(pool: &impl PoolUnderTest) {
 
 /// A pool that cannot all be read is never taken for one that holds nothing, nor for one that holds no more than the part that was read: a launcher starts no second run of an attempt that the pool may hold, and does not say of one that still runs that it is removed.
 ///
-/// Four attempts are started, the four with which [`the_list_is_every_attempt_held_or_a_failure`] sees the list fail, so that the fault shows here too, and a launcher that reads them apart reads a part of them. What the pool holds cannot all be read, and the claim of each is started again; the trait does not say whether that succeeds, and once the pool can be read, it holds the four, each once, one thing was started for each, and each runs. Then each in turn, the last started first, is removed while the pool cannot be read again. Where the removal succeeds, nothing of the attempt runs, and once the pool can be read, it holds the other three alone; the attempt is then started again, so that the next is removed from four too. Where it fails, the pool holds the four still.
+/// Four attempts are started, the four with which [`the_list_is_every_attempt_held_or_a_failure`] sees the list fail, so that the fault shows here too, and a launcher that reads them apart reads a part of them. What the pool holds cannot all be read, and the claim of each is started again; each of these starts may fail, and once the pool can be read, it holds the four, each once, one thing was started for each, and each runs. Then each in turn, the last started first, is removed while the pool cannot be read again. Where the removal succeeds, nothing of the attempt runs, and once the pool can be read, it holds the other three alone; the attempt is then started again, so that the next is removed from four too. Where it fails, the pool holds the four still.
 ///
 /// # Panics
 ///

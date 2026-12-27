@@ -29,6 +29,7 @@ Owns:
 
 - **launcher**: what runs a pool's attempts where the pool runs turns, `Launcher`: it says which the pool **holds**, starts one and removes one. A pool holds an attempt from its start until what was started for it is removed, whether or not anything of it still runs, so one that ended is listed until its removal.
 - **away**: said of the program where nothing answered a call, so that it is not known whether the call took effect: `Unanswered::Away`.
+- **fault (of a launcher)**: what a clause of the suite makes a launcher fail at, to see what it does then: reading what the pool holds, starting an attempt or removing one (`Fault`). Another sense than the tools' **fault**, stated in [`tools/AGENTS.md`](../../../tools/AGENTS.md).
 
 Reads from the specification: runner (of a pool), pool, call (of a pool), active, retire, remove, attempt, claim, work order, attempt token, return and turn, which [`flow.md`](../../../docs/spec/flow.md) states; and from `wire`, refusal. Each keeps its owner's sense.
 
