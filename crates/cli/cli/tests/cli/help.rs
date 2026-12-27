@@ -239,21 +239,50 @@ fn help_of_a_group_is_read_before_its_form_refuses() {
     assert!(!takes(&words("card extra --help")));
 }
 
-/// A flag close to `--help` that a command does not take is refused with `--help` among the closest.
+/// A flag close to `--help` that a command does not take, or a listing, is refused with `--help` among the closest, and with a fix that names it beside the flags that the line does take.
 ///
-/// Scenario: `card show --hlep` is answered.
+/// Scenario: `--hlep` is given to `card show`, which takes no flag; to `policy check`, which takes none and a path; to `card create`, which takes four; to `card`, a group; and to the program, with no word.
 ///
 /// Expected behavior:
-/// - it is refused `usage`, exit 2, with `--help` alone under `closest`.
+/// - each is refused `usage`, exit 2, with `--help` alone under `closest`;
+/// - the fix of the first two names `--help` alone, and the second's says how to give a path that opens with `--`; that of `card create` names its four flags and then `--help`; and those of the group and of the program name `--detail` and `--help`.
 #[test]
 fn a_misspelt_help_finds_it() {
-    let (said, exit) = answered("card show --hlep", &Answering::new(Vec::new()));
+    let server = Answering::new(Vec::new());
 
-    assert_eq!(exit, 2);
-    assert_eq!(
-        said["error"]["details"],
-        json!({"flag": "--hlep", "closest": ["--help"]})
-    );
+    for (line, fix) in [
+        ("card show --hlep", "Give `card show` no flag but `--help`."),
+        (
+            "policy check --hlep",
+            "Give `policy check` no flag but `--help`; give a path that opens with `--` as `./--…`.",
+        ),
+        (
+            "card create --hlep",
+            "Give `card create` no flag but `--title`, `--body`, `--board`, `--key` or `--help`.",
+        ),
+        (
+            "card --hlep",
+            "Give `card` no flag but `--detail` or `--help`.",
+        ),
+        (
+            "--hlep",
+            "Give `firstorder` no flag but `--detail` or `--help`.",
+        ),
+    ] {
+        let (said, exit) = answered(line, &server);
+
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}"
+        );
+        assert_eq!(
+            said["error"]["details"],
+            json!({"flag": "--hlep", "closest": ["--help"]}),
+            "{line}"
+        );
+        assert_eq!(said["fix"], fix, "{line}");
+    }
 }
 
 /// `--help` joined to a value is refused as given one, and never as a flag that the line does not take: a caller is told to give it alone.
@@ -262,7 +291,7 @@ fn a_misspelt_help_finds_it() {
 ///
 /// Expected behavior:
 /// - each of the first four is refused `usage`, exit 2, with `--help` alone in its details; its message says that `--help` is taken alone, its fix says to give it with no value, and nothing holds `keeper`;
-/// - `--helps` is still refused as no flag of `card show`, with `--help` the closest.
+/// - `--helps` is still refused as no flag of `card show`, with `--help` the closest, which its fix names.
 #[test]
 fn help_joined_to_a_value_is_to_be_given_alone() {
     let server = Answering::new(Vec::new());
@@ -297,4 +326,5 @@ fn help_joined_to_a_value_is_to_be_given_alone() {
         longer["error"]["details"],
         json!({"flag": "--helps", "closest": ["--help"]})
     );
+    assert_eq!(longer["fix"], "Give `card show` no flag but `--help`.");
 }

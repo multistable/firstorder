@@ -256,7 +256,7 @@ pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
     )
 }
 
-/// Returns the refusal of the words after `words`, of the line `line`, that `form` does not take, as `unread` says why, as [`misread`] gives it of a command: `given` says what the form takes, as a command's `given` does. A listing's words are refused by it too.
+/// Returns the refusal of the words after `words`, of the line `line`, that `form` does not take, as `unread` says why, as [`misread`] gives it of a command: `given` says what the form takes, as a command's `given` does. The fix of a flag that the form does not take names each flag of the form, and `--help` after them where it is among the closest, and there alone. A listing's words are refused by it too.
 pub(crate) fn unread_by<R>(
     line: &str,
     words: &str,
@@ -277,15 +277,14 @@ pub(crate) fn unread_by<R>(
                 "Give `{words}` the words of a command, as `{PROGRAM}` lists them group by group."
             )
         }
-        Unread::NoSuchFlag {
-            given: _,
-            closest: _,
-        } => {
-            let flags: Vec<String> = form
-                .flags
+        Unread::NoSuchFlag { given: _, closest } => {
+            let own = || form.flags.iter().map(|flag| flag.name);
+            // The one flag among the closest that the form does not hold is `--help`.
+            let help = closest
                 .iter()
-                .map(|flag| format!("`{}`", flag.name))
-                .collect();
+                .copied()
+                .filter(|close| own().all(|name| name != *close));
+            let flags: Vec<String> = own().chain(help).map(|name| format!("`{name}`")).collect();
             let only = match flags.split_last() {
                 None => format!("Give `{words}` no flag: it takes nothing but its words {given}"),
                 Some((last, [])) => format!("Give `{words}` no flag but {last}"),
