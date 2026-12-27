@@ -312,6 +312,30 @@ fn a_program_that_the_machine_will_not_run_fails_the_start() {
     }
 }
 
+/// An attempt whose folder something shut is held still, since its name says which it is.
+///
+/// Scenario: of two attempts that run, the folder of the first is shut to everyone.
+///
+/// Expected behavior:
+/// - what became of the first cannot be told;
+/// - the pool holds the two.
+#[test]
+fn an_attempt_whose_folder_is_shut_is_held_still() {
+    let pool = OnThisMachine::staying("shut");
+    for card in [1, 2] {
+        pool.launcher().start(&claim(attempt(card))).unwrap();
+        pool.settled(attempt(card));
+    }
+    fs::set_permissions(pool.folder(attempt(1)), Permissions::from_mode(0o000)).unwrap();
+
+    let process = pool.launcher().process(attempt(1));
+    let mut held = pool.launcher().held().unwrap();
+
+    assert!(process.is_err(), "{process:?}");
+    held.sort_unstable();
+    assert_eq!(held, [attempt(1), attempt(2)]);
+}
+
 /// A pool's place that holds what names no attempt is not read as holding none.
 ///
 /// Scenario: the place holds a file whose name is no attempt's; then one whose name writes an attempt's numbers in another way; then a file under an attempt's own name, where a folder should be.

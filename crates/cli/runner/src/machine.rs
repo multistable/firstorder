@@ -133,11 +133,10 @@ impl Launcher for MachineLauncher {
         }
         let out = folder.make(claim)?;
         let begun = folder.begin(&self.supervisor, &self.program, out, self.waits.start);
-        begun.inspect_err(|_| match folder.process() {
-            // The supervisor went between the program's start and its answer, so the program runs, and the attempt is held.
-            Ok(Some(Process::Runs)) | Err(_) => {}
-            // What cannot be taken away is held, and starts nothing: that is the safe side.
-            Ok(Some(Process::NeverBegan | Process::Ended(_) | Process::Silent) | None) => {
+        begun.inspect_err(|_| {
+            // macOS frees the output a moment after it said that the supervisor ended. Where something holds it for longer, the supervisor went between the program's start and its answer, so the program runs, and the attempt is held.
+            if folder.gone(self.waits.gone) == Ok(true) {
+                // What cannot be taken away is held, and starts nothing: that is the safe side.
                 let _ = folder.take_away();
             }
         })

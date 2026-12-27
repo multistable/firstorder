@@ -227,7 +227,7 @@ impl Folder {
     /// # Errors
     ///
     /// Returns why it could not be told.
-    fn gone(&self, wait: Duration) -> Result<bool, LauncherFailure> {
+    pub(super) fn gone(&self, wait: Duration) -> Result<bool, LauncherFailure> {
         let mut looks = wait.as_millis().div_ceil(PAUSE.as_millis());
         while self.runs()? {
             if looks == 0 {
