@@ -201,10 +201,10 @@ async fn a_key_of_a_domain_is_judged_by_the_output_function_of_the_type_beneath_
 
 /// A policy that reads a column whose type writes itself by a function of another schema, or holds such a type, is a gap, whichever column it is and whether or not its table carries a key.
 ///
-/// Scenario: on an empty database, the superuser makes the schema `sly` with a type that writes itself by a function of `sly`; the table `marks`, keyed by `org`, under the row rule, with a column of that type, one of its array, and one of `text` and one of an array of `text`; and `list`, with no key and a column of that type. Beside the row rule of `marks` stand four restrictive policies, each over the `text` of one thing: `every`, of the array of the type, `one`, of the type, `row`, of the table's whole row, and `words`, of the array of `text`; and the one policy of `list` is over the `text` of its column. The catalogue is read for the key `org`, with `list` named.
+/// Scenario: on an empty database, the superuser makes the schema `sly` with a type that writes itself by a function of `sly`; the table `marks`, keyed by `org`, under the row rule, with a column of that type, one of its array, and one of `text` and one of an array of `text`; and `list`, with no key and a column of that type. Beside the row rule of `marks` stand four restrictive policies, each over the `text` of one thing: `every`, of the array of the type, `one`, of the type, `row`, of the table's whole row, and `words`, of the array of `text`; and of the two policies of `list`, `listed` is over the `text` of its column, and `seen` over a function of `sly`. The catalogue is read for the key `org`, with `list` named.
 ///
 /// Expected behavior:
-/// - `list`'s policy and `one` depend on the type's output function, `every` on the type's array and `row` on the type of the table's row, and there is no other gap.
+/// - `listed` and `one` depend on the type's output function, `every` on the type's array, `row` on the type of the table's row, and `seen` on the function, and there is no other gap.
 #[tokio::test]
 async fn a_policy_over_a_column_that_another_schema_writes_is_a_gap() {
     let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
@@ -230,7 +230,9 @@ async fn a_policy_over_a_column_that_another_schema_writes_is_a_gap() {
             CREATE POLICY one ON marks AS RESTRICTIVE USING (code::text <> body);
             CREATE POLICY row ON marks AS RESTRICTIVE USING (marks::text <> body);
             CREATE POLICY words ON marks AS RESTRICTIVE USING (words::text <> body);
-            CREATE POLICY listed ON list USING (code::text <> '');"
+            CREATE FUNCTION sly.seen(text) RETURNS boolean LANGUAGE sql AS 'SELECT true';
+            CREATE POLICY listed ON list USING (code::text <> '');
+            CREATE POLICY seen ON list USING (sly.seen(''));"
         )
         .to_owned(),
     )
@@ -241,6 +243,7 @@ async fn a_policy_over_a_column_that_another_schema_writes_is_a_gap() {
 
     let expected = [
         ("list", "listed", "function sly.code_out(sly.code)"),
+        ("list", "seen", "function sly.seen(text)"),
         ("marks", "every", "type sly.code[]"),
         ("marks", "one", "function sly.code_out(sly.code)"),
         ("marks", "row", "type public.marks"),
