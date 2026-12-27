@@ -5,9 +5,9 @@
 //!
 //! **It signals one group, which it started itself, and only while the group's number is certain.** The machine gives a number to no other group while the process that leads this one was not collected, so the supervisor learns of the program's end without collecting it, ends what is left of the group, and collects it last. Nothing reads a number from a file. A launcher asks it to end the group by a word, and ends no process but a supervisor of its own that did not say that the program began.
 //!
-//! **It starts the program by a call that starts that file, or nothing.** The standard library's `Command` starts one through a call that, on macOS, hands a file of a form that the machine does not know to a shell, which reads it as a script. So the program is looked for here, and started by `posix_spawn`, which refuses such a file on each system.
+//! **It starts the program by a call that starts that file, or nothing,** as [`start`](super::start) says. That call looks for no file, so a program that is given by a name alone is looked for here.
 
-use std::ffi::{CString, OsStr, OsString};
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead as _, BufReader, Read as _, Write};
 use std::os::fd::{AsRawFd as _, BorrowedFd};
@@ -20,11 +20,11 @@ use std::thread;
 use nix::errno::Errno;
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
 use nix::sys::signal::{SigSet, Signal, killpg};
-use nix::sys::wait::waitpid;
 use nix::unistd::{Pid, chdir, fchdir, setsid};
 
 use super::form::{BEGAN, ENDED, Ending, LONGEST, STARTED, UNSAID, WORDS, WORK, Word};
 use super::pause;
+use super::start::{self, collect, environment};
 
 /// How often it looks for what is left of the group, with a [`pause`] after each: a second of looking. A process that the machine cannot end in that time is left to it, and one that holds the attempt's output is still seen by the launcher.
 const LOOKS: u8 = 100;
@@ -32,7 +32,7 @@ const LOOKS: u8 = 100;
 /// The variable that a library of macOS puts in the environment of each program that uses it, as this one does. What a launcher was told is the whole environment of an attempt's program, so it goes no further.
 const OF_THE_SYSTEM: &str = "__CF_USER_TEXT_ENCODING";
 
-/// Supervises one attempt, in whose folder it is started: `words` are the program and its arguments, `answer` is where it says that the program runs, or why it does not, and `output` is where the program's standard output goes. Its standard input and its standard error are this process's own. Returns once nothing of the program's group is left, or could be ended.
+/// Supervises one attempt: `words` are the path of the attempt's folder, to which this process goes, the program and its arguments, `answer` is where it says that the program runs, or why it does not, and `output` is where the program's standard output goes. Its standard input and its standard error are this process's own. Returns once nothing of the program's group is left, or could be ended.
 ///
 /// The host calls it, where the program is started under the name [`SUPERVISOR`](super::SUPERVISOR).
 pub fn supervise(
@@ -62,7 +62,7 @@ struct Started {
     words: File,
 }
 
-/// Makes the session, and starts the program that `words` are in it, in a group of its own.
+/// Goes to the attempt's folder, which the first of `words` names, makes the session, and starts the program that the rest are in it, in a group of its own.
 ///
 /// # Errors
 ///
@@ -72,15 +72,20 @@ fn started(
     output: BorrowedFd<'_>,
 ) -> Result<Started, String> {
     let words: Vec<_> = words.into_iter().collect();
+    let [folder, words @ ..] = words.as_slice() else {
+        return Err("No attempt's folder was named.".to_owned());
+    };
     let Some(path) = words.first() else {
         return Err("No program was named.".to_owned());
     };
+    chdir(folder.as_os_str())
+        .map_err(|error| format!("`{}` could not be gone to: {error}.", folder.display()))?;
     setsid().map_err(|error| format!("No session could be made: {error}."))?;
     let queue = OpenOptions::new().read(true).write(true).open(WORDS);
     let queue = queue.map_err(|error| format!("`{WORDS}` could not be opened: {error}."))?;
     // Before the start and not after it: where this process goes between the two, the attempt is taken for one that ran, and is never started twice.
     File::create(BEGAN).map_err(|error| format!("`{BEGAN}` could not be made: {error}."))?;
-    let group = spawned(path, &words, output)
+    let group = spawned(path, words, output)
         .map_err(|error| format!("`{}` could not be started: {error}.", path.display()))?;
     Ok(Started {
         group,
@@ -96,14 +101,9 @@ fn started(
 ///
 /// Returns why nothing was started, as the machine says it.
 fn spawned(path: &OsStr, words: &[OsString], output: BorrowedFd<'_>) -> io::Result<Pid> {
-    let words = words.iter().map(|word| CString::new(word.as_bytes()));
-    let words = words.collect::<Result<Vec<_>, _>>()?;
+    let words = start::words(words.iter().map(OsString::as_os_str))?;
     let given = std::env::vars_os().filter(|(name, _)| name != OF_THE_SYSTEM);
-    let given = given.map(|(name, value)| {
-        let variable = [name.as_bytes(), b"=", value.as_bytes()].concat();
-        CString::new(variable)
-    });
-    let given = given.collect::<Result<Vec<_>, _>>()?;
+    let given = environment(given)?;
     let mut files = PosixSpawnFileActions::init()?;
     files.add_dup2(output.as_raw_fd(), 1)?;
     let mut how = PosixSpawnAttr::init()?;
@@ -245,12 +245,7 @@ fn until_nobody(group: Pid, signal: Option<Signal>, looks: u8) {
 
 /// Collects `program`, which ended or is about to, and returns how it ended, or nothing where the machine says it in no word that is known here, as by a signal that has a number and no name.
 fn collected(program: Pid) -> Option<Ending> {
-    let status = loop {
-        match waitpid(program, None) {
-            Err(Errno::EINTR) => {}
-            status => break status.ok()?,
-        }
-    };
+    let status = collect(program).ok()?;
     if let nix::sys::wait::WaitStatus::Exited(_, code) = status {
         return u8::try_from(code).ok().map(Ending::Exited);
     }

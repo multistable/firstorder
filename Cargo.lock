@@ -1207,6 +1207,7 @@ dependencies = [
  "firstorder-wire",
  "getrandom 0.4.3",
  "jsonschema",
+ "nix 0.32.0",
  "serde",
  "serde_json",
  "tokio",

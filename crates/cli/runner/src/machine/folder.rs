@@ -5,22 +5,24 @@
 //!
 //! **What is read here stands where the attempt's program can reach,** though the program's own folder is another. So it is opened without waiting and without following a link, and only a plain file is believed: anything else costs that attempt what it would have said, and no other attempt anything. A program that reaches out of its folder on purpose can still hide that it runs, which only a sandbox stops.
 
-use std::ffi::OsStr;
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
-use std::io::{self, ErrorKind, Read as _, Write as _};
-use std::os::fd::AsFd as _;
+use std::io::{self, ErrorKind, PipeReader, Read as _, Write as _};
+use std::os::fd::{AsFd as _, AsRawFd as _};
 use std::os::unix::fs::{DirBuilderExt as _, FileTypeExt as _, OpenOptionsExt as _};
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
 use nix::errno::Errno;
 use nix::fcntl::OFlag;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
+use nix::sys::signal::{SigSet, Signal, kill};
 use nix::sys::stat::Mode;
-use nix::unistd::mkfifo;
+use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
+use nix::unistd::{Pid, mkfifo};
 use serde_json::{Value, json};
 use wire::board::CardId;
 use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, ReturnedLoss, TurnNumber};
@@ -28,6 +30,7 @@ use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, ReturnedLoss, TurnNumbe
 use super::form::{
     BEGAN, ENDED, Ending, LONGEST, ORDER, OUT, STARTED, SUPERVISOR, TOKEN, WORDS, WORK, Word,
 };
+use super::start::{collect, environment, words};
 use super::{PAUSE, Program, Waits, failed, pause};
 use crate::{LauncherFailure, Standing};
 
@@ -150,7 +153,7 @@ impl Folder {
         Ok(out)
     }
 
-    /// Starts the attempt's supervisor, the program at `supervisor`, in the folder, with the locked `out` as its output, for it to start `program`, and returns once the program runs.
+    /// Starts the attempt's supervisor, the program at `supervisor`, with the locked `out` as its output, for it to start `program`, and returns once the program runs.
     ///
     /// # Errors
     ///
@@ -165,32 +168,18 @@ impl Folder {
         let unbegun = |why: &dyn std::fmt::Display| {
             failed("An attempt's program did not begin", &self.path, why)
         };
-        let mut command = Command::new(supervisor);
-        command
-            .arg0(SUPERVISOR)
-            .arg(&program.path)
-            .args(&program.arguments)
-            .env_clear()
-            .envs(
-                program
-                    .environment
-                    .iter()
-                    .map(|(name, value)| (name, value)),
-            )
-            .current_dir(&self.path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(out);
-        let mut started = command.spawn().map_err(|error| {
-            let what = format!("`{}`, its supervisor: {error}", supervisor.display());
-            unbegun(&what)
-        })?;
-        // The command keeps the launcher's own output, whose lock is to be the attempt's alone.
-        drop(command);
-        let why = match answer(&mut started, within) {
+        let (started, answers) = self
+            .supervised(supervisor, program, &out)
+            .map_err(|error| {
+                let what = format!("`{}`, its supervisor: {error}", supervisor.display());
+                unbegun(&what)
+            })?;
+        // Its lock is to be the attempt's alone.
+        drop(out);
+        let why = match answer(answers, within) {
             Ok(said) if said == STARTED => {
                 // The machine keeps a process that ended until the one that started it has asked how. A thread that is not given leaves it so until the runner ends, and changes nothing else.
-                let _ = thread::Builder::new().spawn(move || started.wait());
+                let _ = thread::Builder::new().spawn(move || collect(started));
                 return Ok(());
             }
             Ok(said) if said.is_empty() => {
@@ -199,10 +188,48 @@ impl Folder {
             Ok(said) => said,
             Err(error) => error.to_string(),
         };
-        // It was started here and is not collected yet, so its number is its own.
-        let _ = started.kill();
-        let _ = started.wait();
+        // Where the runner ignores the ends of its children, the machine collects one as it ends, and its number may then be another's. So this one is ended only where the machine says that it runs still, and is a child.
+        if waitpid(started, Some(WaitPidFlag::WNOHANG)) == Ok(WaitStatus::StillAlive) {
+            let _ = kill(started, Signal::SIGKILL);
+            let _ = collect(started);
+        }
         Err(unbegun(&why.trim_end().trim_end_matches('.')))
+    }
+
+    /// Starts the program at `supervisor` as the attempt's supervisor, for it to start `program`, with nothing to read and with `out` as its standard error, and returns its number and the pipe on which it answers.
+    ///
+    /// The call that starts it takes no folder, and this process has other threads, so it cannot go to the attempt's for as long as the call lasts: the supervisor is told the folder by its first argument, and goes there itself. It begins with `SIGCHLD` at its default, whatever the runner does with it: Linux keeps nothing of a child that ended where its parent was started to ignore that signal, so the supervisor would not learn how the attempt's program did.
+    ///
+    /// # Errors
+    ///
+    /// Returns why nothing was started, as the machine says it.
+    fn supervised(
+        &self,
+        supervisor: &Path,
+        program: &Program,
+        out: &File,
+    ) -> io::Result<(Pid, PipeReader)> {
+        let named = [OsStr::new(SUPERVISOR), self.path.as_os_str()];
+        let named = named.into_iter().chain([program.path.as_os_str()]);
+        let words = words(named.chain(program.arguments.iter().map(OsString::as_os_str)))?;
+        // Of a variable that was given twice, the last holds.
+        let given = program
+            .environment
+            .iter()
+            .map(|(name, value)| (name, value));
+        let given = environment(given.collect::<BTreeMap<_, _>>())?;
+        let nothing = File::open("/dev/null")?;
+        let (answers, answer) = io::pipe()?;
+        let mut files = PosixSpawnFileActions::init()?;
+        // A program of this language begins with the three open, so none of these files is one of them.
+        for (file, stream) in [(nothing.as_fd(), 0), (answer.as_fd(), 1), (out.as_fd(), 2)] {
+            files.add_dup2(file.as_raw_fd(), stream)?;
+        }
+        let mut how = PosixSpawnAttr::init()?;
+        how.set_flags(PosixSpawnFlags::POSIX_SPAWN_SETSIGDEF)?;
+        how.set_sigdefault(&SigSet::from(Signal::SIGCHLD))?;
+        let started = posix_spawn(supervisor, &files, &how, &words, &given)?;
+        Ok((started, answers))
     }
 
     /// Asks what runs of the attempt to end, ends it where it did not within the grace, and returns once nothing of it runs.
@@ -355,15 +382,12 @@ fn plain(path: &Path) -> io::Result<Option<File>> {
     }
 }
 
-/// Returns what `supervisor` answers, which is empty where it ended without an answer.
+/// Returns what a supervisor answers on `answer`, which is empty where it ended without an answer.
 ///
 /// # Errors
 ///
 /// Returns why it could not be read, or that nothing came within `within`.
-fn answer(supervisor: &mut Child, within: Duration) -> io::Result<String> {
-    let Some(mut answer) = supervisor.stdout.take() else {
-        return Ok(String::new());
-    };
+fn answer(mut answer: PipeReader, within: Duration) -> io::Result<String> {
     let wait = PollTimeout::try_from(within).unwrap_or(PollTimeout::MAX);
     let came = loop {
         let asked = &mut [PollFd::new(answer.as_fd(), PollFlags::POLLIN)];

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The launcher for a machine, held to each clause of the launchers' suite, and to what it alone says: over processes of the tests' own, each of which runs the program `stand-in/turn` under the built program as its supervisor. `listed` holds what is said of each attempt that a pool holds, and `supervised` what is said of the supervisor alone. They stand here, and not with the launcher, since a test of a row below the hosts starts no process.
+//! The launcher for a machine, held to each clause of the launchers' suite, and to what it alone says: over processes of the tests' own, each of which runs the program `stand-in/turn` under the built program as its supervisor. `listed` holds what is said of each attempt that a pool holds, `signals` what signals do to one, and `supervised` what is said of the supervisor alone. They stand here, and not with the launcher, since a test of a row below the hosts starts no process.
 
 mod listed;
 mod pool;
+mod signals;
 mod supervised;
 
 use std::collections::BTreeMap;

@@ -7,9 +7,10 @@ use std::fs::{self, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, BufRead as _, BufReader, ErrorKind, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
+use nix::sys::stat::Mode;
+use nix::unistd::mkfifo;
 use runner::suite::{End, Fault, PoolUnderTest};
 use runner::{Held, Launcher as _, MachineLauncher, Program, Waits};
 use serde_json::json;
@@ -61,8 +62,8 @@ impl OnThisMachine {
         let kept = root.join("kept");
         fs::create_dir_all(&kept).unwrap();
         let begun = kept.join("begun");
-        let made = Command::new("mkfifo").arg(&begun).status().unwrap();
-        assert!(made.success(), "the queue is made");
+        // By a call and by no program, since a process that ignores the ends of its children makes a pool too.
+        mkfifo(&begun, Mode::S_IRUSR | Mode::S_IWUSR).unwrap();
         // Opened to be read and written, it opens at once, and is never at its end.
         let begun = OpenOptions::new().read(true).write(true).open(begun);
         let program = Program {

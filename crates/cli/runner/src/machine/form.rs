@@ -11,7 +11,7 @@
 //! - [`BEGAN`], an empty file, which the supervisor makes just before it starts the program.
 //! - [`ENDED`], how the program ended, one line that says an [`Ending`]. The supervisor writes it beside, as [`UNSAID`], and renames it, so it is there whole or not at all.
 //!
-//! A supervisor is started in the attempt's folder under the name [`SUPERVISOR`], with the program and its arguments as its own arguments, the program's environment as its own, `OUT` as its standard error, and a pipe as its standard output. It answers there once, in one write: [`STARTED`], once the program runs, or why it does not.
+//! A supervisor is started under the name [`SUPERVISOR`], with the path of the attempt's folder, the program and the program's arguments as its own arguments, the program's environment as its own, `OUT` as its standard error, and a pipe as its standard output. It answers there once, in one write: [`STARTED`], once the program runs, or why it does not.
 
 use std::fmt::{self, Display, Formatter};
 

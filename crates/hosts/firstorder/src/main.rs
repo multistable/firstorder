@@ -44,7 +44,7 @@ use std::process::ExitCode;
 )]
 fn main() -> std::io::Result<ExitCode> {
     let mut words = std::env::args_os();
-    // Before any word is read: what follows is an attempt's program, and no command's.
+    // Before any word is read: what follows is an attempt's folder and its program, and no command's.
     if words.next().is_some_and(|name| name == runner::SUPERVISOR) {
         let output = std::io::stderr();
         let answer = &mut std::io::stdout();

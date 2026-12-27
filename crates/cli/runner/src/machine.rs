@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The launcher for a machine: it starts each attempt as a process of the machine on which the runner runs.
 //!
-//! What the pool holds is what one folder of the machine, the pool's place, holds: one folder for each attempt, named by its card, its turn and its number. So a launcher that is made anew over the same place finds what the one before it left, and nothing is known from memory. `folder` says how the launcher knows whether something of an attempt runs, `supervisor` how an attempt's first process starts and ends its program, and `form` what the two share.
+//! What the pool holds is what one folder of the machine, the pool's place, holds: one folder for each attempt, named by its card, its turn and its number. So a launcher that is made anew over the same place finds what the one before it left, and nothing is known from memory. `folder` says how the launcher knows whether something of an attempt runs, `supervisor` how an attempt's first process starts and ends its program, `form` what the two say to each other, and `start` how each starts a program.
 
 mod folder;
 mod form;
+mod start;
 mod supervisor;
 
 use std::cell::RefCell;

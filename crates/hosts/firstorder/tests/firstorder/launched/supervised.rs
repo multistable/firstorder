@@ -2,8 +2,10 @@
 //! The supervisor of an attempt on a machine, which is the built program under another name: what it ends whatever the attempt's program does, what the launcher believes of the files that it leaves, and that its name is no command.
 
 use std::fs::{self, File};
+use std::io::Error;
 use std::os::unix::fs::symlink;
 use std::os::unix::process::CommandExt as _;
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -12,7 +14,7 @@ use runner::{Ending, Launcher as _, Process, Standing, Waits};
 use wire::flow::ReturnedLoss;
 
 use super::listed::{held, in_order};
-use super::pool::{BRIEF, NEVER, OnThisMachine, SUPERVISOR};
+use super::pool::{BRIEF, NEVER, OnThisMachine, STAND_INS, SUPERVISOR};
 
 /// A program whose whole group the machine stopped is removed as any other.
 ///
@@ -217,6 +219,35 @@ fn a_supervisor_that_never_answers_fails_the_start() {
     assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
 }
 
+/// A supervisor's file whose form the machine does not know fails the start, and no shell is handed it.
+///
+/// Scenario: a launcher whose supervisor is a file that may be run and that opens with no `#!` starts a claim.
+///
+/// Expected behavior:
+/// - the start fails, and says the supervisor and the machine's own reason, which no shell gives;
+/// - the pool's place holds nothing.
+#[test]
+fn a_supervisor_of_no_known_form_is_refused_and_no_shell_is_handed_it() {
+    let pool = OnThisMachine::staying("no-form-supervisor");
+    let formless = Path::new(STAND_INS).join("no-form");
+    let launcher = pool.waiting(
+        formless.to_str().unwrap(),
+        Waits {
+            start: NEVER,
+            grace: NEVER,
+            gone: NEVER,
+        },
+    );
+
+    let failure = launcher.start(&claim(attempt(1))).unwrap_err().to_string();
+
+    // `ENOEXEC`, which each system numbers so: the form of the file is none that it runs.
+    let why = Error::from_raw_os_error(8);
+    let said = format!("`{}`, its supervisor: {why}", formless.display());
+    assert!(failure.contains(&said), "{failure}");
+    assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+}
+
 /// Started under the supervisor's name, the program reads no command.
 ///
 /// Scenario: the built program is given the word `describe`, once under its own name and once under the supervisor's, in a folder that is no attempt's.
@@ -238,8 +269,6 @@ fn the_supervisors_name_reaches_no_command() {
     let (supervised, why) = said(runner::SUPERVISOR);
 
     assert!(answered && answer.starts_with('{'), "{answer}");
-    assert!(
-        !supervised && why.starts_with("`words` could not be opened"),
-        "{why}"
-    );
+    // It took the word for an attempt's folder, after which nothing named a program.
+    assert_eq!((supervised, why.as_str()), (false, "No program was named."));
 }
