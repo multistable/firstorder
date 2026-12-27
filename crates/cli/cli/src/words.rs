@@ -151,13 +151,6 @@ impl Places {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Takes {
     /// Nothing: the flag stands alone.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the reader takes a flag that stands alone ahead of the first command that declares one, so that no such command changes the reader"
-        )
-    )]
     Nothing,
     /// The word after it, which may be this.
     Value(Values),
