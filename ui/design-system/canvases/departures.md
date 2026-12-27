@@ -31,3 +31,7 @@ DS-SHAPE-001 takes each space from the 8 px unit, in steps of 4 to 64 px, and ea
 - `.k-keep-pause`: `border-right: 3px solid currentColor`, off the scale.
 - `.k-json`: `padding: var(--space-8) 10px`, off the scale.
 - `.k-kbd`: `padding: 0 6px`, off the scale.
+
+## Board 16's earlier forms
+
+Board 16 draws two conditions as their rules had them before their present text: out of reach as a hatched square before its line, with its sentence and Read now on a band; and a page still reading as rows of empty cells under the word. DS-COND-001 and DS-COND-003 now ask the quiet line with Try again, and the one word alone. Board 21 draws both as the rules have them: build from board 21.
