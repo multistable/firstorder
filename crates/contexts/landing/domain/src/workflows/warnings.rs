@@ -50,6 +50,8 @@ pub enum Warning {
     TokenNotSaid,
     /// An agent's branch starts the workflow, and the job is given these secrets and names no environment.
     SecretReached(BTreeSet<Secret>),
+    /// An agent's branch starts the workflow, and the job calls another workflow and hands it these secrets. It is no fault: such a job can name no environment, and the workflow that it calls, which was not judged, may name one that keeps the branch out.
+    SecretHandedOn(BTreeSet<Secret>),
     /// An agent's branch starts the workflow, and the job is given these secrets in an environment, whose rules were not read. It is no fault: those rules may keep the branch out.
     EnvironmentNotRead {
         /// The environment; none where it is worked out as the job starts.
@@ -240,7 +242,13 @@ fn written(rights: &TokenRights) -> Option<Warning> {
 /// Returns what is warned of the secrets that `job` is given, none where it is given none.
 fn given(job: &Job) -> Option<Warning> {
     let secrets = job.secrets.clone();
-    (!secrets.is_empty()).then(|| match &job.environment {
+    if secrets.is_empty() {
+        return None;
+    }
+    if job.calls {
+        return Some(Warning::SecretHandedOn(secrets));
+    }
+    Some(match &job.environment {
         JobEnvironment::NotSaid => Warning::SecretReached(secrets),
         JobEnvironment::Named(name) => Warning::EnvironmentNotRead {
             environment: Some(name.clone()),

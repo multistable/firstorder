@@ -74,7 +74,7 @@ fn the_warnings_come_in_one_order() {
             (Some("deploy"), Warning::TokenWrites(Writes::Everything)),
             (
                 Some("deploy"),
-                Warning::SecretReached(secrets(&["DEPLOY_KEY"])),
+                Warning::SecretHandedOn(secrets(&["DEPLOY_KEY"])),
             ),
             (Some("test"), Warning::OutsidersCode(opened.clone())),
             (Some("test"), Warning::CacheFilled(opened.clone())),

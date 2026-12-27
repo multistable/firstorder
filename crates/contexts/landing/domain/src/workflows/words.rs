@@ -22,6 +22,9 @@ pub struct Words {
 /// The mend of a secret within a branch's reach, in an environment or not.
 const KEEP_IN_ENVIRONMENT: &str = "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job that uses it; or start the workflow on your default branch alone.";
 
+/// The mend of a secret that a job hands on to the workflow that it calls.
+const KEEP_WHERE_CALLED: &str = "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job of the called workflow that uses it, since a job that calls a workflow can name none; hand on by name only the secrets that the called workflow needs; or start this workflow on your default branch alone.";
+
 impl Warned {
     /// Returns the warning's three sentences.
     #[must_use]
@@ -63,6 +66,11 @@ impl Warned {
                 format!("reads {}, and names no environment.", read(secrets)),
                 "An agent's branch starts the workflow, so code of that branch that the workflow runs can read what the job reads.",
                 KEEP_IN_ENVIRONMENT,
+            ),
+            Warning::SecretHandedOn(secrets) => (
+                format!("calls another workflow and hands it {}.", read(secrets)),
+                "An agent's branch starts the workflow, and only the called workflow, which was not judged, says whether an environment keeps what it is handed from code of that branch.",
+                KEEP_WHERE_CALLED,
             ),
             Warning::EnvironmentNotRead {
                 environment,
@@ -183,13 +191,13 @@ fn written(writes: &Writes) -> String {
     }
 }
 
-/// Returns `secrets` as a warning says what a job reads.
+/// Returns `secrets` as a warning says what a job reads or hands on.
 fn read(secrets: &BTreeSet<Secret>) -> String {
     listed(secrets.iter().map(|secret| match secret {
         Secret::Named(name) => format!("the secret {}", quoted(name.as_str())),
         Secret::WorkedOut => "a secret whose name is known only as the job runs".to_owned(),
         Secret::Every => "every secret".to_owned(),
-        Secret::HandedOn => "every secret, to hand on to the workflow that it calls".to_owned(),
+        Secret::HandedOn => "every secret by `secrets: inherit`".to_owned(),
     }))
 }
 

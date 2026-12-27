@@ -24,6 +24,9 @@ fn three(found: &str, lets: &'static str, mend: &'static str) -> Words {
     }
 }
 
+/// The mend of a secret that a job hands on.
+const KEEP_WHERE_CALLED: &str = "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job of the called workflow that uses it, since a job that calls a workflow can name none; hand on by name only the secrets that the called workflow needs; or start this workflow on your default branch alone.";
+
 /// The mend of a secret that a branch may reach.
 const KEEP: &str = "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job that uses it; or start the workflow on your default branch alone.";
 
@@ -171,9 +174,9 @@ fn what_a_token_may_do_is_said_in_three_sentences() {
     );
 }
 
-/// What is warned of a secret is said in three sentences, each secret by its name where it has one, and the words of one in an environment claim no fault.
+/// What is warned of a secret is said in three sentences, each secret by its name where it has one, and the words of one in an environment, or of one that is handed on, claim no fault.
 ///
-/// Scenario: the warning of a secret with no environment; of one by a name, one by a name that is not known, every secret, and every secret to hand on, together; of a secret in the environment `production`; and of one in an environment that is not known.
+/// Scenario: the warning of a secret with no environment; of one by a name, one by a name that is not known and every secret, together; of one by a name that is handed on, and of every secret that is; of a secret in the environment `production`; and of one in an environment that is not known.
 ///
 /// Expected behavior:
 /// - each says its three sentences, whole.
@@ -195,7 +198,14 @@ fn what_a_job_reads_is_said_in_three_sentences() {
     };
     let key = || secrets(&["DEPLOY_KEY"]);
     let mut all = key();
-    all.extend([Secret::HandedOn, Secret::Every, Secret::WorkedOut]);
+    all.extend([Secret::Every, Secret::WorkedOut]);
+    let handed = |found: &str| {
+        three(
+            found,
+            "An agent's branch starts the workflow, and only the called workflow, which was not judged, says whether an environment keeps what it is handed from code of that branch.",
+            KEEP_WHERE_CALLED,
+        )
+    };
     let inside = |environment: Option<EnvironmentName>| Warning::EnvironmentNotRead {
         environment,
         secrets: key(),
@@ -210,7 +220,22 @@ fn what_a_job_reads_is_said_in_three_sentences() {
     assert_eq!(
         words(Some("deploy"), Warning::SecretReached(all)),
         reached(
-            "The job `deploy` of the workflow `.github/workflows/build.yml` reads the secret `DEPLOY_KEY`, a secret whose name is known only as the job runs, every secret and every secret, to hand on to the workflow that it calls, and names no environment."
+            "The job `deploy` of the workflow `.github/workflows/build.yml` reads the secret `DEPLOY_KEY`, a secret whose name is known only as the job runs and every secret, and names no environment."
+        )
+    );
+    assert_eq!(
+        words(Some("release"), Warning::SecretHandedOn(key())),
+        handed(
+            "The job `release` of the workflow `.github/workflows/build.yml` calls another workflow and hands it the secret `DEPLOY_KEY`."
+        )
+    );
+    assert_eq!(
+        words(
+            Some("release"),
+            Warning::SecretHandedOn(BTreeSet::from([Secret::HandedOn]))
+        ),
+        handed(
+            "The job `release` of the workflow `.github/workflows/build.yml` calls another workflow and hands it every secret by `secrets: inherit`."
         )
     );
     assert_eq!(

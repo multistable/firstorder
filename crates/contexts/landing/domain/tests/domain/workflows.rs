@@ -290,7 +290,7 @@ fn a_token_that_is_not_said_never_passes_as_one_that_reads() {
 
 /// A secret is within an agent's branch's reach where a job is given it and names no environment, and where a job names one, what is said is that the environment's rules were not read.
 ///
-/// Scenario: a workflow that a pull request starts, whose job is given two secrets by name, one by a name that is worked out, every secret, and every secret to hand on, all with no environment; the same in the environment `production`; the same in one that is worked out; and a job that names `production` and is given none.
+/// Scenario: a workflow that a pull request starts, whose job is given two secrets by name, one by a name that is worked out, and every secret, all with no environment; the same in the environment `production`; the same in one that is worked out; and a job that names `production` and is given none.
 ///
 /// Expected behavior:
 /// - with no environment, one warning at the job holds all of them;
@@ -299,7 +299,7 @@ fn a_token_that_is_not_said_never_passes_as_one_that_reads() {
 #[test]
 fn a_secret_is_reached_where_no_environment_is_named() {
     let mut all = secrets(&["DEPLOY_KEY", "SIGNING_KEY"]);
-    all.extend([Secret::WorkedOut, Secret::Every, Secret::HandedOn]);
+    all.extend([Secret::WorkedOut, Secret::Every]);
     let production = EnvironmentName::read("production");
     let warned = |environment: JobEnvironment, secrets: &BTreeSet<Secret>| {
         let deploy = Job {
@@ -328,6 +328,42 @@ fn a_secret_is_reached_where_no_environment_is_named() {
     assert_eq!(warned(named(), &all), unread(production.clone()));
     assert_eq!(warned(JobEnvironment::WorkedOut, &all), unread(None));
     assert_eq!(warned(named(), &BTreeSet::new()), Vec::new());
+}
+
+/// A secret that a job hands on to a workflow that it calls is said as handed on, and never as one that the branch reads, or as one in an environment, since such a job can name none.
+///
+/// Scenario: a workflow that a pull request starts, whose job calls another workflow and hands it one secret by its name, and then every secret, with no environment, and then, which the forge takes from no such job, in the environment `production`; the first again, started by a push to `main` alone; and a job that calls another workflow and hands it no secret.
+///
+/// Expected behavior:
+/// - each of the first three gives one warning at the job, that it hands on those secrets;
+/// - neither of the others gives a warning.
+#[test]
+fn a_secret_that_a_job_hands_on_is_said_as_handed_on() {
+    let key = secrets(&["DEPLOY_KEY"]);
+    let every = BTreeSet::from([Secret::HandedOn]);
+    let production = JobEnvironment::Named(EnvironmentName::read("production").unwrap());
+    let warned = |environment: &JobEnvironment, secrets: &BTreeSet<Secret>, start: Start| {
+        let release = Job {
+            calls: true,
+            environment: environment.clone(),
+            secrets: secrets.clone(),
+            ..job("release")
+        };
+        judged(workflow(&[start], &[release])).0
+    };
+    let none = JobEnvironment::NotSaid;
+    let handed = |secrets: &BTreeSet<Secret>| {
+        vec![at(
+            Some("release"),
+            Warning::SecretHandedOn(secrets.clone()),
+        )]
+    };
+
+    assert_eq!(warned(&none, &key, PULL), handed(&key));
+    assert_eq!(warned(&none, &every, PULL), handed(&every));
+    assert_eq!(warned(&production, &key, PULL), handed(&key));
+    assert_eq!(warned(&none, &key, to_main()), Vec::new());
+    assert_eq!(warned(&none, &BTreeSet::new(), PULL), Vec::new());
 }
 
 /// The token of a run is no secret of the repository, in any case of letters, and a secret is one whatever case names it.

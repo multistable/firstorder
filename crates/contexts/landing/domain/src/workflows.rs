@@ -133,9 +133,9 @@ pub struct Job {
     pub token: TokenRights,
     /// What it may do to the cache, which takes the place of what its workflow says.
     pub cache: CacheAccess,
-    /// The environment that it runs in.
+    /// The environment that it runs in. A job that calls another workflow can name none, and what is said here of one that does is passed over.
     pub environment: JobEnvironment,
-    /// The secrets that it is given, those that its workflow gives to every job among them.
+    /// The secrets that it is given, those that its workflow gives to every job among them; of a job that calls another workflow, those that it hands on to that one alone.
     pub secrets: BTreeSet<Secret>,
     /// Whether what it checks out is a pull request's code.
     pub checkout: Checkout,
