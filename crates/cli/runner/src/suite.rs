@@ -210,7 +210,7 @@ pub const fn attempt(card: u128) -> AttemptRef {
     }
 }
 
-/// Returns the claim of `attempt`, whose work order is the first sample's, for that attempt, and can be used.
+/// Returns the claim of `attempt`, with a token that is that attempt's alone. Its work order is the first sample's, for that attempt, and can be used.
 ///
 /// # Panics
 ///
@@ -237,7 +237,7 @@ pub fn claim(attempt: AttemptRef) -> HandedClaim {
             "card": card,
             "turn": turn,
             "attempt": attempt,
-            "attempt_token": format!("the-token-of-{card}"),
+            "attempt_token": format!("the-token-of-{card}-{}-{}", json!(turn), json!(attempt)),
             "work_order": order,
         }))
         .ok()
