@@ -179,6 +179,14 @@ fn case_answers() -> CaseAnswers {
     ])
 }
 
+/// Returns what `serve` answers once it has stopped listening.
+fn served() -> Served {
+    Served {
+        listened: "127.0.0.1:7171".to_owned(),
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+    }
+}
+
 /// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
 fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let usage = || Refusal::new(Code::Usage, "This line names no command.");
@@ -190,10 +198,6 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         .iter()
         .map(|drifted| Refusal::new(Code::Drifted, "A card differs.").with_shape(drifted))
         .collect();
-    let served = Served {
-        listened: "127.0.0.1:7171".to_owned(),
-        policy: PolicyNumber::new(NonZeroU32::MIN),
-    };
     let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
     vec![
         (
@@ -221,7 +225,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/receipt.json", json_of(Receipt::samples())),
         (
             "contracts/serve.json",
-            envelopes(vec![served], vec![usage()]),
+            envelopes(vec![served()], vec![usage()]),
         ),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         (
