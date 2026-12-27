@@ -15,15 +15,16 @@ workspace = true
 [features]
 # The suite that every launcher is held to. Only tests turn it on: a launcher's, and the
 # stand-in's, whose feature does.
-suite = ["dep:serde_json"]
+suite = []
 # What stands in, in a test, for the program that answers a pool's calls and for the place
 # where the pool runs turns, written once, for this crate's tests and those of whatever runs
 # a runner. It turns the suite on for what a test makes the launcher fail at.
 testing = ["suite"]
 
 [dependencies]
-# The written form of a claim, which the suite hands a launcher to start.
-serde_json = { workspace = true, optional = true }
+# The written form of a claim: the launcher for a machine writes its order and its token to
+# files, and the suite hands a launcher one to start.
+serde_json.workspace = true
 wire.workspace = true
 
 [dev-dependencies]

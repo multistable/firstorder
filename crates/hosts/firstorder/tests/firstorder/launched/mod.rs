@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The launcher for a machine, held to each clause of the launchers' suite, and to what it alone says: over processes of the tests' own, each of which runs the program `stand-in/turn`. They stand here, and not with the launcher, since a test of a row below the hosts starts no process.
+
+mod pool;
+
+use std::collections::BTreeMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use runner::suite::{self, PoolUnderTest as _, attempt, claim};
+use runner::{Launcher as _, Process, Program};
+
+use self::pool::{GIVEN, OnThisMachine};
+
+/// A wait that no test comes to the end of: a removal that waits it out is ended by the test's own limit.
+const NEVER: Duration = Duration::from_hours(1);
+
+/// An attempt is started from its claim's work order as it came, and from its claim's token.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn an_attempt_is_started_from_its_order_as_it_came_and_its_token() {
+    suite::an_attempt_is_started_from_its_order_as_it_came_and_its_token(&OnThisMachine::staying(
+        "an_attempt_is_started_from_its_order_as_it_came_and_its_token",
+    ));
+}
+
+/// A claim whose attempt the pool holds already is left as it is, however often it is handed.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn a_claim_handed_again_is_started_once() {
+    suite::a_claim_handed_again_is_started_once(&OnThisMachine::staying(
+        "a_claim_handed_again_is_started_once",
+    ));
+}
+
+/// An attempt that ended by itself is held until it is removed.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn an_attempt_that_ended_is_held_until_its_removal() {
+    suite::an_attempt_that_ended_is_held_until_its_removal(&OnThisMachine::staying(
+        "an_attempt_that_ended_is_held_until_its_removal",
+    ));
+}
+
+/// Of an attempt that it did not hold, the pool holds nothing once its start failed, and the same claim can be started afterwards.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn a_start_that_failed_holds_nothing_and_can_be_made_again() {
+    suite::a_start_that_failed_holds_nothing_and_can_be_made_again(&OnThisMachine::staying(
+        "a_start_that_failed_holds_nothing_and_can_be_made_again",
+    ));
+}
+
+/// The list of what the pool holds is every attempt that it holds, or a failure.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn the_list_is_every_attempt_held_or_a_failure() {
+    suite::the_list_is_every_attempt_held_or_a_failure(&OnThisMachine::staying(
+        "the_list_is_every_attempt_held_or_a_failure",
+    ));
+}
+
+/// A pool that cannot be read is never taken for one that holds nothing.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one() {
+    suite::a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one(&OnThisMachine::staying(
+        "a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one",
+    ));
+}
+
+/// A removal takes its attempt off the list, and an attempt that is not held is removed already.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn a_removal_takes_an_attempt_off_the_list_and_one_not_held_is_removed_already() {
+    suite::a_removal_takes_an_attempt_off_the_list_and_one_not_held_is_removed_already(
+        &OnThisMachine::staying(
+            "a_removal_takes_an_attempt_off_the_list_and_one_not_held_is_removed_already",
+        ),
+    );
+}
+
+/// An attempt whose removal failed is held still.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn a_removal_that_failed_leaves_the_attempt_held() {
+    suite::a_removal_that_failed_leaves_the_attempt_held(&OnThisMachine::staying(
+        "a_removal_that_failed_leaves_the_attempt_held",
+    ));
+}
+
+/// Once a removal returned, nothing of its attempt runs.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn nothing_of_an_attempt_runs_once_its_removal_returned() {
+    suite::nothing_of_an_attempt_runs_once_its_removal_returned(&OnThisMachine::staying(
+        "nothing_of_an_attempt_runs_once_its_removal_returned",
+    ));
+}
+
+/// What the pool holds is known from the pool alone.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn a_launcher_made_anew_knows_what_the_pool_holds() {
+    suite::a_launcher_made_anew_knows_what_the_pool_holds(&OnThisMachine::staying(
+        "a_launcher_made_anew_knows_what_the_pool_holds",
+    ));
+}
+
+/// An attempt that the pool holds is held still once a start of it failed.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed() {
+    suite::an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed(
+        &OnThisMachine::staying("an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed"),
+    );
+}
+
+/// A program that ends when it is asked to is not ended before it did.
+///
+/// Scenario: an attempt's program writes down that it was asked to end, and ends; its removal would wait an hour for it.
+///
+/// Expected behavior:
+/// - the removal succeeds, and does not wait that long;
+/// - the program was asked.
+#[test]
+fn a_program_that_ends_when_it_is_asked_to_is_given_the_time() {
+    let pool = OnThisMachine::new("asked", "asked", NEVER);
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.settled(attempt(1));
+
+    let removal = pool.launcher().remove(attempt(1));
+
+    assert_eq!(removal, Ok(()));
+    assert!(pool.kept(attempt(1), "asked").exists());
+}
+
+/// What a program leaves behind in its group of processes is ended with it, though it holds the attempt's output no more.
+///
+/// Scenario: an attempt's program ends when it is asked to, and leaves a process that takes no request to end, and whose output is a queue that the test reads; the attempt is removed.
+///
+/// Expected behavior:
+/// - the removal succeeds;
+/// - the queue comes to its end, which it does once no process holds it.
+#[test]
+fn what_a_program_leaves_in_its_group_is_ended_with_it() {
+    let pool = OnThisMachine::new("leaves", "leaves", NEVER);
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.settled(attempt(1));
+    let mut child = BufReader::new(File::open(pool.kept(attempt(1), "child")).unwrap());
+    let mut said = String::new();
+    child.read_line(&mut said).unwrap();
+
+    let removal = pool.launcher().remove(attempt(1));
+
+    assert_eq!(said, "here\n");
+    assert_eq!(removal, Ok(()));
+    assert_eq!(child.read_to_string(&mut said).unwrap(), 0, "{said}");
+}
+
+/// The launcher says what became of each process that it started, and a launcher made anew says the same.
+///
+/// Scenario: a program runs; one exits with 0, one with 7, and one is ended by the signal 9; and the whole group of one is ended at once, as a removal ends it.
+///
+/// Expected behavior:
+/// - the first runs;
+/// - the next three exited, with 0, with 7, and with 137, which is how a shell says the signal 9;
+/// - nothing says how the last ended;
+/// - of an attempt that was never started there is no process.
+#[test]
+fn the_launcher_says_what_became_of_each_process() {
+    let became = |ends: &str| {
+        let pool = OnThisMachine::new(&format!("became-{ends}"), ends, NEVER);
+        pool.launcher().start(&claim(attempt(1))).unwrap();
+        pool.gone(attempt(1));
+        let [one, other] =
+            [pool.launcher(), &pool.made_anew()].map(|launcher| launcher.process(attempt(1)));
+        assert_eq!(one, other, "{ends}");
+        one.unwrap()
+    };
+    let pool = OnThisMachine::staying("became");
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.settled(attempt(1));
+
+    let runs = pool.made_anew().process(attempt(1));
+    let words = pool.folder(attempt(1)).join("words");
+    let mut words = OpenOptions::new().write(true).open(words).unwrap();
+    words.write_all(b"kill\n").unwrap();
+    pool.gone(attempt(1));
+    let ended_at_once = pool.launcher().process(attempt(1));
+
+    assert_eq!(runs, Ok(Some(Process::Runs)));
+    assert_eq!(became("0"), Some(Process::Exited(0)));
+    assert_eq!(became("7"), Some(Process::Exited(7)));
+    assert_eq!(became("killed"), Some(Process::Exited(137)));
+    assert_eq!(ended_at_once, Ok(Some(Process::Silent)));
+    assert_eq!(pool.launcher().process(attempt(2)), Ok(None));
+}
+
+/// An attempt whose start was cut short before its program began is not held, and can be started.
+///
+/// Scenario: an attempt's folder stands in the pool's place with all that a start puts there, but that no program ever began in it, as where the runner went between the two; its claim is started.
+///
+/// Expected behavior:
+/// - before the start, its process never began, and the pool holds nothing;
+/// - after it, the pool holds the attempt, whose program was started once.
+#[test]
+fn an_attempt_whose_start_was_cut_short_is_started_again() {
+    let pool = OnThisMachine::staying("cut-short");
+    let folder = pool.folder(attempt(1));
+    fs::create_dir(&folder).unwrap();
+    for file in ["order", "token", "out"] {
+        fs::write(folder.join(file), "").unwrap();
+    }
+
+    let before = (pool.launcher().process(attempt(1)), pool.launcher().held());
+    let start = pool.launcher().start(&claim(attempt(1)));
+
+    assert_eq!(before, (Ok(Some(Process::NeverBegan)), Ok(Vec::new())));
+    assert_eq!(start, Ok(()));
+    assert_eq!(pool.launcher().held(), Ok(vec![attempt(1)]));
+    assert_eq!(pool.started(attempt(1)), 1);
+}
+
+/// A program that is not there fails the start, and the start leaves nothing of the attempt.
+///
+/// Scenario: a launcher whose program names no file starts a claim.
+///
+/// Expected behavior:
+/// - the start fails, and names the program;
+/// - the pool's place holds nothing.
+#[test]
+fn a_program_that_is_not_there_fails_the_start() {
+    let pool = OnThisMachine::staying("no-program");
+    let launcher = pool.starting(Program {
+        path: PathBuf::from("/no/such/program"),
+        arguments: Vec::new(),
+        environment: Vec::new(),
+    });
+
+    let failure = launcher.start(&claim(attempt(1))).unwrap_err().to_string();
+
+    assert!(failure.contains("no program /no/such/program"), "{failure}");
+    assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+}
+
+/// A pool's place that holds what names no attempt is not read as holding none.
+///
+/// Scenario: the place holds a file whose name is no attempt's; then one whose name writes an attempt's numbers in another way; then a file under an attempt's own name, where a folder should be.
+///
+/// Expected behavior:
+/// - each time, the launcher fails to say what the pool holds.
+#[test]
+fn what_names_no_attempt_in_the_place_is_a_failure() {
+    let pool = OnThisMachine::staying("strangers");
+    let own = pool.folder(attempt(1));
+    let own = own.file_name().unwrap().to_str().unwrap();
+
+    for stranger in ["notes", &own.replace(".1.1", ".01.1"), own] {
+        let path = pool.place().join(stranger);
+        fs::write(&path, "").unwrap();
+        assert!(pool.launcher().held().is_err(), "{stranger}");
+        fs::remove_file(path).unwrap();
+    }
+
+    assert_eq!(pool.launcher().held(), Ok(Vec::new()));
+}
+
+/// An attempt's program is given the environment that the launcher was told, and none of the runner's, and its token stands in no variable; its folder is open to its user alone.
+///
+/// Scenario: a launcher that was told of two variables starts an attempt from a test that has others.
+///
+/// Expected behavior:
+/// - the program has the two, and beside them those alone that a shell sets for itself;
+/// - no variable holds the token;
+/// - the mode of the attempt's folder, and of the pool's place, is 0700.
+#[test]
+fn a_program_is_given_no_more_than_the_launcher_was_told() {
+    let pool = OnThisMachine::staying("environment");
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.settled(attempt(1));
+
+    let environment = fs::read_to_string(pool.kept(attempt(1), "environment")).unwrap();
+    let mut variables: BTreeMap<_, _> = environment
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .collect();
+    let token = fs::read_to_string(pool.kept(attempt(1), "token")).unwrap();
+
+    assert_ne!(token, "");
+    assert!(!environment.contains(&token), "{environment}");
+    assert_eq!(variables.remove("PATH"), Some("/usr/bin:/bin"));
+    assert_eq!(variables.remove(GIVEN.0), Some(GIVEN.1));
+    for of_the_shell in ["PWD", "OLDPWD", "SHLVL", "_"] {
+        variables.remove(of_the_shell);
+    }
+    assert_eq!(variables, BTreeMap::new());
+    for folder in [pool.place(), pool.folder(attempt(1))] {
+        let mode = fs::metadata(folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+}

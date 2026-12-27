@@ -1,0 +1,57 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# What the launcher for a machine starts for an attempt in its tests, `launched/mod.rs`: it
+# stands in for a turn. It is started in the attempt's folder, and writes down what it was
+# given in a folder named as that one is, under its first argument: the order and the token,
+# its environment, a line of `starts`, and `out`, the same file as its output, whose lock the
+# tests read there once the attempt's own folder is gone. Then it says that it began: by the
+# file `begun` in the attempt's folder, and by a line of the queue `begun`.
+#
+# Its second argument says how it ends:
+#   stays     where the tests end it, by its queue `end`, and not when it is asked to
+#   asked     as soon as it is asked to, once it wrote that down in `asked`
+#   leaves    as `asked`, and leaves a process that is told of no request, and whose output is
+#             its queue `child`
+#   killed    by a signal, at once
+#   a number  with that status, at once
+#
+# Where the tests end before it, it ends its own group: the queue `alive` then has no writer.
+#
+# It is a file of the repository, and no test writes it: on Linux, a file that a thread
+# writes and then runs is refused as a program ("Text file busy") where another thread of
+# the process started a program as it was written, which holds it open until it runs.
+name=${PWD##*/}
+kept=$1/$name
+mkdir -p "$kept"
+cp order token "$kept"
+env >"$kept/environment"
+ln -f out "$kept/out"
+for queue in end child; do
+    [ -p "$kept/$queue" ] || mkfifo "$kept/$queue"
+done
+(trap '' TERM; read -r _ <"$1/alive"; kill -KILL 0) &
+case $2 in
+    stays) trap asked=yes TERM ;;
+    asked | leaves) trap 'echo yes >"$kept/asked"; exit 0' TERM ;;
+esac
+echo started >>"$kept/starts"
+: >begun
+echo "$name" 1<>"$1/begun"
+case $2 in
+    stays)
+        exec 3<"$kept/end"
+        # A request that comes as it reads ends the reading alone.
+        while asked=; ! read -r _ <&3 && [ -n "$asked" ]; do :; done
+        ;;
+    asked)
+        cat "$kept/end" &
+        wait $!
+        ;;
+    leaves)
+        (trap '' TERM; echo here; exec sleep 60) >"$kept/child" 2>&1 &
+        cat "$kept/end" &
+        wait $!
+        ;;
+    killed) kill -KILL $$ ;;
+    *) exit "$2" ;;
+esac

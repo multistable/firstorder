@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The suite that every launcher is held to, a stand-in among them: each clause is a function that a launcher's tests call with a pool that holds nothing, and that asserts for them what [`Launcher`] says. [`PoolUnderTest`] is what the tests hand each clause, and says what a clause asks of the place where the pool runs turns.
 //!
-//! Two things that the trait says, and no more, are held by no clause yet. The first is that a launcher knows what the pool holds from that place alone, and never from memory. The change that brings a launcher of real processes brings its clause too, since to keep them in a map is that launcher's easy mistake: a second launcher, made anew over the same pool, is asked what the pool holds. The launcher in memory is itself its pool, so there is no second one to ask, and it could only pass such a clause without showing anything. The second is that an attempt that the pool held is held still once a start of it failed, where the pool could be read: [`a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one`] holds it only of a start that fails since the pool cannot be read. The same change brings its clause, which makes the start of a held attempt fail.
+//! Everything that the trait says is held by a clause. Two of them are passed otherwise by the launcher in memory than by one of a real place. [`a_launcher_made_anew_knows_what_the_pool_holds`] asks a second launcher over the same pool: the pool in memory is shared by the launchers that stand over it, so the clause shows there that they keep nothing beside it, and shows of a launcher of processes that it asks the place. [`an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed`] makes the start of a held attempt fail, and takes a start that succeeds too: the launcher in memory fails, and one that leaves a held attempt as it is before it comes to what fails has nothing to fail at.
 
 use serde_json::{Value, json};
 use wire::Sample;
@@ -32,6 +32,9 @@ pub trait PoolUnderTest {
 
     /// Returns the launcher, which runs attempts in this pool.
     fn launcher(&self) -> &Self::Launcher;
+
+    /// Returns a second launcher over this pool, made anew as a runner that starts again makes its own: it is told where the pool runs turns, and nothing of what [`launcher`](Self::launcher) did there.
+    fn made_anew(&self) -> Self::Launcher;
 
     /// Makes the launcher fail at each of `faults`, and at nothing else, from now on.
     fn fail_at(&self, faults: Vec<Fault>);
@@ -270,6 +273,78 @@ pub fn nothing_of_an_attempt_runs_once_its_removal_returned(pool: &impl PoolUnde
     assert!(!pool.runs(removed), "nothing of the removed attempt runs");
     assert_run(pool, &others);
     assert_holds(pool, &others);
+}
+
+/// What the pool holds is known from the pool alone: a launcher that is made anew over it knows all that another one started there, and the other one knows what the new one removed.
+///
+/// Four attempts are started, and card 1's first ends by itself; then a second launcher is made over the same pool. It says that the pool holds the four; it starts the claim of each again, which succeeds, and starts nothing; and it removes card 2's attempt, of which nothing runs then. The first launcher says that the pool holds the other three, and two of them run still.
+///
+/// # Panics
+///
+/// Where a launcher does otherwise, as an assertion fails.
+pub fn a_launcher_made_anew_knows_what_the_pool_holds(pool: &impl PoolUnderTest) {
+    let four = four_attempts();
+    let [ended, removed, others @ ..] = four;
+    for attempt in four {
+        assert_starts(pool, attempt);
+    }
+    pool.end(ended);
+
+    let anew = pool.made_anew();
+
+    let held = anew.held().map(|mut held| {
+        held.sort_unstable();
+        held
+    });
+    let mut expected = four.to_vec();
+    expected.sort_unstable();
+    assert_eq!(held, Ok(expected), "what the new launcher finds");
+    for attempt in four {
+        let start = anew.start(&claim(attempt));
+        assert_eq!(start, Ok(()), "the new launcher's start of {attempt:?}");
+        let started = pool.started(attempt);
+        assert_eq!(started, 1, "times that {attempt:?} was started");
+    }
+    let removal = anew.remove(removed);
+    assert_eq!(removal, Ok(()), "the new launcher's removal");
+    assert!(!pool.runs(removed), "nothing of the removed attempt runs");
+    assert_run(pool, &others);
+    let kept = four.into_iter().filter(|attempt| *attempt != removed);
+    assert_holds(pool, &kept.collect::<Vec<_>>());
+}
+
+/// An attempt that the pool holds is held still, as it was, once its claim was started again and that start failed, where the pool can be read.
+///
+/// Card 1's attempt runs, and card 2's ended by itself. Neither can be started, and the claim of each is started again, which may fail, or succeed where the launcher leaves it as it is. The pool holds the two then; one thing was started for each; the first runs, and nothing of the second does; and each can be removed.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed(pool: &impl PoolUnderTest) {
+    let (runs, ended) = (attempt(1), attempt(2));
+    for attempt in [runs, ended] {
+        assert_starts(pool, attempt);
+    }
+    pool.end(ended);
+    pool.fail_at(vec![Fault::Starting(runs), Fault::Starting(ended)]);
+
+    for attempt in [runs, ended] {
+        let _ = pool.launcher().start(&claim(attempt));
+    }
+
+    assert_holds(pool, &[runs, ended]);
+    pool.fail_at(Vec::new());
+    assert_holds(pool, &[runs, ended]);
+    for attempt in [runs, ended] {
+        let started = pool.started(attempt);
+        assert_eq!(started, 1, "times that {attempt:?} was started");
+    }
+    assert!(pool.runs(runs), "the one that ran runs");
+    assert!(!pool.runs(ended), "nothing of the one that ended runs");
+    for attempt in [runs, ended] {
+        assert_removes(pool, attempt);
+    }
+    assert_holds(pool, &[]);
 }
 
 /// Returns the first attempt of the first turn of the card numbered `card`.

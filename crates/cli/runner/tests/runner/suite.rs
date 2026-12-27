@@ -5,7 +5,7 @@ use firstorder_runner::suite::{self, Fault, PoolUnderTest};
 use firstorder_runner::testing::{Act, LauncherInMemory};
 use wire::flow::{AttemptRef, AttemptToken, HandedClaim, HandedOrder};
 
-/// What the stand-in's tests hand the suite: a launcher in memory, which is itself its pool.
+/// What the stand-in's tests hand the suite: a launcher in memory, whose clones share its pool.
 #[derive(Default)]
 struct InMemory(LauncherInMemory);
 
@@ -28,6 +28,10 @@ impl PoolUnderTest for InMemory {
 
     fn launcher(&self) -> &LauncherInMemory {
         &self.0
+    }
+
+    fn made_anew(&self) -> LauncherInMemory {
+        self.0.clone()
     }
 
     fn fail_at(&self, faults: Vec<Fault>) {
@@ -151,4 +155,26 @@ fn a_removal_that_failed_leaves_the_attempt_held() {
 #[test]
 fn nothing_of_an_attempt_runs_once_its_removal_returned() {
     suite::nothing_of_an_attempt_runs_once_its_removal_returned(&InMemory::default());
+}
+
+/// What the pool holds is known from the pool alone.
+///
+/// Scenario: the suite's clause of that name, on the launcher in memory.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn a_launcher_made_anew_knows_what_the_pool_holds() {
+    suite::a_launcher_made_anew_knows_what_the_pool_holds(&InMemory::default());
+}
+
+/// An attempt that the pool holds is held still once a start of it failed.
+///
+/// Scenario: the suite's clause of that name, on the launcher in memory.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed() {
+    suite::an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed(&InMemory::default());
 }
