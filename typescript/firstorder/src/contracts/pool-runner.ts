@@ -115,7 +115,7 @@ export interface Claims {
    */
   claims: HandedClaim[];
   /**
-   * The attempts that the program stopped, each to remove.
+   * The attempts that the program stopped, or that the call names and that the program no longer has, each to remove.
    */
   stopped: AttemptRef[];
   /**
