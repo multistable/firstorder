@@ -19,7 +19,7 @@ pub enum Fault {
     Reading,
     /// Starting this attempt. The start fails as late as the launcher's tests can make it, so that there is something of the attempt that it could leave behind.
     Starting(AttemptRef),
-    /// Removing this attempt.
+    /// Removing this attempt. The removal fails as late as the launcher's tests can make it, so that there is something of the attempt that it could have taken away already.
     Removing(AttemptRef),
 }
 
@@ -39,13 +39,13 @@ pub trait PoolUnderTest {
     /// Lets what runs of `attempt` end by itself, and returns once nothing of it runs.
     fn end(&self, attempt: AttemptRef);
 
-    /// Returns how many times something was started for `attempt`. It is asked beside [`runs`](Self::runs), since a launcher that ends a first run and starts a second has one that runs and two that were started.
+    /// Returns how many times something was started for `attempt`. It is asked beside [`runs`](Self::runs), since a launcher that ends a first run and starts a second has one that runs and two that were started. Where what was started takes time to begin, the tests wait for it here, so that a second start that has not shown itself yet is counted.
     fn started(&self, attempt: AttemptRef) -> usize;
 
     /// Returns the work order and the attempt token that what was last started for `attempt` was given, as it was given them, or nothing where nothing was started for it. Where a launcher starts a program, its tests have that program write down what it was given.
     fn started_from(&self, attempt: AttemptRef) -> Option<(HandedOrder, AttemptToken)>;
 
-    /// Returns whether anything of `attempt` runs now.
+    /// Returns whether anything of `attempt` runs now. Where what was started takes time to begin, the tests wait for it here until it is first seen to run, since a start may return before that; what was seen to run once is waited for no more, so that a removal that returned too early is seen.
     fn runs(&self, attempt: AttemptRef) -> bool;
 }
 
