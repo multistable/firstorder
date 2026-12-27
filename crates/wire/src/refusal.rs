@@ -89,7 +89,7 @@ pub enum Code {
     NotAnEngineer,
     /// The actor named as the card's owner may not own a card on its board.
     NotAnOwner,
-    /// The cited words are not the reporter's, and only the reporter's drop a card.
+    /// The cited words are neither the reporter's nor the owner's of the card, and only theirs drop it.
     NotTheReporter,
     /// Another manager manages the object, and only it writes the object or hands it over; `details` names it.
     ManagedElsewhere,
