@@ -31,10 +31,12 @@ sha2 = { version = "0.11.3", default-features = false }
 # Left out: `xattr`, a file's attributes past its mode, which no build needs.
 tar = { version = "0.4.46", default-features = false }
 # `rustls-no-provider`: HTTPS by rustls, over the crypto library and with the authorities that
-# it is handed. Left out: `rustls`, which brings its own choice of both; `platform-verifier`,
+# it is handed. `socks-proxy`: a proxy of SOCKS that the environment names, which the library
+# otherwise goes round, with a warning that nobody reads.
+# Left out: `rustls`, which brings its own choice of both; `platform-verifier`,
 # whose crates carry a licence that `deny.toml` does not allow; and `gzip`, which would unpack
 # an answer before it is checked.
-ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "socks-proxy"] }
 # `v4`: the name of a call's own scratch folder, new for each call.
 uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 

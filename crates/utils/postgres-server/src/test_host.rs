@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The host that stands in for the maker's when a test fetches an archive, and for a proxy on the way to it: on the loopback address, over plain HTTP.
+//! The host that stands in for the maker's when a test fetches an archive, and for a proxy on the way to it: on the loopback address, over plain HTTP, or, as a proxy, over SOCKS too.
 
-use std::io::{self, BufRead, BufReader, Write as _};
+use std::io::{self, BufRead, BufReader, Read, Write as _};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -23,13 +23,15 @@ pub enum Answer {
     CutOffUnsaid,
     /// Another address of the same host, as the maker's answers.
     Elsewhere,
+    /// The archive and one byte more, under a header that gives a size of one more still: a client that reads on past that byte finds the answer cut off.
+    GoesOn,
     /// These bytes in the archive's place, with no word of their size.
     Instead(Vec<u8>),
     /// No such archive: the status 404.
     Missing,
     /// A word that is neither HTTP nor HTTPS.
     Noise,
-    /// No way to the archive's host, as a proxy that refuses the name and the password: the status 407.
+    /// No way to the archive's host, as a proxy says it: by the status 407, or in SOCKS by the word that its rules do not allow it.
     NoWay,
     /// The archive, whole.
     Whole,
@@ -111,8 +113,18 @@ impl TestHost {
     ///
     /// The library's error where the two make no address.
     pub fn archive_by_proxy(&self, name: &str, password: &str) -> io::Result<Archive> {
-        let by = Over::PlainHttpBy(proxy(self.listens.port(), name, password)?);
-        Ok(self.elsewhere("http", by))
+        let by = proxy(ProxyProtocol::Http, self.listens.port(), name, password)?;
+        Ok(self.elsewhere("http", Over::PlainHttpBy(by)))
+    }
+
+    /// Returns the same as [`TestHost::archive_by_proxy`], by a proxy of SOCKS, which is asked for the archive's host by its name.
+    ///
+    /// # Errors
+    ///
+    /// The library's error where the two make no address.
+    pub fn archive_by_socks_proxy(&self, name: &str, password: &str) -> io::Result<Archive> {
+        let by = proxy(ProxyProtocol::Socks5h, self.listens.port(), name, password)?;
+        Ok(self.elsewhere("http", Over::PlainHttpBy(by)))
     }
 
     /// Returns the same as [`TestHost::archive_by_proxy`], asked for over HTTPS alone, as the maker's is.
@@ -121,17 +133,36 @@ impl TestHost {
     ///
     /// The library's error where the two make no address.
     pub fn archive_over_https_by_proxy(&self, name: &str, password: &str) -> io::Result<Archive> {
-        let by = Over::HttpsBy(proxy(self.listens.port(), name, password)?);
-        Ok(self.elsewhere("https", by))
+        let by = proxy(ProxyProtocol::Http, self.listens.port(), name, password)?;
+        Ok(self.elsewhere("https", Over::HttpsBy(by)))
     }
 
-    /// Returns the same as [`TestHost::archive_by_proxy`], by a proxy that does not answer: at port 1 of the loopback address, which a machine gives to nobody who asks for any port.
+    /// Returns the same as [`TestHost::archive_by_proxy`], by a proxy that does not answer: at [`NOBODYS`] of the loopback address.
     ///
     /// # Errors
     ///
     /// The library's error where the two make no address.
     pub fn archive_by_absent_proxy(&self, name: &str, password: &str) -> io::Result<Archive> {
-        Ok(self.elsewhere("http", Over::PlainHttpBy(proxy(1, name, password)?)))
+        let by = proxy(ProxyProtocol::Http, NOBODYS, name, password)?;
+        Ok(self.elsewhere("http", Over::PlainHttpBy(by)))
+    }
+
+    /// Returns the archive at this host's own address, asked for as the maker's is, over HTTPS alone, and by a proxy of SOCKS that does not answer, at [`NOBODYS`]: so this host is asked only by a client that goes round the proxy.
+    ///
+    /// # Errors
+    ///
+    /// The library's error where the two make no address.
+    pub fn archive_behind_absent_socks_proxy(
+        &self,
+        name: &str,
+        password: &str,
+    ) -> io::Result<Archive> {
+        let by = proxy(ProxyProtocol::Socks5h, NOBODYS, name, password)?;
+        Ok(Archive {
+            address: format!("https://{}/{}.tar.gz", self.listens, self.archive.name),
+            over: Over::HttpsBy(by),
+            ..self.archive.clone()
+        })
     }
 
     /// Returns the archive at `archive.invalid`, a name that the internet's own rules give to nobody, so that only a proxy answers for it.
@@ -162,9 +193,12 @@ impl Drop for TestHost {
     }
 }
 
-/// Returns the proxy at `port` of the loopback address, over plain HTTP, whose address holds `name` and `password`.
-fn proxy(port: u16, name: &str, password: &str) -> io::Result<Proxy> {
-    Proxy::builder(ProxyProtocol::Http)
+/// A port that a machine gives to nobody who asks for any port.
+const NOBODYS: u16 = 1;
+
+/// Returns the proxy at `port` of the loopback address, which is asked in `protocol`, and whose address holds `name` and `password`.
+fn proxy(protocol: ProxyProtocol, port: u16, name: &str, password: &str) -> io::Result<Proxy> {
+    Proxy::builder(protocol)
         .host(&Ipv4Addr::LOCALHOST.to_string())
         .port(port)
         .username(name)
@@ -176,20 +210,34 @@ fn proxy(port: u16, name: &str, password: &str) -> io::Result<Proxy> {
 /// Reads one request from `stream`, and answers it with `answer`, of the archive `bytes`.
 fn respond(mut stream: &TcpStream, answer: Answer, bytes: &[u8]) -> io::Result<()> {
     let mut asks = BufReader::new(stream);
-    let opened = "HTTP/1.1 200 OK\r\n\r\n";
-    if head(&mut asks)?.starts_with("CONNECT ") {
+    // A client of SOCKS opens with its version, and one of HTTP or HTTPS with another byte.
+    let by_socks = asks.fill_buf()?.first() == Some(&5);
+    if by_socks {
+        sign_in(&mut asks)?;
+    }
+    if by_socks || head(&mut asks)?.starts_with("CONNECT ") {
+        // In SOCKS the second byte is the answer: 0 for a way that is open, and 2 for one that the proxy's rules do not allow.
+        let opened: &[u8] = if by_socks {
+            &[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+        } else {
+            b"HTTP/1.1 200 OK\r\n\r\n"
+        };
         match answer {
+            Answer::NoWay if by_socks => {
+                return stream.write_all(&[5, 2, 0, 1, 0, 0, 0, 0, 0, 0]);
+            }
             Answer::NoWay => {}
             // Not read first, since what a client of HTTPS says has no end of a line to read to.
-            Answer::Noise => write!(stream, "{opened}")?,
+            Answer::Noise => stream.write_all(opened)?,
             Answer::After(_)
             | Answer::CutOff
             | Answer::CutOffUnsaid
             | Answer::Elsewhere
+            | Answer::GoesOn
             | Answer::Instead(_)
             | Answer::Missing
             | Answer::Whole => {
-                write!(stream, "{opened}")?;
+                stream.write_all(opened)?;
                 head(&mut asks)?;
             }
         }
@@ -207,6 +255,10 @@ fn respond(mut stream: &TcpStream, answer: Answer, bytes: &[u8]) -> io::Result<(
             "302 Found\r\nlocation: /elsewhere\r\ncontent-length: 0".to_owned(),
             Vec::new(),
         ),
+        Answer::GoesOn => (
+            format!("200 OK\r\ncontent-length: {}", bytes.len() + 2),
+            [bytes, b"+"].concat(),
+        ),
         Answer::Instead(other) => ("200 OK".to_owned(), other),
         Answer::Missing => ("404 Not Found\r\ncontent-length: 0".to_owned(), Vec::new()),
         Answer::Noise => {
@@ -223,6 +275,35 @@ fn respond(mut stream: &TcpStream, answer: Answer, bytes: &[u8]) -> io::Result<(
     };
     write!(stream, "HTTP/1.1 {head}\r\nconnection: close\r\n\r\n")?;
     stream.write_all(&body)
+}
+
+/// Reads what a client says to a proxy of SOCKS, version 5, from `asks`, up to the way that it asks for: it offers to sign in, is asked for its name and its password, whatever they are, and then names the host that it wants.
+fn sign_in(asks: &mut BufReader<&TcpStream>) -> io::Result<()> {
+    let mut stream = *asks.get_ref();
+    let [_, offers] = taken(asks)?;
+    pass(asks, offers)?;
+    stream.write_all(&[5, 2])?;
+    let [_, name] = taken(asks)?;
+    pass(asks, name)?;
+    let [password] = taken(asks)?;
+    pass(asks, password)?;
+    stream.write_all(&[1, 0])?;
+    let [_, _, _, _, host] = taken(asks)?;
+    pass(asks, host)?;
+    let [_, _] = taken(asks)?;
+    Ok(())
+}
+
+/// Returns the next `N` bytes of `asks`.
+fn taken<const N: usize>(asks: &mut impl Read) -> io::Result<[u8; N]> {
+    let mut bytes = [0; N];
+    asks.read_exact(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// Reads the next `length` bytes of `asks`, and drops them.
+fn pass(asks: &mut impl Read, length: u8) -> io::Result<()> {
+    io::copy(&mut asks.take(length.into()), &mut io::sink()).map(drop)
 }
 
 /// Reads the head of one request from `asks`, to the empty line that ends it, and returns its first line.

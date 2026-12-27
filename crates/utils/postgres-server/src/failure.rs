@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a build of Postgres does not stand unpacked in a cache folder.
+//! Why a call unpacked no archive of a build of Postgres.
 
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Why an archive was not unpacked. In each case the cache folder holds no folder of the build, and no archive that does not fit.
+/// Why a call unpacked no archive.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotUnpacked {
     /// Nothing answered with the archive at its address, or the answer ended before its end.

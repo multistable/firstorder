@@ -7,7 +7,7 @@ use std::path::{Component, Path};
 use flate2::read::GzDecoder;
 use tar::Entry;
 
-/// Returns the path of the first entry of the archive `bytes` that does not stay in the folder `name`, or `None` where each does. The library that unpacks leaves such an entry out without a word, and writes a link wherever it leads, so this crate judges each itself.
+/// Returns the path of the first entry of the archive `bytes` that does not stay in the folder `name`, or `None` where each does. The library that unpacks leaves some such entries out without a word and writes the others, and writes a link wherever it leads, so this crate judges each itself.
 ///
 /// # Errors
 ///

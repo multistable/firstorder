@@ -59,7 +59,7 @@ impl Archive {
         &self.address
     }
 
-    /// Returns the build's folder under `cache`, whose programs stand in its `bin/`: the one that stands there already, asking nobody; or else one unpacked from the archive that `cache` keeps, or, where it keeps none that fits, from the archive fetched now, which `cache` then keeps. `cache` is made where it is absent. Nothing of an archive is read as an archive before its size and its digest fit, and the folder and the archive each take their name only once they are whole, so what a call that was cut off leaves is never taken for either. Of two calls at once, both return the one folder.
+    /// Returns the build's folder under `cache`, whose programs stand in its `bin/`: the one that stands there already, asking nobody; or else one unpacked from the archive that `cache` keeps, or, where it keeps none that fits, from the archive fetched now, which `cache` then keeps. `cache` is made where it is absent. Nothing of an archive is read as an archive before its size and its digest fit, and the folder and the archive each take their name only once they are whole, so what a call that was cut off leaves is never taken for either. Two calls at once need no lock: one that finds the folder made by another when it comes to move its own answers that one.
     ///
     /// # Errors
     ///

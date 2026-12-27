@@ -72,7 +72,7 @@ fn check_refusal(archive: &Archive, said: &str) {
 
 /// An archive is fetched by a proxy, and neither the name nor the password of the proxy's address is logged.
 ///
-/// Scenario: an empty cache; a proxy that opens the way to the archive's host, which nobody else reaches, and through it the archive whole.
+/// Scenario: for a proxy of HTTP and for one of SOCKS, an empty cache; the proxy opens the way to the archive's host, which nobody else reaches, and through it the archive whole.
 ///
 /// Expected behavior:
 /// - the archive is unpacked, after one request to the proxy;
@@ -80,20 +80,47 @@ fn check_refusal(archive: &Archive, said: &str) {
 #[test]
 fn an_archive_is_fetched_by_a_proxy() {
     keep_lines();
-    let cache = TestCache::new().unwrap();
-    let host = TestHost::new(NAME, archive(), vec![Answer::Whole]).unwrap();
+    for by in [TestHost::archive_by_proxy, TestHost::archive_by_socks_proxy] {
+        let cache = TestCache::new().unwrap();
+        let host = TestHost::new(NAME, archive(), vec![Answer::Whole]).unwrap();
 
-    let pinned = host.archive_by_proxy(USER, WORD).unwrap();
-    pinned.unpacked(cache.path()).unwrap();
+        let pinned = by(&host, USER, WORD).unwrap();
+        pinned.unpacked(cache.path()).unwrap();
 
-    assert_eq!(cache.read(PROGRAM).unwrap(), TEXT.as_bytes());
-    assert_eq!(host.asked(), 1);
+        assert_eq!(cache.read(PROGRAM).unwrap(), TEXT.as_bytes(), "{pinned:?}");
+        assert_eq!(host.asked(), 1, "{pinned:?}");
+    }
     assert_no_line_says_them();
+}
+
+/// A proxy of SOCKS is never gone round: where it does not answer, the archive's host is not asked in its place.
+///
+/// Scenario: an empty cache; a host that stands; its archive, asked for as the maker's is, over HTTPS alone, by a proxy of SOCKS that does not stand.
+///
+/// Expected behavior:
+/// - the host is never asked;
+/// - the refusal says that the connection was refused.
+#[test]
+fn a_proxy_of_socks_is_never_gone_round() {
+    let cache = TestCache::new().unwrap();
+    let host = TestHost::new(NAME, archive(), Vec::new()).unwrap();
+    let pinned = host.archive_behind_absent_socks_proxy(USER, WORD).unwrap();
+
+    let refused = pinned.unpacked(cache.path()).unwrap_err().to_string();
+
+    assert_eq!(host.asked(), 0, "{refused}");
+    assert_eq!(
+        refused,
+        format!(
+            "The archive of Postgres at `{}` was not fetched: the connection failed (connection refused).",
+            pinned.address()
+        )
+    );
 }
 
 /// A fetch by a proxy that fails says neither the name nor the password of the proxy's address, whichever way it fails.
 ///
-/// Scenario: a fetch by a proxy that refuses the name and the password, or that ends the connection with no answer; by one that opens the way to a host that answers with noise, to one that has no such archive, to one that ends its answer halfway, with and without a word of its size, to one that leads on without an end, and to one that gives the archive with one byte changed; by one that opens the way to noise where HTTPS is asked for; and by one that does not stand.
+/// Scenario: a fetch by a proxy that refuses the name and the password, or that ends the connection with no answer; by one that opens the way to a host that answers with noise, to one that has no such archive, to one that ends its answer halfway, with and without a word of its size, to one that leads on without an end, and to one that gives the archive with one byte changed; by one that opens the way to noise where HTTPS is asked for; by one that does not stand; and by one of SOCKS that opens no way.
 ///
 /// Expected behavior:
 /// - each is refused in this crate's own words, but that the test leaves open how a machine names a connection that ended with no answer;
@@ -148,6 +175,11 @@ fn a_failed_fetch_never_says_the_proxys_name_or_password() {
     check_refusal(
         &host.archive_by_absent_proxy(USER, WORD).unwrap(),
         "was not fetched: the connection failed (connection refused).",
+    );
+    let host = TestHost::new(NAME, archive(), vec![Answer::NoWay]).unwrap();
+    check_refusal(
+        &host.archive_by_socks_proxy(USER, WORD).unwrap(),
+        "was not fetched: no connection was made, as where the name of its host, or of the proxy that the environment names, is not found, or where that proxy opens no way to it.",
     );
     assert_no_line_says_them();
 }

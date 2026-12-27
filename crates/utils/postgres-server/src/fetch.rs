@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The one request that this crate makes: for an archive, with nothing of the person's or of the machine's in it.
 
-use std::io::Read as _;
+use std::io::{ErrorKind, Read as _};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ const STILL: Duration = Duration::from_secs(30);
 /// What an archive is fetched over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Over {
-    /// HTTPS alone, at the address and wherever its answer leads, by the proxy that the environment names, if it names one.
+    /// HTTPS alone, at the address and wherever its answer leads, by the proxy that the environment names, if it names one whose address reads as one.
     Https,
     /// The same, by a proxy of a test's own in place of the environment's.
     #[cfg(feature = "testing")]
@@ -60,8 +60,11 @@ fn why(error: &ureq::Error) -> String {
             NO_TLS
         }
         // A kind is a word of the standard library's own, and holds nothing of the connection's.
-        ureq::Error::Io(under) => {
+        ureq::Error::Io(under) if TELLING.contains(&under.kind()) => {
             return format!("the connection failed ({})", under.kind());
+        }
+        ureq::Error::Io(_) => {
+            "no connection was made, as where the name of its host, or of the proxy that the environment names, is not found, or where that proxy opens no way to it"
         }
         ureq::Error::Tls(_)
         | ureq::Error::Pem(_)
@@ -93,6 +96,22 @@ fn why(error: &ureq::Error) -> String {
     };
     words.to_owned()
 }
+
+/// The kinds of failure of a connection whose word tells a person what happened. The others tell nothing: a name that is not found is an "uncategorized error", and a proxy of SOCKS that refuses is an "other error".
+const TELLING: [ErrorKind; 12] = [
+    ErrorKind::AddrNotAvailable,
+    ErrorKind::BrokenPipe,
+    ErrorKind::ConnectionAborted,
+    ErrorKind::ConnectionRefused,
+    ErrorKind::ConnectionReset,
+    ErrorKind::HostUnreachable,
+    ErrorKind::InvalidData,
+    ErrorKind::NetworkDown,
+    ErrorKind::NetworkUnreachable,
+    ErrorKind::PermissionDenied,
+    ErrorKind::TimedOut,
+    ErrorKind::UnexpectedEof,
+];
 
 /// Why a connection over HTTPS did not stand.
 const NO_TLS: &str =

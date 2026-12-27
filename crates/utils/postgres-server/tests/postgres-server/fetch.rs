@@ -71,6 +71,29 @@ fn an_archive_with_one_byte_changed_is_refused_and_not_kept() {
     assert_eq!(cache.names().unwrap(), NOTHING);
 }
 
+/// The digest that an archive is checked by is its SHA-256, in lower-case hexadecimal digits.
+///
+/// Scenario: an empty cache; a host whose archive is the three bytes `abd`, and that serves `abc`, the first example of the standard that defines SHA-256, FIPS 180.
+///
+/// Expected behavior:
+/// - the refusal says that the digest found is the one that the standard gives for `abc`.
+#[test]
+fn the_digest_of_an_archive_is_its_sha_256() {
+    let cache = TestCache::new().unwrap();
+    let answers = vec![Answer::Instead(b"abc".to_vec())];
+    let host = TestHost::new(NAME, b"abd".to_vec(), answers).unwrap();
+    let pinned = host.archive();
+
+    assert_eq!(
+        pinned.unpacked(cache.path()),
+        Err(NotUnpacked::AnotherDigest {
+            address: pinned.address().to_owned(),
+            pinned: pinned.digest().to_owned(),
+            found: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_owned(),
+        })
+    );
+}
+
 /// An answer longer than the pinned archive is refused by its size, and is not kept.
 ///
 /// Scenario: an empty cache; a host that serves the archive and one byte more.
@@ -83,6 +106,29 @@ fn an_answer_longer_than_the_archive_is_refused_by_its_size() {
     let cache = TestCache::new().unwrap();
     let longer = [archive(), b"+".to_vec()].concat();
     let host = TestHost::new(NAME, archive(), vec![Answer::Instead(longer)]).unwrap();
+    let pinned = host.archive();
+
+    assert_eq!(
+        pinned.unpacked(cache.path()),
+        Err(NotUnpacked::AnotherSize {
+            address: pinned.address().to_owned(),
+            pinned: pinned.size(),
+        })
+    );
+    assert_eq!(cache.names().unwrap(), NOTHING);
+}
+
+/// Of an answer that goes on past the archive, the pinned size and one byte are read, and no more.
+///
+/// Scenario: an empty cache; a host whose answer is cut off after the archive and one byte more, so that a client which reads on past that byte meets a failure.
+///
+/// Expected behavior:
+/// - the refusal says that the size is another, and not that the answer was cut off;
+/// - the cache is left empty.
+#[test]
+fn no_more_of_an_answer_is_read_than_the_size_and_one_byte() {
+    let cache = TestCache::new().unwrap();
+    let host = TestHost::new(NAME, archive(), vec![Answer::GoesOn]).unwrap();
     let pinned = host.archive();
 
     assert_eq!(
