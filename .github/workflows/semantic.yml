@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# The semantic tier: a model is asked the judged rules of `tools/xtask/rules.toml`
+# The workflow `semantic`: a model is asked the judged rules of `tools/xtask/rules.toml`
 # about the Rust code that a pull request changes, through perch, as advice. It is
 # no part of `ci`, `ci-ok` does not read it, and no result of it holds a landing.
 #
@@ -54,7 +54,7 @@ jobs:
     steps:
       - name: Say that nothing was asked
         run: >-
-          echo "::notice title=semantic::The semantic tier did not run: a pull request from a fork or from Dependabot is given no secret, and nothing was asked."
+          echo "::notice title=semantic::The workflow \`semantic\` asked nothing: a pull request from a fork or from Dependabot is given no secret."
 
   ask:
     if: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
@@ -168,13 +168,13 @@ jobs:
           unasked() {
             line="$2"
             if grep --quiet --fixed-strings 'perch: System One request failed with HTTP 402: ' "$RUNNER_TEMP/said/$1.txt"; then
-              line="The semantic tier could not ask the model: its endpoint refused the call with HTTP 402, payment required. This is no finding of the change, and it holds no landing."
+              line="The workflow \`semantic\` could not ask the model: its endpoint refused the call with HTTP 402, payment required. This is no finding of the change, and it holds no landing."
             fi
             echo "::error title=semantic::$line"
             exit "$status"
           }
           if [ -z "$PERCH_API_KEY" ]; then
-            echo "::error title=semantic::The semantic tier asked nothing: this run was given no key PERCH_API_KEY. This is no finding of the change, and it holds no landing."
+            echo "::error title=semantic::The workflow \`semantic\` asked nothing: this run was given no key PERCH_API_KEY. This is no finding of the change, and it holds no landing."
             exit 1
           fi
           export HOME="$RUNNER_TEMP/home" PATH="$RUNNER_TEMP/tools:$PATH"
@@ -183,14 +183,14 @@ jobs:
           status=0
           "${perch[@]}" scan crates --since "$BASE" --filter type=lint --out "$RUNNER_TEMP/judged" > "$RUNNER_TEMP/said/code.txt" 2>&1 || status=$?
           if [ "$status" != 0 ]; then
-            unasked code "The semantic tier could not ask the model: perch exited $status, and the last step of this job prints its own words. One cause is a change that moves a page that a rule names, since the code is asked by the base's rules. It holds no landing."
+            unasked code "The workflow \`semantic\` could not ask the model: perch exited $status, and the last step of this job prints its own words. One cause is a change that moves a page that a rule names, since the code is asked by the base's rules. It holds no landing."
           fi
           if [ "$CASES" = yes ]; then
             rm -rf .perch/rules
             cp -R "$RUNNER_TEMP/head-rules" .perch/rules
             "${perch[@]}" scan tools/semantic --all --filter type=lint --out "$RUNNER_TEMP/cases" > "$RUNNER_TEMP/said/cases.txt" 2>&1 || status=$?
             if [ "$status" != 0 ]; then
-              unasked cases "The semantic tier could not ask the model the labelled cases: perch exited $status. They are asked by the change's own rule files, so a rule file of the change is a likely cause. It holds no landing."
+              unasked cases "The workflow \`semantic\` could not ask the model the labelled cases: perch exited $status. They are asked by the change's own rule files, so a rule file of the change is a likely cause. It holds no landing."
             fi
           fi
 

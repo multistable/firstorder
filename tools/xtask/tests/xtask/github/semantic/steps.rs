@@ -102,7 +102,7 @@ fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
     let refused = |status: &str| format!("perch: System One request failed with HTTP {status}: a");
 
     let none = line(
-        "The semantic tier asked nothing: this run was given no key PERCH_API_KEY. This is no finding of the change, and it holds no landing.",
+        "The workflow `semantic` asked nothing: this run was given no key PERCH_API_KEY. This is no finding of the change, and it holds no landing.",
     );
     let empty = asked("semantic-no-key", "", ["yes", "0", "0", ""]);
     assert_eq!(empty, (Some(1), none, String::new(), 0));
@@ -111,19 +111,19 @@ fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
     let not_owed = asked("semantic-not-owed", KEY, ["no", "0", "0", ""]);
     assert_eq!(not_owed, (Some(0), String::new(), code.clone(), 1));
     let failed = line(
-        "The semantic tier could not ask the model: perch exited 1, and the last step of this job prints its own words. One cause is a change that moves a page that a rule names, since the code is asked by the base's rules. It holds no landing.",
+        "The workflow `semantic` could not ask the model: perch exited 1, and the last step of this job prints its own words. One cause is a change that moves a page that a rule names, since the code is asked by the base's rules. It holds no landing.",
     );
     for says in ["", &refused("401")] {
         let unasked = asked("semantic-code", KEY, ["yes", "1", "0", says]);
         assert_eq!(unasked, (Some(1), failed.clone(), code.clone(), 1));
     }
     let failed = line(
-        "The semantic tier could not ask the model the labelled cases: perch exited 2. They are asked by the change's own rule files, so a rule file of the change is a likely cause. It holds no landing.",
+        "The workflow `semantic` could not ask the model the labelled cases: perch exited 2. They are asked by the change's own rule files, so a rule file of the change is a likely cause. It holds no landing.",
     );
     let unasked = asked("semantic-cases", KEY, ["yes", "0", "2", ""]);
     assert_eq!(unasked, (Some(2), failed, format!("{code}{cases}"), 2));
     let unpaid = line(
-        "The semantic tier could not ask the model: its endpoint refused the call with HTTP 402, payment required. This is no finding of the change, and it holds no landing.",
+        "The workflow `semantic` could not ask the model: its endpoint refused the call with HTTP 402, payment required. This is no finding of the change, and it holds no landing.",
     );
     let says = &*refused("402");
     let unasked = asked("semantic-code-unpaid", KEY, ["yes", "1", "0", says]);
