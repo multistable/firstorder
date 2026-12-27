@@ -258,6 +258,24 @@ run = "ui/packages/kit/node_modules/.bin/tsc --project ui/packages/kit"
 report = "tsc"
 fix = "Change the code so that its types agree. `ui/packages/kit/node_modules/.bin/tsc --project ui/packages/kit` shows the whole report."
 
+# The generated files, as the design system's sources write them now.
+[member.ui.check.gen]
+run = "pnpm --dir ui run gen --check"
+report = "github"
+fix = "Run `pnpm --dir ui run gen`, and commit what it writes."
+
+# The canvas, as its sources draw it now.
+[member.ui.check.draw]
+run = "pnpm --dir ui run draw --check"
+report = "github"
+fix = "Run `pnpm --dir ui run draw`, and commit what it writes."
+
+# Each board of a canvas, held to the design rules.
+[member.ui.check.boards]
+run = "pnpm --dir ui run boards"
+report = "github"
+fix = "Change the board's source under `ui/tools/src/draw/` as the design rule says, then run `pnpm --dir ui run draw`."
+
 [member.ui.check.test]
 run = "pnpm --dir ui --recursive run test --reporter=default --reporter=github-actions"
 kind = "test"

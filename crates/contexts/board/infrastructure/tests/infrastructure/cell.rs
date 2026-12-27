@@ -5,9 +5,8 @@ use board_ports::suite::{self, Stores};
 use board_ports::{Cell, Failure};
 use firstorder_board_infrastructure::PostgresCell;
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
+use pg::{Failure as Postgres, TestDatabase};
 use sqlx::AssertSqlSafe;
-
-use crate::rule::code;
 
 /// The cell's side reads the head of every organisation's log, by the organisations' ids, of what units kept alone, while each organisation's own store reads its own alone.
 ///
@@ -109,12 +108,12 @@ async fn the_platforms_database_role_bound_to_none_writes_no_head() {
         let ran = sqlx::query(statement).execute(unit.connection()).await;
         wrote.push(
             ran.map(|done| done.rows_affected())
-                .map_err(|error| code(&error)),
+                .map_err(|error| TestDatabase::code(&Postgres::of(&error))),
         );
     }
     empty.remove().await.unwrap();
 
-    assert_eq!(wrote, [Ok(0), Err(Some("42501".to_owned()))]);
+    assert_eq!(wrote, [Ok(0), Err("42501".to_owned())]);
 }
 
 /// A row of the heads that does not read as its type is corrupt, whichever organisation's it is, and the read answers no other's: a head below 0, and an organisation whose id is none.
