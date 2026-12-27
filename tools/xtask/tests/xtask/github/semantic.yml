@@ -129,7 +129,8 @@ jobs:
           ' "$RUNNER_TEMP/base/.perch/node_modules/@lakeday/perch/dist/cli.mjs"
 
       # The one step that holds the key. What perch says goes to files, which a later
-      # step prints: a reason or a name of the change could hold a command of GitHub's.
+      # step prints: a name of the change, or a line that perch quotes, could hold a
+      # command of GitHub's.
       # `PERCH_CONTEXT_LENGTH` sets how much of a page the model is shown, about its
       # first 47,000 bytes, so that no `Never says` of a context's page is cut away.
       - name: Ask the model, with the key
