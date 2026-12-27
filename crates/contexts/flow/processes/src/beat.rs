@@ -67,7 +67,7 @@ pub struct Worked {
 pub struct NotAdvanced {
     /// The failure of the look or of the advance.
     pub failure: Failure,
-    /// What keeping it answered: since when the card has failed, and the card is tried again after as long; or that the lease is another's, which ends the beat; or the failure of the unit that was to keep it, and the card stays due as it was.
+    /// What keeping it answered: since when the card has failed, and the card is tried again after as long; or that the lease is another's, which ends the beat; or the failure of the unit that was to keep it, and the card stays due, and failing since, as it was, but where the connection was lost while that unit finished, which leaves it unknown whether the unit was kept.
     pub kept: Result<Failing, Failure>,
 }
 
