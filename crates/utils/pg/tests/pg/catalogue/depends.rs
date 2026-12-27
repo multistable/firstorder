@@ -74,7 +74,8 @@ const PLANTED: &str = concat!(
 /// Scenario: on an empty database made with [`BOUND`], the superuser makes the schema `sly` and five tables keyed by `org`, each with one policy that holds the row rule, and beside them `list`, with no key. The policy of `looked` is sound, and beside it stands the read across keys of [`READ`], whose `nullif` compares by an operator `=` of `sly` that always holds. The key of `turned` is an enum of `sly`, whose cast to `text` is a function of `sly` that answers the bound key. The key of `folded` is a `text` under a collation of `sly` that is not deterministic and passes a hyphen by. The key of `shown` is a type of `sly` that writes itself by a function of `sly`. The policy of `narrowed` is sound, and beside it stand three restrictive ones: one whose check alone reads `list`, one over a function of `sly`, and one over a function that the superuser added to `pg_catalog`. The first three hold a row of the key `alpha` and a row of another, which is `al-pha` in `folded`. The catalogue is read for the key `org`, with [`READ`] and `list` named; then, as [`BOUND`] in a transaction bound to `alpha`, the rows of those three are counted.
 ///
 /// Expected behavior:
-/// - each of those policies but the two sound ones depends on the one object that it is planted over, named with its schema where that is not `pg_catalog`, and there is no other gap: none of them prints otherwise than it may;
+/// - each of those policies but the two sound ones depends on the one object that it is planted over, named with its schema where that is not `pg_catalog`, and none of them prints otherwise than it may;
+/// - the one whose check reads `list` holds a subquery too, which a policy may not, and there is no other gap;
 /// - bound to `alpha`, the role reads both rows of `looked`, of `turned` and of `folded`.
 #[tokio::test]
 async fn each_policy_that_depends_on_what_is_not_postgress_own_is_a_gap() {
@@ -110,7 +111,12 @@ async fn each_policy_that_depends_on_what_is_not_postgress_own_is_a_gap() {
         policy: policy.to_owned(),
         on: on.to_owned(),
     });
-    assert_eq!(gaps, Ok(expected.to_vec()));
+    let subquery = Gap::Calls {
+        table: "narrowed".to_owned(),
+        policy: "checked".to_owned(),
+        calls: "SUBLINK".to_owned(),
+    };
+    assert_eq!(gaps, Ok([expected.to_vec(), vec![subquery]].concat()));
     assert_eq!(counts, [2, 2, 2]);
 }
 
@@ -119,7 +125,7 @@ async fn each_policy_that_depends_on_what_is_not_postgress_own_is_a_gap() {
 /// Scenario: on an empty database, the superuser makes the schema `sly` with an enum, and the table `marks`, keyed by `org`, with a column `state` of that enum, under the row rule; beside it stand two restrictive policies: `typed`, which compares the column with a value of the enum, and `written`, which compares its `text` with the same word. The catalogue is read for the key `org`.
 ///
 /// Expected behavior:
-/// - `typed` depends on the enum, and there is no other gap.
+/// - `typed` depends on the enum, and calls the function by which Postgres compares two enums, which it does not mark `LEAKPROOF`, and there is no other gap.
 #[tokio::test]
 async fn a_policy_over_a_type_of_another_schema_is_a_gap() {
     let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
@@ -148,7 +154,12 @@ async fn a_policy_over_a_type_of_another_schema_is_a_gap() {
         policy: "typed".to_owned(),
         on: "type sly.state".to_owned(),
     };
-    assert_eq!(gaps, Ok(vec![typed]));
+    let compared = Gap::Calls {
+        table: "marks".to_owned(),
+        policy: "typed".to_owned(),
+        calls: "function enum_eq(anyenum,anyenum)".to_owned(),
+    };
+    assert_eq!(gaps, Ok(vec![typed, compared]));
 }
 
 /// A key whose type is a domain over a type that writes itself is judged by that type's output function, which the row rule's cast to `text` calls.

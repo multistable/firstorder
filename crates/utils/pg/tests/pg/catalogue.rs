@@ -23,6 +23,7 @@ macro_rules! none {
 }
 
 mod across;
+mod calls;
 mod depends;
 
 /// A role that the test database makes for a name passes no rule by, on a database whose tables the migrations' database role owns.

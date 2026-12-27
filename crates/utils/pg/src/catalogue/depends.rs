@@ -3,8 +3,7 @@
 
 use sqlx::PgConnection;
 
-use super::Gap;
-use crate::Bound;
+use super::{Gap, Names};
 
 /// Each policy of a table that has the column `$1`, permissive or restrictive, that depends on more than [`Gap::Depends`] says that it may, by its table's name, of the oids `$3` beside the names `$4`, or as the search path writes it where those lack it, its own, and what it depends on, as Postgres describes it: each object once.
 ///
@@ -32,20 +31,13 @@ const DEPENDS: &str = tables!(
     ORDER BY 1, 2, 3"
 );
 
-/// Reads on `connection` each [`Gap::Depends`] of the tables that have the key's column `column`, in the order of the tables' names, the policies' and what they depend on, each table named by the one of `names` that stands beside its oid in `oids`. It runs under the search path of Postgres's catalogue alone, so that what a policy depends on is written with its schema.
+/// Reads on `connection` each [`Gap::Depends`] of the tables that have the key's column `column`, in the order of the tables' names, the policies' and what they depend on, each table named as `names` names it. It runs under the search path of Postgres's catalogue alone, so that what a policy depends on is written with its schema but where that is `pg_catalog`.
 pub(super) async fn gaps(
     connection: &mut PgConnection,
     column: &str,
-    oids: &[i64],
-    names: &[String],
+    names: &Names,
 ) -> Result<Vec<Gap>, sqlx::Error> {
-    let depends: Vec<(String, String, String)> = sqlx::query_as(DEPENDS)
-        .bind(column)
-        .bind(Bound::SETTING)
-        .bind(oids)
-        .bind(names)
-        .fetch_all(connection)
-        .await?;
+    let depends = names.found(connection, DEPENDS, column).await?;
     Ok(depends
         .into_iter()
         .map(|(table, policy, on)| Gap::Depends { table, policy, on })
