@@ -4,5 +4,7 @@
 mod launcher;
 mod program;
 
-pub use launcher::{Act, Fault, LauncherInMemory};
+/// What a test makes the launcher in memory fail at, which the suite's clauses make every launcher fail at.
+pub use crate::suite::Fault;
+pub use launcher::{Act, LauncherInMemory};
 pub use program::{Play, ProgramOfAPool};

@@ -4,6 +4,7 @@
 mod apart;
 mod cell;
 mod due;
+mod failing;
 mod given;
 mod lease;
 mod order;
@@ -20,6 +21,10 @@ pub use due::{
     a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it,
     a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time,
     the_cards_due_by_a_time_are_read_earliest_first_within_the_limit,
+};
+pub use failing::{
+    a_card_keeps_since_when_it_failed_beside_when_it_is_due,
+    a_due_time_kept_clears_since_when_the_card_failed,
 };
 pub use given::{ORGANISATION, at, card, lease};
 pub use lease::{
