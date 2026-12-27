@@ -141,7 +141,7 @@ async fn a_server_holds_its_lock_for_its_whole_life() {
 
 /// A start hears that its server is ready, and opens no port, whatever a person wrote in the cluster's own file of settings.
 ///
-/// Scenario: a server is started and dropped; the cluster's `postgresql.conf` then asks for a log of its own, in a file, of nothing below a panic, for a port on the loopback address and for a socket that everybody may open; a server is started again.
+/// Scenario: a server is started and dropped; the cluster's `postgresql.conf` then asks for a log in a file of its own and in the system's, of nothing below a panic, for a port on the loopback address and for a socket that everybody may open; a server is started again.
 ///
 /// Expected behavior:
 /// - the start is made, and its database opens;
@@ -154,7 +154,7 @@ async fn a_start_outranks_the_clusters_own_settings() {
     let mut settings = File::options().append(true).open(settings).unwrap();
     settings
         .write_all(
-            b"\nlogging_collector = on\nlog_destination = 'csvlog'\nlog_min_messages = panic\nlisten_addresses = 'localhost'\nunix_socket_permissions = 0777\n",
+            b"\nlogging_collector = on\nlog_destination = 'syslog'\nlog_min_messages = panic\nlisten_addresses = 'localhost'\nunix_socket_permissions = 0777\n",
         )
         .unwrap();
     drop(settings);

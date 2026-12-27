@@ -10,7 +10,7 @@ use tracing::Level;
 use tracing::subscriber::with_default;
 use tracing_subscriber::fmt::format::FmtSpan;
 
-use crate::given::{NAME, archive};
+use crate::given::{KEPT, NAME, archive};
 
 /// What a logger wrote.
 #[derive(Clone, Default)]
@@ -27,8 +27,8 @@ impl Write for Kept {
     }
 }
 
-/// Asks for `archive` into an empty cache, and returns whether it was unpacked, and each line that was written meanwhile, at every level: one for each span as it closes, without its times.
-fn unpacked(archive: &Archive) -> (bool, Vec<Value>) {
+/// Asks for `archive` into `cache`, and returns whether it was unpacked, and each line that was written meanwhile, at every level: one for each span as it closes, without its times.
+fn unpacked(archive: &Archive, cache: &TestCache) -> (bool, Vec<Value>) {
     let kept = Kept::default();
     let writer = kept.clone();
     let logger = tracing_subscriber::fmt()
@@ -41,7 +41,6 @@ fn unpacked(archive: &Archive) -> (bool, Vec<Value>) {
         .with_span_list(false)
         .with_writer(move || writer.clone())
         .finish();
-    let cache = TestCache::new().unwrap();
     let unpacked = with_default(logger, || archive.unpacked(cache.path()).is_ok());
     let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
     let lines = written.lines().map(serde_json::from_str);
@@ -70,11 +69,12 @@ fn port(archive: &Archive) -> u16 {
 
 /// Each fetch is one span, at `debug`, that says the host that was asked and how it answered, and an archive that the cache keeps opens none.
 ///
-/// Scenario: a host that leads to another address of its own and gives the archive there; one that has no such archive; one that ends its answer halfway; and one that ends the connection with no answer; the archive is asked for once of each, into an empty cache.
+/// Scenario: a host that leads to another address of its own and gives the archive there; one that has no such archive; one that ends its answer halfway; and one that ends the connection with no answer; the archive is asked for once of each, into an empty cache; then one that has no answer, into a cache that keeps the archive.
 ///
 /// Expected behavior:
-/// - one span closes for each, at `debug`, named by its method, with the method, the host, the port and what follows, and no other field;
-/// - the first says the status 200, and no failure; the second 404, as its status and as its failure's type; the third 200, and `unreachable` as its failure's type; the fourth `unreachable`, and no status.
+/// - one span closes for each of the four, at `debug`, named by its method, with the method, the host, the port and what follows, and no other field;
+/// - the first says the status 200, and no failure; the second 404, as its status and as its failure's type; the third 200, and `unreachable` as its failure's type; the fourth `unreachable`, and no status;
+/// - the kept archive is unpacked, and no span closes.
 #[test]
 fn a_fetch_is_one_span_that_says_its_host_and_its_answer() {
     let (status, failed) = ("http.response.status_code", "error.type");
@@ -99,11 +99,16 @@ fn a_fetch_is_one_span_that_says_its_host_and_its_answer() {
         let host = TestHost::new(NAME, archive(), answers).unwrap();
         let pinned = host.archive();
 
-        let answer = unpacked(&pinned);
+        let answer = unpacked(&pinned, &TestCache::new().unwrap());
 
         let line = closed("127.0.0.1", port(&pinned), &more);
         assert_eq!(answer, (fetched, vec![line]));
     }
+
+    let host = TestHost::new(NAME, archive(), Vec::new()).unwrap();
+    let cache = TestCache::new().unwrap();
+    cache.write(KEPT, &archive()).unwrap();
+    assert_eq!(unpacked(&host.archive(), &cache), (true, Vec::new()));
 }
 
 /// The span of a fetch by a proxy names the archive's host, and nothing of the proxy, whose address holds a name and a password.
@@ -120,11 +125,12 @@ fn a_fetch_by_a_proxy_is_a_span_that_says_nothing_of_the_proxy() {
     let absent = host.archive_by_absent_proxy("porter", "sesame").unwrap();
     let line = |name, value| closed("archive.invalid", 80, &[(name, value)]);
     let unreachable = || line("error.type", json!("unreachable"));
+    let asked = |archive| unpacked(archive, &TestCache::new().unwrap());
 
     assert_eq!(
-        unpacked(&by),
+        asked(&by),
         (true, vec![line("http.response.status_code", json!(200))])
     );
-    assert_eq!(unpacked(&by), (false, vec![unreachable()]));
-    assert_eq!(unpacked(&absent), (false, vec![unreachable()]));
+    assert_eq!(asked(&by), (false, vec![unreachable()]));
+    assert_eq!(asked(&absent), (false, vec![unreachable()]));
 }
