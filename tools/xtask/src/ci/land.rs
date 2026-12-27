@@ -9,7 +9,7 @@
 //! - a change that Dependabot opens on a held path is approved on its head by an owner or a member;
 //! - the newest check run named `ci-ok` on its head, by GitHub Actions, passed;
 //! - no review thread is open;
-//! - GitHub's own verdict on it, read last before the merge, is that it merges: `clean`, or `unstable`, whose checks `ci-ok` answers for. So it merges through the rules of `main`, and never by a leave that the maintainer's account has past them.
+//! - GitHub's own verdict on it, read last before the merge, is that it merges: `clean`, or `unstable`, where a check that `main` does not require has not passed: `ci-ok`, judged above, answers for the checks of `ci`, and no result of the workflow `semantic` holds a landing. So it merges through the rules of `main`, and never by a leave that the maintainer's account has past them.
 //!
 //! Each list is read whole, or the run exits 2. The merge names the head that was judged, so that it fails where the head moved, and its author's address: the signed-in account's no-reply one, as GitHub gives it, so that landing publishes no address that the account keeps to itself. The merge's message is the title, and each once, the trailers of the commits that [`words`] carries: those that the checks read, and those that say who wrote a commit. `--check` stops before the merge. All that it reads of the pull request is GitHub's, through `gh` ([`github`]), and never the checkout's: of git it asks only the objects of commits that GitHub named, which their ids fix ([`git`]).
 //!
