@@ -3,7 +3,7 @@
 //!
 //! **Whether something of the attempt runs is told by the lock on its output,** and never by a process's number, which the machine gives to another once its process ended. The launcher locks the output before the folder can be seen, hands it to the attempt's supervisor, and closes its own: so the lock lasts for as long as any process holds that output, whatever became of the runner, and the machine itself frees it once none does. A supervisor that still reads the words says the same, where something put another file in the output's place.
 //!
-//! **What is read here stands where the attempt's program can reach,** though the program's own folder is another. So it is opened without waiting and without following a link, and only a plain file is believed: anything else costs that attempt what it would have said, and no other attempt anything. A program that reaches out of its folder on purpose can still hide that it runs, which only a sandbox stops.
+//! **What is read here stands where the attempt's program can reach,** though the program's own folder is another. So it is opened without waiting and without following a link, and only a plain file is believed: anything else costs that attempt what it would have said, and no other attempt anything. A program that reaches out of its folder on purpose can still hide that it runs, or leave a false word of how it ended, which only a sandbox stops.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -232,7 +232,7 @@ impl Folder {
         Ok((started, answers))
     }
 
-    /// Asks what runs of the attempt to end, ends it where it did not within the grace, and returns once nothing of it runs.
+    /// Asks what runs of the attempt to end, ends it where it did not within the grace, and returns once nothing of it is seen to run, as [`Self::gone`] sees it.
     ///
     /// # Errors
     ///
@@ -263,7 +263,7 @@ impl Folder {
         )))
     }
 
-    /// Returns whether nothing of the attempt runs, once that is so or `wait` is over.
+    /// Returns whether nothing of the attempt is seen to run, once that is so or `wait` is over. A process that left the program's group and closed the output is not seen.
     ///
     /// It looks again and again. A wait for the lock itself could not be taken back, so each one that was not over in time would leave a thread and an open file behind.
     ///

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The form that a launcher and the supervisor of an attempt share: the name that a supervisor is started under, the files of an attempt's folder, the words that a launcher writes, what a supervisor answers as it starts, and how it writes how a program ended.
 //!
-//! An attempt outlives the release that started it, so a launcher of a later release reads what a supervisor of this one wrote, and writes what it reads. **What stands here changes only so that each still reads the other:** a file, a word or an ending is added, and none is renamed or taken away.
+//! An attempt can outlive the release that started it, so a launcher of a later release reads what a supervisor of this one wrote, and writes what it reads. **What stands here changes only so that each still reads the other:** a file, a word or an ending is added, and none is renamed or taken away.
 //!
 //! The folder of an attempt holds:
 //!
