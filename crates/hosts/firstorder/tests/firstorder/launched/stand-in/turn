@@ -1,11 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # What the launcher for a machine starts for an attempt in its tests, `launched/mod.rs`: it
-# stands in for a turn. It is started in the attempt's folder, and writes down what it was
-# given in a folder named as that one is, under its first argument: the order and the token,
-# its environment, a line of `starts`, and `out`, the same file as its output, whose lock the
-# tests read there once the attempt's own folder is gone. Then it says that it began: by the
-# file `begun` in the attempt's folder, and by a line of the queue `begun`.
+# stands in for a turn. It is started in the folder `work` of the attempt's, and writes down
+# what it was given in a folder named as the attempt's is, under its first argument: the order
+# and the token, its environment, a line of `starts`, and `out`, the same file as its output,
+# whose lock the tests read there once the attempt's own folder is gone. Then it says that it
+# began: by the file `begun` in the folder that it works in, and by a line of the queue `begun`.
 #
 # Its second argument says how it ends:
 #   stays     where the tests end it, by its queue `end`, and not when it is asked to
@@ -13,6 +13,10 @@
 #   leaves    as `asked`, and leaves a process that is told of no request, and whose output is
 #             its queue `child`
 #   starts    not when it is asked to, and starts one process after another meanwhile
+#   stops     not when it is asked to, and the machine stops its group meanwhile, as it does
+#             where one of the group reads a terminal that is not in front of it
+#   replaces  as `stays`, and puts another file in the place of its output
+#   unheard   with 0, at once, and takes the words of its attempt away
 #   killed    by a signal, at once
 #   a number  with that status, at once
 #
@@ -22,28 +26,33 @@
 # It is a file of the repository, and no test writes it: on Linux, a file that a thread
 # writes and then runs is refused as a program ("Text file busy") where another thread of
 # the process started a program as it was written, which holds it open until it runs.
-name=${PWD##*/}
+attempt=${PWD%/work}
+name=${attempt##*/}
 kept=$1/$name
 mkdir -p "$kept"
 cp order token "$kept"
 env >"$kept/environment"
-ln -f out "$kept/out"
+ln -f ../out "$kept/out"
 for queue in end child; do
     [ -p "$kept/$queue" ] || mkfifo "$kept/$queue"
 done
 # Held open before the tests are told that it began: what is written to a queue that
 # nothing holds is lost. Opened to be written too, it opens at once, and has no end.
 exec 3<>"$kept/end"
-(trap '' TERM; sleep 60; kill -KILL 0) &
+(trap '' TERM TTIN; sleep 60; kill -KILL 0) &
 case $2 in
-    stays | starts) trap : TERM ;;
+    stays | starts | stops | replaces) trap : TERM ;;
     asked | leaves) trap 'echo yes >"$kept/asked"; exit 0' TERM ;;
+esac
+case $2 in
+    replaces) rm ../out && echo another >../out ;;
+    unheard) rm ../words ;;
 esac
 echo started >>"$kept/starts"
 : >begun
 echo "$name" 1<>"$1/begun"
 case $2 in
-    stays)
+    stays | replaces)
         # A request that comes meanwhile ends the reading at most, which then begins again.
         until read -r _ <&3; do :; done
         ;;
@@ -61,6 +70,11 @@ case $2 in
         for _ in $(seq 300); do sleep 60 & done
         wait
         ;;
+    stops)
+        kill -TTIN 0
+        until read -r _ <&3; do :; done
+        ;;
+    unheard) ;;
     killed) kill -KILL $$ ;;
     *) exit "$2" ;;
 esac

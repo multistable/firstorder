@@ -11,7 +11,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use runner::suite::{Fault, PoolUnderTest};
-use runner::{Launcher as _, MachineLauncher, Program};
+use runner::{Launcher as _, MachineLauncher, Program, Waits};
 use serde_json::json;
 use wire::flow::{AttemptRef, AttemptToken, HandedOrder};
 
@@ -20,6 +20,12 @@ const TURN: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/firstorder/launched/stand-in/turn"
 );
+
+/// The built program, which the launcher starts as each attempt's supervisor.
+pub(super) const SUPERVISOR: &str = env!("CARGO_BIN_EXE_firstorder");
+
+/// A wait that no test comes to the end of: what waits it out is ended by the test's own limit.
+pub(super) const NEVER: Duration = Duration::from_hours(1);
 
 /// How long a removal waits before it ends a program that does not end when it is asked to: short, since the suite's program never does.
 pub(super) const BRIEF: Duration = Duration::from_millis(100);
@@ -35,8 +41,8 @@ pub(super) struct OnThisMachine {
     launcher: MachineLauncher,
     /// What it starts.
     program: Program,
-    /// How long its removals wait.
-    grace: Duration,
+    /// How long it waits.
+    waits: Waits,
     /// The lines of the queue on which each program says that it began.
     begun: RefCell<BufReader<File>>,
 }
@@ -60,11 +66,18 @@ impl OnThisMachine {
                 .map(|(name, value)| (OsString::from(name), OsString::from(value)))
                 .to_vec(),
         };
+        let waits = Waits {
+            start: NEVER,
+            grace,
+            gone: NEVER,
+        };
+        let place = root.join("place");
+        let launcher = MachineLauncher::open(place, SUPERVISOR.into(), program.clone(), waits);
         Self {
-            launcher: MachineLauncher::open(root.join("place"), program.clone(), grace).unwrap(),
+            launcher: launcher.unwrap(),
             root,
             program,
-            grace,
+            waits,
             begun: RefCell::new(BufReader::new(begun.unwrap())),
         }
     }
@@ -76,7 +89,17 @@ impl OnThisMachine {
 
     /// Returns another launcher over the same place, which starts `program`.
     pub(super) fn starting(&self, program: Program) -> MachineLauncher {
-        MachineLauncher::open(self.root.join("place"), program, self.grace).unwrap()
+        self.under(SUPERVISOR, program, self.waits)
+    }
+
+    /// Returns another launcher over the same place, which starts this pool's program under the supervisor at `supervisor`, and waits as `waits` says.
+    pub(super) fn waiting(&self, supervisor: &str, waits: Waits) -> MachineLauncher {
+        self.under(supervisor, self.program.clone(), waits)
+    }
+
+    /// Returns another launcher over the same place.
+    fn under(&self, supervisor: &str, program: Program, waits: Waits) -> MachineLauncher {
+        MachineLauncher::open(self.place(), supervisor.into(), program, waits).unwrap()
     }
 
     /// Returns the pool's place.
@@ -108,7 +131,7 @@ impl OnThisMachine {
 
     /// Waits, where the folder of an attempt stands at `folder`, until its program said that it began.
     fn settled_in(&self, folder: &Path) {
-        let unsaid = || match fs::metadata(folder.join("begun")) {
+        let unsaid = || match fs::metadata(folder.join("work/begun")) {
             Ok(_) => false,
             Err(error) => error.kind() == ErrorKind::NotFound && folder.exists(),
         };
@@ -158,6 +181,8 @@ impl PoolUnderTest for OnThisMachine {
                     // A program that finds its folder shut before it wrote there never says that it began.
                     self.settled_in(&first);
                     fs::set_permissions(first, Permissions::from_mode(0o000)).unwrap();
+                    // A folder that is shut is an attempt's still, by its name; this is none, so the list is not whole.
+                    fs::write(self.place().join("no-attempt"), "").unwrap();
                 }
                 Fault::Starting(attempt) | Fault::Removing(attempt) => {
                     fs::write(self.aside(attempt), "").unwrap();

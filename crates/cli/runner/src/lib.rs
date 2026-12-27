@@ -14,5 +14,5 @@ pub mod testing;
 
 pub use calls::{PoolCalls, Unanswered};
 pub use launcher::{Launcher, LauncherFailure};
-pub use machine::{MachineLauncher, Process, Program};
+pub use machine::{Ending, MachineLauncher, Process, Program, SUPERVISOR, Waits, supervise};
 pub use runner::{Next, Outcome, Runner, Unremoved, Unstarted, WhyUnstarted};

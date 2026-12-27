@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The launcher for a machine, held to each clause of the launchers' suite, and to what it alone says: over processes of the tests' own, each of which runs the program `stand-in/turn`. They stand here, and not with the launcher, since a test of a row below the hosts starts no process.
+//! The launcher for a machine, held to each clause of the launchers' suite, and to what it alone says: over processes of the tests' own, each of which runs the program `stand-in/turn` under the built program as its supervisor. `supervised` holds what is said of the supervisor alone. They stand here, and not with the launcher, since a test of a row below the hosts starts no process.
 
 mod pool;
+mod supervised;
 
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::fs::{self, File, Permissions};
+use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use runner::suite::{self, PoolUnderTest as _, attempt, claim};
-use runner::{Launcher as _, Process, Program};
+use runner::{Ending, Launcher as _, Process, Program};
 
-use self::pool::{BRIEF, GIVEN, OnThisMachine};
-
-/// A wait that no test comes to the end of: a removal that waits it out is ended by the test's own limit.
-const NEVER: Duration = Duration::from_hours(1);
+use self::pool::{BRIEF, GIVEN, NEVER, OnThisMachine};
 
 /// An attempt is started from its claim's work order as it came, and from its claim's token.
 ///
@@ -228,12 +225,12 @@ fn what_a_program_starts_as_it_is_ended_is_ended_too() {
 
 /// The launcher says what became of each process that it started, and a launcher made anew says the same.
 ///
-/// Scenario: a program runs; one exits with 0, one with 7, and one is ended by the signal 9; and the whole group of one is ended at once, as a removal ends it.
+/// Scenario: a program runs; one exits with 0, one with 7, and one with 137, the number that a shell gives to an end by the signal 9; and one is ended by that signal.
 ///
 /// Expected behavior:
 /// - the first runs;
-/// - the next three exited, with 0, with 7, and with 137, which is how a shell says the signal 9;
-/// - nothing says how the last ended;
+/// - the next three exited, each with its number;
+/// - the last was ended by the signal 9, and did not exit with 137;
 /// - of an attempt that was never started there is no process.
 #[test]
 fn the_launcher_says_what_became_of_each_process() {
@@ -251,17 +248,12 @@ fn the_launcher_says_what_became_of_each_process() {
     pool.settled(attempt(1));
 
     let runs = pool.made_anew().process(attempt(1));
-    let words = pool.folder(attempt(1)).join("words");
-    let mut words = OpenOptions::new().write(true).open(words).unwrap();
-    words.write_all(b"kill\n").unwrap();
-    pool.gone(attempt(1));
-    let ended_at_once = pool.launcher().process(attempt(1));
 
     assert_eq!(runs, Ok(Some(Process::Runs)));
-    assert_eq!(became("0"), Some(Process::Exited(0)));
-    assert_eq!(became("7"), Some(Process::Exited(7)));
-    assert_eq!(became("killed"), Some(Process::Exited(137)));
-    assert_eq!(ended_at_once, Ok(Some(Process::Silent)));
+    assert_eq!(became("0"), Some(Process::Ended(Ending::Exited(0))));
+    assert_eq!(became("7"), Some(Process::Ended(Ending::Exited(7))));
+    assert_eq!(became("137"), Some(Process::Ended(Ending::Exited(137))));
+    assert_eq!(became("killed"), Some(Process::Ended(Ending::Signalled(9))));
     assert_eq!(pool.launcher().process(attempt(2)), Ok(None));
 }
 
@@ -277,7 +269,7 @@ fn an_attempt_whose_start_was_cut_short_is_started_again() {
     let pool = OnThisMachine::staying("cut-short");
     let folder = pool.folder(attempt(1));
     fs::create_dir(&folder).unwrap();
-    for file in ["order", "token", "out"] {
+    for file in ["out", "words"] {
         fs::write(folder.join(file), "").unwrap();
     }
 
@@ -290,26 +282,34 @@ fn an_attempt_whose_start_was_cut_short_is_started_again() {
     assert_eq!(pool.started(attempt(1)), 1);
 }
 
-/// A program that is not there fails the start, and the start leaves nothing of the attempt.
+/// A program that the machine will not run fails the start, and the start leaves nothing of the attempt.
 ///
-/// Scenario: a launcher whose program names no file starts a claim.
+/// Scenario: a launcher starts a claim, once with a program that names no file, once with one that names a file which nobody may run, and once with a script whose interpreter is not there.
 ///
 /// Expected behavior:
-/// - the start fails, and names the program;
-/// - the pool's place holds nothing.
+/// - each time, the start fails, and names the program;
+/// - each time, the pool's place holds nothing then.
 #[test]
-fn a_program_that_is_not_there_fails_the_start() {
+fn a_program_that_the_machine_will_not_run_fails_the_start() {
     let pool = OnThisMachine::staying("no-program");
-    let launcher = pool.starting(Program {
-        path: PathBuf::from("/no/such/program"),
-        arguments: Vec::new(),
-        environment: Vec::new(),
-    });
+    let forbidden = pool.kept(attempt(1), "").with_file_name("forbidden");
+    let astray = forbidden.with_file_name("astray");
+    for (path, mode) in [(&forbidden, 0o600), (&astray, 0o700)] {
+        fs::write(path, "#!/no/such/interpreter\n").unwrap();
+        fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
+    }
 
-    let failure = launcher.start(&claim(attempt(1))).unwrap_err().to_string();
+    for path in [PathBuf::from("/no/such/program"), forbidden, astray] {
+        let launcher = pool.starting(Program {
+            path: path.clone(),
+            arguments: Vec::new(),
+            environment: Vec::new(),
+        });
+        let failure = launcher.start(&claim(attempt(1))).unwrap_err().to_string();
 
-    assert!(failure.contains("no program /no/such/program"), "{failure}");
-    assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+        assert!(failure.contains(path.to_str().unwrap()), "{failure}");
+        assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+    }
 }
 
 /// A pool's place that holds what names no attempt is not read as holding none.

@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The supervisor of an attempt on a machine, which is the built program under another name: what it ends whatever the attempt's program does, what the launcher believes of the files that it leaves, and that its name is no command.
+
+use std::fs::{self, File};
+use std::os::unix::fs::symlink;
+use std::os::unix::process::CommandExt as _;
+use std::process::Command;
+use std::time::Duration;
+
+use runner::suite::{PoolUnderTest as _, attempt, claim};
+use runner::{Ending, Launcher as _, Process, Waits};
+
+use super::pool::{BRIEF, NEVER, OnThisMachine, SUPERVISOR};
+
+/// A program whose whole group the machine stopped is removed as any other.
+///
+/// Scenario: an attempt's program has its group stopped by the signal that the machine sends where one of a group reads a terminal that is not in front of it; the attempt is removed.
+///
+/// Expected behavior:
+/// - the removal succeeds;
+/// - nothing of the attempt runs then.
+#[test]
+fn a_program_whose_group_is_stopped_is_removed() {
+    let pool = OnThisMachine::new("stops", "stops", BRIEF);
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.settled(attempt(1));
+
+    let removal = pool.launcher().remove(attempt(1));
+
+    assert_eq!(removal, Ok(()));
+    assert!(!pool.runs(attempt(1)));
+}
+
+/// A program that puts another file in the place of its output is seen to run still, and does not outlive its removal.
+///
+/// Scenario: an attempt's program takes its output's file away from the attempt's folder, puts another there, and runs on; the attempt is removed.
+///
+/// Expected behavior:
+/// - before the removal, the attempt runs;
+/// - the removal succeeds, and what the attempt started comes to its end.
+#[test]
+fn a_program_that_replaces_its_output_does_not_outlive_its_removal() {
+    let pool = OnThisMachine::new("replaces", "replaces", BRIEF);
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.settled(attempt(1));
+
+    let before = pool.launcher().process(attempt(1));
+    let removal = pool.launcher().remove(attempt(1));
+
+    assert_eq!(before, Ok(Some(Process::Runs)));
+    assert_eq!(removal, Ok(()));
+    // The supervisor holds the first output still as it exits, a moment after its last sign.
+    pool.gone(attempt(1));
+}
+
+/// An attempt whose words are gone is one that began, and is not started again.
+///
+/// Scenario: an attempt's program takes the words of its attempt away, and exits with 0; the attempt's claim is started again; and the attempt is removed.
+///
+/// Expected behavior:
+/// - the attempt is held, and its program exited with 0;
+/// - the second start succeeds, and starts nothing;
+/// - the removal succeeds, and the pool holds nothing then.
+#[test]
+fn an_attempt_whose_words_are_gone_is_not_started_twice() {
+    let pool = OnThisMachine::new("unheard", "unheard", NEVER);
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.gone(attempt(1));
+
+    let ended = pool.launcher().process(attempt(1));
+    let held = pool.launcher().held();
+    let again = pool.launcher().start(&claim(attempt(1)));
+    let started = pool.started(attempt(1));
+    let removal = pool.launcher().remove(attempt(1));
+
+    assert_eq!(ended, Ok(Some(Process::Ended(Ending::Exited(0)))));
+    assert_eq!(held, Ok(vec![attempt(1)]));
+    assert_eq!((again, started), (Ok(()), 1));
+    assert_eq!((removal, pool.launcher().held()), (Ok(()), Ok(Vec::new())));
+}
+
+/// Where an attempt's ending is no plain file of the supervisor's words, nothing says how its program ended, and the list of what the pool holds is whole.
+///
+/// Scenario: two attempts ended; in the place of the first one's ending stands in turn a folder, a named pipe that nobody writes to, a link to the second's ending, a link to a file that has no end, and a file that says something else.
+///
+/// Expected behavior:
+/// - each time, nothing says how the first ended;
+/// - each time, the pool holds the two.
+#[test]
+fn an_ending_that_is_no_plain_file_of_the_supervisors_is_silent() {
+    let pool = OnThisMachine::new("forms", "0", NEVER);
+    for card in [1, 2] {
+        pool.launcher().start(&claim(attempt(card))).unwrap();
+        pool.gone(attempt(card));
+    }
+    let [ending, other] = [1, 2].map(|card| pool.folder(attempt(card)).join("ended"));
+    let before = pool.launcher().process(attempt(1));
+    let silent = |form: &str| {
+        let mut held = pool.launcher().held().unwrap();
+        held.sort_unstable();
+        assert_eq!(held, [attempt(1), attempt(2)], "{form}");
+        let process = pool.launcher().process(attempt(1));
+        assert_eq!(process, Ok(Some(Process::Silent)), "{form}");
+    };
+
+    fs::remove_file(&ending).unwrap();
+    fs::create_dir(&ending).unwrap();
+    silent("a folder");
+    fs::remove_dir(&ending).unwrap();
+    let made = Command::new("mkfifo").arg(&ending).status().unwrap();
+    assert!(made.success());
+    silent("a named pipe");
+    for target in [other.as_path(), "/dev/zero".as_ref()] {
+        fs::remove_file(&ending).unwrap();
+        symlink(target, &ending).unwrap();
+        silent("a link");
+    }
+    fs::remove_file(&ending).unwrap();
+    fs::write(
+        &ending,
+        "exited 0\nand more than a supervisor says of one\n",
+    )
+    .unwrap();
+    silent("another text");
+
+    assert_eq!(before, Ok(Some(Process::Ended(Ending::Exited(0)))));
+}
+
+/// What keeps an attempt's output and is out of reach fails the removal, which says what to do, and the attempt is removed once that is gone.
+///
+/// Scenario: an attempt's program ended, and the test holds its output locked, as a process that left the program's group and kept the output does; the attempt is removed, then the test lets go, and it is removed again.
+///
+/// Expected behavior:
+/// - the first removal fails, names the output, and says to end by hand what holds it; the pool holds the attempt still;
+/// - the second succeeds.
+#[test]
+fn what_no_word_reaches_fails_the_removal_and_is_named() {
+    let pool = OnThisMachine::new("astray", "0", NEVER);
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.gone(attempt(1));
+    let out = pool.folder(attempt(1)).join("out");
+    let astray = File::open(&out).unwrap();
+    astray.lock().unwrap();
+    let launcher = pool.waiting(
+        SUPERVISOR,
+        Waits {
+            start: NEVER,
+            grace: NEVER,
+            gone: BRIEF,
+        },
+    );
+
+    let failure = launcher.remove(attempt(1)).unwrap_err().to_string();
+    let held = launcher.held();
+    drop(astray);
+    let removal = launcher.remove(attempt(1));
+
+    assert!(
+        failure.contains(&format!("`lsof {}`", out.display())),
+        "{failure}"
+    );
+    assert!(failure.contains("by hand"), "{failure}");
+    assert_eq!(held, Ok(vec![attempt(1)]));
+    assert_eq!(removal, Ok(()));
+}
+
+/// A supervisor that never answers fails the start within its bound, and the start leaves nothing of the attempt.
+///
+/// Scenario: a launcher that waits a moment for an answer starts a claim, under a supervisor that says nothing and does not end.
+///
+/// Expected behavior:
+/// - the start fails, and says that no answer came;
+/// - the pool's place holds nothing.
+#[test]
+fn a_supervisor_that_never_answers_fails_the_start() {
+    let pool = OnThisMachine::staying("mute");
+    let mute = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/firstorder/launched/stand-in/mute"
+    );
+    let launcher = pool.waiting(
+        mute,
+        Waits {
+            start: Duration::from_millis(100),
+            grace: NEVER,
+            gone: NEVER,
+        },
+    );
+
+    let failure = launcher.start(&claim(attempt(1))).unwrap_err().to_string();
+
+    assert!(failure.contains("did not answer"), "{failure}");
+    assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+}
+
+/// Started under the supervisor's name, the program reads no command.
+///
+/// Scenario: the built program is given the word `describe`, once under its own name and once under the supervisor's, in a folder that is no attempt's.
+///
+/// Expected behavior:
+/// - under its own name, it answers the command;
+/// - under the supervisor's, it fails, and says on its standard output why it supervises nothing.
+#[test]
+fn the_supervisors_name_reaches_no_command() {
+    let pool = OnThisMachine::staying("named");
+    let said = |name: &str| {
+        let mut program = Command::new(SUPERVISOR);
+        let ran = program.arg0(name).arg("describe").current_dir(pool.place());
+        let ran = ran.output().unwrap();
+        (ran.status.success(), String::from_utf8(ran.stdout).unwrap())
+    };
+
+    let (answered, answer) = said("firstorder");
+    let (supervised, why) = said(runner::SUPERVISOR);
+
+    assert!(answered && answer.starts_with('{'), "{answer}");
+    assert!(
+        !supervised && why.starts_with("`words` could not be opened"),
+        "{why}"
+    );
+}

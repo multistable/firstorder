@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
 
 mod card;
 mod cases;
@@ -36,8 +36,14 @@ use std::process::ExitCode;
     reason = "this is the one place that opens the program's input and output"
 )]
 fn main() -> std::io::Result<ExitCode> {
+    let mut words = std::env::args_os();
+    // Before any word is read: what follows is an attempt's program, and no command's.
+    if words.next().is_some_and(|name| name == runner::SUPERVISOR) {
+        let output = std::io::stderr().into();
+        return Ok(runner::supervise(words, &mut std::io::stdout(), output));
+    }
     logging::set_up(std::env::var_os(cli::LOG_VARIABLE), std::io::stderr);
-    let words: Vec<_> = std::env::args_os().skip(1).collect();
+    let words: Vec<_> = words.collect();
     let database = database::Reader {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
     };
