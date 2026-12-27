@@ -4,7 +4,7 @@ How code fails here: what never panics, how a failure is typed, what a refusal h
 
 ## No panic that input can reach
 
-**No input reaches a panic,** so that no input ends the program with a trace where an answer was owed. Outside a test the lints below refuse the forms that they name: each `unwrap`, `expect`, `panic!`, index and slice of a text, and each `todo!`, `unimplemented!` and `unreachable!`. One of these that no input can reach, such as a constant that a test reads, stands under a suppression in its [one form](lints-and-suppressions.md#a-suppression-in-its-one-form), whose reason names what holds it. A panic that no lint names, such as an `assert!` or a call that panics out of range, as `Vec::remove` does, is review's.
+**No input reaches a panic,** so that no input ends the program with a panic's log line where an answer was owed. Outside a test the lints below refuse the forms that they name: each `unwrap`, `expect`, `panic!`, index and slice of a text, and each `todo!`, `unimplemented!` and `unreachable!`. One of these that no input can reach, such as a constant that a test reads, stands under a suppression in its [one form](lints-and-suppressions.md#a-suppression-in-its-one-form), whose reason names what holds it. A panic that no lint names, such as an `assert!` or a call that panics out of range, as `Vec::remove` does, is review's.
 
 In Rust:
 
