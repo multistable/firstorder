@@ -88,12 +88,60 @@ async fn a_policy_that_sets_the_key_is_a_gap_and_shows_a_row_of_another() {
     assert_eq!(turned[1], ["beta"]);
 }
 
-/// A policy that calls a function of Postgres's own that Postgres does not mark `LEAKPROOF`, by its name or by an operator, or that holds a node that a policy may not, is a gap, named by the function or by the node.
+/// A restrictive policy that reads a text back as a number is a gap, and its error shows a bound transaction the text of another key's row.
 ///
-/// Scenario: on an empty database, the superuser makes the table `marks`, keyed by `org`, under the row rule, and beside it seven restrictive policies, each over one thing: SQL given as text (`query_to_xml`), a table read by its name (`table_to_xml`), a value written as JSON (`to_jsonb`), two arrays compared, the clock (`now`), a subquery that reads no table, and the database role that reads (`current_user`). The catalogue is read for the key `org`.
+/// Scenario: on an empty database made with [`BOUND`], the superuser makes the table `marks`, keyed by `org`, under the row rule, with a row of the key `alpha` whose text is a number, and one of `beta` whose text is words; and beside the row rule a restrictive policy that asks that the text, read as an integer, is above 0. The catalogue is read for the key `org`; then, as [`BOUND`] in a transaction bound to `alpha`, the keys of `marks` are read.
 ///
 /// Expected behavior:
-/// - each of the seven policies calls the one thing that it is planted over: the first five the function, the operator's own for the arrays, and the last two the node, and there is no other gap.
+/// - the policy calls the cast, by the word that Postgres stores for it, and there is no other gap;
+/// - the read fails, and Postgres's message quotes the words of `beta`'s row.
+#[tokio::test]
+async fn a_policy_that_reads_a_text_as_a_number_is_a_gap_and_shows_a_text_of_another() {
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[BOUND])
+        .await
+        .unwrap();
+    run(
+        &test,
+        concat!(
+            "CREATE TABLE marks (org text NOT NULL, body text NOT NULL);
+            INSERT INTO marks VALUES ('alpha', '1'), ('beta', 'the words of beta');
+            ALTER TABLE marks ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY one_organisation ON marks USING (",
+            rule!(),
+            ");
+            CREATE POLICY numbered ON marks AS RESTRICTIVE USING (body::integer > 0);
+            GRANT SELECT ON marks TO firstorder_test_bound;"
+        )
+        .to_owned(),
+    )
+    .await;
+
+    let gaps = keyed(test.database(), "org", &[]).await;
+    let served = test.as_role(BOUND).unwrap();
+    let mut reading = Bound::new(served, Key::read("alpha").unwrap())
+        .begin()
+        .await
+        .unwrap();
+    let refused = sqlx::query_scalar::<_, String>("SELECT org FROM marks")
+        .fetch_all(reading.connection())
+        .await
+        .unwrap_err();
+    drop(reading);
+    test.remove().await.unwrap();
+
+    assert_eq!(gaps, Ok(vec![calls("marks", "numbered", "COERCEVIAIO")]));
+    assert_eq!(
+        refused.as_database_error().unwrap().message(),
+        "invalid input syntax for type integer: \"the words of beta\""
+    );
+}
+
+/// A policy that calls a function of Postgres's own that Postgres does not mark `LEAKPROOF`, by its name or by an operator, or that holds a node that a policy may not, is a gap, named by the function or by the node.
+///
+/// Scenario: on an empty database, the superuser makes the table `marks`, keyed by `org`, under the row rule, and beside it nine restrictive policies, each over one thing: SQL given as text (`query_to_xml`), a table read by its name (`table_to_xml`), a value written as JSON (`to_jsonb`), two arrays compared, the clock (`now`), a subquery that reads no table, the database role that reads (`current_user`), a `varchar` found in a list, and a number written as `text` and read back as a number. The catalogue is read for the key `org`.
+///
+/// Expected behavior:
+/// - each of the nine policies calls the one thing that it is planted over: the first five the function, the operator's own for the arrays, and the last four the node, which is the cast of the whole list for the `varchar`, and there is no other gap.
 #[tokio::test]
 async fn a_policy_that_calls_what_postgres_does_not_mark_is_a_gap() {
     let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
@@ -101,7 +149,8 @@ async fn a_policy_that_calls_what_postgres_does_not_mark_is_a_gap() {
         &test,
         concat!(
             "CREATE TABLE marks (
-                org text PRIMARY KEY, n integer, body text, words text[], at timestamptz);
+                org text PRIMARY KEY, n integer, body text, words text[], at timestamptz,
+                short varchar(9));
             ALTER TABLE marks ENABLE ROW LEVEL SECURITY;
             CREATE POLICY one_organisation ON marks USING (",
             rule!(),
@@ -112,6 +161,8 @@ async fn a_policy_that_calls_what_postgres_does_not_mark_is_a_gap() {
             CREATE POLICY query ON marks AS RESTRICTIVE
                 USING (query_to_xml('SELECT 1', true, true, '') IS NOT NULL);
             CREATE POLICY reader ON marks AS RESTRICTIVE USING (body = current_user::text);
+            CREATE POLICY reread ON marks AS RESTRICTIVE USING (n::text::integer > 0);
+            CREATE POLICY short ON marks AS RESTRICTIVE USING (short IN ('one', 'two'));
             CREATE POLICY subquery ON marks AS RESTRICTIVE USING ((SELECT n > 0));
             CREATE POLICY whole ON marks AS RESTRICTIVE
                 USING (table_to_xml('marks', true, true, '') IS NOT NULL);"
@@ -129,6 +180,8 @@ async fn a_policy_that_calls_what_postgres_does_not_mark_is_a_gap() {
         ("document", "function to_jsonb(anyelement)"),
         ("query", "function query_to_xml(text,boolean,boolean,text)"),
         ("reader", "SQLVALUEFUNCTION"),
+        ("reread", "COERCEVIAIO"),
+        ("short", "ARRAYCOERCEEXPR"),
         ("subquery", "SUBLINK"),
         (
             "whole",
