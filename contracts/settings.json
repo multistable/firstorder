@@ -60,15 +60,18 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/Id",
-          "description": "Its id, which its maker chose."
+          "description": "Its id, which its maker chose.",
+          "x-fixed": true
         },
         "etag": {
           "$ref": "#/$defs/Etag",
-          "description": "Which state of it this is, for a write to send back."
+          "description": "Which state of it this is, for a write to send back.",
+          "readOnly": true
         },
         "generation": {
           "$ref": "#/$defs/Generation",
-          "description": "How many writes to its spec it has had."
+          "description": "How many writes to its spec it has had.",
+          "readOnly": true
         },
         "managed_by": {
           "$ref": "#/$defs/ManagedBy",
@@ -83,11 +86,13 @@
           "additionalProperties": {
             "$ref": "#/$defs/InForce"
           },
-          "description": "Each value in force that its spec leaves out, by the field's name, with where it comes from."
+          "description": "Each value in force that its spec leaves out, by the field's name, with where it comes from.",
+          "readOnly": true
         },
         "status": {
           "$ref": "#/$defs/Status",
-          "description": "What the server observed of it."
+          "description": "What the server observed of it.",
+          "readOnly": true
         }
       },
       "required": [
