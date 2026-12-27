@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head and the newest number of its inbox, where its transaction is bound to none; each database role is granted what its calls need and nothing else, and is refused the rest, the history of migrations among it; the callers' keep the kinds of the board's own commands, and a grant's two, alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told.
+//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head and the newest number of its inbox, where its transaction is bound to none; each database role is refused what it is not granted, the history of migrations among it; the callers' keep the kinds of the board's own commands, and a grant's two, alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told; and, in `grants`, each database role is granted what its calls need and nothing else.
+
+mod grants;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,89 +29,12 @@ const ROLES: [(&str, DatabaseRole); 2] = [
 ];
 
 /// The tables of the board's, in their order.
-const TABLES: [&str; 9] = [
-    "arrivals", "boards", "cards", "events", "head", "inbox", "keys", "links", "policies",
+const TABLES: [&str; 10] = [
+    "arrivals", "boards", "cards", "events", "head", "inbox", "keys", "links", "objects",
+    "policies",
 ];
 
-/// What the board's migrations grant to anyone but the tables' owner, each a database role, a table, or a column of one, and a privilege, in their order: what the store's calls that each database role is to make use, and nothing else.
-const GRANTED: [(&str, &str, &str); 42] = [
-    // `keep_arrivals`, which makes an organisation's row with its first arrival, locks it, and moves it on.
-    (CALLERS, "arrivals", "INSERT"),
-    (CALLERS, "arrivals", "SELECT"),
-    (CALLERS, "arrivals", "UPDATE"),
-    // `keep_policy`, which keeps a board that the policy names.
-    (CALLERS, "boards", "INSERT"),
-    // `lock_board`, which locks the row, `keep_policy`, which finds a board kept already, and `append`, whose move of the next number reads it.
-    (CALLERS, "boards", "SELECT"),
-    // `lock_board`, which locks the row, and `append`, which moves its next number on.
-    (CALLERS, "boards", "UPDATE"),
-    // `append`, which keeps a card that a line creates.
-    (CALLERS, "cards", "INSERT"),
-    // `lock`, `read_card`, `read_numbered`, `facts`, which counts a board's cards, and `append`, which reads a card's revision.
-    (CALLERS, "cards", "SELECT"),
-    // `lock`, which locks the row, and `append`, which moves its revision on.
-    (CALLERS, "cards", "UPDATE"),
-    // `append`, of the kinds of the board's own commands, and a grant's two, alone.
-    (CALLERS, "events", "INSERT"),
-    // `lock`, `lines`, `facts`, `read_card`, `follow`, and `append`, which reads the digest of the line before its own.
-    (CALLERS, "events", "SELECT"),
-    // `append`, which makes an organisation's head with its first line.
-    (CALLERS, "head", "INSERT"),
-    // `append` and `follow`.
-    (CALLERS, "head", "SELECT"),
-    // `append`, which moves the head on.
-    (CALLERS, "head", "UPDATE"),
-    // `keep_arrivals`: every column but the time at which an arrival was taken, and of these it reads the two that tell a repeat.
-    (CALLERS, "inbox.body", "INSERT"),
-    (CALLERS, "inbox.key", "INSERT"),
-    (CALLERS, "inbox.key", "SELECT"),
-    (CALLERS, "inbox.kind", "INSERT"),
-    (CALLERS, "inbox.number", "INSERT"),
-    (CALLERS, "inbox.org", "INSERT"),
-    (CALLERS, "inbox.org", "SELECT"),
-    (CALLERS, "inbox.trace", "INSERT"),
-    // `keep_receipt`.
-    (CALLERS, "keys", "INSERT"),
-    // `receipt`.
-    (CALLERS, "keys", "SELECT"),
-    // `append`, of a line that removes a link.
-    (CALLERS, "links", "DELETE"),
-    // `append`, of a line that adds a link.
-    (CALLERS, "links", "INSERT"),
-    // `linked`, and `append`, which finds the link that a line removes, or writes again.
-    (CALLERS, "links", "SELECT"),
-    // `append`, of a line that adds a link of an id kept already.
-    (CALLERS, "links", "UPDATE"),
-    // `keep_policy`.
-    (CALLERS, "policies", "INSERT"),
-    // `policy`, as a request reads the policy in force, and `keep_policy`, which numbers the next.
-    (CALLERS, "policies", "SELECT"),
-    // The cell's side's `newest_arrivals`.
-    (PLATFORM, "arrivals", "SELECT"),
-    // `lock`, which locks a card's row, and `append`, which reads its revision and names its board in each line.
-    (PLATFORM, "cards", "SELECT"),
-    // `lock`, which locks a card's row, and `append`, which moves its revision on.
-    (PLATFORM, "cards", "UPDATE"),
-    // `append`, of the platform's own commands and the engine's kinds.
-    (PLATFORM, "events", "INSERT"),
-    // `lock` and `lines`, which read a card's lines, `follow`, and `append`, which reads the digest of the line before its own.
-    (PLATFORM, "events", "SELECT"),
-    // `append`, which makes an organisation's head with its first line.
-    (PLATFORM, "head", "INSERT"),
-    // `follow`, `append`, whose move of the head reads it, and the cell's side's `heads`.
-    (PLATFORM, "head", "SELECT"),
-    // `append`, which moves the head on.
-    (PLATFORM, "head", "UPDATE"),
-    // `next_arrival`, and `take_arrival`, which finds the row that it marks.
-    (PLATFORM, "inbox", "SELECT"),
-    // `take_arrival`, which empties the body and marks the time, and changes nothing else.
-    (PLATFORM, "inbox.body", "UPDATE"),
-    (PLATFORM, "inbox.taken_at", "UPDATE"),
-    // `policy`, as the engine reads the policy in force.
-    (PLATFORM, "policies", "SELECT"),
-];
-
-/// The tables that the platform's database role reads, in their order: no board, receipt or link, which none of its calls reads.
+/// The tables that the platform's database role reads, in their order: no board, receipt, link or object, which none of its calls reads.
 const THE_PLATFORMS: [&str; 6] = ["arrivals", "cards", "events", "head", "inbox", "policies"];
 
 /// The tables that hold one row for each organisation, whose number the platform's database role reads of every one, bound to none.
@@ -129,20 +54,7 @@ const THE_ENGINES: [&str; 10] = [
     "attempt.started",
 ];
 
-/// Every grant that the catalogue holds on a table of the schema `public`, or on one of its columns, to anyone but the table's owner: its grantee, `PUBLIC` where it is every role, the table, followed by `.` and the column for a column's, and the privilege, in that order.
-const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::text, a.privilege_type
-    FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(c.relacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    UNION ALL
-    SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname || '.' || t.attname, a.privilege_type
-    FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid
-    JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(t.attacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    ORDER BY 1, 2, 3";
-
-/// A row of `acme` in each of the board's tables, kept by hand as the migrations' database role: its board `main`, its card 1 on it, a line on the card, its head, a receipt, a link, a policy and an arrival with its number.
+/// A row of `acme` in each of the board's tables, kept by hand as the migrations' database role: its board `main`, its card 1 on it, a line on the card, its head, a receipt, a link, an object, a policy and an arrival with its number.
 const ACME: &str = "INSERT INTO arrivals (org, number) VALUES ('acme', 1);
     INSERT INTO inbox (org, number, kind, key, body) VALUES ('acme', 1, 'claimed', 'k', '{}');
     INSERT INTO boards (org, id, next_number) VALUES ('acme', 'main', 2);
@@ -160,6 +72,8 @@ const ACME: &str = "INSERT INTO arrivals (org, number) VALUES ('acme', 1);
     INSERT INTO links (org, card, link, form, locator)
         VALUES ('acme', '00000000-0000-0000-0000-000000000001',
             '00000000-0000-0000-0000-000000000002', 'address', '\"https://example.com\"');
+    INSERT INTO objects (org, collection, id, generation)
+        VALUES ('acme', 'settings', 'settings', 1);
     INSERT INTO policies (org, number, files) VALUES ('acme', 1, '{}');";
 
 /// The board's migrations leave its two database roles passing no row rule by.
@@ -198,33 +112,9 @@ async fn the_tables_keep_each_organisations_rows_apart_and_the_platform_alone_re
     assert_eq!(gaps, Ok(vec![]));
 }
 
-/// The board's migrations grant each of its database roles what its store calls need, and nothing else: no other privilege, no other table and no other column, and nothing to any other role or to every role.
-///
-/// Scenario: on an empty database of the board's shape, every grant on a table of its schema, or on a column, to anyone but the table's owner is read from the catalogue.
-///
-/// Expected behavior:
-/// - the grants are the list that names, for each, the store's call that needs it.
-#[tokio::test]
-async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
-    let empty = Empty::create().await.unwrap();
-    let mut reading = empty.database().begin().await.unwrap();
-    let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap();
-    drop(reading);
-    empty.remove().await.unwrap();
-    let granted: Vec<(String, String, String)> = GRANTED
-        .iter()
-        .map(|&(role, table, privilege)| (role.to_owned(), table.to_owned(), privilege.to_owned()))
-        .collect();
-
-    assert_eq!(grants, granted);
-}
-
 /// A row of every table of the board's is reached by either database role, of the tables that it reads, in its organisation's transactions alone: a transaction bound to another organisation, or to none, reaches none of it, and none writes a row of another organisation; but that the platform's, bound to none, reads every organisation's head and newest arrival's number.
 ///
-/// Scenario: on an empty database of the board's shape, which keeps the head of `local` as the board's first migration made it, a row of `acme` is kept by hand in each of the board's tables, and `beta`'s head and its newest arrival's number; each database role counts the rows of each table that it reads, every table for the callers' and all but boards, receipts and links for the platform's, in a transaction bound to `acme`, in one bound to `beta` and in one bound to none; then each keeps a head of `acme` in a transaction bound to `beta`.
+/// Scenario: on an empty database of the board's shape, which keeps the head of `local` as the board's first migration made it, a row of `acme` is kept by hand in each of the board's tables, and `beta`'s head and its newest arrival's number; each database role counts the rows of each table that it reads, every table for the callers' and all but boards, receipts, links and objects for the platform's, in a transaction bound to `acme`, in one bound to `beta` and in one bound to none; then each keeps a head of `acme` in a transaction bound to `beta`.
 ///
 /// Expected behavior:
 /// - bound to `acme`, each reads one row of each table that it reads, and `acme`'s head alone;
@@ -353,9 +243,9 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
     assert_eq!(refused.get(PLATFORM), None);
 }
 
-/// Each of the board's database roles is refused, as a right not held, what it is not granted: the platform's, a board's lock, a read of the boards, the receipts or the links, and a policy's keeping, a receipt's and a card's, which its calls never make; and either, the history of migrations, which the migrations' database role alone writes, and a card's deletion, which no call makes.
+/// Each of the board's database roles is refused, as a right not held, what it is not granted: the platform's, a board's lock, a read of the boards, the receipts, the links or the objects, and a policy's keeping, an object's, a receipt's and a card's, which its calls never make; and either, the history of migrations, which the migrations' database role alone writes, and a card's deletion, which no call makes.
 ///
-/// Scenario: on an empty database of the board's shape, the store of `test` as the platform's database role locks the board `main`; in transactions bound to `test`, the platform's reads the boards, the receipts and the links, and keeps a policy, a receipt and a card by hand; then each database role reads the history, and deletes the cards.
+/// Scenario: on an empty database of the board's shape, the store of `test` as the platform's database role locks the board `main`; in transactions bound to `test`, the platform's reads the boards, the receipts, the links and the objects, and keeps a policy, an object, a receipt and a card by hand; then each database role reads the history, and deletes the cards.
 ///
 /// Expected behavior:
 /// - the board's lock is `Corrupt`, with the code of a right not held, `42501`;
@@ -373,6 +263,9 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         "SELECT FROM boards",
         "SELECT FROM keys",
         "SELECT FROM links",
+        "SELECT FROM objects",
+        "INSERT INTO objects (org, collection, id, generation)
+        VALUES ('test', 'settings', 'settings', 1)",
         "INSERT INTO policies (org, number, files) VALUES ('test', 1, '{}')",
         "INSERT INTO keys (org, actor, key, card, command, receipt, at)
         VALUES ('test', '00000000-0000-0000-0000-000000000009', 'k',
@@ -395,7 +288,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
 
     let not_held = Failure::Corrupt("Postgres failed with `42501`.".to_owned());
     assert_eq!(locked, Some(not_held));
-    assert_eq!(refusals, vec![Some("42501".to_owned()); 10]);
+    assert_eq!(refusals, vec![Some("42501".to_owned()); 12]);
 }
 
 /// A run of the board's migrations that is not told both of its database roles' names is refused, with what to tell it, and keeps nothing, so that a later run told them grants to them.

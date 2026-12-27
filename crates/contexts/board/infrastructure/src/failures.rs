@@ -6,8 +6,6 @@ use pg::{Failure as Postgres, Reading, Unmigrated};
 
 /// The unique key of a card's id: a second unit that creates a card of an id that another kept first, on another board, meets it.
 pub(crate) const CARD_ID: &str = "cards_pkey";
-/// The unique key of a policy's number: a second unit that keeps a policy while another keeps one meets it.
-pub(crate) const POLICY_NUMBER: &str = "policies_pkey";
 
 /// Reads `failure` as the store's, where the call that met it races on no unique key.
 pub(crate) fn read(failure: Postgres) -> Failure {

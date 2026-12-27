@@ -12,8 +12,8 @@ use access_infrastructure::PostgresStore as AccessStore;
 use board_application::Read;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{
-    Chained, Facts, Failure as Board, Followed, KeptPolicy, KeptReceipt, Line, Locking, Replay,
-    Wanted,
+    Chained, Facts, Failure as Board, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
+    PolicyAndObject, Replay, Wanted,
 };
 use flow_application::{EngineParts, Failure, Lease, LeaseNumber, Organisations};
 use flow_infrastructure::PostgresStore as FlowStore;
@@ -23,6 +23,7 @@ use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
+use wire::object::Id;
 
 use super::Within;
 
@@ -195,6 +196,11 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
         self.stall.through("keep_receipt", acting).await
     }
 
+    async fn lock_policy(&self, unit: S::Unit) -> Result<S::Unit, Board> {
+        let acting = self.store.lock_policy(unit);
+        self.stall.through("lock_policy", acting).await
+    }
+
     async fn keep_policy(
         &self,
         unit: S::Unit,
@@ -206,6 +212,27 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
 
     async fn policy(&self, unit: S::Unit) -> Result<(S::Unit, Option<KeptPolicy>), Board> {
         self.stall.through("policy", self.store.policy(unit)).await
+    }
+
+    async fn policy_and_object(
+        &self,
+        unit: S::Unit,
+        collection: &str,
+        id: &Id,
+    ) -> Result<(S::Unit, Option<PolicyAndObject>), Board> {
+        let acting = self.store.policy_and_object(unit, collection, id);
+        self.stall.through("policy_and_object", acting).await
+    }
+
+    async fn keep_object(
+        &self,
+        unit: S::Unit,
+        collection: &str,
+        id: &Id,
+        object: &KeptObject,
+    ) -> Result<S::Unit, Board> {
+        let acting = self.store.keep_object(unit, collection, id, object);
+        self.stall.through("keep_object", acting).await
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Board> {

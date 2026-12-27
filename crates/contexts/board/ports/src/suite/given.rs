@@ -276,6 +276,7 @@ pub(super) fn policy(boards: &[&str]) -> BTreeMap<String, String> {
 /// Keeps a policy of `files` in a unit of its own, and returns its number.
 pub(super) async fn kept_policy<S: Store>(store: &S, files: &BTreeMap<String, String>) -> u32 {
     let unit = sure(store.begin().await, "begin");
+    let unit = sure(store.lock_policy(unit).await, "lock_policy");
     let (unit, number) = sure(store.keep_policy(unit, files).await, "keep_policy");
     sure(store.finish(unit).await, "finish");
     number.get().get()
