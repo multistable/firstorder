@@ -6,23 +6,12 @@ use std::io::{self, BufRead};
 
 use serde_json::{Map, Value, json};
 use wire::landing::PullRef;
-use wire::{Level, NextAction, Param, Saying};
+use wire::{Effect, Level, NextAction, Param, Saying};
 
-use crate::answers::{Answer, PROGRAM, Program};
+use crate::answers::{Answer, PROGRAM, Program, misread};
 use crate::shell::quoted;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, doctor, policy, read, serve};
-
-/// What a command does to what it reaches. A command cannot be listed without one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Effect {
-    /// It changes nothing.
-    Reads,
-    /// It makes or changes something, and removes nothing.
-    Writes,
-    /// It removes something that was there.
-    Destroys,
-}
 
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only `serve` says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
@@ -49,7 +38,7 @@ pub struct Command {
     pub level: Level,
     /// One to three lines that run it, each the words that a caller types after the program's name, as a caller would type them: the census holds each to be a line of this command that the program takes.
     pub examples: &'static [&'static str],
-    /// What it takes after its words, as the fix of a line that its form does not take says it, after the command's words: each word by place by what it names, each flag that a line must give and each flag of its pair, or that it takes nothing, which the tests of this file hold to its form.
+    /// What it takes after its words, as the fix of a line that its form does not take says it, after the command's words: each word by place by what it names, each flag that a line must give and each flag of its either, or that it takes nothing, which the tests of this file hold to its form.
     pub(crate) given: &'static str,
     /// What it takes after its words, as the one reader of words reads them: the program takes a line that the form takes, and refuses any other before the command runs.
     pub(crate) form: Form,
@@ -70,7 +59,7 @@ impl Command {
         })
     }
 
-    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or whose value its leaf reads and this one does not read: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of a pair under the pair's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
+    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or whose value its leaf reads and this one does not read: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural, but a command's words as one text; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of an either under the either's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
     pub(crate) fn args(&self, given: &Given<'_>) -> Map<String, Value> {
         let mut args = Map::new();
         match self.form.places {
@@ -88,6 +77,11 @@ impl Command {
                     args.insert(format!("{}s", place.name), words);
                 }
             }
+            Places::Command(place, _) => {
+                if !given.places.is_empty() {
+                    args.insert(place.name.to_owned(), given.places.join(" ").into());
+                }
+            }
         }
         for flag in self.form.flags {
             match flag.takes {
@@ -102,12 +96,13 @@ impl Command {
                     let Some(value) = value else {
                         continue;
                     };
-                    let pair = self.form.either;
-                    let pair = pair.filter(|pair| [pair.one, pair.other].contains(&flag.name));
-                    match pair {
-                        Some(pair) => {
+                    let either = self.form.either;
+                    let either =
+                        either.filter(|either| [either.one, either.other].contains(&flag.name));
+                    match either {
+                        Some(either) => {
                             let chosen = json!({"form": flag.printed(), "locator": value});
-                            args.insert(pair.name.to_owned(), chosen);
+                            args.insert(either.name.to_owned(), chosen);
                         }
                         None => {
                             args.insert(flag.printed(), Value::from(value));
@@ -137,7 +132,9 @@ impl Command {
         };
         let places = match self.form.places {
             Places::These(places) => places.to_vec(),
-            Places::OneOrMore(place) => vec![place; given.places.len()],
+            Places::OneOrMore(place) | Places::Command(place, _) => {
+                vec![place; given.places.len()]
+            }
         };
         for (place, word) in places.iter().zip(&given.places) {
             let word = written(place.name.to_owned(), place.values, word);
@@ -179,18 +176,31 @@ pub const COMMANDS: &[Command] = &[
     card::link::CARD_LINK,
 ];
 
-/// The program, described.
+/// The program, described; or one command, whole.
 pub(crate) const DESCRIBE: Command = Command {
     words: "describe",
-    says: "Say what the program is, and the parts that it is made of.",
+    says: "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
     effect: Effect::Reads,
     reversible: true,
     external: false,
     level: Level::Zero,
-    examples: &["describe"],
-    given: "and nothing after it",
-    form: Form::NOTHING,
-    run: |program, _, _, _| Answer::of(&describe::answer(program.version)),
+    examples: &["describe", "describe card show"],
+    given: "and at most the words of one command",
+    form: Form {
+        places: Places::Command(Place::any("command"), |words| {
+            describe::asked(words).map(|_| ())
+        }),
+        flags: &[],
+        either: None,
+    },
+    run: |program, given, _, _| match describe::asked(&given.places) {
+        Ok(command) => Answer::of(&describe::answer(
+            program.version,
+            COMMANDS,
+            command.as_ref(),
+        )),
+        Err(unread) => Answer::of(&misread::<()>(&DESCRIBE, &unread)),
+    },
 };
 
 /// The recorded cases, answered by the program's own rules.
