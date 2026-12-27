@@ -8,6 +8,7 @@ use wire::Listing;
 use firstorder_cli::testing::{self, program, words};
 
 mod declarations;
+mod found;
 mod offers;
 
 /// The most examples that a command gives: a pattern to copy, never a manual.

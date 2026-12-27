@@ -23,6 +23,7 @@ The program's first reader is another program: an agent that runs a command in a
 cargo run --quiet --package firstorder -- describe  # an answer: one line, and exit 0
 cargo run --quiet --package firstorder  # the groups and commands, the lowest level first
 cargo run --quiet --package firstorder -- card show --help  # one command whole, as `describe card show`
+cargo run --quiet --package firstorder -- search "move a card"  # the commands that fit, the best first
 cargo run --quiet --package firstorder -- descibe  # a refusal: the code `usage`, exit 2, and what to run
 cargo test --package firstorder-cli  # the crate's tests, the census of commands among them
 ```
@@ -67,6 +68,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 | Every command is an entry of one list, and the program runs and offers a command only from that list | the census, for a next action; review |
 | A command declares what it does: its effect, whether it can be undone, whether it reaches outside, its level, and one to three examples that the program takes; it needs nothing of a higher level | CLI-003: the type `Command`; the census, for the examples, a reach that its examples show, the levels that its answers name and the undoing of a command that reads; review, for the rest |
 | The program with no word, and a group alone, list their groups and commands from the one list: whole levels, the lowest first, in `Listing::MOST` entries at most, and what `--detail full` adds | the census; CLI-004 |
+| `describe` with a command's words, and `--help` after them, say that command whole in the same line; `search` lists the commands that fit an intent, the best first, and offers none of them to run next | the census; CLI-004 |
 | A rule that every command owes enters the census, with a planted answer that breaks it | the test `a_planted_answer_is_refused`, for the rules that the census has; review |
 | A command never prints, never ends the process, and never tries again by itself | OUT-001; `clippy/exit`; review |
 
