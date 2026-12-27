@@ -14,7 +14,7 @@ use crate::said::{Said, declines};
 use crate::session::{Session, opened, read};
 use crate::turn::{Moved, Turn, TurnEvent};
 
-/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, the card's reporter and its owner, and what its lines (of the log) still owe.
+/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     /// The card's sessions, each by its number.
