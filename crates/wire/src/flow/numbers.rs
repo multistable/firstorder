@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The numbers by which a card's turns and sessions are named, each counted for its card from 1, and a turn's attempts, counted for their turn from 1: so the program names each without drawing an id, and names the same one when it asks again.
 
+use std::fmt::{self, Display, Formatter};
 use std::num::NonZeroU32;
 
 use schemars::JsonSchema;
@@ -36,6 +37,12 @@ impl TurnNumber {
     }
 }
 
+impl Display for TurnNumber {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, formatter)
+    }
+}
+
 /// The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
@@ -63,6 +70,12 @@ impl AttemptNumber {
     #[must_use]
     pub const fn next(self) -> Self {
         Self(self.0.saturating_add(1))
+    }
+}
+
+impl Display for AttemptNumber {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, formatter)
     }
 }
 

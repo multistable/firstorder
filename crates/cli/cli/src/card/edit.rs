@@ -56,46 +56,43 @@ fn written(priority: Priority) -> String {
 
 /// Answers `card edit` with what its form read of the words after its own, the card, each field to change, and `--expect` and `--key` where they are given: what the edit wrote, or the refusal whole. A line that gives no field to change is refused before any call.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let &[card] = given.places.as_slice() else {
-        return misread(&CARD_EDIT, &Unread::Places(given.places.len()));
-    };
+    let priority = given
+        .value("--priority")
+        .map(|word| priorities().find(|priority| written(*priority) == word));
+    if priority == Some(None) {
+        let unread = Unread::NotOneOf {
+            what: "--priority",
+            valid: (PRIORITY.valid)(),
+        };
+        return misread(&CARD_EDIT, &unread);
+    }
+    let priority = priority.flatten();
     let sending = Sending {
         entry: &CARD_EDIT,
         given,
-        card,
     };
     sending.sent(program, |_| {
         Ok(Made {
-            command: wire::board::Command::Edit(edit(given)?),
+            command: wire::board::Command::Edit(edit(given, priority)?),
             ids: Vec::new(),
         })
     })
 }
 
-/// Returns the edit that `given` asks for: each field that it gives, at its new value.
+/// Returns the edit that `given` asks for: each field that it gives, at its new value, and `priority`, which its leaf read of it.
 ///
 /// # Errors
 ///
-/// The refusal of a line that gives no field, of a type that is none, or of a priority that is none, with what to do about it.
-fn edit(given: &Given<'_>) -> Result<Edit, Unsent> {
+/// The refusal of a line that gives no field, or of a type that is none, with what to do about it.
+fn edit(given: &Given<'_>, priority: Option<Priority>) -> Result<Edit, Unsent> {
     let card_type = given.value("--type").map(str::parse::<CardType>);
-    let priority = given.value("--priority").map(|word| {
-        priorities()
-            .find(|priority| written(*priority) == word)
-            .ok_or_else(|| {
-                Refused::usage(
-                    "The value of `--priority` is no priority: a priority is from 0 to 4.",
-                    "Give `--priority` a whole number from 0 to 4.",
-                )
-            })
-    });
     let edit = Edit {
         title: given.value("--title").map(ToOwned::to_owned),
         body: given.value("--body").map(ToOwned::to_owned),
         r#type: card_type.transpose().map_err(refusing(
             "Give `--type` the name of a type of card, as `bug`, or leave it out.",
         ))?,
-        priority: priority.transpose()?,
+        priority,
     };
     let nothing = edit.title.is_none()
         && edit.body.is_none()
