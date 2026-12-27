@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The acts that a move means, through `decide`: a drag into done closes, a drag into waiting to start accepts and a drag into dropped declines, each judged as its act; a reporter's drop of their own card withdraws it; and a tag's word on a card's gate.
+//! The acts that a move means, through `decide`: a drag into done closes, a drag into waiting to start accepts and a drag into dropped declines, each judged as its act; a drop of a card by its reporter or its owner withdraws it; and a tag's word on a card's gate.
+
+#[cfg(test)]
+mod owners;
 
 use std::num::NonZeroU32;
 

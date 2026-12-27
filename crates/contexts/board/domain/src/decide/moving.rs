@@ -106,7 +106,7 @@ fn person_move(
     let to = command.to;
     let who = Who::of(caller);
     if who.agent() {
-        let withdraws = to == Role::Dropped && actor(caller) == card.reporter;
+        let withdraws = to == Role::Dropped && card.withdrawers().include(&actor(caller));
         let means = if withdraws {
             Some("withdraws")
         } else if awaits_yes(from) && to == Role::WaitingToStart {
@@ -136,7 +136,7 @@ fn person_move(
         | Who::Extension
         | Who::Platform => wire::access::Role::Reporter,
     };
-    judge_person_move(from, to, role, &actor(caller), &card.reporter)
+    judge_person_move(from, to, role, &actor(caller), &card.withdrawers())
         .map_err(|code| move_refusal(code, from, to))?;
     on_card(card, command.cites)?;
     Ok(Grounds::Own)
@@ -237,7 +237,7 @@ fn facts(card: &Card, given: &Given, attempt: Attempt, cited: Option<Citing>) ->
         signoff: signoff.map(|on| on.set.state.clone()),
         closed_at: card.closed.as_ref().map(|closed| closed.at),
         cited,
-        reporter: card.reporter,
+        withdrawers: card.withdrawers(),
         reopen_within_days: given.board.reopen_within_days,
     }
 }
@@ -344,7 +344,7 @@ const MOVE_SENTENCES: &[(Code, &str)] = &[
     ),
     (
         Code::NotYours,
-        "A reporter may only withdraw their own card, by a move into dropped: a move from {from} into {to} is an engineer's.",
+        "A person who is no engineer may only withdraw a card that they reported or own, by a move into dropped: this move from {from} into {to} is an engineer's.",
     ),
 ];
 

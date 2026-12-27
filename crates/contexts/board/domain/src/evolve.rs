@@ -154,7 +154,7 @@ fn fold_edit(card: &mut Card, edited: &CardEdited) {
     }
 }
 
-/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. The reporter's move into dropped withdraws the card, and decides nothing: their own, or a turn's that cites their words. The platform's moves follow a decision, and make none.
+/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. The move into dropped of the card's reporter, or of who owns it at that line, withdraws the card, and decides nothing: their own, or a turn's that cites their words. The platform's moves follow a decision, and make none.
 fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     let from = card.known_role();
     card.role = moved.to.clone();
@@ -181,11 +181,11 @@ fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
         Grounds::Platform(_) => false,
     };
     let withdrawn = match &moved.grounds {
-        Grounds::Own => entry.actor == card.reporter,
+        Grounds::Own => card.withdrawers().include(&entry.actor),
         Grounds::Cited(comment) => card
             .comments
             .get(comment)
-            .is_some_and(|words| words.author == card.reporter),
+            .is_some_and(|words| card.withdrawers().include(&words.author)),
         Grounds::Platform(_) => false,
     };
     match moved.to {

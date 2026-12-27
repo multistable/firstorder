@@ -85,7 +85,7 @@ fn yes_or_no(
             if to != Role::WaitingToStart {
                 return Err(refuse(
                     Code::PersonOnly,
-                    "Only an engineer declines a card, never a turn, citing or not: a turn's move into dropped that cites the reporter's words withdraws the card for them.",
+                    "Only an engineer declines a card, never a turn, citing or not: a turn's move into dropped that cites the words of the card's reporter or its owner withdraws the card for them.",
                 ));
             }
             let Some(comment) = cites else {
