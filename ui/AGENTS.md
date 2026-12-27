@@ -28,6 +28,7 @@ Owns:
 - **workspace (of pnpm)**: `ui/`, whose packages pnpm installs together from one lock. The TypeScript client is no package of it, and has a lock of its own. Another sense than Cargo's workspace, whose crates `crates/AGENTS.md` states.
 - **package (of the workspace)**: `design-system`, `tools` or `packages/kit`, a folder with a `package.json` of its own that pnpm installs from the workspace's lock, and npm never publishes. Another sense than the TypeScript client's package, which `typescript/AGENTS.md` states.
 - **lock (of the workspace)**: `ui/pnpm-lock.yaml`, which its packages share, and which names everything that they install from the registry, each at one version and by the hash of its bytes. Another sense than a package's lock, which the TypeScript client has.
+- **lock (of a managed object)**: the mark and the manager's name that an object carries which a manager manages, such as a repository's settings (`k-lock`): its edits are off, and say where it is changed. Another sense than the workspace's lock.
 - **design system**: `ui/design-system/`, what the screens are drawn to: the design tokens, the leaves, the kit in CSS, the faces and the canvas.
 - **design token**: a named value of `foundations/tokens.json`, in one of three layers: raw (a value), meaning (what a value is for) and component (a part's own). Never access's token, which a caller shows to act as an actor.
 - **leaf**: a file of the design system that holds design rules.
@@ -35,7 +36,8 @@ Owns:
 - **kit**: the parts that the boards of a canvas and the screens are drawn with; in CSS, `components/kit.css` and `components/additions.css`; in React, the components of `ui/packages/kit/`.
 - **part**: a set of the kit's classes, each named `k-`, drawn as one thing.
 - **addition**: a part of `additions.css`, this product's own beside kinegraph's.
-- **sheet**: the stylesheet that `generate.ts` writes from the design tokens, the faces, the kit and the additions.
+- **sheet**: the stylesheet that `generate.ts` writes from the design tokens, the faces, the kit and the additions. Another sense than the sheet over the page.
+- **sheet (over the page)**: the part that holds what stands over a page (`k-sheet`): what a search found, which hangs from its field at a desk and fills a phone, and, on a phone, a plan's pane.
 - **face**: a typeface of `fonts/`, beside its open licence.
 - **canvas**: the drawings of the design system, or of a screen, before any code of it is written; a folder under `canvases/`, with the copy of the sheet that they link.
 - **board (of a canvas)**: one drawing of a canvas. Never the board that a project's work flows on, which the context `board` keeps.
