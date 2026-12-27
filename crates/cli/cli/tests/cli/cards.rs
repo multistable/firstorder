@@ -232,7 +232,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     ]);
     let describe = json!({
         "command": "firstorder describe",
-        "description": "Say what the program is, and the parts that it is made of.",
+        "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
     });
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
