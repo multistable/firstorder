@@ -15,7 +15,7 @@ use super::{answered, answering, first, recording};
 const CONTRACT: &str = include_str!("../../../../../../contracts/commands.json");
 
 /// Returns what [`CONTRACT`] says of the type `name`.
-fn published(name: &str) -> Value {
+pub(super) fn published(name: &str) -> Value {
     let contract: Value = serde_json::from_str(CONTRACT).unwrap();
     contract["$defs"][name].clone()
 }

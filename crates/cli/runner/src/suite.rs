@@ -7,10 +7,11 @@ use serde_json::{Value, json};
 use wire::Sample;
 use wire::board::CardId;
 use wire::flow::{
-    AttemptNumber, AttemptRef, AttemptToken, HandedClaim, HandedOrder, TurnNumber, WorkOrder,
+    AttemptNumber, AttemptRef, AttemptToken, HandedClaim, HandedOrder, ReturnedLoss, TurnNumber,
+    WorkOrder,
 };
 
-use crate::Launcher;
+use crate::{Launcher, Standing};
 
 /// Something that a clause makes a launcher fail at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +22,15 @@ pub enum Fault {
     Starting(AttemptRef),
     /// Removing this attempt. The removal fails as late as the launcher's tests can make it, so that there is something of the attempt that it could have taken away already.
     Removing(AttemptRef),
+}
+
+/// How a clause has what runs of an attempt end by itself: the two ends that every launcher tells apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// It ends well.
+    Well,
+    /// It crashes.
+    Crashed,
 }
 
 /// What a launcher's tests hand each clause: one pool, which holds nothing, with its launcher, and a way to script and to see the place where it runs turns. What [`started`](Self::started), [`started_from`](Self::started_from) and [`runs`](Self::runs) say is read from that place, and never asked of the launcher.
@@ -36,8 +46,8 @@ pub trait PoolUnderTest {
     /// Makes the launcher fail at each of `faults`, and at nothing else, from now on.
     fn fail_at(&self, faults: Vec<Fault>);
 
-    /// Lets what runs of `attempt` end by itself, and returns once nothing of it runs.
-    fn end(&self, attempt: AttemptRef);
+    /// Lets what runs of `attempt` end by itself, as `how` says, and returns once nothing of it runs.
+    fn end(&self, attempt: AttemptRef, how: End);
 
     /// Returns how many times something was started for `attempt`. It is asked beside [`runs`](Self::runs), since a launcher that ends a first run and starts a second has one that runs and two that were started. Where what was started takes time to begin, the tests wait for it here, so that a second start that has not shown itself yet is counted.
     fn started(&self, attempt: AttemptRef) -> usize;
@@ -105,7 +115,7 @@ pub fn an_attempt_that_ended_is_held_until_its_removal(pool: &impl PoolUnderTest
     let ended = attempt(1);
     assert_starts(pool, ended);
 
-    pool.end(ended);
+    pool.end(ended, End::Well);
 
     assert_holds(pool, &[ended]);
     assert_starts(pool, ended);
@@ -114,6 +124,38 @@ pub fn an_attempt_that_ended_is_held_until_its_removal(pool: &impl PoolUnderTest
     assert!(!pool.runs(ended), "nothing of it runs");
     assert_removes(pool, ended);
     assert_holds(pool, &[]);
+}
+
+/// How each attempt stands is told with it: one that runs, one that ended well, and one that crashed.
+///
+/// Four attempts are started, of which each after the first differs from the first in one alone of its card, its turn and its number; the second ends well, and the third crashes. The first and the fourth are said to run, the second to have ended, and the third to be lost, crashed. The other losses are asked of no launcher, since not every pool can bring them about.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn how_each_attempt_stands_is_told_with_it(pool: &impl PoolUnderTest) {
+    let four = four_attempts();
+    let [first, well, crashed, fourth] = four;
+    for attempt in four {
+        assert_starts(pool, attempt);
+    }
+
+    pool.end(well, End::Well);
+    pool.end(crashed, End::Crashed);
+
+    let mut expected = [
+        (first, Standing::Runs),
+        (well, Standing::Ended),
+        (crashed, Standing::Lost(ReturnedLoss::Crashed)),
+        (fourth, Standing::Runs),
+    ];
+    expected.sort_unstable_by_key(|(attempt, _)| *attempt);
+    let told = pool.launcher().held().map(|held| {
+        let mut told: Vec<_> = held.iter().map(|one| (one.attempt, one.standing)).collect();
+        told.sort_unstable_by_key(|(attempt, _)| *attempt);
+        told
+    });
+    assert_eq!(told, Ok(expected.to_vec()), "how each stands");
 }
 
 /// Of an attempt that it did not hold, the pool holds nothing once its start failed, and nothing of it runs, so that the same claim can be started afterwards.
@@ -377,7 +419,8 @@ fn assert_run(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
 fn assert_holds(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
     let mut expected = attempts.to_vec();
     expected.sort_unstable();
-    let held = pool.launcher().held().map(|mut held| {
+    let held = pool.launcher().held().map(|held| {
+        let mut held: Vec<_> = held.iter().map(|one| one.attempt).collect();
         held.sort_unstable();
         held
     });

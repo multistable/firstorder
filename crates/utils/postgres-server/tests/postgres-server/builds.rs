@@ -3,6 +3,31 @@
 
 use firstorder_postgres_server::{Archive, Platform, Processor, System};
 
+/// The major version of Postgres that a person's machine runs is the one that this repository's tests of the stores run on, as the image that `tools/xtask/tools.toml` pins says it.
+///
+/// Scenario: the version of the image `postgres` in that file, and the name of the archive for each of the six platforms.
+///
+/// Expected behavior:
+/// - the first number of the version is the first number of each name.
+///
+/// The numbers after it are not compared, so that the image takes a security release before the maker has packed it.
+#[test]
+fn the_builds_and_the_tests_server_are_of_one_major_version() {
+    let pins = include_str!("../../../../../tools/xtask/tools.toml");
+    let (_, image) = pins
+        .split_once("name = \"postgres\"\nversion = \"")
+        .unwrap();
+    let (major, _) = image.split_once('.').unwrap();
+
+    for system in [System::MacOs, System::LinuxGnu, System::LinuxMusl] {
+        for processor in [Processor::Aarch64, Processor::X86_64] {
+            let archive = Archive::of(Platform { system, processor });
+            let (first, _) = archive.name().split_once('.').unwrap();
+            assert_eq!(first, format!("postgresql-{major}"));
+        }
+    }
+}
+
 /// Each platform's archive is the one that the maker's release 17.11.0 lists for it.
 ///
 /// Scenario: the archive of each of the six platforms is asked for, and none is fetched.

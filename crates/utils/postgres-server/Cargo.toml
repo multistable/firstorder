@@ -13,8 +13,9 @@ publish.workspace = true
 workspace = true
 
 [features]
-# The tests' helpers: an empty cache folder, an archive of chosen entries, and a host on the
-# loopback address that serves it, over plain HTTP. Only tests turn it on.
+# The tests' helpers: an empty cache folder, an archive of chosen entries, a host on the
+# loopback address that serves it, over plain HTTP, and the folders of a server whose programs
+# are stand-ins. Only tests turn it on.
 testing = []
 
 [dependencies]
@@ -22,6 +23,9 @@ testing = []
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 # `alloc`: a digest, written as hexadecimal text.
 hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
+# `signal`: the request to end that a server is sent, since the standard library can only kill.
+# `user`: whether this program runs as root. Both with no `unsafe`.
+nix = { version = "0.32.0", default-features = false, features = ["signal", "user"] }
 # `ring`: the one crypto library of the build, which `ureq` is handed. Left out: `aws_lc_rs`,
 # a second one, whose build compiles C.
 rustls = { version = "0.23.49", default-features = false, features = ["ring"] }
