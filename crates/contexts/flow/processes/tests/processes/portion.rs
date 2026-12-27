@@ -54,7 +54,7 @@ async fn a_beat_is_divided_in_equal_parts_among_the_organisations_that_have_work
             .into_iter()
             .filter(|call| match call {
                 Call::Follow(_, _) | Call::Due(_) => true,
-                Call::Hold(_) | Call::Working | Call::Advance(_, _) => false,
+                Call::Hold(_) | Call::Working | Call::Advance(_, _) | Call::Keep(_, _) => false,
             })
             .collect();
         let most = |limit| NonZeroU16::new(limit).unwrap();

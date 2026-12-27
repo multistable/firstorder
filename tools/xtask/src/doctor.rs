@@ -213,7 +213,7 @@ fn packages(root: &Path) -> Result<(), Failure> {
     if installs.is_empty() {
         return Ok(());
     }
-    let path = pins::path(root)?;
+    let path = pins::path(root, &[])?;
     for (named, check) in installs {
         let words: Vec<&str> = check.run.split_whitespace().collect();
         let Some((program, words)) = words.split_first() else {
