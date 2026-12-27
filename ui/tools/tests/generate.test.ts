@@ -5,7 +5,7 @@
 // word that it does not take; the refusal of a table whose font has no file, of contrast pairs
 // that name no colour of the table, and of a repository with no table, no contrast pairs, no kit,
 // no additions or no folder of leaves; and how a page is laid out.
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "vitest";
@@ -70,31 +70,72 @@ function at(path: string, title: string, line = 1): string {
   return `error file=${path},line=${line},endLine=${line},title=${title}`;
 }
 
+/** Returns each generated file of a small repository as its sources write it, by its path. */
+async function currentIn(root: string): Promise<Readonly<Record<string, string>>> {
+  const outcome = await generate(rooted(root));
+  const files = outcome.kind === "written" ? outcome.files : [];
+  return Object.fromEntries(files.map(({ path, text }) => [path, text]));
+}
+
 /**
- * A stale file is a finding of the check, which exits 1 until the files are written.
+ * A stale file is a finding of the check, which exits 1 and writes nothing.
  *
- * Scenario: in a small repository with a table and no generated file, the check runs, then the
- * program writes the files, then the check runs again.
+ * Scenario: in a small repository with a table and no generated file, the check runs.
  *
  * Expected behavior:
- * - the first check exits 1, with a finding `stale` at each generated file;
- * - the program exits 0, and says each file that it wrote;
- * - the second check exits 0, and says nothing.
+ * - it exits 1, with a finding `stale` at each generated file;
+ * - no generated file exists after it.
  */
-test("a stale file is a finding, and the check exits 1 until the files are written", () => {
+test("a stale file is a finding, and the check exits 1", () => {
   const root = repository(table());
   const generated = Object.values(GENERATED);
 
-  const [first, found] = run(root, PROGRAM, "--check");
-  const [wrote, written] = run(root, PROGRAM);
-  const [again, said] = run(root, PROGRAM, "--check");
+  const [status, found] = run(root, PROGRAM, "--check");
 
-  expect([first, found.map((line) => where(line))]).toEqual([
+  expect([status, found.map((line) => where(line))]).toEqual([
     1,
     generated.map((path) => at(path, "stale")),
   ]);
-  expect([wrote, written]).toEqual([0, generated.map((path) => `wrote ${path}`)]);
-  expect([again, said]).toEqual([0, []]);
+  expect(generated.filter((path) => existsSync(join(root, path)))).toEqual([]);
+});
+
+/**
+ * The program writes each stale file, as its sources write it.
+ *
+ * Scenario: in a small repository with a table and no generated file, the program runs.
+ *
+ * Expected behavior:
+ * - it exits 0, and says each file that it wrote;
+ * - each generated file is what the repository's sources write.
+ */
+test("the program writes each stale file, and says it", async () => {
+  const root = repository(table());
+  const generated = Object.values(GENERATED);
+
+  const [status, written] = run(root, PROGRAM);
+
+  expect([status, written]).toEqual([0, generated.map((path) => `wrote ${path}`)]);
+  expect(
+    Object.fromEntries(generated.map((path) => [path, readFileSync(join(root, path), "utf8")])),
+  ).toEqual(await currentIn(root));
+});
+
+/**
+ * The check says nothing of a repository whose generated files are what its sources write.
+ *
+ * Scenario: each generated file of a small repository is written as its sources write it, and the
+ * check runs.
+ *
+ * Expected behavior:
+ * - it exits 0, and says nothing.
+ */
+test("the check says nothing where each generated file is current", async () => {
+  const current = await currentIn(repository(table()));
+  const root = repository(table(), current);
+
+  const [status, said] = run(root, PROGRAM, "--check");
+
+  expect([Object.keys(current), status, said]).toEqual([Object.values(GENERATED), 0, []]);
 });
 
 /**

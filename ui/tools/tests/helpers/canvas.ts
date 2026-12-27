@@ -33,9 +33,14 @@ function has(element: Element, name: string): boolean {
   return classList(element).includes(name);
 }
 
+/** The elements of each source read so far: a check for each rule reads the same boards, and parses each once. */
+const READ = new Map<string, readonly Element[]>();
+
 /** Returns the elements of a board's source. */
-function all(source: string): Element[] {
-  return elements(parse(source));
+function all(source: string): readonly Element[] {
+  const read = READ.get(source) ?? elements(parse(source));
+  READ.set(source, read);
+  return read;
 }
 
 /** Returns the frames of a board: each light or dark frame, at a laptop's width or a phone's. */
