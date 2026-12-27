@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of the loop: once for each attempt that a person must see to, and each time for what the next round tries again; and none that holds what a launcher said.
+//! The log lines of the loop: one at `warn` for each thing that went wrong, each time that it did; and none that holds what a launcher said.
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
@@ -64,24 +64,24 @@ fn lines_of(program: &ProgramOfAPool, launcher: &LauncherInMemory, rounds: usize
         .collect()
 }
 
-/// An attempt that cannot be removed is one log line at `error`, however often its removal fails.
+/// An attempt that cannot be removed is a log line at `warn`, each time that its removal fails.
 ///
-/// Scenario: a pool holds card 1's and card 2's attempts, both stopped, and neither can be removed; the runner registers and goes round three times.
+/// Scenario: a pool holds card 1's and card 2's attempts, both stopped, and neither can be removed; the runner registers and goes round twice.
 ///
 /// Expected behavior:
-/// - two lines are written, and no other: one at `error` for each of the two, with the organisation, the pool and the attempt, and none of what the launcher said.
+/// - each round writes two lines, and no other: one at `warn` for each of the two, with the organisation, the pool and the attempt, and none of what the launcher said.
 #[test]
-fn an_attempt_that_cannot_be_removed_is_one_error_line_however_often_it_is_tried() {
+fn an_attempt_that_cannot_be_removed_is_a_warning_each_time() {
     let (program, launcher) = holding_two();
     program.stop(attempt(1));
     program.stop(attempt(2));
     launcher.fail_at([1, 2].map(|card| Fault::Removing(attempt(card))).to_vec());
 
-    let lines = lines_of(&program, &launcher, 3);
+    let lines = lines_of(&program, &launcher, 2);
 
     let line = |card: u128| {
         json!({
-            "level": "ERROR",
+            "level": "WARN",
             "event": "runner.remove",
             "outcome": "failed",
             "org": "acme",
@@ -91,7 +91,7 @@ fn an_attempt_that_cannot_be_removed_is_one_error_line_however_often_it_is_tried
             "attempt": "1",
         })
     };
-    assert_eq!(lines, [line(1), line(2)]);
+    assert_eq!(lines, [line(1), line(2), line(1), line(2)]);
 }
 
 /// What else went wrong is a log line at `warn` each time, by its code where it has one, and never by what a launcher said.

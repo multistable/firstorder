@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The loop of a runner: it registers, goes round until something ends it, and writes a log line for what went wrong on the way.
 
-use std::collections::BTreeSet;
 use std::fmt::Display;
 
 use wire::flow::AttemptRef;
@@ -14,7 +13,7 @@ use crate::{Halt, Launcher, Outcome, PoolCalls, Runner, Unanswered};
 pub enum Went {
     /// Nothing failed: the next may begin at once, since a `claim` waits for its answer where the program answers it.
     Well,
-    /// Something failed that the next tries again: the program did not answer, or an attempt was not read, removed or started. The next is to begin after a rest, so that a failure that lasts is not tried without end.
+    /// Something failed: the program did not answer, or refused what may be tried again; the pool could not be read; an attempt could not be removed; or a claim was not started, which was handed back and is not tried again. The next is to begin after a rest, so that a failure that lasts is not tried without end.
     Amiss,
 }
 
@@ -45,7 +44,7 @@ impl Runner {
     ///
     /// After the call that registers it, each time that it is made, and after each round, it asks `rest` for its caller's word, saying how that went; `rest` returns once the next may begin, so that nothing here waits on a clock. It makes one call at a time, and retires only between two rounds.
     ///
-    /// Of a round it keeps nothing but which attempts it has told of that could not be removed: each is one log line at `error`, once for as long as this runs, since a person must mend it, and until then the pool may start nothing. Everything else that went wrong is a log line at `warn`, each time.
+    /// It keeps nothing of a round. What went wrong is a log line at `warn`, each time, but what ends the loop, which its caller is handed. An attempt that cannot be removed is no line at `error`, though until it is gone the pool may start nothing: nothing here tells a removal that fails once from one that a person must mend.
     #[must_use]
     pub fn run(
         &self,
@@ -54,12 +53,11 @@ impl Runner {
         now: impl Fn() -> Time,
         mut rest: impl FnMut(Went) -> Word,
     ) -> Finished {
-        let mut told = BTreeSet::new();
         let mut registered = false;
         loop {
             let went = if registered {
                 let outcome = self.round(calls, launcher, &now);
-                self.tell(&outcome, &mut told);
+                self.tell(&outcome);
                 match outcome.halted {
                     None => went(&outcome),
                     Some(Halt::Unanswered(why)) => match self.unanswered(why) {
@@ -108,8 +106,8 @@ impl Runner {
         Ok(Went::Amiss)
     }
 
-    /// Writes the log lines of what went wrong in a round that came to `outcome`, but why it halted, and an attempt of `told`, which gains each that it tells of. A line says ids and codes, and never what a launcher or an order's reader said.
-    fn tell(&self, outcome: &Outcome, told: &mut BTreeSet<AttemptRef>) {
+    /// Writes the log lines of what went wrong in a round that came to `outcome`, but why it halted. A line says ids and codes, and never what a launcher or an order's reader said.
+    fn tell(&self, outcome: &Outcome) {
         if outcome.unlisted.is_some() {
             tracing::warn!(
                 event = "runner.list",
@@ -124,17 +122,15 @@ impl Runner {
                 turn,
                 attempt,
             } = unremoved.attempt;
-            if told.insert(unremoved.attempt) {
-                tracing::error!(
-                    event = "runner.remove",
-                    outcome = "failed",
-                    org = %self.org,
-                    pool = %self.pool,
-                    card = %card,
-                    turn = %turn,
-                    attempt = %attempt
-                );
-            }
+            tracing::warn!(
+                event = "runner.remove",
+                outcome = "failed",
+                org = %self.org,
+                pool = %self.pool,
+                card = %card,
+                turn = %turn,
+                attempt = %attempt
+            );
         }
         for unstarted in &outcome.unstarted {
             let AttemptRef {
