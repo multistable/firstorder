@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each network policy of a rendered copy, held to the workload whose pods it selects (CHART-007): what a chart's page says of who reaches each workload, and of what each reaches, held of the manifests that the chart renders, which a template that breaks it changes once its rendered copies are written again.
+//! Each network policy of a rendered copy, held to the workload whose pods it selects, or to the namespace that the chart makes for pods of another's making, every one of which it selects (CHART-007): what a chart's page says of who reaches each workload, and of what each reaches, held of the manifests that the chart renders, which a template that breaks it changes once its rendered copies are written again.
 //!
 //! A workload is a Deployment or a Job. Its pods carry the labels of its pod template, and its ports are those that its containers name. A policy is a workload's where it is in the workload's namespace, since it selects no pod of another, and its pod selector holds exactly those labels, and nothing else.
 //!
