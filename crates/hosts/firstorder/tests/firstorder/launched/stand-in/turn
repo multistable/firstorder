@@ -27,6 +27,11 @@
 # It is a file of the repository, and no test writes it: on Linux, a file that a thread
 # writes and then runs is refused as a program ("Text file busy") where another thread of
 # the process started a program as it was written, which holds it open until it runs.
+# Waits to be asked to end. A shell looks at a request between two commands, and one that comes
+# just before it blocks for long is seen by nobody: so it blocks for a second at most.
+until_asked() {
+    while :; do sleep 1; done
+}
 attempt=${PWD%/work}
 name=${attempt##*/}
 kept=$1/$name
@@ -58,14 +63,10 @@ case $2 in
         # A request that comes meanwhile ends the reading at most, which then begins again.
         until read -r _ <&3; do :; done
         ;;
-    asked)
-        cat <&3 &
-        wait $!
-        ;;
+    asked) until_asked ;;
     leaves)
         (trap '' TERM; echo here; exec sleep 60) >"$kept/child" 2>&1 &
-        cat <&3 &
-        wait $!
+        until_asked
         ;;
     starts)
         # As many as a removal's wait and its end meet, and no more, whatever goes wrong.
