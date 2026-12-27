@@ -155,7 +155,7 @@ export interface CommandPlace {
    */
   valid?: string[];
   /**
-   * How it must be written, as `owner/name#number`. Absent where no one way is held.
+   * How it must be written, as `owner/name#number`. Absent where the command's form declares none: the command may still refuse a value that does not read.
    */
   written?: string;
 }
@@ -181,7 +181,7 @@ export interface CommandFlag {
    */
   valid?: string[];
   /**
-   * How its value must be written, as `owner/name#number`. Absent where no one way is held.
+   * How its value must be written, as `owner/name#number`. Absent where the command's form declares none: the command may still refuse a value that does not read.
    */
   written?: string;
 }

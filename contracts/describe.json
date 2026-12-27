@@ -259,7 +259,7 @@
         },
         "written": {
           "type": "string",
-          "description": "How it must be written, as `owner/name#number`. Absent where no one way is held."
+          "description": "How it must be written, as `owner/name#number`. Absent where the command's form declares none: the command may still refuse a value that does not read."
         }
       },
       "required": [
@@ -293,7 +293,7 @@
         },
         "written": {
           "type": "string",
-          "description": "How its value must be written, as `owner/name#number`. Absent where no one way is held."
+          "description": "How its value must be written, as `owner/name#number`. Absent where the command's form declares none: the command may still refuse a value that does not read."
         }
       },
       "required": [

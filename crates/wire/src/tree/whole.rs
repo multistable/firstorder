@@ -85,7 +85,7 @@ pub struct CommandPlace {
     /// The only values that it takes, in their order. Absent where it takes others.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub valid: Option<Vec<String>>,
-    /// How it must be written, as `owner/name#number`. Absent where no one way is held.
+    /// How it must be written, as `owner/name#number`. Absent where the command's form declares none: the command may still refuse a value that does not read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub written: Option<String>,
 }
@@ -102,7 +102,7 @@ pub struct CommandFlag {
     /// The only values that it takes, in their order. Absent where it takes others, or none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub valid: Option<Vec<String>>,
-    /// How its value must be written, as `owner/name#number`. Absent where no one way is held.
+    /// How its value must be written, as `owner/name#number`. Absent where the command's form declares none: the command may still refuse a value that does not read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub written: Option<String>,
 }
