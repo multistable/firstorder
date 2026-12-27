@@ -10,7 +10,7 @@ use board_ports::{Chained, Store, suite};
 use firstorder_board_infrastructure::PostgresStore;
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
 use jiff::Timestamp;
-use pg::Failure as Postgres;
+use pg::TestDatabase;
 use wire::Time;
 use wire::board::{NoteAdded, Seq};
 use wire::log::Event;
@@ -156,7 +156,8 @@ async fn the_database_holds_the_lengths_of_a_lines_digests_and_its_salt() {
         "UPDATE events SET digest = NULL WHERE seq = 2",
         "UPDATE events SET salt = NULL WHERE seq = 2",
     ] {
-        refused.push(code(empty.kept(statement).await));
+        let kept = empty.kept(statement).await;
+        refused.push(kept.err().map(|failure| TestDatabase::code(&failure)));
     }
     empty
         .kept(
@@ -278,13 +279,4 @@ fn salts(run: &Chained) -> Vec<u128> {
         .iter()
         .map(|line| u128::from_be_bytes(line.salt.0))
         .collect()
-}
-
-/// Returns the code of the failure that Postgres reported, where it reported one.
-fn code(kept: Result<(), Postgres>) -> Option<String> {
-    match kept {
-        Err(Postgres::Reported { code, words: _ }) => code,
-        Err(other) => Some(format!("{other:?}")),
-        Ok(()) => None,
-    }
 }
