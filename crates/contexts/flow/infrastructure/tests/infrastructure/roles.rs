@@ -5,14 +5,14 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 use firstorder_flow_infrastructure::{HISTORY, PostgresCell, PostgresStore, migrate};
-use flow_ports::suite::{at, lease};
+use flow_ports::suite::{Stores, at, lease};
 use flow_ports::{Cell, Failure, Store};
 use jiff::Timestamp;
 use pg::{Across, Failure as Postgres, TestDatabase, Unmigrated, catalogue, keyed_across};
 use sqlx::AssertSqlSafe;
 use wire::access::OrganisationId;
 
-use crate::empty::{Empty, bound, code};
+use crate::empty::{DatabaseRole, Empty, bound, code};
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 9] = [
@@ -56,6 +56,37 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
     text.parse().unwrap()
+}
+
+/// The store runs as the database role that a test makes it as, and as the platform's where the test names none.
+///
+/// Scenario: an empty database of the flow's shape is made with no database role named, one with the callers' named and one with the migrations'; a unit of the store on each, and one bound to no organisation, read the role that they run as.
+///
+/// Expected behavior:
+/// - with none named, both run as the platform's database role; with one named, as that one.
+#[tokio::test]
+async fn the_store_runs_as_the_database_role_that_it_is_made_as() {
+    let made = tokio::join!(
+        Empty::create(),
+        Empty::create_as(DatabaseRole::Callers),
+        Empty::create_as(DatabaseRole::Migrations),
+    );
+    let mut ran = Vec::new();
+    for made in <[_; 3]>::from(made) {
+        let empty = made.unwrap();
+        for mut unit in [empty.begin(at(0, 0)).await, empty.unbound().await] {
+            let role: String = sqlx::query_scalar("SELECT current_user::text")
+                .fetch_one(unit.connection())
+                .await
+                .unwrap();
+            ran.push(role);
+        }
+        empty.remove().await.unwrap();
+    }
+
+    let (callers, platform) = (TestDatabase::ROLES.callers, TestDatabase::ROLES.platform);
+    let owner = "firstorder_test_owner";
+    assert_eq!(ran, [platform, platform, callers, callers, owner, owner]);
 }
 
 /// The flow's migrations leave its two database roles passing no row rule by.
@@ -122,7 +153,7 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them; the platform's, a due time's removal, which no call makes; and either, the history of migrations, which the migrations' role alone writes.
+/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them; the platform's, a due time's removal, which no call makes; and either, the history of migrations, which the migrations' database role alone writes.
 ///
 /// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role is fenced for the lease 1 in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, renews the lease 1, reads every place and reads which organisations hold cards due; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`; then the callers' database role and the platform's each read the history.
 ///
