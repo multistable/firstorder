@@ -7,8 +7,8 @@ mod past_the_gate;
 mod signoff;
 
 use firstorder_board_domain::{
-    AgentFacts, Attempt, Author, Citing, Gate, Held, PLATFORM_MOVES, ROLES, agent_choices,
-    decide_platform, judge_agent_move, judge_person_move, judge_platform_move,
+    AgentFacts, Attempt, Author, Citing, Gate, Held, PLATFORM_MOVES, ROLES, Withdrawers,
+    agent_choices, decide_platform, judge_agent_move, judge_person_move, judge_platform_move,
 };
 use serde_json::json;
 use wire::access::Role as PersonRole;
@@ -16,7 +16,7 @@ use wire::board::{CheckState, Grounds, Holder, PlatformCommand, Role, Why};
 use wire::log::Event;
 use wire::{Code, Open, Time};
 
-use crate::fixtures::{ada, at, bug, code_of, given, id, now, platform_decided, reporter};
+use crate::fixtures::{ada, at, bug, code_of, given, id, now, platform_decided, reporter, steward};
 
 /// The agent's table as the page states it: each row's role left, role entered, and the gate that it is for, where it is for one.
 const ROWS: [(Role, Role, Option<Gate>); 11] = [
@@ -36,6 +36,14 @@ const ROWS: [(Role, Role, Option<Gate>); 11] = [
 /// The three gates.
 const GATES: [Gate; 3] = [Gate::Gated, Gate::Ungated, Gate::Untyped];
 
+/// Returns who may withdraw the card of these tests: the reporter, and the steward, who owns it.
+fn withdrawers() -> Withdrawers {
+    Withdrawers {
+        reporter: reporter(),
+        owner: steward(),
+    }
+}
+
 /// Returns the facts of a card of `gate` that meets every row's condition: briefed, no sign-off open, closed a day ago, on a turn that runs and a card that the program holds.
 fn met(gate: Gate) -> AgentFacts {
     AgentFacts {
@@ -46,7 +54,7 @@ fn met(gate: Gate) -> AgentFacts {
         signoff: None,
         closed_at: Some(at("2026-12-18T12:00:00Z")),
         cited: None,
-        reporter: reporter(),
+        withdrawers: withdrawers(),
         reopen_within_days: 14,
     }
 }
@@ -223,13 +231,13 @@ fn a_rows_condition_that_does_not_hold_refuses_its_move() {
     );
 }
 
-/// A cited comment lets a turn accept a card on an engineer's or an owner's words, by their role, or drop it on the reporter's, and only from a role that waits for a yes.
+/// A cited comment lets a turn accept a card on the words of a person whose role is engineer or owner, or drop it on those of its reporter or of who owns it, and only from a role that waits for a yes.
 ///
-/// Scenario: a card in intake is moved into waiting to start citing an engineer's comment, an owner's, the reporter's, and an agent's; into dropped citing the reporter's, an engineer's, and an agent's that the reporter's id wrote; and a card that is working is moved into waiting to start citing an engineer's.
+/// Scenario: a card in intake that the reporter reported and the steward owns is moved into waiting to start citing the comment of an engineer, of a person whose role is owner, of the reporter, of the steward, whose role is reporter, and of an agent; into dropped citing the reporter's, the steward's, an engineer's, and an agent's that the reporter's id wrote; and a card that is working is moved into waiting to start citing an engineer's.
 ///
 /// Expected behavior:
-/// - the engineer's and the owner's words accept it, on the cited grounds, and the reporter's and the agent's do not: `person_acceptance`;
-/// - the reporter's words drop it, on the cited grounds, and the engineer's and the agent's do not: `person_column`;
+/// - the words of the engineer and of the person whose role is owner accept it, on the cited grounds, and the reporter's, the steward's and the agent's do not: `person_acceptance`;
+/// - the reporter's and the steward's words drop it, on the cited grounds, and the engineer's and the agent's do not: `person_column`;
 /// - the working card is refused `person_acceptance`.
 #[test]
 fn cited_words_allow_a_turn_to_accept_or_drop_a_card_that_waits_for_a_yes() {
@@ -261,6 +269,14 @@ fn cited_words_allow_a_turn_to_accept_or_drop_a_card_that_waits_for_a_yes() {
         Err(Code::PersonAcceptance)
     );
     assert_eq!(
+        judge(Role::Intake, Role::WaitingToStart, steward(), reporters),
+        Err(Code::PersonAcceptance)
+    );
+    assert_eq!(
+        judge(Role::Intake, Role::Dropped, steward(), reporters),
+        cited
+    );
+    assert_eq!(
         judge(Role::Intake, Role::WaitingToStart, ada(), Author::Agent),
         Err(Code::PersonAcceptance)
     );
@@ -282,23 +298,40 @@ fn cited_words_allow_a_turn_to_accept_or_drop_a_card_that_waits_for_a_yes() {
     );
 }
 
-/// An engineer moves a card anywhere, and a reporter only drops their own.
+/// An engineer moves a card anywhere, and a reporter only drops their own, as does a person who owns it.
 ///
-/// Scenario: an engineer moves a card from intake into every other role and into intake again; a reporter moves their card into working and into dropped; a guest moves another's card into dropped.
+/// Scenario: an engineer moves a card from intake into every other role and into intake again; the card's reporter, and its owner, whose role is reporter, each move it into working and into dropped; a guest who neither reported nor owns it moves it into dropped.
 ///
 /// Expected behavior:
 /// - every move of the engineer's is allowed, and the move into the role that the card is in is refused `no_such_move`;
-/// - the reporter is refused `not_yours` into working and allowed into dropped;
+/// - the reporter and the owner are each refused `not_yours` into working and allowed into dropped;
 /// - the guest is refused `not_yours`.
 #[test]
 fn an_engineer_moves_a_card_anywhere_and_a_reporter_only_drops_their_own() {
     for to in ROLES.into_iter().filter(|to| *to != Role::Intake) {
         assert_eq!(
-            judge_person_move(Role::Intake, to, PersonRole::Engineer, &ada(), &reporter()),
+            judge_person_move(
+                Role::Intake,
+                to,
+                PersonRole::Engineer,
+                &ada(),
+                &withdrawers()
+            ),
             Ok(()),
             "{to:?}"
         );
     }
+    let owners = |to| {
+        judge_person_move(
+            Role::Intake,
+            to,
+            PersonRole::Reporter,
+            &steward(),
+            &withdrawers(),
+        )
+    };
+    assert_eq!(owners(Role::Working), Err(Code::NotYours));
+    assert_eq!(owners(Role::Dropped), Ok(()));
 
     assert_eq!(
         judge_person_move(
@@ -306,7 +339,7 @@ fn an_engineer_moves_a_card_anywhere_and_a_reporter_only_drops_their_own() {
             Role::Intake,
             PersonRole::Engineer,
             &ada(),
-            &reporter()
+            &withdrawers()
         ),
         Err(Code::NoSuchMove)
     );
@@ -316,7 +349,7 @@ fn an_engineer_moves_a_card_anywhere_and_a_reporter_only_drops_their_own() {
             Role::Working,
             PersonRole::Reporter,
             &reporter(),
-            &reporter()
+            &withdrawers()
         ),
         Err(Code::NotYours)
     );
@@ -326,7 +359,7 @@ fn an_engineer_moves_a_card_anywhere_and_a_reporter_only_drops_their_own() {
             Role::Dropped,
             PersonRole::Reporter,
             &reporter(),
-            &reporter()
+            &withdrawers()
         ),
         Ok(())
     );
@@ -336,7 +369,7 @@ fn an_engineer_moves_a_card_anywhere_and_a_reporter_only_drops_their_own() {
             Role::Dropped,
             PersonRole::Guest,
             &id(4),
-            &reporter()
+            &withdrawers()
         ),
         Err(Code::NotYours)
     );

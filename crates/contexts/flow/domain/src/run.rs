@@ -14,7 +14,7 @@ use crate::said::{Said, declines};
 use crate::session::{Session, opened, read};
 use crate::turn::{Moved, Turn, TurnEvent};
 
-/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, and what its lines (of the log) still owe.
+/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     /// The card's sessions, each by its number.
@@ -35,6 +35,8 @@ pub struct Run {
     pub handed_on: bool,
     /// The card's reporter, as the line (of the log) that created the card names them.
     pub reporter: Option<ActorId>,
+    /// The card's owner, as the line (of the log) that created the card names them, else its reporter, until a `card.owner_set` names another.
+    pub owner: Option<ActorId>,
 }
 
 /// The platform's move that a line (of the log) calls for, by its code, which follows that line, as the run's definition on the flow's page says. Where it goes, and whether it stands, the board's offer says.
@@ -161,13 +163,23 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             follows: run.follows.called(Follow::Duplicate),
             ..run
         },
-        Said::Created(reporter) => Run {
+        Said::Created { reporter, owner } => Run {
             reporter: Some(*reporter),
+            owner: Some(*owner),
+            ..run
+        },
+        Said::Owned(owner) => Run {
+            owner: Some(*owner),
             ..run
         },
         Said::Moved(moved) => Run {
             follows: Follows::default(),
-            owed: if declines(moved, &entry.actor, run.reporter.as_ref()) {
+            owed: if declines(
+                moved,
+                &entry.actor,
+                run.reporter.as_ref(),
+                run.owner.as_ref(),
+            ) {
                 after_a_no(&run)
             } else {
                 run.owed

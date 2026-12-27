@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the clauses are given: organisations, ids, numbers and instants, the cell's side that claims and renews, and the units that fence and read.
+//! What the clauses are given: organisations, ids, numbers and instants, the cell's side that claims and renews, the units that fence and read, and the pools and the pause that a unit keeps and reads.
 
 use std::fmt::Debug;
 use std::num::NonZeroU64;
 
-use flow_domain::{Lease, LeaseNumber};
+use flow_domain::{KeptPool, Lease, LeaseNumber, Pause, Pool, Proof, Runner, Slots};
 use jiff::Timestamp;
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::{CardId, Seq};
+use wire::board::{ActorId, CardId, Seq};
+use wire::object::Id;
 
 use crate::suite::Stores;
-use crate::{Cell, Failure, Store};
+use crate::{Cell, Failure, Pools, Store};
 
 /// The instant from which the clauses count their times: 20 December 2026, 10:00:00 UTC, in seconds since the Unix epoch.
 const START: i64 = 1_797_760_800;
@@ -153,4 +154,86 @@ pub(super) async fn kept_in<S: Stores>(
         due.push(when);
     }
     (place, due)
+}
+
+/// Returns the pool's id `text`.
+pub(super) fn pool_id(text: &str) -> Id {
+    sure(text.parse(), "a pool's id")
+}
+
+/// Returns the pool `id`, with `build` slots of a build and none of an investigation, which a pool token proves. A store's own tests take it too.
+#[must_use]
+pub fn by_token(id: &str, build: u16) -> Pool {
+    Pool {
+        id: pool_id(id),
+        slots: Slots {
+            build,
+            investigate: 0,
+        },
+        proof: Proof::PoolToken,
+    }
+}
+
+/// Returns the runner (of a pool) `id`, of the release `1.2.3` and the build `build`. A store's own tests take it too.
+#[must_use]
+pub fn runner(id: &str, build: &str) -> Runner {
+    Runner {
+        id: sure(id.parse(), "a runner's id"),
+        version: sure("1.2.3".parse(), "a runner's version"),
+        build: sure(build.parse(), "a runner's build"),
+    }
+}
+
+/// Returns a pause, since 1 s and 7 µs, by the actor 5, with its reason.
+pub(super) fn a_pause() -> Pause {
+    Pause {
+        since: at(1, 7),
+        by: ActorId::numbered(5),
+        why: "The bill is being read.".to_owned(),
+    }
+}
+
+/// Keeps `pool` in the organisation `id`, in a unit at 0 s; it fails the clause where one of its id is kept already.
+pub(super) async fn keep<S: Stores>(stores: &S, id: &OrganisationId, pool: &Pool) {
+    let unit = stores.begin_in(id.clone(), at(0, 0)).await;
+    let kept = sure(stores.pools_of(id).keep_pool(unit, pool).await, "keep_pool");
+    stores
+        .finish(sure(kept.ok_or("kept already"), "keep_pool"))
+        .await;
+}
+
+/// Keeps `runner` as the active one of the pool `pool` in the organisation `id`, in a unit at `at`.
+pub(super) async fn active<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    pool: &str,
+    runner: &Runner,
+    at: Time,
+) {
+    let (pools, pool) = (stores.pools_of(id), pool_id(pool));
+    let unit = stores.begin_in(id.clone(), at).await;
+    let (unit, _) = sure(pools.lock_pool(unit, &pool).await, "lock_pool");
+    let unit = sure(
+        pools.keep_active(unit, &pool, runner, at).await,
+        "keep_active",
+    );
+    stores.finish(unit).await;
+}
+
+/// Returns the pool `pool` of the organisation `id`, as a unit that writes nothing locks and reads it.
+pub(super) async fn in_pool<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    pool: &str,
+) -> Option<KeptPool> {
+    let unit = stores.begin_in(id.clone(), at(9, 0)).await;
+    let read = stores.pools_of(id).lock_pool(unit, &pool_id(pool)).await;
+    sure(read, "lock_pool").1
+}
+
+/// Returns the pause that stands in the organisation `id`, as a unit that keeps nothing locks and reads it.
+pub(super) async fn paused<S: Stores>(stores: &S, id: &OrganisationId) -> Option<Pause> {
+    let unit = stores.begin_in(id.clone(), at(9, 0)).await;
+    let read = stores.pools_of(id).lock_organisation(unit).await;
+    sure(read, "lock_organisation").1
 }

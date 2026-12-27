@@ -108,7 +108,7 @@ async fn a_card_that_the_store_does_not_hold_is_no_card_and_its_unit_may_create_
     empty.remove().await.unwrap();
 }
 
-/// A unit's time is read once, after all of its locks and not when it began or asked for its first, and every line that it writes carries it.
+/// A unit's time is read once, after all of its cards' locks and not when it began or asked for its first, and every line that it writes carries it.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
 ///

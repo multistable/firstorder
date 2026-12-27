@@ -55,7 +55,7 @@ impl PostgresStore {
     /// # Errors
     ///
     /// [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`] where `unit` is bound to no organisation, or to another.
-    fn ours(&self, unit: &Transaction) -> Result<&str, Failure> {
+    pub(crate) fn ours(&self, unit: &Transaction) -> Result<&str, Failure> {
         if !self.database.binds(unit) {
             return Err(Failure::Misused(NOT_ITS_ORGANISATIONS));
         }
@@ -224,8 +224,9 @@ impl Store for PostgresStore {
     async fn now(&self, mut unit: Transaction) -> Result<(Transaction, Time), Failure> {
         self.ours(&unit)?;
         if !unit.taken(TIME, &[]) {
-            unit.take(TIME, &[])
-                .map_err(|_| Failure::Misused("The time was first read after the head."))?;
+            unit.take(TIME, &[]).map_err(|_| {
+                Failure::Misused("The time was first read after an arrival or after the head.")
+            })?;
         }
         let micros = unit.time().await.map_err(read)?;
         Ok((unit, time(micros)?))
