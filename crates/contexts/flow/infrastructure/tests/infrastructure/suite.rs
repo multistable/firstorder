@@ -165,6 +165,45 @@ async fn a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time() {
     empty.remove().await.unwrap();
 }
 
+/// A card keeps since when its step has failed, to the microsecond, beside when it is due: a card made due again keeps it, another organisation's card of the same id has none, and a unit dropped keeps nothing of it.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_card_keeps_since_when_it_failed_beside_when_it_is_due() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_card_keeps_since_when_it_failed_beside_when_it_is_due(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A card keeps since when its step has failed, and another organisation's card of the same id has none, by the store's own statements, as the migrations' database role reads them, which no row rule binds, so that the store's own filters are what keeps the organisations apart.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_card_keeps_since_when_it_failed_beside_when_it_is_due_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::a_card_keeps_since_when_it_failed_beside_when_it_is_due(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A due time kept for a card clears since when it has failed, whether the card is then due at a time or at none, and leaves every other card's.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_due_time_kept_clears_since_when_the_card_failed() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_due_time_kept_clears_since_when_the_card_failed(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is never among them.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
