@@ -40,19 +40,6 @@ const GRANTED: [(&str, &str, &str); 10] = [
     (TestDatabase::ROLES.platform, "actors", "SELECT"),
 ];
 
-/// Every grant that the catalogue holds on a table of the schema `public`, or on one of its columns, to anyone but the table's owner: its grantee, `PUBLIC` where it is every role, the table, followed by `.` and the column for a column's, and the privilege, in that order.
-const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::text, a.privilege_type
-    FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(c.relacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    UNION ALL
-    SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname || '.' || t.attname, a.privilege_type
-    FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid
-    JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(t.attacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    ORDER BY 1, 2, 3";
-
 /// The store runs as the database role that a test makes it as, and as the callers' where the test names none.
 ///
 /// Scenario: an empty database of access's shape is made with no database role named, one with the platform's named and one with the migrations'; a unit of the store on each, and one bound to no organisation, read the role that they run as.
@@ -129,12 +116,7 @@ async fn the_tables_keep_each_organisations_rows_apart() {
 #[tokio::test]
 async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     let empty = Empty::create().await.unwrap();
-    let mut reading = empty.database().begin().await.unwrap();
-    let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap();
-    drop(reading);
+    let grants = TestDatabase::grants(empty.database()).await.unwrap();
     empty.remove().await.unwrap();
     let granted: Vec<(String, String, String)> = GRANTED
         .iter()
@@ -167,13 +149,9 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         let history = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
             .execute(reading.connection())
             .await
-            .err()
-            .map(|error| Postgres::of(&error));
+            .err();
         drop(reading);
-        histories.push(match history {
-            Some(Postgres::Reported { code, words: _ }) => code,
-            other => Some(format!("{other:?}")),
-        });
+        histories.push(history.map(|error| TestDatabase::code(&Postgres::of(&error))));
     }
     empty.remove().await.unwrap();
 

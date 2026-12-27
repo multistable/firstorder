@@ -9,6 +9,8 @@ use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transact
 
 use crate::{fresh, session};
 
+mod asked;
+
 /// Returns the number of tables of `database`, and its name, as the server says them.
 async fn tables_and_name(database: &Database) -> (i64, String) {
     let mut transaction = database.begin().await.unwrap();

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What only Postgres shows of organisations kept apart: an actor's row and a token's are reached, by a database role that the row rule binds, in their organisation's transactions alone; and the rows that a release before this one kept are the organisation `local`'s.
 
-use std::borrow::Cow;
 use std::slice;
 
 use access_domain::TokenType;
@@ -9,7 +8,7 @@ use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, LOCAL, PostgresStore, bound, migrate};
-use pg::{StoreDatabase, TestDatabase};
+use pg::{Failure as Postgres, StoreDatabase, TestDatabase};
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 
@@ -30,11 +29,6 @@ async fn kept(empty: &Empty, organisation: &str, address: &str, n: u8) {
         .await
         .unwrap();
     empty.finish(unit).await;
-}
-
-/// Returns the code of the database's error `error`, where it has one.
-pub(crate) fn code(error: &sqlx::Error) -> Option<String> {
-    error.as_database_error()?.code().map(Cow::into_owned)
 }
 
 /// An actor's row and a token's are read, and written, by a database role that the row rule binds, in their organisation's transactions alone: a transaction bound to another organisation, or to none, reaches none of them.
@@ -97,8 +91,8 @@ async fn an_actors_and_a_tokens_rows_are_reached_in_their_organisations_transact
         ]
     );
     assert_eq!(
-        [code(&actor_kept), code(&token_kept)],
-        [Some("42501".to_owned()), Some("42501".to_owned())]
+        [actor_kept, token_kept].map(|error| TestDatabase::code(&Postgres::of(&error))),
+        ["42501", "42501"]
     );
 }
 
