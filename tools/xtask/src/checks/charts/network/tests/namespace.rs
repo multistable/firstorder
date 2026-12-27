@@ -173,6 +173,54 @@ fn a_policy_of_every_pod_is_refused_over_a_job_and_in_the_releases_own_namespace
     }
 }
 
+/// The policy of a namespace whose pods the chart does not render names each port that it lets out at alone, and in each destination a range or pods; that of a workload is not held to either.
+///
+/// Scenario: in the way outside of that policy, seven plants: its port opens a range of them, by `endPort`; its destination is an empty mapping, then null, and then names a selector of pods as null; an empty one stands beside the range of addresses; and its destination is pods by their own labels, and then by their namespace's. Then the runner's policy is let out at such a range of ports, to an empty destination.
+///
+/// Expected behavior:
+/// - the range of ports, and each destination that names nothing, are refused at that policy, each for its own fault alone;
+/// - pods named by either selector alone are a destination, and have no finding;
+/// - the runner's policy has no finding.
+#[test]
+fn the_policy_of_a_namespace_names_each_port_and_each_destination() {
+    let port = "[{port: 443, protocol: TCP}] # outside's port";
+    let to = "[{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8]}}] # outside";
+    let range = Some("at a range of ports, by `endPort`, where it names each port alone");
+    let nothing = Some("to a destination that names nothing");
+    let plants = [
+        (port, "[{port: 1, endPort: 65535, protocol: TCP}]", range),
+        (to, "[{}]", nothing),
+        (to, "[null]", nothing),
+        (to, "[{podSelector: null}]", nothing),
+        (to, "[{ipBlock: {cidr: 192.0.2.0/24}}, {}]", nothing),
+        (to, "[{podSelector: {matchLabels: {app: way-out}}}]", None),
+        (
+            to,
+            "[{namespaceSelector: {matchLabels: {name: way-out}}}]",
+            None,
+        ),
+    ];
+    let runners = "policyTypes: [Ingress, Egress]\n  egress:\n";
+    let loose = "    - to: [{}]\n      ports: [{port: 1, endPort: 65535}]\n";
+    let workloads = planted(runners, &format!("{runners}{loose}"));
+
+    let of_a_workload = found(&workloads);
+
+    assert_eq!(of_a_workload, []);
+    for (from, given, what) in plants {
+        let copy = planted(from, given);
+
+        let found = found(&copy);
+
+        let said = |what| {
+            let by = "The network policy `every` lets out, by rule 2 of its `egress`,";
+            at(&copy, "# the sessions'", &format!("{by} {what}."))
+        };
+        let expected: Vec<(u32, String)> = what.map(said).into_iter().collect();
+        assert_eq!(found, expected, "{given}");
+    }
+}
+
 /// The policy of a namespace whose pods the chart does not render is held to its types and to its ways in and out, as any other is, and lets nothing in, since no manifest says what those pods listen on.
 ///
 /// Scenario: seven plants in that policy: it sets `Ingress` alone, and then `Egress` alone; it lets a peer in at a port; its way outside names no destination, and then no port; and the resolver's port is left out over UDP, and then over TCP.

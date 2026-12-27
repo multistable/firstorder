@@ -3,7 +3,7 @@
 //!
 //! A workload is a Deployment or a Job. Its pods carry the labels of its pod template, and its ports are those that its containers name. A policy is a workload's where it is in the workload's namespace, since it selects no pod of another, and its pod selector holds exactly those labels, and nothing else.
 //!
-//! A namespace that the chart makes, and in which it renders no Deployment and no Job, is held as a workload too, since something else makes the pods that run there, whose labels and ports no manifest says. The chart marks one by the manifest that makes it, a Namespace, whose name the policy gives as its own namespace. Such a policy selects every pod there, by a pod selector that holds nothing, and lets nothing in.
+//! A namespace that the chart makes, and in which it renders no Deployment and no Job, is held as a workload too, since something else makes the pods that run there, whose labels and ports no manifest says. The chart marks one by the manifest that makes it, a Namespace, whose name the policy gives as its own namespace. Such a policy selects every pod there, by a pod selector that holds nothing, lets nothing in, and names each port that it lets out at alone, and in each destination a range or pods.
 //!
 //! A manifest that names no namespace is in the release's, which has one name in every rendered copy. So a chart that makes that namespace by its name is read as rendering there each workload that names none.
 
@@ -358,6 +358,10 @@ fn egress(policy: &Policy, workload: &Workload) -> Vec<String> {
         if listed(Some(rule), "to").is_empty() {
             said.push(format!("{by} to everywhere, since it names no destination"));
         }
+        match workload.pods {
+            Pods::Labelled(_) => {}
+            Pods::Every => said.extend(unsaid(rule).into_iter().map(|what| format!("{by} {what}"))),
+        }
         let number_of = |port: &&Value| port.get("port").and_then(Value::as_u64);
         open.extend(
             ports
@@ -383,6 +387,26 @@ fn egress(policy: &Policy, workload: &Workload) -> Vec<String> {
             )),
             Some(_) => {}
         }
+    }
+    said
+}
+
+/// Returns what `rule` lets out at and to without naming it, which the rule of this check does not allow of pods that something else than the chart makes: a range of ports, by the key `endPort`, whatever it holds, and a destination that names neither a range of addresses nor pods.
+fn unsaid(rule: &Value) -> Vec<&'static str> {
+    let ports = listed(Some(rule), "ports");
+    let ranged = ports.iter().any(|port| port.get("endPort").is_some());
+    let names = |peer: &&Value| {
+        ["ipBlock", "namespaceSelector", "podSelector"]
+            .into_iter()
+            .any(|key| peer.get(key).is_some_and(Value::is_object))
+    };
+    let destined = listed(Some(rule), "to").iter().all(names);
+    let mut said = Vec::new();
+    if ranged {
+        said.push("at a range of ports, by `endPort`, where it names each port alone");
+    }
+    if !destined {
+        said.push("to a destination that names nothing");
     }
     said
 }
