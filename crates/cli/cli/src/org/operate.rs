@@ -48,7 +48,7 @@ pub trait Operate {
     ///
     /// # Errors
     ///
-    /// Why it did not, with what to do about it: `already_exists` where the database keeps the id already, that of an organisation removed among them.
+    /// Why it did not, with what to do about it: `already_exists` where the database keeps the id already, that of an organisation removed among them, or keeps a policy under it and no organisation.
     fn create(&self, database: &str, asked: &Asked) -> Result<OrgCreated, Box<Refused>>;
 
     /// Answers the organisations that the database keeps whose ids come after `after`, or from the first where it is absent, and writes nothing.

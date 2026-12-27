@@ -2,8 +2,7 @@
 //! What `migrate`, `org create` and `org list` work on a database with: the migrations of each context, the one act that makes an organisation whole, and access's list of the organisations. Each opens the database as the database role that its address names, the migrations', which owns the tables and which no row rule binds.
 
 use access_application::{Founders, NewOrganisation};
-use board_application::Making;
-use board_application::access::Made;
+use board_application::{MadeWhole, Making};
 use cli::{Asked, Granted, MIGRATE, ORG_CREATE, ORG_LIST, Operate, Refused};
 use flow_application::Failure;
 use pg::{Address, Database, DatabaseRoles, Timeouts};
@@ -60,11 +59,15 @@ impl Operate for Operator {
             let mut migrated = Migrated::default();
             for asked in asked {
                 match made(&database, asked, address, command).await? {
-                    Made::New(made) => migrated.made.push(made.organisation),
-                    Made::Kept => migrated.kept.push(asked.id.clone()),
-                    Made::Removed => {
+                    MadeWhole::New(made) => migrated.made.push(made.organisation),
+                    MadeWhole::Kept => migrated.kept.push(asked.id.clone()),
+                    MadeWhole::Removed => {
                         let fix = "Take the organisation out of the file of `--organisations`, or list it there by another id; then run `migrate` again.";
                         return Err(taken(&asked.id, REMOVED, fix, address));
+                    }
+                    MadeWhole::PolicyKept => {
+                        let fix = "Take the organisation out of the file of `--organisations`, and run `migrate` again; `serve`, given a policy that names an owner, makes that organisation as it starts.";
+                        return Err(taken(&asked.id, HOLDS_A_POLICY, fix, address));
                     }
                 }
             }
@@ -76,12 +79,16 @@ impl Operate for Operator {
         let command = ORG_CREATE.words;
         self.on(database, command, async |database, address| {
             tables::fitting(&database, address, command).await?;
-            let why = match made(&database, asked, address, command).await? {
-                Made::New(made) => return Ok(made),
-                Made::Kept => KEPT,
-                Made::Removed => REMOVED,
+            let another = "Make the organisation under another id; `org list` lists those that the database keeps.";
+            let (why, fix) = match made(&database, asked, address, command).await? {
+                MadeWhole::New(made) => return Ok(made),
+                MadeWhole::Kept => (KEPT, another),
+                MadeWhole::Removed => (REMOVED, another),
+                MadeWhole::PolicyKept => (
+                    HOLDS_A_POLICY,
+                    "Run `serve` with a policy that names an owner, which makes that organisation as it starts; or make one under another id.",
+                ),
             };
-            let fix = "Make the organisation under another id; `org list` lists those that the database keeps.";
             Err(taken(&asked.id, why, fix, address))
         })
     }
@@ -116,7 +123,7 @@ async fn made(
     asked: &Asked,
     address: &Address,
     command: &str,
-) -> Result<Made<OrgCreated>, Box<Refused>> {
+) -> Result<MadeWhole<OrgCreated>, Box<Refused>> {
     let doing = "The organisation's making";
     let making = Making {
         organisation: asked.id.clone(),
@@ -158,7 +165,10 @@ const KEPT: &str = "is there already";
 /// What is said of an organisation that was removed.
 const REMOVED: &str = "was removed, and its id is never given again";
 
-/// The refusal `already_exists` of the id `id`, which an organisation of the database at `address` took, saying `why` of that one, with `fix`.
+/// What is said of an organisation that is not there, whose id holds a policy that a run of `serve` kept.
+const HOLDS_A_POLICY: &str = "is not made: its id already holds a policy";
+
+/// The refusal `already_exists` of the id `id`, which the database at `address` holds already, for an organisation or for a policy alone, saying `why` of its organisation, with `fix`.
 fn taken(id: &OrganisationId, why: &str, fix: &str, address: &Address) -> Box<Refused> {
     Refused::new(
         Code::AlreadyExists,

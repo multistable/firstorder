@@ -22,7 +22,20 @@ pub struct Making {
     pub grant: GrantId,
 }
 
-/// Makes the organisation of `making` in `unit`, which its caller began bound to no organisation, and which its caller finishes: by access's use cases on `access`, its row, the platform's actor and the person named first in it, a member and its first admin; and on `board`, the default policy, which is its number 1, and the first lines of its log, which make its head: `org.created`, and then the grant's `grant.given`. Neither line names a card; the platform's actor does both, through the engine's door, and the policy 1 judges them. It hands back the unit with the first line's payload. Where an organisation of the id is kept already, removed or not, it writes nothing, and drops the unit.
+/// What became of an organisation that [`make_organisation`] was asked to make whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MadeWhole<T> {
+    /// It was made, and what its maker answers of it.
+    New(T),
+    /// An organisation of the id is kept already, and nothing was written.
+    Kept,
+    /// The organisation of the id was removed, whose id is never given again, and nothing was written.
+    Removed,
+    /// The id holds a policy already and no organisation, and nothing was written, so that the policy stays the one in force.
+    PolicyKept,
+}
+
+/// Makes the organisation of `making` in `unit`, which its caller began bound to no organisation, and which its caller finishes: by access's use cases on `access`, its row, the platform's actor and the person named first in it, a member and its first admin; and on `board`, the default policy, which is its number 1, and the first lines of its log, which make its head: `org.created`, and then the grant's `grant.given`. Neither line names a card; the platform's actor does both, through the engine's door, and the policy 1 judges them. It hands back the unit with the first line's payload. Where an organisation of the id is kept already, removed or not, or the id holds a policy with none, it drops the unit, which then keeps nothing.
 ///
 /// # Errors
 ///
@@ -32,7 +45,7 @@ pub async fn make_organisation<S, A>(
     access: &A,
     unit: S::Unit,
     making: &Making,
-) -> Result<Made<(S::Unit, OrgCreated)>, Failure>
+) -> Result<MadeWhole<(S::Unit, OrgCreated)>, Failure>
 where
     S: Store,
     A: access_application::Store<Unit = S::Unit>,
@@ -47,9 +60,13 @@ where
         .map_err(access_failed)?;
     let (unit, founders) = match made {
         Made::New(made) => made,
-        Made::Kept => return Ok(Made::Kept),
-        Made::Removed => return Ok(Made::Removed),
+        Made::Kept => return Ok(MadeWhole::Kept),
+        Made::Removed => return Ok(MadeWhole::Removed),
     };
+    let (unit, kept) = board.policy(unit).await?;
+    if kept.is_some() {
+        return Ok(MadeWhole::PolicyKept);
+    }
     let (unit, policy) = board.keep_policy(unit, &default_policy()).await?;
     let (unit, given) = give_first_admin(access, unit, founders, making.grant)
         .await
@@ -75,5 +92,5 @@ where
         line(Event::GrantGiven(given)),
     ];
     let (unit, _) = board.append(unit, &lines).await?;
-    Ok(Made::New((unit, created)))
+    Ok(MadeWhole::New((unit, created)))
 }

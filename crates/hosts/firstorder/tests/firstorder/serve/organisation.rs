@@ -2,6 +2,7 @@
 //! `serve`, run by the built program twice on one test database: it makes one organisation as it starts, once, with the policy's owner named first in it.
 
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::slice;
 use std::str::FromStr;
 
@@ -42,8 +43,20 @@ fn served(test: &TestDatabase, name: &str) -> (u16, Option<i32>) {
     served_from(test, &policy)
 }
 
+/// Returns the folder `name` of a policy that names no owner: the made-up policy's, with people who list nobody and the two tags that every policy declares, which name no one.
+pub(crate) fn unowned(name: &str) -> PathBuf {
+    let policy = folder(name, "OPS", "grace@example.com");
+    fs::write(policy.join("people.toml"), "person = []\n").unwrap();
+    fs::write(
+        policy.join("tags.toml"),
+        "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n\n[tag.quarantined]\nmeans = \"Quarantined.\"\nhold = { what = \"turns\" }\n",
+    )
+    .unwrap();
+    policy
+}
+
 /// Serves the policy in the folder `policy` on `test` once, and stops it once ready; returns the status of its readiness and its exit.
-fn served_from(test: &TestDatabase, policy: &std::path::Path) -> (u16, Option<i32>) {
+pub(crate) fn served_from(test: &TestDatabase, policy: &Path) -> (u16, Option<i32>) {
     let mut command = serve(&on(policy, LOOPBACK).each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
     let (running, listen) = started(&mut command);
@@ -90,13 +103,7 @@ async fn serve_started_twice_makes_the_one_organisation_once() {
 #[tokio::test]
 async fn serve_on_a_policy_with_no_owner_makes_no_organisation() {
     let test = fresh().await;
-    let policy = folder("served no owner", "OPS", "grace@example.com");
-    fs::write(policy.join("people.toml"), "person = []\n").unwrap();
-    fs::write(
-        policy.join("tags.toml"),
-        "[tag.paused]\nmeans = \"Paused.\"\nhold = { what = \"turns\" }\n\n[tag.quarantined]\nmeans = \"Quarantined.\"\nhold = { what = \"turns\" }\n",
-    )
-    .unwrap();
+    let policy = unowned("served no owner");
 
     let run = served_from(&test, &policy);
     let after = made_again(&test).await;

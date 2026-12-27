@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `migrate`, `org create` and `org list`, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, and what it writes of an organisation, which is all kept or none.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::num::NonZeroU16;
 use std::path::PathBuf;
@@ -20,7 +21,8 @@ use wire::policy::{self, default_policy};
 
 use crate::running::{ended, program};
 use crate::schema::admitted;
-use crate::serve::VARIABLE;
+use crate::serve::organisation::{served_from, unowned};
+use crate::serve::{LOCAL, VARIABLE, local};
 
 /// The schema of `migrate`, as the repository holds it.
 const MIGRATE: &str = include_str!("../../../../../../contracts/migrate.json");
@@ -262,6 +264,52 @@ async fn org_create_writes_all_of_an_organisation_once() {
         "The organisation `acme` is there already."
     );
     assert_eq!(after, lines);
+}
+
+/// An id that holds a policy and no organisation is refused by either command that makes one, which writes nothing, so that the policy kept there stays the one in force.
+///
+/// Scenario: `serve` runs on an empty database with a policy that names no owner, which it keeps under the id `local` while it makes no organisation, and is stopped; `org create local` is run, and then `migrate` with `local` in its file.
+///
+/// Expected behavior:
+/// - each is refused `already_exists`, exit 4, saying that the id already holds a policy, with the id in its details and `serve` in its fix;
+/// - the policy in force is still the one that was served, the number 1;
+/// - `org list` lists nothing.
+#[tokio::test]
+async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_policy() {
+    let test = empty().await;
+    let policy = unowned("held by a policy");
+    let served = served_from(&test, &policy);
+
+    let words = ["org", "create", LOCAL, "--admin", "grace@example.com"];
+    let created = answered(&test, &words, ORG_CREATE);
+    let migrated = migrate(&test, "held", &[(LOCAL, "grace@example.com")]);
+    let board = PostgresStore::new(local(&test));
+    let (_, kept) = board.policy(board.begin().await.unwrap()).await.unwrap();
+    let listed = listed(&test);
+    test.remove().await.unwrap();
+
+    assert_eq!(served, (200, Some(0)));
+    for (exit, answer) in [created, migrated] {
+        assert_eq!(
+            (exit, &answer["error"]["code"], &answer["error"]["message"]),
+            (
+                Some(4),
+                &json!("already_exists"),
+                &json!("The organisation `local` is not made: its id already holds a policy.")
+            ),
+            "{answer}"
+        );
+        assert_eq!(answer["error"]["details"]["organisation"], LOCAL);
+        let fix = answer["fix"].as_str().unwrap();
+        assert!(fix.contains("`serve`"), "{fix}");
+    }
+    let files = ["board.toml", "people.toml", "tags.toml"].map(|name| {
+        let kept = fs::read_to_string(policy.join(name)).unwrap();
+        (name.to_owned(), kept)
+    });
+    let kept = kept.map(|kept| (kept.number.get().get(), kept.files));
+    assert_eq!(kept, Some((1, BTreeMap::from(files))));
+    assert!(listed.is_empty(), "{listed:?}");
 }
 
 /// An organisation whose last row fails keeps nothing: neither its row nor its log, so that the same command makes it whole once the cause is gone.
