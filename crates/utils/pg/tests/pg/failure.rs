@@ -101,16 +101,16 @@ async fn a_transaction_that_ran_past_its_roles_limit_is_lost() {
     let ended = sqlx::query("SELECT pg_sleep(2)")
         .execute(long.connection())
         .await
-        .err()
-        .unwrap();
+        .err();
     let finished = long.finish().await;
     test.remove().await.unwrap();
 
     let code = ended
-        .as_database_error()
+        .as_ref()
+        .and_then(sqlx::Error::as_database_error)
         .and_then(sqlx::error::DatabaseError::code);
     assert_eq!(code.as_deref(), Some("25P04"));
-    assert_eq!(Failure::of(&ended), Failure::Lost);
+    assert_eq!(ended.as_ref().map(Failure::of), Some(Failure::Lost));
     assert_eq!(finished, Err(Failure::Lost));
 }
 
