@@ -15,7 +15,7 @@ Open this before you write any test: it says which kind the behaviour needs, and
 
 ## One folder of tests
 
-**A crate's tests stand in one folder, `tests/<crate>/`, which is one test program,** but for [one exception](#a-hosts-tests-run-the-built-program), because each program costs a link, and so that a reader finds a crate's tests in one place. Its `main.rs`, the root, opens with a `//!` that says what the program holds, and names each other file with `#[cfg(test)] mod`: a file for each concept.
+**A crate's tests stand in one folder, `tests/<crate>/`, which is one test program,** but for [two exceptions](#a-hosts-tests-run-the-built-program), because each program costs a link, and so that a reader finds a crate's tests in one place. Its `main.rs`, the root, opens with a `//!` that says what the program holds, and names each other file with `#[cfg(test)] mod`: a file for each concept.
 
 The mark lets a function beside the tests panic as a test may: clippy admits a panic in a `#[test]` function and under `#[cfg(test)]`, and nowhere else. Under a plain `mod` line a helper that unwraps is refused. So is one in the root itself, which returns its failure, as the helpers of the host's tests do.
 
@@ -49,7 +49,7 @@ Held by review.
 
 Exemplar: `a_closed_output_ends_the_program_quietly` runs the program with an output whose reader is closed already.
 
-Four kinds of test stand in a host's tests and run no program. The first is a use case, or an order, that holds over the stores of several contexts. A test of an `application` may take its own context's store alone, as `tests_may_import` of [`crates/map.toml`](../../../../crates/map.toml) says, and a host may name them all. Such tests stand in a test program of their own, `tests/<their name>/`, the one exception to one program a crate, so that the runner's allowance for a started program names the program's own tests alone; its root says so in its first line, and so does their context's hub.
+Five kinds of test stand in a host's tests and run no program of ours. The first is a use case, or an order, that holds over the stores of several contexts. A test of an `application` may take its own context's store alone, as `tests_may_import` of [`crates/map.toml`](../../../../crates/map.toml) says, and a host may name them all. Such tests stand in a test program of their own, `tests/<their name>/`, one of the two exceptions to one program a crate, so that the runner's allowance for a started program names the program's own tests alone; its root says so in its first line, and so does their context's hub.
 
 Exemplar: [`engine.rs`](../../../../crates/hosts/firstorder/tests/engine/engine.rs) holds the engine's use cases, which run over the board's store and the flow's.
 
@@ -58,6 +58,8 @@ The second is a transport's, over a socket of the test's own, since a row below 
 The third is of what a context's router mounts, which a host alone may make over the stores that the program gives it: [`mounted.rs`](../../../../crates/hosts/firstorder/tests/firstorder/endpoints/mounted.rs) holds the board's router to the table of the endpoints. The router that `serve` puts together is private to the program, so its test stands beside it: [`src/serve/tests/mounted.rs`](../../../../crates/hosts/firstorder/src/serve/tests/mounted.rs).
 
 The fourth is of a stand-in of a lower row, held to the context whose rules it repeats, since a host alone may import both: [`attempts/mod.rs`](../../../../crates/hosts/firstorder/tests/firstorder/attempts/mod.rs) holds the program that stands in for ours in a runner's tests to flow's table of an attempt.
+
+The fifth starts a real Postgres on the machine. Such tests have a test program of their own too, [`tests/postgres/`](../../../../crates/hosts/firstorder/tests/postgres/main.rs), the other exception, since they run what somebody else compiled, and so only where they are asked for: whatever runs one, it fails where `FIRSTORDER_TEST_POSTGRES_SERVER` is not `yes`.
 
 Held by review.
 
@@ -72,6 +74,6 @@ A census is a test that reads every member of one list and holds each to what ev
 
 ## What runs them
 
-`cargo xtask verify` runs the checks that [`members.toml`](../../../../members.toml) lists. Three of them run the tests of the Rust workspace: `test` of the member `crates`, which runs every test but the tool's own of the checks of the Terraform modules; `cases` of the member `terraform`, which runs those; and `examples`, which runs every example of a doc comment. A run that owes the tool's tests runs both `test` and `cases`. `--fast` leaves out every check that runs tests. A test that fails is a finding named `test`, at the line where it failed.
+`cargo xtask verify` runs the checks that [`members.toml`](../../../../members.toml) lists. Four of them run the tests of the Rust workspace: `test` of the member `crates`, which runs every test but those of the next two; `server` of the same member, which runs those that start a real Postgres, where `FIRSTORDER_TEST_POSTGRES_SERVER` is `yes`, and says where it is not that they did not run; `cases` of the member `terraform`, which runs the tool's own of the checks of the Terraform modules; and `examples`, which runs every example of a doc comment. A run that owes the tool's tests runs both `test` and `cases`. `--fast` leaves out every check that runs tests. A test that fails is a finding named `test`, at the line where it failed.
 
 Three more checks read the tests and run none: `rules`, which holds TEST-002, TEST-005, TEST-017 and the skipped test of TEST-016; `clippy`, which holds the lints; and `weakened`, which compares each test with what it was where the change left `main`.

@@ -35,6 +35,24 @@ fn a_leftover_server_is_ended_before_the_next_starts() {
     assert_ne!(second, first.to_string());
 }
 
+/// A leftover is known by its cluster's folder, whichever build it is of.
+///
+/// Scenario: a leftover of one build; a start on the same folders with another build, as after a program that pins a newer one took the place of the one that was killed.
+///
+/// Expected behavior:
+/// - the start is made, and the leftover heard SIGINT and has ended.
+#[test]
+fn a_leftover_of_another_build_is_ended() {
+    let test = TestFolders::new().unwrap();
+    let mut leftover = Leftover::of(test.start_with_another_build().unwrap());
+
+    let _server = test.start().unwrap();
+
+    assert!(leftover.ended().unwrap());
+    let heard = format!("INT {}", leftover.id());
+    assert!(test.lines("ran").unwrap().contains(&heard));
+}
+
 /// A leftover that its cluster does not name is sent nothing, and the data folder is in use until it ends.
 ///
 /// Scenario: a leftover whose cluster's `postmaster.pid` is absent, as while a cluster is made; or is empty, or holds in place of the process's id a word, a zero, the id with a sign before it, which is a group's, or a number that no process has; a start on the same folders for each.
