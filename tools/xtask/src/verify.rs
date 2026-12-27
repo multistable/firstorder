@@ -289,7 +289,7 @@ fn narrows(run: &str) -> bool {
 }
 
 /// Returns the filter that the words of `run` give nextest, where they give one.
-fn filter(run: &str) -> Option<&str> {
+pub(crate) fn filter(run: &str) -> Option<&str> {
     let mut words = run.split_whitespace();
     words.by_ref().find(|word| *word == "-E")?;
     words.next()
