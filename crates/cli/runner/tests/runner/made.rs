@@ -3,11 +3,14 @@
 
 use std::num::NonZeroU32;
 
-use firstorder_runner::Runner;
-use serde_json::{Value, json};
-use wire::board::{CardId, Seconds};
-use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, TurnNumber, WorkOrder};
+use firstorder_runner::{Runner, suite};
+use serde_json::Value;
+use wire::board::Seconds;
+use wire::flow::{HandedClaim, WorkOrder};
 use wire::{Sample, Time};
+
+/// The first attempt of the first turn of a card, as the suite's clauses name it.
+pub(crate) use firstorder_runner::suite::attempt;
 
 /// Returns the runner `runner-1`, of the release 1.2.3 and its build `1a2b3c4`, of the pool `default` of `acme`, whose calls wait for 30 seconds.
 pub(crate) fn runner() -> Runner {
@@ -21,33 +24,16 @@ pub(crate) fn runner() -> Runner {
     }
 }
 
-/// Returns the first attempt of the first turn of the card numbered `card`.
-pub(crate) fn attempt(card: u128) -> AttemptRef {
-    AttemptRef {
-        card: CardId::numbered(card),
-        turn: TurnNumber::FIRST,
-        attempt: AttemptNumber::FIRST,
-    }
-}
-
-/// Returns the claim of [`attempt`], whose work order is the first sample's, of that card, changed by `change`.
+/// Returns the claim of [`attempt`], whose work order is changed by `change`.
 pub(crate) fn claim_with(card: u128, change: impl FnOnce(&mut Value)) -> HandedClaim {
-    let mut order = serde_json::to_value(&WorkOrder::samples()[0]).unwrap();
-    order["card"] = json!(CardId::numbered(card));
-    change(&mut order);
-    serde_json::from_value(json!({
-        "card": CardId::numbered(card),
-        "turn": 1,
-        "attempt": 1,
-        "attempt_token": format!("the-token-of-{card}"),
-        "work_order": order,
-    }))
-    .unwrap()
+    let mut handed = serde_json::to_value(claim(card)).unwrap();
+    change(&mut handed["work_order"]);
+    serde_json::from_value(handed).unwrap()
 }
 
 /// Returns the claim of [`attempt`], whose work order can be used.
 pub(crate) fn claim(card: u128) -> HandedClaim {
-    claim_with(card, |_| ())
+    suite::claim(attempt(card))
 }
 
 /// Returns the last time at which an attempt may be started from the order of [`claim`].

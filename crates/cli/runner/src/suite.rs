@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The suite that every launcher is held to, a stand-in among them: each clause is a function that a launcher's tests call with a pool that holds nothing, and that asserts for them what [`Launcher`] says. [`PoolUnderTest`] is what the tests hand each clause, and says what a clause asks of the place where the pool runs turns.
+//!
+//! One sentence of the trait is held by no clause yet: that a launcher knows what the pool holds from that place alone, and never from memory. The change that brings a launcher of real processes brings its clause too, since to keep them in a map is that launcher's easy mistake: a second launcher, made anew over the same pool, is asked what the pool holds. The launcher in memory is itself its pool, so there is no second one to ask, and it could only pass such a clause without showing anything.
+
+use serde_json::json;
+use wire::Sample;
+use wire::board::CardId;
+use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, TurnNumber, WorkOrder};
+
+use crate::Launcher;
+
+/// Something that a clause makes a launcher fail at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// Reading every attempt that the pool holds. Where a launcher reads them apart, one by one or a page at a time, at least one is not read while another is, so that there is a part of them that it could return.
+    Reading,
+    /// Starting this attempt. The start fails as late as the launcher's tests can make it, so that there is something of the attempt that it could leave behind.
+    Starting(AttemptRef),
+    /// Removing this attempt.
+    Removing(AttemptRef),
+}
+
+/// What a launcher's tests hand each clause: one pool, which holds nothing, with its launcher, and a way to script and to see the place where it runs turns. What [`started`](Self::started) and [`runs`](Self::runs) say is read from that place, and never asked of the launcher.
+///
+/// What a claim starts there runs until it is ended, and does not end at the first request where the place lets it stay, so that a removal that returns too early is seen.
+pub trait PoolUnderTest {
+    /// The launcher under test.
+    type Launcher: Launcher;
+
+    /// Returns the launcher, which runs attempts in this pool.
+    fn launcher(&self) -> &Self::Launcher;
+
+    /// Makes the launcher fail at each of `faults`, and at nothing else, from now on.
+    fn fail_at(&self, faults: Vec<Fault>);
+
+    /// Lets what runs of `attempt` end by itself, and returns once nothing of it runs.
+    fn end(&self, attempt: AttemptRef);
+
+    /// Returns how many times something was started for `attempt`. It is asked beside [`runs`](Self::runs), since a launcher that ends a first run and starts a second has one that runs and two that were started.
+    fn started(&self, attempt: AttemptRef) -> usize;
+
+    /// Returns whether anything of `attempt` runs now.
+    fn runs(&self, attempt: AttemptRef) -> bool;
+}
+
+/// A claim whose attempt the pool holds already is left as it is, however often it is handed.
+///
+/// Card 1's claim is started twice; the pool is asked what it holds, as a runner's next call asks it; and the claim is started once more. Each start succeeds; the pool holds the attempt, once, before the last start and after it; one thing was started for it, and it runs.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn a_claim_handed_again_is_started_once(pool: &impl PoolUnderTest) {
+    let handed = attempt(1);
+
+    assert_starts(pool, handed);
+    assert_starts(pool, handed);
+    assert_holds(pool, &[handed]);
+    assert_starts(pool, handed);
+
+    assert_holds(pool, &[handed]);
+    assert_eq!(pool.started(handed), 1, "times that it was started");
+    assert!(pool.runs(handed), "it runs");
+}
+
+/// An attempt that ended by itself is held, as one that runs is, until it is removed.
+///
+/// Card 1's attempt is started, and ends by itself; its claim is started again; and it is removed. The pool holds the attempt once it ended, and once its claim was started again, which succeeds and starts nothing; once it is removed, the pool holds nothing.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn an_attempt_that_ended_is_held_until_its_removal(pool: &impl PoolUnderTest) {
+    let ended = attempt(1);
+    assert_starts(pool, ended);
+
+    pool.end(ended);
+
+    assert_holds(pool, &[ended]);
+    assert_starts(pool, ended);
+    assert_holds(pool, &[ended]);
+    assert_eq!(pool.started(ended), 1, "times that it was started");
+    assert!(!pool.runs(ended), "nothing of it runs");
+    assert_removes(pool, ended);
+    assert_holds(pool, &[]);
+}
+
+/// Of a start that failed the pool holds nothing, and nothing runs, so that the same claim can be started afterwards.
+///
+/// Card 1's attempt cannot be started, and its claim is started; then it can be, and its claim is started again. The first start fails, the pool holds nothing, and nothing of the attempt runs; the second succeeds, the pool holds the attempt, and it runs.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn a_start_that_failed_holds_nothing_and_can_be_made_again(pool: &impl PoolUnderTest) {
+    let failed = attempt(1);
+    pool.fail_at(vec![Fault::Starting(failed)]);
+
+    let start = pool.launcher().start(&claim(failed));
+
+    assert!(start.is_err(), "a start that failed says so");
+    assert_holds(pool, &[]);
+    assert!(!pool.runs(failed), "nothing of it runs");
+    pool.fail_at(Vec::new());
+    assert_starts(pool, failed);
+    assert_holds(pool, &[failed]);
+    assert!(pool.runs(failed), "it runs");
+}
+
+/// The list of what the pool holds is every attempt that it holds, or a failure, and never a part of them.
+///
+/// Four attempts are started, of which each after the first differs from the first in one alone of its card, its turn and its number; then what the pool holds cannot all be read; then it can be again. The pool holds nothing at first, and then the four; where they cannot all be read, the launcher fails, and returns none of them; afterwards, the pool holds the four still.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn the_list_is_every_attempt_held_or_a_failure(pool: &impl PoolUnderTest) {
+    let first = attempt(1);
+    let four = [
+        first,
+        attempt(2),
+        AttemptRef {
+            turn: first.turn.next(),
+            ..first
+        },
+        AttemptRef {
+            attempt: first.attempt.next(),
+            ..first
+        },
+    ];
+    assert_holds(pool, &[]);
+
+    for attempt in four {
+        assert_starts(pool, attempt);
+    }
+
+    assert_holds(pool, &four);
+    pool.fail_at(vec![Fault::Reading]);
+    let part = pool.launcher().held().ok();
+    assert_eq!(part, None, "a list that could not all be read is a failure");
+    pool.fail_at(Vec::new());
+    assert_holds(pool, &four);
+}
+
+/// A removal takes its attempt off the list and leaves the others on it, and an attempt that the pool does not hold is removed already.
+///
+/// Card 1's and card 2's attempts are started; card 1's is removed twice, and card 3's, which was never started, once. Each removal succeeds, and after each the pool holds card 2's attempt alone.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn a_removal_takes_an_attempt_off_the_list_and_one_not_held_is_removed_already(
+    pool: &impl PoolUnderTest,
+) {
+    let (removed, kept, never_held) = (attempt(1), attempt(2), attempt(3));
+    assert_starts(pool, removed);
+    assert_starts(pool, kept);
+
+    for attempt in [removed, removed, never_held] {
+        assert_removes(pool, attempt);
+
+        assert_holds(pool, &[kept]);
+    }
+}
+
+/// An attempt whose removal failed is held still, until a removal of it succeeds.
+///
+/// Card 1's attempt is started, and cannot be removed; it is removed; then it can be, and it is removed again. The first removal fails, and the pool holds the attempt; the second succeeds, and the pool holds nothing.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn a_removal_that_failed_leaves_the_attempt_held(pool: &impl PoolUnderTest) {
+    let kept = attempt(1);
+    assert_starts(pool, kept);
+    pool.fail_at(vec![Fault::Removing(kept)]);
+
+    let removal = pool.launcher().remove(kept);
+
+    assert!(removal.is_err(), "a removal that failed says so");
+    assert_holds(pool, &[kept]);
+    pool.fail_at(Vec::new());
+    assert_removes(pool, kept);
+    assert_holds(pool, &[]);
+}
+
+/// Once a removal returned, nothing of its attempt runs, and what runs of another attempt runs on.
+///
+/// Card 1's and card 2's attempts are started, and card 1's is removed. Both ran before; at the moment that the removal returns, nothing of card 1's attempt runs, and card 2's does.
+///
+/// It claims this of what [`PoolUnderTest::runs`] can see where the pool runs turns, and no more. No test sees the whole of that place: a process that left its attempt's group is not seen, nor is one on a machine that no longer answers.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn nothing_of_an_attempt_runs_once_its_removal_returned(pool: &impl PoolUnderTest) {
+    let (removed, other) = (attempt(1), attempt(2));
+    for attempt in [removed, other] {
+        assert_starts(pool, attempt);
+        assert!(pool.runs(attempt), "{attempt:?} runs before the removal");
+    }
+
+    assert_removes(pool, removed);
+
+    assert!(!pool.runs(removed), "nothing of the removed attempt runs");
+    assert!(pool.runs(other), "the other attempt runs on");
+}
+
+/// Returns the first attempt of the first turn of the card numbered `card`.
+#[must_use]
+pub const fn attempt(card: u128) -> AttemptRef {
+    AttemptRef {
+        card: CardId::numbered(card),
+        turn: TurnNumber::FIRST,
+        attempt: AttemptNumber::FIRST,
+    }
+}
+
+/// Returns the claim of `attempt`, whose work order is the first sample's, for that attempt, and can be used.
+///
+/// # Panics
+///
+/// Never: each such claim reads.
+#[must_use]
+#[expect(
+    clippy::panic,
+    reason = "a clause asserts for the test that calls it, and its claims are written to read"
+)]
+pub fn claim(attempt: AttemptRef) -> HandedClaim {
+    let AttemptRef {
+        card,
+        turn,
+        attempt,
+    } = attempt;
+    let handed = WorkOrder::samples().into_iter().next().and_then(|sample| {
+        let order = WorkOrder {
+            card,
+            turn,
+            attempt,
+            ..sample
+        };
+        serde_json::from_value(json!({
+            "card": card,
+            "turn": turn,
+            "attempt": attempt,
+            "attempt_token": format!("the-token-of-{card}"),
+            "work_order": order,
+        }))
+        .ok()
+    });
+    let Some(handed) = handed else {
+        panic!("The claim of the card {card} does not read.");
+    };
+    handed
+}
+
+/// Asserts that the launcher starts the claim of `attempt`, or leaves it as it is, without a failure.
+#[track_caller]
+fn assert_starts(pool: &impl PoolUnderTest, attempt: AttemptRef) {
+    let start = pool.launcher().start(&claim(attempt));
+    assert_eq!(start, Ok(()), "the start of {attempt:?}");
+}
+
+/// Asserts that the launcher removes `attempt` without a failure.
+#[track_caller]
+fn assert_removes(pool: &impl PoolUnderTest, attempt: AttemptRef) {
+    let removal = pool.launcher().remove(attempt);
+    assert_eq!(removal, Ok(()), "the removal of {attempt:?}");
+}
+
+/// Asserts that the launcher says that the pool holds `attempts`, each once, and no other, in whatever order: the trait promises none.
+#[track_caller]
+fn assert_holds(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
+    let mut expected = attempts.to_vec();
+    expected.sort_unstable();
+    let held = pool.launcher().held().map(|mut held| {
+        held.sort_unstable();
+        held
+    });
+    assert_eq!(held, Ok(expected), "what the pool holds");
+}
