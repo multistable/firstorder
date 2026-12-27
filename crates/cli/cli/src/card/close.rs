@@ -11,7 +11,7 @@ use crate::card::{EXPECTED, Made, Sending};
 use crate::commands::Command;
 use crate::words::{Choice, Flag, Form, Given, Need, Place, Places, Unread};
 
-/// A card ended, on the server. A reopen does not put it back whole: it takes a card that was done to working and one that was dropped to intake, whichever role the close took it from.
+/// A card ended, on the server. A reopen takes it to working or intake, whichever role it left; a move back to its role puts it back, but may give an engineer to a card that had none, and no command takes them away.
 pub(crate) const CARD_CLOSE: Command = Command {
     words: "card close",
     says: "Close the card named after these words, by its id or the card's key, saying by `--how` whether its work merged, was done to data, was answered, is another card's that it links to as its duplicate, or is not planned, with the closer's words of `--words` where they are given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the close wrote.",

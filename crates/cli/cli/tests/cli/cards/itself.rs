@@ -210,7 +210,7 @@ fn a_value_that_a_command_to_the_card_itself_does_not_read_is_refused_before_any
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
-/// What a command to the card itself changes is put back whole by no later command, so each declares that it cannot be undone: an edit may give a card its first type, and an assignment its first engineer, and no command takes either away; a hand back gives a card to the program alone, and a take to its caller alone, whoever held it before; and a reopen puts a card in working or in intake, whichever role it was closed from, and drops how it was closed. The program's test of a served card shows the edit's, the close's and the reopen's.
+/// What a command to the card itself changes is not always put back whole by a later command, so each declares that it cannot be undone: an edit may give a card its first type, and an assignment its first engineer, and no command takes either away; a hand back gives a card to the program alone, and a take to its caller alone, whoever held it before; a reopen takes a closed card to working or intake, whichever role it left, and a move back to its role puts it back, but may give an engineer to a card that had none; and a card closed again after a reopen is closed at a new time. The program's test of a served card shows the edit's, and where a reopen takes a closed card.
 ///
 /// Scenario: the six commands are found among every command.
 ///

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands that change the card itself, of the built program, against a served program: what each does to the card, and what of it no later command puts back.
+//! The commands that change the card itself, of the built program, against a served program: what each does to the card, and what of it an edit back and a reopen do not put back.
 
 use serde_json::{Value, json};
 
@@ -8,7 +8,7 @@ use crate::calls::{First, served};
 use crate::policy::folder;
 use crate::serve::fresh;
 
-/// Each command that changes the card itself acts on a served card as its sentence says, and the command that comes nearest to undoing it does not put the card back whole.
+/// Each command that changes the card itself acts on a served card as its sentence says, and an edit back and a reopen do not put the card back whole.
 ///
 /// Scenario: the program serves, on an empty test database, a policy that lists an owner and no engineer, and writes the owner's first token; `card create` makes a card; `card edit` gives it a title, a type and a priority, and then its first title and priority again; `card take` takes it and `card hand-back` gives it back; `card assign` names the caller as its engineer, and then as its owner, which they are; `card close` closes it as answered, and `card reopen` opens it again. `card show` reads the card after each step that writes.
 ///

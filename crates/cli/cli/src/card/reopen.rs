@@ -10,7 +10,7 @@ use crate::card::{EXPECTED, Made, Sending};
 use crate::commands::Command;
 use crate::words::{Flag, Form, Given, Place, Places, Unread};
 
-/// A closed card opened again, on the server. A close does not put it back whole: a card closed by a move says no how, and a close always says one.
+/// A closed card opened again, on the server. No later command puts it back whole: a card closed again is closed at a new time.
 pub(crate) const CARD_REOPEN: Command = Command {
     words: "card reopen",
     says: "Reopen the closed card named after these words, by its id or the card's key, saying why by `--reason`, so that a card that was done goes back to working and one that was dropped to intake, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the reopen wrote.",
