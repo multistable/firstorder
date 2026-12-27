@@ -9,7 +9,7 @@ use wire::{Effect, Envelope, Level, Saying};
 use super::{Answer, after, answered, sayer, taken};
 use crate::commands::{COMMANDS, Command};
 use crate::testing::{program, words};
-use crate::words::{Flag, Form, Need, Place, Places, Takes};
+use crate::words::{Flag, Form, Need, Place, Places, Takes, Values};
 
 /// A command that no list of the program holds: `dev planted`, which takes one word and `--flag` with its value, and answers the word and the flag's value.
 const PLANTED: Command = Command {
@@ -240,20 +240,27 @@ impl Write for Refusing {
 /// Scenario: each flag of each command of the program's list is given a secret, `keeper_s3cret`, joined by `=`, and then as its value before the flag is given again; and each command is given a flag that it does not take, joined to the secret by `=`; then the program's listing is given `--detail` joined to the secret, and `card`'s the secret as the value of `--detail`, and a flag that it does not take joined to it.
 ///
 /// Expected behavior:
-/// - each line is refused `usage`, exit 2, before the command runs: for its command, with the flag under `details.flag`, where the command takes words after its own, but for `describe`, whose words should name a command, with none close under `details.closest`; and as naming no command where it takes none;
+/// - each line is refused `usage`, exit 2, before the command runs: for its command, with the flag under `details.flag`, or, where the secret is the value of a flag that is held to a choice or to how it is written, and is refused as no such value, under `details.argument`, where the command takes words after its own, but for `describe`, whose words should name a command, with none close under `details.closest`; and as naming no command where it takes none;
 /// - no part of the line printed holds the secret.
 #[test]
 fn no_usage_refusal_holds_a_value_given_to_a_flag() {
     const SECRET: &str = "keeper_s3cret";
     for command in COMMANDS {
         let words = command.words;
-        let mut lines = vec![(format!("{words} --nosuch={SECRET}"), "--nosuch")];
+        let mut lines = vec![(format!("{words} --nosuch={SECRET}"), "flag", "--nosuch")];
         for flag in command.form.flags {
             let name = flag.name;
-            lines.push((format!("{words} {name}={SECRET}"), name));
-            lines.push((format!("{words} {name} {SECRET} {name} again"), name));
+            let twice = match flag.takes {
+                Takes::Value(Values::OneOf(_) | Values::Written(_)) => "argument",
+                Takes::Nothing
+                | Takes::Value(Values::Any | Values::Withheld | Values::Read(_) | Values::Path) => {
+                    "flag"
+                }
+            };
+            lines.push((format!("{words} {name}={SECRET}"), "flag", name));
+            lines.push((format!("{words} {name} {SECRET} {name} again"), twice, name));
         }
-        for (line, flag) in lines {
+        for (line, under, flag) in lines {
             let (said, exit) = answer(COMMANDS, &line);
 
             assert_eq!(
@@ -270,7 +277,7 @@ fn no_usage_refusal_holds_a_value_given_to_a_flag() {
             match command.form.places {
                 Places::Command(_, _) => assert_eq!(*details, json!({"closest": []}), "{line}"),
                 Places::These(_) | Places::OneOrMore(_) => {
-                    assert_eq!(details["flag"], flag, "{line}");
+                    assert_eq!(details[under], flag, "{line}");
                 }
             }
         }
