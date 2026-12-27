@@ -4,10 +4,13 @@
 //! A workload is a Deployment or a Job. Its pods carry the labels of its pod template, and its ports are those that its containers name. A policy is a workload's where it is in the workload's namespace, since it selects no pod of another, and its pod selector holds exactly those labels, and nothing else.
 //!
 //! A namespace that the chart makes, and in which it renders no Deployment and no Job, is held as a workload too, since something else makes the pods that run there, whose labels and ports no manifest says. The chart marks one by the manifest that makes it, a Namespace, whose name the policy gives as its own namespace. Such a policy selects every pod there, by a pod selector that holds nothing, and lets nothing in.
+//!
+//! A manifest that names no namespace is in the release's, which has one name in every rendered copy. So a chart that makes that namespace by its name is read as rendering there each workload that names none.
 
 use serde_json::{Map, Value};
 use serde_saphyr::Spanned;
 
+use super::NAMESPACE;
 use crate::finding::{Finding, sentence};
 
 #[cfg(test)]
@@ -36,8 +39,8 @@ struct Workload<'a> {
     said: String,
     /// The line at which its manifest begins.
     line: u32,
-    /// The namespace of its pods, or none where it leaves that to the release.
-    namespace: Option<&'a str>,
+    /// The namespace of its pods.
+    namespace: &'a str,
     /// Which pods are its own.
     pods: Pods<'a>,
     /// Each port that a container of its pods names, by its name and its protocol.
@@ -60,8 +63,8 @@ struct Policy<'a> {
     name: &'a str,
     /// The line at which its manifest begins.
     line: u32,
-    /// The namespace that it names, or none where it leaves that to the release.
-    namespace: Option<&'a str>,
+    /// The namespace that it is in.
+    namespace: &'a str,
     /// Its `spec`, where it gives one.
     spec: Option<&'a Value>,
 }
@@ -79,7 +82,7 @@ fn manifests(copy: &str) -> Result<Vec<Manifest>, String> {
     Ok(read.into_iter().map(manifest).collect())
 }
 
-/// Returns a finding at `path` for each network policy of the rendered copy `copy` that does not hold what the rule says, and for each workload, a namespace that the chart makes and fills with none among them, whose pods are not selected by one policy of its own, each with `fix`.
+/// Returns a finding at `path` for each network policy of the rendered copy `copy` that does not hold what the rule says; for each Deployment, each Job, and each namespace that the chart makes and in which it renders neither, whose pods are not selected by one policy of its own; each with `fix`.
 pub(super) fn check(path: &str, copy: &str, fix: &str) -> Vec<Finding> {
     let finding = |line: u32, what: &str| Finding {
         path: path.to_owned(),
@@ -130,10 +133,15 @@ pub(super) fn check(path: &str, copy: &str, fix: &str) -> Vec<Finding> {
     found
 }
 
+/// Returns the kind that `manifest` names, or none where it names none.
+fn kind(manifest: &Manifest) -> Option<&str> {
+    manifest.value.get("kind").and_then(Value::as_str)
+}
+
 /// Returns the workload that `manifest` is, where it is a Deployment or a Job.
 fn workload(manifest: &Manifest) -> Option<Workload<'_>> {
     let value = &manifest.value;
-    let kind = value.get("kind").and_then(Value::as_str)?;
+    let kind = kind(manifest)?;
     if !matches!(kind, "Deployment" | "Job") {
         return None;
     }
@@ -165,11 +173,10 @@ fn workload(manifest: &Manifest) -> Option<Workload<'_>> {
 /// Returns the namespace that `manifest` makes, as a workload of every pod there, where it is a Namespace.
 fn namespace(manifest: &Manifest) -> Option<Workload<'_>> {
     let value = &manifest.value;
-    let is = value.get("kind").and_then(Value::as_str) == Some("Namespace");
-    is.then(|| Workload {
+    (kind(manifest) == Some("Namespace")).then(|| Workload {
         said: format!("namespace `{}`", name(value)),
         line: manifest.line,
-        namespace: Some(name(value)),
+        namespace: name(value),
         pods: Pods::Every,
         ports: Vec::new(),
         databases: Vec::new(),
@@ -179,8 +186,7 @@ fn namespace(manifest: &Manifest) -> Option<Workload<'_>> {
 /// Returns the network policy that `manifest` is, where it is one.
 fn policy(manifest: &Manifest) -> Option<Policy<'_>> {
     let value = &manifest.value;
-    let is = value.get("kind").and_then(Value::as_str) == Some("NetworkPolicy");
-    is.then(|| Policy {
+    (kind(manifest) == Some("NetworkPolicy")).then(|| Policy {
         name: name(value),
         line: manifest.line,
         namespace: within(value),
@@ -387,10 +393,10 @@ fn name(value: &Value) -> &str {
     name.unwrap_or_default()
 }
 
-/// Returns the namespace that the metadata of `value` names, or none where it names none, or gives it as null or as an empty text, which Kubernetes reads as none.
-fn within(value: &Value) -> Option<&str> {
+/// Returns the namespace that `value` is in: the one that its metadata names, or the release's where it names none, or gives it as null or as an empty text. Kubernetes reads both of those as none, and helm installs a manifest that names none into its release's.
+fn within(value: &Value) -> &str {
     let named = value.pointer("/metadata/namespace").and_then(Value::as_str);
-    named.filter(|named| !named.is_empty())
+    named.filter(|named| !named.is_empty()).unwrap_or(NAMESPACE)
 }
 
 /// Returns the labels that `value` holds, where it holds one at least: a selector of none selects everything.

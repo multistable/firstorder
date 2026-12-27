@@ -37,6 +37,9 @@ const OWN: &str = "values.yaml";
 /// What kubeconform reads each kind's schema from, below a version's folder.
 const KIND: &str = "{{.ResourceKind}}{{.KindSuffix}}.json";
 
+/// The namespace that every render gives its release, and so that of each manifest of a rendered copy that names none.
+const NAMESPACE: &str = "default";
+
 /// One chart.
 pub(crate) struct Chart {
     /// Its folder, from the root.
@@ -248,7 +251,7 @@ impl Helm {
             &chart.name,
             &chart.folder,
             "--namespace",
-            "default",
+            NAMESPACE,
         ];
         match schema {
             Schema::Held => {}

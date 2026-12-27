@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each network policy of a rendered copy, held to the workload whose pods it selects, and, in `egress`, to what it lets them out to; in `namespace`, the policy of a namespace that the chart makes and renders no workload in; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
+//! Each network policy of a rendered copy, held to the workload whose pods it selects; and, in `egress`, to what it lets them out to; in `namespace`, the policy of a namespace that the chart makes and renders no workload in; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
 
 use super::{check, manifests};
 
@@ -258,9 +258,9 @@ fn a_policy_of_another_namespace_is_no_workloads_own() {
     assert_eq!(found, [apart.clone(), apart.clone(), apart, Vec::new()]);
 }
 
-/// A namespace that is given as nothing is the release's, as Kubernetes reads it.
+/// A namespace that is given as nothing is the release's, which every render names `default`: Kubernetes reads a null one and an empty text as none, and helm installs what names none into its release's.
 ///
-/// Scenario: four plants: the front, and then its policy, gives its namespace as null, and then as an empty text, where the other of the two names none.
+/// Scenario: six plants: the front, and then its policy, gives its namespace as null, as an empty text, and then as `default`, where the other of the two names none.
 ///
 /// Expected behavior:
 /// - none of them has a finding.
@@ -274,13 +274,15 @@ fn a_namespace_given_as_nothing_is_the_releases() {
     let copies = [
         given(workload, "null"),
         given(workload, "\"\""),
+        given(workload, "default"),
         given(policy, "null"),
         given(policy, "\"\""),
+        given(policy, "default"),
     ];
 
     let found = copies.map(|copy| found(&copy));
 
-    assert_eq!(found, [const { Vec::new() }; 4]);
+    assert_eq!(found, [const { Vec::new() }; 6]);
 }
 
 /// A policy that does not set both types is refused, by the type that it lacks.
