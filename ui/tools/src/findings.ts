@@ -5,8 +5,9 @@
 //
 // Each value is escaped as the form asks: in what is said, `%`, a carriage return and a line break
 // as `%25`, `%0D` and `%0A`; in a property, those, and `:` and `,` as `%3A` and `%2C`. A title is
-// one word, with no dot and no space: `cargo xtask verify` reads such a title as the finding's own
-// word, and any other as a test or a rule of ast-grep. Every finding has its mend.
+// one word, with no dot and no space: `cargo xtask verify` names such a finding `ui/<title>`, and
+// gives its mend as the fix. It reads a title with a rule in brackets, and the bare `oxlint`, as
+// another tool's, and any other as a test's name. Every finding has its mend.
 
 /** Returns what a finding says, escaped as the form asks. */
 function said(text: string): string {

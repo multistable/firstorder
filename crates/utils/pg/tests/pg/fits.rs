@@ -4,13 +4,11 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{
-    Failure, Fit, Misfit, TestDatabase, Timeouts, Unfit, Unmigrated, fits, migrate,
-};
+use firstorder_pg::{Fit, Misfit, TestDatabase, Timeouts, Unfit, Unmigrated, fits, migrate};
 use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
 
-use crate::fresh;
+use crate::{fresh, reported};
 
 /// The history's table of the tests' migrations.
 const HISTORY: &str = "tests_migrations";
@@ -69,13 +67,8 @@ async fn a_history_that_ran_each_migration_fits_and_so_does_a_later_one() {
     let ran = test.tables().await.unwrap();
     let fit = fits(database, HISTORY, migrations()).await;
     let read = test.tables().await.unwrap();
-    test.kept(
-        "CREATE TABLE third (n integer);
-        INSERT INTO tests_migrations (version, description, success, checksum, execution_time)
-        VALUES (3, 'third', true, '\\x03', 0)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE third (n integer)").await.unwrap();
+    test.keep_a_later_migration(HISTORY).await.unwrap();
     let later = test.tables().await.unwrap();
     let later_fit = fits(database, HISTORY, migrations()).await;
     let later_read = test.tables().await.unwrap();
@@ -97,9 +90,7 @@ async fn a_history_that_lacks_a_migration_is_behind_it() {
     let test = empty().await;
     let database = test.database();
     migrate(database, HISTORY, migrations(), &[]).await.unwrap();
-    test.kept("DELETE FROM tests_migrations WHERE version = 2")
-        .await
-        .unwrap();
+    test.take_out_the_migration(HISTORY, 2).await.unwrap();
 
     let fit = fits(database, HISTORY, migrations()).await;
     test.remove().await.unwrap();
@@ -170,25 +161,6 @@ async fn a_relation_of_the_historys_name_that_is_no_history_is_failed_with_its_c
     test.remove().await.unwrap();
 
     assert_eq!(reported(fit), Some("42703".to_owned()));
-}
-
-/// Returns the code that Postgres reported, where `fit` is `Failed` with one; none otherwise.
-fn reported(fit: Result<Fit, Unmigrated>) -> Option<String> {
-    match fit {
-        Err(Unmigrated::Failed(Failure::Reported { code, words: _ })) => code,
-        Err(
-            Unmigrated::Failed(
-                Failure::Busy
-                | Failure::Lost
-                | Failure::Unique { constraint: _ }
-                | Failure::OutOfOrder
-                | Failure::BoundAgain
-                | Failure::Unbelieved { words: _ },
-            )
-            | Unmigrated::Unfit(_),
-        )
-        | Ok(_) => None,
-    }
 }
 
 /// The reading only reads: a history's name that names a view whose reading would write is refused, and nothing moves, though a write of a sequence is one that no ending of a transaction takes back.
