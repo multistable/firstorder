@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a build of Postgres is made for, read from the machine as it runs.
+//! What a build of Postgres is made for, and which of them this program takes its build for.
 
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
@@ -35,7 +35,7 @@ pub struct Platform {
 }
 
 impl Platform {
-    /// Returns what the machine that runs this program is.
+    /// Returns the platform to take a build for: the operating system and the processor that this program was compiled for, and, on Linux, the C library whose loader stands on the machine that runs it.
     ///
     /// # Errors
     ///
@@ -69,6 +69,11 @@ impl Platform {
             "macos" => System::MacOs,
             "linux" => {
                 let (gnu, musl) = loaders(processor);
+                // Where both stand, the machine most often runs glibc and holds musl's loader to
+                // build for it, and glibc's programs do not start under musl's loader. Not tried:
+                // a musl system with a layer for glibc's programs, which keeps a loader at
+                // glibc's path, and whose build may then not start. Such a machine's way out is
+                // the address of a database of its own, which is the caller's to offer.
                 if stands(gnu) {
                     System::LinuxGnu
                 } else if stands(musl) {

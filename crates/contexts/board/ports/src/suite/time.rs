@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of a unit's time: read once, after its locks, carried by every line that it writes, and the fixed one where a test fixes the store's clock.
+//! The clauses of a unit's time: read once, after its cards' locks, carried by every line that it writes, and the fixed one where a test fixes the store's clock.
 
 use crate::Store;
 use crate::suite::Stores;
@@ -7,7 +7,7 @@ use crate::suite::given::{
     board, card, created, fed, followed, instant, kept_policy, note, policy, sure, written,
 };
 
-/// A unit's time is read once, after all of its locks and not when it began or asked for its first, and every line that it writes carries it.
+/// A unit's time is read once, after all of its cards' locks and not when it began or asked for its first, and every line that it writes carries it.
 ///
 /// Scenario: two cards are created. A second unit begins and locks the first card. A first unit then locks the second card, reads its time, notes the card twice and reads its time again. The second unit locks the second card, which the first holds, and the first finishes once the second waits; the second then reads its time twice.
 ///
