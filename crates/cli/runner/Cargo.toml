@@ -23,9 +23,11 @@ testing = ["suite"]
 
 [dependencies]
 # What the standard library gives by no safe call, for the launcher for a machine: `signal`,
-# the supervisor's session, the signals to its program's group, and a wait that collects
-# nothing on Linux; `event`, the same wait on macOS, and a wait for an answer that has an
-# end; and `fs`, a named pipe, and how a file is opened without waiting for another.
+# the supervisor's session, the start of its program by a call that hands no file to a
+# shell, the signals to its program's group, and a wait that collects nothing on Linux;
+# `event`, the same wait on macOS, and a wait for an answer that has an end; and `fs`, a
+# named pipe, how a file is opened without waiting for another, and the way back to a
+# folder that is open.
 nix = { version = "0.32.0", default-features = false, features = ["event", "fs", "signal"] }
 # The written form of a claim: the launcher for a machine writes its order and its token to
 # files, and the suite hands a launcher one to start.

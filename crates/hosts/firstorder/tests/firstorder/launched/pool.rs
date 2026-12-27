@@ -21,6 +21,12 @@ const TURN: &str = concat!(
     "/tests/firstorder/launched/stand-in/turn"
 );
 
+/// The folder of the files of the repository that a launcher here starts.
+pub(super) const STAND_INS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/firstorder/launched/stand-in"
+);
+
 /// The built program, which the launcher starts as each attempt's supervisor.
 pub(super) const SUPERVISOR: &str = env!("CARGO_BIN_EXE_firstorder");
 

@@ -4,18 +4,24 @@
 //! **It stands outside what it ends.** It makes a session of its own, so that it has no terminal, and starts the program in a group of its own inside that session. So nothing that the program does to its own group, and nothing that a terminal does to one, stops the supervisor.
 //!
 //! **It signals one group, which it started itself, and only while the group's number is certain.** The machine gives a number to no other group while the process that leads this one was not collected, so the supervisor learns of the program's end without collecting it, ends what is left of the group, and collects it last. Nothing reads a number from a file.
+//!
+//! **It starts the program by a call that starts that file, or nothing.** The standard library's `Command` starts one through a call that, on macOS, hands a file of a form that the machine does not know to a shell, which reads it as a script. So the program is looked for here, and started by `posix_spawn`, which refuses such a file on each system.
 
-use std::ffi::OsString;
+use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead as _, BufReader, Read as _, Write};
-use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
-use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
+use std::os::fd::{AsRawFd as _, BorrowedFd};
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::Path;
+use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use nix::errno::Errno;
-use nix::sys::signal::{Signal, killpg};
-use nix::unistd::{Pid, setsid};
+use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
+use nix::sys::signal::{SigSet, Signal, killpg};
+use nix::sys::wait::{WaitStatus, waitpid};
+use nix::unistd::{Pid, chdir, fchdir, setsid};
 
 use super::form::{BEGAN, ENDED, Ending, LONGEST, STARTED, UNSAID, WORDS, WORK, Word};
 use super::pause;
@@ -26,13 +32,13 @@ const LOOKS: u8 = 100;
 /// The variable that a library of macOS puts in the environment of each program that uses it, as this one does. What a launcher was told is the whole environment of an attempt's program, so it goes no further.
 const OF_THE_SYSTEM: &str = "__CF_USER_TEXT_ENCODING";
 
-/// Supervises one attempt, in whose folder it is started: `words` are the program and its arguments, `answer` is where it says that the program runs, or why it does not, and `output` is where the program's standard output goes. Its standard error goes where this process's own does. Returns once nothing of the program's group is left, or could be ended.
+/// Supervises one attempt, in whose folder it is started: `words` are the program and its arguments, `answer` is where it says that the program runs, or why it does not, and `output` is where the program's standard output goes. Its standard input and its standard error are this process's own. Returns once nothing of the program's group is left, or could be ended.
 ///
 /// The host calls it, where the program is started under the name [`SUPERVISOR`](super::SUPERVISOR).
 pub fn supervise(
     words: impl IntoIterator<Item = OsString>,
     answer: &mut dyn Write,
-    output: Stdio,
+    output: BorrowedFd<'_>,
 ) -> ExitCode {
     match started(words, output) {
         Ok(started) => {
@@ -50,9 +56,7 @@ pub fn supervise(
 
 /// A program that was started, and what its supervisor holds of it.
 struct Started {
-    /// The program, which leads its group.
-    program: Child,
-    /// The number of its group, which is its own.
+    /// The number of the program, which leads its group, and so of its group.
     group: Pid,
     /// The words, held open to be read and written, so that they have no end.
     words: File,
@@ -63,9 +67,12 @@ struct Started {
 /// # Errors
 ///
 /// Returns why nothing was started, in a sentence.
-fn started(words: impl IntoIterator<Item = OsString>, output: Stdio) -> Result<Started, String> {
-    let mut words = words.into_iter();
-    let Some(path) = words.next() else {
+fn started(
+    words: impl IntoIterator<Item = OsString>,
+    output: BorrowedFd<'_>,
+) -> Result<Started, String> {
+    let words: Vec<_> = words.into_iter().collect();
+    let Some(path) = words.first() else {
         return Err("No program was named.".to_owned());
     };
     setsid().map_err(|error| format!("No session could be made: {error}."))?;
@@ -73,33 +80,69 @@ fn started(words: impl IntoIterator<Item = OsString>, output: Stdio) -> Result<S
     let queue = queue.map_err(|error| format!("`{WORDS}` could not be opened: {error}."))?;
     // Before the start and not after it: where this process goes between the two, the attempt is taken for one that ran, and is never started twice.
     File::create(BEGAN).map_err(|error| format!("`{BEGAN}` could not be made: {error}."))?;
-    let program = Command::new(&path)
-        .args(words)
-        .env_remove(OF_THE_SYSTEM)
-        .current_dir(WORK)
-        .stdin(Stdio::null())
-        .stdout(output)
-        .process_group(0)
-        .spawn();
-    let unstarted = |error: &dyn std::fmt::Display| {
-        format!("`{}` could not be started: {error}.", path.display())
-    };
-    let program = program.map_err(|error| unstarted(&error))?;
-    let group = i32::try_from(program.id()).map_err(|error| unstarted(&error))?;
+    let group = spawned(path, &words, output)
+        .map_err(|error| format!("`{}` could not be started: {error}.", path.display()))?;
     Ok(Started {
-        program,
-        group: Pid::from_raw(group),
+        group,
         words: queue,
     })
 }
 
+/// Starts the program at `path`, whose words are `words`, in the folder that it works in and in a group of its own, and returns its number.
+///
+/// The call that starts it takes no folder, so this process goes there for as long as the call lasts. Where it cannot come back, it writes no ending where the launcher looks for one, and the launcher says that nothing says how the program ended.
+///
+/// # Errors
+///
+/// Returns why nothing was started, as the machine says it.
+fn spawned(path: &OsStr, words: &[OsString], output: BorrowedFd<'_>) -> io::Result<Pid> {
+    let words = words.iter().map(|word| CString::new(word.as_bytes()));
+    let words = words.collect::<Result<Vec<_>, _>>()?;
+    let given = std::env::vars_os().filter(|(name, _)| name != OF_THE_SYSTEM);
+    let given = given.map(|(name, value)| {
+        let variable = [name.as_bytes(), b"=", value.as_bytes()].concat();
+        CString::new(variable)
+    });
+    let given = given.collect::<Result<Vec<_>, _>>()?;
+    let mut files = PosixSpawnFileActions::init()?;
+    files.add_dup2(output.as_raw_fd(), 1)?;
+    let mut how = PosixSpawnAttr::init()?;
+    how.set_flags(PosixSpawnFlags::POSIX_SPAWN_SETPGROUP | PosixSpawnFlags::POSIX_SPAWN_SETSIGDEF)?;
+    how.set_pgroup(Pid::from_raw(0))?;
+    // A Rust program ignores this signal, and what it starts would too.
+    how.set_sigdefault(&SigSet::from(Signal::SIGPIPE))?;
+
+    let here = File::open(".")?;
+    chdir(WORK)?;
+    let program = found(path, |file| posix_spawn(file, &files, &how, &words, &given));
+    let _ = fchdir(&here);
+    Ok(program?)
+}
+
+/// Has `start` start the program at `path`, or, where that is a name alone, the first file of that name in a folder of the `PATH` that `start` can start, and returns what it returned.
+///
+/// # Errors
+///
+/// Returns why no file was started: of a name, that the first one that may be run was refused, that each one there may not be run, or that there is none.
+fn found(path: &OsStr, start: impl Fn(&Path) -> nix::Result<Pid>) -> nix::Result<Pid> {
+    if path.as_bytes().contains(&b'/') {
+        return start(Path::new(path));
+    }
+    let mut why = Errno::ENOENT;
+    let folders = std::env::var_os("PATH").unwrap_or_default();
+    for folder in std::env::split_paths(&folders) {
+        match start(&folder.join(path)) {
+            Err(Errno::ENOENT | Errno::ENOTDIR) => {}
+            Err(Errno::EACCES) => why = Errno::EACCES,
+            started => return started,
+        }
+    }
+    Err(why)
+}
+
 /// Does what the words ask until the program ended, ends what is left of its group, and writes how it ended.
 fn see_out(started: Started) {
-    let Started {
-        mut program,
-        group,
-        words,
-    } = started;
+    let Started { group, words } = started;
     let over = AtomicBool::new(false);
     thread::scope(|scope| {
         let heard = thread::Builder::new().spawn_scoped(scope, || hear(&words, group, &over));
@@ -112,7 +155,7 @@ fn see_out(started: Started) {
         let _ = (&words).write_all(b"\n");
     });
     end(group);
-    if let Some(ending) = program.wait().ok().and_then(ending) {
+    if let Some(ending) = collected(group) {
         // Where it cannot be written, nothing says how the program ended, and the launcher says that.
         let _ = write_down(ending);
     }
@@ -200,14 +243,19 @@ fn until_nobody(group: Pid, signal: Option<Signal>, looks: u8) {
     }
 }
 
-/// Returns the ending that the machine's `status` says.
-fn ending(status: ExitStatus) -> Option<Ending> {
-    let exited = status
-        .code()
-        .map(|code| u8::try_from(code).map(Ending::Exited));
-    let signalled = || {
-        let number = status.signal();
-        number.map(|number| u8::try_from(number).map(Ending::Signalled))
+/// Collects `program`, which ended or is about to, and returns how it ended, or nothing where the machine says it in no word that is known here, as by a signal that has a number and no name.
+fn collected(program: Pid) -> Option<Ending> {
+    let status = loop {
+        match waitpid(program, None) {
+            Err(Errno::EINTR) => {}
+            status => break status.ok()?,
+        }
     };
-    exited.or_else(signalled)?.ok()
+    if let WaitStatus::Exited(_, code) = status {
+        return u8::try_from(code).ok().map(Ending::Exited);
+    }
+    let WaitStatus::Signaled(_, signal, _) = status else {
+        return None;
+    };
+    u8::try_from(signal as i32).ok().map(Ending::Signalled)
 }

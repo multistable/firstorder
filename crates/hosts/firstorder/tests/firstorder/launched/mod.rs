@@ -6,9 +6,9 @@ mod supervised;
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, Permissions};
-use std::io::{BufRead as _, BufReader, Read as _};
+use std::io::{BufRead as _, BufReader, Error, Read as _};
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use runner::suite::{self, PoolUnderTest as _, attempt, claim};
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tracing_subscriber::fmt;
 use wire::flow::{AttemptRef, ReturnedLoss};
 
-use self::pool::{BRIEF, GIVEN, NEVER, OnThisMachine};
+use self::pool::{BRIEF, GIVEN, NEVER, OnThisMachine, STAND_INS};
 
 /// An attempt is started from its claim's work order as it came, and from its claim's token.
 ///
@@ -344,6 +344,38 @@ fn a_program_that_the_machine_will_not_run_fails_the_start() {
         let failure = launcher.start(&claim(attempt(1))).unwrap_err().to_string();
 
         assert!(failure.contains(path.to_str().unwrap()), "{failure}");
+        assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+    }
+}
+
+/// A file that may be run, and whose form the machine does not know, never begins, and no shell runs it.
+///
+/// Scenario: a launcher starts a claim with such a file, once by its whole path and once by its name, which is looked for on the `PATH`; a shell that ran the file would write a file beside the pool's place.
+///
+/// Expected behavior:
+/// - each time, the start fails, and says the program and the machine's reason;
+/// - each time, the pool's place holds nothing then, and no shell wrote the file.
+#[test]
+fn a_file_of_no_known_form_never_begins_and_no_shell_runs_it() {
+    let pool = OnThisMachine::staying("no-form");
+    let written = pool.place().with_file_name("by-a-shell");
+    let formless = Path::new(STAND_INS).join("no-form");
+    let path = format!("/no/such/folder:{STAND_INS}:/usr/bin:/bin");
+    for program in [formless.as_path(), Path::new("no-form")] {
+        let launcher = pool.starting(Program {
+            path: program.to_owned(),
+            arguments: vec![written.clone().into()],
+            environment: vec![("PATH".into(), path.clone().into())],
+        });
+        let start = launcher.start(&claim(attempt(1)));
+        pool.launcher().remove(attempt(1)).unwrap();
+
+        assert!(!written.exists(), "no shell ran the file");
+        let failure = start.unwrap_err().to_string();
+        // `ENOEXEC`, which each system numbers so: the form of the file is none that it runs.
+        let why = Error::from_raw_os_error(8);
+        let said = format!("`{}` could not be started: {why}", program.display());
+        assert!(failure.contains(&said), "{failure}");
         assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
     }
 }

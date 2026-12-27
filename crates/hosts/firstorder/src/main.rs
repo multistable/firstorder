@@ -35,6 +35,7 @@ mod refused;
 #[path = "../tests/shared/unreached.rs"]
 mod unreached;
 
+use std::os::fd::AsFd as _;
 use std::process::ExitCode;
 
 #[expect(
@@ -45,8 +46,9 @@ fn main() -> std::io::Result<ExitCode> {
     let mut words = std::env::args_os();
     // Before any word is read: what follows is an attempt's program, and no command's.
     if words.next().is_some_and(|name| name == runner::SUPERVISOR) {
-        let output = std::io::stderr().into();
-        return Ok(runner::supervise(words, &mut std::io::stdout(), output));
+        let output = std::io::stderr();
+        let answer = &mut std::io::stdout();
+        return Ok(runner::supervise(words, answer, output.as_fd()));
     }
     logging::set_up(std::env::var_os(cli::LOG_VARIABLE), std::io::stderr);
     let words: Vec<_> = words.collect();
