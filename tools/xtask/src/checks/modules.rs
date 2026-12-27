@@ -19,7 +19,7 @@ use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
 use crate::reports::{self, Told, terraform, tflint};
-use crate::tool::Scratch;
+use crate::tool::{Scratch, unheld};
 
 /// The folder of the modules, from the root.
 const TERRAFORM: &str = "terraform";
@@ -165,16 +165,19 @@ impl Sealed {
     /// Returns Terraform and tflint, to run with the pinned tools over copies of `files`.
     fn new(root: &Path, files: &[String]) -> Result<Self, Failure> {
         let path = pins::path(root, &[TERRAFORM])?;
-        let own = Scratch::new(root, "terraform").map_err(|error| unwritten(&error))?;
+        let uncopied = |error: std::io::Error| {
+            unheld(&format!("a copy of the files of `{TERRAFORM}/`"), &error)
+        };
+        let own = Scratch::new(root, "terraform").map_err(uncopied)?;
         for over in [Over::Whole, Over::Unlocked] {
             for file in files.iter().filter(|file| over.holds(file)) {
                 let to = own.path().join(over.folder()).join(file);
                 let made = to.parent().map_or(Ok(()), fs::create_dir_all);
                 made.and_then(|()| fs::copy(root.join(file), &to))
-                    .map_err(|error| unwritten(&error))?;
+                    .map_err(uncopied)?;
             }
         }
-        fs::create_dir(own.path().join(PLUGINS)).map_err(|error| unwritten(&error))?;
+        fs::create_dir(own.path().join(PLUGINS)).map_err(uncopied)?;
         Ok(Self { own, path })
     }
 
@@ -208,13 +211,6 @@ impl Sealed {
             .collect();
         self.run(over, ("terraform", &words))
     }
-}
-
-/// Returns the failure of a run whose own folder cannot be written.
-fn unwritten(error: &std::io::Error) -> Failure {
-    let what = format!("the files of `{TERRAFORM}/` cannot be copied into `target/xtask`: {error}");
-    let fix = "make `target/xtask` a folder that can be written to";
-    Failure::new("xtask", &what, fix)
 }
 
 /// Returns a finding for each file of `terraform/` that `terraform fmt` would lay out otherwise.
