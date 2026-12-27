@@ -46,16 +46,12 @@ const ASSIGNED: Either = Either {
 
 /// Answers `card assign` with what its form read of the words after its own, the card, one of `--engineer` and `--owner`, and `--expect` and `--key` where they are given: what the assignment wrote, or the refusal whole.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let &[card] = given.places.as_slice() else {
-        return misread(&CARD_ASSIGN, &Unread::Places(given.places.len()));
-    };
     let Some(assigned) = given.either(ASSIGNED) else {
         return misread(&CARD_ASSIGN, &Unread::Neither(ASSIGNED));
     };
     let sending = Sending {
         entry: &CARD_ASSIGN,
         given,
-        card,
     };
     sending.sent(program, |_| {
         Ok(Made {

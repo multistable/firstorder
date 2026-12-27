@@ -4,15 +4,16 @@
 mod itself;
 mod refused;
 mod sent;
+mod words;
 
 use client::testing::{Answering, response};
 use client::{Filed, Stop, found};
-use firstorder_cli::{COMMANDS, Program, takes};
+use firstorder_cli::{COMMANDS, Command, Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
-use wire::{Code, Envelope, Sample};
+use wire::{Code, Effect, Envelope, Sample};
 
-use firstorder_cli::testing::{self, next_lines, program};
+use firstorder_cli::testing::{answered_json, describe_action, next_lines, program, words};
 
 /// Returns the server that answers `answers`, in their order, each body with `usage` as what the client says where it is no envelope.
 fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Answering {
@@ -34,14 +35,13 @@ fn answering<R: serde::Serialize>(result: R) -> Vec<u8> {
     serde_json::to_vec(&Envelope::answered("card", result, Vec::new())).unwrap()
 }
 
-/// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON.
-fn answered(line: &str, server: &Answering) -> (u8, Value) {
+/// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON. The tests of help and of the reader of words, beside this file, run their lines by it too.
+pub(super) fn answered(line: &str, server: &Answering) -> (u8, Value) {
     let program = Program {
         transport: server,
         ..program()
     };
-    let (exit, text) = testing::answered(&program, line, std::io::empty()).unwrap();
-    (exit, serde_json::from_str(&text).unwrap())
+    answered_json(&program, &words(line), std::io::empty()).unwrap()
 }
 
 /// `card create` creates the card whose id its key makes, under that key, by one call, and prints what the create wrote, whole, as the server wrote it, with its id and its key.
@@ -231,10 +231,6 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         Err(Box::new(nothing_answered())),
         Ok(serde_json::to_vec(&refused).unwrap()),
     ]);
-    let describe = json!({
-        "command": "firstorder describe",
-        "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole.",
-    });
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
         "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
@@ -253,7 +249,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "args": args,
         "error": {"code": "away", "class": "transient", "message": "Nothing answered.", "retryable": true},
         "fix": "Send it again under the same key.",
-        "next_actions": [again, describe],
+        "next_actions": [again, describe_action()],
     });
     assert_eq!((exit, said), (7, expected));
 
@@ -265,7 +261,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "args": args,
         "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "since": 3},
         "fix": "The server's fix.",
-        "next_actions": [show, describe],
+        "next_actions": [show, describe_action()],
     });
     assert_eq!((exit, said), (4, expected));
 }
@@ -336,7 +332,7 @@ fn a_fix_that_writes_the_credentials_file_quotes_a_line_that_the_program_takes()
         let filled = quoted.replace("<folder>", "policy").replace("<path>", path);
         let line = filled.strip_prefix("firstorder ").unwrap();
 
-        assert!(takes(&testing::words(line)), "{fix}");
+        assert!(takes(&words(line)), "{fix}");
     }
 }
 
@@ -394,18 +390,22 @@ fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
     );
 }
 
-/// What a card command writes cannot be undone. No command of the list takes a card or a link away, and a move may accept, decline or withdraw its card or give it an engineer, which a move back leaves standing.
+/// What a card command writes cannot be undone: no later command always puts it back whole. No command of the list takes a card or a link away, and a move may accept, decline or withdraw its card or give it an engineer, which a move back leaves standing. An edit may give a card its first type, and an assignment its first engineer, and no command takes either away; a hand back gives a card to the program alone, and a take to its caller alone, whoever held it before; a reopen takes a closed card to working or intake, whichever role it left, and a move back to its role puts it back, but may give an engineer to a card that had none; and a card closed again after a reopen is closed at a new time. The program's test of a served card shows the edit's, and where a reopen takes a closed card.
 ///
-/// Scenario: the card commands that write, `card create`, `card move` and `card link`, are found among every command.
+/// Scenario: each command of the list whose words open with `card`, and whose effect is not that it reads, is read for whether it declares that it can be undone.
 ///
 /// Expected behavior:
+/// - there is one at least;
 /// - each declares that what it does cannot be undone.
 #[test]
 fn what_a_card_command_writes_cannot_be_undone() {
-    let undone = ["card create", "card move", "card link"].map(|words| {
-        let command = COMMANDS.iter().find(|command| command.words == words);
-        command.map(|command| command.reversible)
-    });
+    let writing: Vec<&Command> = COMMANDS
+        .iter()
+        .filter(|command| command.words.starts_with("card ") && command.effect != Effect::Reads)
+        .collect();
 
-    assert_eq!(undone, [Some(false); 3]);
+    assert!(!writing.is_empty());
+    for command in writing {
+        assert!(!command.reversible, "{}", command.words);
+    }
 }

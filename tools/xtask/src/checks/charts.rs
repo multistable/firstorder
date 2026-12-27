@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The charts of `charts/`, each held with no cluster: to `helm lint` (`lint`); to its schema of values, and to the values that it must refuse (`values`); to the rendered copy of what it renders with each file of its values, and each network policy of those rendered copies to the workload whose pods it selects (`rendered`); and each manifest of those rendered copies to the strict schema of its kind, kept for each version of Kubernetes under `tools/xtask/kubernetes/` (`manifests`).
+//! The charts of `charts/`, each held with no cluster: to `helm lint` (`lint`); to its schema of values, and to the values that it must refuse (`values`); to the rendered copy of what it renders with each file of its values, and each network policy of those rendered copies to the workload whose pods it selects, or to the namespace that the chart makes for pods of another's making, every one of which it selects (`rendered`); and each manifest of those rendered copies to the strict schema of its kind, kept for each version of Kubernetes under `tools/xtask/kubernetes/` (`manifests`).
 //!
 //! A chart is a folder of `charts/` that holds a `Chart.yaml`. Its files of values are `values.yaml`, and each file under `ci/values/` laid over it; the rendered copy of what it renders with one is kept under `ci/rendered/`, by that file's name. The values that it must refuse are the files under `ci/refused/`, each with the words that helm refuses it with, as the chart of <https://github.com/multistable/kinegraph> holds its own at 2fdf3e3c1b88459f20d4d8476f12de492f69b797, by The kinegraph Authors. The files under `ci/` are those that git lists, so that a file that git ignores is none of them.
 //!
@@ -36,6 +36,9 @@ const OWN: &str = "values.yaml";
 
 /// What kubeconform reads each kind's schema from, below a version's folder.
 const KIND: &str = "{{.ResourceKind}}{{.KindSuffix}}.json";
+
+/// The namespace that every render gives its release, `helm lint`'s own among them, and so that of each manifest of a rendered copy that names none. No chart writes it as a text, so that a namespace that one does write, `default` among them, is another: a release is installed into any.
+const NAMESPACE: &str = "namespace-of-the-release";
 
 /// One chart.
 pub(crate) struct Chart {
@@ -248,7 +251,7 @@ impl Helm {
             &chart.name,
             &chart.folder,
             "--namespace",
-            "default",
+            NAMESPACE,
         ];
         match schema {
             Schema::Held => {}
@@ -279,7 +282,7 @@ fn lint(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Finding>, Fail
     for chart in charts {
         for values in chart.values(root)? {
             let mut words = vec!["lint", "--strict", "--skip-schema-validation", "--quiet"];
-            words.push(&chart.folder);
+            words.extend([&chart.folder, "--namespace", NAMESPACE]);
             if let Some(over) = &values.over {
                 words.extend(["--values", over]);
             }
