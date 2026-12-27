@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction};
+use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transaction, Unmigrated};
 
 #[cfg(test)]
 mod address;
@@ -67,4 +67,12 @@ async fn session(transaction: &mut Transaction) -> Result<i32, Failure> {
         .fetch_one(transaction.connection())
         .await
         .map_err(|error| Failure::of(&error))
+}
+
+/// Returns the code of the failure of Postgres with which `run` ended, a run of migrations or the reading of whether a history fits them, as [`TestDatabase::code`] reads it; none where it ended well, or where the history does not fit.
+fn reported<T>(run: Result<T, Unmigrated>) -> Option<String> {
+    match run.err()? {
+        Unmigrated::Failed(failure) => Some(TestDatabase::code(&failure)),
+        Unmigrated::Unfit(_) => None,
+    }
 }
