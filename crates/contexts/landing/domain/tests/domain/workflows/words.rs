@@ -229,7 +229,7 @@ fn what_a_job_reads_is_said_in_three_sentences() {
 
 /// What was not judged is said in one sentence, with the workflow, and the job where it is of one.
 ///
-/// Scenario: a file that did not read, branches that could not be judged, files that narrow every start, and a job that calls another workflow.
+/// Scenario: a file that did not read, branches that could not be judged, files that narrow every start, a job that checks out what is worked out as it runs, in a workflow that a comment starts and in one that the run of another does, and a job that calls another workflow.
 ///
 /// Expected behavior:
 /// - each says its sentence, whole.
@@ -247,6 +247,17 @@ fn what_was_not_judged_is_said_in_one_sentence() {
         (
             Unjudged::Files,
             "The workflow `.github/workflows/build.yml` starts by the files that are changed, and those that it names were not made out; what is said of it here holds of a branch that changes a file which starts it.",
+        ),
+        (
+            Unjudged::Checkout(job_name("test"), BTreeSet::from([OutsiderStart::Comment])),
+            "What the job `test` of the workflow `.github/workflows/build.yml` checks out is known only as the job runs, so whether it is the code of a pull request was not judged, and people who may not write to the repository can start it.",
+        ),
+        (
+            Unjudged::Checkout(
+                job_name("test"),
+                BTreeSet::from([OutsiderStart::RunOfAnother]),
+            ),
+            "What the job `test` of the workflow `.github/workflows/build.yml` checks out is known only as the job runs, so whether it is the code of a pull request was not judged, and people who may not write to the repository can start it where they can start the workflow that it follows, and what starts that one was not judged.",
         ),
         (
             Unjudged::Called(job_name("release")),

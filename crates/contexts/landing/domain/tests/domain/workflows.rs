@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 
 use firstorder_landing_domain::EnvironmentName;
 use firstorder_landing_domain::workflows::{
-    BranchFilter, BranchPattern, CacheAccess, FileFilter, Job, JobEnvironment, JobName, NotJudged,
-    OutsiderStart, RightName, Secret, SecretName, Start, TokenRights, Unjudged, Warned, Warning,
-    Warnings, Workflow, WorkflowRead, Workflows, Writes, warnings,
+    BranchFilter, BranchPattern, CacheAccess, Checkout, FileFilter, Job, JobEnvironment, JobName,
+    NotJudged, OutsiderStart, RightName, Secret, SecretName, Start, TokenRights, Unjudged, Warned,
+    Warning, Warnings, Workflow, WorkflowRead, Workflows, Writes, warnings,
 };
 use wire::landing::{BranchName, FilePath};
 
@@ -80,7 +80,7 @@ fn job(name: &str) -> Job {
         cache: CacheAccess::NotSaid,
         environment: JobEnvironment::NotSaid,
         secrets: BTreeSet::new(),
-        takes_pull: false,
+        checkout: Checkout::NotPull,
         calls: false,
     }
 }

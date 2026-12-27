@@ -8,8 +8,8 @@ use wire::landing::{BranchName, FilePath};
 use crate::delivery::EnvironmentName;
 
 use super::{
-    CacheAccess, FileFilter, Job, JobEnvironment, JobName, OutsiderStart, Reach, RightName, Secret,
-    Start, TokenRights, Workflow, WorkflowRead, Workflows,
+    CacheAccess, Checkout, FileFilter, Job, JobEnvironment, JobName, OutsiderStart, Reach,
+    RightName, Secret, Start, TokenRights, Workflow, WorkflowRead, Workflows,
 };
 
 /// What a repository's workflows are warned of.
@@ -88,6 +88,8 @@ pub enum Unjudged {
     Branches,
     /// Which files a branch has to change to start it, where it is warned of for a branch and each start that the branch sets off is narrowed by files: the warnings hold of a branch that changes such a file.
     Files,
+    /// Whether what this job checks out is a pull request's code, since it is worked out as the job runs, where people who may not write to the repository can start the workflow, by these starts.
+    Checkout(JobName, BTreeSet<OutsiderStart>),
     /// What the workflow that this job calls does with what it is given.
     Called(JobName),
 }
@@ -125,13 +127,12 @@ pub fn warnings(workflows: &Workflows, branch: &BranchName) -> Warnings {
 
 /// Returns what is warned of `workflow`, and what of it could not be judged, in no order.
 fn judge(workflow: &Workflow, branch: &BranchName) -> (Vec<Warned>, Vec<NotJudged>) {
-    let mut warned = to_outsiders(workflow);
+    let (mut warned, mut unjudged) = to_outsiders(workflow);
     let to_branch = to_branch(workflow);
     let starts = workflow.starts.iter();
     let whatever_files = reach(starts.clone().filter(|start| !narrowed(start)), branch);
     let reach = reach(starts, branch);
     let started = !warned.is_empty() || reach != Reach::NotReached;
-    let mut unjudged = Vec::new();
     match reach {
         Reach::Reached => {
             let files = whatever_files != Reach::Reached && !to_branch.is_empty();
@@ -170,8 +171,8 @@ fn narrowed(start: &Start) -> bool {
     }
 }
 
-/// Returns what `workflow` hands to people who may not write to the repository: nothing where none of its starts is open to them.
-fn to_outsiders(workflow: &Workflow) -> Vec<Warned> {
+/// Returns what `workflow` hands to people who may not write to the repository, and what of that could not be judged: nothing where none of its starts is open to them.
+fn to_outsiders(workflow: &Workflow) -> (Vec<Warned>, Vec<Unjudged>) {
     let starts: BTreeSet<OutsiderStart> = workflow
         .starts
         .iter()
@@ -181,7 +182,7 @@ fn to_outsiders(workflow: &Workflow) -> Vec<Warned> {
         })
         .collect();
     if starts.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let jobs = &workflow.jobs;
     let own = workflow.cache == CacheAccess::Filled
@@ -189,13 +190,21 @@ fn to_outsiders(workflow: &Workflow) -> Vec<Warned> {
     let filled = || Warning::CacheFilled(starts.clone());
     let mut warned = vec![at(workflow, None, Warning::OutsidersStart(starts.clone()))];
     warned.extend(own.then(|| at(workflow, None, filled())));
+    let mut unjudged = Vec::new();
     for job in jobs {
-        let code = (job.takes_pull).then(|| Warning::OutsidersCode(starts.clone()));
+        let code = match job.checkout {
+            Checkout::NotPull => None,
+            Checkout::Pull => Some(Warning::OutsidersCode(starts.clone())),
+            Checkout::WorkedOut => {
+                unjudged.push(Unjudged::Checkout(job.name.clone(), starts.clone()));
+                None
+            }
+        };
         let cache = (job.cache == CacheAccess::Filled).then(filled);
         let each = code.into_iter().chain(cache);
         warned.extend(each.map(|warning| at(workflow, Some(job), warning)));
     }
-    warned
+    (warned, unjudged)
 }
 
 /// Returns what `workflow` hands to a branch that starts it.

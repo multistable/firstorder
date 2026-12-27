@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use firstorder_landing_domain::workflows::{
-    BranchFilter, CacheAccess, Job, OutsiderStart, Start, Warning, Workflow,
+    BranchFilter, CacheAccess, Checkout, Job, OutsiderStart, Start, Warning, Workflow,
 };
 
 use super::{PULL, at, job, judged, push, workflow};
@@ -70,7 +70,7 @@ fn a_workflow_that_outsiders_can_start_is_warned_of_by_each_such_start() {
 fn a_pull_requests_code_in_a_workflow_that_outsiders_can_start_is_a_warning_of_its_own() {
     let jobs = [
         Job {
-            takes_pull: true,
+            checkout: Checkout::Pull,
             ..job("test")
         },
         job("label"),

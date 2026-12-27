@@ -113,6 +113,11 @@ impl NotJudged {
             Unjudged::Files => format!(
                 "The workflow `{path}` starts by the files that are changed, and those that it names were not made out; what is said of it here holds of a branch that changes a file which starts it."
             ),
+            Unjudged::Checkout(job, starts) => format!(
+                "What the job `{}` of the workflow `{path}` checks out is known only as the job runs, so whether it is the code of a pull request was not judged, and {}.",
+                job.as_str(),
+                opening(starts)
+            ),
             Unjudged::Called(job) => format!(
                 "The job `{}` of the workflow `{path}` calls another workflow, and what that one does with what it is given was not judged.",
                 job.as_str()

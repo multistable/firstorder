@@ -137,10 +137,21 @@ pub struct Job {
     pub environment: JobEnvironment,
     /// The secrets that it is given, those that its workflow gives to every job among them.
     pub secrets: BTreeSet<Secret>,
-    /// Whether it checks out the code of the pull request that started it, or that started the run before it.
-    pub takes_pull: bool,
+    /// Whether what it checks out is a pull request's code.
+    pub checkout: Checkout,
     /// Whether it calls another workflow, and does no more by itself.
     pub calls: bool,
+}
+
+/// Whether a job checks out the code of a pull request, the one that started it or the one that started the run before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Checkout {
+    /// It names no such code: it checks out nothing, or what its start gives it.
+    NotPull,
+    /// It names the pull request's code, whatever else it checks out.
+    Pull,
+    /// It checks out code that is worked out as the job runs, and names none of a pull request's: nobody can say beforehand whose code it is.
+    WorkedOut,
 }
 
 /// The environment that a job names.

@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use firstorder_landing_domain::workflows::{
-    BranchFilter, CacheAccess, Job, NotJudged, OutsiderStart, Start, TokenRights, Unjudged, Warned,
-    Warning, Workflow, WorkflowRead, Writes,
+    BranchFilter, CacheAccess, Checkout, Job, NotJudged, OutsiderStart, Start, TokenRights,
+    Unjudged, Warned, Warning, Workflow, WorkflowRead, Writes,
 };
 use proptest::prelude::*;
 
@@ -21,7 +21,7 @@ fn open(name: &str, starts: &[Start]) -> Workflow {
             ..job("deploy")
         },
         Job {
-            takes_pull: true,
+            checkout: Checkout::Pull,
             cache: CacheAccess::Filled,
             ..job("test")
         },

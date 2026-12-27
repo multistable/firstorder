@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What of a repository's workflows is said as not judged, beside the warnings: the branches and the files that a workflow names, and what a workflow does that a job calls.
+//! What of a repository's workflows is said as not judged, beside the warnings: the branches and the files that a workflow names, what a job checks out, and what a workflow does that a job calls.
+
+use std::collections::BTreeSet;
 
 use firstorder_landing_domain::workflows::{
-    BranchFilter, BranchPattern, FileFilter, Job, OutsiderStart, Start, Unjudged, Warning,
+    BranchFilter, BranchPattern, Checkout, FileFilter, Job, OutsiderStart, Start, Unjudged, Warning,
 };
 
 use super::{PULL, at, job, job_name, judged, push, secrets, to_main, unjudged, workflow};
@@ -103,6 +105,51 @@ fn files_that_narrow_every_start_are_said_beside_the_warnings() {
     assert_eq!(
         judged(workflow(&both, &[job("test")])),
         (Vec::new(), Vec::new())
+    );
+}
+
+/// What a job checks out is said as not judged where it is worked out as the job runs and people who may not write to the repository can start the workflow, and never passes there as code that is none of theirs.
+///
+/// Scenario: a workflow with three jobs, one that calls another workflow, one that checks out code that is worked out as it runs, and one that checks out none of a pull request's, started by an outsider's comment; the second job alone, started by a pull request; and the third alone, started by the comment.
+///
+/// Expected behavior:
+/// - the first gives the warning that outsiders can start it and no other, and says as not judged what the second job checks out, with the comment, and then what the called workflow does;
+/// - the second gives no warning, and nothing that was not judged;
+/// - the third gives the same warning, and nothing that was not judged.
+#[test]
+fn a_checkout_that_is_worked_out_is_said_as_not_judged_where_outsiders_can_start_it() {
+    let calling = Job {
+        calls: true,
+        ..job("release")
+    };
+    let worked_out = Job {
+        checkout: Checkout::WorkedOut,
+        ..job("test")
+    };
+    let comment = [Start::Outsiders(OutsiderStart::Comment)];
+    let opened = BTreeSet::from([OutsiderStart::Comment]);
+    let warned = vec![at(None, Warning::OutsidersStart(opened.clone()))];
+
+    assert_eq!(
+        judged(workflow(
+            &comment,
+            &[calling, worked_out.clone(), job("label")]
+        )),
+        (
+            warned.clone(),
+            vec![
+                unjudged(Unjudged::Checkout(job_name("test"), opened)),
+                unjudged(Unjudged::Called(job_name("release"))),
+            ]
+        )
+    );
+    assert_eq!(
+        judged(workflow(&[PULL], &[worked_out])),
+        (Vec::new(), Vec::new())
+    );
+    assert_eq!(
+        judged(workflow(&comment, &[job("label")])),
+        (warned, Vec::new())
     );
 }
 
