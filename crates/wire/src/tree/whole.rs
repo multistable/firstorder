@@ -76,7 +76,7 @@ impl CommandWhole {
 /// One word that a command takes by place.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct CommandPlace {
-    /// The name under which an answer gives the word among its arguments, as `card`. A refusal names the place by what the word names, which may be another word, as `role` for `to`.
+    /// The name under which an answer gives the word among its arguments, as `card`; words that it gives as a list stand under that name in the plural, as `pulls` for `pull`. A refusal names the place by what the word names, which may be another word, as `role` for `to`.
     pub name: String,
     /// Whether a line must give it.
     pub required: bool,
