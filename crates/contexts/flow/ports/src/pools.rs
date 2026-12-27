@@ -68,7 +68,7 @@ pub trait Pools: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Pause>), Failure>> + Send;
 
-    /// Keeps `pause` as the organisation's, whatever stood before: none where it is lifted.
+    /// Keeps `pause` as the organisation's, whatever stood before: none where the organisation is resumed.
     ///
     /// # Errors
     ///

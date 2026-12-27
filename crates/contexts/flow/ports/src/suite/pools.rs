@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of an organisation's pools and of its pause: a pool is kept once by its id, its active runner (of a pool) is the last kept, a pause stands until it is lifted, and a second unit waits for the first's lock.
+//! The clauses of an organisation's pools and of its pause: a pool is kept once by its id, its active runner (of a pool) is the last kept, a pause stands until it is resumed, and a second unit waits for the first's lock.
 
 use std::future::Future;
 
@@ -103,19 +103,19 @@ pub async fn the_runner_kept_last_is_its_pools_active_one<S: Stores>(stores: &S)
     assert_eq!(spare, none);
 }
 
-/// A pause is kept whole, who, why and since when to the microsecond, until it is lifted, in an organisation that has no pool as in one that has; and a unit dropped changes none.
+/// A pause is kept whole, who, why and since when to the microsecond, until it is resumed, in an organisation that has no pool as in one that has; and a unit dropped changes none.
 ///
-/// Scenario: the organisation's row is locked where no pool was kept. A unit at 1 s keeps a pause since 1 s and 7 µs, and a unit at 2 s, dropped, lifts it. The pool `main` is kept. A unit at 3 s lifts the pause. The pause is read after each.
+/// Scenario: the organisation's row is locked where no pool was kept. A unit at 1 s keeps a pause since 1 s and 7 µs, and a unit at 2 s, dropped, resumes the organisation. The pool `main` is kept. A unit at 3 s resumes the organisation. The pause is read after each.
 ///
 /// Expected behavior:
 /// - none stands at first;
 /// - the pause reads as it was kept, after the unit dropped and after the pool too;
-/// - none stands once it is lifted.
+/// - none stands once the organisation is resumed.
 ///
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_pause_is_kept_whole_until_it_is_lifted<S: Stores>(stores: &S) {
+pub async fn a_pause_is_kept_whole_until_it_is_resumed<S: Stores>(stores: &S) {
     let ours = organisation(ORGANISATION);
     let pools = stores.pools();
     let pause = a_pause();

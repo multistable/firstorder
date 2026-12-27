@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The use cases of an organisation's pools: a pool made, its runner (of a pool) registered, and the organisation paused and its pause lifted, each in a unit of the board's store that the test begins and finishes, as their caller does.
+//! The use cases of an organisation's pools: a pool made, its runner (of a pool) registered, and the organisation paused and resumed, each in a unit of the board's store that the test begins and finishes, as their caller does.
 
 use board_ports::Store as _;
 use flow_application::{
-    KeptPool, Lifting, Making, Pause, Pausing, Pool, Pools as _, Proof, Registering, Runner, Slots,
-    lift_pause, make_pool, pause, register,
+    KeptPool, Making, Pause, Pausing, Pool, Pools as _, Proof, Registering, Resuming, Runner,
+    Slots, make_pool, pause, register, resume,
 };
 use wire::board::ActorId;
 
@@ -118,16 +118,16 @@ async fn the_last_runner_that_registers_is_active_and_no_pool_is_no_failure() {
     assert_eq!(spare, None);
 }
 
-/// A pause stands as it was first given, with its unit's time, until it is lifted: a second one changes nothing, and a pause is lifted once.
+/// A pause stands as it was first given, with its unit's time, until it is resumed: a second one changes nothing, and a pause is resumed once.
 ///
-/// Scenario: the actor 1 pauses the organisation at 5 s, and the actor 2 at 6 s, for another reason; the pause is lifted, and lifted again.
+/// Scenario: the actor 1 pauses the organisation at 5 s, and the actor 2 at 6 s, for another reason; the organisation is resumed, and resumed again.
 ///
 /// Expected behavior:
 /// - the first pause is answered, by the actor 1, for their reason, since 5 s;
 /// - the second is answered with the first, which stands;
-/// - lifted, the first is answered; lifted again, that the organisation is not paused.
+/// - resumed, the first is answered; resumed again, that the organisation is not paused.
 #[tokio::test]
-async fn a_pause_stands_until_it_is_lifted_and_a_second_changes_nothing() {
+async fn a_pause_stands_until_it_is_resumed_and_a_second_changes_nothing() {
     let both = Both::create().await;
     let pools = both.pools();
     let mut answered = Vec::new();
@@ -147,12 +147,12 @@ async fn a_pause_stands_until_it_is_lifted_and_a_second_changes_nothing() {
     for seconds in [7, 8] {
         let board = both.board(seconds);
         let unit = board.begin().await.unwrap();
-        answered.push(match lift_pause(&pools, unit).await.unwrap() {
-            Lifting::Lifted(unit, pause) => {
+        answered.push(match resume(&pools, unit).await.unwrap() {
+            Resuming::Resumed(unit, pause) => {
                 board.finish(unit).await.unwrap();
-                ("lifted", Some(pause))
+                ("resumed", Some(pause))
             }
-            Lifting::NotPaused => ("not paused", None),
+            Resuming::NotPaused => ("not paused", None),
         });
     }
     both.remove().await;
@@ -167,7 +167,7 @@ async fn a_pause_stands_until_it_is_lifted_and_a_second_changes_nothing() {
         [
             ("paused", first.clone()),
             ("already", first.clone()),
-            ("lifted", first),
+            ("resumed", first),
             ("not paused", None),
         ]
     );

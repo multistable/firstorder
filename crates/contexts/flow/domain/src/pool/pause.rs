@@ -4,7 +4,7 @@
 use wire::Time;
 use wire::board::ActorId;
 
-/// A pause that stands, until it is lifted.
+/// A pause that stands, until it is resumed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pause {
     /// Since when the organisation is paused.

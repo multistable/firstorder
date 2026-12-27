@@ -50,7 +50,7 @@ ALTER TABLE runners ENABLE ROW LEVEL SECURITY;
 ALTER TABLE organisation_flow ENABLE ROW LEVEL SECURITY;
 
 -- The callers' database role makes a pool, registers its runner, and pauses the
--- organisation and lifts the pause; it changes no more of a pool than its active runner,
+-- organisation and resumes it; it changes no more of a pool than its active runner,
 -- and deletes no row. The platform's is granted nothing here: no call of the engine's
 -- reads a pool yet. A run that is not told both names is refused, and keeps nothing.
 DO $$

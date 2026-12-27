@@ -33,16 +33,16 @@ async fn the_runner_kept_last_is_its_pools_active_one_as_the_callers_database_ro
     empty.remove().await.unwrap();
 }
 
-/// A pause is kept whole, who, why and since when, until it is lifted; and a unit dropped changes none.
+/// A pause is kept whole, who, why and since when, until it is resumed; and a unit dropped changes none.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_pause_is_kept_whole_until_it_is_lifted_as_the_callers_database_role() {
+async fn a_pause_is_kept_whole_until_it_is_resumed_as_the_callers_database_role() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
-    suite::a_pause_is_kept_whole_until_it_is_lifted(&empty).await;
+    suite::a_pause_is_kept_whole_until_it_is_resumed(&empty).await;
     empty.remove().await.unwrap();
 }
 

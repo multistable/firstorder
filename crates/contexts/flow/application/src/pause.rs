@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An organisation paused, and its pause lifted. Each writes in a unit of the board's store that its caller began, and gives it back open, as the use cases of a pool do; an answer with no unit has written nothing.
+//! An organisation paused, and resumed. Each writes in a unit of the board's store that its caller began, and gives it back open, as the use cases of a pool do; an answer with no unit has written nothing.
 
 use board_application::{Store, now};
 use flow_domain::Pause;
@@ -17,11 +17,11 @@ pub enum Pausing<U> {
     Already(Pause),
 }
 
-/// What [`lift_pause`] did, with its unit, `U`, where it wrote in it.
+/// What [`resume`] did, with its unit, `U`, where it wrote in it.
 #[derive(Debug)]
-pub enum Lifting<U> {
+pub enum Resuming<U> {
     /// The organisation is paused no more, once the unit is kept: this pause stood until then.
-    Lifted(U, Pause),
+    Resumed(U, Pause),
     /// It was not paused.
     NotPaused,
 }
@@ -55,16 +55,16 @@ pub async fn pause<B: Store, P: Pools<Unit = B::Unit>>(
     Ok(Pausing::Paused(unit, pause))
 }
 
-/// Lifts the pause of the organisation of `pools`, in `unit`. The caller answers for who asks, and that they may lift it. It writes no line of the log.
+/// Resumes the organisation of `pools`, in `unit`: its pause stands no more. The caller answers for who asks, and that they may resume it. It writes no line of the log.
 ///
 /// # Errors
 ///
 /// [`Failure::Flow`] where the flow's store fails; nothing of the unit is kept then.
-pub async fn lift_pause<P: Pools>(pools: &P, unit: P::Unit) -> Result<Lifting<P::Unit>, Failure> {
+pub async fn resume<P: Pools>(pools: &P, unit: P::Unit) -> Result<Resuming<P::Unit>, Failure> {
     let (unit, standing) = pools.lock_organisation(unit).await.map_err(Failure::Flow)?;
     let Some(standing) = standing else {
-        return Ok(Lifting::NotPaused);
+        return Ok(Resuming::NotPaused);
     };
     let unit = pools.keep_pause(unit, None).await.map_err(Failure::Flow)?;
-    Ok(Lifting::Lifted(unit, standing))
+    Ok(Resuming::Resumed(unit, standing))
 }
