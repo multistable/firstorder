@@ -2,7 +2,7 @@
 //! What a runner's `claim` says: who calls, and what its pool holds, read again for each call.
 
 use firstorder_runner::testing::{Fault, LauncherInMemory, ProgramOfAPool};
-use firstorder_runner::{LauncherFailure, Next, Outcome};
+use firstorder_runner::{Next, Outcome};
 use wire::flow::{AttemptRef, ClaimCall};
 
 use crate::made::{attempt, claim, last_time, runner};
@@ -72,7 +72,7 @@ fn a_pool_not_read_whole_sends_no_list() {
     assert_eq!(
         unread,
         Outcome {
-            unlisted: Some(LauncherFailure::new("The test says so: Reading".to_owned())),
+            unlisted: Some(Fault::Reading.failure()),
             next: Next::Acted(Vec::new()),
         }
     );
