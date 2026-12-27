@@ -449,3 +449,24 @@ fn a_command_that_no_listing_lists_is_refused() {
         assert_eq!(unlisted(&words), [why], "{words:?}");
     }
 }
+
+/// `--help` after each command's words answers what `describe` with them answers, byte for byte, and each answers as every command must.
+///
+/// Scenario: each command of the list is asked about by `describe` and its words, and by its words and `--help`.
+///
+/// Expected behavior:
+/// - each exits 0, with no fault, and holds the command asked about;
+/// - the two lines printed are the same bytes.
+#[test]
+fn each_commands_help_is_what_describe_says_of_it() {
+    for command in COMMANDS {
+        let described = answered(&format!("describe {}", command.words));
+        let helped = answered(&format!("{} --help", command.words));
+
+        assert_eq!(described.0, 0, "{}", command.words);
+        assert_eq!(faults(described.0, &described.1), [""; 0]);
+        let said: Value = serde_json::from_str(&described.1).unwrap();
+        assert_eq!(said["result"]["command"]["words"], command.words);
+        assert_eq!(helped, described, "{}", command.words);
+    }
+}

@@ -2,11 +2,11 @@
 //! `org create`: an organisation made on a database, with its first admin.
 
 use wire::access::OrgCreated;
-use wire::{Envelope, Level};
+use wire::{Effect, Envelope, Level};
 
 use super::operate::{ADDRESS, Asked, ID, address, answered};
 use crate::answers::{Answer, Program, misread};
-use crate::commands::{Command, Effect};
+use crate::commands::Command;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Unread, Values};
 
 /// An organisation made on a database, with its first admin.

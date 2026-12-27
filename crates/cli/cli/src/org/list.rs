@@ -2,11 +2,11 @@
 //! `org list`: the organisations that a database keeps, a hundred at a time.
 
 use wire::access::{OrganisationId, Organisations};
-use wire::{Envelope, Level};
+use wire::{Effect, Envelope, Level};
 
 use super::operate::{ID, answered};
 use crate::answers::{Answer, Program, misread};
-use crate::commands::{Command, Effect};
+use crate::commands::Command;
 use crate::words::{Flag, Form, Given, Places, Takes, Unread, Values};
 
 /// The organisations that a database keeps.

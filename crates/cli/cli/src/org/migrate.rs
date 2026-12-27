@@ -9,11 +9,11 @@ use std::fs;
 use serde::Deserialize;
 use serde_json::Value;
 use wire::access::{Migrated, OrganisationId};
-use wire::{Code, Envelope, Level, Location, Problem, Problems, capital};
+use wire::{Code, Effect, Envelope, Level, Location, Problem, Problems, capital};
 
 use super::operate::{Asked, Granted, address, answered};
 use crate::answers::{Answer, Program, misread};
-use crate::commands::{Command, Effect};
+use crate::commands::Command;
 use crate::refused::Refused;
 use crate::words::{Flag, Form, Given, Places, Unread};
 

@@ -29,11 +29,11 @@ Owns:
 
 - **command (of the command line)**: one entry of `COMMANDS`: the words after the program's name, its sentence, its declarations, what it takes and its leaf. In this row command alone means this one; board owns **command (to the board)**.
 - **leaf**: a command's code that answers from what its form read, in a file of its own.
-- **`describe`**: the command that says what the program is, and the parts that it is made of.
+- **`describe`**: the command that says what the program is, and its parts, or one command whole, as `--help` after its words does.
 - **`dev cases`**: the command that answers each case of standard input by its rule, as its sentence says whole.
 - **`dev read`**: the command that asks the forge for each pull named, as its sentence and `read.rs` say whole.
 - **`doctor --replay`**: the command that replays the board's log, writing nothing, as its sentence says whole.
-- **commands of organisations**: `migrate`, `org create` and `org list`, each as its sentence in `COMMANDS` says whole.
+- **commands of organisations**: `migrate`, `org create` and `org list`, each as its sentence says.
 - **`DevRead`, `Serve`, `Addresses`, `DoctorReplay` and `Operate`**: what the host hands `dev read`, `serve`, a command that opens a database, `doctor --replay`, and the commands of organisations, as `Program`'s fields; `Addresses` names the database and reads its address as an `AddressRead`.
 - **`policy check`**: the command that reads the policy in one folder, as its sentence and `policy::held` say whole.
 - **`serve`**: the command that serves the API on one database, under the policy in one folder, as its sentence says whole. It refuses a wrong line, address, policy or token before anything connects.
@@ -41,14 +41,14 @@ Owns:
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else the loopback's, `127.0.0.1:7171`. Port `0` lets the system choose, and `serve` answers the one chosen. In this row address to listen on is this one; utils owns **address (of a database)**.
 - **case**: one recorded call of a function of the program, as one line of JSON: its rule, `rule`; its values, `args` and `defaults`; and what it answered, `ok`, or raised, `raised`. It may carry `stays`, where it may not leave where it was recorded. A value is written in place: its bytes as text, else `{"$base64": …}` where they are no UTF-8.
 - **rule**: a named decision of the program that a recorded case asks, as `diffs.patch_ids`: the trait `Rules`, which the host fills from its table, answers a case by the rule that it names, and refuses a name that the table does not hold. The tools' **rule** is another sense, stated in [`tools/AGENTS.md`](../../../tools/AGENTS.md).
-- **judgement (of a policy)**: what a context refuses in a policy that read, said as its problems: the trait `Judgements`, which the host fills from the contexts, the board's and then landing's.
-- **program (as the commands are handed it)**: the one value, `Program`, that the host makes once and `run` answers every command with: its version, and a part for each command that needs one.
+- **judgement (of a policy)**: what a context refuses in a policy that read, said as its problems: the trait `Judgements`, which the host fills from the contexts, the board's and then landing's, as it fills `Rules`.
+- **program (as the commands are handed it)**: the one value, `Program`, that the host makes once and `run` answers every command with. Program alone means `firstorder` itself.
 - **refused (by a part)**: what a part of the host answers when it cannot do what a command asks: `Refused`, a refusal and its fix. The client's **stop (of a call)** is its sense.
 - **census**: a test that holds each entry of one list to what every entry owes: here each of `COMMANDS`, to its callers.
 - **flag**: a word opening with `--`, taken once, anywhere after the command's words, with a value or alone: `Flag`. **either (of a form)**: two flags of which a line gives one: `Either`. **withheld (of a value)**: never said back: `Values::Withheld`.
 - **choice (declared)**: the closed set that a word by place or a flag's value is held to, given by the type that owns the set, so that the two cannot disagree: `Choice`. **written (of a word)**: how a word must be written, as `owner/name#number`: `Written`.
-- **details (of a usage refusal)**: its facts by key: `places`, the count of words by place; `flag`, the flag that is wrong, by its name alone, or missing; `flags`, the pair given both or neither; `closest`, the commands or flags nearest what was given; `argument`, the place, by what it names, or the flag whose value is wrong; `valid`, the choice's values; `written`, how the value is written.
-- **effect (of a command)**: what a command does to what it reaches: it reads, writes or destroys. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
+- **details (of a usage refusal)**: its facts by key: `places`, the count of words by place; `flag`, the flag that is wrong, by its name alone, or missing; `flags`, an either given both or neither; `closest`, the commands or flags nearest what was given; `group`, the group given for a command; `argument`, the place, by what it names, or the flag whose value is wrong; `valid`, the choice's values; `written`, how the value is written.
+- **effect (of a command)**: what it does to what it reaches: `wire::Effect`. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
 - **level (of a command)**: who meets it first, 0 to 3: `wire::Level`. In this row level alone means this one; flow owns **level (of a budget)**.
 - **group (of commands)**: the commands whose words open with one word and then one that is no flag, read from `COMMANDS`. Board owns **group (of tags)**.
 - **external (of a command)**: whether it reaches outside the program's own: `Command::external`.

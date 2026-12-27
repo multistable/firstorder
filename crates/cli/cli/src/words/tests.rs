@@ -41,6 +41,13 @@ const ONE_AND_ALONE: Form = Form {
     either: None,
 };
 
+/// A form that takes nothing by place, and `--to` and `--token`, the first of which opens the second, each with its value.
+const ONE_OPENS_ANOTHER: Form = Form {
+    places: Places::These(&[]),
+    flags: &[Flag::valued("--to"), Flag::valued("--token")],
+    either: None,
+};
+
 /// The two flags of which [`REQUIRED_AND_EITHER`] takes one.
 const TARGET: Either = Either {
     name: "target",
@@ -308,6 +315,23 @@ fn each_reason_is_read_with_its_facts() {
     assert!(!outside.message("dev planted").contains("middle"));
 }
 
+/// A value in one word with a flag that another flag of the form opens is refused as the longer flag's, so that no part of the flag is taken for the value.
+///
+/// Scenario: a form that takes `--to` and `--token` reads `--token=secret`, and then `--to=secret`.
+///
+/// Expected behavior:
+/// - the first is refused as `--token` joined to its value, and the second as `--to`.
+#[test]
+fn a_joined_value_is_the_longest_flags_that_opens_the_word() {
+    let joined = |flag| Unread::Joined { flag, alone: false };
+
+    let longer = why(&ONE_OPENS_ANOTHER, &words("--token=secret"));
+    let shorter = why(&ONE_OPENS_ANOTHER, &words("--to=secret"));
+
+    assert_eq!(longer, Some(joined("--token")));
+    assert_eq!(shorter, Some(joined("--to")));
+}
+
 /// The closest guesses are those alike enough to what was given, best first, at most three, and those as alike keep their order.
 ///
 /// Scenario: `--bord` is set against `--body` and then `--board`; `abcde` against a guess two edits away and one three edits away, the bound at 0.6 on each side; and `aaaa` against itself and three guesses one edit away.
@@ -349,13 +373,13 @@ fn a_required_flag_is_read_where_given_and_refused_where_left_out() {
     assert_eq!(Value::Object(Unread::Missing("--kind").details()), details);
 }
 
-/// Of a form's pair of flags, a line gives one: either is read as the one given, and neither and both are refused naming the pair.
+/// Of the two flags of a form's either, a line gives one: each is read as the one given, and neither and both are refused naming the two.
 ///
 /// Scenario: the form that takes a card, `--kind` and one of `--card` and `--address` reads a line with `--address`, one with neither, and one with both.
 ///
 /// Expected behavior:
-/// - the first gives `--address`'s value as the other of the pair;
-/// - neither and both are each refused with their own reason, and the two flags, in the pair's order, under `flags`.
+/// - the first gives `--address`'s value as the other of the two;
+/// - neither and both are each refused with their own reason, and the two flags, in the either's order, under `flags`.
 #[test]
 fn of_a_pair_a_line_gives_one_and_never_neither_nor_both() {
     let other = words("ABC-1 --kind pull --address example/widgets#12");
