@@ -27,8 +27,8 @@ pub enum BranchFilter {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BranchPattern(String);
 
-/// Whether a push to a branch starts a workflow.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whether a push to a branch starts a workflow. In the order in which one answer gives way to another: of several starts of one workflow, the greatest of their answers is the workflow's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reach {
     /// It does not.
     NotReached,

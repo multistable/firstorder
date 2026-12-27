@@ -362,10 +362,11 @@ fn a_name_of_another_form_is_not_read() {
 
 /// Branches that a workflow names in a way that cannot be judged are said wherever something hangs on them, and are never taken for a filter that keeps the branch out.
 ///
-/// Scenario: a workflow whose job reads a secret, started by a push to branches that did not read; the same with a pull request starting it too, before the push and after it; and the same push starting a workflow with nothing to warn of.
+/// Scenario: a workflow whose job reads a secret, started by a push to branches that did not read; the same with a timer starting it too, before the push and after it; the same with a pull request in the timer's place; and the same push starting a workflow with nothing to warn of.
 ///
 /// Expected behavior:
 /// - the first gives no warning, and says that whether a branch starts it was not judged;
+/// - with the timer, whichever comes first, it is answered the same;
 /// - with the pull request, whichever comes first, the secret is warned of and nothing is left unjudged;
 /// - where nothing hangs on it, nothing is said.
 #[test]
@@ -380,10 +381,17 @@ fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
         Warning::SecretReached(secrets(&["DEPLOY_KEY"])),
     );
 
-    assert_eq!(
-        judged(workflow(std::slice::from_ref(&push), &reading)),
-        (Vec::new(), vec![unjudged(Unjudged::Branches)])
-    );
+    for starts in [
+        vec![push.clone()],
+        vec![Start::Other, push.clone()],
+        vec![push.clone(), Start::Other],
+    ] {
+        assert_eq!(
+            judged(workflow(&starts, &reading)),
+            (Vec::new(), vec![unjudged(Unjudged::Branches)]),
+            "{starts:?}"
+        );
+    }
     for starts in [[Start::Pull, push.clone()], [push.clone(), Start::Pull]] {
         assert_eq!(
             judged(workflow(&starts, &reading)),
