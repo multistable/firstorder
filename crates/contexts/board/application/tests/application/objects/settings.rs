@@ -56,6 +56,7 @@ async fn an_organisation_that_wrote_nothing_reads_the_programs_settings() {
 ///
 /// Expected behavior:
 /// - the spec is empty, then the two that were written, then the one, and each time the defaults are the others;
+/// - each time the generation is 1, since no write of the settings is taken;
 /// - the three etags are three.
 #[tokio::test]
 async fn the_settings_are_those_of_the_policy_kept_last() {
@@ -99,6 +100,11 @@ async fn the_settings_are_those_of_the_policy_kept_last() {
             ),
         ]
     );
+    let generations: Vec<&Value> = read_after
+        .iter()
+        .map(|object| &object["generation"])
+        .collect();
+    assert_eq!(generations, [1, 1, 1]);
     let etags: BTreeSet<&str> = read_after
         .iter()
         .map(|object| object["etag"].as_str().unwrap())
