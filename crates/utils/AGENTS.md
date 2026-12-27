@@ -1,6 +1,6 @@
 Helpers that decide nothing and know no part of the program. Each crate does one thing.
 
-The row `utils`: `pg/`, the plumbing of Postgres, in the package `firstorder-pg`, `objects/`, a store of objects, in the package `firstorder-objects`, `aws/`, what the program asks of AWS, in the package `firstorder-aws`, `postgres-server/`, a Postgres server on a person's own machine, in the package `firstorder-postgres-server`, and `sandbox/`, a program confined by the operating system, in the package `firstorder-sandbox`, each with a hub of its own, which states the rules, the words and the commands that it has, and joins the row's.
+Each crate of the row has a hub of its own, which states the rules, the words and the commands that it has, and joins the row's.
 
 ## Rules
 
