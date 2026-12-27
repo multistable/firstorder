@@ -125,7 +125,7 @@ pub(crate) fn bound(database: &Database, id: &OrganisationId) -> Bound {
 
 /// Returns `database` bound to the suite's organisation, whose store and units [`Stores::store`] and [`Stores::begin`] give: for a unit on a handle of the test's own.
 pub(crate) fn ours(database: &Database) -> Bound {
-    Bound::new(database.clone(), Key::read(ORGANISATION).unwrap())
+    bound(database, &ORGANISATION.parse().unwrap())
 }
 
 impl Stores for Empty {
