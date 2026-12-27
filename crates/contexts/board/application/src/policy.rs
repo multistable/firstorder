@@ -45,7 +45,7 @@ pub(crate) fn read_whole(kept: &KeptPolicy) -> Result<(PolicyNumber, Policy), Fa
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] for files that do not read as a policy; [`Failure::Corrupt`] where the last policy kept does not read; and [`Failure::Busy`] or [`Failure::Lost`] as anywhere. After a connection lost as the unit finishes, it is not known whether the files were kept: given again, they are kept once.
+/// [`Failure::Misused`] for files that do not read as a policy; [`Failure::Corrupt`] where the last policy kept does not read; [`Failure::Busy`] where a writer that took no lock kept the next policy first, and as anywhere; and [`Failure::Lost`] as anywhere. After a connection lost as the unit finishes, it is not known whether the files were kept: given again, they are kept once.
 pub async fn keep_policy_files<S: Store>(
     store: &S,
     files: &BTreeMap<String, String>,

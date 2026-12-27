@@ -10,7 +10,7 @@ use pg::{Failure as Postgres, Transaction};
 use wire::board::PolicyNumber;
 use wire::policy::Policy;
 
-use crate::failures::of;
+use crate::failures::{numbered, of};
 use crate::keys;
 use crate::lines::number;
 use crate::steps::{self, POLICY};
@@ -46,11 +46,11 @@ fn kept_under_the_lock(unit: &mut Transaction) -> Result<(), Postgres> {
 
 /// Keeps a policy of the organisation `org`, its files' texts each under its file's name, as the port's `keep_policy` says, and returns its number, which counts the organisation's own policies from 1.
 ///
-/// Its number is read in the statement that keeps it, under the policy's lock, so that no other unit keeps one of the same number.
+/// Its number is read in the statement that keeps it, under the policy's lock, so that no other unit that takes the lock keeps one of the same number.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] without the policy's lock, after a lock that comes after it, after the time was read, or where the files do not read as a policy; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] without the policy's lock, after a lock that comes after it, after the time was read, or where the files do not read as a policy; [`Failure::Busy`] where a writer that took no lock kept a policy of the number first, and as anywhere; [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep(
     mut unit: Transaction,
     org: &str,
@@ -75,7 +75,7 @@ pub(crate) async fn keep(
     )
     .fetch_one(unit.connection())
     .await
-    .map_err(|error| of(&error))?;
+    .map_err(|error| numbered(&error))?;
     let boards: BTreeSet<&str> = policy
         .boards
         .board

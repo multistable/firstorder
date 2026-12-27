@@ -11,7 +11,7 @@ use crate::suite::Stores;
 use crate::suite::given::{
     board, card, case, created, kept_policy, next_number, policy, sure, written,
 };
-use crate::{Failure, KeptObject, KeptPolicy, Store};
+use crate::{Busy, Failure, KeptObject, KeptPolicy, Store};
 
 pub use objects::{
     a_policy_and_an_object_are_read_at_one_moment,
@@ -115,7 +115,7 @@ pub async fn a_second_unit_that_locks_the_policy_waits_and_keeps_its_own_after_t
     let (_, last) = sure(store.policy(unit).await, "policy");
 
     let numbered = |kept: KeptPolicy| (kept.number.get().get(), kept.files);
-    assert_eq!(busy, Some(Failure::Busy));
+    assert_eq!(busy, Some(Failure::Busy(Busy::NotGiven)));
     assert_eq!(beside.map(numbered), Some((1, first.clone())));
     assert_eq!(
         with.map(|kept| (numbered(kept.policy), kept.object)),

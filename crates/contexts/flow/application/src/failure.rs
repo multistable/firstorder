@@ -28,7 +28,7 @@ impl Failure {
     pub const fn code(&self) -> &'static str {
         match self {
             Self::Board(failure) => match failure {
-                board_application::Failure::Busy => "board_busy",
+                board_application::Failure::Busy(_) => "board_busy",
                 board_application::Failure::Lost => "board_lost",
                 board_application::Failure::Raced => "board_raced",
                 board_application::Failure::Misused(_) => "board_misused",

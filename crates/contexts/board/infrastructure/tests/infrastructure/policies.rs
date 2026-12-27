@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's policies and what it keeps of their objects, held to their clauses of the port's suite, each on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds, and the clause of two organisations as the migrations' too, which no row rule binds; and what only Postgres shows of an object's row.
+//! The store's policies and what it keeps of their objects, held to their clauses of the port's suite, each on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds, and the clause of two organisations as the migrations' too, which no row rule binds; and what only Postgres shows: of a policy's number that a writer with no lock kept first, and of an object's row.
 
 use board_ports::suite::Stores;
-use board_ports::{Failure, Store, suite};
+use board_ports::{Busy, Failure, Store, suite};
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
 use wire::object::SettingsSpec;
+use wire::policy::default_policy;
 
 use crate::rule::refusal;
 
@@ -86,6 +87,53 @@ async fn an_organisations_policy_and_objects_wait_for_its_own_lock_alone_as_the_
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::an_organisations_policy_and_objects_wait_for_its_own_lock_alone(&empty).await;
     empty.remove().await.unwrap();
+}
+
+/// A policy's number that a writer with no lock kept first is `Busy` to the unit that holds the policy's lock, since the store's rows are sound and a new unit passes: it reads that writer's policy as the last, and keeps its own after it.
+///
+/// Scenario: a policy 1 is kept by hand. The tables' owner, in a transaction that takes no lock of the policy, keeps the policy 2; a unit of the store locks the policy, reads the last and keeps the next, and the owner finishes once that unit waits. Then a new unit does the same.
+///
+/// Expected behavior:
+/// - the first unit gets the lock, reads the policy 1 as the last, and is `Busy`, since the number was taken;
+/// - the new unit reads the policy 2 as the last, and keeps the policy 3.
+#[tokio::test]
+async fn a_policys_number_that_a_writer_with_no_lock_kept_first_is_busy() {
+    let empty = Empty::create().await.unwrap();
+    empty
+        .kept("INSERT INTO policies (org, number, files) VALUES ('test', 1, '{}')")
+        .await
+        .unwrap();
+    let store = empty.store();
+    let files = default_policy();
+    let next = async || {
+        let unit = store.lock_policy(store.begin().await?).await?;
+        let (unit, last) = store.policy(unit).await?;
+        let last = last.map(|kept| kept.number.get().get());
+        let kept = match store.keep_policy(unit, &files).await {
+            Ok((unit, number)) => store.finish(unit).await.map(|()| number.get().get()),
+            Err(failure) => Err(failure),
+        };
+        Ok::<_, Failure>((last, kept))
+    };
+
+    let mut owner = empty.database().begin().await.unwrap();
+    sqlx::raw_sql("INSERT INTO policies (org, number, files) VALUES ('test', 2, '{}')")
+        .execute(owner.connection())
+        .await
+        .unwrap();
+    let (beaten, finished) = empty
+        .both(next(), async {
+            empty.waiting().await;
+            owner.finish().await
+        })
+        .await;
+    finished.unwrap();
+    let again = next().await;
+    empty.remove().await.unwrap();
+
+    let taken = Failure::Busy(Busy::NumberTaken);
+    assert_eq!(beaten, Ok((Some(1), Err(taken))));
+    assert_eq!(again, Ok((Some(2), Ok(3))));
 }
 
 /// The last policy and what is kept of an object are read by one statement: a read that waits while a unit keeps both answers both as that unit left them, whichever of the two tables it waits for. Two statements would read the table that is free as it was before the unit, and the other as the unit left it.

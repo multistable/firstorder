@@ -19,7 +19,7 @@ pub mod suite;
 pub use cell::Cell;
 pub use chained::{Chained, LineAsKept};
 pub use facts::{Facts, Wanted};
-pub use failure::Failure;
+pub use failure::{Busy, Failure};
 pub use inbox::{Arrival, ArrivalKind, ArrivalNumber, Inbox, KeptArrival, TraceContext};
 pub use lines::{Fed, Followed, Line, Read, Replay};
 pub use objects::{KeptObject, PolicyAndObject};

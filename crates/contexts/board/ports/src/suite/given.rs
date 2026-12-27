@@ -33,7 +33,7 @@ pub(super) fn sure<T, E: Debug>(result: Result<T, E>, what: &str) -> T {
 /// Returns the case of `failure`, where there is one, by its name, so that a clause compares a failure whatever sentence it holds.
 pub(super) fn case(failure: Option<&Failure>) -> Option<&'static str> {
     failure.map(|failure| match failure {
-        Failure::Busy => "Busy",
+        Failure::Busy(_) => "Busy",
         Failure::Lost => "Lost",
         Failure::Raced => "Raced",
         Failure::Misused(_) => "Misused",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The refusals of the commands that open the database: why it could not be opened, why its stores did not do what they were asked, and the refusal `away`, each with what a caller does about it. Every other refusal is made by the makers of [`Refused`].
 
-use board_application::{Failure, access_failed};
+use board_application::{Busy, Failure, access_failed};
 use board_infrastructure::NotMigrated;
 use cli::Refused;
 use pg::Address;
@@ -46,7 +46,7 @@ pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) 
     unopened.told([database])
 }
 
-/// Reads why the board's store did not do for `command` what `doing` names, as its migrations, the policy's keeping or the first token's: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, or a policy kept that does not read; and a card's id that another unit kept first, which none of these meets, since none creates a card.
+/// Reads why the board's store did not do for `command` what `doing` names, as its migrations, the policy's keeping or the first token's: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; a policy's number that another writer kept first, `busy` too, since a new start reads what that writer kept; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, or a policy kept that does not read; and a card's id that another unit kept first, which none of these meets, since none creates a card.
 pub(crate) fn unstored(
     failure: Failure,
     address: &Address,
@@ -54,12 +54,19 @@ pub(crate) fn unstored(
     command: &str,
 ) -> Box<Refused> {
     let unstored = match failure {
-        Failure::Busy => Refused::new(
+        Failure::Busy(Busy::NotGiven) => Refused::new(
             Code::Busy,
             &format!(
                 "{doing} on the database at `{address}` waited past their bound for a lock, which another program holds, or for a connection."
             ),
             &format!("Run `{command}` again once the other program lets the lock go."),
+        ),
+        Failure::Busy(Busy::NumberTaken) => Refused::new(
+            Code::Busy,
+            &format!(
+                "{doing} on the database at `{address}` kept nothing: another writer kept a policy first, under the number that this one was to take."
+            ),
+            &format!("Run `{command}` again: it then reads the policy that the other writer kept."),
         ),
         Failure::Lost => away(address, command),
         Failure::Raced => Refused::bug(&format!(
@@ -111,7 +118,7 @@ pub(crate) fn unflowed(
     command: &str,
 ) -> Box<Refused> {
     let read = match failure {
-        flow_ports::Failure::Busy => Failure::Busy,
+        flow_ports::Failure::Busy => Failure::Busy(Busy::NotGiven),
         flow_ports::Failure::Lost => Failure::Lost,
         flow_ports::Failure::Superseded => {
             Failure::Misused("A unit of the flow was fenced for a lease that another claimed.")

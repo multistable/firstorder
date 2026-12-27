@@ -160,7 +160,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], after a lock that comes after it, after the time was read, or for files that do not read as a policy; and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], after a lock that comes after it, after the time was read, or for files that do not read as a policy; [`Failure::Busy`] where a writer that took no lock kept a policy of the number first, and as anywhere; and [`Failure::Lost`] as anywhere.
     fn keep_policy(
         &self,
         unit: Self::Unit,
