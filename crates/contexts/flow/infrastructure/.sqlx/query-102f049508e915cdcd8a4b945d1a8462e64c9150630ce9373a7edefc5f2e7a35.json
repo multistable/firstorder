@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT turn FROM attempts WHERE org = $1 AND card = $2 ORDER BY turn FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "turn",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "attempts",
+            "name": "turn"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "102f049508e915cdcd8a4b945d1a8462e64c9150630ce9373a7edefc5f2e7a35"
+}

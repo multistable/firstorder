@@ -22,13 +22,13 @@ pub enum Attempt {
     Leaving,
 }
 
-/// An attempt, as the store keeps it from its offer until it is withdrawn (of an offer) or known to be gone.
+/// An attempt, as the store keeps it from its offer until it is withdrawn (of an offer) or known to be gone. No call of the store removes a claimed attempt that is known to be gone yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeptAttempt {
     /// The attempt, by its card, its turn and its number.
     pub attempt: AttemptRef,
     /// Where it is, as far as the store tells: a claimed attempt that was heard to run reads as [`Attempt::Claimed`], since the log says that, and the store does not.
-    pub place: Attempt,
+    pub is: Attempt,
     /// Since when it is stopped. None where no stop asked it to go: a leaving attempt with none is leaving since its claim lapsed.
     pub stopped: Option<Time>,
 }

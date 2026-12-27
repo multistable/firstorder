@@ -14,6 +14,9 @@ use crate::columns::{time, written};
 use crate::failures::of;
 use crate::steps::{ATTEMPTS, fenced};
 
+/// How often `lock_attempts` reads a card's attempts at most. It answers once two reads in a row name the same, so the third is the last that may.
+const READS: u8 = 3;
+
 /// The flow's store of the attempts of an organisation's turns on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to. Every statement names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows.
 pub struct PostgresAttempts {
     /// The database, bound to the store's organisation by its id as its key.
@@ -61,36 +64,27 @@ impl Attempts for PostgresAttempts {
                     "The lock of a card's attempts came after a lock or a time that comes after it.",
                 )
             })?;
-        let rows = sqlx::query!(
-            r#"SELECT turn, attempt, runner IS NOT NULL AS "claimed!", lapsed_at IS NOT NULL AS "lapsed!",
-                (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped
-            FROM attempts WHERE org = $1 AND card = $2 ORDER BY turn FOR UPDATE"#,
-            org,
-            card.as_uuid()
-        )
-        .fetch_all(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
-        let mut kept = Vec::new();
-        for row in rows {
-            let place = if !row.claimed {
-                Attempt::Offered
-            } else if row.lapsed || row.stopped.is_some() {
-                Attempt::Leaving
-            } else {
-                Attempt::Claimed
-            };
-            kept.push(KeptAttempt {
-                attempt: AttemptRef {
-                    card,
-                    turn: TurnNumber::new(number(card, row.turn)?),
-                    attempt: AttemptNumber::new(number(card, row.attempt)?),
-                },
-                place,
-                stopped: row.stopped.map(time).transpose()?,
-            });
+        let mut before = None;
+        for _ in 0..READS {
+            sqlx::query_scalar!(
+                "SELECT turn FROM attempts WHERE org = $1 AND card = $2 ORDER BY turn FOR UPDATE",
+                org,
+                card.as_uuid()
+            )
+            .fetch_all(unit.connection())
+            .await
+            .map_err(|error| of(&error))?;
+            // The attempts are read in a statement after the lock's, so that a unit that waited
+            // for the lock reads the attempts that the unit before it kept. One that it offered
+            // is not locked yet, so the unit locks and reads again.
+            let kept = of_card(&mut unit, org, card).await?;
+            let named: Vec<_> = kept.iter().map(|kept| kept.attempt).collect();
+            if before.as_ref() == Some(&named) {
+                return Ok((unit, kept));
+            }
+            before = Some(named);
         }
-        Ok((unit, kept))
+        Err(Failure::Busy)
     }
 
     async fn keep_offer(
@@ -202,6 +196,48 @@ impl Attempts for PostgresAttempts {
         }
         Ok(unit)
     }
+}
+
+/// Reads the attempts of `card` that the organisation `org` keeps, by their turn, and locks none.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn of_card(
+    unit: &mut Transaction,
+    org: &str,
+    card: CardId,
+) -> Result<Vec<KeptAttempt>, Failure> {
+    let rows = sqlx::query!(
+        r#"SELECT turn, attempt, runner IS NOT NULL AS "claimed!", lapsed_at IS NOT NULL AS "lapsed!",
+            (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped
+        FROM attempts WHERE org = $1 AND card = $2 ORDER BY turn"#,
+        org,
+        card.as_uuid()
+    )
+    .fetch_all(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    let mut kept = Vec::new();
+    for row in rows {
+        let is = if !row.claimed {
+            Attempt::Offered
+        } else if row.lapsed || row.stopped.is_some() {
+            Attempt::Leaving
+        } else {
+            Attempt::Claimed
+        };
+        kept.push(KeptAttempt {
+            attempt: AttemptRef {
+                card,
+                turn: TurnNumber::new(number(card, row.turn)?),
+                attempt: AttemptNumber::new(number(card, row.attempt)?),
+            },
+            is,
+            stopped: row.stopped.map(time).transpose()?,
+        });
+    }
+    Ok(kept)
 }
 
 /// Answers whether `unit` has locked the attempts of `card`, and [`Failure::Misused`] with `misused` where it has not.

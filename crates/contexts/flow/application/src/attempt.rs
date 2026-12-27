@@ -14,13 +14,13 @@ use crate::Failure;
 pub enum Offering<U> {
     /// The attempt is offered, once the unit is kept.
     Offered(U),
-    /// An attempt of that turn stands, offered, claimed or leaving, which stays as it was: the next is offered only once it is gone.
+    /// An attempt of that turn stands, offered, claimed or leaving, which stays as it was: the next is offered only once it is there no more.
     Stands,
 }
 
-/// What [`stop`] did, with its unit, `U`.
+/// What [`stop`] made of an attempt, with its unit, `U`.
 #[derive(Debug)]
-pub enum Stopping<U> {
+pub enum AfterStop<U> {
     /// No pool had claimed the attempt: it is withdrawn (of an offer), once the unit is kept, and nothing of it is left. Nothing ran, so the caller ends its turn from this answer: no call of a pool will say that it is gone.
     Withdrawn(U),
     /// A pool claimed the attempt, which is asked to go since this time, once the unit is kept, and stands until it is known to be gone.
@@ -56,22 +56,22 @@ pub async fn stop<B: Store, A: Attempts<Unit = B::Unit>>(
     attempts: &A,
     unit: B::Unit,
     kept: &KeptAttempt,
-) -> Result<Stopping<B::Unit>, Failure> {
+) -> Result<AfterStop<B::Unit>, Failure> {
     let (card, turn) = (kept.attempt.card, kept.attempt.turn);
-    if kept.place.stopped() == Afterwards::Withdrawn {
+    if kept.is.stopped() == Afterwards::Withdrawn {
         let unit = attempts
             .remove_offer(unit, card, turn)
             .await
             .map_err(Failure::Flow)?;
-        return Ok(Stopping::Withdrawn(unit));
+        return Ok(AfterStop::Withdrawn(unit));
     }
     if let Some(since) = kept.stopped {
-        return Ok(Stopping::Leaving(unit, since));
+        return Ok(AfterStop::Leaving(unit, since));
     }
     let (unit, since) = now(board, unit).await.map_err(Failure::Board)?;
     let unit = attempts
         .keep_stopped(unit, card, turn, since)
         .await
         .map_err(Failure::Flow)?;
-    Ok(Stopping::Leaving(unit, since))
+    Ok(AfterStop::Leaving(unit, since))
 }

@@ -13,7 +13,7 @@ use crate::Failure;
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit of the attempts' side that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_THE_ATTEMPTS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit keeps and reads the attempts of its own organisation's turns alone.";
 
-/// The flow's store of the attempts of one organisation's turns, as the engine writes them: one attempt of a turn at most, from its offer until it is withdrawn (of an offer) or known to be gone, with the work order that a claim is to hand. It keeps and reads no other organisation's: one card's id, and its turn's number, may name an attempt in each of two organisations.
+/// The flow's store of the attempts of one organisation's turns, as the engine writes them: one attempt of a turn at most, from its offer until it is withdrawn (of an offer) or known to be gone, with the work order that a claim is to hand. No call removes a claimed attempt that is known to be gone yet: until one does, it stands. It keeps and reads no other organisation's: one card's id, and its turn's number, may name an attempt in each of two organisations.
 ///
 /// Its caller writes in a unit of the board's store of the same organisation, which this store names as its own [`Attempts::Unit`], as [`Store`](crate::Store) does. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
@@ -24,11 +24,11 @@ pub trait Attempts: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
     type Unit: Send;
 
-    /// Locks each attempt that the store keeps of `card` until the unit ends, and returns them, by their turn, read after the lock. None where it keeps none, and then nothing is locked: the caller holds the card's own lock, under which alone an attempt of it is offered.
+    /// Locks each attempt that the store keeps of `card` until the unit ends, and returns them, by their turn. A unit that waited for the lock reads what the unit before it kept, an attempt that it offered among it, and holds each that it returns: the store locks and reads again until two reads in a row name the same attempts. None where it keeps none, and then nothing is locked: the caller holds the card's own lock, under which alone an attempt of it is offered, and where two units offer one attempt even so, [`Attempts::keep_offer`] answers the second that one stands.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after the lock of the attempts of a card of a greater id, or after any lock or time that comes after the attempts'; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] after the lock of the attempts of a card of a greater id, or after any lock or time that comes after the attempts'; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] where a third read still names other attempts than the one before it; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn lock_attempts(
         &self,
         unit: Self::Unit,

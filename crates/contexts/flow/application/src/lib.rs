@@ -18,7 +18,7 @@ mod pool;
 mod working;
 
 pub use advance::{Advanced, Unable, advance};
-pub use attempt::{Offering, Stopping, offer, stop};
+pub use attempt::{AfterStop, Offering, offer, stop};
 pub use due::cards_due;
 pub use engine::{CellParts, Engine, EngineParts, InOrganisation, Organisations};
 pub use failing::{Failing, keep_failure};

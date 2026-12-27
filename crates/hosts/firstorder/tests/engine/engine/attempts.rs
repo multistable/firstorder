@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use board_ports::Store as _;
 use flow_application::{
-    Attempt, Attempts, KeptAttempt, LeaseNumber, Offering, Stopping, Store as _, offer, stop,
+    AfterStop, Attempt, Attempts, KeptAttempt, LeaseNumber, Offering, Store as _, offer, stop,
 };
 use flow_infrastructure::PostgresAttempts;
 use flow_ports::Failure;
@@ -113,12 +113,12 @@ async fn stopped(
         .await
         .unwrap()
     {
-        Stopping::Withdrawn(unit) => (unit, None),
-        Stopping::Leaving(unit, since) => (unit, Some(since)),
+        AfterStop::Withdrawn(unit) => (unit, None),
+        AfterStop::Leaving(unit, since) => (unit, Some(since)),
     };
     board.finish(unit).await.unwrap();
     let (_, after) = ready(both, seconds, lease).await;
-    let after = after.iter().map(|kept| (kept.place, kept.stopped));
+    let after = after.iter().map(|kept| (kept.is, kept.stopped));
     (since, after.collect())
 }
 
@@ -131,7 +131,7 @@ async fn stopped(
 /// - the store is given 2 s, 3 s and 5 s;
 /// - the card has the attempt 2 alone at the end, offered.
 #[tokio::test]
-async fn an_attempt_is_offered_at_its_units_time_once_the_one_before_is_gone() {
+async fn an_attempt_is_offered_at_its_units_time_once_the_one_before_is_there_no_more() {
     let both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     let noted = Noted {
@@ -153,7 +153,7 @@ async fn an_attempt_is_offered_at_its_units_time_once_the_one_before_is_gone() {
     assert_eq!(noted.times.into_inner().unwrap(), [at(2), at(3), at(5)]);
     let stands: Vec<_> = kept
         .iter()
-        .map(|kept| (kept.attempt.attempt, kept.place))
+        .map(|kept| (kept.attempt.attempt, kept.is))
         .collect();
     assert_eq!(stands, [(next.attempt, Attempt::Offered)]);
 }

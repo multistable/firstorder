@@ -45,7 +45,7 @@ pub async fn one_turn_has_an_attempt_in_each_of_two_organisations_apart<S: Store
             let kept = attempts_in(stores, id, card(1)).await;
             let said = kept.iter().map(|kept| {
                 let numbers = (kept.attempt.turn, kept.attempt.attempt.get().get());
-                (numbers, kept.place, kept.stopped)
+                (numbers, kept.is, kept.stopped)
             });
             read.push(said.collect::<Vec<_>>());
         }
@@ -113,7 +113,7 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
     let mut read = Vec::new();
     for id in [&acme, &beta] {
         let kept = attempts_in(stores, id, card(1)).await;
-        read.push(kept.iter().map(|kept| kept.place).collect::<Vec<_>>());
+        read.push(kept.iter().map(|kept| kept.is).collect::<Vec<_>>());
     }
 
     let refused = Some(Failure::Misused(NOT_THE_ATTEMPTS_ORGANISATIONS));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, and a second unit waits for the lock of a card's attempts.
+//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, and a second unit waits for the lock of a card's attempts, and holds those that it then reads.
 
 use flow_domain::{Attempt, KeptAttempt};
 use wire::Time;
@@ -11,8 +11,8 @@ use crate::suite::given::{
 };
 use crate::{Attempts, Store};
 
-/// Returns the attempt that `order(card, turn, attempt)` names, at `place`, stopped since `stopped`.
-fn kept(names: (u8, u32, u32), place: Attempt, stopped: Option<Time>) -> KeptAttempt {
+/// Returns the attempt that `order(card, turn, attempt)` names, which is as `is` says, stopped since `stopped`.
+fn kept(names: (u8, u32, u32), is: Attempt, stopped: Option<Time>) -> KeptAttempt {
     let order = order(ORGANISATION, names.0, names.1, names.2);
     KeptAttempt {
         attempt: AttemptRef {
@@ -20,17 +20,17 @@ fn kept(names: (u8, u32, u32), place: Attempt, stopped: Option<Time>) -> KeptAtt
             turn: order.turn,
             attempt: order.attempt,
         },
-        place,
+        is,
         stopped,
     }
 }
 
 /// A turn has one attempt at a time: a next one is kept only once the one before is removed, whatever its number, beside the attempts of the card's other turns and of other cards; and a unit dropped keeps and removes none.
 ///
-/// Scenario: units at 1 s keep as offered the attempt 1 of the card 1's turn 1, then the attempt 2 of that turn, then the attempt 1 of the card's turn 2, which is the greatest number that a turn has, and then the attempt 1 of the card 2's turn 1. A unit at 2 s keeps an attempt of the card 3 and is dropped, and another removes that of the card 1's turn 1 and is dropped. The attempts of each card are read. Then a unit at 3 s removes the attempt of the card 1's turn 1, the attempts of the cards 1 and 2 are read, and the attempt 2 of that turn is kept.
+/// Scenario: units at 1 s keep as offered the attempt 1 of the card 1's turn 1, then the same again, then the attempt 2 of that turn, then the attempt 1 of the card's turn 4294967295, which is the greatest number that a turn has, and then the attempt 1 of the card 2's turn 1. A unit at 2 s keeps an attempt of the card 3 and is dropped, and another removes that of the card 1's turn 1 and is dropped. The attempts of each card are read. Then a unit at 3 s removes the attempt of the card 1's turn 1, the attempts of the cards 1 and 2 are read, and the attempt 2 of that turn is kept.
 ///
 /// Expected behavior:
-/// - the attempt 2 is answered as none while the attempt 1 stands, and kept once it is removed; each other is kept;
+/// - the attempt 1 again and the attempt 2 are each answered as none while the attempt 1 stands, and the attempt 2 is kept once it is removed; each other is kept;
 /// - each card's attempts read as offered, by their turn, the card 1's first as its attempt 1; and the card 3 has none;
 /// - once it is removed, the card 1 has the attempt of its other turn alone, until the attempt 2 is kept, and the card 2 has its own still.
 ///
@@ -44,7 +44,7 @@ pub async fn a_turn_has_one_attempt_at_a_time<S: Stores>(stores: &S) {
     let last = u32::MAX;
 
     let mut made = Vec::new();
-    for (card, turn, attempt) in [(1, 1, 1), (1, 1, 2), (1, last, 1), (2, 1, 1)] {
+    for (card, turn, attempt) in [(1, 1, 1), (1, 1, 1), (1, 1, 2), (1, last, 1), (2, 1, 1)] {
         let order = order(ORGANISATION, card, turn, attempt);
         made.push(offer(stores, &ours, number, at(1, 0), &order).await);
     }
@@ -74,7 +74,7 @@ pub async fn a_turn_has_one_attempt_at_a_time<S: Stores>(stores: &S) {
     read.push(attempts_in(stores, &ours, card(1)).await);
 
     let offered = |names| kept(names, Attempt::Offered, None);
-    assert_eq!(made, [true, false, true, true, true]);
+    assert_eq!(made, [true, false, false, true, true, true]);
     assert_eq!(
         read,
         [
@@ -90,11 +90,12 @@ pub async fn a_turn_has_one_attempt_at_a_time<S: Stores>(stores: &S) {
 
 /// A claimed attempt that is stopped stands, leaving, and says since when, to the microsecond, and no attempt of another turn of the card, or of another card's, is stopped with it; the next attempt of its turn is not kept beside it.
 ///
-/// Scenario: the attempts of the card 1's turns 1 and 2 and of the card 2's turn 1 are kept as offered at 1 s, and a pool claims all three. A unit at 2 s and 7 µs stops that of the card 1's turn 1. The card 1's attempts are read before, and both cards' after. Last, the attempt 2 of the card 1's turn 1 is kept at 3 s, and that of its turn 2.
+/// Scenario: the attempts of the card 1's turns 1 and 2 and of the card 2's turn 1 are kept as offered at 1 s, and a pool claims all three. A unit at 2 s and 7 µs stops that of the card 1's turn 1. The card 1's attempts are read before, and both cards' after. A unit at 3 s stops that of the card 1's turn 1 again, and the card 1's are read. Last, the attempt 2 of the card 1's turn 1 is kept at 4 s, and that of its turn 2.
 ///
 /// Expected behavior:
 /// - the card 1's read as claimed at first, and stopped at no time;
 /// - after it, that of its turn 1 is leaving, stopped since 2 s and 7 µs, and that of its turn 2 and the card 2's are claimed still, and stopped at no time;
+/// - after the second stop, that of its turn 1 is stopped since 3 s, and that of its turn 2 is as it was;
 /// - each attempt 2 is answered as none.
 ///
 /// # Panics
@@ -110,36 +111,44 @@ pub async fn a_stopped_attempt_stands_and_says_since_when<S: Stores>(stores: &S)
     }
 
     let before = attempts_in(stores, &ours, card(1)).await;
-    let unit = ready(stores, &ours, at(2, 7), number, card(1)).await;
-    let stopped = stores
-        .attempts()
-        .keep_stopped(unit, card(1), turn(1), at(2, 7))
-        .await;
-    stores.finish(sure(stopped, "keep_stopped")).await;
-    let after = attempts_in(stores, &ours, card(1)).await;
+    let mut after = Vec::new();
+    for since in [at(2, 7), at(3, 0)] {
+        let unit = ready(stores, &ours, since, number, card(1)).await;
+        let stopped = stores
+            .attempts()
+            .keep_stopped(unit, card(1), turn(1), since)
+            .await;
+        stores.finish(sure(stopped, "keep_stopped")).await;
+        after.push(attempts_in(stores, &ours, card(1)).await);
+    }
     let beside = attempts_in(stores, &ours, card(2)).await;
     let mut next = Vec::new();
     for n in [1, 2] {
         let order = order(ORGANISATION, 1, n, 2);
-        next.push(offer(stores, &ours, number, at(3, 0), &order).await);
+        next.push(offer(stores, &ours, number, at(4, 0), &order).await);
     }
 
     let claimed = |c, n| kept((c, n, 1), Attempt::Claimed, None);
     assert_eq!(before, [claimed(1, 1), claimed(1, 2)]);
-    let leaving = kept((1, 1, 1), Attempt::Leaving, Some(at(2, 7)));
-    assert_eq!(after, [leaving, claimed(1, 2)]);
+    let leaving = |since| kept((1, 1, 1), Attempt::Leaving, Some(since));
+    assert_eq!(
+        after,
+        [at(2, 7), at(3, 0)].map(|since| vec![leaving(since), claimed(1, 2)])
+    );
     assert_eq!(beside, [claimed(2, 1)]);
     assert_eq!(next, [false, false]);
 }
 
-/// A unit that locks a card's attempts that another holds waits until the other ends, though the other has written nothing, and then reads what it kept; and it does not wait for a unit that holds another card's.
+/// A unit that locks a card's attempts that another holds waits until the other ends, though the other has written nothing, and then reads what it kept, an attempt that it offered in the place of the one that it removed among it, and holds what it reads; and it does not wait for a unit that holds another card's.
 ///
-/// Scenario: the attempts of the card 1's and the card 2's turn 1 are kept as offered. A unit locks the card 1's attempts, and writes nothing; a unit locks the card 2's, and reads them; a third is asked to lock the card 1's, and once it waits, the first is fenced, removes the attempt and is kept.
+/// Scenario: the attempts of the card 1's and the card 2's turn 1 are kept as offered. A unit locks the card 1's attempts, and writes nothing; a unit locks the card 2's, and reads them; a third is asked to lock the card 1's, and once it waits, the first is fenced, removes the attempt and is kept. Then a unit locks the card 2's attempts; another is asked to lock them, and once it waits, the first is fenced, removes the attempt 1, keeps the attempt 2 of the turn as offered and is kept. While the unit that waited is open, a last one is asked to lock the card 2's, and once it waits, the one before it ends.
 ///
 /// Expected behavior:
 /// - the unit of the card 2 reads its attempt, while the first holds the card 1's;
 /// - the third waits, which the store's tests see, for the first's lock alone;
-/// - it then reads that the card 1 has no attempt.
+/// - it then reads that the card 1 has no attempt;
+/// - the unit that waited for the card 2's reads the attempt 2, alone, as offered;
+/// - the last waits for that unit, which so holds the attempt 2 locked, and then reads the same.
 ///
 /// # Panics
 ///
@@ -169,4 +178,33 @@ pub async fn a_second_unit_waits_for_the_lock_of_a_cards_attempts<S: Stores>(sto
 
     assert_eq!(beside, [kept((2, 1, 1), Attempt::Offered, None)]);
     assert_eq!(read, []);
+
+    let unit = stores.begin(at(4, 0)).await;
+    let (holding, _) = sure(attempts.lock_attempts(unit, card(2)).await, "lock_attempts");
+    let second = stores.begin(at(5, 0)).await;
+    let next = order(ORGANISATION, 2, 1, 2);
+    let (locked, ()) = stores
+        .both(other.lock_attempts(second, card(2)), async {
+            stores.waiting().await;
+            let unit = sure(stores.store().fence(holding, number).await, "fence");
+            let removed = attempts.remove_offer(unit, card(2), turn(1)).await;
+            let unit = sure(removed, "remove_offer");
+            let offered = attempts.keep_offer(unit, &next, at(4, 0)).await;
+            let unit = sure(offered, "keep_offer").ok_or("kept already");
+            stores.finish(sure(unit, "keep_offer")).await;
+        })
+        .await;
+    let (waited, read) = sure(locked, "lock_attempts");
+    let offered = [kept((2, 1, 2), Attempt::Offered, None)];
+    assert_eq!(read, offered);
+
+    let last = stores.begin(at(6, 0)).await;
+    let (locked, ()) = stores
+        .both(attempts.lock_attempts(last, card(2)), async {
+            stores.waiting().await;
+            stores.finish(waited).await;
+        })
+        .await;
+    let (_, read) = sure(locked, "lock_attempts");
+    assert_eq!(read, offered);
 }

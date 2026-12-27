@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine is designed to offer an attempt and to stop one; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, and those that do not read.
+//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine is designed to offer an attempt and to stop one; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, and how often a lock reads them at most.
 
 use flow_domain::Attempt;
 use flow_ports::suite::{self, Stores, at, card};
 use flow_ports::{Attempts, Cell, Failure, Store};
+use pg::Transaction;
+use wire::board::CardId;
 use wire::flow::WorkOrder;
 
 use crate::empty::{DatabaseRole, Empty, code};
@@ -34,7 +36,7 @@ async fn a_stopped_attempt_stands_and_says_since_when() {
     empty.remove().await.unwrap();
 }
 
-/// A unit that locks a card's attempts that another holds waits until the other ends, then reads what it kept; and it does not wait for a unit that holds another card's.
+/// A unit that locks a card's attempts that another holds waits until the other ends, then reads what it kept, and holds what it reads; and it does not wait for a unit that holds another card's.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role.
 ///
@@ -235,7 +237,7 @@ async fn an_attempts_row_that_does_not_read_is_corrupt() {
     for n in 1..=5 {
         let unit = empty.begin(at(0, 0)).await;
         let locked = empty.attempts().lock_attempts(unit, card(n)).await;
-        read.push(locked.map(|(_, kept)| (kept[0].place, kept[0].stopped)));
+        read.push(locked.map(|(_, kept)| (kept[0].is, kept[0].stopped)));
     }
     empty.remove().await.unwrap();
 
@@ -258,6 +260,84 @@ async fn an_attempts_row_that_does_not_read_is_corrupt() {
             ),
         ]
     );
+}
+
+/// A lock of a card's attempts whose every read names other attempts than the one before is busy after its third read, and one whose third read names the same as its second answers it.
+///
+/// Scenario: the attempts 1 of a card's turns 1 and 2 are made by hand. The store's unit is asked to lock them, while transactions of the test's own hold a turn's attempt each, one after another, the turns 1, 2, 1 and 2: once the unit waits for one, the next takes its turn's attempt, and the one waited for removes its own, makes the next attempt of its turn and is kept. The same is done of another card, with a fifth that holds the turn 1's.
+///
+/// Expected behavior:
+/// - with four, the first read finds the attempts 2, and the second and the third the attempts 3, which the unit answers;
+/// - with five, the third finds the attempt 4 of the turn 1, and the unit is `Busy`.
+#[tokio::test]
+async fn a_lock_whose_attempts_change_at_each_read_is_busy_after_the_third() {
+    let empty = Empty::create().await.unwrap();
+    let mut answered = Vec::new();
+    for (n, turns) in [(1, [1, 2, 1, 2].as_slice()), (2, &[1, 2, 1, 2, 1])] {
+        let mut making = empty.database().begin().await.unwrap();
+        for turn in [1, 2] {
+            made(&mut making, card(n), turn, 1).await;
+        }
+        making.finish().await.unwrap();
+        let attempts = empty.attempts();
+        let unit = empty.begin(at(0, 0)).await;
+        let mut held = holding(&empty, card(n), 1).await;
+        let (locked, ()) = empty
+            .both(attempts.lock_attempts(unit, card(n)), async {
+                for (place, turn) in turns.iter().enumerate() {
+                    empty.waiting().await;
+                    let next = match turns.get(place + 1) {
+                        Some(next) => Some(holding(&empty, card(n), *next).await),
+                        None => None,
+                    };
+                    let (mut unit, attempt) = held;
+                    made(&mut unit, card(n), *turn, attempt + 1).await;
+                    unit.finish().await.unwrap();
+                    let Some(next) = next else { return };
+                    held = next;
+                }
+            })
+            .await;
+        answered.push(locked.map(|(_, kept)| {
+            let numbers = kept.iter().map(|kept| kept.attempt);
+            let numbers = numbers.map(|one| (one.turn.get().get(), one.attempt.get().get()));
+            numbers.collect::<Vec<_>>()
+        }));
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(answered, [Ok(vec![(1, 3), (2, 3)]), Err(Failure::Busy)]);
+}
+
+/// Begins a transaction of the test's own, as the migrations' database role, that holds the attempt of the turn `turn` of `card` locked, and returns it with the attempt's number.
+async fn holding(empty: &Empty, card: CardId, turn: i64) -> (Transaction, i64) {
+    let mut unit = empty.database().begin().await.unwrap();
+    let attempt = sqlx::query_scalar(
+        "SELECT attempt FROM attempts WHERE org = 'acme' AND card = $1 AND turn = $2 FOR UPDATE",
+    )
+    .bind(card.as_uuid())
+    .bind(turn)
+    .fetch_one(unit.connection())
+    .await
+    .unwrap();
+    (unit, attempt)
+}
+
+/// Makes by hand, in `unit`, the attempt `attempt` of the turn `turn` of `card` as offered, in the place of the turn's attempt, where it has one.
+async fn made(unit: &mut Transaction, card: CardId, turn: i64, attempt: i64) {
+    for statement in [
+        "DELETE FROM attempts WHERE org = 'acme' AND card = $1 AND turn = $2 AND attempt < $3",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+        VALUES ('acme', $1, $2, $3, 'build', 'main', '{}', now())",
+    ] {
+        sqlx::query(statement)
+            .bind(card.as_uuid())
+            .bind(turn)
+            .bind(attempt)
+            .execute(unit.connection())
+            .await
+            .unwrap();
+    }
 }
 
 /// Returns what `statement`, the test's own, reads: one text a row, as the migrations' database role, which no row rule binds.
