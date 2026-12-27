@@ -3,6 +3,7 @@
 // stands over the page (14).
 import { type Held, PEOPLE, PIECES } from "../content.ts";
 import { type Board, esc, everywhere, idsHeld, named, PHONE, section, zone } from "../html.ts";
+import { closedCounts } from "../record.ts";
 import { emptyNow } from "./ask.ts";
 import {
   barNow,
@@ -43,7 +44,7 @@ export function frameBoard(): Board {
       ),
       named(
         "a press as quiet link text, each in a line of its own: and N more, all of a list, what landed",
-        `${quietLink("and 3 more", "more", false)}${quietLink("All 6\u00A0projects", "page-projects")}${quietLink("18 landed", "delivered")}`,
+        `${quietLink("and 3 more", "more", false)}${quietLink("All 6\u00A0projects", "page-projects")}${quietLink(`${closedCounts().done} landed`, "delivered")}`,
       ),
       named(
         phone ? "More on a phone: link text" : "More at a desk: the kit's quiet button",

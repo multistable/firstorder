@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 import { PEOPLE, PIECES, type PlanKey, PLANS } from "../src/draw/content.ts";
+import { facts } from "../src/draw/first/said.ts";
 import { closedCounts, RECORD, recordLength } from "../src/draw/record.ts";
 import { GLYPHS, SETS } from "../src/draw/marks.ts";
 import {
@@ -19,6 +20,7 @@ import {
   alone,
   crowded,
   frames,
+  landings,
   miscounted,
   mistitled,
   slowest,
@@ -57,6 +59,20 @@ function closes(clock: string, by: string, state: string): string {
 /** Returns a line of what closed as a project's Delivered draws it, OR-117's: how it closed, and by whom. */
 function delivered(how: string, by: string): string {
   return `<div class="k-outcome-line"><span class="k-outcome-what">${how}<span class="k-mono-key">OR-117</span></span><span class="k-outcome-meta"><span class="k-text-s">by ${by}</span><span class="k-outcome-when">23 Dec 11:20</span></span></div>`;
+}
+
+/** Returns a link that says how many landed, to the address given. */
+function landedLink(count: number, address: string): string {
+  return `<a class="k-link" href="#${address}">${count} landed</a>`;
+}
+
+/**
+ * Returns the places of a small board that say what landed, with the counts given: the project's
+ * quiet link, Faster sign-in's head, Billing export's row, and a plan's Brief, which says the
+ * project's where no other is given.
+ */
+function countsLanded(project: number, head: number, row: number, brief = project): string {
+  return `<p class="k-text-m">${landedLink(project, "delivered")}</p><div>${facts([landedLink(head, "delivered"), `next: ${PLANS.signIn.milestone.name}`, "$240 of $400"], true)}</div><table><tbody><tr><td>${row} landed · next: ${PLANS.billing.milestone.name}</td></tr></tbody></table><ul><li><p>${landedLink(brief, "brief-landed")}</p></li></ul>`;
 }
 
 /** Returns what a check finds in the committed boards, each with its board's path. */
@@ -155,8 +171,9 @@ test("each check of the boards catches the fault planted for it", () => {
  *
  * Scenario: small boards are planted, one fault each: a piece that Orchard's list does not hold, a
  * tile, a row, a line of what closed and a plan's entry with a stale title, a close told at another
- * time, by another person and of another kind than Orchard's record holds it, and a quiet line, a
- * plan's progress and a record's "and N more" that count otherwise than its plans hold.
+ * time, by another person and of another kind than Orchard's record holds it, a quiet line, a
+ * plan's progress and a record's "and N more" that count otherwise than its plans hold, and what
+ * landed, told so of the project, on a plan's head and row, and in a plan's Brief.
  *
  * Expected behavior:
  * - each check finds its fault, and finds none in the same board without it.
@@ -210,6 +227,22 @@ test("each check of Orchard's list catches the fault planted for it", () => {
     `a record of 2 lines and ${whole + 1} more`,
   ]);
   expect(miscounted(small(counted(done, PLANS.signIn.done, whole)))).toEqual([]);
+  // a count of what landed told another way: the quiet link, a plan's head and its row, and a plan's Brief
+  expect(
+    miscounted(small(countsLanded(done + 1, PLANS.signIn.done - 1, PLANS.billing.done + 1))),
+  ).toEqual([
+    `what landed of ${PLANS.signIn.name}: ${PLANS.signIn.done - 1}`,
+    `what landed of ${PLANS.billing.name}: ${PLANS.billing.done + 1}`,
+    `what landed of the project: ${done + 1}`,
+    `what landed of a Brief: ${done + 1}`,
+  ]);
+  // a plan's count where the project's stands is no count of it
+  expect(
+    miscounted(small(countsLanded(PLANS.signIn.done, PLANS.signIn.done, PLANS.billing.done))),
+  ).toEqual([`what landed of the project: ${PLANS.signIn.done}`]);
+  expect(
+    miscounted(small(countsLanded(done, PLANS.signIn.done, PLANS.billing.done, PLANS.signIn.done))),
+  ).toEqual([]);
 });
 
 /**
@@ -228,8 +261,9 @@ test("each check of Orchard's list catches the fault planted for it", () => {
  *   key let off by name; every place that names a piece with its title, tile, row, item, line,
  *   preview or entry, has its title there; and every close told, on a line of what closed, a closed
  *   tile or a plan's entry, is the record's, at its time, by its person, of its kind; and every
- *   count of what closed, the quiet line's, a plan's progress and a record's lines with its "and N
- *   more", is the one worked out from its plans' counts (DS-BOARD-005);
+ *   count of what closed, the quiet line's, what landed, a plan's progress and a record's lines with
+ *   its "and N more", is the one worked out from its plans' counts (DS-BOARD-005), and each "N
+ *   landed" that a board draws is among those read;
  * - each set of marks, the roles with the tags, the stations, the steps and the acts, has a
  *   glyph of its own for each member (DS-STATE-001).
  */
@@ -247,6 +281,10 @@ test("the committed boards hold the rules that a reader held", () => {
   expect(faults(untrue)).toEqual([]);
   expect(faults(miscounted)).toEqual([]);
   expect(COMMITTED.flatMap(({ text }) => told(text)).length).toBeGreaterThan(20);
+  // every count of what landed that a board draws is one that the check reads
+  const drawn = COMMITTED.flatMap(({ text }) => [...text.matchAll(/\b\d+ landed\b/gu)]).length;
+  expect(drawn).toBeGreaterThan(30);
+  expect(COMMITTED.flatMap(({ text }) => landings(text))).toHaveLength(drawn);
   // the record's lines drawn are the newest of what closed: no plan's record draws more lines than it holds
   expect(
     Object.keys(PLANS)

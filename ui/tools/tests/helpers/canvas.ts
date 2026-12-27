@@ -293,11 +293,52 @@ export function untrue(source: string): string[] {
   return told(source).filter((one) => !held.has(one));
 }
 
+/** A count of what landed that a board tells: whose it is, and the counts that Orchard's content holds for it. */
+interface Landing {
+  readonly whose: string;
+  readonly count: number;
+  readonly held: readonly number[];
+}
+
+/**
+ * Returns each count of what landed that a board tells, beside what Orchard's content holds
+ * (`PLANS`): a plan's, whose next milestone beside it names it ("11 landed · next: beta"); a plan's
+ * Brief's, the link that opens its landed pieces, which is one of the plans'; and any other link's,
+ * the quiet link that opens Delivered, which is the whole project's ("18 landed").
+ */
+export function landings(source: string): Landing[] {
+  const plans = Object.values(PLANS);
+  const beside = texts(source).flatMap((text) =>
+    [...text.matchAll(/(\d+) landed · next: ([^·$]+)/gu)].map(([, count = "", after = ""]) => {
+      const plan = plans.find(
+        ({ milestone }) => milestone !== undefined && after.startsWith(milestone.name),
+      );
+      const held = plan === undefined ? [] : [plan.done];
+      return { whose: plan?.name ?? `no plan, next: ${after.trim()}`, count: Number(count), held };
+    }),
+  );
+  const links = all(source)
+    .filter((element) => element.tagName === "a" && /^\d+ landed$/u.test(plain(element)))
+    // a plan's head's link stands in a run of facts, its next milestone beside it, and is read above
+    .filter(
+      (link) => !ancestors(link).some((up) => up.attrs.some(({ name }) => name === "data-facts")),
+    )
+    .map((link) => {
+      const brief = link.attrs.some(({ value }) => value === "#brief-landed");
+      return {
+        whose: brief ? "a Brief" : "the project",
+        count: Number(plain(link).replace(" landed", "")),
+        held: brief ? plans.map(({ done }) => done) : [closedCounts().done],
+      };
+    });
+  return [...beside, ...links];
+}
+
 /**
  * Returns each count of what closed that a board tells and Orchard's content does not hold (`PLANS`):
- * the quiet line's done and dropped, a plan's progress to its milestone ("11 of 30 · beta"), and a
- * record's length, its lines drawn and the "and N more" it folds, which must be the project's or a
- * plan's whole record.
+ * the quiet line's done and dropped, what landed (`landings`), a plan's progress to its milestone
+ * ("11 of 30 · beta"), and a record's length, its lines drawn and the "and N more" it folds, which
+ * must be the project's or a plan's whole record.
  */
 export function miscounted(source: string): string[] {
   const { done, dropped } = closedCounts();
@@ -343,7 +384,10 @@ export function miscounted(source: string): string[] {
       const folded = Number(/and (\d+) more/u.exec(plain(more))?.[1] ?? Number.NaN);
       return lengths.has(lines + folded) ? [] : [`a record of ${lines} lines and ${folded} more`];
     });
-  return [...quiet, ...progress, ...records];
+  const landed = landings(source)
+    .filter(({ count, held }) => !held.includes(count))
+    .map(({ whose, count }) => `what landed of ${whose}: ${count}`);
+  return [...quiet, ...landed, ...progress, ...records];
 }
 
 /** A small board: one frame at a phone's width, and what a test plants in it. */
