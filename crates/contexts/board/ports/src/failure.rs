@@ -3,7 +3,7 @@
 
 /// Why a store did not do what it was asked, from a closed set: each case says what its caller does next. A unit that met one before [`Store::finish`](crate::Store::finish) wrote nothing; a connection lost during it leaves it unknown whether the unit was kept.
 ///
-/// A failure that the database itself reports is read into the case that it is: a lock or a connection not given in time is [`Failure::Busy`], a connection that went is [`Failure::Lost`], a new thing that another unit kept first is [`Failure::Raced`], and every other failure that the database reports is [`Failure::Corrupt`], with its code.
+/// A failure that the database itself reports is read into the case that it is: a lock or a connection not given in time is [`Failure::Busy`], a connection that went is [`Failure::Lost`], a card of an id that another unit kept first is [`Failure::Raced`], and every other failure that the database reports is [`Failure::Corrupt`], with its code.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// A lock or a connection was not given in time. The caller may run the command again, in a new unit, where it may pass.

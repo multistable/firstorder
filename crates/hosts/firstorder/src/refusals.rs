@@ -46,7 +46,7 @@ pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) 
     unopened.told([database])
 }
 
-/// Reads why the board's store did not do for `command` what `doing` names, as its migrations, the policy's keeping or the first token's: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, a policy kept that does not read, or what another program kept first twice over.
+/// Reads why the board's store did not do for `command` what `doing` names, as its migrations, the policy's keeping or the first token's: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, or a policy kept that does not read; and a card's id that another unit kept first, which none of these meets, since none creates a card.
 pub(crate) fn unstored(
     failure: Failure,
     address: &Address,
@@ -63,7 +63,7 @@ pub(crate) fn unstored(
         ),
         Failure::Lost => away(address, command),
         Failure::Raced => Refused::bug(&format!(
-            "{doing} on the database at `{address}` lost to another program's twice."
+            "{doing} on the database at `{address}` did not run: it creates no card, and failed as if another unit had kept a card of the same id first."
         )),
         Failure::Misused(sentence) => Refused::bug(&format!(
             "{doing} on the database at `{address}` did not run: {sentence}"
