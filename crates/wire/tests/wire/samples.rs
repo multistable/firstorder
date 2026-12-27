@@ -9,9 +9,10 @@ use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
     CardView, Command, Committed, Drifted, PolicyNumber, Receipt, Replayed,
 };
+use firstorder_wire::flow::{ClaimAnswer, ClaimCall, WorkOrder};
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::Entry;
-use firstorder_wire::object::{BoardSpec, Object};
+use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
 use firstorder_wire::policy::{self, Checked};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Param,
@@ -178,6 +179,14 @@ fn case_answers() -> CaseAnswers {
     ])
 }
 
+/// Returns what `serve` answers once it has stopped listening.
+fn served() -> Served {
+    Served {
+        listened: "127.0.0.1:7171".to_owned(),
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+    }
+}
+
 /// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
 fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let usage = || Refusal::new(Code::Usage, "This line names no command.");
@@ -189,15 +198,11 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         .iter()
         .map(|drifted| Refusal::new(Code::Drifted, "A card differs.").with_shape(drifted))
         .collect();
-    let served = Served {
-        listened: "127.0.0.1:7171".to_owned(),
-        policy: PolicyNumber::new(NonZeroU32::MIN),
-    };
     let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
     vec![
         (
             "contracts/describe.json",
-            envelopes(vec![Description::of("0.1.0")], vec![usage()]),
+            envelopes(Description::samples(), vec![usage()]),
         ),
         (
             "contracts/listing.json",
@@ -220,7 +225,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/receipt.json", json_of(Receipt::samples())),
         (
             "contracts/serve.json",
-            envelopes(vec![served], vec![usage()]),
+            envelopes(vec![served()], vec![usage()]),
         ),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         (
@@ -244,7 +249,20 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/boards.json",
             json_of(Object::<BoardSpec>::samples()),
         ),
+        (
+            "contracts/settings.json",
+            envelopes(Object::<SettingsSpec>::samples(), vec![usage()]),
+        ),
         ("contracts/plan.json", json_of(Plan::samples())),
+        ("contracts/work-order.json", json_of(WorkOrder::samples())),
+        (
+            "contracts/pool-runner.json",
+            [
+                json_of(ClaimCall::samples()),
+                json_of(ClaimAnswer::samples()),
+            ]
+            .concat(),
+        ),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An empty database of its own for each test, on the server that `cargo xtask verify` names, which the migrations' role owns, and which each role that a test names when it is made reaches.
+//! An empty database of its own for each test, on the server that `cargo xtask verify` names, which the migrations' database role owns, and which each role that a test names when it is made reaches.
 
 use std::env;
 use std::ffi::OsString;
@@ -16,8 +16,10 @@ use uuid::Uuid;
 use crate::{Bound, Database, DatabaseRoles, Failure, Key, Timeouts, Transaction, migrations};
 
 mod not_made;
+mod roles;
 
 pub use not_made::{NotMade, Unmade};
+use roles::{limited, reached};
 
 /// The variable that names the tests' server: its maintenance database, as a superuser.
 const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
@@ -25,20 +27,8 @@ const VARIABLE: &str = "FIRSTORDER_TEST_POSTGRES_URL";
 /// What every test database's name opens with, so that one that a failed test left is known by it.
 const PREFIX: &str = "firstorder_test_";
 
-/// The lock that a maker of a test database holds on the tests' server while it makes the tests' roles where they are not, and sets their password and their settings: two makers that changed one role's row at once would fail the second. Each takes it on the server's maintenance database, in the one transaction of its statements, since an advisory lock is its database's own.
-const ROLES_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtext('firstorder_test_roles'))";
-
-/// The migrations' role, which every test database of the server shares, and which owns each test database and every table in it.
+/// The migrations' database role, which every test database of the server shares, and which owns each test database and every table in it.
 const OWNER: &str = "firstorder_test_owner";
-
-/// Makes the migrations' role, where the server holds none, and gives it the two rights that [`TestDatabase`] says, once.
-const MADE: &str = "DO $$ BEGIN
-    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'firstorder_test_owner') THEN
-        CREATE ROLE firstorder_test_owner LOGIN;
-        GRANT SET ON PARAMETER session_replication_role TO firstorder_test_owner;
-        GRANT pg_read_all_stats TO firstorder_test_owner;
-    END IF;
-END $$";
 
 /// When [`TestDatabase::waiter`] and [`TestDatabase::ended`] stop asking the server, as they read it first, as the server writes a time: two seconds on by its own clock, half the time that the tests' runner gives a test (`.config/nextest.toml`), so that a session that never comes to wait, or never ends, fails its test in the test's own words and not by the runner's time limit, however loaded the machine.
 const UNTIL: &str = "SELECT (clock_timestamp() + interval '2 seconds')::text";
@@ -46,11 +36,11 @@ const UNTIL: &str = "SELECT (clock_timestamp() + interval '2 seconds')::text";
 /// The pause between two asks of [`TestDatabase::waiter`] and [`TestDatabase::ended`], which answers whether the server's clock is still before `$1`, a time that [`UNTIL`] read.
 const PAUSE: &str = "SELECT clock_timestamp() < $1::timestamptz FROM pg_sleep(0.005)";
 
-/// An empty database of its own, for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, which the migrations' role owns, and which each role that a test names when it is made, by [`TestDatabase::create_with`], reaches, by [`TestDatabase::as_role`]. Its name is new for each, so that two tests at once never meet, and [`TestDatabase::remove`] drops it. A test that fails before it leaves the database to the server.
+/// An empty database of its own, for one test, on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, which the migrations' database role owns, and which each role that a test names when it is made, by [`TestDatabase::create_with`], reaches, by [`TestDatabase::as_role`]. Its name is new for each, so that two tests at once never meet, and [`TestDatabase::remove`] drops it. A test that fails before it leaves the database to the server.
 ///
-/// The roles are made once for the server and never dropped, so that a store whose database was removed meets a database that is gone, as a deployment's would, and not a role that is gone. They take the password of the server's address, which every process of the tests reads, so that each reaches the roles that another made. In each test database, each role, and the tests' superuser, waits for a lock and lets a transaction sit idle as its own settings there say, which the server keeps and no connection sends. The migrations' role is no superuser and may not pass a row rule by. A role that a test names, where the server holds none, is made so that it is neither, owns nothing and is a member of no role; a role that the server already holds keeps its rights and its memberships, and who it stands for is the caller's to say. Each named role is given the server's password, as the migrations' role is, so that a server whose password changed still lets every process reach it. The roles are made before the database is handed out, so that no statement of a test, a grant among them, comes before them. The migrations' role owns each test database, and may set `session_replication_role` and read every session's activity, which the tests that write past the tables' references or wait for another process's session take of it until they take the superuser's handle.
+/// The roles are made once for the server and never dropped, so that a store whose database was removed meets a database that is gone, as a deployment's would, and not a role that is gone. They take the password of the server's address, which every process of the tests reads, so that each reaches the roles that another made. In each test database, each role, and the tests' superuser, waits for a lock and lets a transaction sit idle as its own settings there say, which the server keeps and no connection sends. The migrations' database role is no superuser and may not pass a row rule by. A role that a test names, where the server holds none, is made so that it is neither, owns nothing and is a member of no role; a role that the server already holds keeps its rights and its memberships, and who it stands for is the caller's to say. Each named role is given the server's password, as the migrations' database role is, so that a server whose password changed still lets every process reach it; the user that the server's address logs in as keeps its own password, named or not. The roles are made before the database is handed out, so that no statement of a test, a grant among them, comes before them. The migrations' database role owns each test database, and may set `session_replication_role` and read every session's activity, which the tests that write past the tables' references or wait for another process's session take of it until they take the superuser's handle.
 pub struct TestDatabase {
-    /// The database, as the migrations' role takes it.
+    /// The database, as the migrations' database role takes it.
     owner: Database,
     /// The database, as the tests' superuser takes it.
     superuser: Database,
@@ -58,7 +48,7 @@ pub struct TestDatabase {
     roles: Vec<String>,
     /// Its name.
     name: String,
-    /// Its whole address, as the migrations' role, with its password, which no text of this crate holds.
+    /// Its whole address, as the migrations' database role, with its password, which no text of this crate holds.
     address: PgConnectOptions,
     /// The tests' server, as the variable names it, which no text of this crate holds.
     server: PgConnectOptions,
@@ -71,13 +61,13 @@ impl TestDatabase {
         idle: Duration::from_secs(10),
     };
 
-    /// The names of the callers' role and of the platform's that the tests tell a run of migrations, under the keys of [`DatabaseRoles::told`], which a test names to [`TestDatabase::create_with`] and so reaches by [`TestDatabase::as_role`]: one home for the tests of every crate whose migrations are told both, so that each test names the roles that another made.
+    /// The names of the callers' database role and of the platform's that the tests tell a run of migrations, under the keys of [`DatabaseRoles::told`], which a test names to [`TestDatabase::create_with`] and so reaches by [`TestDatabase::as_role`]: one home for the tests of every crate whose migrations are told both, so that each test names the roles that another made.
     pub const ROLES: DatabaseRoles<'static> = DatabaseRoles {
         callers: "firstorder_test_callers",
         platform: "firstorder_test_platform",
     };
 
-    /// Makes an empty database on the tests' server, which the migrations' role and the tests' superuser reach, each of which waits and lets a transaction sit idle there as `timeouts` say, and connects to it as the migrations' role: [`TestDatabase::create_with`], naming no role.
+    /// Makes an empty database on the tests' server, which the migrations' database role and the tests' superuser reach, each of which waits and lets a transaction sit idle there as `timeouts` say, and connects to it as the migrations' database role: [`TestDatabase::create_with`], naming no role.
     ///
     /// # Errors
     ///
@@ -86,7 +76,7 @@ impl TestDatabase {
         Self::create_with(timeouts, &[]).await
     }
 
-    /// Makes an empty database on the tests' server and each role of `roles` that the server does not hold, as [`TestDatabase`] says, all of which, with the migrations' role and the tests' superuser, wait and let a transaction sit idle there as `timeouts` say, and connects to it as the migrations' role. It reads `FIRSTORDER_TEST_POSTGRES_URL` each time that it is called.
+    /// Makes an empty database on the tests' server and each role of `roles` that the server does not hold, as [`TestDatabase`] says, all of which, with the migrations' database role and the tests' superuser, wait and let a transaction sit idle there as `timeouts` say, and connects to it as the migrations' database role. It reads `FIRSTORDER_TEST_POSTGRES_URL` each time that it is called.
     ///
     /// # Errors
     ///
@@ -110,7 +100,7 @@ impl TestDatabase {
         .await
     }
 
-    /// Makes an empty database of the name `name` on `server`, which the tests' roles and `roles` reach, each waiting as `timeouts` say, and connects to it as the migrations' role. Where the server refuses a step, or the role cannot connect, it drops the database.
+    /// Makes an empty database of the name `name` on `server`, which the tests' roles and `roles` reach, each waiting as `timeouts` say, and connects to it as the migrations' database role. Where the server refuses a step, or the role cannot connect, it drops the database.
     async fn create_named(
         server: PgConnectOptions,
         name: String,
@@ -132,11 +122,19 @@ impl TestDatabase {
             }
         };
         let owner = as_role(OWNER);
-        let connected =
-            match reached(&mut maintenance, &name, word.as_deref(), timeouts, roles).await {
-                Ok(()) => Database::connect(owner.clone(), PgPoolOptions::new()).await,
-                Err(error) => Err(Failure::of(&error)),
-            };
+        let user = server.get_username();
+        let set = reached(
+            &mut maintenance,
+            &name,
+            user,
+            word.as_deref(),
+            timeouts,
+            roles,
+        );
+        let connected = match set.await {
+            Ok(()) => Database::connect(owner.clone(), PgPoolOptions::new()).await,
+            Err(error) => Err(Failure::of(&error)),
+        };
         let database = match connected {
             Ok(database) => database,
             Err(failure) => {
@@ -159,13 +157,13 @@ impl TestDatabase {
         })
     }
 
-    /// Returns the database as the migrations' role takes it, which owns it and every table in it: the handle that a test takes where it names none.
+    /// Returns the database as the migrations' database role takes it, which owns it and every table in it: the handle that a test takes where it names none.
     #[must_use]
     pub const fn database(&self) -> &Database {
         &self.owner
     }
 
-    /// Returns the database as the migrations' role takes it, bound to [`TestDatabase::key`]: the handle that a test hands a store that is built from a bound database.
+    /// Returns the database as the migrations' database role takes it, bound to [`TestDatabase::key`]: the handle that a test hands a store that is built from a bound database.
     #[must_use]
     pub fn bound(&self) -> Bound {
         Bound::new(self.owner.clone(), Self::key())
@@ -190,6 +188,28 @@ impl TestDatabase {
                 None => address,
             },
         ))
+    }
+
+    /// Sets how long each transaction of the role `role` may run in this database, `timeout`, and returns the database as that role takes it, as [`TestDatabase::as_role`] does. None, with nothing set, for a role that the test database was not made with, and for the migrations' database role and the tests' superuser, though it was made with them: a role has no such limit until this sets it.
+    ///
+    /// The server ends the session of a transaction that runs past the limit, which is [`Failure::Lost`] and keeps nothing. The limit is the role's own setting, Postgres's `transaction_timeout`, in whole milliseconds as [`Timeouts`] are written, zero for no limit: a connection takes it as it opens, so one that was opened before this call keeps none, and a session can lift its own.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, where the limit could not be set, as where it is longer than Postgres allows.
+    pub async fn as_role_within(
+        &self,
+        role: &str,
+        timeout: Duration,
+    ) -> Result<Option<Database>, Failure> {
+        if [OWNER, self.server.get_username()].contains(&role) {
+            return Ok(None);
+        }
+        let Some(database) = self.as_role(role) else {
+            return Ok(None);
+        };
+        limited(&self.superuser, &self.name, role, timeout).await?;
+        Ok(Some(database))
     }
 
     /// Returns the database as the tests' superuser takes it, whom no rule binds, each connection set at its start as the test database's timeouts say: for a fault that a test plants, and for nothing that a store does.
@@ -227,7 +247,7 @@ impl TestDatabase {
             .map_err(NotMade::Failed)
     }
 
-    /// Connects to it again as the migrations' role, through a handle whose connections are its own, none of [`TestDatabase::database`]'s, and at most `connections`, each set at its start as `timeouts` says, over the role's own settings: a test that must know which session a transaction runs on states how many there may be, and leaves no bound to the driver's default.
+    /// Connects to it again as the migrations' database role, through a handle whose connections are its own, none of [`TestDatabase::database`]'s, and at most `connections`, each set at its start as `timeouts` says, over the role's own settings: a test that must know which session a transaction runs on states how many there may be, and leaves no bound to the driver's default.
     ///
     /// # Errors
     ///
@@ -242,7 +262,7 @@ impl TestDatabase {
         Database::connect(address, pool).await
     }
 
-    /// Runs `statements`, the test's own, in one transaction of the migrations' role, and keeps it: what a test writes by hand that no store writes.
+    /// Runs `statements`, the test's own, in one transaction of the migrations' database role, and keeps it: what a test writes by hand that no store writes.
     ///
     /// # Errors
     ///
@@ -256,7 +276,7 @@ impl TestDatabase {
         transaction.finish().await
     }
 
-    /// Returns the names of the tables of the schema `public`, in order, as a new transaction of the migrations' role reads them.
+    /// Returns the names of the tables of the schema `public`, in order, as a new transaction of the migrations' database role reads them.
     ///
     /// # Errors
     ///
@@ -386,7 +406,7 @@ impl TestDatabase {
         Ok(installed)
     }
 
-    /// Returns the version of each migration that the history `history` holds, in order, as a new transaction of the migrations' role reads them: so that a test sees which migrations a run kept.
+    /// Returns the version of each migration that the history `history` holds, in order, as a new transaction of the migrations' database role reads them: so that a test sees which migrations a run kept.
     ///
     /// # Errors
     ///
@@ -403,7 +423,7 @@ impl TestDatabase {
         Ok(versions)
     }
 
-    /// Gives `command` this database's whole address, as the migrations' role, with its password, as the variable `variable` of the program's environment, so that a program that a test starts opens it. The address reaches the program's environment alone: no text of this crate holds it.
+    /// Gives `command` this database's whole address, as the migrations' database role, with its password, as the variable `variable` of the program's environment, so that a program that a test starts opens it. The address reaches the program's environment alone: no text of this crate holds it.
     pub fn hand_to(&self, command: &mut Command, variable: &str) {
         command.env(variable, self.address.to_url_lossy().to_string());
     }
@@ -427,59 +447,6 @@ impl TestDatabase {
         dropped.map_err(failed)?;
         maintenance.close().await.map_err(failed)
     }
-}
-
-/// Lets the migrations' role and each of `roles` reach the test database `name`, in one transaction of the server's maintenance database, which takes [`ROLES_LOCK`] first: makes the migrations' role, and each of `roles`, where the server holds none, sets each one's password to `word`, the server's own, or to none, gives the migrations' role the database, and sets the two settings of each in it, and the superuser's, as `timeouts` says.
-async fn reached(
-    maintenance: &mut PgConnection,
-    name: &str,
-    word: Option<&str>,
-    timeouts: Timeouts,
-    roles: &[&str],
-) -> Result<(), sqlx::Error> {
-    let password = word.map_or_else(|| "NULL".to_owned(), quoted);
-    let mut statements = vec![
-        ROLES_LOCK.to_owned(),
-        MADE.to_owned(),
-        format!("ALTER DATABASE {name} OWNER TO {OWNER}"),
-        format!("ALTER ROLE {OWNER} PASSWORD {password}"),
-    ];
-    let named: Vec<String> = roles.iter().map(|role| identifier(role)).collect();
-    for (role, named) in roles.iter().zip(&named) {
-        statements.push(format!(
-            "DO $$ BEGIN
-                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = {literal}) THEN
-                    CREATE ROLE {named} LOGIN;
-                END IF;
-            END $$",
-            literal = quoted(role),
-        ));
-        statements.push(format!("ALTER ROLE {named} PASSWORD {password}"));
-    }
-    for role in [OWNER, "CURRENT_USER"]
-        .into_iter()
-        .chain(named.iter().map(String::as_str))
-    {
-        for (setting, value) in timeouts.settings() {
-            statements.push(format!(
-                "ALTER ROLE {role} IN DATABASE {name} SET {setting} = '{value}'"
-            ));
-        }
-    }
-    sqlx::raw_sql(AssertSqlSafe(statements.join(";\n")))
-        .execute(maintenance)
-        .await?;
-    Ok(())
-}
-
-/// Returns `role` as an identifier of SQL, quoted, its quotes doubled.
-fn identifier(role: &str) -> String {
-    format!("\"{}\"", role.replace('"', "\"\""))
-}
-
-/// Returns `text` as a literal of SQL, its quotes doubled.
-fn quoted(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "''"))
 }
 
 /// Returns the tests' server, as `FIRSTORDER_TEST_POSTGRES_URL` names it: the one place that reads the variable.

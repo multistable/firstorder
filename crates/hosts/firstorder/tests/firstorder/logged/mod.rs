@@ -6,12 +6,13 @@ use std::str::FromStr;
 use cli::LOG_VARIABLE;
 use serde_json::{Value, json};
 use tokio::runtime;
+use wire::Time;
 use wire::board::CardId;
 
 use crate::policy::folder;
 use crate::running::{Running, program};
 use crate::schema::admitted;
-use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, halted, on, serve, started};
+use crate::serve::{LOCAL, LOOPBACK, SCHEMA, VARIABLE, asked, fresh, halted, on, serve, started};
 use crate::served_engine::due_long_ago;
 
 /// A log line read, and the engine's expected: one file, which the program's own unit tests reach too.
@@ -20,12 +21,23 @@ mod shared;
 
 pub(crate) use shared::{engine, logged, ours};
 
-/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost: the board's store's, or the flow's.
+/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, or of the portion of one in the organisation that `serve` makes: the board's store's, or the flow's.
 pub(crate) fn lost(line: &str) -> bool {
     let line = logged(line);
-    ["board_lost", "flow_lost"]
-        .iter()
-        .any(|code| line == engine("engine.beat", None, code))
+    ["board_lost", "flow_lost"].iter().any(|code| {
+        line == engine("engine.beat", None, None, code)
+            || line == engine("engine.portion", Some(LOCAL), None, code)
+    })
+}
+
+/// Returns `line`, the engine's log line of a card that it failed to advance, without since when the card has failed, which the store's clock gives, once that reads as a time.
+pub(crate) fn untimed(mut line: Value) -> Value {
+    let since = line
+        .as_object_mut()
+        .and_then(|fields| fields.remove("failing_since"));
+    let read = since.map(serde_json::from_value::<Time>);
+    assert!(matches!(read, Some(Ok(_))), "{line}: {read:?}");
+    line
 }
 
 /// A served program at its loudest logging prints its sayings and its answer on standard output, and nothing else, and each of its log lines is a JSON object on standard error, of its own targets alone.
@@ -35,7 +47,7 @@ pub(crate) fn lost(line: &str) -> bool {
 /// Expected behavior:
 /// - it says where it listens first, is ready, and exits 0;
 /// - each line between that and its answer is a saying that the committed schema admits, and its last line is its answer, which the committed schema of `serve` admits;
-/// - each line of its standard error is a JSON object with its time and its level, among them the engine's log line that it did not advance the card, `no_such_card`;
+/// - each line of its standard error is a JSON object with its time and its level, among them the engine's log line that it did not advance the card, `no_such_card`, with since when the card has failed;
 /// - the target of each opens with `firstorder`: a bare level writes no line of a dependency, the database's driver's either.
 #[test]
 fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
@@ -46,7 +58,7 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
         .unwrap();
     let test = runtime.block_on(fresh());
     let card = CardId::from_str("00000000-0000-0000-0000-000000000098").unwrap();
-    runtime.block_on(due_long_ago(&test, card));
+    runtime.block_on(due_long_ago(&test, &[(LOCAL, card)]));
     let policy = folder("served at its loudest", "OPS", "grace@example.com");
     let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
     command.env(LOG_VARIABLE, "trace");
@@ -64,9 +76,12 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
         lines.iter().all(|line| line["level"].is_string()),
         "{errors:?}"
     );
-    let advanced = engine("engine.advance", Some(card), "no_such_card");
-    assert!(lines.contains(&advanced), "{errors:?}");
     assert!(lines.iter().all(ours), "{errors:?}");
+    let failed = engine("engine.advance", Some(LOCAL), Some(card), "no_such_card");
+    let mut advances = lines
+        .into_iter()
+        .filter(|line| line["event"] == "engine.advance");
+    assert_eq!(advances.next().map(untimed), Some(failed), "{errors:?}");
 }
 
 /// At a bare level, the program writes no log line of a dependency, so nothing that its database's address gave the database's driver reaches standard error.

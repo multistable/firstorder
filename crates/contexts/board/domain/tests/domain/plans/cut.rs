@@ -57,12 +57,13 @@ fn number(number: u32) -> NonZeroU32 {
     NonZeroU32::new(number).unwrap()
 }
 
-/// Returns the tests' project: its card is the 50th, on the board `fo`, its reporter the tests' reporter, its engineer the person numbered 5, its newest accepted revision the 2nd, and no hold of turns stands on it.
+/// Returns the tests' project: its card is the 50th, on the board `fo`, its reporter the tests' reporter, its owner Ada, its engineer the person numbered 5, its newest accepted revision the 2nd, and no hold of turns stands on it.
 fn project() -> Project {
     Project {
         card: id(50),
         board: "fo".parse().unwrap(),
         reporter: reporter(),
+        owner: ada(),
         engineer: id(5),
         accepted: NonZeroU32::new(2),
         turns_held: false,
@@ -102,7 +103,7 @@ fn a_ready_piece_is_cut_as_a_card_that_waits_to_start() {
         holder,
         board: "fo".parse().unwrap(),
         from: id(50),
-        owner: Some(ada()),
+        owner: ada(),
         engineer: id(5),
         reporter: reporter(),
         r#type: card_type.parse().unwrap(),

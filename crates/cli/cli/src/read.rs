@@ -9,7 +9,6 @@ use wire::{Envelope, NextAction};
 use crate::answers::misread;
 use crate::commands::{DEV_READ, PULL};
 use crate::refused::Refused;
-use crate::shell::quoted;
 use crate::words::{Given, Unread};
 
 /// The variable of the program's environment that holds the token that says who asks the forge; with none, the forge is asked by no account.
@@ -87,17 +86,12 @@ fn again(answers: &[ForgeAnswer]) -> Vec<NextAction> {
     });
     for (sentence, pull) in mendable {
         match lines.iter_mut().find(|(said, _)| *said == sentence) {
-            Some((_, pulls)) => pulls.push(quoted(&pull.to_string())),
-            None => lines.push((sentence, vec![quoted(&pull.to_string())])),
+            Some((_, pulls)) => pulls.push(pull.to_string()),
+            None => lines.push((sentence, vec![pull.to_string()])),
         }
     }
     lines
         .into_iter()
-        .map(|(sentence, pulls)| {
-            NextAction::literal(
-                &format!("{} {}", DEV_READ.line(), pulls.join(" ")),
-                &sentence,
-            )
-        })
+        .map(|(sentence, pulls)| NextAction::literal(&DEV_READ.with(&pulls), &sentence))
         .collect()
 }

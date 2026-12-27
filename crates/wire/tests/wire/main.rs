@@ -16,6 +16,11 @@ mod envelopes;
 #[cfg(test)]
 mod files;
 #[cfg(test)]
+mod flow {
+    mod order;
+    mod pool;
+}
+#[cfg(test)]
 mod holders;
 #[cfg(test)]
 mod ids;
@@ -26,6 +31,8 @@ mod map;
 #[cfg(test)]
 mod objects {
     mod board;
+    mod fields;
+    mod settings;
     mod write;
 }
 #[cfg(test)]

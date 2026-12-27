@@ -11,8 +11,8 @@ use wire::board::{ActorId, Command, Create, Role, Split};
 
 use super::pieces;
 use crate::fixtures::{
-    bug, card_id, code_of, create_bug, engineer, given, id, in_role, now, person, reporter,
-    steward, turn,
+    a_bug, bug, code_of, create_bug, engineer, given, id, in_role, now, person, reporter, steward,
+    turn,
 };
 
 /// The owner of the channel `web-form`, who sends nothing in any test.
@@ -44,16 +44,8 @@ fn with_a_form(owned_by: OwnedBy) -> Given {
 /// Returns a create of the card of the tests, a bug, through the channel `named`.
 fn create_through(named: &str) -> Command {
     Command::Create(Create {
-        id: card_id(),
-        title: "The export drops the last line".to_owned(),
-        body: None,
-        r#type: Some("bug".parse().unwrap()),
-        priority: None,
-        tags: Vec::new(),
-        board: None,
-        from: None,
-        take: None,
         channel: Some(named.parse().unwrap()),
+        ..a_bug()
     })
 }
 

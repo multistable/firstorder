@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The committed files that are written from the types of this crate, and from its table of the endpoints.
 //!
-//! Other languages read these files and never the Rust source, so a committed file that differs from its type would tell them something false. Writing and checking share one answer, [`Generated::stale`]: the example `schemas` writes the files, and the tests ask whether one is stale.
+//! Other languages read these files and never the Rust source, so a committed file that differs from its source would tell them something false. Writing and checking share one answer, [`Generated::stale`]: the example `schemas` writes the files, and the tests ask whether one is stale.
 
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
@@ -12,7 +12,7 @@ use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::Entry;
-use crate::object::{BoardSpec, Object};
+use crate::object::{BoardSpec, Object, SettingsSpec};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
 use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Served};
@@ -20,23 +20,32 @@ use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Serve
 mod api;
 mod bounds;
 mod nulls;
+mod pool;
 mod shared;
 
 use bounds::{bounded, own_bounded};
 use nulls::absent;
 use shared::{REFUSAL, refusal, shared};
 
-/// A file that is written from a type.
+/// A file that is written from a type, or from the table of the endpoints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Generated {
     /// Where the file stands, from the repository's root.
     pub path: &'static str,
-    /// What it holds, as the type stands now.
+    /// What it holds, as its source stands now.
     pub text: String,
 }
 
 impl Generated {
-    /// Returns whether the `committed` text, or none where the file does not exist, is not what the type says now.
+    /// Returns the file at `path` that holds `schema`.
+    fn of(path: &'static str, schema: Map<String, Value>) -> Self {
+        Self {
+            path,
+            text: written(schema),
+        }
+    }
+
+    /// Returns whether the `committed` text, or none where the file does not exist, is not what its source says now.
     #[must_use]
     pub fn stale(&self, committed: Option<&str>) -> bool {
         committed != Some(self.text.as_str())
@@ -46,7 +55,7 @@ impl Generated {
 /// Returns every file that is written from the types of this crate, and from its table of the endpoints.
 #[must_use]
 pub fn generated() -> Vec<Generated> {
-    vec![
+    let mut files = vec![
         // `describe.json` and `dev-cases.json` are written with no call of `bounded`: their one whole number, a scalar's, is published with no bounds, and a bound added now would narrow it.
         Generated {
             path: "contracts/describe.json",
@@ -108,14 +117,15 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/permissions.json",
             text: written(permissions()),
         },
-        Generated {
-            path: "contracts/boards.json",
-            text: written(object::<BoardSpec>("Board")),
-        },
+    ];
+    files.extend(objects());
+    files.extend([
         Generated {
             path: "contracts/plan.json",
             text: written(plan()),
         },
+        Generated::of("contracts/work-order.json", pool::work_order()),
+        Generated::of("contracts/pool-runner.json", pool::runner()),
         Generated {
             path: "contracts/api.json",
             text: format!("{:#}\n", api::api()),
@@ -123,6 +133,21 @@ pub fn generated() -> Vec<Generated> {
         Generated {
             path: REFUSAL,
             text: format!("{:#}\n", Value::Object(refusal())),
+        },
+    ]);
+    files
+}
+
+/// Returns the files of the configured objects, one for each collection.
+fn objects() -> [Generated; 2] {
+    [
+        Generated {
+            path: "contracts/boards.json",
+            text: written(object::<BoardSpec>("Board")),
+        },
+        Generated {
+            path: "contracts/settings.json",
+            text: written(answered::<Object<SettingsSpec>>()),
         },
     ]
 }
@@ -167,7 +192,7 @@ fn receipt() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what an endpoint of the cards answers, or a listing of the commands, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
+/// Returns the schema of what an endpoint answers, or a listing of the commands, a result of `R` or a refusal, in the envelope that every command answers: a link's target and a holder published open, as the log's are, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn answered<R: JsonSchema>() -> Map<String, Value> {
     let mut root = schema::<Envelope<R>>();
     open_within(&mut root, "Target", "form", "locator");

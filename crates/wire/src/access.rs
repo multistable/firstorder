@@ -27,6 +27,11 @@ pub use permission::Permission;
 pub struct OrganisationId(#[schemars(pattern(r"^[a-z][a-z0-9-]{1,38}$"))] String);
 
 impl OrganisationId {
+    /// Returns the id `text`, for the samples.
+    pub(crate) fn named(text: &str) -> Self {
+        Self(text.to_owned())
+    }
+
     /// Returns the id as it is written.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -193,7 +198,7 @@ pub enum Role {
     Guest,
 }
 
-/// A kind of session: what a session may read and do, as the policy states it for each kind, from a set that may grow.
+/// A kind of session: what a session may read and do, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]

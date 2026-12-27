@@ -11,7 +11,7 @@ use wire::board::Seq;
 use crate::failures::read;
 use crate::{fleet, places, runs};
 
-/// The cell's side of the flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call a transaction of its own on the database, which is bound to no organisation. It is designed to run as the platform's database role, whose reads bound to none reach every organisation's places and due times by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds. Its claim and renewal reach the fleet's row, which no organisation owns. Its reads are transactions that write nothing. No program runs it yet.
+/// The cell's side of the flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call a transaction of its own on the database, which is bound to no organisation. It is designed to run as the platform's database role, whose reads bound to none reach every organisation's places and due times by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds. Its claim and renewal reach the fleet's row, which no organisation owns. Its reads are transactions that write nothing.
 pub struct PostgresCell {
     /// The database, bound to no organisation, whose connections and clock its transactions take.
     database: Database,
@@ -71,9 +71,9 @@ impl Cell for PostgresCell {
         Ok(every)
     }
 
-    async fn organisations_due(&self, at: Time) -> Result<Vec<OrganisationId>, Failure> {
+    async fn organisations_due(&self) -> Result<Vec<OrganisationId>, Failure> {
         let mut reading = self.reading().await?;
-        let due = runs::organisations_due(&mut reading, at).await?;
+        let due = runs::organisations_due(&mut reading).await?;
         reading.finish().await.map_err(read)?;
         Ok(due)
     }

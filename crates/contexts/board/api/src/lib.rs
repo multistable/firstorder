@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, and a card read, by its id or its key.
+//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, and an organisation's settings read.
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
@@ -8,6 +8,7 @@
 //! Nothing here writes a line to either stream: no header's value and no body is printed, at any level.
 
 mod answer;
+mod objects;
 mod read;
 
 use std::future::Future;
@@ -24,10 +25,10 @@ use board_application::{
 };
 use wire::access::OrganisationId;
 use wire::board::{CardId, Command};
-use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, commands};
+use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, SETTINGS_AT, commands};
 use wire::{Code, Refusal};
 
-pub use crate::answer::{Endpoint, fix};
+pub use crate::answer::fix;
 use crate::answer::{Stop, answered, refused};
 use crate::read::{bad_request, body, expected, key, token};
 
@@ -46,7 +47,7 @@ where
     A: access::Store + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    let (creating, sending, reading) = (stores.clone(), stores.clone(), stores);
+    let (creating, sending, reading) = (stores.clone(), stores.clone(), stores.clone());
     Router::new()
         .route(
             CREATE_AT.path,
@@ -59,7 +60,7 @@ where
                             Ok(Path(org)) => {
                                 whole(
                                     "create".to_owned(),
-                                    Endpoint::Create,
+                                    CREATE_AT.method,
                                     created(creating, org, head.headers, body),
                                 )
                                 .await
@@ -82,7 +83,7 @@ where
                             Ok(Path((org, card, name))) => {
                                 whole(
                                     name.clone(),
-                                    Endpoint::Command,
+                                    COMMAND_AT.method,
                                     sent(sending, org, (card, name), head.uri, head.headers, body),
                                 )
                                 .await
@@ -105,7 +106,7 @@ where
                         Ok(Path((org, card))) => {
                             whole(
                                 "card".to_owned(),
-                                Endpoint::Read,
+                                CARD_AT.method,
                                 shown(reading, org, card, headers),
                             )
                             .await
@@ -115,6 +116,7 @@ where
                 },
             ),
         )
+        .merge(objects::endpoints(stores))
         .fallback(nowhere)
         .method_not_allowed_fallback(nowhere)
 }
@@ -143,8 +145,8 @@ async fn entered<S: Store, A: access::Store>(
     Ok((bearer, stores))
 }
 
-/// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at `endpoint`.
-async fn whole<F>(command: String, endpoint: Endpoint, work: F) -> Response
+/// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at an endpoint of `method`.
+async fn whole<F>(command: String, method: wire::endpoints::Method, work: F) -> Response
 where
     F: Future<Output = Response> + Send + 'static,
 {
@@ -152,7 +154,7 @@ where
         Ok(response) => response,
         Err(error) => refused(
             &command,
-            endpoint,
+            method,
             Stop::from(Box::new(Refusal::new(
                 Code::Bug,
                 &format!("The request's work did not end: {error}."),
@@ -191,7 +193,7 @@ async fn created<S: Store, A: access::Store>(
     };
     match work.await {
         Ok(committed) => answered("create", committed),
-        Err(stop) => refused("create", Endpoint::Create, stop),
+        Err(stop) => refused("create", CREATE_AT.method, stop),
     }
 }
 
@@ -224,7 +226,7 @@ async fn sent<S: Store, A: access::Store>(
     };
     match work.await {
         Ok(committed) => answered(&name, committed),
-        Err(stop) => refused(&name, Endpoint::Command, stop),
+        Err(stop) => refused(&name, COMMAND_AT.method, stop),
     }
 }
 
@@ -244,7 +246,7 @@ async fn shown<S: Store, A: access::Store>(
     };
     match work.await {
         Ok(view) => answered("card", view),
-        Err(stop) => refused("card", Endpoint::Read, stop),
+        Err(stop) => refused("card", CARD_AT.method, stop),
     }
 }
 
@@ -253,13 +255,13 @@ fn unread(method: &Method, uri: &Uri) -> Response {
     let asked = format!("{method} {}", uri.path());
     refused(
         &asked,
-        Endpoint::Read,
+        CARD_AT.method,
         bad_request(
             &format!(
                 "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
             ),
             &format!(
-                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}` and `{CARD_AT}` take them."
+                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}` and `{SETTINGS_AT}` take them."
             ),
         ),
     )
@@ -270,10 +272,12 @@ async fn nowhere(method: Method, uri: Uri) -> Response {
     let asked = format!("{method} {}", uri.path());
     refused(
         &asked,
-        Endpoint::Read,
+        CARD_AT.method,
         bad_request(
             &format!("No endpoint answers `{asked}`."),
-            &format!("Send one of the endpoints: `{CREATE_AT}`, `{COMMAND_AT}` and `{CARD_AT}`."),
+            &format!(
+                "Send one of the endpoints: `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}` and `{SETTINGS_AT}`."
+            ),
         ),
     )
 }

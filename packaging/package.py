@@ -2,7 +2,8 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Packs the program, built once for a platform, into the wheel that carries it, and the Linux wheels' programs into one image.
+"""Packs the program, built once for a platform, into the wheel that carries it, and the Linux
+wheels' programs into one image.
 
 Run with `uv run --no-project packaging/package.py <command>`:
 
@@ -133,7 +134,7 @@ from producer.zips import read_zip
 
 def main() -> None:
     """Does what the command line asks for."""
-    says = (__doc__ or "").partition("\n")[0]
+    says = (__doc__ or "").partition("\n\n")[0]
     parser = argparse.ArgumentParser(prog="package.py", description=says)
     commands = parser.add_subparsers(dest="command", required=True)
     platform = commands.add_parser("platform")

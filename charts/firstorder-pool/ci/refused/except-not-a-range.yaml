@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# An address with no length where a range to leave out goes.
+# Helm says: at '/network/controlPlane/0/except/0': '10.0.0.0' does not match pattern
+network:
+  controlPlane:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0

@@ -4,18 +4,18 @@
 use client::Read;
 use serde_json::Value;
 use wire::board::{CardId, Committed, Link, LinkKind, Target};
-use wire::{Envelope, Level};
+use wire::{Effect, Envelope, Level};
 
 use crate::Refused;
 use crate::answers::{Answer, Program, misread};
-use crate::card::{Made, Sending, refusing};
-use crate::commands::{Command, Effect};
+use crate::card::{EXPECTED, Made, Sending, refusing, unread};
+use crate::commands::Command;
 use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread};
 
 /// A card linked to another card or to a thing outside the board, on the server.
 pub(crate) const CARD_LINK: Command = Command {
     words: "card link",
-    says: "Link the card named after these words, by its id or the card's key, to the card of `--card` or the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
+    says: "Link the card named after these words, by its id or the card's key, to the card of `--card`, or to a pull request or other thing outside, by the address of `--address`, by a link of the kind of `--kind`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the link wrote.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
@@ -29,9 +29,9 @@ pub(crate) const CARD_LINK: Command = Command {
         places: Places::These(&[Place::any("card")]),
         flags: &[
             Flag::required("--kind"),
-            Flag::valued("--card"),
+            Flag::valued("--card").read_by(|word| word.parse::<CardId>().is_ok()),
             Flag::valued("--address"),
-            Flag::valued("--expect"),
+            EXPECTED,
             Flag::valued("--key"),
         ],
         either: Some(LINK_TARGET),
@@ -82,7 +82,8 @@ fn tied(kind: &str, target: Chosen<'_>) -> Result<(LinkKind, Target), Box<Refuse
         "Give `--kind` a kind of link, as `pull` or `duplicate`.",
     ))?;
     let target = match target {
-        Chosen::One(card) => Target::Card(card.parse::<CardId>().map_err(refusing(
+        Chosen::One(card) => Target::Card(card.parse::<CardId>().map_err(unread(
+            "The value of `--card` is no card's id: an id is a UUID.",
             "Give `--card` the id of the card to link to, as its card view gives it under `id`.",
         ))?),
         Chosen::Other(address) => Target::Address(address.to_owned()),

@@ -24,8 +24,8 @@ use wire::policy::Runner;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, code_of, declared, engineer, entry, given, grace, id, in_role, now,
-    person, reporter, turn,
+    a_bug, ada, apply, bug, card_id, code_of, declared, engineer, entry, given, grace, id, in_role,
+    now, person, reporter, turn,
 };
 
 /// Returns the pieces 101 and 102 of a split.
@@ -190,16 +190,10 @@ fn a_split_is_made_past_the_gate_and_each_piece_carries_its_cards_tags() {
 /// Returns a create of the card of the tests that names `tags`.
 fn create_tagged(tags: &[&str]) -> Command {
     Command::Create(Create {
-        id: card_id(),
         title: "Can the export keep the last line?".to_owned(),
-        body: None,
         r#type: None,
-        priority: None,
         tags: tags.iter().map(|name| name.parse().unwrap()).collect(),
-        board: None,
-        from: None,
-        take: None,
-        channel: None,
+        ..a_bug()
     })
 }
 

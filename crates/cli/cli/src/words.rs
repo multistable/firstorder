@@ -9,12 +9,15 @@ mod unread;
 pub(crate) use unread::Unread;
 
 /// How alike a guess must be to what was given, as a share from 0 to 1 of the longer of the two that its fewest edits of one character leave unchanged, to be among the closest.
-const CLOSE: f64 = 0.6;
+pub(crate) const CLOSE: f64 = 0.6;
 
 /// The most guesses that are given as the closest.
-const MOST_CLOSE: usize = 3;
+pub(crate) const MOST_CLOSE: usize = 3;
 
-/// A closed set of values, which the type that owns the set gives, so that the choice and the code that reads its value cannot disagree.
+/// The one flag that no form declares and that every line takes: it asks for what the line would run to be told, and nothing runs.
+const HELP: &str = "--help";
+
+/// A closed set of values, listed by the type that owns it, so that the choice and the code that reads its value cannot disagree; or, where that type lists none, in the leaf, whose list a test holds to the type.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Choice {
     /// Each value of the set, as a caller writes it, in the set's order.
@@ -37,6 +40,8 @@ pub(crate) enum Values {
     Any,
     /// Any text, which the command's leaf reads and the program never says back, as a card's words and a database's address: [`Command::args`](crate::Command::args) leaves it out, and [`Command::again`](crate::Command::again) writes a placeholder for it.
     Withheld,
+    /// Any text, which the command's leaf reads as a value of its own, as an id or a revision, and refuses where it does not read; whether it does, this says, by the leaf's own reader. One that does not is no such value, and may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
+    Read(fn(&str) -> bool),
     /// A path, any text that names a file or a folder, which the command's leaf reads. One that opens with `--` is given as `./--…`, since the reader takes it for a flag.
     Path,
     /// One value of a declared choice.
@@ -50,7 +55,16 @@ impl Values {
     pub(crate) const fn withheld(self) -> bool {
         match self {
             Self::Withheld => true,
-            Self::Any | Self::Path | Self::OneOf(_) | Self::Written(_) => false,
+            Self::Any | Self::Read(_) | Self::Path | Self::OneOf(_) | Self::Written(_) => false,
+        }
+    }
+
+    /// Returns whether the program says `word`, given as such a value, back: one that it does not withhold, and that reads where the leaf reads it.
+    pub(crate) fn says_back(self, word: &str) -> bool {
+        match self {
+            Self::Withheld => false,
+            Self::Read(reads) => reads(word),
+            Self::Any | Self::Path | Self::OneOf(_) | Self::Written(_) => true,
         }
     }
 }
@@ -111,6 +125,8 @@ pub(crate) enum Places {
     These(&'static [Place]),
     /// One or more of this one.
     OneOrMore(Place),
+    /// The words of one command of the program's list, or none, read each as it stands, whatever it opens with; and what says why words are no command's.
+    Command(Place, fn(&[&str]) -> Result<(), Unread>),
 }
 
 impl Places {
@@ -118,11 +134,15 @@ impl Places {
     pub(crate) fn take_a_path(&self) -> bool {
         let path = |place: &Place| match place.values {
             Values::Path => true,
-            Values::Any | Values::Withheld | Values::OneOf(_) | Values::Written(_) => false,
+            Values::Any
+            | Values::Withheld
+            | Values::Read(_)
+            | Values::OneOf(_)
+            | Values::Written(_) => false,
         };
         match self {
             Self::These(places) => places.iter().any(path),
-            Self::OneOrMore(place) => path(place),
+            Self::OneOrMore(place) | Self::Command(place, _) => path(place),
         }
     }
 }
@@ -198,6 +218,14 @@ impl Flag {
         }
     }
 
+    /// Returns this flag with a value that the command's leaf reads as `reads` says, and that the program says back only where it reads.
+    pub(crate) const fn read_by(self, reads: fn(&str) -> bool) -> Self {
+        Self {
+            takes: Takes::Value(Values::Read(reads)),
+            ..self
+        }
+    }
+
     /// Returns the name that an answer prints it under, and that a placeholder of its value has: the flag with no dashes before it, and `_` for each inside: `first_token`.
     pub(crate) fn printed(&self) -> String {
         self.name.trim_start_matches('-').replace('-', "_")
@@ -222,7 +250,7 @@ pub(crate) struct Form {
     pub(crate) places: Places,
     /// Each flag that it takes; any other word that opens with `--` is refused.
     pub(crate) flags: &'static [Flag],
-    /// The two flags of which a line gives one, where it takes such a pair.
+    /// The two flags of which a line gives one, where it has such flags.
     pub(crate) either: Option<Either>,
 }
 
@@ -238,7 +266,7 @@ impl Form {
     pub(crate) const fn takes_nothing(&self) -> bool {
         let none_by_place = match self.places {
             Places::These(places) => places.is_empty(),
-            Places::OneOrMore(_) => false,
+            Places::OneOrMore(_) | Places::Command(_, _) => false,
         };
         none_by_place && self.flags.is_empty()
     }
@@ -275,10 +303,10 @@ impl<'a> Given<'a> {
     }
 }
 
-/// Which flag of a form's pair a line gave, with its value.
+/// Which flag of a form's either a line gave, with its value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Chosen<'a> {
-    /// The first of the pair.
+    /// The first of the two.
     One(&'a str),
     /// The other.
     Other(&'a str),
@@ -286,37 +314,33 @@ pub(crate) enum Chosen<'a> {
 
 /// Returns what `words`, those after a command's own, give as `form` reads them; or, where it does not take them, why not.
 ///
-/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form joined to a value by `=` among them, and the rest are words by place: a path that opens with `--` is given as `./--…`.
+/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form in one word with a value among them, and the rest are words by place: a path that opens with `--` is given as `./--…`. A form that takes a command's words takes no flag, and each word is by place. `--help` is passed over: a command's line that gives it is told before it is read, as [`asks_help`] says, and a listing's answers the listing where this refuses it.
 ///
 /// # Errors
 ///
-/// Why `form` does not take `words`: a word that is no UTF-8 text, a flag that it does not take, a flag joined to its value by `=`, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, neither or both of its pair, or fewer or more words by place than it takes.
+/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, neither or both of its either, or fewer or more words by place than it takes.
 pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a>, Unread> {
     let words: Vec<&str> = words
         .iter()
         .map(|word| word.to_str())
         .collect::<Option<_>>()
         .ok_or(Unread::NotText)?;
+    if let Places::Command(_, names) = form.places {
+        names(&words)?;
+        return Ok(Given {
+            places: words,
+            ..Given::default()
+        });
+    }
     let mut given = Given::default();
     let mut rest = words.into_iter();
     while let Some(word) = rest.next() {
+        if word == HELP {
+            continue;
+        }
         let Some(flag) = form.flags.iter().find(|flag| flag.name == word) else {
             if word.starts_with("--") {
-                let name = word.split_once('=').map_or(word, |(name, _)| name);
-                if let Some(flag) = form.flags.iter().find(|flag| flag.name == name) {
-                    return Err(Unread::Joined {
-                        flag: flag.name,
-                        alone: match flag.takes {
-                            Takes::Nothing => true,
-                            Takes::Value(_) => false,
-                        },
-                    });
-                }
-                let flags = form.flags.iter().map(|flag| (flag.name, name));
-                return Err(Unread::NoSuchFlag {
-                    given: name.to_owned(),
-                    closest: closest(flags),
-                });
+                return Err(untaken(form, word));
             }
             given.places.push(word);
             continue;
@@ -347,7 +371,9 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
                 held(place.what, place.values, word)?;
             }
         }
-        Places::These(_) | Places::OneOrMore(_) => return Err(Unread::Places(count)),
+        Places::These(_) | Places::OneOrMore(_) | Places::Command(_, _) => {
+            return Err(Unread::Places(count));
+        }
     }
     let given_at_all = |flag: &str| given.named.contains_key(flag) || given.alone.contains(flag);
     if let Some(flag) = form
@@ -367,6 +393,51 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
     Ok(given)
 }
 
+/// Returns whether `words`, those after a command's own, ask for help: whether `--help` is among them where `form` reads a flag. The word after a flag that takes a value is its value, `--help` too, so that no value is taken for a question.
+pub(crate) fn asks_help(form: &Form, words: &[OsString]) -> bool {
+    let mut rest = words.iter();
+    while let Some(word) = rest.next() {
+        if word == HELP {
+            return true;
+        }
+        let flag = form.flags.iter().find(|flag| word == flag.name);
+        match flag.map(|flag| flag.takes) {
+            Some(Takes::Value(_)) => {
+                rest.next();
+            }
+            Some(Takes::Nothing) | None => {}
+        }
+    }
+    false
+}
+
+/// Returns why `form` does not take `word`, which opens with `--` and is none of its flags: a flag of the form, the longest that opens the word, in one word with what follows it, whatever parts the two; `--help`, which every form takes alone, in one word with a value; or a flag that the form lacks. A flag that is none of the form's is named up to the first character that is no lower-case letter and no `-`, as every flag of the program is written, so `--helps` is no `--help`. So no value is said back, but one that nothing, a lower-case letter or `-` joins to a flag that the form lacks, which cannot be told from the flag's name.
+fn untaken(form: &Form, word: &str) -> Unread {
+    let opening = form.flags.iter().filter(|flag| word.starts_with(flag.name));
+    if let Some(flag) = opening.max_by_key(|flag| flag.name.len()) {
+        return Unread::Joined {
+            flag: flag.name,
+            alone: match flag.takes {
+                Takes::Nothing => true,
+                Takes::Value(_) => false,
+            },
+        };
+    }
+    let ends = |letter: char| !(letter.is_ascii_lowercase() || letter == '-');
+    let name = word.split_once(ends).map_or(word, |(name, _)| name);
+    if name == HELP {
+        return Unread::Joined {
+            flag: HELP,
+            alone: true,
+        };
+    }
+    let flags = form.flags.iter().map(|flag| flag.name).chain([HELP]);
+    Unread::NoSuchFlag {
+        given: name.to_owned(),
+        closest: closest(flags.map(|flag| (flag, name))),
+    }
+}
+
 /// Holds `word`, given for `what`, to `values`.
 ///
 /// # Errors
@@ -374,7 +445,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
 /// A value outside its choice, with each value of the choice; or one not written as it must be, with how it is.
 fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
     match values {
-        Values::Any | Values::Withheld | Values::Path => Ok(()),
+        Values::Any | Values::Withheld | Values::Read(_) | Values::Path => Ok(()),
         Values::OneOf(choice) => {
             let valid = (choice.valid)();
             if valid.iter().any(|value| value == word) {

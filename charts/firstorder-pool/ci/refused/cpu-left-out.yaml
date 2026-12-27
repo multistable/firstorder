@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# No share of the processor.
+# Helm says: at '/runner/resources': missing property 'cpu'
+runner:
+  resources:
+    cpu: null

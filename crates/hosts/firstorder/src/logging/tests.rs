@@ -8,7 +8,8 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
 use board_application::Failure;
-use flow_processes::Told;
+use flow_application::Failing;
+use flow_processes::{NotAdvanced, Told};
 use landing_application::Failed;
 use serde_json::{Value, json};
 use tracing::Level;
@@ -96,46 +97,97 @@ fn a_span_is_one_line_when_it_closes_where_the_filter_admits_it() {
     );
 }
 
+/// The organisation of the engine's log lines in these tests.
+const ORG: &str = "acme";
+
 /// The card of the engine's log lines in these tests.
 const CARD: &str = "00000000-0000-0000-0000-000000000001";
 
-/// The engine's log line names a failure by its event and its code, and a card by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
+/// The engine's log line names a failure by its event and its code, and an organisation and a card each by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
 ///
-/// Scenario: the engine's loop tells that its beat met the board's store lost, that the advance of a card met the flow's store busy, and that it stands by.
+/// Scenario: the engine's loop tells that its beat met the board's store lost, that an organisation's portion met it lost, that the advance of a card there met the flow's store busy, whose keeping found the lease another's, and that it stands by.
 ///
 /// Expected behavior:
-/// - the first two are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code, and `engine.advance` that `failed` with the card's id and the code;
+/// - the first three are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code; `engine.portion` that `failed` with the organisation's id, as `org`, and the code; and `engine.advance` that `failed` with both ids and the code;
 /// - standing by writes no log line, and answers the saying that the engine stands by.
 #[test]
 fn the_engines_line_names_the_failures_code_alone() {
     let card = CardId::from_str(CARD).unwrap();
     let told = [
         Told::Failed(flow_application::Failure::Board(Failure::Lost)),
+        Told::NotWorked {
+            organisation: ORG.parse().unwrap(),
+            failure: flow_application::Failure::Board(Failure::Lost),
+        },
         Told::NotAdvanced {
+            organisation: ORG.parse().unwrap(),
             card,
-            failure: flow_application::Failure::Flow(flow_ports::Failure::Busy),
+            why: busy(Ok(Failing::Superseded)),
         },
         Told::StandsBy,
     ];
 
     let (answered, lines) = written(&told);
 
-    assert_eq!(answered, [None, None, Some(Saying::StandingBy)]);
+    assert_eq!(answered, [None, None, None, Some(Saying::StandingBy)]);
     assert_eq!(
         lines,
         [
-            engine("engine.beat", None, "board_lost"),
-            engine("engine.advance", Some(card), "flow_busy"),
+            engine("engine.beat", None, None, "board_lost"),
+            engine("engine.portion", Some(ORG), None, "board_lost"),
+            engine("engine.advance", Some(ORG), Some(card), "flow_busy"),
         ]
     );
 }
 
-/// The log line of a reading that the forge itself failed follows a failed beat's: it names the card by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
+/// Returns that a card was not advanced since the flow's store was busy, and that keeping it answered `kept`.
+fn busy(kept: Result<Failing, flow_application::Failure>) -> NotAdvanced {
+    NotAdvanced {
+        failure: flow_application::Failure::Flow(flow_ports::Failure::Busy),
+        kept,
+    }
+}
+
+/// The engine's log line of a card not advanced says since when the card has failed, as an answer writes a time, or, where that was not kept, the code of the failure to keep it.
+///
+/// Scenario: the engine's loop tells twice that the advance of a card met the flow's store busy: once kept as failing since the start of 2027, and once not kept, since the board's store was lost.
+///
+/// Expected behavior:
+/// - the first is one log line, `engine.advance` that `failed`, with both ids and the code `flow_busy`, and `failing_since`, `2027-01-01T00:00:00Z`;
+/// - the second is that line with no `failing_since`, and `unkept`, `board_lost`, and nothing else.
+#[test]
+fn a_failing_cards_line_says_since_when_or_why_that_was_not_kept() {
+    let card = CardId::from_str(CARD).unwrap();
+    let since = serde_json::from_value(json!("2027-01-01T00:00:00Z")).unwrap();
+    let lost = flow_application::Failure::Board(Failure::Lost);
+    let told = [Ok(Failing::Since(since)), Err(lost)].map(|kept| Told::NotAdvanced {
+        organisation: ORG.parse().unwrap(),
+        card,
+        why: busy(kept),
+    });
+
+    let (_, lines) = written(&told);
+
+    let said = |field: &str, value: &str| {
+        let mut line = engine("engine.advance", Some(ORG), Some(card), "flow_busy");
+        line[field] = json!(value);
+        line
+    };
+    assert_eq!(
+        lines,
+        [
+            said("failing_since", "2027-01-01T00:00:00Z"),
+            said("unkept", "board_lost"),
+        ]
+    );
+}
+
+/// The log line of a reading that the forge itself failed follows a failed beat's: it names the organisation and the card each by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
 ///
 /// Scenario: the engine's loop tells that the forge failed the reading of a card's pulls, refused, limited until a time, unreachable and unreadable.
 ///
 /// Expected behavior:
-/// - a log line each at `warn`, `engine.read` that `failed`, of the card's id and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`, and nothing else.
+/// - a log line each at `warn`, `engine.read` that `failed`, of the organisation's id, the card's and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`, and nothing else.
 #[test]
 fn a_failed_readings_line_names_the_card_and_the_code_alone() {
     let card = CardId::from_str(CARD).unwrap();
@@ -147,9 +199,13 @@ fn a_failed_readings_line_names_the_card_and_the_code_alone() {
         Failed::Unreadable,
     ];
 
-    let (answered, lines) = written(&failed.map(|failed| Told::NotRead { card, failed }));
+    let (answered, lines) = written(&failed.map(|failed| Told::NotRead {
+        organisation: ORG.parse().unwrap(),
+        card,
+        failed,
+    }));
 
-    let said = |code: &str| engine("engine.read", Some(card), code);
+    let said = |code: &str| engine("engine.read", Some(ORG), Some(card), code);
     assert_eq!(answered, [None, None, None, None]);
     assert_eq!(
         lines,

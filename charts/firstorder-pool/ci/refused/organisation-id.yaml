@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# An organisation's id of one letter, where two are the least.
+# Helm says: at '/organisation': 'e' does not match pattern
+organisation: e

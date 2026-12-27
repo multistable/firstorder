@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer and whom they are for alone, the card's engineer among them; and the card's channel and its owner, for everyone.
+//! A card's view, as each caller reads it: private words for their writer and whom they are for alone, the card's engineer among them; and the card's channel and its owner, for everyone. Which of its texts hide something is in `hidden`.
+
+mod hidden;
 
 use firstorder_board_application::{Engineer, Presence, card_named, commit, view};
 use wire::Sample;

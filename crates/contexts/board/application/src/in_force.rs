@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy in force: the last that the store kept, read for each request into what judges it, with each person of the policy by the actor that access keeps for their address.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use access_application::{Email, roles};
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
@@ -12,6 +12,7 @@ use wire::policy::{self, People, Policy, Requirement, Tag};
 
 use crate::failed::before_finish;
 use crate::judging::Judging;
+use crate::policy::kept_last;
 
 /// Returns what judges a request now, as [`read_judging`] reads it, or the refusal that the store's failure answers: `busy` where the same request, sent again, may pass, and `bug` otherwise.
 ///
@@ -38,20 +39,7 @@ pub async fn read_judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,
 ) -> Result<Judging, Failure> {
-    let unit = store.begin().await?;
-    let (unit, kept) = store.policy(unit).await?;
-    drop(unit);
-    let Some(kept) = kept else {
-        return Err(Failure::Corrupt(
-            "The store keeps no policy, which the program keeps before it serves.".to_owned(),
-        ));
-    };
-    let policy = Policy::read(&kept.files).map_err(|refusal| {
-        Failure::Corrupt(format!(
-            "The policy kept last, number {}, does not read: {refusal}",
-            kept.number.get()
-        ))
-    })?;
+    let (number, policy) = kept_last(store).await?;
     let emails: Vec<Email> = policy
         .people
         .person
@@ -60,10 +48,10 @@ pub async fn read_judging<S: Store, A: access_application::Store>(
         .collect();
     let actors = access.actors(&emails).await.map_err(access_failed)?;
     Ok(Judging {
-        policy: kept.number,
+        policy: number,
         boards: policy.boards.board.clone(),
         tags: declared(&policy, &actors),
-        engineers: engineers(&policy, &actors),
+        engineers: engineers(&policy.people, &actors),
         roles: roles(&policy.people, &actors),
         first_owner: first_owner(&policy.people, &actors),
     })
@@ -94,30 +82,32 @@ pub fn access_failed(failure: access_application::Failure) -> Failure {
     }
 }
 
-/// Returns the round robin's engineers: the people whom `people.toml` lists as engineers, in its order, each that has an actor, and each present.
-fn engineers(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer> {
-    policy
-        .people
-        .person
-        .iter()
-        .filter(|person| person.role == PersonRole::Engineer)
-        .filter_map(|person| actors.get(&Email::read(&person.email)))
+/// Returns the round robin's engineers: the people of `people` whose role is engineer, as [`of_role`] lists them, each present.
+fn engineers(people: &People, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer> {
+    of_role(people, actors, PersonRole::Engineer)
+        .into_iter()
         .map(|actor| Engineer {
-            actor: *actor,
+            actor,
             presence: Presence::Present,
         })
         .collect()
 }
 
-/// Returns the first person of `people`, in its order, whose role is owner, access's role, and who has an actor. A person whom it lists twice has the role of their first line, as [`roles`] gives it, so that whoever owns a channel may own a card. None where no owner has an actor.
+/// Returns the first person of `people` whose role is owner, access's role, as [`of_role`] lists them, so that whoever owns a channel may own a card. None where no owner has an actor.
 fn first_owner(people: &People, actors: &BTreeMap<Email, ActorId>) -> Option<ActorId> {
+    of_role(people, actors, PersonRole::Owner).first().copied()
+}
+
+/// Returns the people of `people` whose role is `role` and who have an actor, in its order. A person whom it lists twice has the role of their first line, as [`roles`] gives it, and stands here once, at that line.
+fn of_role(people: &People, actors: &BTreeMap<Email, ActorId>, role: PersonRole) -> Vec<ActorId> {
     let roles = roles(people, actors);
+    let mut listed = BTreeSet::new();
     people
         .person
         .iter()
-        .filter_map(|person| actors.get(&Email::read(&person.email)))
-        .find(|actor| roles.get(actor) == Some(&PersonRole::Owner))
-        .copied()
+        .filter_map(|person| actors.get(&Email::read(&person.email)).copied())
+        .filter(|actor| roles.get(actor) == Some(&role) && listed.insert(*actor))
+        .collect()
 }
 
 /// Returns the declared tags of `policy`, each with the effects that the board judges and its hold as written, its people by their actors.

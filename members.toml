@@ -6,8 +6,8 @@
 # `publishes` are the paths that other members may read, and `reads` the members
 # that this one reads. A member without the line publishes, or reads, nothing.
 # `contracts/` is no member. It is what `crates/` publishes for the others: the
-# generated form of the contracts that the program's types state, committed and
-# never written by hand. The hub of `crates/wire` owns the word.
+# generated form of the contracts that the program's types and its table of the endpoints
+# state, committed and never written by hand. The hub of `crates/wire` owns the word.
 #
 # Each `check` is a command that a change to the member owes. `cargo xtask verify` runs
 # them, on a laptop and in CI, from the repository's root: the members at once, and a
@@ -37,6 +37,8 @@
 [member.crates]
 holds = "The crates of the program: the program itself, its commands and the published language."
 publishes = ["contracts", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
+# The host's tests run the TypeScript client against the built program.
+reads = ["typescript"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
@@ -98,7 +100,7 @@ limit = 300
 report = "own"
 fix = "Write the crate's descriptions again, as `cargo xtask explain queries` says."
 
-# Each program that the tests start, run once before any test is timed: a system that
+# Each program that the tests start, run once before any test of `crates` is timed: a system that
 # checks a newly built program on its first run makes that run slow, and each test that
 # starts the program would wait on it. It builds the tests, so the next check finds them built.
 [member.crates.check.programs]
@@ -108,8 +110,10 @@ limit = 600
 report = "own"
 fix = "Run `cargo xtask programs`, and correct what it says."
 
+# Every test but those of the checks of the Terraform modules, which are the member
+# `terraform`'s to run: they run Terraform and tflint, and no other test does.
 [member.crates.check.test]
-run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter --cargo-message-format json --message-format libtest-json-plus"
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E !(package(=xtask)&test(/(^|::)modules::/)) --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"
 limit = 600
 report = "cargo"
@@ -125,7 +129,23 @@ fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
 holds = "What packs the built program into its wheels and its image, and the placeholders that hold the packages' names until the first release."
-reads = ["crates"]
+reads = ["crates", "python"]
+
+# The tools of Python run from `python/`, which holds their lock and the rules of all Python.
+[member.packaging.check.layout]
+run = "uv run --directory python --locked ruff format --check --config pyproject.toml --output-format github ../packaging"
+report = "github"
+fix = "Run `uv run --directory python --locked ruff format --config pyproject.toml ../packaging`."
+
+[member.packaging.check.ruff]
+run = "uv run --directory python --locked ruff check --config pyproject.toml --output-format github ../packaging"
+report = "github"
+fix = "Run `uv run --directory python --locked ruff rule {code}`, and change the code as it says."
+
+[member.packaging.check.ty]
+run = "uv run --directory python --locked ty check --output-format github ../packaging"
+report = "github"
+fix = "Run `uv run --directory python --locked ty explain rule {code}`, and change the code as it says."
 
 # The producer's own cases: each a fault planted in a good wheel, or in an image that a
 # stand-in builds with no container, which it must refuse.
@@ -138,6 +158,7 @@ fix = "Change `packaging/producer/` so that the case holds. `uv run --no-project
 
 [member.typescript]
 holds = "The TypeScript client."
+publishes = ["typescript/firstorder/src", "typescript/firstorder/tests/call.ts"]
 reads = ["crates"]
 
 # First, as the others need: an install that takes the lock as it is, and changes it never.
@@ -152,8 +173,8 @@ run = "typescript/firstorder/node_modules/.bin/prettier --list-different typescr
 report = "files"
 fix = "Do as `cargo xtask explain layout` says."
 
-# What the generator writes is judged by `gen`, as `.prettierignore` and `.oxlintrc.jsonc`
-# leave it out.
+# The types that the generator writes are judged by `gen`, as `.prettierignore` and
+# `.oxlintrc.jsonc` leave them out. The calls that it writes are code, and judged as code too.
 [member.typescript.check.rules]
 run = "ast-grep scan --json=stream --globs=!typescript/firstorder/src/contracts/** typescript"
 report = "ast-grep"
@@ -170,7 +191,7 @@ run = "typescript/firstorder/node_modules/.bin/tsc --project typescript/firstord
 report = "tsc"
 fix = "Change the code so that its types agree. `typescript/firstorder/node_modules/.bin/tsc --project typescript/firstorder` shows the whole report."
 
-# The types of the contracts, as the generator writes them now.
+# The types of the contracts and the calls of the endpoints, as the generator writes them now.
 [member.typescript.check.gen]
 run = "pnpm --dir typescript/firstorder run generate --check"
 report = "files"
@@ -229,6 +250,8 @@ fix = "Do as `cargo xtask explain test` says. `pnpm --dir ui --recursive run tes
 
 [member.python]
 holds = "The Python tools, and the packages to come."
+# The rules of all Python, and the tools that hold them.
+publishes = ["python/pyproject.toml", "python/uv.lock"]
 
 # First, as the others need: an install that takes the lock as it is, and changes it never.
 # uv names no fault in a form that a report reads, so a lock that the settings do not match is
@@ -242,6 +265,16 @@ fix = "Run `uv lock --directory python`, and commit the lock that it writes."
 run = "uv run --directory python --locked ruff format --check --output-format github"
 report = "github"
 fix = "Run `uv run --directory python --locked ruff format`."
+
+[member.python.check.ruff]
+run = "uv run --directory python --locked ruff check --output-format github"
+report = "github"
+fix = "Run `uv run --directory python --locked ruff rule {code}`, and change the code as it says."
+
+[member.python.check.ty]
+run = "uv run --directory python --locked ty check --output-format github"
+report = "github"
+fix = "Run `uv run --directory python --locked ty explain rule {code}`, and change the code as it says."
 
 [member.charts]
 holds = "The Helm charts that install the program in a cluster."
@@ -276,6 +309,46 @@ fix = "Do as `cargo xtask explain {code}` says."
 run = "ast-grep scan --json=stream charts"
 report = "ast-grep"
 fix = "Change the chart as `cargo xtask explain {code}` says."
+
+[member.terraform]
+holds = "The Terraform modules."
+
+# Each module, as the pinned Terraform and tflint hold it, with no cloud and no registry.
+[member.terraform.check.layout]
+run = "xtask modules layout --format json"
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+[member.terraform.check.rules]
+run = "xtask modules rules --format json"
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+[member.terraform.check.lint]
+run = "xtask modules lint --format json"
+report = "own"
+fix = "Change the module as `cargo xtask explain {code}` says."
+
+[member.terraform.check.validate]
+run = "xtask modules validate --format json"
+report = "own"
+fix = "Mend the module as `cargo xtask explain {code}` says."
+
+[member.terraform.check.test]
+run = "xtask modules test --format json"
+kind = "test"
+limit = 300
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+# The tool's own tests of these checks, each with a fault planted in a module. Its limit
+# holds the build of the workspace's tests too, and the wait for the builds of the crates.
+[member.terraform.check.cases]
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E package(=xtask)&test(/(^|::)modules::/) --cargo-message-format json --message-format libtest-json-plus"
+kind = "test"
+limit = 1200
+report = "cargo"
+fix = "Do as `cargo xtask explain test` says."
 
 [member.docs]
 holds = "The public prose: what firstorder promises, decides and stands for."

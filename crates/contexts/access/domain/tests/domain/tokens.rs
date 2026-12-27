@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A token's text, which a caller shows and which names its organisation and ends in its checksum, and its hash, which a store keeps.
+//! A token's text, which a caller shows, which names its organisation and ends in its checksum, and of which a redaction leaves nothing; and its hash, which a store keeps.
 
 use std::fmt::Write;
 
 use firstorder_access_domain::{NotAToken, Token, TokenType};
+use sessions::Rules;
+use wire::access::OrganisationId;
 
 use crate::checks::organisation;
 
@@ -99,6 +101,41 @@ fn a_tokens_debug_writes_its_type_alone() {
     let token = of_acme(&counted());
 
     assert_eq!(format!("{token:?}"), "Token(fo_laptop_…)");
+}
+
+/// The binary's redaction leaves nothing of a token that `Token` makes, whatever its type and its organisation: the form that the redaction's rule states and the one that `Token` writes are two copies of one fact, and this compares them.
+///
+/// Scenario: for each type, and for the shortest id of an organisation, `local` and the longest, a token is made from the bytes 0 to 31, and another from 32 bytes of 239, whose characters are `7`, `-`, `_` and `v`; each is put between two words, whole and then with the 6 characters of its checksum cut off, and redacted. Then a text one character shorter than the shortest id is read as an id, and one a character longer than the longest.
+///
+/// Expected behavior:
+/// - each text becomes the two words with `[redacted:firstorder-token]` between them;
+/// - neither of the last two texts is an organisation's id, so no token names a shorter one or a longer.
+#[test]
+fn a_redaction_leaves_nothing_of_a_token() {
+    let rules = Rules::binary();
+    let longest = "a2345678901234567890123456789012345678-";
+    let mut left: Vec<String> = Vec::new();
+
+    for r#type in TokenType::ALL {
+        for id in ["a1", "local", longest] {
+            for random in [counted(), [239; 32]] {
+                let token = Token::made(r#type, &organisation(id), &random);
+                let whole = token.written();
+                let cut = whole.get(..whole.len() - 6).unwrap();
+                for text in [whole, cut] {
+                    let redacted = rules.redact(&format!("before {text} after")).into_owned();
+                    if redacted != "before [redacted:firstorder-token] after" {
+                        left.push(format!("{} of {id}: {redacted}", r#type.word()));
+                    }
+                }
+            }
+        }
+    }
+
+    assert_eq!(left, Vec::<String>::new());
+    for id in ["a", &format!("{longest}0")] {
+        assert!(id.parse::<OrganisationId>().is_err(), "{id}");
+    }
 }
 
 /// A laptop's token lasts 30 days, and each type reads back from its word.

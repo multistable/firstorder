@@ -6,7 +6,7 @@ use wire::access::Kind;
 use wire::board::{Command, Comment, Create, Holder, Move, Role};
 use wire::{Code, Open};
 
-use crate::fixtures::{ada, bug, given, id, in_role, now, turn};
+use crate::fixtures::{a_bug, ada, bug, given, id, in_role, now, turn};
 
 /// A turn acts on its own card alone, and on it is refused `not_live` once its attempt has ended, then `taken` while a person holds the card.
 ///
@@ -81,14 +81,7 @@ fn a_command_to_no_card_and_a_turns_create_meet_their_own_guards() {
     let create = Command::Create(Create {
         id: id(102),
         title: "The import drops the first line".to_owned(),
-        body: None,
-        r#type: Some("bug".parse().unwrap()),
-        priority: None,
-        tags: Vec::new(),
-        board: None,
-        from: None,
-        take: None,
-        channel: None,
+        ..a_bug()
     });
     let met = |command: &Command, kind, attempt| {
         decide(None, command, &turn(kind, attempt), &given(), now())

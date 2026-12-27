@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a card command prints of its line, and its line to run again: held for each card command of the list, whose form says what is owed and no caller can read; and for one of the test's own that takes a card's words, a flag alone and a value that a shell would part, since no command of the list takes all three.
 
-use client::testing::Answering;
-use client::{Read, Response, Stop};
+use client::testing::{Answering, response};
+use client::{Read, Stop};
 use serde_json::{Map, Value, json};
 use wire::board::{CommentId, Committed, Note};
-use wire::{Code, Envelope, Level, Sample};
+use wire::{Code, Effect, Envelope, Level, Sample};
 
 use super::{Made, Sending};
 use crate::answers::{Answer, Program};
-use crate::commands::{COMMANDS, Command, Effect};
+use crate::commands::{COMMANDS, Command};
 use crate::testing::{program, words};
 use crate::words::{Flag, Form, Given, Need, Place, Places, Takes, Values, reading};
 
@@ -108,27 +108,27 @@ fn the_line_to_run_again_holds_what_was_typed_and_no_words_of_a_card() {
     assert!(!said.to_string().contains("Secret"), "{said}");
 }
 
-/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its pair where it takes one: each value a UUID of its own, counted down from the last, which no sample of the published language holds and every id and name of it reads, but a choice's, its first value, and `--expect`'s, a revision.
+/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its either where it takes one: each value a UUID of its own, counted down from the last, which no sample of the published language holds and every id and name of it reads, but a choice's, its first value, and `--expect`'s, a revision.
 fn whole(command: &Command) -> Vec<String> {
     let mut made = u128::MAX;
     let mut value = |values: Values| match values {
         Values::OneOf(choice) => (choice.valid)().remove(0),
-        Values::Any | Values::Withheld | Values::Path | Values::Written(_) => {
+        Values::Any | Values::Withheld | Values::Read(_) | Values::Path | Values::Written(_) => {
             made -= 1;
             CommentId::numbered(made).to_string()
         }
     };
-    let left_out = command
-        .form
-        .either
-        .map_or_else(|| vec![None], |pair| vec![Some(pair.other), Some(pair.one)]);
+    let left_out = command.form.either.map_or_else(
+        || vec![None],
+        |either| vec![Some(either.other), Some(either.one)],
+    );
     left_out
         .into_iter()
         .map(|left_out| {
             let mut line = command.words.to_owned();
             let places = match command.form.places {
                 Places::These(places) => places.to_vec(),
-                Places::OneOrMore(place) => vec![place; 2],
+                Places::OneOrMore(place) | Places::Command(place, _) => vec![place; 2],
             };
             for place in places {
                 line = format!("{line} {}", value(place.values));
@@ -157,7 +157,7 @@ fn owed(form: &Form, given: &Given<'_>) -> Vec<(String, Values, Value)> {
                 owed.push((place.name.to_owned(), place.values, json!(word)));
             }
         }
-        Places::OneOrMore(place) => {
+        Places::OneOrMore(place) | Places::Command(place, _) => {
             owed.push((
                 format!("{}s", place.name),
                 place.values,
@@ -177,14 +177,14 @@ fn owed(form: &Form, given: &Given<'_>) -> Vec<(String, Values, Value)> {
                 let Some(value) = given.value(flag.name) else {
                     continue;
                 };
-                let pair = form
+                let either = form
                     .either
-                    .filter(|pair| pair.one == flag.name || pair.other == flag.name);
-                owed.push(pair.map_or_else(
+                    .filter(|either| either.one == flag.name || either.other == flag.name);
+                owed.push(either.map_or_else(
                     || (name.clone(), values, json!(value)),
-                    |pair| {
+                    |either| {
                         let chosen = json!({"form": name, "locator": value});
-                        (pair.name.to_owned(), values, chosen)
+                        (either.name.to_owned(), values, chosen)
                     },
                 ));
             }
@@ -201,10 +201,7 @@ fn unprinted(command: &Command, line: &str) -> (Vec<String>, usize) {
         .unwrap_or_else(|unread| panic!("{line:?}: {unread:?}"));
     let committed = Committed::samples().remove(0);
     let body = Envelope::answered("card", committed, Vec::new());
-    let server = Answering::new(vec![Ok(Response {
-        body: serde_json::to_vec(&body).unwrap(),
-        unread: Stop::new(Code::Usage, "No envelope.", "Mend the address."),
-    })]);
+    let server = Answering::new(vec![Ok(response(serde_json::to_vec(&body).unwrap()))]);
     let program = Program {
         transport: &server,
         ..program()
@@ -231,12 +228,13 @@ fn unprinted(command: &Command, line: &str) -> (Vec<String>, usize) {
 
 /// Each card command prints each argument that its line gave, under its name and as it was typed, but one that its form withholds, which no part of its answer holds; so that an agent that keeps the answer alone knows what was asked, and a new card command is held from the change that lists it.
 ///
-/// Scenario: for each command of the list whose words open with `card`, each of its examples, and the lines that give every argument that its form takes, one for each flag of its pair, are run under a new key against a server that answers what a command committed; and so are the latter with `é`, which is no key, as their key, which stands last. A line whose values do not all read is refused before the server is called, and is held as the others.
+/// Scenario: for each command of the list whose words open with `card`, each of its examples, and the lines that give every argument that its form takes, one for each flag of its either, are run under a new key against a server that answers what a command committed; and so are the latter with `é`, which is no key, as their key, which stands last. A line whose values do not all read is refused before the server is called, and is held as the others.
 ///
 /// Expected behavior:
-/// - each answer prints under `args` each argument of its line, and a pair's under the pair's name with the flag that was given;
+/// - each answer prints under `args` each argument of its line, and an either's under the either's name with the flag that was given;
 /// - no answer holds a value that its form withholds;
-/// - a line of each command at least is sent, and none whose key is no key, so that what is printed is held after a call and before one.
+/// - of each command, an example at least is sent, and, counted apart, a line at least that gives every argument, so that an argument that an example leaves out is held after a call too; and no line is sent whose key is no key, so that what is printed is held before a call as well;
+/// - `--key` stands last in each form that takes it, so that the line whose key is no key loses no other argument.
 #[test]
 fn each_card_command_prints_each_argument_that_its_line_gave() {
     let mut held = Vec::new();
@@ -245,23 +243,89 @@ fn each_card_command_prints_each_argument_that_its_line_gave() {
         if !command.words.starts_with("card ") {
             continue;
         }
-        let mut sent = 0;
         let examples = command.examples.iter().map(|line| (*line).to_owned());
-        for line in examples.chain(whole(command)) {
-            let (faults, calls) = unprinted(command, &line);
-            assert_eq!(faults, [""; 0], "{line}");
-            sent += calls;
+        for (which, lines) in [
+            ("example", examples.collect()),
+            ("line that gives every argument", whole(command)),
+        ] {
+            let mut sent = 0;
+            for line in lines {
+                let (faults, calls) = unprinted(command, &line);
+                assert_eq!(faults, [""; 0], "{line}");
+                sent += calls;
+            }
+            assert!(sent > 0, "no {which} of `{}` is sent", command.words);
         }
+        let mut flags = command.form.flags.iter().map(|flag| flag.name);
+        assert!(
+            !flags.clone().any(|name| name == "--key") || flags.next_back() == Some("--key"),
+            "`--key` is not the last flag of `{}`",
+            command.words
+        );
         for line in whole(command) {
             if let Some((before, _)) = line.split_once(" --key ") {
                 let line = format!("{before} --key é");
                 assert_eq!(unprinted(command, &line), (Vec::new(), 0), "{line}");
             }
         }
-        assert!(sent > 0, "no line of `{}` is sent", command.words);
         held.push(command.words);
     }
     assert!(held.contains(&"card create") && held.contains(&"card link"));
+}
+
+/// Each word by place and each flag of a card command whose value may be any text and holds no words of a card: what names a card, a board, a kind of link, a thing outside or a type of card, and a command's key. What is here is printed and offered again as it was typed; any other is withheld, or is said back only where its leaf reads it, as a comment's id, a card's id and a revision are.
+const NO_WORDS: &[&str] = &["card", "--board", "--kind", "--address", "--type", "--key"];
+
+/// Returns each word by place, by its name, and each flag of `form` whose value may be any text, is not withheld and is not among [`NO_WORDS`].
+fn told_openly(form: &Form) -> Vec<&'static str> {
+    let places = match form.places {
+        Places::These(places) => places.to_vec(),
+        Places::OneOrMore(place) | Places::Command(place, _) => vec![place],
+    };
+    let places = places.iter().map(|place| (place.name, place.values));
+    let flags = form.flags.iter().filter_map(|flag| match flag.takes {
+        Takes::Nothing => None,
+        Takes::Value(values) => Some((flag.name, values)),
+    });
+    places
+        .chain(flags)
+        .filter(|(name, values)| match values {
+            Values::Any => !NO_WORDS.contains(name),
+            Values::OneOf(_)
+            | Values::Path
+            | Values::Read(_)
+            | Values::Withheld
+            | Values::Written(_) => false,
+        })
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// A card command withholds each argument whose value may be any text, since it may be a card's words, but those that its leaf reads, which are said back only where they read, and those that are listed as holding none: a new one is withheld or read, or enters that list on purpose.
+///
+/// Scenario: the form of each command of the list whose words open with `card` is read for its words by place and its flags; and then a planted form that takes any text as its word by place, `text`, and by `--text`, and withholds `--body`.
+///
+/// Expected behavior:
+/// - no card command of the list takes any text that is neither withheld, nor read by its leaf, nor listed;
+/// - the planted form does by `text` and by `--text`, and by nothing else.
+#[test]
+fn each_card_command_withholds_any_text_that_may_be_a_cards_words() {
+    const OPEN: Form = Form {
+        places: Places::These(&[Place::any("text")]),
+        flags: &[
+            Flag::required("--text"),
+            Flag::valued("--body").withheld(),
+            Flag::valued("--key"),
+        ],
+        either: None,
+    };
+
+    for command in COMMANDS {
+        if command.words.starts_with("card ") {
+            assert_eq!(told_openly(&command.form), [""; 0], "{}", command.words);
+        }
+    }
+    assert_eq!(told_openly(&OPEN), ["text", "--text"]);
 }
 
 /// The test of what each card command prints refuses a command that leaves out an argument, and one that prints a value that its form withholds.

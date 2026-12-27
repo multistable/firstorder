@@ -8,10 +8,10 @@ use std::str::Chars;
 
 use wire::landing::BranchName;
 
-/// Which branches a workflow names, so that a push to one of them starts it.
+/// Which branches a workflow that pushes start names, so that a push to one of them starts it. It answers by the branches alone: the files that a push changes, by which a workflow may narrow its starts further, are not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BranchFilter {
-    /// It names none, and so a push to any branch starts it.
+    /// It names no branch and no tag, and so a push to any branch starts it.
     Every,
     /// The branches of these patterns alone, taken in their order: a branch is let through where the last pattern that matches it does not negate.
     Only(Vec<BranchPattern>),
@@ -23,12 +23,12 @@ pub enum BranchFilter {
     Unread,
 }
 
-/// A pattern of a branch's name, as a workflow writes it: any text but the empty one.
+/// A pattern (of a branch), as a workflow writes it: any text but the empty one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BranchPattern(String);
 
-/// Whether a push to a branch starts a workflow. The order is the one in which several starts of one workflow are weighed: the greatest of their answers is the workflow's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// Whether a push to a branch starts a workflow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     /// It does not.
     NotReached,
@@ -94,9 +94,9 @@ fn judged(patterns: &[BranchPattern], branch: &BranchName) -> Option<Vec<Judged>
 /// How what the forge leaves open of a pattern is taken.
 #[derive(Clone, Copy)]
 enum Reading {
-    /// `**/` stands for one folder or more, and a letter for itself alone.
+    /// `**/` stands for any number of letters and a `/`, and a letter for itself alone.
     Narrow,
-    /// `**/` stands for no folder too, and a letter for itself in either case.
+    /// `**/` stands for nothing too, and a letter for itself in either case.
     Wide,
 }
 
@@ -144,7 +144,7 @@ enum Piece {
     Maybe(Letter),
     /// Any number of letters, none among them.
     Many(Letter),
-    /// `**/` where a part of the name begins: folders, each with its `/`.
+    /// `**/`, wherever in the pattern it stands: any number of letters and then `/`, or, where it stands for no folder, nothing.
     Folders,
 }
 
@@ -174,11 +174,24 @@ impl Letter {
         };
         match reading {
             Reading::Narrow => one(letter),
-            Reading::Wide => {
-                one(letter) || letter.to_lowercase().any(one) || letter.to_uppercase().any(one)
-            }
+            Reading::Wide => match self {
+                Self::Is(own) => same_but_for_case(*own, letter),
+                Self::NotSlash | Self::Any | Self::Among(_) => {
+                    one(letter) || letter.to_lowercase().any(one) || letter.to_uppercase().any(one)
+                }
+            },
         }
     }
+}
+
+/// Returns whether `left` and `right` may be one letter but for its case, whichever of them is the pattern's: the letter itself, its lower case and its upper case hold a character that those of the other hold. A case may be more than one character, as the upper case of `ß` is, and then each of them counts.
+fn same_but_for_case(left: char, right: char) -> bool {
+    let forms = |letter: char| {
+        std::iter::once(letter)
+            .chain(letter.to_lowercase())
+            .chain(letter.to_uppercase())
+    };
+    forms(left).any(|form| forms(right).any(|other| form == other))
 }
 
 impl Piece {
@@ -234,30 +247,29 @@ fn either(left: &[bool], right: &[bool]) -> Vec<bool> {
 /// The characters that a pattern gives a meaning, each of which `\` makes a plain letter.
 const SPECIAL: [char; 7] = ['*', '?', '+', '[', ']', '!', '\\'];
 
-/// Returns the pieces of the pattern `text`, its opening `!` taken off, none where it is of no form that the forge states: an empty one, an expression, a `?` or a `+` with no letter before it, brackets that do not close or that hold anything but letters, digits and their ranges, and a `\` before no special character.
+/// Returns the pieces of the pattern `text`, its opening `!` taken off, none where it is of no form that the forge states: an empty one, an expression, three or more `*` in a row, a `?` or a `+` with no letter before it, brackets that do not close or that hold anything but letters, digits and their ranges, and a `\` before no special character.
+///
+/// `**/?` and `**/+` are among those with no letter before the `?` or the `+`: the `/` is taken with the folders, so neither is ever judged.
 fn pieces(text: &str) -> Option<Vec<Piece>> {
     if text.is_empty() || text.contains("${{") {
         return None;
     }
     let mut pieces = Vec::new();
     let mut letters = text.chars().peekable();
-    let mut begins = true;
     while let Some(letter) = letters.next() {
         let one = match letter {
             '*' => {
-                let mut deep = false;
-                while letters.next_if_eq(&'*').is_some() {
-                    deep = true;
+                let deep = letters.next_if_eq(&'*').is_some();
+                if deep && letters.next_if_eq(&'*').is_some() {
+                    return None;
                 }
-                let folders = deep && begins && letters.next_if_eq(&'/').is_some();
-                pieces.push(if folders {
+                pieces.push(if deep && letters.next_if_eq(&'/').is_some() {
                     Piece::Folders
                 } else if deep {
                     Piece::Many(Letter::Any)
                 } else {
                     Piece::Many(Letter::NotSlash)
                 });
-                begins = folders;
                 continue;
             }
             '?' | '+' | ']' => return None,
@@ -265,7 +277,6 @@ fn pieces(text: &str) -> Option<Vec<Piece>> {
             '\\' => Letter::Is(letters.next().filter(|next| SPECIAL.contains(next))?),
             plain => Letter::Is(plain),
         };
-        begins = letter == '/';
         match letters.next_if(|next| ['?', '+'].contains(next)) {
             Some('?') => pieces.push(Piece::Maybe(one)),
             Some(_) => pieces.extend([Piece::One(one.clone()), Piece::Many(one)]),

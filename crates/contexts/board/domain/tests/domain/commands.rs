@@ -22,8 +22,8 @@ use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, code_of, create_bug, declared, engineer, given, id, in_role, now,
-    person, refused, reporter, steward, turn,
+    a_bug, ada, apply, bug, card_id, code_of, create_bug, declared, engineer, given, id, in_role,
+    now, person, refused, reporter, steward, turn,
 };
 
 /// Returns a comment of id `n`.
@@ -63,16 +63,10 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
     given.tags.insert("form".parse().unwrap(), form);
     given.today.insert("form".parse().unwrap(), 2);
     let create = Command::Create(Create {
-        id: card_id(),
         title: "Can the export keep the last line?".to_owned(),
-        body: None,
         r#type: None,
-        priority: None,
         tags: vec!["form".parse().unwrap()],
-        board: None,
-        from: None,
-        take: None,
-        channel: None,
+        ..a_bug()
     });
 
     let written = decide(
@@ -143,16 +137,10 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
     given.tags.insert("p2".parse().unwrap(), grouped);
     given.today.insert("form".parse().unwrap(), 3);
     let create = Command::Create(Create {
-        id: card_id(),
         title: "A card".to_owned(),
-        body: None,
         r#type: None,
-        priority: None,
         tags: vec!["form".parse().unwrap()],
-        board: None,
-        from: None,
-        take: None,
-        channel: None,
+        ..a_bug()
     });
     let mut card = bug().0;
     card.tags.insert(
@@ -309,12 +297,12 @@ fn closing_puts_the_card_in_the_role_that_its_how_names() {
     );
 }
 
-/// A card in a role that waits for a yes is not closed as not planned, whatever was decided: its no is an engineer's decline or drag, or its reporter's withdrawal, and the refusal says so. Once it is out of those roles, it is.
+/// A card in a role that waits for a yes is not closed as not planned, whatever was decided: its no is an engineer's decline or drag, or its reporter's or its owner's withdrawal, and the refusal says so. Once it is out of those roles, it is.
 ///
 /// Scenario: an engineer closes the bug as not planned in intake, in waiting for a yes, in intake once it is accepted and in intake once it is declined; then in working.
 ///
 /// Expected behavior:
-/// - in each role that waits for a yes, whatever was decided, the close is refused `before_acceptance`, with a sentence that is true of each card and names `decline` and the reporter's withdrawal;
+/// - in each role that waits for a yes, whatever was decided, the close is refused `before_acceptance`, with a sentence that is true of each card and names `decline` and the withdrawal by the reporter or the owner;
 /// - in working, it writes `card.closed` as not planned, with no words.
 #[test]
 fn a_card_that_waits_for_a_yes_is_not_closed_as_not_planned() {
@@ -332,7 +320,7 @@ fn a_card_that_waits_for_a_yes_is_not_closed_as_not_planned() {
     };
     let sentence = (
         Code::BeforeAcceptance,
-        "A card in a role that waits for a yes is not closed as not planned: its no is an engineer's `decline`, with a reason, or their move into dropped, and its reporter withdraws it by a move into dropped."
+        "A card in a role that waits for a yes is not closed as not planned: its no is an engineer's `decline`, with a reason, or their move into dropped, and its reporter or its owner withdraws it by a move into dropped."
             .to_owned(),
     );
 

@@ -46,10 +46,9 @@ pub(crate) fn files(boards: &[&str]) -> BTreeMap<String, String> {
         })
         .collect::<Vec<_>>()
         .concat();
-    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
     BTreeMap::from([
         ("board.toml".to_owned(), board_toml),
-        ("people.toml".to_owned(), people.to_owned()),
+        ("people.toml".to_owned(), "person = []\n".to_owned()),
         ("tags.toml".to_owned(), "[tag]\n".to_owned()),
     ])
 }
@@ -124,17 +123,26 @@ pub(crate) fn untaken(n: u8) -> Command {
 /// Returns a create of the card numbered `n` on `board`, taken by its creator where `take` says so.
 fn creation(n: u8, board: Option<&str>, take: Option<bool>) -> Command {
     Command::Create(Create {
+        board: board.map(self::board),
+        take,
+        ..asked(n)
+    })
+}
+
+/// Returns what a create of the card numbered `n` says where it leaves out all that it may. It is the one whole create of the tests, which every other changes by its fields.
+pub(crate) fn asked(n: u8) -> Create {
+    Create {
         id: card(n),
         title: format!("The card {n}"),
         body: None,
         r#type: None,
         priority: None,
         tags: Vec::new(),
-        board: board.map(self::board),
+        board: None,
         from: None,
-        take,
+        take: None,
         channel: None,
-    })
+    }
 }
 
 /// Returns a comment numbered `n`, for everyone on the card, of the words `body`.

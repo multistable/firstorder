@@ -51,6 +51,8 @@ impl Tree {
         let tree = Self(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
         fs::create_dir_all(&tree.0).unwrap();
         tree.run("git init --quiet");
+        // Git takes away no file that it holds, and an earlier run may have committed one that this repository has no more.
+        tree.run("git read-tree --empty");
         tree.run("git clean --quiet --force -d -x --exclude=/target/");
         let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let listed = Command::new("git")
@@ -107,10 +109,17 @@ impl Tree {
         }
     }
 
-    /// Returns each file below `folder`, by its path from the root, in order.
+    /// Returns each file below `folder` that git holds, by its path from the root, in order.
     pub(crate) fn listed(&self, folder: &str) -> Vec<String> {
-        let listed = self.run(&format!("git ls-files --others {folder}")).out;
+        let listed = self.run(&format!("git ls-files {folder}")).out;
         listed.lines().map(str::to_owned).collect()
+    }
+
+    /// Returns each file at or below `path` that git does not hold, one that it is told to ignore among them, by its path from the root, in order.
+    pub(crate) fn untracked(&self, path: &str) -> Vec<String> {
+        let listed = self.run(&format!("git ls-files --others {path}"));
+        assert_eq!(listed.exit, Some(0), "{}", listed.err);
+        listed.out.lines().map(str::to_owned).collect()
     }
 
     /// Writes a file, with the folders that it needs. In its text, `{root}` stands for the repository's root.

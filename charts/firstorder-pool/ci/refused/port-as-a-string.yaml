@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A port in quotes, which a policy reads as a port's name.
+# Helm says: at '/network/clusterApi/port': got string, want integer
+network:
+  clusterApi:
+    port: "443"

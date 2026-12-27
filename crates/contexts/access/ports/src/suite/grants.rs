@@ -10,8 +10,8 @@ use wire::board::ActorId;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, actor, at, at_board, case, email, given, granted, members, organisation,
-    organisation_wide, sure,
+    ORGANISATION, actor, at, at_board, at_the_board, case, email, given, granted, members,
+    organisation, organisation_wide, sure,
 };
 use crate::{Failure, FoundGrant, Store};
 
@@ -51,12 +51,12 @@ async fn revoked<S: Stores>(stores: &S, seconds: i64, n: u128, by: ActorId) {
     stores.finish(unit).await;
 }
 
-/// A member's grants are those kept for them and not revoked, in the order that they were given in, then of their ids.
+/// A member's grants are those kept for them and not revoked, each at its own place, in the order that they were given in, then of their ids.
 ///
-/// Scenario: Grace and Ada are members; a unit at 0 s keeps the grant 3, `engineer` at the board `factory`, to Grace; a unit at 1 s keeps the grants 2, `admin` at the organisation, and 1, `viewer` at the board `factory`, to Grace, and 4, `engineer` at the board `factory`, to Ada; Grace's grants are read; a unit at 2 s revokes the grant 1; each one's grants are read.
+/// Scenario: Grace and Ada are members; a unit at 0 s keeps the grant 3, `engineer` at the board `factory`, to Grace; a unit at 1 s keeps the grants 2, `admin` at the organisation, and 1, `viewer` at the board `ops`, to Grace, and 4, `engineer` at the board `factory`, to Ada; Grace's grants are read; a unit at 2 s revokes the grant 1; each one's grants are read.
 ///
 /// Expected behavior:
-/// - Grace's grants are first 3, 1 and 2, each as it was given, then 3 and 2;
+/// - Grace's grants are first 3, 1 and 2, each as it was given, the grant 3 at `factory` and the grant 1 at `ops`, then 3 and 2;
 /// - Ada's is the grant 4.
 ///
 /// # Panics
@@ -67,7 +67,7 @@ pub async fn a_grant_is_kept_and_read_until_it_is_revoked<S: Stores>(stores: &S)
     members(stores, &organisation(ORGANISATION), &[grace, ada]).await;
     let first = at_board(3, grace, "engineer");
     let admin = organisation_wide(2, grace, "admin");
-    let viewer = at_board(1, grace, "viewer");
+    let viewer = at_the_board("ops", 1, grace, "viewer");
     let theirs = at_board(4, ada, "engineer");
     given(stores, 0, slice::from_ref(&first), ada).await;
     given(
@@ -180,11 +180,11 @@ pub async fn a_grant_kept_or_revoked_without_the_grants_lock_is_misused<S: Store
 
 /// A grant that the store keeps already is not kept again: it is `Corrupt`, for its member or another, and stays as it was given.
 ///
-/// Scenario: Grace and Ada are members, and the grant 1 to Grace is kept at 0 s; a unit at 1 s keeps the grant 1 to Ada; the grant 1 is read.
+/// Scenario: Grace and Ada are members, and the grant 1 to Grace is kept at 0 s; a unit at 1 s keeps the same grant 1 to Grace again, and another the grant 1 to Ada; the grant 1 and Grace's grants are read.
 ///
 /// Expected behavior:
-/// - the second keep is `Corrupt`;
-/// - the grant 1 is live, to Grace.
+/// - each of the two later keeps is `Corrupt`;
+/// - the grant 1 is live, to Grace, and is her one grant.
 ///
 /// # Panics
 ///
@@ -195,11 +195,19 @@ pub async fn a_grant_kept_twice_is_corrupt<S: Stores>(stores: &S) {
     let first = at_board(1, grace, "engineer");
     given(stores, 0, slice::from_ref(&first), ada).await;
 
-    let again = refused(stores, &at_board(1, ada, "engineer"), ada).await;
+    let same = refused(stores, &first, ada).await;
+    let another = refused(stores, &at_board(1, ada, "engineer"), ada).await;
     let kept = grant(stores, 2, 1).await;
+    let live = grants(stores, 2, grace).await;
 
-    assert_eq!(case(again.as_ref()), Some("Corrupt"));
-    assert_eq!(kept, FoundGrant::Live(first));
+    assert_eq!(
+        case(same.as_ref()),
+        Some("Corrupt"),
+        "to the member who holds it"
+    );
+    assert_eq!(case(another.as_ref()), Some("Corrupt"), "to another");
+    assert_eq!(kept, FoundGrant::Live(first.clone()));
+    assert_eq!(live, [first]);
 }
 
 /// A grant to an actor who is no member of the organisation is `Corrupt`, and keeps nothing.
@@ -231,6 +239,36 @@ pub async fn a_grant_to_an_actor_who_is_no_member_is_corrupt<S: Stores>(stores: 
 
     assert_eq!(case(kept.as_ref()), Some("Corrupt"));
     assert_eq!(found, FoundGrant::NotKept);
+}
+
+/// An actor who is no member of the organisation has no grants, whether or not the store keeps the actor, and asking for theirs is no failure.
+///
+/// Scenario: Grace is a member, and the grant 1 to her is kept at 0 s; a unit keeps Ada's actor 2, who is made no member; the grants of Ada, and of the actor 9, which no unit kept, are read.
+///
+/// Expected behavior:
+/// - each of the two has none.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_actor_who_is_no_member_has_no_grants<S: Stores>(stores: &S) {
+    let grace = actor(1);
+    members(stores, &organisation(ORGANISATION), &[grace]).await;
+    given(stores, 0, &[at_board(1, grace, "engineer")], grace).await;
+    let unit = stores.begin(at(0, 0)).await;
+    let (unit, ada) = sure(
+        stores
+            .store()
+            .actor(unit, &email("ada@example.com"), actor(2))
+            .await,
+        "actor",
+    );
+    stores.finish(unit).await;
+
+    let no_member = grants(stores, 1, ada).await;
+    let no_actor = grants(stores, 1, actor(9)).await;
+
+    assert_eq!([no_member, no_actor], [vec![], vec![]]);
 }
 
 /// A grant given, or revoked, by an actor that no unit kept is `Corrupt`, and changes nothing.
@@ -340,6 +378,30 @@ pub async fn of_two_units_that_lock_the_grants_at_once_the_second_waits<S: Store
 
     assert_eq!((read, none), (FoundGrant::NotKept, vec![]));
     assert_eq!(found, FoundGrant::Live(first));
+}
+
+/// A unit that is not given the grants' lock in time is `Busy`, so that its caller may try again, and the lock is given once the unit that held it has ended.
+///
+/// Scenario: a first unit at 0 s locks the grants, and holds the lock; a second unit at 1 s locks them, and waits past the lock's bound; the first ends, and a third unit at 2 s locks them.
+///
+/// Expected behavior:
+/// - the second unit's lock is `Busy`;
+/// - the third's is given.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_grants_lock_not_given_in_time_is_busy<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let holding = locked(stores, 0).await;
+    let waiting = stores.begin(at(1, 0)).await;
+
+    let second = store.lock_grants(waiting).await.err();
+    stores.finish(holding).await;
+    let free = stores.begin(at(2, 0)).await;
+    let third = store.lock_grants(free).await.err();
+
+    assert_eq!([second, third], [Some(Failure::Busy), None]);
 }
 
 /// Returns why the store did not keep `grant`, given by the actor `by`, in a unit of the suite's organisation at 1 s that has locked the grants, where it did not.

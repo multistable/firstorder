@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A client's write of an object: its body as it is read, and how it is judged against the object as held.
 //!
-//! A body may be what a read answered, edited: the fields that are the server's own are taken and dropped, so that a read, an edit and a write work for any client. Any other field that the write does not know is refused `invalid`, at its pointer, so that a misspelt field never passes as no field. Whether the write may go ahead is judged before anything is written: `already_exists` where it would make an object that is there, `managed_elsewhere` where another manager manages it, and `stale` where it was read at another etag.
+//! A body may be what a read answered, edited: the fields that are the server's own, which the object's schema says are read-only, are taken and dropped, so that a read, an edit and a write work for any client. Any other field that the write does not know is refused `invalid`, at its pointer, so that a misspelt field never passes as no field. Whether the write may go ahead is judged before anything is written: `already_exists` where it would make an object that is there, `managed_elsewhere` where another manager manages it, and `stale` where it was read at another etag.
 
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, Schema};
@@ -10,9 +10,6 @@ use serde_json::{Map, Value};
 
 use crate::object::{Etag, Id, ManagedBy, Object};
 use crate::{Code, Location, Problem, Problems, Refusal};
-
-/// The fields of an object that are the server's own: a write may carry them, and they are dropped.
-const SERVERS: [&str; 4] = ["etag", "generation", "defaults", "status"];
 
 /// A client's write of an object, as its body is read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,10 +44,13 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
         };
         let mut problems = Vec::new();
         let mut managed_by = None;
+        let servers = read_only::<Object<S>>();
         let empty = Value::Object(Map::new());
         let mut spec = &empty;
         for (name, value) in fields {
             match name.as_str() {
+                // Before the fields that a write reads by name, so that the schema alone says which fields are dropped.
+                _ if servers.contains(name) => {}
                 "id" => {
                     if value.as_str() != Some(address.as_str()) {
                         problems.push(problem(
@@ -64,7 +64,6 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
                     Ok(manager) => managed_by = Some(manager),
                     Err(error) => problems.push(problem(&["managed_by"], &unread(&error))),
                 },
-                server if SERVERS.contains(&server) => {}
                 _ => problems.push(problem(
                     &[name],
                     "No field of a write has this name: it holds `spec`, and may hold `id` and `managed_by`.",
@@ -115,14 +114,28 @@ fn spec_of<S: DeserializeOwned + JsonSchema>(
 
 /// Returns the names of the fields of `S`, as its schema states them.
 fn fields_of<S: JsonSchema>() -> Vec<String> {
+    named::<S>(|_| true)
+}
+
+/// Returns the names of the fields of `T` that its schema says are read-only: the server's own, which a write may carry and which are dropped.
+fn read_only<T: JsonSchema>() -> Vec<String> {
+    named::<T>(|field| field.get("readOnly") == Some(&Value::Bool(true)))
+}
+
+/// Returns the names of the fields of `T` whose schema `chosen` takes, as the schema of `T` states them.
+fn named<T: JsonSchema>(chosen: impl Fn(&Value) -> bool) -> Vec<String> {
     let schema: Schema = SchemaSettings::draft2020_12()
         .for_deserialize()
         .into_generator()
-        .into_root_schema_for::<S>();
+        .into_root_schema_for::<T>();
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map_or_else(Vec::new, |properties| properties.keys().cloned().collect())
+        .into_iter()
+        .flatten()
+        .filter(|(_, field)| chosen(field))
+        .map(|(name, _)| name.clone())
+        .collect()
 }
 
 /// Returns the sentence that says why a value does not read, from what its reading said.

@@ -14,8 +14,15 @@ use crate::turn::TurnEvent;
 pub(crate) enum Said<'a> {
     /// A turn's event, which moves the turn as the turn's table says.
     Turn(TurnEvent<'a>),
-    /// The card was created, naming its reporter.
-    Created(&'a ActorId),
+    /// The card was created, naming its reporter and its owner.
+    Created {
+        /// Who asked for the card.
+        reporter: &'a ActorId,
+        /// Who owns it: its reporter, where the line names no owner.
+        owner: &'a ActorId,
+    },
+    /// The card was given to this owner.
+    Owned(&'a ActorId),
     /// A person accepted the card: the platform's `accepted` follows.
     Accepted,
     /// A person declined the card by `decline`: the platform's `declined` follows, and the card owes its reporter the telling.
@@ -55,7 +62,11 @@ impl<'a> Said<'a> {
             Event::CardAccepted(_) => Self::Accepted,
             Event::CardDeclined(_) => Self::Declined,
             Event::LinkAdded(added) if added.kind == LinkKind::duplicate() => Self::Duplicate,
-            Event::CardCreated(created) => Self::Created(&created.reporter),
+            Event::CardCreated(created) => Self::Created {
+                reporter: &created.reporter,
+                owner: created.owner.as_ref().unwrap_or(&created.reporter),
+            },
+            Event::CardOwnerSet(set) => Self::Owned(&set.owner),
             Event::CardMoved(moved) => Self::Moved(moved),
             Event::CardClosed(_) => Self::Closed,
             Event::CardReopened(_) => Self::Reopened,
@@ -69,7 +80,6 @@ impl<'a> Said<'a> {
             | Event::CardTaken(_)
             | Event::CardHandedBack(_)
             | Event::CardAssigned(_)
-            | Event::CardOwnerSet(_)
             | Event::CommentAdded(_)
             | Event::CommentEdited(_)
             | Event::CommentWithdrawn(_)
@@ -90,8 +100,13 @@ impl<'a> Said<'a> {
     }
 }
 
-/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move of another's card into dropped, out of a role short of the gate, by the mover's own right, where the other is the card's `reporter`. The reporter's move into dropped, their own or a turn's that cites them, withdraws the card, and the platform's moves follow a no and say none. A card whose reporter the run does not know says none. Flow restates this reading from the board's table.
-pub(crate) fn declines(moved: &CardMoved, actor: &ActorId, reporter: Option<&ActorId>) -> bool {
+/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move into dropped of a card that they neither reported nor own, out of a role short of the gate, by the mover's own right. The move into dropped of the card's `reporter` or of its `owner`, their own or a turn's that cites them, withdraws the card, and the platform's moves follow a no and say none. A card whose reporter and owner the run does not know says none. Flow restates this reading from the board's table.
+pub(crate) fn declines(
+    moved: &CardMoved,
+    actor: &ActorId,
+    reporter: Option<&ActorId>,
+    owner: Option<&ActorId>,
+) -> bool {
     let short = short_of_the_gate(&moved.from);
     let dropped = match &moved.to {
         Open::Known(Role::Dropped) => true,
@@ -111,5 +126,6 @@ pub(crate) fn declines(moved: &CardMoved, actor: &ActorId, reporter: Option<&Act
         Grounds::Own => true,
         Grounds::Cited(_) | Grounds::Platform(_) => false,
     };
-    short && dropped && own && reporter.is_some_and(|reporter| reporter != actor)
+    let another = |who: Option<&ActorId>| who.is_some_and(|who| who != actor);
+    short && dropped && own && another(reporter) && another(owner)
 }

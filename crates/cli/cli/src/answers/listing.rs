@@ -9,7 +9,7 @@ use wire::{Envelope, Listed, Listing, NextAction};
 
 use crate::answers::{PROGRAM, unread_by};
 use crate::commands::Command;
-use crate::words::{Choice, Flag, Form, Places, reading};
+use crate::words::{Choice, Flag, Form, Given, Places, asks_help, reading};
 
 /// The one value of `--detail`: every entry of the listing.
 const FULL: &str = "full";
@@ -51,12 +51,12 @@ pub(crate) fn asked<'a>(list: &[Command], words: &'a [OsString]) -> Option<Asked
     (group.is_empty() || !entries(list, &group).is_empty()).then_some(Asked { group, rest })
 }
 
-/// Returns whether the form of a listing takes the words after `asked`'s group.
+/// Returns whether the form of a listing takes the words after `asked`'s group, or they ask for help, as [`asks_help`] says.
 pub(crate) fn takes(asked: &Asked<'_>) -> bool {
-    reading(&FORM, asked.rest).is_ok()
+    reading(&FORM, asked.rest).is_ok() || asks_help(&FORM, asked.rest)
 }
 
-/// Answers the listing that `asked` asks of `list`: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`Listing::MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are.
+/// Answers the listing that `asked` asks of `list`: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`Listing::MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are; but where they ask for help, as [`asks_help`] says, it is answered as the group's words alone are.
 pub(crate) fn answer(list: &[Command], asked: &Asked<'_>) -> Envelope<Listing> {
     let words = asked.group.join(" ");
     let line = if words.is_empty() {
@@ -71,6 +71,7 @@ pub(crate) fn answer(list: &[Command], asked: &Asked<'_>) -> Envelope<Listing> {
     };
     let given = match reading(&FORM, asked.rest) {
         Ok(given) => given,
+        Err(_) if asks_help(&FORM, asked.rest) => Given::default(),
         Err(unread) => return unread_by(&line, named, GIVEN, &FORM, &unread),
     };
     let all = entries(list, &asked.group);
@@ -105,8 +106,20 @@ pub(crate) fn program() -> NextAction {
     )
 }
 
+/// Returns whether `words` are a group's of `list`.
+pub(crate) fn holds(list: &[Command], words: &[&str]) -> bool {
+    !words.is_empty() && !entries(list, words).is_empty()
+}
+
+/// Returns the group of `list` that holds `command`, listed, as a next action; none where the command stands beside the groups.
+pub(crate) fn group_of(list: &[Command], command: &Command) -> Option<NextAction> {
+    let mut words: Vec<&str> = command.words.split(' ').collect();
+    words.pop();
+    holds(list, &words).then(|| of(&words.join(" ")))
+}
+
 /// Returns the group of the words `words`, listed, as a next action.
-fn of(words: &str) -> NextAction {
+pub(crate) fn of(words: &str) -> NextAction {
     NextAction::literal(
         &format!("{PROGRAM} {words}"),
         &format!("List each command of `{words}`, the lowest level first."),

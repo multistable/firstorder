@@ -124,11 +124,14 @@ pub async fn members<S: Stores>(stores: &S, id: &OrganisationId, actors: &[Actor
 /// Returns the grant numbered `n` of the role `role` to `member` at the board `factory`. A store's own tests take it too.
 #[must_use]
 pub fn at_board(n: u128, member: ActorId, role: &str) -> GrantGiven {
+    at_the_board("factory", n, member, role)
+}
+
+/// Returns the grant numbered `n` of the role `role` to `member` at the board `board`.
+pub(super) fn at_the_board(board: &str, n: u128, member: ActorId, role: &str) -> GrantGiven {
     GrantGiven {
-        grant: GrantId::numbered(n),
-        to: To::Member(member).into(),
-        role: sure(role.parse(), "a role's id"),
-        at: At::Board(sure("factory".parse(), "a board's id")).into(),
+        at: At::Board(sure(board.parse(), "a board's id")).into(),
+        ..organisation_wide(n, member, role)
     }
 }
 

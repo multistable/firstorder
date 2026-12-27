@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The calls of the board's store that a context above makes in a unit that it opened, and its reads outside any unit, a card, the feed, a replay and every organisation's head, which a door or a context above reaches here without naming the port: each passes to the store's port, or to its cell's side, as the port says it.
+//! The calls of the board's store that a context above makes in a unit that it opened, and its reads outside any unit, a card, the feed, a replay, every organisation's head and the newest number of its inbox, which a door or a context above reaches here without naming the port: each passes to the store's port, to its inbox's or to its cell's side, as the port says it.
 
 use std::num::NonZeroU16;
 
-use board_ports::{Cell, Failure, Followed, Locking, Read, Replay, Store};
+use board_ports::{
+    Arrival, ArrivalNumber, Cell, Failure, Followed, Inbox, KeptArrival, Locking, Read, Replay,
+    Store,
+};
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
@@ -75,6 +78,45 @@ pub async fn lines<S: Store>(
     store.lines(unit, card).await
 }
 
+/// Keeps each of `arrivals` in the organisation's inbox but one that it holds already, as [`Inbox::keep_arrivals`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Inbox::keep_arrivals`] says.
+pub async fn keep_arrivals<S: Inbox>(
+    store: &S,
+    unit: S::Unit,
+    arrivals: &[Arrival],
+) -> Result<S::Unit, Failure> {
+    store.keep_arrivals(unit, arrivals).await
+}
+
+/// Returns the first arrival past `past` that no unit has taken, as [`Inbox::next_arrival`] says. None where the inbox holds none.
+///
+/// # Errors
+///
+/// The store's failure, as [`Inbox::next_arrival`] says.
+pub async fn next_arrival<S: Inbox>(
+    store: &S,
+    unit: S::Unit,
+    past: Option<ArrivalNumber>,
+) -> Result<(S::Unit, Option<KeptArrival>), Failure> {
+    store.next_arrival(unit, past).await
+}
+
+/// Marks the arrival numbered `number` taken, once, as [`Inbox::take_arrival`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Inbox::take_arrival`] says.
+pub async fn take_arrival<S: Inbox>(
+    store: &S,
+    unit: S::Unit,
+    number: ArrivalNumber,
+) -> Result<S::Unit, Failure> {
+    store.take_arrival(unit, number).await
+}
+
 /// Returns `card` folded from its lines, outside any unit, as [`Store::read_card`] says. None where the store holds no such card.
 ///
 /// # Errors
@@ -113,4 +155,15 @@ pub async fn replay<S: Store>(store: &S) -> Result<Replay, Failure> {
 /// The store's failure, as [`Cell::heads`] says.
 pub async fn heads<C: Cell>(cell: &C) -> Result<Vec<(OrganisationId, Option<Seq>)>, Failure> {
     cell.heads().await
+}
+
+/// Returns the number of the newest arrival of each organisation for which something arrived, by the organisations' ascending ids, bound to no organisation and outside any unit, as [`Cell::newest_arrivals`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Cell::newest_arrivals`] says.
+pub async fn newest_arrivals<C: Cell>(
+    cell: &C,
+) -> Result<Vec<(OrganisationId, ArrivalNumber)>, Failure> {
+    cell.newest_arrivals().await
 }

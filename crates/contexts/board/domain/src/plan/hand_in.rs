@@ -127,7 +127,7 @@ fn pieces(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
     found
 }
 
-/// Returns the problems of each milestone of `plan`, in its order: each id that it follows and that is no piece of the plan nor a piece of `given` that is cut, `milestone_follows_unknown`; each criterion that it asks for and the plan does not hold, `criterion_unknown`; and a signer who is no person of the organisation, or the owner of a project with none, `signer_unknown`.
+/// Returns the problems of each milestone of `plan`, in its order: each id that it follows and that is no piece of the plan nor a piece of `given` that is cut, `milestone_follows_unknown`; each criterion that it asks for and the plan does not hold, `criterion_unknown`; and a signer, named by their id, who is no person of the organisation, `signer_unknown`.
 fn milestones(plan: &Plan, given: &PlanGiven) -> Vec<Found> {
     let mut found = Vec::new();
     for (index, milestone) in plan.milestone.iter().enumerate() {

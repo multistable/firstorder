@@ -13,14 +13,18 @@ use crate::card::Keys;
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command};
 use crate::database::Addresses;
-use crate::describe::describe;
+use crate::describe::{self, describe};
 use crate::doctor::DoctorReplay;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
-use crate::words::{Form, Unread, closest, reading};
+use crate::words::{Form, Unread, asks_help, reading};
 
 mod listing;
+pub(crate) mod search;
+
+pub(crate) use listing::{group_of, holds, program};
+pub(crate) use search::nearest;
 
 /// The program's name, as a caller types it: each command's line opens with it, as [`Command::line`] gives it.
 pub(crate) const PROGRAM: &str = "firstorder";
@@ -103,7 +107,7 @@ pub fn run(
     written(&answer.line, answer.exit, output)
 }
 
-/// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them; or no word, or a group's words, and after them at most `--detail full`. A line that it takes may still be refused, as a folder that holds no policy is.
+/// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them, or `--help`, whatever else the line gives, but where it is a flag's value; or no word, or a group's words, and after them at most `--detail full`, or `--help`. `--help` after a group's words, or after none, answers the listing, whatever else the line gives from its first flag on, but where it is the value of `--detail`, and a line whose words before that flag name neither a command nor a group is refused with the closest commands. A line that it takes may still be refused, as a folder that holds no policy is.
 ///
 /// # Examples
 ///
@@ -117,6 +121,9 @@ pub fn run(
 /// assert!(firstorder_cli::takes(&words("serve --listen 127.0.0.1:0 --policy policy")));
 /// assert!(firstorder_cli::takes(&words("dev read multistable/firstorder#12")));
 /// assert!(!firstorder_cli::takes(&words("dev read")));
+/// assert!(firstorder_cli::takes(&words("dev read --help")));
+/// assert!(firstorder_cli::takes(&words("describe dev read")));
+/// assert!(!firstorder_cli::takes(&words("describe dev")));
 /// assert!(!firstorder_cli::takes(&words("serve --listen 127.0.0.1:0")));
 /// ```
 #[must_use]
@@ -124,7 +131,7 @@ pub fn takes(words: &[OsString]) -> bool {
     taken(COMMANDS, words)
 }
 
-/// Returns the answer of the command of `list` that `words` name, run with the parts of `program`, what its form read of the words after its own, `input`, and `say`, which writes a line that it says before its answer; or, where the command's form does not take the words after its own, the refusal that says why, before the command runs; or, where they name no command but a group of `list`, or nothing, its listing; or, where they name neither, the refusal that points at the program's listing, with the closest commands.
+/// Returns the answer of the command of `list` that `words` name, run with the parts of `program`, what its form read of the words after its own, `input`, and `say`, which writes a line that it says before its answer; or, where the command's form does not take the words after its own, the refusal that says why, before the command runs; or, where `--help` stands among them, what `describe` answers of the command, which does not run; or, where they name no command but a group of `list`, or nothing, its listing; or, where they name neither, the refusal that points at the program's listing, with the closest commands.
 ///
 /// # Errors
 ///
@@ -136,6 +143,9 @@ pub(crate) fn answered(
     input: &mut dyn BufRead,
     say: &mut dyn FnMut(&Saying) -> bool,
 ) -> std::io::Result<Answer> {
+    if let Some(command) = helped(list, words) {
+        return Answer::of(&describe::answer(program.version, list, Some(&command)));
+    }
     match named(list, words) {
         Some((command, rest)) => match reading(&command.form, rest) {
             Ok(given) => (command.run)(program, &given, input, say),
@@ -150,17 +160,29 @@ pub(crate) fn answered(
 
 /// Returns whether `list` takes `words`, as [`takes`] says of the program's own list: the form of the command that they name takes the words after its own, or they ask for a listing whose form takes the words after its group's.
 pub(crate) fn taken(list: &[Command], words: &[OsString]) -> bool {
-    match named(list, words) {
-        Some((command, rest)) => reading(&command.form, rest).is_ok(),
-        None => listing::asked(list, words).is_some_and(|asked| listing::takes(&asked)),
-    }
+    helped(list, words).is_some()
+        || match named(list, words) {
+            Some((command, rest)) => reading(&command.form, rest).is_ok(),
+            None => listing::asked(list, words).is_some_and(|asked| listing::takes(&asked)),
+        }
 }
 
-/// Returns the command of `list` that `words` name, and the words after its own: the one command whose words open the line, since no two commands' words open one another; none where none does, or where the command takes nothing after its words and the line gives it more, which is then no command's line.
+/// Returns the command of `list` whose words open `words` and that `--help` after them asks about, whatever else the line gives it: none where none is asked about.
+fn helped(list: &[Command], words: &[OsString]) -> Option<Command> {
+    opening(list, words)
+        .filter(|(command, rest)| asks_help(&command.form, rest))
+        .map(|(command, _)| command)
+}
+
+/// Returns the command of `list` whose words open the line `words`, and the words after its own: one at most, since no two commands' words open one another.
+fn opening<'a>(list: &[Command], words: &'a [OsString]) -> Option<(Command, &'a [OsString])> {
+    list.iter()
+        .find_map(|command| Some((*command, after(command, words)?)))
+}
+
+/// Returns the command of `list` that `words` name, and the words after its own: the one whose words open the line; none where none does, or where the command takes nothing after its words and the line gives it more, which is then no command's line.
 fn named<'a>(list: &[Command], words: &'a [OsString]) -> Option<(Command, &'a [OsString])> {
-    let (command, rest) = list
-        .iter()
-        .find_map(|command| Some((*command, after(command, words)?)))?;
+    let (command, rest) = opening(list, words)?;
     (rest.is_empty() || !command.form.takes_nothing()).then_some((command, rest))
 }
 
@@ -205,20 +227,7 @@ fn said(saying: &Saying, output: &mut impl Write) -> std::io::Result<()> {
 /// Returns the refusal of the line `words`, which names no command of `list` and no group, whose fix points at the program's listing, which it offers to run before `describe`, and whose details give the commands closest to the line under `closest`, best first. None of them is offered to run: a caller takes a guess that it is offered for a confirmation.
 fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
     let line: Vec<&str> = words.iter().filter_map(|word| word.to_str()).collect();
-    let opening = |command: &Command| {
-        let count = command.words.split(' ').count();
-        line.get(..count).unwrap_or(&line).join(" ")
-    };
-    let openings: Vec<(&str, String)> = list
-        .iter()
-        .map(|command| (command.words, opening(command)))
-        .collect();
-    let close = closest(
-        openings
-            .iter()
-            .filter(|(_, given)| !given.is_empty())
-            .map(|(command, given)| (*command, given.as_str())),
-    );
+    let close = nearest(list, &line);
     Envelope::refused(
         PROGRAM,
         Refusal::new(
@@ -233,7 +242,7 @@ fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
     )
 }
 
-/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf gives it too where what its form read does not hold what the form says, which the reader refused already: a count of words by place, a required flag, one of a pair, a value of a choice or a word not written as it must be.
+/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`, after the listing that names the commands where the words should name one. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf gives it too where what its form read does not hold what the form says, which the reader refused already: a count of words by place, a required flag, one flag of an either, a value of a choice or a word not written as it must be.
 pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
     unread_by(
         &command.line(),
@@ -252,8 +261,19 @@ pub(crate) fn unread_by<R>(
     form: &Form,
     unread: &Unread,
 ) -> Envelope<R> {
+    let mut next = vec![describe()];
     let fix = match unread {
         Unread::NotText | Unread::Places(_) => format!("Give `{words}` {given}."),
+        Unread::Group(group) => {
+            next.insert(0, listing::of(group));
+            format!("Give `{words}` one command of the group, as `{PROGRAM} {group}` lists them.")
+        }
+        Unread::NoSuchCommand(_) => {
+            next.insert(0, listing::program());
+            format!(
+                "Give `{words}` the words of a command, as `{PROGRAM}` lists them group by group."
+            )
+        }
         Unread::NoSuchFlag {
             given: _,
             closest: _,
@@ -303,7 +323,7 @@ pub(crate) fn unread_by<R>(
     } else {
         refusal.with_details(details)
     };
-    Envelope::refused(line, refusal, &fix, vec![describe()])
+    Envelope::refused(line, refusal, &fix, next)
 }
 
 #[cfg(test)]

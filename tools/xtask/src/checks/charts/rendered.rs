@@ -79,7 +79,7 @@ pub(crate) fn write(root: &Path) -> Result<String, Failure> {
     if charts.is_empty() {
         return Ok(String::new());
     }
-    let helm = Helm::new(root, pins::path(root)?)?;
+    let helm = Helm::new(root, pins::path(root, &[])?)?;
     let mut written = String::new();
     for chart in &charts {
         let kept = format!("{}/ci/rendered", chart.folder);

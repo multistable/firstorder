@@ -61,7 +61,7 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 - **A forge's metadata never reaches a shell:** branch names, titles and paths are passed as arguments.
 - **A screen loads nothing remote in an agent's text.** A screen's content policy takes images from its own origin alone, and an agent's text is drawn as text, with no markup of its own: a policy covers a whole screen, so the second is needed as well as the first.
 
-**Built today:** outside its tests, no Rust code of this repository starts a shell, but for the one wait of its own tool inside the container of the tests' database, as the rule SEC-001 of [`rules.toml`](../../tools/xtask/rules.toml) holds and says what it does not see; and zizmor's audits, which CI-002 holds, find an expression from outside that reaches a shell in a workflow of this repository. Nothing else of this part is built.
+**Built today:** outside its tests, no Rust code of this repository starts a shell, but for the one wait of its own tool inside the container of the tests' database, as the rule SEC-001 of [`rules.toml`](../../tools/xtask/rules.toml) holds and says what it does not see; and zizmor's audits, which CI-002 holds, find an expression from outside that reaches a shell in a workflow of this repository. The log keeps a card's words as they were given, and what is answered of a card says which of its title, its body, its comments and its asks hold hidden text, whoever wrote them ([`board.md`](../spec/board.md#laws), law 53); no line of the log is flagged, and no screen shows the flag. Nothing else of this part is built.
 
 ## Keys and tokens
 
@@ -105,7 +105,7 @@ Every pool has an **egress**, its one way out, in every shape. In a hosted pool 
 - **A model's refusal** is a turn's outcome. Nothing rewords a request to get round one.
 - **Abuse of a hosted service** is limited on each new organisation's sessions and egress.
 
-**Built today:** how a line's digest is worked out, and how a chain of lines is judged ([`board.md`](../spec/board.md#laws), law 50). No line of the log carries a digest yet, and nothing else of this part is built.
+**Built today:** every policy declares the tag `quarantined`, with a hold of turns and no setter, so that an engineer themself tags a card with it and untags it ([`board.md`](../spec/board.md#laws), law 18), and no turn begins on a card while it is in effect there ([`flow.md`](../spec/flow.md#laws), law 6). Every line of the log is kept with its digest and the digest of the line before it, and a check finds the first line of a run that does not hold ([`board.md`](../spec/board.md#laws), laws 50 and 54). No program runs that check yet, and nothing else of this part is built.
 
 ## The release pipeline
 

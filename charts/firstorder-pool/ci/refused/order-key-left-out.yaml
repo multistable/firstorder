@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# No key to check a work order's signature against.
+# Helm says: at '': missing property 'orderKey'
+orderKey: null

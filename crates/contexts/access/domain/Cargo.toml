@@ -27,3 +27,7 @@ wire.workspace = true
 proptest.workspace = true
 # The tests write each permission as the published list names it.
 serde_json.workspace = true
+# The tests hold the binary's redaction to a token as it is made: nothing of one is left. By
+# its path, since no crate's code imports it: the first whose code does gives it a line under
+# `[workspace.dependencies]`, and this one becomes `sessions.workspace = true`.
+sessions = { package = "firstorder-sessions", path = "../../../mechanisms/sessions" }

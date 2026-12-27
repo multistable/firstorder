@@ -23,7 +23,7 @@
 # `ui/design-system/design-rules.md`, lists each, and `explain` reads it there.
 
 [CI-001]
-rule = "A run of CI is green only where its plan and every job that it owes succeeded, and no job that it does not owe failed. A pull request's run owes every check that runs no test, the repository's among them, whatever it changes; the tests of each member whose files its change touches, or that reads a path that its change touches of what another member publishes; and the tests of the crates that its change reaches, read from the workspace's manifests, with every crate that depends on one of them, or of every crate where it changes a crate's manifest, which are all that the member that holds the crates owes. A path of no kind owes no test: one that the door does not hold, in the folder of no member and of no crate, and neither the lock, a file that a crate names by a literal include, nor a path that a member publishes. A change to a file that judges a change, or that reaches a crate the door holds, owes everything, and so does a base's plan that names a member or a crate that the change no longer has; what the base's planner owes stands, and a run that owes everything runs `verify` whole."
+rule = "A run of CI is green only where its plan and every job that it owes succeeded, and no job that it does not owe failed. A pull request's run owes every check that runs no test, the repository's among them, whatever it changes; the tests of each member whose files its change touches, or that reads a path that its change touches of what another member publishes; and the tests of the crates that its change reaches, read from the workspace's manifests, with every crate that depends on one of them, or of every crate where it changes a crate's manifest, which are all that the member that holds the crates owes; and where the tool's tests are among them, the tests of `terraform` too, which runs those of the modules' checks. A path of no kind owes no test: one that the door does not hold, in the folder of no member and of no crate, and neither the lock, a file that a crate names by a literal include, nor a path that a member publishes. A change to a file that judges a change, or that reaches a crate the door holds, owes everything, and so does a base's plan that names a member or a crate that the change no longer has; what the base's planner owes stands, and a run that owes everything runs `verify` whole."
 because = "so that `ci-ok`, the one check that the repository requires, answers for the whole run, and a change cannot narrow what it is judged by"
 fix = "Open the job that the finding names: its log says what failed."
 held = ["tools/xtask/src/ci.rs", "tools/xtask/src/ci/plan.rs", "tools/xtask/src/ci/owed.rs", "tools/xtask/src/ci/verdict.rs", ".github/workflows/ci.yml", "tools/xtask/door.toml"]
@@ -47,24 +47,32 @@ held = [".github/rules.toml", "tools/xtask/src/ci/rules.rs"]
 case = "tools/xtask/tests/xtask/github.rs::the_rules_of_main_are_those_the_file_names"
 unseen = "Who may pass the rules by, which the API does not show; and a change of the rules between two nights. The file names the rules that are live: one that is to come arrives with the change that applies it."
 
+[CI-004]
+rule = "One secret, `PERCH_API_KEY`, reaches one step of one workflow: the step of `semantic.yml` that asks the model, on a pull request to `main` from a branch of this repository, in a job that runs no program of the pull request's: perch, Node and pnpm are those that the base pins. That step downloads nothing: the one grammar that perch's parser loads there is fetched before it, by a pinned address and hash."
+because = "since a program that runs beside a secret can send it anywhere, and nothing on a runner stops it"
+fix = "Give no other step a secret. Where the workflow must change, change it and the copy in its test together, in a change that says why, and hold the secret away from all that a pull request could write."
+held = [".github/workflows/semantic.yml", "tools/xtask/tests/xtask/github/semantic.rs"]
+case = "tools/xtask/tests/xtask/github/semantic.rs::a_change_to_who_holds_the_key_is_found"
+unseen = "GitHub runs a branch's own copy of a workflow under `pull_request`, before any read, so whoever can push a branch here can read the key; this rule holds the workflow that lands on `main`, not the one that runs on an open pull request. What bounds the key is its own spending limit, set where it is issued, which no file here holds. Nor does it see a change that moves the workflow and the copy together, which the two reads of a held path hold; who else is given the secret, and whether its account has credits, which are settings elsewhere; where the step sends the key, since the job has no wall round its network; what the runner's own image holds, which no file here pins: the shell of every step and the commands of the image that it runs, `cp`, `grep`, `mkdir` and `rm` beside the key among them, the `git` that perch starts beside the key, with the key in its environment, and the `python3` of two steps that hold no key; that the grammar which was fetched is the one that the parser loads, which rests on two settings of the parser's own; and a program that fetches under a name that the test does not list, which the copy holds. It counts the word `secrets` in the files of `.github/`, so a secret that an action from outside takes by itself is not seen."
+
 [CLI-001]
 rule = "A line that names no command and no group of commands, or that its command's form or a listing's does not take, is refused `usage` before any command runs: its details give the commands or the flags closest to what was given under `closest`, or each value of a declared choice under `valid`. A line that names no command and no group offers to run next the program's listing, `firstorder`, to which its fix points, and then `describe`; a line that a command's form or a listing's does not take offers `describe`; neither offers a guess."
 because = "since an agent takes a guess that it is offered for a confirmation, and a wrong line must change nothing"
 fix = "Declare what the command takes in its form, flags and choices among it, and let the program read the line by it before the command runs; offer no guess to run next."
-held = ["crates/cli/cli/src/answers.rs", "crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers/listing.rs"]
+held = ["crates/cli/cli/src/answers.rs", "crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/src/answers/search.rs"]
 case = "crates/cli/cli/src/answers/tests.rs::a_line_is_read_by_its_commands_form_before_the_command_runs"
-unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; a group's words misspelt, which `closest` weighs against the commands' whole words alone, and so may answer with none; and how close a guess must be, which is a number of the reader's."
+unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; and how close a guess must be, which is a number of the reader's."
 
 [CLI-002]
-rule = "No usage refusal writes back a value that a word of its line gave: its message, its details and its fix name a flag up to any `=`, refuse a flag joined to its value by `=` as such, and say that a value is outside its choice without writing it."
+rule = "No usage refusal writes back a value that a word of its line gave: its message, its details and its fix name a flag of the command by its name alone, and one that it lacks up to the first character that is no lower-case letter and no `-`, refuse a flag joined to its value as such, and say that a value is outside its choice without writing it."
 because = "since a value may be a secret, as a database's address with its password, and a refusal is printed where others read it"
 fix = "Name the flag, or the word by place by what it names, and say what is wrong with its value; never write the value."
 held = ["crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers.rs"]
 case = "crates/cli/cli/src/answers/tests.rs::no_usage_refusal_holds_a_value_given_to_a_flag"
-unseen = "What a command's leaf writes of a value that its form took, which the leaf's own rules hold, as the rule of a database's address does; and a word that is no flag and that a caller meant as a secret, which is named as the flag that it opens like."
+unseen = "What a command's leaf writes of a value that its form took, which the leaf's own rules hold, as the rule of a database's address does; a value that nothing, a lower-case letter or `-` joins to a flag that the command lacks, which cannot be told from the flag's name and is said back; and a word that is no flag and that a caller meant as a secret, which is named as the flag that it opens like."
 
 [CLI-003]
-rule = "Every command declares what it does: its effect, whether it can be undone, whether it reaches outside the program's own, its level, and one to three examples, each a line of its own command that the program takes; run by its words or an example, it reaches outside only where it declares that it does, and names no command of a higher level than its own, to run next or in its fix; and the sentence of what it takes names each word by place, each flag that a line must give and each flag of its pair, or that it takes nothing."
+rule = "Every command declares what it does: its effect, whether it can be undone, whether it reaches outside the program's own, its level, and one to three examples, each a line of its own command that the program takes; run by its words or an example, it reaches outside only where it declares that it does, and names no command of a higher level than its own, to run next or in its fix; and the sentence of what it takes names each word by place, each flag that a line must give and each flag of its either, or that it takes nothing."
 because = "so that a caller knows before it runs a command what the command may change and reach, and copies a line that runs"
 fix = "Give the command's entry each declaration, and each example as a line of the command that the program takes; name in `given` what its form takes."
 held = ["crates/cli/cli/src/commands.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/commands/tests.rs", "crates/cli/cli/tests/cli/census/declarations.rs"]
@@ -72,12 +80,12 @@ case = "crates/cli/cli/tests/cli/census.rs::a_planted_example_is_refused"
 unseen = "Whether an effect is true of what the command does, and whether a command that writes or destroys can be undone, which review and the command's own tests hold; a reach or a level that a line shows only against a real server, forge or folder; and an example that the program takes and that its server, its forge or its folder would refuse."
 
 [CLI-004]
-rule = "The program run with no word, and a group of commands run alone, list their groups and commands, read from the one list by their words, one entry each with its level: whole levels, the lowest first, the lowest always and each above it while the listing holds at most twelve entries, with `more`, the count of what it leaves out, which `--detail full` lists; and every command is listed by a listing."
-because = "so that an agent that has never seen the program finds a command in a few calls, and meets nothing of a higher level before a lower one"
-fix = "Give the command words that open with its group's word, or one word, and a level that keeps the lowest level of its group, and of the program's listing, within twelve entries."
-held = ["crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/tests/cli/census.rs"]
+rule = "The program run with no word, and a group of commands run alone, list their groups and commands, read from the one list by their words, one entry each with its level: whole levels, the lowest first, the lowest always and each above it while the listing holds at most twelve entries, with `more`, the count of what it leaves out, which `--detail full` lists; every command is listed by a listing; `describe` with a command's words, and `--help` after them, answer the same line, which says that command whole, and run nothing; `--help` after a group's words, or after none, answers the listing, whatever else the line gives from its first flag on, but where it is the value of `--detail`, and a line whose words before that flag name neither a command nor a group is refused with the closest commands; and `search` lists the commands that fit an intent, the best first, twelve at most, with `more`, and offers to run next the program's listing alone."
+because = "so that an agent that has never seen the program finds a command in a few calls, and no listing of the program or of a group shows it a higher level before a lower one"
+fix = "Give the command words that open with its group's word, or one word, and a level that keeps the lowest level of its group, and of the program's listing, within twelve entries. Where `describe` and `--help` differ, answer both by the one `answer` of `describe.rs`, before the command runs, and write no help of the command's own. Offer nothing that a search finds to run next."
+held = ["crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/describe.rs", "crates/cli/cli/src/describe/tests.rs", "crates/cli/cli/src/answers.rs", "crates/cli/cli/tests/cli/help.rs", "crates/cli/cli/src/answers/search.rs", "crates/cli/cli/tests/cli/census/found.rs"]
 case = "crates/cli/cli/tests/cli/census.rs::a_planted_listing_is_refused"
-unseen = "Whether a command's level is true of who meets it first, and whether the commands of a group belong together, which review holds."
+unseen = "Whether a command's level is true of who meets it first, and whether the commands of a group belong together, which review holds. How well a search's order fits what its caller meant is review's too, past a command's own words."
 
 [CHART-001]
 rule = "Each chart of `charts/` has a schema of its values, `values.schema.json`, in which every object closes, by `false` or by a schema of the values that it does not name; and its `values.yaml`, and each file `<name>.yaml` under its `ci/values/` laid over it, passes the schema."
@@ -133,6 +141,51 @@ held = ["tools/xtask/src/checks/charts/network.rs", "tools/xtask/src/checks/char
 case = "tools/xtask/src/checks/charts/network/tests.rs::a_policy_that_selects_no_workload_by_its_labels_is_refused"
 unseen = "Which pods a peer's labels select, and which ranges are the database's or outside the cluster, which the values and the cluster say; whether a port or a destination that a rule of `egress` does name, every pod of the cluster among them, is one that the chart's page gives; whether the way in also reaches a port that another peer is let in at, which the chart's own render refuses where it can; whether a policy binds, which only a cluster that enforces network policies shows; a policy that something else makes, which widens what this one names; a label that YAML reads as another type than the cluster does; a workload that has no policy and is of another kind than a Deployment or a Job, the two that the chart renders; the ports past the first where a rule of `egress` names a range of them by `endPort`, which is read by its first port alone; two policies of one name in one namespace, of which the cluster holds one; a pod on its node's own network, by `hostNetwork`, to which most clusters' networks apply no policy; and what a chart renders only with values that no file under `ci/values/` sets."
 
+[TF-001]
+rule = "Each Terraform provider that a module of `terraform/` requires, but Terraform's own, is required with a lower bound, `>=` or `~>`, and no exact version; and the module's lock, `.terraform.lock.hcl`, pins it by a version and its hashes. A module whose Terraform providers Terraform cannot list, though it can read the module, is refused with Terraform's words. The checks initialise a module from its lock as it stands, with its Terraform providers from `target/tools/terraform/providers` alone."
+because = "so that a module takes the Terraform providers that its lock names and no other, its callers choose their own version above the bound, and no check asks a registry"
+fix = "Require the Terraform provider as `version = \">= <version>\"`, lock it with `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` in the module's folder, and commit the lock. Where Terraform cannot list what the module requires, take out what its words name, as a `backend` or a `cloud` block, which its caller's root holds."
+held = ["tools/xtask/src/checks/modules/rules.rs", "tools/xtask/src/checks/modules.rs"]
+case = "tools/xtask/tests/xtask/modules/mod.rs::a_provider_that_its_lock_does_not_pin_is_refused"
+unseen = "Whether the lock holds a hash for each machine that the checks run on, which `terraform init` alone says, as a finding of `terraform/init`; and what a module requires where Terraform cannot read the module, whose fault `validate` names."
+
+[TF-002]
+rule = "A module calls no module outside its own folder: the `source` of each of its `module` blocks, and of each in a `run` of its tests, is a folder `./<path>` within it that climbs out of it nowhere and holds a module that git lists; and each of its files `<name>.tf` can be read, so that no call passes unread. A module is neither validated nor tested where a rule of ours refuses it or a module that it calls for what they call, for a `run` that applies or for a file in JSON."
+because = "so that a module reaches into no other module, and takes no code that no lock pins"
+fix = "Move what the module calls into a folder of its own, or call it from the module that holds both."
+held = ["tools/xtask/src/checks/modules/rules.rs", "tools/xtask/src/checks/modules/source.rs"]
+case = "tools/xtask/tests/xtask/modules/mod.rs::a_module_that_calls_another_outside_its_folder_is_refused"
+
+[TF-003]
+rule = "Every `run` of a module's tests plans, by `command = plan`; and each of its files of tests can be read, so that no `run` passes unread. A module with a `run` that does not is neither validated nor tested."
+because = "since a `run` applies by default, and a test of the door makes nothing"
+fix = "Give the `run` the attribute `command = plan`."
+held = ["tools/xtask/src/checks/modules/rules.rs", "tools/xtask/src/checks/modules/source.rs"]
+case = "tools/xtask/tests/xtask/modules/mod.rs::a_test_that_applies_is_refused"
+unseen = "A Terraform provider that a test configures and does not mock, which the checks give no credential."
+
+[TF-004]
+rule = "Every module holds a test: a file `<name>.tftest.hcl` in its folder or in its `tests/`, and in one of them a `run`."
+because = "so that a module's tests are never passed for want of one"
+fix = "Add a file of tests that plans the module and asserts what it makes."
+held = ["tools/xtask/src/checks/modules/rules.rs"]
+case = "tools/xtask/tests/xtask/modules/mod.rs::a_module_with_no_test_is_refused"
+
+[TF-005]
+rule = "No file below `terraform/` is in Terraform's language as JSON: none is named `<name>.tf.json` or `<name>.tftest.json`. A module that holds one in its folder, or below it, is neither validated nor tested."
+because = "since Terraform reads such a file beside the others, and the rules of ours do not, so that what it calls and what it runs would pass unread"
+fix = "Write the file in Terraform's own syntax, as `<name>.tf` or `<name>.tftest.hcl`."
+held = ["tools/xtask/src/checks/modules/rules.rs", "tools/xtask/src/checks/modules.rs"]
+case = "tools/xtask/tests/xtask/modules/reading.rs::a_file_in_json_is_refused"
+
+[TF-006]
+rule = "No module reads a state that is kept elsewhere: none holds the data `terraform_remote_state`, in a `check` block or outside one. A module that holds it, or that calls one that does, is neither validated nor tested."
+because = "since a plan asks for that state wherever its backend keeps it, with no Terraform provider that a lock pins, and so a check would reach outside"
+fix = "Take what the state gave as a variable of the module, and give it a value in the module's test."
+held = ["tools/xtask/src/checks/modules/rules.rs"]
+case = "tools/xtask/tests/xtask/modules/calls.rs::a_module_that_reads_a_remote_state_is_refused"
+unseen = "What another Terraform provider's data reads, which TF-001 pins and the checks give no credential."
+
 [GUIDE-001]
 rule = "What a guide names is there: each link leads to a file or folder that git holds, inside the repository; each rule id is a rule of `rules.toml`, and each design rule's, `DS-<AREA>-<NNN>`, one that the design system's index lists; each hub is reached from the root's, hub by hub."
 because = "so that an agent sent somewhere finds it"
@@ -178,7 +231,7 @@ because = "so that an agent that runs what a guide says runs a command that is t
 fix = "Quote the command as its program lists it, with the words that it takes."
 held = ["tools/xtask/src/checks/guides/commands.rs", "crates/cli/cli/examples/takes.rs"]
 case = "tools/xtask/tests/xtask/guides/words.rs::a_quoted_command_is_one_that_its_program_takes"
-unseen = "A command quoted in prose, outside a code span or block; one that a guide names by another program, such as `cargo run`; a command's name alone, where its help gives a value after it, which names the command; one behind an assignment or another command, such as `FOO=1 cargo xtask …` or `cd x && cargo xtask …`; a line continued with `\\`; in a line in the form of the help, with a word in `<>` or a part in `[]`, the values and the words after the command's name that are no flag; and nothing of a `firstorder` line but whether its words are a command of `COMMANDS` alone, so a flag or a value after one, as in `firstorder describe --help`, is refused until the program's reader of words takes them. It runs in `--fast` too: the reader is built warm in about a second."
+unseen = "A command quoted in prose, outside a code span or block; one that a guide names by another program, such as `cargo run`; a command's name alone, where its help gives a value after it, which names the command; one behind an assignment or another command, such as `FOO=1 cargo xtask …` or `cd x && cargo xtask …`; a line continued with `\\`; in a line in the form of the help, with a word in `<>` or a part in `[]`, the values and the words after the command's name that are no flag; and, of a `firstorder` line that its form takes, a value that the command itself, its server or its folder would refuse, as an id that does not read. It runs in `--fast` too: the reader is built warm in about a second."
 
 [WORD-002]
 rule = "A code name under a `## Language`, one identifier with a capital or a `_`, is one that the sources hold that its statement names: the hub's own part under `Owns`, any part under `Reads from` or `Translates at`, and none under `Never says`."
@@ -201,7 +254,7 @@ rule = "A file of a context names and says its concepts in the words of the cont
 because = "so that one word means one thing to whoever reads the page and then the code"
 fix = "Write the page's own word, or state the word on the page first. Where the report is false, say why on the pull request."
 case = "tools/semantic/WORD-004"
-unseen = "A word that the page itself uses wrongly or lacks; a word that a long page states past the place where perch cuts it, which by perch's default limits is after about its first 35,000 bytes; code outside a context, which has no page of its own; and a context's file that is not Rust, such as a migration, which review holds."
+unseen = "A break to which the model gives a probability of 0.70 or less, which is not reported, so that a file of which nothing is said is not shown to keep the rule; a word that the page itself uses wrongly or lacks; a word that a long page states past the place where perch cuts it, which, by the budget that `semantic.yml` sets, is after about its first 47,000 bytes; code outside a context, which has no page of its own; and a context's file that is not Rust, such as a migration, which review holds. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so."
 
 [[WORD-004.judged]]
 each = "file"
@@ -287,6 +340,14 @@ held = ["tools/xtask/rules/LOG-003.yml"]
 case = "tools/xtask/planted/crates/utils/logged"
 unseen = "That a log line which ends something carries an `outcome`, and that its `event` names what happened, which review holds; `event!`, which names its level as a value; a macro of `tracing` renamed in another file, or reached through a crate that names it again; the line that a span writes when it closes, which carries no `event` and which the check does not read, so that a span opened at `info` or above breaks the rule, by a span's macro or by `#[instrument]`, whose level is `info` where none is given; and the log lines that `err` and `ret` of `#[instrument]` write, which LOG-005 and LOG-006 refuse."
 
+[LOG-004]
+rule = "A log line at `error` says what a person must mend, so none at `warn` or `error` says that a caller was refused, `outcome = \"refused\"`; such a line belongs at `info`, with the refusal's code, which review holds."
+because = "since whoever is called by an `error` must find something to mend, and a refusal is the program's right answer to its caller"
+fix = "Write the refusal's log line at `info`, with its code as a field."
+held = ["tools/xtask/rules/LOG-004.yml"]
+case = "tools/xtask/planted/crates/utils/logged"
+unseen = "That a line is written for a request that the server refuses, which it does not yet write; that a refusal's line is at `info`, so that one at `debug` or `trace` passes, and that it gives the refusal's code; that a line at `error` says what a person must mend, which review holds; a refusal that is said by another outcome, by an outcome that is a value and no literal, by a literal under a mark, as `outcome = %\"refused\"`, or by its code alone; `event!`, which names its level as a value; a log line among another macro's tokens, as in an arm of `tokio::select!`; and a macro of `tracing` renamed in another file, reached through a crate that names it again, or reached through `tracing` itself by another name, as after `use tracing as t`."
+
 [LOG-005]
 rule = "A function that hands a failure on does not also log it: the edge that handles the failure logs it once; so `#[instrument]` takes no `err`, which logs what its function returns. A failure is handed on where it is given whole, as itself, an argument of a function, an element of `vec!`, a field's value, a part of a tuple or of an array, or its `into`, `clone` or `to_owned`: in an `Err` after the log line, anywhere in a closure of `map_err` or `or_else` that is given it, or past `inspect_err` in a chain that does not drop it, after any other call; a failure that `drop` ends, by its bare name or by the path of `mem`, is handed on to nobody, and a value made from a part of it, as its code, is the edge's own answer."
 because = "so that one failure is one log line"
@@ -319,6 +380,14 @@ held = ["Cargo.toml", "clippy.toml"]
 case = "tools/xtask/planted/rust/unwrap_used"
 shown = ["clippy/unwrap_used", "clippy/expect_used", "clippy/panic"]
 unseen = "That a wrapped failure is kept as its typed value and not as its text; outside a test, a panic in a form that no lint names, such as an `assert!` or a call that panics out of range, since the lints refuse only the forms that they name; and whether a suppression's reason is true; which review holds, as the reference on failure says."
+
+[LOG-010]
+rule = "A refused check (of a permission) is one log line, whose event is `access.decision` and whose outcome is `refused`, written at `info` by access's application where it asks the check, and by nothing else: it says the organisation, who asked, the permission and the step, each by its id or its word alone. It is no line of the log of work, an allowed check writes none, and whoever answers the refusal to a caller writes no second one."
+because = "so that every refusal is found and counted once, and the log of work holds only what was done"
+fix = "Ask the check through access's application, whose one function writes the line, and take out any log line of the refusal that is written where it is answered."
+held = ["crates/contexts/access/application/src/check.rs", "crates/contexts/access/application/tests/application/check.rs"]
+case = "crates/contexts/access/application/tests/application/check.rs::a_refused_check_writes_one_decision_line_and_none_in_the_log"
+unseen = "A crate outside access that asks access's domain for the check itself, and so writes no line; a use case of access's application that asks the check and that the test does not run; and a second log line, or a line of the log of work, that is written by whoever answers the refusal to a caller; which review holds."
 
 [SEC-001]
 rule = "No program of ours starts a shell, but the tool for its one wait inside the container of the tests' server: each program is started by its name, and takes each value as an argument of its own."
@@ -383,6 +452,30 @@ held = ["tools/xtask/rules/NAME-006.yml"]
 case = "tools/xtask/planted/typescript/NAME-006"
 unseen = "A class of the language's own that is thrown by another name, and what a package's tests and scripts throw."
 
+[ORG-001]
+rule = "A store of a context is made from an organisation's database, `pg::Bound`, and takes no organisation beside it: no `new` of a type whose name ends in `Store` takes a `pg::Database`, which is bound to no organisation, or an `OrganisationId`."
+because = "so that a store reaches the rows of one organisation alone, and cannot be told of one organisation while it reads another's"
+fix = "Make the store from a `pg::Bound`, which the host binds to the organisation, and read the organisation from it."
+held = ["tools/xtask/rules/ORG-001.yml", "tools/xtask/patterns/store-made-from.yml"]
+case = "tools/xtask/planted/rust/ORG-001"
+unseen = "A store whose type's name does not end in `Store`; one made by a function of another name than `new`; a database or an organisation whose type has another name, by a `use` or a `type`, of which ORG-002 refuses the database's outside its list; one that `new` takes by a parameter of type, whose bounds are not read, as `I: Into<OrganisationId>`, of which ORG-002 refuses the database's too; an organisation taken as its key, `pg::Key`; and a function of a store that takes an organisation, as access's store does to say whether it is that organisation's, which review holds."
+
+[ORG-002]
+rule = "A cell's database, `pg::Database`, which is bound to no organisation, is named only in the places that the list in `ORG-002.yml` gives, each with why: `crates/utils/pg`, which declares it; each context's migrations; the making of an organisation; what the engine reads across organisations, and its lease; the host's start and its readiness, the three places where the host binds one, to the organisation that each request names, to each that the engine works and to the one that `serve` makes as it starts, and an operator's command, which reads whether the board's history fits; and the tests."
+because = "since a transaction of it is bound to no organisation, so that whoever holds it reaches what is no organisation's own, and may bind it to any"
+fix = "Take a `pg::Bound`, an organisation's database; or, where the code is the cell's own, add its file to the list in `tools/xtask/rules/ORG-002.yml`, with why."
+held = ["tools/xtask/rules/ORG-002.yml", "tools/xtask/patterns/store-made-from.yml"]
+case = "tools/xtask/planted/rust/ORG-002"
+unseen = "A cell's database that is held and never named, as one that a function of another file answers and a variable keeps; one named among a macro's tokens; a `use` that keeps the name, as `pub use pg::Database`, which passes on purpose, since what it is used for is refused; what a file of the list does with the one that it holds; and whether the reason beside a file is true, which review holds. What has the same name and is no cell's database is refused as this one: a type of another crate, an enum's variant with named fields, a trait's own type, and an associated type of another crate's trait, as in `sqlx::Executor<'_, Database = Postgres>`. A comment turns the rule off on one line, under words that say why, in the form that LINTS-002 holds, and waits for one read, where a new entry of the list waits for two, since the list is in a held path. A `pg::Database` that a store is made from is ORG-001's, which refuses it in the files of the list too."
+
+[ORG-003]
+rule = "No code of `crates/` but `crates/utils/pg` sets, resets or discards a setting of the session: no string of it holds a statement `SET`, `RESET` or `DISCARD`, as its first, after a `;`, or after a word that opens a part of a block, `BEGIN`, `THEN`, `ELSE` or `LOOP`, or a call of `set_config`."
+because = "since a transaction is bound to its organisation by such a setting, and code that could change it could reach another organisation's rows"
+fix = "Take a `pg::Bound` or a `pg::Transaction`, which `crates/utils/pg` binds, and leave the session's settings to it."
+held = ["tools/xtask/rules/ORG-003.yml"]
+case = "tools/xtask/planted/rust/ORG-003"
+unseen = "A statement in small letters, after a block's word in small letters, or with a second word partly in them, as `SET local`; one with a comment of SQL, or an escape other than a line's end, before it; one with a comment or any escape between `SET` and its next word; one that opens a string of SQL inside the string, as after `$$` or in `EXECUTE '…'`; one built in parts, as by `format!` with its verb as a value; one in a byte string; the name of the function in quotes, `\"set_config\"(`; an `UPDATE` of `pg_settings`; a function's own clause `SET`; the `options` of a connection, which only `crates/utils/pg` opens; a setting that a role or a database is given for its sessions to come, as by `ALTER DATABASE … SET`; and the SQL of a migration, which is no Rust and which review holds. The repository's tool is not read: it tells a crate's migrations their roles by such a setting, on a server of the tests that holds no organisation. A comment turns the rule off on one line, under words that say why, in the form that LINTS-002 holds, as tests do to break a reference between rows in a database of their own."
+
 [OUT-001]
 rule = "Nothing prints but the program's one output, which its `main` opens."
 because = "so that what it prints can be parsed, and no content leaks beside it"
@@ -392,15 +485,31 @@ case = "tools/xtask/planted/rust/print_stdout"
 shown = ["clippy/print_stdout", "clippy/print_stderr", "clippy/dbg_macro"]
 
 [OUT-003]
-rule = "A published shape only grows: no field and no known value is taken away, none changes its type, and a type that was published requires no field that it did not."
+rule = "A published shape only grows: no field and no known value is taken away, none changes its type, and a type that was published requires no field that it did not. An endpoint is added freely, and so is an optional parameter in the query of a published one, which keeps its method, its path, its name, the permission that it asks, its parameters, its body and its answers. Whatever else the document says stays as it is written too, but that a component may be added that is no security scheme, and that a `description` or a `summary` may change; of the shape of a parameter, a body or an answer, only its own notes may, as its `title` and its `description`, and the `description` of a part of it that the comparison reads deeper."
 because = "so that a program written for an older answer reads a newer one, and a program one release older still writes what a newer one accepts"
-fix = "Keep what was published, and add beside it: a new field as optional, or a new type under another name where the field must be required. Or, where the change is meant, end a commit's message with `Shape-Change: <path> <reason>`, the reason naming the release that holds the older shape, or saying that none does."
+fix = "Keep what was published, and add beside it: a new field as optional, or a new type under another name where the field must be required; beside an endpoint, an optional parameter in its query, or another endpoint. Or, where the change is meant, end a commit's message with `Shape-Change: <path> <reason>`, the reason naming the release that holds the older shape, or saying that none does."
 held = ["tools/xtask/src/checks/grown.rs"]
 case = "tools/xtask/tests/xtask/change.rs::a_published_shape_only_grows"
-unseen = "A type is known by its file and its name: one renamed or moved, and kept beside its old self, is new, and requires what it likes. A reference is followed in its own file and to another contract of `contracts/`, never to an address elsewhere; a definition that the change takes away is a loss, though no reference names it. A keyword that the comparison reads deeper, whose own references name no file, beside a reference that leads, through any number of references, to another contract, is a place that it cannot follow: a newer one is refused, unless the older side holds the same place, equal, and could not follow it either, so that a narrowing of what the reference names is found under that contract alone, and read as it is written by the change that makes it one that the check can follow; a place kept on both sides as the same reference that names no file, in the contract compared, is not asked whether it can be followed, and what it names is compared where it stands; a pair of references met again, with the same keywords of shape beside them, is compared once; one that it compares whole, as `if` and `then`, is compared as it is written, and the references inside it are not followed. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. A `Shape-Change` trailer excuses its file whatever the change does to it, and whether its reason is true is review's."
+unseen = "A type is known by its file and its name: one renamed or moved, and kept beside its old self, is new, and requires what it likes. A reference is followed in its own file and to another contract of `contracts/`, never to an address elsewhere; a definition that the change takes away is a loss, though no reference names it. A keyword that the comparison reads deeper, whose own references name no file, beside a reference that leads, through any number of references, to another contract, is a place that it cannot follow: a newer one is refused, unless the older side holds the same place, equal, and could not follow it either, so that a narrowing of what the reference names is found under that contract alone, and read as it is written by the change that makes it one that the check can follow; a place kept on both sides as the same reference that names no file, in the contract compared, is not asked whether it can be followed, and what it names is compared where it stands; a pair of references met again, with the same keywords of shape beside them, is compared once; one that it compares whole, as `if` and `then`, is compared as it is written, and the references inside it are not followed. Of an endpoint, it does not see that another has its name, that an added path answers what a published one did, or what the program in fact answers; nor that a shape that its body or a parameter refers to in another contract came to admit less by an added keyword, as `maxLength`, which it takes for a narrower answer; nor, under the document, that a shape in a header, in a parameter's `content` or in a component that is no parameter came to admit less through its reference to another contract, which is found under that contract alone; a parameter that a path lists for all its methods is held as it is written, and its reference to another contract is not followed; and outside the shape of a parameter, a body or an answer, it takes a text under the name `description` or `summary` for a sentence to a reader wherever it stands, in an example too. It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. A `Shape-Change` trailer excuses its file whatever the change does to it, and whether its reason is true is review's."
+
+[OUT-004]
+rule = "A field of an object's `spec` says in the contract what it is for, in a description, and where its default comes from, as `x-default-from`, one of the sources that the program knows; or no contract is written."
+because = "so that a client knows from the contract what a field that it leaves out becomes, and who decides it"
+fix = "Give the field a doc comment of one sentence or more, and `#[schemars(extend(\"x-default-from\" = \"<source>\"))]`, a source that `Source` in `crates/wire/src/object/shape.rs` lists; then run `cargo xtask gen`, and then `pnpm --dir typescript/firstorder run generate`."
+held = ["crates/wire/src/object/fields.rs", "crates/wire/examples/schemas.rs"]
+case = "crates/wire/tests/wire/objects/fields.rs::a_spec_field_that_does_not_state_its_purpose_or_its_default_is_found"
+unseen = "The value of the default, which the contract is not asked for and the object states under its `defaults`; whether the source that a field names is the one that its default has, and whether its description is true, which review holds; the fields of a type that a field of the spec holds, and a field that a spec gives in a case of a sum and not among its own; and an object whose spec has another name than `spec`, or that a contract holds in another place than its root and its `$defs`. `cargo xtask gen` reports what is found as a generator that failed, in the generator's words, and so as a failed tool and no finding."
+
+[OUT-005]
+rule = "No field of an object, or of its `spec`, takes a name that Terraform reserves in a resource: `provider`, `provisioner`, `connection`, `count`, `for_each`, `depends_on` or `lifecycle`; or no contract is written. `provisioner` is among them since Terraform reads a block of that name in every resource as its own."
+because = "so that a Terraform provider names each field of an object as the contract does"
+fix = "Give the field another name, and run `cargo xtask gen`, then `pnpm --dir typescript/firstorder run generate`."
+held = ["crates/wire/src/object/fields.rs", "crates/wire/examples/schemas.rs"]
+case = "crates/wire/tests/wire/objects/fields.rs::a_field_that_takes_a_name_that_terraform_reserves_is_found"
+unseen = "The fields of a type that a field of the object or of its spec holds, where Terraform reserves no name; and what OUT-004 says that it does not read of an object. It is reported as OUT-004 is."
 
 [PIN-001]
-rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one."
+rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one. A run of checks asks for each, but for one whose row names the one `member` that runs it, which a run of that member's checks alone asks for."
 because = "so that a laptop and CI run the same tools"
 fix = "Run `cargo xtask doctor --install`."
 held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]
@@ -467,7 +576,7 @@ rule = "What a function's doc comment and its comments say of the function is tr
 because = "since a reader trusts what is said above a function, and no compiler reads it"
 fix = "Make the words say what the code does, or the code do what the words say. Where the report is false, say why on the pull request."
 case = "tools/semantic/STRUCT-010"
-unseen = "A claim about a function's callers or about another file; a helper in a file that holds a test, or, where the test stands in a module of the file, in that module, since perch skips it with the test; what a type's or a module's doc comment, a hub, a page or a manifest says; and code outside `crates/`, which review holds."
+unseen = "A break to which the model gives a probability of 0.70 or less, which is not reported, so that a file of which nothing is said is not shown to keep the rule; a claim about a function's callers or about another file; a helper in a file that holds a test, or, where the test stands in a module of the file, in that module, since perch skips it with the test; what a type's or a module's doc comment, a hub, a page or a manifest says; and code outside `crates/`, which review holds. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so."
 
 [[STRUCT-010.judged]]
 each = "method"
@@ -521,14 +630,14 @@ because = "so that a slow test is found when it lands"
 fix = "Wait on no real time: pass the clock in as a parameter, and do once the work that the test repeats."
 held = [".config/nextest.toml", "members.toml", "tools/xtask/src/checks/programs.rs"]
 case = "tools/xtask/tests/xtask/tests.rs::a_test_that_fails_or_waits_is_a_finding"
-unseen = "A test that waits on what the machine does beside it. A system that checks a newly built program on its first run makes that run slow, so `verify` runs each program that the tests start once before any test is timed (`cargo xtask programs`), in CI as on a laptop; the tests run by hand, without the door, on such a system, are not given that, and a test that starts a program can outlast its limit at the program's first run. Nextest runs one test for each logical core, whatever else the machine runs, so a machine at work can still make a test outlast its limit with no fault of the test's. A limit that a test sets itself, such as a wait for a lock, which a machine at work can make it outlast. A slow test of the program's own binary (`firstorder::firstorder`), but the engine's: the runner gives each of those tests 30 s, above the 15 s for which they wait on a program that they start, so such a test that becomes slower than 4 s, short of 30 s, is not found; and the test that kills the served program and starts it again has a bound of its own, five periods of 60 s, so such a test that becomes much slower, short of 300 s, is not found."
+unseen = "A test that waits on what the machine does beside it. A system that checks a newly built program on its first run makes that run slow, so `verify` runs each program that the tests start once before any test of the member `crates` is timed (`cargo xtask programs`), in CI as on a laptop; the tests of the modules' checks, which the member `terraform` runs, do not wait for that, since each of the tool's tests has a longer limit, five periods of 60 s; the tests run by hand, without the door, on such a system, are not given that, and a test that starts a program can outlast its limit at the program's first run. Nextest runs one test for each logical core, whatever else the machine runs, so a machine at work can still make a test outlast its limit with no fault of the test's. A limit that a test sets itself, such as a wait for a lock, which a machine at work can make it outlast. A slow test of the program's own binary (`firstorder::firstorder`), but the engine's: the runner gives each of those tests 30 s, above the 15 s for which they wait on a program that they start, so such a test that becomes slower than 4 s, short of 30 s, is not found; and the test that kills the served program and starts it again has a bound of its own, five periods of 60 s, so such a test that becomes much slower, short of 300 s, is not found. A slow test among the two of the board's application that run two organisations' commands together and then each alone (`commit::apart`): the runner gives each 15 s, since each does many commands' work, so one that becomes slower than 4 s, short of 15 s, is not found."
 
 [TEST-028]
 rule = "The text above a test claims nothing that its body does not set up or check. Its scenario is the situation that the body sets up. Each item of its list is an outcome that an assertion checks: in the body, in a helper that the body calls whose name opens with `assert_` or `check_`, or in the clause of a port's suite that the body calls, which asserts for it. Its first line says what holds, and no outcome that its list does not name. Every assertion stands under an item; an assertion that a list the body goes through is not empty stands under the item of that loop. The test breaks this rule where its scenario says another situation than the body's, where an item or the first line names an outcome that no assertion checks, or where the body asserts an outcome that no item names. One assertion may check several items, as an equality of a whole value or an assertion in a loop over every member does. A test with no such text keeps this rule, since TEST-005 holds its form."
 because = "so that a failure says what broke, and a test claims no more than it holds"
 fix = "Make the text say what the body sets up and checks, or the body check what the text says. Where the report is false, say why on the pull request."
 case = "tools/semantic/TEST-028"
-unseen = "The text of a suite's clause, the body of a `proptest!` or a `macro_rules!`, and a test whose text is true and whose assertions cannot fail, which review holds."
+unseen = "A break to which the model gives a probability of 0.70 or less, which is not reported, so that a file of which nothing is said is not shown to keep the rule; the text of a suite's clause; the body of a `proptest!` or a `macro_rules!`; and a test whose text is true and whose assertions cannot fail, which review holds. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so."
 
 [[TEST-028.judged]]
 each = "test"
@@ -565,12 +674,12 @@ unseen = "A size in another unit, such as `0.6rem`, or one that a custom propert
 # the tool that it runs names none.
 
 [gen]
-rule = "A generated file is what its source writes now, and `contracts/` and `.perch/rules/` hold nothing else: no link, and no file or folder that no type, or no judged rule, writes. A hub's generated lines are held by GUIDE-003, not here."
+rule = "A generated file is what its source writes now, and `contracts/` and `.perch/rules/` hold nothing else: no link, and no file or folder that no source of theirs writes. A hub's generated lines are held by GUIDE-003, not here."
 because = "so that a reader of the file is told what the code does"
-fix = "Change the source and not the file, run `cargo xtask gen`, which writes each file and removes each link and each file that no source writes, remove each folder that it leaves, and commit what changes; the types of the TypeScript client, `pnpm --dir typescript/firstorder run generate`."
-held = ["tools/xtask/src/checks/generate.rs", "tools/xtask/src/checks/generate/judged.rs", "typescript/firstorder/generate.ts"]
+fix = "Change the source and not the file, run `cargo xtask gen`, which writes each file and removes each link and each file that no source writes, remove each folder that it leaves, and commit what changes; the types and the calls of the TypeScript client, `pnpm --dir typescript/firstorder run generate`."
+held = ["tools/xtask/src/checks/generate.rs", "tools/xtask/src/checks/generate/judged.rs", "typescript/firstorder/calls.ts", "typescript/firstorder/generate.ts", "typescript/firstorder/parts.ts", "typescript/firstorder/references.ts"]
 case = "tools/xtask/tests/xtask/planted.rs::each_planted_fault_is_refused_by_its_own_rule_alone"
-unseen = "A generated file whose generator the tool does not list, and one that a generator writes outside what it checks; and, among the TypeScript client's types in `typescript/firstorder/src/contracts/`, a link, a folder, and a file that no type writes whose name does not end in `.ts`, which that generator's check does not refuse."
+unseen = "A generated file whose generator the tool does not list, and one that a generator writes outside what it checks; and, among the TypeScript client's types in `typescript/firstorder/src/contracts/` and its calls in `typescript/firstorder/src/api/`, a link, a folder, and a file that no contract writes whose name does not end in `.ts`, which that generator's check does not refuse."
 
 [install]
 rule = "A package's lock holds every package that its manifest asks for, at the version that it asks for, and a check installs from the lock as it is."
@@ -578,13 +687,13 @@ because = "so that what is judged is what the lock names, and no check writes th
 fix = "Run `pnpm --dir <package> install`, and commit the lock that it writes."
 held = ["members.toml", "tools/xtask/src/reports.rs"]
 case = "tools/xtask/tests/xtask/reports.rs::what_a_tool_prints_of_a_fault_becomes_a_finding"
-unseen = "A package that no check installs: perch's, in `.perch/`, whose manifest and lock can come apart unseen."
+unseen = "A package that no check installs: perch's, in `.perch/`, whose manifest and lock can come apart unseen. The workflow `semantic` installs it by the lock on `main`, so the change that parts the two is not failed by its own run, and every run after it is."
 
 [layout]
-rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out, and every file of Python under `python/` as ruff lays it out."
+rule = "Every file of TypeScript, and the settings beside it, is laid out as Prettier lays it out; under `python/` and `packaging/`, every file of Python, and the Python in a Markdown file's code blocks, as ruff lays it out; and every file of Terraform under `terraform/` as `terraform fmt` lays it out."
 because = "so that a change shows what changed, and nothing else"
-fix = "Lay the file out with the tool of its language: Prettier's for TypeScript, as `typescript/firstorder/node_modules/.bin/prettier --write typescript` does, and ruff's for Python, as `uv run --directory python --locked ruff format` does."
-held = [".prettierrc.yaml", "members.toml", "python/pyproject.toml"]
+fix = "Lay the file out with the tool of its language: Prettier's for TypeScript, as `typescript/firstorder/node_modules/.bin/prettier --write typescript` does; ruff's for Python, as `uv run --directory python --locked ruff format` does for `python/`, and the same with `--config pyproject.toml ../packaging` for `packaging/`; and Terraform's, as `target/tools/bin/terraform fmt -recursive terraform` does."
+held = [".prettierrc.yaml", "members.toml", "python/pyproject.toml", "tools/xtask/src/checks/modules.rs"]
 case = "tools/xtask/planted/typescript/layout"
 shown = ["ruff/unformatted"]
 

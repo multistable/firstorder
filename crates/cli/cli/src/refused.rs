@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a part of the host answers when it cannot do what a command asks of it: the refusal, and what to do about it, and the one way that the parts and the host make it.
 
-use client::{REPORT, Stop};
+use client::REPORT;
 use serde_json::{Map, Value};
 use wire::{Code, Envelope, NextAction, Refusal};
 
@@ -39,7 +39,7 @@ impl Refused {
         Self::new(Code::Usage, message, fix)
     }
 
-    /// Returns the refusal `bug`, with its `message`, whose fix is to report it, the client's [`REPORT`], as [`Stop::bug`] makes the client's own. A bug that the caller can mend itself, as a machine with no roots of trust, is made by [`new`](Self::new), with its own fix.
+    /// Returns the refusal `bug`, with its `message`, whose fix is to report it, the client's [`REPORT`], as [`Stop::bug`](client::Stop::bug) makes the client's own. A bug that the caller can mend itself, as a machine with no roots of trust, is made by [`new`](Self::new), with its own fix.
     #[must_use]
     pub fn bug(message: &str) -> Box<Self> {
         Self::new(Code::Bug, message, REPORT)
@@ -59,22 +59,25 @@ impl Refused {
         })
     }
 
-    /// Returns the envelope of `command`, which ran with `args` and was refused by a part with this refusal and its fix: with `again`, the line run again, offered first where running it again may mend the refusal, and then `describe`. It is the one way that a command answers what a part refused.
+    /// Returns the envelope of `command`, which ran with `args` and was refused by a part with this refusal and its fix: with `again`, the line run again, offered first where running it again may mend the refusal, and then `describe`. It is the one way that a command answers what a part refused, but a card command whose refusal sends its caller to the card, which offers the card by [`offering`](Self::offering).
     pub(crate) fn envelope<R>(
         self: Box<Self>,
         command: &Command,
         args: Map<String, Value>,
         again: Option<NextAction>,
     ) -> Envelope<R> {
-        let Self { refusal, fix } = *self;
-        let next = offered(&refusal, again);
-        Envelope::refused(&command.line(), refusal, &fix, next).with_args(args)
+        let next = offered(&self.refusal, again);
+        self.offering(command, args, next)
     }
-}
 
-impl From<Refused> for Stop {
-    /// Gives a part's refusal as the stop of a command whose other refusals are its calls': the same refusal, and its fix.
-    fn from(refused: Refused) -> Self {
-        Self::of(refused.refusal, &refused.fix)
+    /// Returns the envelope of `command`, which ran with `args` and was refused with this refusal and its fix, with `next` to run next.
+    pub(crate) fn offering<R>(
+        self: Box<Self>,
+        command: &Command,
+        args: Map<String, Value>,
+        next: Vec<NextAction>,
+    ) -> Envelope<R> {
+        let Self { refusal, fix } = *self;
+        Envelope::refused(&command.line(), refusal, &fix, next).with_args(args)
     }
 }

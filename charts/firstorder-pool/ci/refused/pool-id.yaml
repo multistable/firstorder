@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A pool's id that ends in a hyphen.
+# Helm says: at '/pool': 'example-' does not match pattern
+pool: example-

@@ -4,6 +4,7 @@
 mod apart;
 mod cell;
 mod due;
+mod failing;
 mod given;
 mod lease;
 mod order;
@@ -21,12 +22,15 @@ pub use due::{
     a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time,
     the_cards_due_by_a_time_are_read_earliest_first_within_the_limit,
 };
+pub use failing::{
+    a_card_keeps_since_when_it_failed_beside_when_it_is_due,
+    a_due_time_kept_clears_since_when_the_card_failed,
+};
 pub use given::{ORGANISATION, at, card, lease};
 pub use lease::{
     a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before,
     a_leases_number_is_never_given_twice,
     a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing,
-    an_organisations_store_claims_and_renews_the_cells_lease_alike,
     of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed,
 };
 pub use order::a_call_out_of_the_units_order_is_misused;

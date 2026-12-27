@@ -87,7 +87,7 @@ fn kept() -> [KeptLine<'static>; 3] {
         seq: seq(3),
         spot: None,
         at_micros: 1_797_681_602_500_000,
-        actor: id(70),
+        actor: id(0x00ab_cdef),
         via: "engine",
         kind: "organisation.weighed",
         v: NonZeroU16::new(2).unwrap(),

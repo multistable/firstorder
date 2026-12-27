@@ -145,6 +145,27 @@ fn each_step_refuses_for_its_own_reason_and_in_order() {
     );
 }
 
+/// Each step is shown by its one word, as the page names it and a log line writes it.
+///
+/// Scenario: the four steps are shown as text, in the order in which the check takes them.
+///
+/// Expected behavior:
+/// - they are `organisation`, `ceiling`, `personal` and `given`.
+#[test]
+fn a_step_is_shown_by_its_word() {
+    let steps = [
+        Step::Organisation,
+        Step::Ceiling,
+        Step::Personal,
+        Step::Given,
+    ];
+
+    assert_eq!(
+        steps.map(|step| step.to_string()),
+        ["organisation", "ceiling", "personal", "given"]
+    );
+}
+
 /// A laptop's token is refused every personal permission and every one of the configuration, even with an admin's grant, but the organisation's first pool; every other permission it is given as its person.
 ///
 /// Scenario: a laptop whose person holds `admin` at the organisation asks each permission of the list on the organisation; then `pool.manage` on the first pool and on the organisation.

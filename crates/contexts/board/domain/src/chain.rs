@@ -3,10 +3,9 @@
 //!
 //! What a digest covers is what the store keeps of a line, and not what this program understands of it, so that a line of a kind that a newer program wrote is judged as any other. The list is closed: whatever else a store keeps beside a line is outside its digest. Each line and its salt come as values, and nothing here reads or draws one.
 
-mod canonical;
+pub(crate) mod canonical;
 
 use std::collections::BTreeSet;
-use std::fmt::{self, Display, Formatter};
 use std::num::NonZeroU16;
 
 use sha2::{Digest as _, Sha256};
@@ -116,19 +115,13 @@ pub enum How {
     Prev,
     /// The digest that it carries of itself is not that of what it says, or what it says has no digest.
     Digest,
+    /// Its row does not read as a line: a value of it is past the bounds of its type. [`verify`] takes lines alone and never says it: whoever reads a log's rows for it does.
+    Unreadable,
 }
 
-/// That a line has no canonical text, and so no digest. Its payload is not JSON, or nests deeper than 127 levels; or one of its objects writes a name twice; or one of its numbers is a fraction, or is written with a point, with an exponent or as `-0`; or a number of the line or of its payload is further from 0 than 2^53 − 1.
+/// That a line has no canonical text, and so no digest, for one of the reasons that law 50 of the board's page lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NoCanonicalText;
-
-impl Display for NoCanonicalText {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(
-            "A line's payload is JSON of 127 levels at most, whose objects write each name once, and each number of the line and of its payload is whole and at most 2^53 − 1 from 0.",
-        )
-    }
-}
 
 /// Returns the canonical text of `line` after the line whose digest is `prev`: one JSON object in the form of RFC 8785 with the members `actor`, `at_micros`, `card`, `cause`, `kind`, `organisation`, `payload`, `policy`, `prev`, `revision`, `salt`, `seq`, `v` and `via`, each of them always there, and null where the line holds nothing. The payload is there as its value, so that a store that writes its JSON another way changes no digest.
 ///
@@ -160,10 +153,7 @@ pub fn canonical_text(
         ("actor", Canonical::Text(actor.to_string())),
         ("at_micros", whole(at_micros)?),
         ("card", or_null(card.map(Canonical::Text))),
-        (
-            "cause",
-            or_null(cause.map(|seq| whole(seq.get().get())).transpose()?),
-        ),
+        ("cause", or_null(cause.map(whole).transpose()?)),
         ("kind", Canonical::Text(kind.to_owned())),
         ("organisation", Canonical::Text(organisation.to_string())),
         ("payload", payload),
@@ -174,7 +164,7 @@ pub fn canonical_text(
         ),
         ("revision", or_null(revision.map(whole).transpose()?)),
         ("salt", Canonical::Text(hex::encode(salt))),
-        ("seq", whole(seq.get().get())?),
+        ("seq", whole(seq)?),
         ("v", whole(v.get())?),
         ("via", Canonical::Text(via.to_owned())),
     ];

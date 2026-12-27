@@ -104,8 +104,10 @@ def build_cases(release: Release) -> Cases:
         )
         results.append(
             (
-                "notices that do not name a crate that the program links are refused before the "
-                "wheel is built",
+                (
+                    "notices that do not name a crate that the program links are refused before "
+                    "the wheel is built"
+                ),
                 "the notices do not name `tokio 1.0.0`, which the program of" in said
                 and "so no wheel is written" in said
                 and len(built) == before,
@@ -159,8 +161,10 @@ def fault_cases(release: Release) -> Cases:
         found = wheel_problems(good, release, platform, stand_in_notices(release, "tokio 1.0.0"))
         results.append(
             (
-                "a wheel whose notices do not name a crate that its platform's program links is "
-                "refused",
+                (
+                    "a wheel whose notices do not name a crate that its platform's program links "
+                    "is refused"
+                ),
                 only(found, "its notices do not name `tokio 1.0.0`, which the program of"),
             )
         )

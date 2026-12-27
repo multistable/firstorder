@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an entry of the list says twice: what its command takes, as its form reads a line and as `given` says it in a refusal's fix. Nothing else holds the two to agree, so each entry is held here, as the census holds what a command answers. And what an entry's form gives of a line: the names that its arguments are printed under, and the line to run again of a command that reads its policy from the disk before it is refused, which the tests of the command line cannot show.
+//! What an entry of the list says twice: what its command takes, as its form reads a line and as `given` says it in a refusal's fix. Nothing else holds the two to agree, so each entry is held here, as the census holds what a command answers. And what an entry's form gives of a line: the names that its arguments are printed under, and the line to run again of a command that reads its policy from the disk before it is refused, which the tests of the command line cannot show; and a line made of a word that holds a space, which those tests, which part a line at its spaces, cannot give.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+use wire::{Code, Refusal};
 
-use super::{COMMANDS, Command, DESCRIBE, DOCTOR_REPLAY, SERVE};
+use super::{COMMANDS, Command, DEV_CASES, DEV_READ, DOCTOR_REPLAY, SERVE};
 use crate::card::link::CARD_LINK;
 use crate::card::show::CARD_SHOW;
-use crate::testing::words;
+use crate::card::{linking, moving, show};
+use crate::policy::refused;
+use crate::takes;
+use crate::testing::{next_lines, words};
 use crate::words::{Form, Need, Places, reading};
 
 /// What `given` says of a command that takes nothing after its words.
@@ -30,7 +34,7 @@ fn unsaid(command: &Command) -> Vec<&'static str> {
     }
     let places = match command.form.places {
         Places::These(places) => places.to_vec(),
-        Places::OneOrMore(place) => vec![place],
+        Places::OneOrMore(place) | Places::Command(place, _) => vec![place],
     };
     if !places
         .iter()
@@ -42,14 +46,14 @@ fn unsaid(command: &Command) -> Vec<&'static str> {
     if !flags.all(|flag| flag.need == Need::Optional || named(flag.name)) {
         faults.push("it does not name a flag that a line must give");
     }
-    let pair = command.form.either;
-    if pair.is_some_and(|either| !(named(either.one) && named(either.other))) {
-        faults.push("it does not name each flag of its pair");
+    let either = command.form.either;
+    if either.is_some_and(|either| !(named(either.one) && named(either.other))) {
+        faults.push("it does not name each flag of its either");
     }
     faults
 }
 
-/// Each command of the list says what it takes, in the sentence that a refusal gives, as its form reads it: each word by place by what it names, each flag that a line must give and each flag of its pair, or that it takes nothing.
+/// Each command of the list says what it takes, in the sentence that a refusal gives, as its form reads it: each word by place by what it names, each flag that a line must give and each flag of its either, or that it takes nothing.
 ///
 /// Scenario: each command of the list is read for its `given` and its form.
 ///
@@ -64,7 +68,7 @@ fn each_commands_sentence_names_what_its_form_takes() {
 
 /// The test refuses a command whose sentence of what it takes leaves out what its form takes, or says against it.
 ///
-/// Scenario: commands of the list are planted, one fault each, with a `given` that names no card for `card show`; no `--policy` for `serve`; no `--address` for `card link`; nothing for `doctor --replay`, which takes a flag; and a word by place for `describe`, which takes nothing.
+/// Scenario: commands of the list are planted, one fault each, with a `given` that names no card for `card show`; no `--policy` for `serve`; no `--address` for `card link`; nothing for `doctor --replay`, which takes a flag; and a word by place for `dev cases`, which takes nothing.
 ///
 /// Expected behavior:
 /// - each is refused for its own fault alone.
@@ -90,7 +94,7 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
                 given: "and one card with `--kind` and `--card`",
                 ..CARD_LINK
             },
-            "it does not name each flag of its pair",
+            "it does not name each flag of its either",
         ),
         (
             Command {
@@ -102,7 +106,7 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
         (
             Command {
                 given: "and one word",
-                ..DESCRIBE
+                ..DEV_CASES
             },
             "it says that it takes nothing, or does not say so of a form that does",
         ),
@@ -112,18 +116,19 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
     }
 }
 
-/// Returns each name that two arguments of `form` are printed under, the two flags of its pair as one.
+/// Returns each name that two arguments of `form` are printed under, the two flags of its either as one.
 fn shared(form: &Form) -> Vec<String> {
     let mut names = match form.places {
         Places::These(places) => places.iter().map(|place| place.name.to_owned()).collect(),
         Places::OneOrMore(place) => vec![format!("{}s", place.name)],
+        Places::Command(place, _) => vec![place.name.to_owned()],
     };
-    names.extend(form.either.map(|pair| pair.name.to_owned()));
-    let paired = |name: &str| {
+    names.extend(form.either.map(|either| either.name.to_owned()));
+    let of_either = |name: &str| {
         form.either
-            .is_some_and(|pair| pair.one == name || pair.other == name)
+            .is_some_and(|either| either.one == name || either.other == name)
     };
-    let flags = form.flags.iter().filter(|flag| !paired(flag.name));
+    let flags = form.flags.iter().filter(|flag| !of_either(flag.name));
     names.extend(flags.map(|flag| flag.name.trim_start_matches("--").replace('-', "_")));
     names.sort();
     let twice = names.windows(2).filter(|two| two[0] == two[1]);
@@ -132,7 +137,7 @@ fn shared(form: &Form) -> Vec<String> {
 
 /// No two arguments of a command are printed under one name, so that neither takes the other's place.
 ///
-/// Scenario: the form of each command of the list is read for the names of its arguments; then that of `card link` with no pair, whose word by place and whose flag `--card` are each named `card`.
+/// Scenario: the form of each command of the list is read for the names of its arguments; then that of `card link` with no either, whose word by place and whose flag `--card` are each named `card`.
 ///
 /// Expected behavior:
 /// - no form of the list gives one name to two arguments;
@@ -186,4 +191,73 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_ad
             json!({"command": again, "description": command.says, "params": params})
         );
     }
+}
+
+/// A word that a shell would read as something else than itself is offered between quotes, so that the line runs as it is written.
+///
+/// Scenario: a card named `=ls`, which `zsh` reads as the path of the program `ls`, one named `#1`, which a shell reads as a comment, and one named `a=b#1` are offered to be shown.
+///
+/// Expected behavior:
+/// - the first two stand between single quotes, and the third as it is.
+#[test]
+fn a_word_that_a_shell_reads_as_something_else_is_offered_between_quotes() {
+    let shown = ["=ls", "#1", "a=b#1"].map(|card| show(card).command);
+
+    let quoted = [
+        "firstorder card show '=ls'",
+        "firstorder card show '#1'",
+        "firstorder card show a=b#1",
+    ];
+    assert_eq!(shown, quoted);
+}
+
+/// A policy's folder that the program would read as a flag is offered to be checked as a path that it takes.
+///
+/// Scenario: the policy in the folder `--x`, which `serve` takes as the value of `--policy`, does not hold.
+///
+/// Expected behavior:
+/// - `policy check` of `./--x` is offered, and the program takes the line.
+#[test]
+fn a_folder_that_opens_as_a_flag_is_offered_as_a_path_that_is_taken() {
+    let refusal = Refusal::new(Code::BadPolicy, "It does not hold.");
+    let unheld = json!(refused::<()>(
+        "firstorder serve",
+        refusal,
+        "--x",
+        Map::new()
+    ));
+
+    assert_eq!(next_lines(&unheld), ["firstorder policy check ./--x"]);
+    assert!(takes(&words("policy check ./--x")));
+}
+
+/// A word that holds a space is one word of a shell in each line that a command offers with words of its own choosing, and the placeholder after it stands as it is, so that the line runs as it is written.
+///
+/// Scenario: a card named `A 1` is offered to be shown, moved and linked; the policy in the folder `my policy`, which does not hold, is offered to be checked; and `dev read` is given the words `one` and `two three`.
+///
+/// Expected behavior:
+/// - each line holds the word between single quotes, and every other word as it is;
+/// - `<role>` and `<address>` stand last, with no quotes.
+#[test]
+fn a_word_that_holds_a_space_is_one_word_of_each_line_that_is_offered() {
+    let [shown, moved, linked] = [show("A 1"), moving("A 1"), linking("A 1")];
+    let refusal = Refusal::new(Code::BadPolicy, "It does not hold.");
+    let unheld = json!(refused::<()>(
+        "firstorder serve",
+        refusal,
+        "my policy",
+        Map::new()
+    ));
+
+    assert_eq!(shown.command, "firstorder card show 'A 1'");
+    assert_eq!(moved.command, "firstorder card move 'A 1' <role>");
+    assert_eq!(
+        linked.command,
+        "firstorder card link 'A 1' --kind pull --address <address>"
+    );
+    assert_eq!(next_lines(&unheld), ["firstorder policy check 'my policy'"]);
+    assert_eq!(
+        DEV_READ.with(&["one", "two three"]),
+        "firstorder dev read one 'two three'"
+    );
 }

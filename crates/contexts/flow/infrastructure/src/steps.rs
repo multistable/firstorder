@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ranks of the flow's steps in a unit, which its transaction keeps in order beside the board's: the fleet's lock comes after the cards', at 200 in the board's store, and before the time, at 900, as the board's port leaves room for the contexts above.
+//! The ranks of the flow's steps in a unit, which its transaction keeps in order beside the board's: the fleet's lock comes after the cards' and before the unit's time, where the board's port states its place.
 
 use flow_ports::Failure;
 use pg::Transaction;

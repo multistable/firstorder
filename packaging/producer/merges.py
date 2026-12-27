@@ -45,7 +45,7 @@ def version_at(root: Path, commit: str) -> str | None:
     if ran.returncode != 0:
         return None
     try:
-        return tomllib.loads(ran.stdout)["workspace"]["package"]["version"]
+        return str(tomllib.loads(ran.stdout)["workspace"]["package"]["version"])
     except (tomllib.TOMLDecodeError, KeyError, TypeError):
         return None
 

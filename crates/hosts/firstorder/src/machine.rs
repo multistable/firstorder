@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the program takes from the machine that it runs on, each in one place: a runtime for the parts that wait on a socket, and bytes drawn at random. Each is refused `bug` where the machine does not give it.
+//! Two things that the host takes from the machine that it runs on, each in one place: a runtime for the parts that wait on a socket, and the bytes that the host itself draws at random. Each is refused `bug` where the machine does not give it. The salts of the log's lines are drawn elsewhere, by the board's store as it appends each line.
 
 use cli::Refused;
 use tokio::runtime::{Builder, Runtime};

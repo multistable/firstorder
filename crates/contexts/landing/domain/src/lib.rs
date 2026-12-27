@@ -31,8 +31,7 @@ pub use owed::owed;
 pub use pulls::{NamedTwice, Pulls};
 pub use statuses::{BEHIND_MOST, Status, statuses};
 pub use touches::{
-    Does, HIDDEN, KNOWN_PATHS, KnownPath, PathPattern, TEST_LINES, TestLine, Touch, Touched, hides,
-    touches,
+    Does, KNOWN_PATHS, KnownPath, PathPattern, TEST_LINES, TestLine, Touch, Touched, touches,
 };
 pub use verdict::{
     Change, Ended, Kept, Protected, SignOff, Unrequired, Verdict, WAITS_AT_MOST_SECONDS, verdict,

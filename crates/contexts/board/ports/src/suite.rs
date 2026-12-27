@@ -5,7 +5,7 @@ mod apart;
 mod facts;
 mod follow;
 mod given;
-mod kept;
+mod inbox;
 mod lines;
 mod lookups;
 mod numbers;
@@ -19,6 +19,7 @@ mod waits;
 
 pub use apart::{
     a_commands_key_is_its_organisations_alone,
+    a_commands_key_waits_for_its_own_organisations_units_alone,
     a_link_removed_in_one_organisation_stays_in_the_other,
     a_lock_that_does_not_wait_finds_its_organisations_card_alone,
     a_unit_of_another_organisation_is_misused, an_organisations_lines_wait_for_its_own_head_alone,
@@ -34,16 +35,27 @@ pub use follow::{
     a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
     the_cells_side_reads_every_organisations_head,
 };
-pub use given::{board, card, created, created_on, incompressible};
-pub use kept::{
-    a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
-    a_kept_command_of_a_newer_name_reads_as_unknown,
-    a_kept_refusal_of_a_newer_class_is_read_and_written_back_with_it,
-    a_kept_refusal_of_a_newer_code_is_read_and_written_back_with_it,
-    a_key_of_255_characters_is_kept_and_read_back,
-    what_a_key_holds_out_of_the_published_form_is_corrupt,
+pub use given::{board, card, created, created_on, incompressible, organisation};
+pub use inbox::{
+    a_call_of_the_inbox_in_another_organisations_unit_is_misused,
+    a_call_of_the_inbox_out_of_the_units_order_is_misused,
+    a_second_unit_that_keeps_an_arrival_waits_and_numbers_on_from_the_first,
+    an_arrival_told_again_is_the_one_kept_first_and_draws_no_number,
+    an_arrival_whose_unit_was_dropped_stands_and_the_next_is_taken_past_it,
+    arrivals_are_read_in_order_and_each_is_taken_once,
+    each_organisation_numbers_its_arrivals_from_one_with_none_left_out,
+    the_cells_side_reads_every_organisations_newest_arrival,
 };
-pub use lines::a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them;
+pub use lines::{
+    a_line_changed_or_taken_out_by_hand_is_found_at_its_place,
+    a_line_taken_from_the_logs_end_shows_against_its_head,
+    a_line_with_no_canonical_text_is_misused_and_nothing_is_kept,
+    a_row_that_is_no_line_is_reported_broken_with_its_number,
+    a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them,
+    each_line_is_kept_with_its_digest_and_that_of_the_line_before_it,
+    each_organisations_lines_are_a_chain_of_their_own,
+    of_two_units_at_once_the_second_carries_on_from_the_firsts_line,
+};
 pub use lookups::{
     a_card_is_read_by_its_board_and_its_number,
     a_replay_finds_a_card_whose_kept_links_are_all_gone,
@@ -62,9 +74,14 @@ pub use rebuild::{
     the_log_holds_what_append_returned_and_rebuilds_each_card,
 };
 pub use receipts::{
-    a_keys_call_out_of_the_units_order_is_misused,
+    a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
+    a_kept_command_of_a_newer_name_reads_as_unknown,
+    a_kept_refusal_of_a_newer_class_is_read_and_written_back_with_it,
+    a_kept_refusal_of_a_newer_code_is_read_and_written_back_with_it,
+    a_key_of_255_characters_is_kept_and_read_back, a_keys_call_out_of_the_units_order_is_misused,
     a_receipt_is_read_under_its_actors_key_alone_and_a_dropped_unit_keeps_none,
     a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units_receipt,
+    what_a_key_holds_out_of_the_published_form_is_corrupt,
 };
 pub use stores::{ByHand, Stores, Twist, Twisted};
 pub use time::{

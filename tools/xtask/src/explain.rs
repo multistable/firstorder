@@ -14,7 +14,7 @@ use crate::registry::judged::Scope;
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
-const TOOLS: [(&str, &str); 16] = [
+const TOOLS: [(&str, &str); 21] = [
     (
         "betterleaks/",
         "`{rule}` is a rule of https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml",
@@ -36,6 +36,18 @@ const TOOLS: [(&str, &str); 16] = [
         "https://helm.sh/docs/helm/helm_lint/, which says what `helm lint --strict` holds a chart to: the message names what it refused, and where",
     ),
     (
+        "terraform/",
+        "https://developer.hashicorp.com/terraform/cli/commands/{rule}, which says what `terraform {rule}` holds a module to: the message names what it refused, and where",
+    ),
+    (
+        "tflint/",
+        "https://github.com/terraform-linters/tflint-ruleset-terraform/blob/v0.17.0/docs/rules/{rule}.md, which shows an example; `tools/xtask/tflint.hcl` says which rules hold",
+    ),
+    (
+        "tflint",
+        "https://github.com/terraform-linters/tflint/blob/v0.66.0/docs/user-guide/config.md: tflint could not read the module or its settings, and the message names what, and where",
+    ),
+    (
         "oxlint/",
         "https://oxc.rs/docs/guide/usage/linter/rules/{rule}.html, which shows an example; `.oxlintrc.jsonc` says which rules hold, and why",
     ),
@@ -45,7 +57,7 @@ const TOOLS: [(&str, &str); 16] = [
     ),
     (
         "ruff/unformatted",
-        "ruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file that the check reads as the settings of `python/pyproject.toml` ask",
+        "ruff's formatter lays the file out otherwise: `uv run --directory python --locked ruff format` lays out every file under `python/` as the settings of `python/pyproject.toml` ask, and the same with `--config pyproject.toml ../packaging` every file under `packaging/`",
     ),
     (
         "ruff/invalid-syntax",
@@ -58,6 +70,14 @@ const TOOLS: [(&str, &str); 16] = [
     (
         "tsc/",
         "https://www.typescriptlang.org/tsconfig/, for what `tsconfig.base.json` asks of the compiler: the message of `{rule}` says what does not agree",
+    ),
+    (
+        "ty/invalid-syntax",
+        "ty could not read the file as Python: the message names what did not parse, and where",
+    ),
+    (
+        "ty/",
+        "`uv run --directory python --locked ty explain rule {rule}` says what the rule asks, and why; `python/pyproject.toml` makes every rule of ty's an error",
     ),
     (
         "rustc/E",

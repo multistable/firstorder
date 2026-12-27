@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An object's name with a capital.
+# Helm says: at '/orderKey/configMap': 'Orders' does not match pattern
+orderKey:
+  configMap: Orders

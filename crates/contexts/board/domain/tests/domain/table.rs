@@ -3,12 +3,12 @@
 
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Attempt, Author, Card, Given, Stored, decide};
+use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
 use serde_json::json;
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Bytes, Check,
-    CheckState, Close, Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment,
+    Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Check,
+    CheckState, Close, Closing, Command, Comment, ConfirmShown, Decline, Edit, EditComment,
     HandBack, Holder, Link, LinkKind, Need, Note, Piece, Reopen, SetOwner, Split, Subject, Tag,
     Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
@@ -16,7 +16,8 @@ use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, card_id, engineer, given, grace, id, in_role, now, person, reporter, turn,
+    a_file, ada, apply, bug, create_bug, engineer, given, grace, id, in_role, now, person,
+    reporter, turn,
 };
 
 /// What each command meets from each sort of caller of [`callers`], in their order: `ok` where it is written, else its refusal's code.
@@ -148,18 +149,7 @@ fn callers() -> [Caller; 11] {
 fn card_command(name: &str) -> Option<Command> {
     let first = NonZeroU32::MIN;
     Some(match name {
-        "create" => Command::Create(Create {
-            id: card_id(),
-            title: "The export drops the last line".to_owned(),
-            body: None,
-            r#type: Some("bug".parse().unwrap()),
-            priority: None,
-            tags: Vec::new(),
-            board: None,
-            from: None,
-            take: None,
-            channel: None,
-        }),
+        "create" => create_bug(),
         "edit" => Command::Edit(Edit {
             title: Some("The export drops its last line".to_owned()),
             body: None,
@@ -376,14 +366,7 @@ pub(crate) fn given_for(name: &str) -> Given {
         "accept" | "waive" => cited(PersonRole::Engineer),
         "decline" => cited(PersonRole::Reporter),
         "attach" => Given {
-            file: Some(Stored {
-                file: id(500),
-                name: "export.csv".to_owned(),
-                media_type: "text/csv".to_owned(),
-                bytes: Bytes::new(120).unwrap(),
-                sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-                    .to_owned(),
-            }),
+            file: Some(a_file()),
             ..given()
         },
         _ => given(),

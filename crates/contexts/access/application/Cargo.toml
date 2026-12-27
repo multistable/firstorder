@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-application"
-description = "Access's use cases: an organisation's making, with its row, the platform's actor and its first member, in one unit; the first token, kept for the first owner where no owner holds a live one, in a unit of the board's store; and a token's bearer, read outside any unit."
+description = "Access's use cases: an organisation's making, with its row, the platform's actor and its first member, in one unit; the first token, kept for the first owner where no owner holds a live one, in a unit of the board's store; a grant given and a grant revoked, each judged by the check of a permission and answered with the line that the log is owed, in such a unit too; and a token's bearer, read outside any unit."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,8 +15,12 @@ workspace = true
 [dependencies]
 access-domain.workspace = true
 access-ports.workspace = true
+tracing.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
 access-infrastructure = { workspace = true, features = ["testing"] }
+serde_json.workspace = true
 tokio.workspace = true
+# The test's own logger, by which a test reads the log line of a refused check.
+tracing-subscriber.workspace = true
