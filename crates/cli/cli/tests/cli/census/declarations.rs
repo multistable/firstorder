@@ -4,10 +4,10 @@
 use std::cell::Cell;
 
 use client::{Call, Filed, Response, Stop, Transport, found};
-use firstorder_cli::{COMMANDS, Command, DevRead, Effect, Program, Refused, Serve, Serving};
+use firstorder_cli::{COMMANDS, Command, DevRead, Program, Refused, Serve, Serving};
 use serde_json::{Value, json};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
-use wire::{Code, Saying, Served};
+use wire::{Code, Effect, Saying, Served};
 
 use firstorder_cli::testing::{self, program};
 

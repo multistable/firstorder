@@ -4,8 +4,9 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
-use firstorder_cli::{AddressRead, COMMANDS, DATABASE_VARIABLE, Effect, Program};
+use firstorder_cli::{AddressRead, COMMANDS, DATABASE_VARIABLE, Program};
 use serde_json::{Value, json};
+use wire::Effect;
 
 use firstorder_cli::testing::{self, Named, program};
 

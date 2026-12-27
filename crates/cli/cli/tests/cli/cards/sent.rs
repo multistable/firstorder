@@ -2,10 +2,10 @@
 //! What a command to one card carries to the server and prints of its line, whichever leaf sends it.
 
 use firstorder_cli::testing::words;
-use firstorder_cli::{COMMANDS, Effect, takes};
+use firstorder_cli::{COMMANDS, takes};
 use serde_json::{Value, json};
-use wire::Sample;
 use wire::board::Committed;
+use wire::{Effect, Sample};
 
 use super::{answered, answering, first, recording};
 

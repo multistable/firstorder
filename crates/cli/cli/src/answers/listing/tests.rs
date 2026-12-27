@@ -5,10 +5,10 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
 use serde_json::{Value, json};
-use wire::{Envelope, Level};
+use wire::{Effect, Envelope, Level};
 
 use crate::answers::{Answer, answered};
-use crate::commands::{Command, Effect};
+use crate::commands::Command;
 use crate::testing::{program, words};
 use crate::words::Form;
 
