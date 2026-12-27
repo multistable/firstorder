@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of an engine that freezes between two calls of its stores and wakes: once another engine claimed the lease it keeps nothing more, and within its lease it goes on.
 //!
-//! An engine that sleeps with the lease's row in hand holds off every claim, so what another engine does meanwhile is tried at the instants where the sleeper does not hold that row, and the instant where it does has a test of its own. A sleeper may hold the card's row at any of them, so the other engine advances nothing until the sleeper has woken.
+//! A call is here one of the three stores that `stores` wraps, or the one that gives the engine its parts, whatever that one reads and keeps; `stores` says which calls of a beat are none of these.
+//!
+//! An engine that sleeps with the lease's row in hand holds off every claim, so what another engine does meanwhile is tried after every call after which the sleeper does not hold that row. It holds the row after twelve calls of the beat that moves a card: five as it follows the log, and seven as it advances the card. Two of the twelve are tried, the last before the end of each of the two units, each in a test of its own; the other ten are not. A sleeper may hold the card's row too, so the other engine advances nothing until the sleeper has woken.
 
 use std::time::Duration;
 
