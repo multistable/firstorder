@@ -242,6 +242,10 @@
           "type": "string",
           "description": "The name under which an answer gives the word among its arguments, as `card`; words that it gives as a list stand under that name in the plural, as `pulls` for `pull`. A refusal names the place by what the word names, which may be another word, as `role` for `to`."
         },
+        "what": {
+          "type": "string",
+          "description": "What the word names, by which a refusal names the place, as `role` for `to`. Absent where it is the `name`."
+        },
         "required": {
           "type": "boolean",
           "description": "Whether a line must give it."

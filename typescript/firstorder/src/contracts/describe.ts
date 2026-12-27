@@ -143,6 +143,10 @@ export interface CommandPlace {
    */
   name: string;
   /**
+   * What the word names, by which a refusal names the place, as `role` for `to`. Absent where it is the `name`.
+   */
+  what?: string;
+  /**
    * Whether a line must give it.
    */
   required: boolean;

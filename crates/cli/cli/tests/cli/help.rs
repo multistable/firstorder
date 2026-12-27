@@ -52,6 +52,44 @@ fn describe_with_a_commands_words_says_it_whole() {
     assert_eq!(alone["next_actions"], json!([]));
 }
 
+/// A refusal's `argument` finds the place that it is about in what `describe` says of the command: the one whose `what` it is, else whose `name`.
+///
+/// Scenario: `card move ABC-1 nowhere`, whose role is none, and `dev read nowhere`, whose pull is not written as one, are answered, and `card move` and `dev read` are described.
+///
+/// Expected behavior:
+/// - the first is refused for the argument `role`, which is the `what` of the place `to`; and the place `card` holds no `what`, since its name says what it names;
+/// - the second is refused for the argument `pull`, which is the `name` of its one place, and that place holds no `what`.
+#[test]
+fn a_refusals_argument_finds_its_place() {
+    let server = Answering::new(Vec::new());
+    let refused = |line: &str| {
+        let (said, _) = answered(line, &server);
+        said["error"]["details"]["argument"].clone()
+    };
+    let places = |line: &str| {
+        let (said, _) = answered(line, &server);
+        said["result"]["command"]["places"].clone()
+    };
+
+    let moved = places("describe card move");
+    let read = places("describe dev read");
+
+    assert_eq!(refused("card move ABC-1 nowhere"), "role");
+    assert_eq!(
+        (&moved[1]["name"], &moved[1]["what"]),
+        (&json!("to"), &json!("role"))
+    );
+    assert_eq!(
+        (&moved[0]["name"], moved[0].get("what")),
+        (&json!("card"), None)
+    );
+    assert_eq!(refused("dev read nowhere"), "pull");
+    assert_eq!(
+        (&read[0]["name"], read[0].get("what")),
+        (&json!("pull"), None)
+    );
+}
+
 /// Words after `describe` that name no one command are refused before it runs, and are no line that the program takes: a group's are said to be a group's, and any other gives the closest commands.
 ///
 /// Scenario: `describe card`, a group, then `describe crad shwo` and `describe card show ABC-1` are answered.
