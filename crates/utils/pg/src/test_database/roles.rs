@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The roles that reach a test database: how the server comes to hold them, and what each is set to there.
 
+use std::iter;
 use std::time::Duration;
 
 use sqlx::{AssertSqlSafe, PgConnection};
@@ -21,10 +22,11 @@ const MADE: &str = "DO $$ BEGIN
     END IF;
 END $$";
 
-/// Lets the migrations' database role and each of `roles` reach the test database `name`, in one transaction of the server's maintenance database, which takes [`ROLES_LOCK`] first: makes the migrations' database role, and each of `roles`, where the server holds none, sets each one's password to `word`, the server's own, or to none, gives the migrations' database role the database, and sets the two settings of each in it, and the superuser's, as `timeouts` says.
+/// Lets the migrations' database role and each of `roles` reach the test database `name`, in one transaction of the server's maintenance database, which takes [`ROLES_LOCK`] first: makes the migrations' database role, and each of `roles`, where the server holds none, sets each one's password to `word`, the server's own, or to none, gives the migrations' database role the database, and sets the two settings of each in it, and the superuser's, as `timeouts` says. It changes no password of `user`, the server's own user, whom `maintenance` is logged in as, though `roles` names it: a server that lets that user in with no password gives no `word`, and to set none would erase the password by which that user logs in elsewhere.
 pub(super) async fn reached(
     maintenance: &mut PgConnection,
     name: &str,
+    user: &str,
     word: Option<&str>,
     timeouts: Timeouts,
     roles: &[&str],
@@ -34,7 +36,6 @@ pub(super) async fn reached(
         ROLES_LOCK.to_owned(),
         MADE.to_owned(),
         format!("ALTER DATABASE {name} OWNER TO {OWNER}"),
-        format!("ALTER ROLE {OWNER} PASSWORD {password}"),
     ];
     let named: Vec<String> = roles.iter().map(|role| identifier(role)).collect();
     for (role, named) in roles.iter().zip(&named) {
@@ -46,7 +47,15 @@ pub(super) async fn reached(
             END $$",
             literal = quoted(role),
         ));
-        statements.push(format!("ALTER ROLE {named} PASSWORD {password}"));
+    }
+    for role in iter::once(&OWNER)
+        .chain(roles)
+        .filter(|role| **role != user)
+    {
+        statements.push(format!(
+            "ALTER ROLE {} PASSWORD {password}",
+            identifier(role)
+        ));
     }
     for role in [OWNER, "CURRENT_USER"]
         .into_iter()
