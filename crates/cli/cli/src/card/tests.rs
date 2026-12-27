@@ -108,7 +108,7 @@ fn the_line_to_run_again_holds_what_was_typed_and_no_words_of_a_card() {
     assert!(!said.to_string().contains("Secret"), "{said}");
 }
 
-/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its pair where it takes one: each value a UUID of its own, counted down from the last, which no sample of the published language holds and every id and name of it reads, but a choice's, its first value, and `--expect`'s, a revision.
+/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its either where it takes one: each value a UUID of its own, counted down from the last, which no sample of the published language holds and every id and name of it reads, but a choice's, its first value, and `--expect`'s, a revision.
 fn whole(command: &Command) -> Vec<String> {
     let mut made = u128::MAX;
     let mut value = |values: Values| match values {
@@ -118,10 +118,10 @@ fn whole(command: &Command) -> Vec<String> {
             CommentId::numbered(made).to_string()
         }
     };
-    let left_out = command
-        .form
-        .either
-        .map_or_else(|| vec![None], |pair| vec![Some(pair.other), Some(pair.one)]);
+    let left_out = command.form.either.map_or_else(
+        || vec![None],
+        |either| vec![Some(either.other), Some(either.one)],
+    );
     left_out
         .into_iter()
         .map(|left_out| {
@@ -177,14 +177,14 @@ fn owed(form: &Form, given: &Given<'_>) -> Vec<(String, Values, Value)> {
                 let Some(value) = given.value(flag.name) else {
                     continue;
                 };
-                let pair = form
+                let either = form
                     .either
-                    .filter(|pair| pair.one == flag.name || pair.other == flag.name);
-                owed.push(pair.map_or_else(
+                    .filter(|either| either.one == flag.name || either.other == flag.name);
+                owed.push(either.map_or_else(
                     || (name.clone(), values, json!(value)),
-                    |pair| {
+                    |either| {
                         let chosen = json!({"form": name, "locator": value});
-                        (pair.name.to_owned(), values, chosen)
+                        (either.name.to_owned(), values, chosen)
                     },
                 ));
             }
@@ -228,10 +228,10 @@ fn unprinted(command: &Command, line: &str) -> (Vec<String>, usize) {
 
 /// Each card command prints each argument that its line gave, under its name and as it was typed, but one that its form withholds, which no part of its answer holds; so that an agent that keeps the answer alone knows what was asked, and a new card command is held from the change that lists it.
 ///
-/// Scenario: for each command of the list whose words open with `card`, each of its examples, and the lines that give every argument that its form takes, one for each flag of its pair, are run under a new key against a server that answers what a command committed; and so are the latter with `é`, which is no key, as their key, which stands last. A line whose values do not all read is refused before the server is called, and is held as the others.
+/// Scenario: for each command of the list whose words open with `card`, each of its examples, and the lines that give every argument that its form takes, one for each flag of its either, are run under a new key against a server that answers what a command committed; and so are the latter with `é`, which is no key, as their key, which stands last. A line whose values do not all read is refused before the server is called, and is held as the others.
 ///
 /// Expected behavior:
-/// - each answer prints under `args` each argument of its line, and a pair's under the pair's name with the flag that was given;
+/// - each answer prints under `args` each argument of its line, and an either's under the either's name with the flag that was given;
 /// - no answer holds a value that its form withholds;
 /// - of each command, an example at least is sent, and, counted apart, a line at least that gives every argument, so that an argument that an example leaves out is held after a call too; and no line is sent whose key is no key, so that what is printed is held before a call as well;
 /// - `--key` stands last in each form that takes it, so that the line whose key is no key loses no other argument.

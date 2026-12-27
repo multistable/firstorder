@@ -36,11 +36,11 @@ fn misdescribed(form: &Form, said: &Value) -> Vec<&'static str> {
     if of("flags", &["name", "takes_value", "required"]) != flags.collect::<Vec<_>>() {
         faults.push("its flags are not the form's");
     }
-    let pair = form
+    let either = form
         .either
-        .map(|pair| json!({"name": pair.name, "one": pair.one, "other": pair.other}));
-    if said.get("pair") != pair.as_ref() {
-        faults.push("its pair is not the form's");
+        .map(|either| json!({"name": either.name, "one": either.one, "other": either.other}));
+    if said.get("either") != either.as_ref() {
+        faults.push("its either is not the form's");
     }
     faults
 }
@@ -50,7 +50,7 @@ fn told(command: &Command) -> Value {
     serde_json::to_value(whole(command)).unwrap()
 }
 
-/// Each command of the list is told as its entry says it: each word by place, each flag and the pair of its form, and what it declares.
+/// Each command of the list is told as its entry says it: each word by place, each flag and the either of its form, and what it declares.
 ///
 /// Scenario: each command of the list is told whole.
 ///
@@ -83,7 +83,7 @@ fn each_command_is_told_as_its_entry_and_its_form_say_it() {
 
 /// The test refuses a command told otherwise than its form reads it.
 ///
-/// Scenario: `serve`, told whole, is planted with one fault at a time: its last flag left out; `--policy` said to be one that a line may leave out; a word by place that it does not take; and a pair that it does not have.
+/// Scenario: `serve`, told whole, is planted with one fault at a time: its last flag left out; `--policy` said to be one that a line may leave out; a word by place that it does not take; and an either that it does not have.
 ///
 /// Expected behavior:
 /// - each is refused for its own fault alone.
@@ -100,12 +100,12 @@ fn a_command_told_otherwise_than_its_form_is_refused() {
     let mut optional = good["flags"].clone();
     optional[0]["required"] = json!(false);
     let place = json!([{"name": "folder", "required": true, "repeated": false}]);
-    let pair = json!({"name": "target", "one": "--policy", "other": "--listen"});
+    let either = json!({"name": "target", "one": "--policy", "other": "--listen"});
     let planted = [
         (with("flags", json!(short)), "its flags are not the form's"),
         (with("flags", optional), "its flags are not the form's"),
         (with("places", place), "its places are not the form's"),
-        (with("pair", pair), "its pair is not the form's"),
+        (with("either", either), "its either is not the form's"),
     ];
 
     assert_eq!(misdescribed(&SERVE.form, &good), [""; 0]);

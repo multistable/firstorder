@@ -2,7 +2,7 @@
 //! `describe`: what the program is, and the parts that it is made of, or one command whole, which `--help` after the command's words answers too; and `describe` as the next action that a refusal offers last, after the line run again where that may mend it, or `card show` where a card command's refusal sends its caller to the card, but for a policy's problems, which offer `policy check` of its folder alone.
 
 use wire::{
-    CommandFlag, CommandPair, CommandPlace, CommandWhole, Description, Envelope, NextAction,
+    CommandEither, CommandFlag, CommandPlace, CommandWhole, Description, Envelope, NextAction,
     Refusal,
 };
 
@@ -86,10 +86,10 @@ fn whole(command: &Command) -> CommandWhole {
             Places::Command(one, _) => vec![place(&one, false, true)],
         },
         flags: flags.collect(),
-        pair: form.either.map(|pair| CommandPair {
-            name: pair.name.to_owned(),
-            one: pair.one.to_owned(),
-            other: pair.other.to_owned(),
+        either: form.either.map(|either| CommandEither {
+            name: either.name.to_owned(),
+            one: either.one.to_owned(),
+            other: either.other.to_owned(),
         }),
         effect: command.effect,
         reversible: command.reversible,

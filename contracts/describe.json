@@ -193,9 +193,9 @@
           },
           "description": "Each flag that it takes, once and anywhere after its words, but `--help`, which every command takes. Empty where it takes no other."
         },
-        "pair": {
-          "$ref": "#/$defs/CommandPair",
-          "description": "The two of its flags of which a line gives one, and never both. Absent where it takes no such pair."
+        "either": {
+          "$ref": "#/$defs/CommandEither",
+          "description": "The two of its flags of which a line gives one, and never both. Absent where it has no such flags."
         },
         "effect": {
           "$ref": "#/$defs/Effect",
@@ -303,7 +303,7 @@
       ],
       "description": "One flag that a command takes."
     },
-    "CommandPair": {
+    "CommandEither": {
       "type": "object",
       "properties": {
         "name": {

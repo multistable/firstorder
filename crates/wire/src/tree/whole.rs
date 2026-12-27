@@ -19,9 +19,9 @@ pub struct CommandWhole {
     pub places: Vec<CommandPlace>,
     /// Each flag that it takes, once and anywhere after its words, but `--help`, which every command takes. Empty where it takes no other.
     pub flags: Vec<CommandFlag>,
-    /// The two of its flags of which a line gives one, and never both. Absent where it takes no such pair.
+    /// The two of its flags of which a line gives one, and never both. Absent where it has no such flags.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pair: Option<CommandPair>,
+    pub either: Option<CommandEither>,
     /// What it does to what it reaches.
     pub effect: Effect,
     /// Whether what it does can be undone.
@@ -59,7 +59,7 @@ impl CommandWhole {
                 flag("--card", None),
                 flag("--pull", Some("owner/name#number")),
             ],
-            pair: Some(CommandPair {
+            either: Some(CommandEither {
                 name: "target".to_owned(),
                 one: "--card".to_owned(),
                 other: "--pull".to_owned(),
@@ -109,7 +109,7 @@ pub struct CommandFlag {
 
 /// Two flags of a command, of which a line gives one, and never both.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct CommandPair {
+pub struct CommandEither {
     /// What the two say between them, as an answer prints the one given under `args`.
     pub name: String,
     /// The first of the two, by its name.

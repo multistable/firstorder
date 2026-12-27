@@ -108,7 +108,7 @@ mod tree {
     pub use effect::Effect;
     pub use level::Level;
     pub use listing::{Listed, Listing};
-    pub use whole::{CommandFlag, CommandPair, CommandPlace, CommandWhole};
+    pub use whole::{CommandEither, CommandFlag, CommandPlace, CommandWhole};
 }
 
 pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
@@ -124,5 +124,5 @@ pub use sample::Sample;
 pub use serve::{Credentials, Saying, Served, organisation_of};
 pub use time::Time;
 pub use tree::{
-    CommandFlag, CommandPair, CommandPlace, CommandWhole, Effect, Level, Listed, Listing,
+    CommandEither, CommandFlag, CommandPlace, CommandWhole, Effect, Level, Listed, Listing,
 };

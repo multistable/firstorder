@@ -46,14 +46,14 @@ fn unsaid(command: &Command) -> Vec<&'static str> {
     if !flags.all(|flag| flag.need == Need::Optional || named(flag.name)) {
         faults.push("it does not name a flag that a line must give");
     }
-    let pair = command.form.either;
-    if pair.is_some_and(|either| !(named(either.one) && named(either.other))) {
-        faults.push("it does not name each flag of its pair");
+    let either = command.form.either;
+    if either.is_some_and(|either| !(named(either.one) && named(either.other))) {
+        faults.push("it does not name each flag of its either");
     }
     faults
 }
 
-/// Each command of the list says what it takes, in the sentence that a refusal gives, as its form reads it: each word by place by what it names, each flag that a line must give and each flag of its pair, or that it takes nothing.
+/// Each command of the list says what it takes, in the sentence that a refusal gives, as its form reads it: each word by place by what it names, each flag that a line must give and each flag of its either, or that it takes nothing.
 ///
 /// Scenario: each command of the list is read for its `given` and its form.
 ///
@@ -94,7 +94,7 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
                 given: "and one card with `--kind` and `--card`",
                 ..CARD_LINK
             },
-            "it does not name each flag of its pair",
+            "it does not name each flag of its either",
         ),
         (
             Command {
@@ -116,19 +116,19 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
     }
 }
 
-/// Returns each name that two arguments of `form` are printed under, the two flags of its pair as one.
+/// Returns each name that two arguments of `form` are printed under, the two flags of its either as one.
 fn shared(form: &Form) -> Vec<String> {
     let mut names = match form.places {
         Places::These(places) => places.iter().map(|place| place.name.to_owned()).collect(),
         Places::OneOrMore(place) => vec![format!("{}s", place.name)],
         Places::Command(place, _) => vec![place.name.to_owned()],
     };
-    names.extend(form.either.map(|pair| pair.name.to_owned()));
-    let paired = |name: &str| {
+    names.extend(form.either.map(|either| either.name.to_owned()));
+    let of_either = |name: &str| {
         form.either
-            .is_some_and(|pair| pair.one == name || pair.other == name)
+            .is_some_and(|either| either.one == name || either.other == name)
     };
-    let flags = form.flags.iter().filter(|flag| !paired(flag.name));
+    let flags = form.flags.iter().filter(|flag| !of_either(flag.name));
     names.extend(flags.map(|flag| flag.name.trim_start_matches("--").replace('-', "_")));
     names.sort();
     let twice = names.windows(2).filter(|two| two[0] == two[1]);
@@ -137,7 +137,7 @@ fn shared(form: &Form) -> Vec<String> {
 
 /// No two arguments of a command are printed under one name, so that neither takes the other's place.
 ///
-/// Scenario: the form of each command of the list is read for the names of its arguments; then that of `card link` with no pair, whose word by place and whose flag `--card` are each named `card`.
+/// Scenario: the form of each command of the list is read for the names of its arguments; then that of `card link` with no either, whose word by place and whose flag `--card` are each named `card`.
 ///
 /// Expected behavior:
 /// - no form of the list gives one name to two arguments;

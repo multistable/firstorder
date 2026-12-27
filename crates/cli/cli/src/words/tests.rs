@@ -373,13 +373,13 @@ fn a_required_flag_is_read_where_given_and_refused_where_left_out() {
     assert_eq!(Value::Object(Unread::Missing("--kind").details()), details);
 }
 
-/// Of a form's pair of flags, a line gives one: either is read as the one given, and neither and both are refused naming the pair.
+/// Of the two flags of a form's either, a line gives one: each is read as the one given, and neither and both are refused naming the two.
 ///
 /// Scenario: the form that takes a card, `--kind` and one of `--card` and `--address` reads a line with `--address`, one with neither, and one with both.
 ///
 /// Expected behavior:
-/// - the first gives `--address`'s value as the other of the pair;
-/// - neither and both are each refused with their own reason, and the two flags, in the pair's order, under `flags`.
+/// - the first gives `--address`'s value as the other of the two;
+/// - neither and both are each refused with their own reason, and the two flags, in the either's order, under `flags`.
 #[test]
 fn of_a_pair_a_line_gives_one_and_never_neither_nor_both() {
     let other = words("ABC-1 --kind pull --address example/widgets#12");

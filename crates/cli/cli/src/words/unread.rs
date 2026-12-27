@@ -50,9 +50,9 @@ pub(crate) enum Unread {
     },
     /// A flag that the form requires is not given.
     Missing(&'static str),
-    /// Neither flag of the form's pair is given.
+    /// Neither flag of the form's either is given.
     Neither(Either),
-    /// Both flags of the form's pair are given.
+    /// Both flags of the form's either are given.
     Both(Either),
 }
 

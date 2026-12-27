@@ -250,7 +250,7 @@ pub(crate) struct Form {
     pub(crate) places: Places,
     /// Each flag that it takes; any other word that opens with `--` is refused.
     pub(crate) flags: &'static [Flag],
-    /// The two flags of which a line gives one, where it takes such a pair.
+    /// The two flags of which a line gives one, where it has such flags.
     pub(crate) either: Option<Either>,
 }
 
@@ -303,10 +303,10 @@ impl<'a> Given<'a> {
     }
 }
 
-/// Which flag of a form's pair a line gave, with its value.
+/// Which flag of a form's either a line gave, with its value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Chosen<'a> {
-    /// The first of the pair.
+    /// The first of the two.
     One(&'a str),
     /// The other.
     Other(&'a str),
@@ -318,7 +318,7 @@ pub(crate) enum Chosen<'a> {
 ///
 /// # Errors
 ///
-/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, neither or both of its pair, or fewer or more words by place than it takes.
+/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, neither or both of its either, or fewer or more words by place than it takes.
 pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a>, Unread> {
     let words: Vec<&str> = words
         .iter()

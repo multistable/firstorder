@@ -109,9 +109,9 @@ export interface CommandWhole {
    */
   flags: CommandFlag[];
   /**
-   * The two of its flags of which a line gives one, and never both. Absent where it takes no such pair.
+   * The two of its flags of which a line gives one, and never both. Absent where it has no such flags.
    */
-  pair?: CommandPair;
+  either?: CommandEither;
   /**
    * What it does to what it reaches.
    */
@@ -189,7 +189,7 @@ export interface CommandFlag {
 /**
  * Two flags of a command, of which a line gives one, and never both.
  */
-export interface CommandPair {
+export interface CommandEither {
   /**
    * What the two say between them, as an answer prints the one given under `args`.
    */

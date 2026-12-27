@@ -38,7 +38,7 @@ pub struct Command {
     pub level: Level,
     /// One to three lines that run it, each the words that a caller types after the program's name, as a caller would type them: the census holds each to be a line of this command that the program takes.
     pub examples: &'static [&'static str],
-    /// What it takes after its words, as the fix of a line that its form does not take says it, after the command's words: each word by place by what it names, each flag that a line must give and each flag of its pair, or that it takes nothing, which the tests of this file hold to its form.
+    /// What it takes after its words, as the fix of a line that its form does not take says it, after the command's words: each word by place by what it names, each flag that a line must give and each flag of its either, or that it takes nothing, which the tests of this file hold to its form.
     pub(crate) given: &'static str,
     /// What it takes after its words, as the one reader of words reads them: the program takes a line that the form takes, and refuses any other before the command runs.
     pub(crate) form: Form,
@@ -59,7 +59,7 @@ impl Command {
         })
     }
 
-    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or whose value its leaf reads and this one does not read: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural, but a command's words as one text; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of a pair under the pair's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
+    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or whose value its leaf reads and this one does not read: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural, but a command's words as one text; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of an either under the either's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
     pub(crate) fn args(&self, given: &Given<'_>) -> Map<String, Value> {
         let mut args = Map::new();
         match self.form.places {
@@ -96,12 +96,13 @@ impl Command {
                     let Some(value) = value else {
                         continue;
                     };
-                    let pair = self.form.either;
-                    let pair = pair.filter(|pair| [pair.one, pair.other].contains(&flag.name));
-                    match pair {
-                        Some(pair) => {
+                    let either = self.form.either;
+                    let either =
+                        either.filter(|either| [either.one, either.other].contains(&flag.name));
+                    match either {
+                        Some(either) => {
                             let chosen = json!({"form": flag.printed(), "locator": value});
-                            args.insert(pair.name.to_owned(), chosen);
+                            args.insert(either.name.to_owned(), chosen);
                         }
                         None => {
                             args.insert(flag.printed(), Value::from(value));
