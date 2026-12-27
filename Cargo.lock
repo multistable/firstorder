@@ -1307,6 +1307,7 @@ dependencies = [
  "firstorder-board-ports",
  "firstorder-pg",
  "firstorder-wire",
+ "getrandom 0.4.3",
  "jiff",
  "serde_json",
  "sqlx",

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The file `settings.toml`: what it says of an organisation's settings, what its absence means, and what it refuses.
+//! The file `settings.toml`: what it says of an organisation's settings, what its absence means, and what it refuses; and the program's own settings.
 
 use firstorder_wire::Sample;
 use firstorder_wire::object::SettingsSpec;
-use firstorder_wire::policy::Policy;
+use firstorder_wire::policy::{Policy, Settings, Weekday};
 use serde_json::{Value, json};
 
 use super::SETTINGS;
@@ -26,6 +26,31 @@ fn a_policy_says_of_the_settings_what_its_file_says() {
         read(&[("settings.toml", SETTINGS)]),
         SettingsSpec::samples()[1]
     );
+}
+
+/// The program's own settings are those of an organisation that writes none: its id as its name, a week of Monday to Friday in UTC, and 24 hours for an ask that nobody was shown.
+///
+/// Scenario: the program is asked its own settings for the organisation `acme`.
+///
+/// Expected behavior:
+/// - they are the name `acme`, the days Monday to Friday, the zone `UTC` and 24 hours.
+#[test]
+fn the_programs_own_settings_are_a_week_of_five_days_in_utc_and_a_day_for_an_ask() {
+    let program = Settings::of_the_program(&"acme".parse().unwrap());
+
+    assert_eq!(program.name, "acme");
+    assert_eq!(
+        program.working_days.days(),
+        [
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+        ]
+    );
+    assert_eq!(program.zone, "UTC");
+    assert_eq!(program.unseen_ask_after_hours.get(), 24);
 }
 
 /// A setting that no organisation may have is one problem of its file, where its value opens.

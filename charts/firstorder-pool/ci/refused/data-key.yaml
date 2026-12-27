@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A key of a ConfigMap's data with a slash.
+# Helm says: at '/orderKey/key': 'orders/key' does not match pattern
+orderKey:
+  key: orders/key

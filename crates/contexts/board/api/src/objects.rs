@@ -14,7 +14,7 @@ use wire::Refusal;
 use wire::access::OrganisationId;
 use wire::endpoints::SETTINGS_AT;
 
-use crate::answer::{Endpoint, Stop, answered, refused};
+use crate::answer::{Stop, answered, refused};
 use crate::{Stores, entered, filter, unread, whole};
 
 /// Returns the objects' endpoints alone, with no answer of their own to any other path. `stores` makes an organisation's stores, as [`endpoints`](crate::endpoints) says.
@@ -36,7 +36,7 @@ where
                     Ok(Path(org)) => {
                         whole(
                             "settings".to_owned(),
-                            Endpoint::Read,
+                            SETTINGS_AT.method,
                             settings_of(stores, org, headers),
                         )
                         .await
@@ -62,6 +62,6 @@ async fn settings_of<S: Store, A: access::Store>(
     };
     match work.await {
         Ok(object) => answered("settings", object),
-        Err(stop) => refused("settings", Endpoint::Read, stop),
+        Err(stop) => refused("settings", SETTINGS_AT.method, stop),
     }
 }

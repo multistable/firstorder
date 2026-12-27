@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a log line or a span writes: the faults of LOG-002, LOG-003 and LOG-006, then lines
-//! that keep those rules.
+//! What a log line or a span writes: the faults of LOG-002, LOG-003, LOG-004 and LOG-006, then
+//! lines that keep those rules.
 
-use tracing::info as note;
+use tracing::{info as note, warn as alarm};
 
 /// Writes the log line of a card, its id formatted into the message.
 pub fn formatted(card: u32) {
@@ -72,6 +72,24 @@ pub fn renamed(card: u32) {
     note!(card);
 }
 
+/// Writes the log line of a caller who was refused, at `warn`.
+pub fn refused(code: &str) {
+    // The fault of LOG-004: nobody has to mend that a caller was refused.
+    tracing::warn!(event = "request.answered", outcome = "refused", code);
+}
+
+/// Writes the log line of a caller who was refused, at `error`, by a name given as a string.
+pub fn refused_aloud(code: &str) {
+    // The fault of LOG-004: a refusal at `error` calls for someone who has nothing to mend.
+    tracing::error!("event" = "request.answered", "outcome" = "refused", code);
+}
+
+/// Writes the log line of a caller who was refused, by the name that a `use` gives the macro.
+pub fn refused_by_another_name(code: &str) {
+    // The fault of LOG-004: a line at `warn` by another name says a refusal.
+    alarm!(event = "request.answered", outcome = "refused", code);
+}
+
 /// Counts the bytes of `words` in a span of every argument, written whole.
 // The fault of LOG-006: the span writes each argument whole.
 #[tracing::instrument]
@@ -129,6 +147,11 @@ pub fn routed() {
 pub fn counted(text: &str) -> Result<(), std::num::ParseIntError> {
     tracing::debug!(event = "text.read", count = text.parse::<u32>()?);
     Ok(())
+}
+
+/// Writes the log line of a caller who was refused, at `info`, with the refusal's code.
+pub fn answered(code: &str) {
+    tracing::info!(event = "request.answered", outcome = "refused", code);
 }
 
 /// Writes a log line whose dotted event is named by a string.

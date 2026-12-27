@@ -26,6 +26,7 @@ mod map;
 #[cfg(test)]
 mod objects {
     mod board;
+    mod fields;
     mod settings;
     mod write;
 }

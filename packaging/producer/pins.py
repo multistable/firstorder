@@ -21,7 +21,8 @@ Row = dict[str, str]
 
 def pinned_tools() -> list[Row]:
     """Every row of `tools.toml`."""
-    return tomllib.loads(TOOLS.read_text(encoding="utf-8"))["tool"]
+    rows = tomllib.loads(TOOLS.read_text(encoding="utf-8"))["tool"]
+    return [{key: str(value) for key, value in row.items()} for row in rows]
 
 
 def pin(rows: list[Row], name: str) -> str:

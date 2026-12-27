@@ -93,8 +93,10 @@ def sum_cases(release: Release, whole: Path, folder: Path) -> Cases:
     notices = read_notices(whole, release)
     results: Cases = [
         (
-            "a folder says the sum of the lock, of cargo-about's configuration, of the "
-            "template, of the records of the kept files and of each kept file",
+            (
+                "a folder says the sum of the lock, of cargo-about's configuration, of the "
+                "template, of the records of the kept files and of each kept file"
+            ),
             [line.partition("  ")[2] for line in lines]
             == [
                 "Cargo.lock\n",
@@ -123,16 +125,20 @@ def sum_cases(release: Release, whole: Path, folder: Path) -> Cases:
         )
     results.append(
         (
-            "a folder that does not say the sum of a file that the notices are written from "
-            "is refused",
+            (
+                "a folder that does not say the sum of a file that the notices are written from "
+                "is refused"
+            ),
             "were written from another `Cargo.lock` than this checkout's"
             in said("fewer", lines[1:]),
         )
     )
     results.append(
         (
-            "a folder that says the sum of a file that this checkout does not write notices "
-            "from is refused",
+            (
+                "a folder that says the sum of a file that this checkout does not write notices "
+                "from is refused"
+            ),
             "were written from another `another` than this checkout's"
             in said("more", [*lines, f"{'0' * 64}  another\n"]),
         )
@@ -170,7 +176,7 @@ def listing_cases(release: Release, whole: Path) -> Cases:
     notices = read_notices(whole, release)
     target = release.platforms[0]["target"]
     then = notices.linked[target]
-    one = sorted(then)[0]
+    one = min(then)
     differs = f"for the program of `{target}` than it lists now"
 
     def packed(now: frozenset[str], fails: str = "") -> Notices | str:
@@ -184,19 +190,25 @@ def listing_cases(release: Release, whole: Path) -> Cases:
 
     return [
         (
-            "a wheel is packed with a folder of notices where cargo lists for the target the "
-            "crates that it listed when they were written",
+            (
+                "a wheel is packed with a folder of notices where cargo lists for the target the "
+                "crates that it listed when they were written"
+            ),
             packed(then) == notices,
         ),
         (
-            "a folder of notices written before the target's program linked one crate more "
-            "is refused",
+            (
+                "a folder of notices written before the target's program linked one crate more "
+                "is refused"
+            ),
             f"{differs}: {len(then)} then, and {len(then) + 1} now, and `tokio 1.0.0` is in "
             "one list alone" in str(packed(then | {"tokio 1.0.0"})),
         ),
         (
-            "a folder of notices written before the target's program linked one crate fewer "
-            "is refused",
+            (
+                "a folder of notices written before the target's program linked one crate fewer "
+                "is refused"
+            ),
             f"{differs}: {len(then)} then, and {len(then) - 1} now, and `{one}` is in one "
             "list alone" in str(packed(then - {one})),
         ),

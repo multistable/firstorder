@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# The key of work orders itself, where the ConfigMap that holds it is named.
+# Helm says: at '/orderKey': got string, want object
+orderKey: example

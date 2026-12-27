@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`. A start on a log kept without digests is in `undigested`.
 
 mod forge;
 mod mounted;
@@ -9,6 +9,7 @@ mod mounts;
 /// The made-up policy that these tests serve and the engine's tests keep: one file, which both reach. The built program's tests serve one of their own.
 #[path = "../../tests/shared/policy.rs"]
 mod policy;
+mod undigested;
 
 use std::cell::Cell;
 use std::io::{Read, Write};
@@ -26,7 +27,7 @@ use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
 use super::{SETTINGS, Settings, served};
-use crate::handed::address;
+use crate::handed::{Handed, address};
 use crate::refusals::{unopened, unstored};
 use crate::refused::parts;
 
@@ -56,7 +57,7 @@ async fn fresh() -> TestDatabase {
 const LOOPBACK: &str = "127.0.0.1:0";
 
 /// Returns what `serve` is asked to serve: the test database, under the tests' made-up policy, listening on `listen`.
-fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
+fn serving(test: &impl Handed, listen: SocketAddr) -> Serving {
     let files = policy::policy();
     Serving {
         database: address(test),

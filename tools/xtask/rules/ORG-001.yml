@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# A store that is made from a cell's database, or from an organisation beside its database: a
+# `Database` or an `OrganisationId` among the parameters of its `new` (`store-made-from`), by any
+# path and inside any other type, as `&Database` or `Option<Database>`.
+id: ORG-001
+language: rust
+severity: error
+message: The store is made from a database that is bound to no organisation, or takes an organisation beside its database.
+note: Make the store from a `pg::Bound`, which the host binds to the organisation, and read the organisation from it.
+rule:
+  kind: type_identifier
+  regex: '^(Database|OrganisationId)$'
+  inside: { matches: store-made-from, stopBy: end }

@@ -10,14 +10,14 @@ use crate::Refusal;
 pub(super) const REFUSAL: &str = "contracts/refusal.json";
 
 /// The definitions that a contract holds of a refusal, each with what it refers to in [`REFUSAL`]: its own root, and its definitions.
-const SHARED: [(&str, &str); 3] = [
+const SHARED: &[(&str, &str)] = &[
     ("Refusal", "refusal.json"),
     ("Code", "refusal.json#/$defs/Code"),
     ("Class", "refusal.json#/$defs/Class"),
 ];
 
 /// The keywords that a contract may add to its refusal beside the reference: the shape of `details` for one code.
-const BESIDE: [&str; 2] = ["if", "then"];
+const BESIDE: &[&str] = &["if", "then"];
 
 /// Returns the schema of a refusal, with its code and its class, which [`REFUSAL`] holds.
 pub(super) fn refusal() -> Map<String, Value> {
@@ -26,7 +26,7 @@ pub(super) fn refusal() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Writes in `root`'s definitions each of [`SHARED`] as a reference to [`REFUSAL`], keeping beside the refusal's only what [`BESIDE`] names; where one of them is not what `REFUSAL` holds, it leaves all three as they are, so that the contract says no less than it did.
+/// Writes in `root`'s definitions each of [`SHARED`] as a reference to [`REFUSAL`], keeping beside the refusal's only what [`BESIDE`] names; where one of them is not what `REFUSAL` holds, it leaves each as it is, so that the contract says no less than it did.
 pub(super) fn shared(root: &mut Map<String, Value>) {
     let held = refusal();
     let definitions = match root.get_mut("$defs") {
@@ -57,7 +57,7 @@ pub(super) fn shared(root: &mut Map<String, Value>) {
     if !alike {
         return;
     }
-    for (name, target) in SHARED {
+    for &(name, target) in SHARED {
         if let Some(Value::Object(definition)) = definitions.get_mut(name) {
             let mut referred = Map::new();
             referred.insert("$ref".to_owned(), target.into());

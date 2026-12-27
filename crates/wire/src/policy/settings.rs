@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An organisation's settings in force: a value of each, whoever gave it; and the program's own, which hold where the organisation wrote none.
+//! An organisation's settings: a value of each, and the program's own, which hold where the organisation writes none.
 //!
 //! What an organisation writes of them, in the policy's file `settings.toml` as in the object that the API answers, is [`SettingsSpec`](crate::object::SettingsSpec), which leaves out whatever the organisation leaves to the program. The program's own values stand here alone, so the default policy holds no such file: values written there would read as the organisation's.
 
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::access::OrganisationId;
 use crate::{Code, Refusal};
 
-/// The settings of an organisation, as they are in force.
+/// The settings of an organisation, a value of each.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// The organisation's name, as people read it.
@@ -25,7 +25,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Returns the program's own settings for `organisation`, which are in force where it writes none: its id as its name; a week worked from Monday to Friday, in UTC; and an ask that nobody was shown passed on after 24 hours.
+    /// Returns the program's own settings for `organisation`, which hold where it writes none: its id as its name; a week worked from Monday to Friday, in UTC; and an ask that nobody was shown passed on after 24 hours.
     #[must_use]
     pub fn of_the_program(organisation: &OrganisationId) -> Self {
         Self {

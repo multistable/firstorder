@@ -2,6 +2,7 @@
 //! The refusals of the commands that open the database: why it could not be opened, why its stores did not do what they were asked, and the refusal `away`, each with what a caller does about it. Every other refusal is made by the makers of [`Refused`].
 
 use board_application::{Failure, access_failed};
+use board_infrastructure::NotMigrated;
 use cli::Refused;
 use pg::Address;
 use serde_json::Value;
@@ -72,6 +73,24 @@ pub(crate) fn unstored(
         )),
     };
     unstored.told([("database", Value::from(address.to_string()))])
+}
+
+/// Reads why the board's migrations did not run on the database at `address`, or would not, for `command`: a log whose lines were kept without a digest, `usage`, since no run of the program brings that database to its tables and another serves in its place, with where to begin; a failure of the store's, as [`unstored`] reads it.
+pub(crate) fn unmigrated(failure: NotMigrated, address: &Address, command: &str) -> Box<Refused> {
+    let why = match failure {
+        NotMigrated::Undigested(why) => why,
+        NotMigrated::Failed(failure) => {
+            return unstored(failure, address, "The board's migrations", command);
+        }
+    };
+    let refused = Refused::usage(
+        &format!("The database at `{address}` was not brought to this program's tables. {why}"),
+        &format!(
+            "Name a new, empty database, in `--database` or `{}`, and begin the log again there: `{command}` brings it to this program's tables as it starts. The release that kept this log still serves it.",
+            cli::DATABASE_VARIABLE
+        ),
+    );
+    refused.told([("database", Value::from(address.to_string()))])
 }
 
 /// Reads why access's store did not do what `doing` names, its migrations, as [`unstored`] reads the board's store's failure of the same case: a lock or a connection not given in time, `busy`; the connection lost, `away`; anything else, a `bug`, with what the store says of it.

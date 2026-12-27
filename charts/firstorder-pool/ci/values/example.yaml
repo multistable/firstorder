@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# A pool whose runner proves it by a pool token, since the control plane cannot reach its cluster's
+# issuer: another registry's image, a control plane at a port of its own and at any address outside
+# the private ranges, another resolver, a cluster's API at two ranges and another port, and more of
+# the processor and the memory. Every name is an example.
+image:
+  repository: registry.example/firstorder
+  digest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+controlPlane: https://cells.example:8443
+organisation: example-one
+pool: large
+identity:
+  workload: null
+  token:
+    secret: pool-example
+    key: token
+orderKey:
+  configMap: pool-example-orders
+  key: orders.pub
+runner:
+  resources:
+    cpu: "0.5"
+    memory: 1Gi
+network:
+  resolver:
+    namespace:
+      kubernetes.io/metadata.name: names
+    pods:
+      k8s-app: null
+      app.kubernetes.io/name: resolver
+  controlPlane:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 100.64.0.0/10
+        - 169.254.0.0/16
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+  clusterApi:
+    ranges:
+      - 10.96.0.1/32
+      - 10.20.0.0/16
+    port: 6443

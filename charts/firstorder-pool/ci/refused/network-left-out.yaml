@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# Nothing said of what the pool's runner reaches.
+# Helm says: at '': missing property 'network'
+network: null

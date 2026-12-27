@@ -29,6 +29,8 @@ testing = ["board-ports/suite"]
 [dependencies]
 board-domain.workspace = true
 board-ports.workspace = true
+# The salt of each line, 16 bytes drawn from the system.
+getrandom = { version = "0.4.3", default-features = false }
 # The time of a line, which the store reads from Postgres in microseconds.
 jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 pg.workspace = true

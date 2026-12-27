@@ -30,7 +30,7 @@ use wire::{Code, Saying, Served};
 
 use crate::machine::runtime;
 use crate::read::OnGitHub;
-use crate::refusals::{unflowed, unkept, unopened, unstored};
+use crate::refusals::{unflowed, unkept, unmigrated, unopened, unstored};
 
 /// The command, as a refusal's fix names it.
 const COMMAND: &str = "serve";
@@ -235,25 +235,29 @@ async fn beside(
     ended
 }
 
-/// Brings the tables of the database at `address` to the program's: access's migrations first, then the board's, then the flow's, bottom-up, as the contexts import one another, so that a table of the board may name one of access's.
+/// Brings the tables of the database at `address` to the program's: access's migrations first, then the board's, then the flow's, bottom-up, as the contexts import one another, so that a table of the board may name one of access's. A database that the board's would refuse, since its log holds lines kept without a digest, is refused before any of them runs, and is left as it was.
 ///
 /// The server runs every context's store today as the one database role that it connects as, the migrations', which owns the tables, and so holds every right on them, whatever is granted, and is bound by no row rule; so each context's migrations are told that role for the callers' and for the platform's alike. That a store is run as either of those two is designed and not built. `doctor --replay` runs the board's store too, as whatever database role the address that it is given names.
 ///
 /// # Errors
 ///
-/// `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
+/// `usage` where the log holds lines kept without a digest; `away` where the database is not reached, and `bug` where a history does not fit its migrations or a migration fails.
 async fn migrated(database: &Database, address: &Address) -> Result<(), Box<Refused>> {
     let role = database.role();
     let roles = DatabaseRoles {
         callers: &role,
         platform: &role,
     };
+    let refused = |failure| unmigrated(failure, address, COMMAND);
+    board_infrastructure::migratable(database)
+        .await
+        .map_err(refused)?;
     access_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unkept(failure, address, "Access's migrations", COMMAND))?;
     board_infrastructure::migrate(database, roles)
         .await
-        .map_err(|failure| unstored(failure, address, "The board's migrations", COMMAND))?;
+        .map_err(refused)?;
     flow_infrastructure::migrate(database, roles)
         .await
         .map_err(|failure| unflowed(failure, address, "The flow's migrations", COMMAND))

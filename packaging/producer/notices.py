@@ -123,19 +123,21 @@ def unfit(text: bytes, linked: dict[str, frozenset[str]]) -> list[str]:
 
 def kept_records() -> list[Kept]:
     """The records of `linked.toml`: one for each file kept beside it."""
-    return tomllib.loads(LINKED.read_text(encoding="utf-8"))["kept"]
+    records = tomllib.loads(LINKED.read_text(encoding="utf-8"))["kept"]
+    return [{key: str(value) for key, value in record.items()} for record in records]
 
 
 def library_record() -> Kept:
     """The record of `linked.toml` of the standard library's account: the
     file, the compiler it was read for, where the toolchain holds it, and its
     sum."""
-    return tomllib.loads(LINKED.read_text(encoding="utf-8"))["library"]
+    record = tomllib.loads(LINKED.read_text(encoding="utf-8"))["library"]
+    return {key: str(value) for key, value in record.items()}
 
 
 def toolchain() -> str:
     """The compiler that `rust-toolchain.toml` pins."""
-    return tomllib.loads(TOOLCHAIN.read_text(encoding="utf-8"))["toolchain"]["channel"]
+    return str(tomllib.loads(TOOLCHAIN.read_text(encoding="utf-8"))["toolchain"]["channel"])
 
 
 def unread(records: list[Kept], rust: str) -> list[str]:
@@ -339,7 +341,7 @@ def packing_notices(folder: Path, release: Release, target: str, run: Run = at_r
     notices = read_notices(folder, release)
     now, then = listed(printed(run, tree(target))), notices.linked[target]
     if now != then:
-        one = sorted(now ^ then)[0]
+        one = min(now ^ then)
         refuse(
             f"the notices of `{folder}` were written when cargo listed other "
             f"crates for the program of `{target}` than it lists now: {len(then)} then, and "
@@ -377,7 +379,7 @@ def made_notices(
     return Notices(text, linked)
 
 
-def write_notices(
+def write_notices(  # noqa: PLR0913 -- a keyword for each thing that a case stands in for
     release: Release,
     out: Path,
     *,
@@ -399,11 +401,16 @@ def write_notices(
 
 
 def policy(release: Release) -> tuple[dict[str, list[str]], list[str], list[str]]:
-    """cargo-about's configuration, the licences that `deny.toml` allows, and
-    the targets of `release.toml`, as the files here state them."""
+    """The licences and the targets of cargo-about's configuration, the
+    licences that `deny.toml` allows, and the targets of `release.toml`, as the
+    files here state them."""
     about = tomllib.loads(ABOUT.read_text(encoding="utf-8"))
     allowed = tomllib.loads(POLICY.read_text(encoding="utf-8"))["licenses"]["allow"]
-    return about, allowed, [platform["target"] for platform in release.platforms]
+    return (
+        {name: [str(value) for value in about[name]] for name in ("accepted", "targets")},
+        [str(licence) for licence in allowed],
+        [platform["target"] for platform in release.platforms],
+    )
 
 
 def policy_gaps(about: dict[str, list[str]], allowed: list[str], targets: list[str]) -> list[str]:

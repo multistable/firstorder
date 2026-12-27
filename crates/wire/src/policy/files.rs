@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy as one value, read from its files' texts, and the files that it is read from.
 //!
-//! The reading refuses what the shape of one file shows to be wrong: a file that is missing or is none of the policy's, and a text that is no TOML of its file's shape. The first three files are required; every file after them may be absent, and its absence says what its own type's default says, so that a folder that an older program took is taken still. It judges nothing across the entries of a file, nor across files: whether two boards or two people are one, what needs a second file, and what a value means are each the check of the context that owns its words.
+//! The reading refuses what the shape of one file shows to be wrong: a file that is missing or is none of the policy's, and a text that is no TOML of its file's shape. The first three files are required; every file after them may be absent, and its absence says what its own type's default says, so that a file that the policy comes to hold refuses no folder for want of it. It judges nothing across the entries of a file, nor across files: whether two boards or two people are one, what needs a second file, and what a value means are each the check of the context that owns its words.
 
 use std::collections::BTreeMap;
 

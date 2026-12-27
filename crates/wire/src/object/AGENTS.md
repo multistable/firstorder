@@ -2,6 +2,11 @@ The configured objects of the published language: the shape that every object ha
 
 The module `object/` of the crate `wire/`, whose [hub](../../AGENTS.md) its rules join.
 
+## Rules
+
+- **A field of a spec says what it is for, in its doc comment, and where its default comes from, as `x-default-from`,** so that a client knows what a field that it leaves out becomes. Held by OUT-004: `cargo xtask gen` writes no contract until each does.
+- **No field of an object or of its spec takes a name that Terraform reserves in a resource,** so that a Terraform provider names each field as the contract does. Held by OUT-005, whose list is in [`fields.rs`](fields.rs).
+
 ## Language
 
 Owns:

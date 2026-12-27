@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# No control plane to take work from.
+# Helm says: at '': missing property 'controlPlane'
+controlPlane: null

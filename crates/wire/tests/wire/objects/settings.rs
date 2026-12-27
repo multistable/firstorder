@@ -18,25 +18,13 @@ fn program() -> Settings {
 /// Scenario: an empty spec is put in force beside the program's own settings for the organisation `acme`.
 ///
 /// Expected behavior:
-/// - the settings in force are the name `acme`, the days Monday to Friday, the zone `UTC` and 24 hours;
+/// - the settings in force are the program's own;
 /// - the defaults are each of the four fields, each from `binary`, with the value in force.
 #[test]
 fn an_organisation_that_wrote_nothing_has_each_setting_from_the_program() {
     let (settings, defaults) = SettingsSpec::default().in_force(&program());
 
-    assert_eq!(settings.name, "acme");
-    assert_eq!(
-        settings.working_days.days(),
-        [
-            Weekday::Monday,
-            Weekday::Tuesday,
-            Weekday::Wednesday,
-            Weekday::Thursday,
-            Weekday::Friday,
-        ]
-    );
-    assert_eq!(settings.zone, "UTC");
-    assert_eq!(settings.unseen_ask_after_hours.get(), 24);
+    assert_eq!(settings, program());
     assert_eq!(
         serde_json::to_value(defaults).unwrap(),
         json!({
@@ -97,12 +85,12 @@ fn a_setting_that_the_organisation_wrote_is_in_force_and_never_a_default() {
 
 /// The contract of the settings admits each sample, and each reads back as it was written.
 ///
-/// Scenario: the two samples, the settings of an organisation that wrote nothing and of one that wrote its working days and its hours, are each written, checked against the object that `contracts/settings.json` defines and read again; the first is read whole.
+/// Scenario: the samples, one for each sample of the spec: the settings of an organisation that wrote nothing, of one that wrote its working days and its hours, and of one that wrote all four; are each written, checked against the object that `contracts/settings.json` defines and read again; the first is read whole.
 ///
 /// Expected behavior:
-/// - each is admitted by the contract, and reads as the one that was written;
+/// - no sample of the spec is without its object, and each object is admitted by the contract, and reads as the one that was written;
 /// - the first is what this test writes out: the id `settings`, its etag, generation 1, no manager, an empty spec, the four defaults, and a status that observed generation 1 and waits on nothing;
-/// - the second's defaults are its name and its zone.
+/// - the second's defaults are its name and its zone, and the third has none.
 #[test]
 fn the_contract_admits_each_sample_of_the_settings_and_each_reads_back() {
     let root = schema(SETTINGS);
@@ -117,6 +105,7 @@ fn the_contract_admits_each_sample_of_the_settings_and_each_reads_back() {
         .map(|object| serde_json::to_value(object).unwrap())
         .collect();
 
+    assert_eq!(samples.len(), SettingsSpec::samples().len());
     for (value, object) in written.iter().zip(&samples) {
         assert!(admits(&contract, value), "{value}");
         assert_eq!(
@@ -148,6 +137,7 @@ fn the_contract_admits_each_sample_of_the_settings_and_each_reads_back() {
             .collect::<Vec<_>>(),
         ["name", "zone"]
     );
+    assert_eq!(written[2]["defaults"], json!({}));
 }
 
 /// The contract says of each field that an organisation may leave out that its value then comes from the program, by the name that the defaults give that source.

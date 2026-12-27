@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An organisation's settings as an object: the spec that the organisation writes of them, and the settings in force, with each value that the spec leaves out and where it comes from.
 //!
-//! One shape is read wherever the spec is written: from the policy's file `settings.toml`, and from the object. It is flat, so that each field that is wrong, and each value that is left out, is told by its name alone.
+//! One shape is read wherever the spec is written: from the policy's file `settings.toml`, and from the object. It is flat, so that each field that is wrong, and each value that is left out, is told by its name alone. The program's own value of each is what [`Settings::of_the_program`](crate::policy::Settings::of_the_program) gives.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -100,15 +100,31 @@ impl SettingsSpec {
 }
 
 impl Sample for SettingsSpec {
-    /// Returns the spec of an organisation that wrote nothing, and one that says that it works on Monday and Tuesday and that an ask is passed on after 4 hours.
+    /// Returns the spec of an organisation that wrote nothing; one that says that it works on Monday and Tuesday and that an ask is passed on after 4 hours; and one that says all four, and works every day.
     fn samples() -> Vec<Self> {
         let working_days = WorkingDays::try_from(vec![Weekday::Monday, Weekday::Tuesday]).ok();
+        let every_day = WorkingDays::try_from(vec![
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+            Weekday::Saturday,
+            Weekday::Sunday,
+        ])
+        .ok();
         vec![
             Self::default(),
             Self {
                 working_days,
                 unseen_ask_after_hours: Some(NonZeroU32::MIN.saturating_add(3)),
                 ..Self::default()
+            },
+            Self {
+                name: Some("Acme".to_owned()),
+                working_days: every_day,
+                zone: Some("Europe/London".to_owned()),
+                unseen_ask_after_hours: Some(NonZeroU32::MIN.saturating_add(5)),
             },
         ]
     }
@@ -121,7 +137,7 @@ impl Sample for Object<SettingsSpec> {
         let program = Settings::of_the_program(&program);
         SettingsSpec::samples()
             .into_iter()
-            .zip(["5c3e90", "e8b217"])
+            .zip(["5c3e90", "e8b217", "a90d4f"])
             .map(|(spec, etag)| {
                 let (_, defaults) = spec.in_force(&program);
                 Self::new(
