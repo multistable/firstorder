@@ -592,7 +592,7 @@ rule = "The text above a test claims nothing that its body does not set up or ch
 because = "so that a failure says what broke, and a test claims no more than it holds"
 fix = "Make the text say what the body sets up and checks, or the body check what the text says. Where the report is false, say why on the pull request."
 case = "tools/semantic/TEST-028"
-unseen = "The text of a suite's clause, the body of a `proptest!` or a `macro_rules!`, and a test whose text is true and whose assertions cannot fail, which review holds. Nor is a file asked that says in its first 40 lines that it is generated, or that a `.gitattributes` calls generated or vendored, since perch passes it over: a change can keep its own code from being asked so."
+unseen = "A break to which the model gives a probability of 0.70 or less, which is not reported, so that a file of which nothing is said is not shown to keep the rule; the text of a suite's clause; the body of a `proptest!` or a `macro_rules!`; and a test whose text is true and whose assertions cannot fail, which review holds. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so."
 
 [[TEST-028.judged]]
 each = "test"
