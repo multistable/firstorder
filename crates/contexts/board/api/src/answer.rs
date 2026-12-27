@@ -148,7 +148,7 @@ const BAD_REF: (&str, &str) = (
     "Read the card by its id or by its key, as its card view gives both.",
 );
 
-/// The fixes of `busy`: where a command is sent, and where a card is read.
+/// The fixes of `busy`: where a command is sent, and where a card or an organisation's settings are read.
 const BUSY: (&str, &str) = (
     "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
     "Send the same request again once the store answers.",
@@ -242,7 +242,7 @@ pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
     }
 }
 
-/// Returns `sent`, the fix where an endpoint of `method` takes a command and its key, or `read`, where it reads a card.
+/// Returns `sent`, the fix where an endpoint of `method` takes a command and its key, or `read`, where it reads: a card, or an organisation's settings.
 const fn by_method(method: Method, sent: &'static str, read: &'static str) -> &'static str {
     match method {
         Method::Post => sent,
