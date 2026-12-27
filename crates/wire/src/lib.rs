@@ -46,19 +46,21 @@ pub mod landing {
     };
 }
 
-/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; and where a router mounts the read of an organisation's settings. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
 pub mod endpoints {
     mod cards;
+    mod settings;
     mod table;
 
     pub use cards::{
         CARD, CARD_AT, COMMAND, COMMAND_AT, CREATE, CREATE_AT, EXPECT, KEY, LIMIT, TOKEN, commands,
         create, read, revision,
     };
+    pub use settings::{SETTINGS, SETTINGS_AT};
     pub use table::{Address, Asks, Endpoint, Method, Query, Shape, Takes, declared};
 }
 
-/// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, and how it is judged; a board as an object, the first collection; what an organisation writes of its settings, which no object holds yet; and what each field of an object states before its contract is written. Their files stand in `src/object/`, and it has no file of its own, as the log has none.
+/// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, and how it is judged; the collections, a board as an object and an organisation's settings as one; and what each field of an object states before its contract is written. Their files stand in `src/object/`, and it has no file of its own, as the log has none.
 pub mod object {
     mod board;
     mod fields;
@@ -100,7 +102,7 @@ mod serve {
     pub use served::Served;
 }
 
-/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program and a group (of commands) alone answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
+/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program, a group (of commands) alone and a search answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
 mod tree {
     mod effect;
     mod level;

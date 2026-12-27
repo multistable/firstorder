@@ -115,6 +115,13 @@ impl Tree {
         listed.lines().map(str::to_owned).collect()
     }
 
+    /// Returns each file at or below `path` that git does not hold, one that it is told to ignore among them, by its path from the root, in order.
+    pub(crate) fn untracked(&self, path: &str) -> Vec<String> {
+        let listed = self.run(&format!("git ls-files --others {path}"));
+        assert_eq!(listed.exit, Some(0), "{}", listed.err);
+        listed.out.lines().map(str::to_owned).collect()
+    }
+
     /// Writes a file, with the folders that it needs. In its text, `{root}` stands for the repository's root.
     pub(crate) fn write(&self, name: &str, text: &str) {
         let text = text.replace("{root}", self.0.to_str().unwrap());
