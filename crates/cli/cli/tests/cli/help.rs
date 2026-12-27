@@ -52,6 +52,44 @@ fn describe_with_a_commands_words_says_it_whole() {
     assert_eq!(alone["next_actions"], json!([]));
 }
 
+/// A refusal's `argument` finds the place that it is about in what `describe` says of the command: the one whose `what` it is, else whose `name`.
+///
+/// Scenario: `card move ABC-1 nowhere`, whose role is none, and `dev read nowhere`, whose pull is not written as one, are answered, and `card move` and `dev read` are described.
+///
+/// Expected behavior:
+/// - the first is refused for the argument `role`, which is the `what` of the place `to`; and the place `card` holds no `what`, since its name says what it names;
+/// - the second is refused for the argument `pull`, which is the `name` of its one place, and that place holds no `what`.
+#[test]
+fn a_refusals_argument_finds_its_place() {
+    let server = Answering::new(Vec::new());
+    let refused = |line: &str| {
+        let (said, _) = answered(line, &server);
+        said["error"]["details"]["argument"].clone()
+    };
+    let places = |line: &str| {
+        let (said, _) = answered(line, &server);
+        said["result"]["command"]["places"].clone()
+    };
+
+    let moved = places("describe card move");
+    let read = places("describe dev read");
+
+    assert_eq!(refused("card move ABC-1 nowhere"), "role");
+    assert_eq!(
+        (&moved[1]["name"], &moved[1]["what"]),
+        (&json!("to"), &json!("role"))
+    );
+    assert_eq!(
+        (&moved[0]["name"], moved[0].get("what")),
+        (&json!("card"), None)
+    );
+    assert_eq!(refused("dev read nowhere"), "pull");
+    assert_eq!(
+        (&read[0]["name"], read[0].get("what")),
+        (&json!("pull"), None)
+    );
+}
+
 /// Words after `describe` that name no one command are refused before it runs, and are no line that the program takes: a group's are said to be a group's, and any other gives the closest commands.
 ///
 /// Scenario: `describe card`, a group, then `describe crad shwo` and `describe card show ABC-1` are answered.
@@ -155,6 +193,50 @@ fn help_of_a_group_is_its_listing() {
         assert_eq!(answered(&help, &server), answered(line, &server), "{line}");
         assert!(takes(&words(&help)), "{line}");
     }
+}
+
+/// `--help` with a group's words, or with none, answers the listing whatever else the line gives from its first flag on; but after `--detail` it is that flag's value, and a line whose words before the first flag name neither a command nor a group is refused.
+///
+/// Scenario: `card` with a flag that a listing does not take, alone and with a word after it, `card` with a value that `--detail` does not take, and the program with such a flag and with words after `--help`, are each answered with `--help`; then `card --detail --help`, and `card extra --help`.
+///
+/// Expected behavior:
+/// - each of the first five answers as the group's words alone do, or as no word does, and is a line that the program takes;
+/// - the last two are refused `usage`, exit 2, and are not taken: the one for the value of `--detail`, and the other with commands of `card` as the closest.
+#[test]
+fn help_of_a_group_is_read_before_its_form_refuses() {
+    let server = Answering::new(Vec::new());
+
+    for (line, listing) in [
+        ("card --nosuch --help", "card"),
+        ("card --nosuch extra --help", "card"),
+        ("card --detail more --help", "card"),
+        ("--nosuch --help", ""),
+        ("--help card show", ""),
+    ] {
+        assert_eq!(
+            answered(line, &server),
+            answered(listing, &server),
+            "{line}"
+        );
+        assert!(takes(&words(line)), "{line}");
+    }
+    let (said, exit) = answered("card --detail --help", &server);
+
+    assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
+    assert_eq!(
+        said["error"]["details"],
+        json!({"argument": "--detail", "valid": ["full"]})
+    );
+    assert!(!takes(&words("card --detail --help")));
+
+    let (said, exit) = answered("card extra --help", &server);
+
+    assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
+    assert_eq!(
+        said["error"]["details"],
+        json!({"closest": ["card create", "card show", "card move"]})
+    );
+    assert!(!takes(&words("card extra --help")));
 }
 
 /// A flag close to `--help` that a command does not take is refused with `--help` among the closest.
