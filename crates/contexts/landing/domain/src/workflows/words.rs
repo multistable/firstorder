@@ -42,7 +42,7 @@ impl Warned {
                     opening(starts)
                 ),
                 "Its run can be given the repository's secrets and a token that may write, whoever starts it.",
-                "Start it on `pull_request` where that will do, since a fork's pull request then gets no secret and a token that only reads; otherwise give it no secret, and `permissions` that only read.",
+                "Start it on `pull_request` where that will do, since by the forge's default a fork's pull request then gets no secret and a token that only reads; otherwise give it no secret, and `permissions` that only read.",
             ),
             Warning::OutsidersCode(starts) => (
                 format!(
@@ -95,7 +95,7 @@ impl Warned {
                     opening(starts)
                 ),
                 "What such a run puts in the cache can be taken out by later runs on any branch, those with more rights among them.",
-                "Take `cache-mode` out, or write `cache-mode: read`, and fill the cache from a workflow that starts on a push to your default branch.",
+                "Write `cache-mode: read` here, or take `cache-mode` out of the workflow and of the job both, and fill the cache from a workflow that starts on a push to your default branch.",
             ),
         };
         Words {
