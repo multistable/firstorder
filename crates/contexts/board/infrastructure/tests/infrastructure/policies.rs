@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The store's policies and what it keeps of their objects, held to their clauses of the port's suite, each on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds, and the clause of two organisations as the migrations' too, which no row rule binds; and what only Postgres shows of an object's row.
 
+use board_ports::suite::Stores;
 use board_ports::{Failure, Store, suite};
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
 use wire::object::SettingsSpec;
@@ -85,6 +86,59 @@ async fn an_organisations_policy_and_objects_wait_for_its_own_lock_alone_as_the_
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::an_organisations_policy_and_objects_wait_for_its_own_lock_alone(&empty).await;
     empty.remove().await.unwrap();
+}
+
+/// The last policy and what is kept of an object are read by one statement: a read that waits while a unit keeps both answers both as that unit left them, whichever of the two tables it waits for. Two statements would read the table that is free as it was before the unit, and the other as the unit left it.
+///
+/// Scenario: a policy 1 and a row of the settings at generation 1 are kept by hand. Then the tables' owner, in a transaction, locks `objects` whole, keeps the policy 2 and moves the row to generation 2, and finishes once the store's read of the two waits; and again with `policies` locked, for the policy 3 and generation 3.
+///
+/// Expected behavior:
+/// - the first read is the policy 2 with generation 2, and the second the policy 3 with generation 3.
+#[tokio::test]
+async fn the_last_policy_and_an_object_are_read_by_one_statement() {
+    let empty = Empty::create().await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO policies (org, number, files) VALUES ('test', 1, '{}');
+            INSERT INTO objects (org, collection, id, generation)
+                VALUES ('test', 'settings', 'settings', 1)",
+        )
+        .await
+        .unwrap();
+    let (store, id) = (empty.store(), SettingsSpec::id());
+    let mut read = Vec::new();
+
+    for keeping in [
+        "LOCK TABLE objects IN ACCESS EXCLUSIVE MODE;
+        INSERT INTO policies (org, number, files) VALUES ('test', 2, '{}');
+        UPDATE objects SET generation = 2",
+        "LOCK TABLE policies IN ACCESS EXCLUSIVE MODE;
+        INSERT INTO policies (org, number, files) VALUES ('test', 3, '{}');
+        UPDATE objects SET generation = 3",
+    ] {
+        let mut owner = empty.database().begin().await.unwrap();
+        sqlx::raw_sql(keeping)
+            .execute(owner.connection())
+            .await
+            .unwrap();
+        let unit = store.begin().await.unwrap();
+        let reading = store.policy_and_object(unit, SettingsSpec::COLLECTION, &id);
+        let (kept, finished) = empty
+            .both(reading, async {
+                empty.waiting().await;
+                owner.finish().await
+            })
+            .await;
+        finished.unwrap();
+        let kept = kept.unwrap().1.unwrap();
+        read.push((
+            kept.policy.number.get().get(),
+            kept.object.generation.get().get(),
+        ));
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(read, [(2, 2), (3, 3)]);
 }
 
 /// An object's row whose manager does not read is `Corrupt`, never an object that nobody manages; and the table refuses a generation that no object has.
