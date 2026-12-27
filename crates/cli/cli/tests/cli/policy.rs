@@ -3,13 +3,11 @@
 
 use serde_json::Value;
 
-use firstorder_cli::testing::{self, program};
+use firstorder_cli::testing::{answered_json, program, words};
 
 /// Runs the words of `line`, parted by a space, and returns the exit status and the one line printed, parsed.
 fn answered(line: &str) -> (u8, Value) {
-    let (exit, text) = testing::answered(&program(), line, std::io::empty()).unwrap();
-    assert_eq!(text.lines().count(), 1, "{text}");
-    (exit, serde_json::from_str(&text).unwrap())
+    answered_json(&program(), &words(line), std::io::empty()).unwrap()
 }
 
 /// A line that gives `policy check` no folder, or more than one, is refused as a wrong command line, before anything is read.

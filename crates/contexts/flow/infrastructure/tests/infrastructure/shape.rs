@@ -23,13 +23,10 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
     let again = migrate(empty.database(), TestDatabase::ROLES).await;
     let versions = empty.versions().await.unwrap();
     empty
-        .kept(
-            "CREATE TABLE later (one boolean);
-            INSERT INTO flow_migrations (version, description, success, checksum, execution_time)
-            VALUES (6, 'later', true, '\\x06', 1)",
-        )
+        .kept("CREATE TABLE later (one boolean)")
         .await
         .unwrap();
+    empty.keep_a_later_migration().await.unwrap();
     let beside = migrate(empty.database(), TestDatabase::ROLES).await;
     let with_later = empty.versions().await.unwrap();
     empty

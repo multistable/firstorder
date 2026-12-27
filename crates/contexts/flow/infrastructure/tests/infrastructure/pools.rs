@@ -4,8 +4,9 @@
 use flow_domain::Slots;
 use flow_ports::suite::{self, Stores, at, by_token, runner};
 use flow_ports::{Failure, Pools};
+use pg::{Failure as Postgres, TestDatabase};
 
-use crate::empty::{DatabaseRole, Empty, code};
+use crate::empty::{DatabaseRole, Empty};
 
 /// A pool is kept once by its id, as its maker said it, and a later one of the id changes nothing; a unit dropped keeps none.
 ///
@@ -208,7 +209,8 @@ async fn a_part_of_a_pause_or_of_a_proof_is_refused() {
     ] {
         let mut writing = empty.begin(at(0, 0)).await;
         let written = sqlx::query(statement).execute(writing.connection()).await;
-        refused.push(written.err().as_ref().and_then(code));
+        let error = written.err();
+        refused.push(error.map(|error| TestDatabase::code(&Postgres::of(&error))));
     }
     empty.remove().await.unwrap();
 
