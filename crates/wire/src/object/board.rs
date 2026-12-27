@@ -29,7 +29,7 @@ pub struct BoardSpec {
     #[schemars(
         with = "Option<String>",
         regex(pattern = r"^[A-Z]+$"),
-        extend("x-default-from" = "binary")
+        extend("x-default-from" = "binary", "x-fixed" = true)
     )]
     pub prefix: Option<Prefix>,
     /// Whether the board is left out of the lists that show every board. Absent where the default board's word holds.
