@@ -14,7 +14,7 @@ use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread};
 /// A card's engineer or its owner set, on the server. A later one does not put it back whole: a card that had no engineer is given one, and no command takes them away.
 pub(crate) const CARD_ASSIGN: Command = Command {
     words: "card assign",
-    says: "Assign the card named after these words, by its id or the card's key, to the engineer of `--engineer`, who answers for how it is done, or to the owner of `--owner`, who answers for what is wanted, each by their actor's id, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the assignment wrote.",
+    says: "Assign the card named after these words, by its id or the card's key, to the engineer of `--engineer`, who answers for how it is done, or set its owner to that of `--owner`, who answers for what is wanted, each by their actor's id, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the assignment wrote.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
