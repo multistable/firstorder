@@ -13,7 +13,7 @@ use wire::board::ActorId;
 use crate::failures::{of, read};
 use crate::grants;
 
-/// The rank of the tokens' lock among a unit's steps: after the board's cards, at 200, and before the unit's time, at 900, as the board's store leaves room for. It has no key: the unit's organisation names it.
+/// The rank of the tokens' lock among a unit's steps: after the grants' lock and before the unit's time, as the board's store leaves room for. It has no key: the unit's organisation names it.
 const TOKENS: u16 = 700;
 
 /// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction bound to that organisation, which the board's store begins and finishes, and each read outside a unit one of its own, bound to it too. Every statement names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. A clone is the same store: it takes its connections from the same database.
