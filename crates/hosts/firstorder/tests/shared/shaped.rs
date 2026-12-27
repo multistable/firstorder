@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A test's database brought to the program's tables, as `serve` brings its own: written once here and reached by the tests of the engine's use cases and by the built program's.
+//! A test's database brought to the program's tables, as `serve` brings its own: written once here and reached by the tests of the flow's use cases and by the built program's.
 
 use pg::{Database, DatabaseRoles};
 

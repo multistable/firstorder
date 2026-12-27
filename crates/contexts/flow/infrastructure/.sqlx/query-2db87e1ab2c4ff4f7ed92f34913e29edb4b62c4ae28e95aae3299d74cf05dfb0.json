@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO organisation_flow (org) VALUES ($1) ON CONFLICT (org) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2db87e1ab2c4ff4f7ed92f34913e29edb4b62c4ae28e95aae3299d74cf05dfb0"
+}

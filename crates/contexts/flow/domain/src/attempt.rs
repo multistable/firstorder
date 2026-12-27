@@ -5,7 +5,7 @@
 
 use wire::flow::Loss;
 
-use crate::claim::Listing;
+use crate::pool::Listing;
 use crate::turn::Phase;
 
 /// Where a turn's attempt is.
