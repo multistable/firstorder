@@ -18,7 +18,7 @@ use crate::{Code, Refusal};
 pub struct Prefix(String);
 
 impl Prefix {
-    /// Returns the prefix `text`, for the samples, and for a board whose spec gives none, made of its id's letters.
+    /// Returns the prefix `text`, for the samples, and for a board whose spec gives none: its id's letters, in capitals.
     pub(crate) fn named(text: &str) -> Self {
         Self(text.to_owned())
     }

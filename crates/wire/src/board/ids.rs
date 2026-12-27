@@ -81,7 +81,7 @@ macro_rules! name {
                 schema.insert("minLength".to_owned(), 1.into());
             }
 
-            /// Returns the name `text`, for the samples, and for each name that the crate itself gives, as a kind of link that a rule reads, or a board's id made of its object's.
+            /// Returns the name `text`, for the samples, and for each name that the crate itself makes, as the kind of a link that a rule reads, or a board's id, from its object's id.
             pub(crate) fn named(text: &str) -> Self {
                 Self(text.to_owned())
             }
