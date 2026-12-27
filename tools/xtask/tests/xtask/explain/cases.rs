@@ -108,11 +108,11 @@ fn the_cases_of_each_judged_rule_are_the_tree_s() {
 
 /// Each way in which cases can part from the tree is found, and found alone.
 ///
-/// Scenario: a rule's folder with three case files: one with a function of its own and one of the type `A`, one with a method of a trait for `B` and an async function that is public, and one that is judged whole, by a page at a commit; which have no fault. Then one thing changed at a time: a file that no case names, beside the others and in a folder below; a method named without its type, with another type, and a function named with a type; and the page at a commit that `main` does not have, and at one that has no such page.
+/// Scenario: a rule's folder with three case files: one with a function of its own and one of the type `A`, one with a method of a trait for `B` and an async function that is public, and one that is judged whole, by a page at a commit; which have no fault. Then one thing changed at a time: a file that no case names, beside the others and in a folder below; a method named without its type, and with another type; a function named with a type, one that stands inside a method, and one that a comment alone names; and the page at a commit that `main` does not have, and at one that has no such page.
 ///
 /// Expected behavior:
 /// - the first has no fault;
-/// - each other has its own, which names the file or the unit.
+/// - each other has its own and no more, which names the file or the unit.
 #[test]
 fn a_planted_case_that_parts_from_the_tree_is_found() {
     let units = [
@@ -134,8 +134,11 @@ fn a_planted_case_that_parts_from_the_tree_is_found() {
     ]);
     let found = |units: &[&str], more: &str, page: &str| {
         let case = |unit: &&str| {
+            let whole = !unit.contains("::");
+            let page = whole.then(|| format!("page = \"{page}\"\n"));
             format!(
-                "[[case]]\nunit = \"{unit}\"\nexpect = \"holds\"\nfrom = \"x\"\nwhy = \"x\"\npage = \"{page}\"\n"
+                "[[case]]\nunit = \"{unit}\"\nexpect = \"holds\"\nfrom = \"x\"\nwhy = \"x\"\n{}",
+                page.unwrap_or_default()
             )
         };
         let cases: Cases = toml::from_str(&units.iter().map(case).collect::<String>()).unwrap();
@@ -159,7 +162,6 @@ fn a_planted_case_that_parts_from_the_tree_is_found() {
             "`{unit}` is not named as perch names it, by its type and its name: its file opens {{\"A::of\", \"run\"}}"
         )]
     };
-    let paged = |page: &str| found(&units[..1], "t/a.rs", page).swap_remove(0);
 
     assert_eq!(found(&units, "t/a.rs", "p.md at 1"), Vec::<String>::new());
     assert_eq!(found(&units, "t/d.rs", "p.md at 1"), unlisted("t/d.rs"));
@@ -174,10 +176,10 @@ fn a_planted_case_that_parts_from_the_tree_is_found() {
         assert_eq!(named(unit), misnamed(unit));
     }
     let says = |page: &str, commit: &str| {
-        format!(
-            "`a.rs::run` states `{page}` at `{commit}`, which is no commit of `main` that holds it"
-        )
+        [format!(
+            "`c.rs` states `{page}` at `{commit}`, which is no commit of `main` that holds it"
+        )]
     };
-    assert_eq!(paged("p.md at 2"), says("p.md", "2"));
-    assert_eq!(paged("q.md at 1"), says("q.md", "1"));
+    assert_eq!(found(&units, "t/a.rs", "p.md at 2"), says("p.md", "2"));
+    assert_eq!(found(&units, "t/a.rs", "q.md at 1"), says("q.md", "1"));
 }
