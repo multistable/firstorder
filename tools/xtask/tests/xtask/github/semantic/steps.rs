@@ -84,7 +84,7 @@ fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
         assert_eq!(tree.run(&format!("grep -r {KEY} .")).exit, Some(1));
         let asked = tree.run("cat temp/asked").out;
         let asked = asked.replace(&*tree.run("pwd").out.trim_end().to_owned(), "");
-        let kept = tree.listed("temp/said");
+        let kept = tree.untracked("temp/said");
         assert!(
             kept.iter()
                 .all(|file| tree.read(file).starts_with("::error::a reason"))
