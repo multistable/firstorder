@@ -9,10 +9,10 @@ mod unread;
 pub(crate) use unread::Unread;
 
 /// How alike a guess must be to what was given, as a share from 0 to 1 of the longer of the two that its fewest edits of one character leave unchanged, to be among the closest.
-const CLOSE: f64 = 0.6;
+pub(crate) const CLOSE: f64 = 0.6;
 
 /// The most guesses that are given as the closest.
-const MOST_CLOSE: usize = 3;
+pub(crate) const MOST_CLOSE: usize = 3;
 
 /// The one flag that no form declares and that every line takes: it asks for what the line would run to be told, and nothing runs.
 const HELP: &str = "--help";

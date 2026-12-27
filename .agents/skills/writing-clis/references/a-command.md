@@ -55,6 +55,8 @@ Held by CLI-003: by the type `Command`, for each declaration that is there; by t
 
 **`describe` with a command's words says that command whole, and `--help` after them is the same line,** from the entry and its form, so a new command writes no help of its own. `--help` is read before a command's form refuses anything, and runs nothing; and after a flag that takes a value it is that value. With no command's words, or a group's, it answers the listing, whose line is read as it is: `--help` is passed over there, and what the listing's form does not take is refused. Held by the census, in `each_commands_help_is_what_describe_says_of_it`; and by the tests of `describe` and of `--help`.
 
+**`search` lists the commands that fit an intent, the best first,** by the words of each entry and its sentence, so a sentence says what its caller would call the act. Its ranking, in [`search.rs`](../../../../crates/cli/cli/src/answers/search.rs), gives `closest` too, and it offers none of what it finds to run next. Held by the census, in `each_command_is_found_first_by_its_words`, with the plant `a_planted_search_is_refused`; and by the tests of `search`.
+
 The listing is [`listing.rs`](../../../../crates/cli/cli/src/answers/listing.rs), and its shape `Listing`, in `crates/wire`. Held by the census: `each_listing_lists_whole_levels_lowest_first_in_twelve` and `each_command_is_listed`, with the plants `a_planted_listing_is_refused` and `a_command_that_no_listing_lists_is_refused`; and by CLI-004.
 
 ## The census holds every command

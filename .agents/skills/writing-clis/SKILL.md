@@ -23,6 +23,7 @@ The program's first reader is another program: an agent that runs a command in a
 cargo run --quiet --package firstorder -- describe  # an answer: one line, and exit 0
 cargo run --quiet --package firstorder  # the groups and commands, the lowest level first
 cargo run --quiet --package firstorder -- card show --help  # one command whole, as `describe card show`
+cargo run --quiet --package firstorder -- search "move a card"  # the commands that fit, the best first
 cargo run --quiet --package firstorder -- descibe  # a refusal: the code `usage`, exit 2, and what to run
 cargo test --package firstorder-cli  # the crate's tests, the census of commands among them
 ```
