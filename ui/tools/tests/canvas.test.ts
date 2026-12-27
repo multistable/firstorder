@@ -5,7 +5,8 @@
 // holds four children at most (DS-AGENT-001), each set of marks differs member by member
 // (DS-STATE-001), each frame says its zone once (DS-TYPE-005), and the station marked slowest is
 // the one whose oldest piece has waited longest (DS-LIST-003), and every piece a board names is held
-// once in Orchard's list, each tile with its title there (DS-BOARD-005). Each check is shown first to
+// once in Orchard's list, each tile with its title there: a part of DS-BOARD-005, since what a board
+// says is then read in one list, and a reader holds that it is invented. Each check is shown first to
 // catch a fault planted in a small board. The committed canvas is what `draw.ts` writes, and that
 // program, run in a small repository of the test's own, refuses a word that it does not take, says
 // each file of the canvas that is stale, leaves the signed-off sheet as it stands, and stops where a
@@ -275,8 +276,9 @@ test("each check of Orchard's list catches the fault planted for it", () => {
  *   preview or entry, has its title there; and every close told, on a line of what closed, a closed
  *   tile or a plan's entry, is the record's, at its time, by its person, of its kind; and every
  *   count of what closed, the quiet line's, what landed, a plan's progress and a record's lines with
- *   its "and N more", is the one worked out from its plans' counts (DS-BOARD-005), and each "N
- *   landed" that a board draws is among those read;
+ *   its "and N more", is the one worked out from its plans' counts, and each "N landed" that a board
+ *   draws is among those read: a part of DS-BOARD-005, whose whole, that what the list says is
+ *   invented, a reader holds;
  * - each set of marks, the roles with the tags, the stations, the steps and the acts, has a
  *   glyph of its own for each member (DS-STATE-001).
  */
