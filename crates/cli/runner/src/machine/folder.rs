@@ -23,13 +23,13 @@ use nix::sys::stat::Mode;
 use nix::unistd::mkfifo;
 use serde_json::{Value, json};
 use wire::board::CardId;
-use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, TurnNumber};
+use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, ReturnedLoss, TurnNumber};
 
 use super::form::{
     BEGAN, ENDED, Ending, LONGEST, ORDER, OUT, STARTED, SUPERVISOR, TOKEN, WORDS, WORK, Word,
 };
 use super::{PAUSE, Program, Waits, failed, pause};
-use crate::LauncherFailure;
+use crate::{LauncherFailure, Standing};
 
 /// What became of the process that was started for an attempt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +42,22 @@ pub enum Process {
     Ended(Ending),
     /// Nothing of it runs, and nothing says how its program ended: its supervisor went too, as where the machine went down, or what the supervisor wrote was changed.
     Silent,
+}
+
+impl Process {
+    /// Returns how the attempt stands, by what became of its process.
+    ///
+    /// Only a program that exited with 0 ended well. One that went with no word of how it ended is lost as one that crashed is: the machine cannot tell the two apart, and to say that it ended would hand its loss to nobody. A machine never says that an attempt was preempted, or could not reach the program.
+    pub(super) const fn standing(self) -> Standing {
+        match self {
+            Self::NeverBegan => Standing::Lost(ReturnedLoss::NeverStarted),
+            Self::Runs => Standing::Runs,
+            Self::Ended(Ending::Exited(0)) => Standing::Ended,
+            Self::Ended(Ending::Exited(_) | Ending::Signalled(_)) | Self::Silent => {
+                Standing::Lost(ReturnedLoss::Crashed)
+            }
+        }
+    }
 }
 
 /// The folder of an attempt, there or not.

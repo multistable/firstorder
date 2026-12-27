@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use runner::suite::{Fault, PoolUnderTest};
-use runner::{Launcher as _, MachineLauncher, Program, Waits};
+use runner::suite::{End, Fault, PoolUnderTest};
+use runner::{Held, Launcher as _, MachineLauncher, Program, Waits};
 use serde_json::json;
 use wire::flow::{AttemptRef, AttemptToken, HandedOrder};
 
@@ -191,14 +191,18 @@ impl PoolUnderTest for OnThisMachine {
         }
     }
 
-    fn end(&self, attempt: AttemptRef) {
+    fn end(&self, attempt: AttemptRef, how: End) {
         self.settled(attempt);
         // Opened to be read too, the queue opens at once, though the program went meanwhile.
         let end = OpenOptions::new()
             .read(true)
             .write(true)
             .open(self.kept(attempt, "end"));
-        end.unwrap().write_all(b"end\n").unwrap();
+        let how: &[u8] = match how {
+            End::Well => b"well\n",
+            End::Crashed => b"crashed\n",
+        };
+        end.unwrap().write_all(how).unwrap();
         self.gone(attempt);
     }
 
@@ -233,7 +237,7 @@ impl PoolUnderTest for OnThisMachine {
 impl Drop for OnThisMachine {
     fn drop(&mut self) {
         let _ = self.mend();
-        for attempt in self.launcher.held().unwrap_or_default() {
+        for Held { attempt, .. } in self.launcher.held().unwrap_or_default() {
             let _ = self.launcher.remove(attempt);
         }
         let _ = fs::remove_dir_all(&self.root);

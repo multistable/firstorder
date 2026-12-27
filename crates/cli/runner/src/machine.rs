@@ -7,6 +7,8 @@ mod folder;
 mod form;
 mod supervisor;
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::{self, DirBuilder, File, TryLockError};
 use std::io;
@@ -20,7 +22,7 @@ pub use self::folder::Process;
 use self::folder::{Folder, named};
 pub use self::form::{Ending, SUPERVISOR};
 pub use self::supervisor::supervise;
-use crate::{Launcher, LauncherFailure};
+use crate::{Held, Launcher, LauncherFailure, Standing};
 
 /// What a launcher for a machine starts for each attempt. It is started in a folder of the attempt's own, where the file `order` holds the work order as it came, and the file `token` the attempt token: so neither stands among a process's arguments or in its environment, which a list of the machine's processes shows.
 #[derive(Clone, Debug)]
@@ -55,6 +57,8 @@ pub struct MachineLauncher {
     program: Program,
     /// How long it waits.
     waits: Waits,
+    /// The attempts that it told a person of, since what became of them could not be read. It decides by none of them, and tells of each once for as long as that is so.
+    told: RefCell<BTreeSet<AttemptRef>>,
 }
 
 impl MachineLauncher {
@@ -80,6 +84,7 @@ impl MachineLauncher {
             supervisor,
             program,
             waits,
+            told: RefCell::default(),
         })
     }
 
@@ -91,12 +96,32 @@ impl MachineLauncher {
     pub fn process(&self, attempt: AttemptRef) -> Result<Option<Process>, LauncherFailure> {
         Folder::of(&self.place, attempt).process()
     }
+
+    /// Writes one log line at `error` for each attempt of `shut` that was not shut when the pool was last read, since a person must mend it: the launcher cannot remove such an attempt either.
+    fn tell(&self, shut: BTreeSet<AttemptRef>) {
+        let told = self.told.replace(shut);
+        for newly_shut in self.told.borrow().difference(&told) {
+            let AttemptRef {
+                card,
+                turn,
+                attempt,
+            } = newly_shut;
+            tracing::error!(
+                event = "launcher.read",
+                outcome = "failed",
+                card = %card,
+                turn = %turn,
+                attempt = %attempt,
+                "What became of an attempt cannot be read, so it is taken to run, and it cannot be removed. Open its folder, in the pool's place, to the user that the runner runs as."
+            );
+        }
+    }
 }
 
 impl Launcher for MachineLauncher {
-    fn held(&self) -> Result<Vec<AttemptRef>, LauncherFailure> {
+    fn held(&self) -> Result<Vec<Held>, LauncherFailure> {
         let unread = |error| failed("The pool's place could not be read", &self.place, &error);
-        let mut held = Vec::new();
+        let (mut held, mut shut) = (Vec::new(), BTreeSet::new());
         for entry in fs::read_dir(&self.place).map_err(unread)? {
             let entry = entry.map_err(unread)?;
             let name = entry.file_name();
@@ -112,15 +137,19 @@ impl Launcher for MachineLauncher {
                     name.display()
                 )));
             };
-            match self.process(attempt) {
-                // Its program never began: it can be started still, as the same attempt.
-                Ok(Some(Process::NeverBegan) | None) => {}
-                // One whose folder is shut is held all the same, since its name says which it is: what is not known is what became of it.
-                Ok(Some(Process::Runs | Process::Ended(_) | Process::Silent)) | Err(_) => {
-                    held.push(attempt);
+            let standing = match self.process(attempt) {
+                // It was removed since the place was read.
+                Ok(None) => continue,
+                Ok(Some(process)) => process.standing(),
+                // One whose folder is shut is held all the same, since its name says which it is; and it may run, since what is not known is what became of it.
+                Err(_) => {
+                    shut.insert(attempt);
+                    Standing::Runs
                 }
-            }
+            };
+            held.push(Held { attempt, standing });
         }
+        self.tell(shut);
         Ok(held)
     }
 
@@ -128,6 +157,7 @@ impl Launcher for MachineLauncher {
         let folder = Folder::of(&self.place, claim.attempt_ref());
         match folder.process()? {
             Some(Process::Runs | Process::Ended(_) | Process::Silent) => return Ok(()),
+            // Nothing of it ever ran, so its claim is started as one that the pool does not hold.
             Some(Process::NeverBegan) => folder.take_away()?,
             None => {}
         }

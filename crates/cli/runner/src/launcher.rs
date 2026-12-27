@@ -43,7 +43,7 @@ pub struct Held {
 pub enum Standing {
     /// Something of it still runs, or is yet to.
     Runs,
-    /// Nothing of it runs any more, and the launcher knows of no loss: it ended well, or went with no word of why, which a launcher need not tell apart, since the program knows whether it was brought a result.
+    /// Nothing of it runs any more, and the launcher knows of no loss: it ended well. One that went with no word of how it ended is lost, as one that crashed is, so that it is returned.
     Ended,
     /// Nothing of it runs any more, and the launcher knows what took it.
     Lost(ReturnedLoss),

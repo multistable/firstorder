@@ -8,9 +8,11 @@ use std::process::Command;
 use std::time::Duration;
 
 use runner::suite::{PoolUnderTest as _, attempt, claim};
-use runner::{Ending, Launcher as _, Process, Waits};
+use runner::{Ending, Launcher as _, Process, Standing, Waits};
+use wire::flow::ReturnedLoss;
 
 use super::pool::{BRIEF, NEVER, OnThisMachine, SUPERVISOR};
+use super::{held, in_order};
 
 /// A program whose whole group the machine stopped is removed as any other.
 ///
@@ -68,24 +70,25 @@ fn an_attempt_whose_words_are_gone_is_not_started_twice() {
     pool.gone(attempt(1));
 
     let ended = pool.launcher().process(attempt(1));
-    let held = pool.launcher().held();
+    let listed = pool.launcher().held();
     let again = pool.launcher().start(&claim(attempt(1)));
     let started = pool.started(attempt(1));
     let removal = pool.launcher().remove(attempt(1));
 
     assert_eq!(ended, Ok(Some(Process::Ended(Ending::Exited(0)))));
-    assert_eq!(held, Ok(vec![attempt(1)]));
+    let one = held(attempt(1), Standing::Ended);
+    assert_eq!(listed, Ok(vec![one]));
     assert_eq!((again, started), (Ok(()), 1));
     assert_eq!((removal, pool.launcher().held()), (Ok(()), Ok(Vec::new())));
 }
 
-/// Where an attempt's ending is no plain file of the supervisor's words, nothing says how its program ended, and the list of what the pool holds is whole.
+/// Where an attempt's ending is no plain file of the supervisor's words, nothing says how its program ended, so the attempt is lost as one that crashed, and the list of what the pool holds is whole.
 ///
 /// Scenario: two attempts ended; in the place of the first one's ending stands in turn a folder, a named pipe that nobody writes to, a link to the second's ending, a link to a file that has no end, and a file that says something else.
 ///
 /// Expected behavior:
 /// - each time, nothing says how the first ended;
-/// - each time, the pool holds the two.
+/// - each time, the pool holds the two: the first is lost, crashed, and the second ended.
 #[test]
 fn an_ending_that_is_no_plain_file_of_the_supervisors_is_silent() {
     let pool = OnThisMachine::new("forms", "0", NEVER);
@@ -96,9 +99,10 @@ fn an_ending_that_is_no_plain_file_of_the_supervisors_is_silent() {
     let [ending, other] = [1, 2].map(|card| pool.folder(attempt(card)).join("ended"));
     let before = pool.launcher().process(attempt(1));
     let silent = |form: &str| {
-        let mut held = pool.launcher().held().unwrap();
-        held.sort_unstable();
-        assert_eq!(held, [attempt(1), attempt(2)], "{form}");
+        let listed = in_order(pool.launcher().held().unwrap());
+        let lost = held(attempt(1), Standing::Lost(ReturnedLoss::Crashed));
+        let ended = held(attempt(2), Standing::Ended);
+        assert_eq!(listed, [lost, ended], "{form}");
         let process = pool.launcher().process(attempt(1));
         assert_eq!(process, Ok(Some(Process::Silent)), "{form}");
     };
@@ -171,7 +175,7 @@ fn what_no_word_reaches_fails_the_removal_and_is_named() {
     );
 
     let failure = launcher.remove(attempt(1)).unwrap_err().to_string();
-    let held = launcher.held();
+    let listed = launcher.held();
     drop(astray);
     let removal = launcher.remove(attempt(1));
 
@@ -180,7 +184,7 @@ fn what_no_word_reaches_fails_the_removal_and_is_named() {
         "{failure}"
     );
     assert!(failure.contains("by hand"), "{failure}");
-    assert_eq!(held, Ok(vec![attempt(1)]));
+    assert_eq!(listed, Ok(vec![held(attempt(1), Standing::Runs)]));
     assert_eq!(removal, Ok(()));
 }
 

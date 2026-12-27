@@ -9,9 +9,13 @@ use std::fs::{self, File, Permissions};
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use runner::suite::{self, PoolUnderTest as _, attempt, claim};
-use runner::{Ending, Launcher as _, Process, Program};
+use runner::{Ending, Held, Launcher as _, Process, Program, Standing};
+use serde_json::{Value, json};
+use tracing_subscriber::fmt;
+use wire::flow::{AttemptRef, ReturnedLoss};
 
 use self::pool::{BRIEF, GIVEN, NEVER, OnThisMachine};
 
@@ -51,6 +55,19 @@ fn a_claim_handed_again_is_started_once() {
 fn an_attempt_that_ended_is_held_until_its_removal() {
     suite::an_attempt_that_ended_is_held_until_its_removal(&OnThisMachine::staying(
         "an_attempt_that_ended_is_held_until_its_removal",
+    ));
+}
+
+/// How each attempt stands is told with it.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn how_each_attempt_stands_is_told_with_it() {
+    suite::how_each_attempt_stands_is_told_with_it(&OnThisMachine::staying(
+        "how_each_attempt_stands_is_told_with_it",
     ));
 }
 
@@ -223,14 +240,19 @@ fn what_a_program_starts_as_it_is_ended_is_ended_too() {
     }
 }
 
-/// The launcher says what became of each process that it started, and a launcher made anew says the same.
+/// Returns `attempt`, held, as `standing` says.
+const fn held(attempt: AttemptRef, standing: Standing) -> Held {
+    Held { attempt, standing }
+}
+
+/// The launcher says what became of each process that it started, and how its attempt stands by that, and a launcher made anew says the same.
 ///
 /// Scenario: a program runs; one exits with 0, one with 7, and one with 137, the number that a shell gives to an end by the signal 9; and one is ended by that signal.
 ///
 /// Expected behavior:
 /// - the first runs;
-/// - the next three exited, each with its number;
-/// - the last was ended by the signal 9, and did not exit with 137;
+/// - the next three exited, each with its number: the one with 0 ended, and the other two are lost, crashed;
+/// - the last was ended by the signal 9, and did not exit with 137: it is lost, crashed;
 /// - of an attempt that was never started there is no process.
 #[test]
 fn the_launcher_says_what_became_of_each_process() {
@@ -238,10 +260,15 @@ fn the_launcher_says_what_became_of_each_process() {
         let pool = OnThisMachine::new(&format!("became-{ends}"), ends, NEVER);
         pool.launcher().start(&claim(attempt(1))).unwrap();
         pool.gone(attempt(1));
-        let [one, other] =
-            [pool.launcher(), &pool.made_anew()].map(|launcher| launcher.process(attempt(1)));
+        let [one, other] = [pool.launcher(), &pool.made_anew()].map(|launcher| {
+            let process = launcher.process(attempt(1)).unwrap().unwrap();
+            let [held] = launcher.held().unwrap()[..] else {
+                panic!("the pool holds one attempt");
+            };
+            (process, held.standing)
+        });
         assert_eq!(one, other, "{ends}");
-        one.unwrap()
+        one
     };
     let pool = OnThisMachine::staying("became");
     pool.launcher().start(&claim(attempt(1))).unwrap();
@@ -249,21 +276,28 @@ fn the_launcher_says_what_became_of_each_process() {
 
     let runs = pool.made_anew().process(attempt(1));
 
+    let crashed = Standing::Lost(ReturnedLoss::Crashed);
     assert_eq!(runs, Ok(Some(Process::Runs)));
-    assert_eq!(became("0"), Some(Process::Ended(Ending::Exited(0))));
-    assert_eq!(became("7"), Some(Process::Ended(Ending::Exited(7))));
-    assert_eq!(became("137"), Some(Process::Ended(Ending::Exited(137))));
-    assert_eq!(became("killed"), Some(Process::Ended(Ending::Signalled(9))));
+    let listed = pool.launcher().held();
+    assert_eq!(listed, Ok(vec![held(attempt(1), Standing::Runs)]));
+    for (ends, ending, standing) in [
+        ("0", Ending::Exited(0), Standing::Ended),
+        ("7", Ending::Exited(7), crashed),
+        ("137", Ending::Exited(137), crashed),
+        ("killed", Ending::Signalled(9), crashed),
+    ] {
+        assert_eq!(became(ends), (Process::Ended(ending), standing), "{ends}");
+    }
     assert_eq!(pool.launcher().process(attempt(2)), Ok(None));
 }
 
-/// An attempt whose start was cut short before its program began is not held, and can be started.
+/// An attempt whose start was cut short before its program began is held as one that never started, and can be started.
 ///
 /// Scenario: an attempt's folder stands in the pool's place with all that a start puts there, but that no program ever began in it, as where the runner went between the two; its claim is started.
 ///
 /// Expected behavior:
-/// - before the start, its process never began, and the pool holds nothing;
-/// - after it, the pool holds the attempt, whose program was started once.
+/// - before the start, its process never began, and the pool holds the attempt, lost since it never started;
+/// - after it, the attempt runs, and its program was started once.
 #[test]
 fn an_attempt_whose_start_was_cut_short_is_started_again() {
     let pool = OnThisMachine::staying("cut-short");
@@ -276,9 +310,11 @@ fn an_attempt_whose_start_was_cut_short_is_started_again() {
     let before = (pool.launcher().process(attempt(1)), pool.launcher().held());
     let start = pool.launcher().start(&claim(attempt(1)));
 
-    assert_eq!(before, (Ok(Some(Process::NeverBegan)), Ok(Vec::new())));
+    let never = held(attempt(1), Standing::Lost(ReturnedLoss::NeverStarted));
+    assert_eq!(before, (Ok(Some(Process::NeverBegan)), Ok(vec![never])));
     assert_eq!(start, Ok(()));
-    assert_eq!(pool.launcher().held(), Ok(vec![attempt(1)]));
+    let runs = held(attempt(1), Standing::Runs);
+    assert_eq!(pool.launcher().held(), Ok(vec![runs]));
     assert_eq!(pool.started(attempt(1)), 1);
 }
 
@@ -312,28 +348,69 @@ fn a_program_that_the_machine_will_not_run_fails_the_start() {
     }
 }
 
-/// An attempt whose folder something shut is held still, since its name says which it is.
+/// An attempt whose folder something shut is held still, as one that runs, since its name says which it is, and a person is told of it once.
 ///
-/// Scenario: of two attempts that run, the folder of the first is shut to everyone.
+/// Scenario: of two attempts that ended, the folder of the first is shut to everyone, and the pool is asked twice what it holds; then the folder is open, and it is asked again; then it is shut again, and it is asked twice more.
 ///
 /// Expected behavior:
-/// - what became of the first cannot be told;
-/// - the pool holds the two.
+/// - what became of the first cannot be told while its folder is shut;
+/// - the pool holds the two each time, the first as one that runs while its folder is shut, and as one that ended while it is open;
+/// - each time that the folder was shut, one log line at `error` names the first, and no other line is written.
 #[test]
 fn an_attempt_whose_folder_is_shut_is_held_still() {
-    let pool = OnThisMachine::staying("shut");
+    let pool = OnThisMachine::new("shut", "0", NEVER);
     for card in [1, 2] {
         pool.launcher().start(&claim(attempt(card))).unwrap();
-        pool.settled(attempt(card));
+        pool.gone(attempt(card));
     }
-    fs::set_permissions(pool.folder(attempt(1)), Permissions::from_mode(0o000)).unwrap();
+    let log = pool.place().with_file_name("log");
+    let logger = fmt().json().flatten_event(true);
+    let logger = logger.with_writer(Arc::new(File::create(&log).unwrap()));
+    let modes = [0o000, 0o000, 0o700, 0o000, 0o000];
 
-    let process = pool.launcher().process(attempt(1));
-    let mut held = pool.launcher().held().unwrap();
+    let listed = tracing::subscriber::with_default(logger.finish(), || {
+        modes.map(|mode| {
+            let folder = pool.folder(attempt(1));
+            fs::set_permissions(folder, Permissions::from_mode(mode)).unwrap();
+            let told = pool.launcher().process(attempt(1)).is_ok();
+            (told, in_order(pool.launcher().held().unwrap()))
+        })
+    });
 
-    assert!(process.is_err(), "{process:?}");
-    held.sort_unstable();
-    assert_eq!(held, [attempt(1), attempt(2)]);
+    let expected = modes.map(|mode| {
+        let open = mode == 0o700;
+        let first = if open {
+            Standing::Ended
+        } else {
+            Standing::Runs
+        };
+        let two = [held(attempt(1), first), held(attempt(2), Standing::Ended)];
+        (open, two.to_vec())
+    });
+    assert_eq!(listed, expected);
+    let written = fs::read_to_string(log).unwrap();
+    let lines: Vec<_> = written
+        .lines()
+        .map(|line| {
+            let line = serde_json::from_str::<Value>(line).unwrap();
+            ["level", "event", "card", "turn", "attempt"].map(|field| line[field].clone())
+        })
+        .collect();
+    let card = json!(attempt(1).card);
+    let line = [
+        json!("ERROR"),
+        json!("launcher.read"),
+        card,
+        json!("1"),
+        json!("1"),
+    ];
+    assert_eq!(lines, [line.clone(), line], "{written}");
+}
+
+/// Returns `held`, in the order of its attempts, since a launcher promises none.
+fn in_order(mut held: Vec<Held>) -> Vec<Held> {
+    held.sort_unstable_by_key(|one| one.attempt);
+    held
 }
 
 /// A pool's place that holds what names no attempt is not read as holding none.

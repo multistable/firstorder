@@ -8,7 +8,8 @@
 # began: by the file `begun` in the folder that it works in, and by a line of the queue `begun`.
 #
 # Its second argument says how it ends:
-#   stays     where the tests end it, by its queue `end`, and not when it is asked to
+#   stays     where the tests end it, by its queue `end`, which says `well` or `crashed`, and
+#             not when it is asked to
 #   asked     as soon as it is asked to, once it wrote that down in `asked`
 #   leaves    as `asked`, and leaves a process that is told of no request, and whose output is
 #             its queue `child`
@@ -65,7 +66,9 @@ echo "$name" 1<>"$1/begun"
 case $2 in
     stays | replaces)
         # A request that comes meanwhile ends the reading at most, which then begins again.
-        until read -r _ <&3; do :; done
+        until read -r how <&3; do :; done
+        [ "$how" = well ]
+        exit
         ;;
     asked) until_asked ;;
     leaves)

@@ -11,7 +11,7 @@ use wire::flow::{
     WorkOrder,
 };
 
-use crate::{Launcher, Standing};
+use crate::{Launcher, LauncherFailure, Standing};
 
 /// Something that a clause makes a launcher fail at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -330,16 +330,13 @@ pub fn a_launcher_made_anew_knows_what_the_pool_holds(pool: &impl PoolUnderTest)
     for attempt in four {
         assert_starts(pool, attempt);
     }
-    pool.end(ended);
+    pool.end(ended, End::Well);
 
     let anew = pool.made_anew();
 
-    let held = anew.held().map(|mut held| {
-        held.sort_unstable();
-        held
-    });
     let mut expected = four.to_vec();
     expected.sort_unstable();
+    let held = attempts_held(&anew);
     assert_eq!(held, Ok(expected), "what the new launcher finds");
     for attempt in four {
         let start = anew.start(&claim(attempt));
@@ -367,7 +364,7 @@ pub fn an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed(pool: &im
     for attempt in [runs, ended] {
         assert_starts(pool, attempt);
     }
-    pool.end(ended);
+    pool.end(ended, End::Well);
     pool.fail_at(vec![Fault::Starting(runs), Fault::Starting(ended)]);
 
     for attempt in [runs, ended] {
@@ -494,10 +491,14 @@ fn assert_run(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
 fn assert_holds(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
     let mut expected = attempts.to_vec();
     expected.sort_unstable();
-    let held = pool.launcher().held().map(|held| {
-        let mut held: Vec<_> = held.iter().map(|one| one.attempt).collect();
-        held.sort_unstable();
-        held
-    });
+    let held = attempts_held(pool.launcher());
     assert_eq!(held, Ok(expected), "what the pool holds");
+}
+
+/// Returns each attempt that `launcher` says that its pool holds, in their order, without how it stands.
+fn attempts_held(launcher: &impl Launcher) -> Result<Vec<AttemptRef>, LauncherFailure> {
+    let held = launcher.held()?;
+    let mut held: Vec<_> = held.iter().map(|one| one.attempt).collect();
+    held.sort_unstable();
+    Ok(held)
 }
