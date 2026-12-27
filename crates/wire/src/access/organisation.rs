@@ -26,7 +26,7 @@ pub struct Migrated {
     pub kept: Vec<OrganisationId>,
 }
 
-/// What `org list` answers: the organisations that the database keeps, by ascending id, at most [`Organisations::MOST`] of them.
+/// What `org list` answers: the organisations that the database keeps, by ascending id, at most 100 of them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Organisations {
     /// The organisations, by ascending id.

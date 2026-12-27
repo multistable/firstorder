@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * What `org list` answers: the organisations that the database keeps, by ascending id, at most [`Organisations::MOST`] of them.
+ * What `org list` answers: the organisations that the database keeps, by ascending id, at most 100 of them.
  */
 export interface Organisations {
   /**
