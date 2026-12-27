@@ -411,7 +411,7 @@ pub(crate) fn asks_help(form: &Form, words: &[OsString]) -> bool {
     false
 }
 
-/// Returns why `form` does not take `word`, which opens with `--` and is none of its flags: a flag of the form, the longest that opens the word, in one word with what follows it, whatever parts the two; or a flag that the form lacks, named up to the first character that is no lower-case letter and no `-`, as every flag of the program is written. So no value is said back, but one that nothing, a lower-case letter or `-` joins to a flag that the form lacks, which cannot be told from the flag's name.
+/// Returns why `form` does not take `word`, which opens with `--` and is none of its flags: a flag of the form, the longest that opens the word, in one word with what follows it, whatever parts the two; `--help`, which every form takes alone, in one word with a value; or a flag that the form lacks. A flag that is none of the form's is named up to the first character that is no lower-case letter and no `-`, as every flag of the program is written, so `--helps` is no `--help`. So no value is said back, but one that nothing, a lower-case letter or `-` joins to a flag that the form lacks, which cannot be told from the flag's name.
 fn untaken(form: &Form, word: &str) -> Unread {
     let opening = form.flags.iter().filter(|flag| word.starts_with(flag.name));
     if let Some(flag) = opening.max_by_key(|flag| flag.name.len()) {
@@ -425,6 +425,12 @@ fn untaken(form: &Form, word: &str) -> Unread {
     }
     let ends = |letter: char| !(letter.is_ascii_lowercase() || letter == '-');
     let name = word.split_once(ends).map_or(word, |(name, _)| name);
+    if name == HELP {
+        return Unread::Joined {
+            flag: HELP,
+            alone: true,
+        };
+    }
     let flags = form.flags.iter().map(|flag| flag.name).chain([HELP]);
     Unread::NoSuchFlag {
         given: name.to_owned(),

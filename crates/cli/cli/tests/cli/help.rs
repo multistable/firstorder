@@ -173,3 +173,46 @@ fn a_misspelt_help_finds_it() {
         json!({"flag": "--hlep", "closest": ["--help"]})
     );
 }
+
+/// `--help` joined to a value is refused as given one, and never as a flag that the line does not take: a caller is told to give it alone.
+///
+/// Scenario: `card show --help=keeper` and `card show --help:keeper`, a command's; `card --help=keeper`, a group's; and `--help=keeper`, the program's, are each answered; then `card show --helps`, a longer name.
+///
+/// Expected behavior:
+/// - each of the first four is refused `usage`, exit 2, with `--help` alone in its details; its message says that `--help` is taken alone, its fix says to give it with no value, and nothing holds `keeper`;
+/// - `--helps` is still refused as no flag of `card show`, with `--help` the closest.
+#[test]
+fn help_joined_to_a_value_is_to_be_given_alone() {
+    let server = Answering::new(Vec::new());
+
+    for (line, words) in [
+        ("card show --help=keeper", "card show"),
+        ("card show --help:keeper", "card show"),
+        ("card --help=keeper", "card"),
+        ("--help=keeper", "firstorder"),
+    ] {
+        let (said, exit) = answered(line, &server);
+
+        let error = &said["error"];
+        assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{line}");
+        assert_eq!(
+            error["message"],
+            format!(
+                "This line gives `--help` a value in one word with it, and `{words}` takes it alone."
+            ),
+            "{line}"
+        );
+        assert_eq!(error["details"], json!({"flag": "--help"}), "{line}");
+        assert_eq!(
+            said["fix"],
+            format!("Give `{words}` `--help` alone, with no value."),
+            "{line}"
+        );
+        assert!(!said.to_string().contains("keeper"), "{line}: {said}");
+    }
+    let (longer, _) = answered("card show --helps", &server);
+    assert_eq!(
+        longer["error"]["details"],
+        json!({"flag": "--helps", "closest": ["--help"]})
+    );
+}

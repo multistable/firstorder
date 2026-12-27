@@ -16,14 +16,14 @@ pub(crate) enum Unread {
     Group(String),
     /// The words that should name a command name none: the commands closest to them, best first; none where none is close.
     NoSuchCommand(Vec<&'static str>),
-    /// A word that opens with `--` is none of the form's flags.
+    /// A word that opens with `--` is none of the form's flags, nor `--help`.
     NoSuchFlag {
         /// The word, as given, up to the first character that is no lower-case letter and no `-`: the flag's name, and never a value that such a character joins to it. A value that nothing, a lower-case letter or `-` joins to it cannot be told from the name, and is said back.
         given: String,
         /// The form's flags, and `--help`, that are closest to it, best first; none where none is close.
         closest: Vec<&'static str>,
     },
-    /// A flag of the form is given a value in one word with it, whatever parts the two or nothing, where the form takes its value as the next word, or takes it alone.
+    /// A flag of the form is given a value in one word with it, whatever parts the two or nothing, where the form takes its value as the next word, or takes it alone; or `--help` is, which every form takes alone.
     Joined {
         /// The flag, by its name.
         flag: &'static str,
