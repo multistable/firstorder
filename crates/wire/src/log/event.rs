@@ -8,7 +8,7 @@ use std::num::NonZeroU16;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::{GrantGiven, GrantRevoked};
+use crate::access::{GrantGiven, GrantRevoked, OrgCreated};
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
@@ -142,6 +142,9 @@ pub enum Event {
     /// A card was given another owner.
     #[serde(rename = "card.owner_set")]
     CardOwnerSet(CardOwnerSet),
+    /// An organisation was made, with its first admin.
+    #[serde(rename = "org.created")]
+    OrgCreated(OrgCreated),
 }
 
 impl Event {
@@ -186,6 +189,7 @@ impl Event {
         ("grant.given", NonZeroU16::MIN),
         ("grant.revoked", NonZeroU16::MIN),
         ("card.owner_set", NonZeroU16::MIN),
+        ("org.created", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -242,6 +246,7 @@ impl Event {
             Self::GrantGiven(_) => Self::at::<36>(),
             Self::GrantRevoked(_) => Self::at::<37>(),
             Self::CardOwnerSet(_) => Self::at::<38>(),
+            Self::OrgCreated(_) => Self::at::<39>(),
         }
     }
 
@@ -319,6 +324,7 @@ impl Sample for Event {
         all.extend(GrantGiven::samples().into_iter().map(Self::GrantGiven));
         all.extend(GrantRevoked::samples().into_iter().map(Self::GrantRevoked));
         all.extend(CardOwnerSet::samples().into_iter().map(Self::CardOwnerSet));
+        all.extend(OrgCreated::samples().into_iter().map(Self::OrgCreated));
         all
     }
 }

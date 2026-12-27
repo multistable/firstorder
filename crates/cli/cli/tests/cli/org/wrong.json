@@ -1,0 +1,7 @@
+[
+  { "id": "acme", "admin": "ada@example.com" },
+  { "id": "Acme", "admin": "ada@example.com" },
+  { "id": "beta", "admin": "ada" },
+  { "id": "gamma", "admin": "ada@example.com", "seats": 3 },
+  { "id": "acme", "admin": "alan@example.com" }
+]

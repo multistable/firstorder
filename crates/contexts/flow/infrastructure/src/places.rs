@@ -10,6 +10,22 @@ use crate::columns::{organisation, place};
 use crate::failures::of;
 use crate::steps::fenced;
 
+/// Makes the row of the engine's place in the log of the organisation `org` at 0, which is no place, as the port's `make_place` says; a row that is there already is left as it is.
+///
+/// # Errors
+///
+/// [`Failure::Busy`], [`Failure::Lost`] or [`Failure::Corrupt`] as anywhere.
+pub(crate) async fn make(mut unit: Transaction, org: &str) -> Result<Transaction, Failure> {
+    sqlx::query!(
+        "INSERT INTO places (org, followed) VALUES ($1, 0) ON CONFLICT (org) DO NOTHING",
+        org
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(unit)
+}
+
 /// Returns the engine's place in the log of the organisation `org`, as the port's `place` says, and locks its row until the unit ends. An organisation that has no row stands at 0, which is no place, and has no row to lock: the statement that moves its place makes the row, as [`follow_to`] says.
 ///
 /// # Errors

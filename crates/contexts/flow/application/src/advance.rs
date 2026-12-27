@@ -4,8 +4,9 @@
 use std::num::NonZeroU16;
 
 use board_application::{
-    Act, Card, Decision, Gate as BoardGate, Judging, Read, Store, access, act, begin, finish, gate,
-    in_effect, lines, lock, now, platform_moves_open, read_judging, still_in_force,
+    Act, Card, Decision, Gate as BoardGate, Judging, Locking, Read, Store, access, act, begin,
+    finish, gate, in_effect, lines, lock_if_free, now, platform_moves_open, read_judging,
+    still_in_force,
 };
 use flow_domain::{
     Decided, Gate, LeaseNumber, Looked, Run, Situation, Step, fold, next_read, next_step,
@@ -57,6 +58,8 @@ pub enum Advanced {
     Superseded,
     /// A policy was kept after each of the advance's two reads of the policy in force, before its unit read it as the last kept, so it acted by neither: nothing was kept, and the card stays due as it was, for the next beat.
     Overtaken,
+    /// Another unit holds the card's lock, for which the engine does not wait: nothing was kept, and the card stays due, and failing since, as it was, for a later beat. It is no failure, and the loop tells nobody of it, so no log line says it: a card that is passed over at every beat shows only by its due time, which stands still.
+    PassedOver,
 }
 
 /// Why the program cannot take a step yet.
@@ -68,7 +71,7 @@ pub enum Unable {
     NoHandOn,
 }
 
-/// Advances `card` for the engine whose lease is numbered `lease`, as the platform's actor `platform`, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that `access` keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit that reads that policy as the last kept, the policy and the unit read once more where another was kept between the two, and fenced for that lease, with what the beat read of its pulls, `reading`, it locks the card, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. Where a link of the card is still due a read once those lines are folded, the card has a time for its read, as [`next_read`] says. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it, and the card is due at the time for its read; a wait is due at the earlier of its own time and the time for its read; a retired run is due at no time, whatever its links; and a step that the program cannot take is due at the time for its read. Each is due at no time where it has neither. One step a unit: a move's own line makes the card due again, and the next advance takes the next step. Where a policy was kept again between the second read and its unit, it acts by none, keeps nothing, and answers [`Advanced::Overtaken`]: the card stays due for the next beat.
+/// Advances `card` for the engine whose lease is numbered `lease`, as the platform's actor `platform`, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that `access` keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit that reads that policy as the last kept, the policy and the unit read once more where another was kept between the two, and fenced for that lease, with what the beat read of its pulls, `reading`, it locks the card, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where the program can take it. Where a link of the card is still due a read once those lines are folded, the card has a time for its read, as [`next_read`] says. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it, and the card is due at the time for its read; a wait is due at the earlier of its own time and the time for its read; a retired run is due at no time, whatever its links; and a step that the program cannot take is due at the time for its read. Each is due at no time where it has neither. One step a unit: a move's own line makes the card due again, and the next advance takes the next step. Where a policy was kept again between the second read and its unit, it acts by none, keeps nothing, and answers [`Advanced::Overtaken`]: the card stays due for the next beat. Where another unit holds the card's lock, it waits for none, keeps nothing, and answers [`Advanced::PassedOver`].
 ///
 /// No pool claims a turn while no runner (of a pool) runs, so no card moves into working for `begun`: a step that the program cannot take is left, and answered so.
 ///
@@ -92,7 +95,9 @@ where
     let Some((judging, unit)) = judged(board, access).await.map_err(Failure::Board)? else {
         return Ok(Advanced::Overtaken);
     };
-    let (unit, read) = lock(board, unit, card).await.map_err(Failure::Board)?;
+    let Some((unit, read)) = free(board, unit, card).await.map_err(Failure::Board)? else {
+        return Ok(Advanced::PassedOver);
+    };
     let unit = match flow.fence(unit, lease).await {
         Ok(unit) => unit,
         Err(Flow::Superseded) => return Ok(Advanced::Superseded),
@@ -129,10 +134,7 @@ where
         return left_alone(board, flow, unit, card, Advanced::Unjudged).await;
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
-    let read = due_links(&held, &run)
-        .next()
-        .is_some()
-        .then(|| next_read(looked, at));
+    let read = due_links(&held, &run).next().map(|_| next_read(looked, at));
     let step = next_step(&run, &situation, at);
     let (unit, due, advanced) = match step {
         Step::Move { to, why } => {
@@ -195,6 +197,23 @@ async fn judged<B: Store, A: access::Store>(
         }
     }
     Ok(None)
+}
+
+/// Locks `card` in `unit` where no other unit holds its lock, and returns the unit with what the lock read, none where the board holds no such card. None, the unit dropped, where another unit holds the lock: it waits for no other.
+///
+/// # Errors
+///
+/// The board's store's failure, never one for a lock that another unit holds.
+async fn free<B: Store>(
+    board: &B,
+    unit: B::Unit,
+    card: CardId,
+) -> Result<Option<(B::Unit, Option<Read>)>, board_application::Failure> {
+    Ok(match lock_if_free(board, unit, card).await? {
+        Locking::Locked(unit, read) => Some((unit, Some(read))),
+        Locking::NoCard(unit) => Some((unit, None)),
+        Locking::Elsewhere(_) => None,
+    })
 }
 
 /// Returns what the lock of `card` read, `read`: the card, or the answer of a card that holds a line of a newer program's.

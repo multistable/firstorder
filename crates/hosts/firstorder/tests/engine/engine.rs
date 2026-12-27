@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's use cases, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, and those of an organisation's pools and its pause in `pools`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
+//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, and those of an organisation's pools and its pause in `pools`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
 mod locks;
@@ -19,7 +19,7 @@ use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
 use flow_infrastructure::{PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore};
-use pg::{Bound, TestDatabase, Timeouts};
+use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
@@ -152,7 +152,7 @@ impl Both {
         let (unit, _) = board.now(unit).await.unwrap();
         let (unit, _) = board.append(unit, &lines).await.unwrap();
         board.finish(unit).await.unwrap();
-        lines.iter().map(|line| line.card).collect()
+        lines.iter().filter_map(|line| line.card).collect()
     }
 
     /// Adds a note to `card`, in a unit at `seconds`.
@@ -166,16 +166,23 @@ impl Both {
     /// Writes `lines`, each on a card that the board holds, in a unit at `seconds`.
     async fn written(&self, seconds: u32, lines: &[Line]) {
         let board = self.board(seconds);
-        let mut cards: Vec<CardId> = lines.iter().map(|line| line.card).collect();
+        let mut cards: Vec<CardId> = lines.iter().filter_map(|line| line.card).collect();
         cards.sort_unstable();
         cards.dedup();
-        let mut unit = board.begin().await.unwrap();
-        for card in cards {
-            unit = board.lock(unit, card).await.unwrap().0;
-        }
+        let unit = self.locked(seconds, &cards).await;
         let (unit, _) = board.now(unit).await.unwrap();
         let (unit, _) = board.append(unit, lines).await.unwrap();
         board.finish(unit).await.unwrap();
+    }
+
+    /// Begins a unit at `seconds` that locks `cards`, given in the order of their ids, and returns it: it holds their locks until it is finished.
+    async fn locked(&self, seconds: u32, cards: &[CardId]) -> Transaction {
+        let board = self.board(seconds);
+        let mut unit = board.begin().await.unwrap();
+        for card in cards {
+            unit = board.lock(unit, *card).await.unwrap().0;
+        }
+        unit
     }
 
     /// Returns the cards due by `seconds`, the earliest due first.
@@ -227,7 +234,7 @@ fn creation(n: u32) -> Line {
 /// Returns a line of `event` on `card`, by one actor through a laptop, under the policy 1.
 fn line(card: CardId, event: Event) -> Line {
     Line {
-        card,
+        card: Some(card),
         event,
         actor: ActorId::from_str("00000000-0000-0000-0000-00000000a110").unwrap(),
         via: Via::Laptop,

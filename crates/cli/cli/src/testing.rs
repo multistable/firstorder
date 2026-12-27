@@ -6,14 +6,15 @@ use std::io::BufRead;
 
 use client::{Call, Response, Stop, Transport};
 use serde_json::Value;
+use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
 use wire::board::{CardId, CommandKey, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::Policy;
 use wire::{Code, Problem, Refusal, Saying, Served};
 
 use crate::{
-    AddressRead, Addresses, DevRead, DoctorReplay, Judgements, Keys, Program, Refused, Ruled,
-    Rules, Serve, Serving, run,
+    AddressRead, Addresses, Asked, DevRead, DoctorReplay, Granted, Judgements, Keys, Operate,
+    Program, Refused, Ruled, Rules, Serve, Serving, run,
 };
 
 /// Rules that know no rule.
@@ -127,6 +128,34 @@ impl DoctorReplay for NoReplay {
     }
 }
 
+/// The part of `migrate`, `org create` and `org list` that no test of the command line reaches but those of the three, which give their own, and the census, which runs their examples. Reached, it refuses with `bug`.
+pub struct NoOperate;
+
+impl NoOperate {
+    /// Returns the refusal that each call is given.
+    fn reached() -> Box<Refused> {
+        Refused::new(
+            Code::Bug,
+            "No test of the command line works on a database.",
+            "Work with a stand-in of the tests of `migrate`, `org create` and `org list`.",
+        )
+    }
+}
+
+impl Operate for NoOperate {
+    fn migrate(&self, _: &str, _: Granted<'_>, _: &[Asked]) -> Result<Migrated, Box<Refused>> {
+        Err(Self::reached())
+    }
+
+    fn create(&self, _: &str, _: &Asked) -> Result<OrgCreated, Box<Refused>> {
+        Err(Self::reached())
+    }
+
+    fn list(&self, _: &str, _: Option<&OrganisationId>) -> Result<Organisations, Box<Refused>> {
+        Err(Self::reached())
+    }
+}
+
 /// Returns the words of `line`, parted by spaces, as a caller's shell would hand them to the program: the one way that a test makes a line's words.
 #[must_use]
 pub fn words(line: &str) -> Vec<OsString> {
@@ -175,6 +204,7 @@ pub fn program() -> Program<'static> {
         serve: &NoServer,
         dev_read: &NoDevRead,
         doctor_replay: &NoReplay,
+        operate: &NoOperate,
         transport: &NoCalls,
         keys: &OneKey,
     }

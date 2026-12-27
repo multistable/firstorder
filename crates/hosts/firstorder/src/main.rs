@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod card;
 mod cases;
@@ -7,11 +7,17 @@ mod database;
 mod doctor;
 mod logging;
 mod machine;
+mod org;
 mod policy;
 mod read;
 mod refusals;
 mod serve;
+mod tables;
 
+/// What a logger writes, kept in a test's memory: one file, which every test that reads log lines reaches.
+#[cfg(test)]
+#[path = "../../../utils/pg/tests/shared/captured.rs"]
+mod captured;
 /// A test database's whole address, as the program's own tests give it to the program: one file, which each of them reaches here.
 #[cfg(test)]
 #[path = "../tests/shared/handed.rs"]
@@ -74,6 +80,11 @@ const DOCTOR: doctor::Doctor = doctor::Doctor {
     timeouts: serve::SETTINGS.timeouts,
 };
 
+/// What `migrate`, `org create` and `org list` work on a database with: its connections set as `serve`'s are.
+const OPERATOR: org::Operator = org::Operator {
+    timeouts: serve::SETTINGS.timeouts,
+};
+
 /// Returns the program, its parts made of `database`, `server`, the server's forge and `transport`, which the program's environment fills, and of its own rules, judgements, replay and keys. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
 pub(crate) fn program<'a>(
     database: &'a database::Reader,
@@ -88,6 +99,7 @@ pub(crate) fn program<'a>(
         serve: server,
         dev_read: &server.forge,
         doctor_replay: &DOCTOR,
+        operate: &OPERATOR,
         transport,
         keys: &card::Fresh,
     }

@@ -12,6 +12,11 @@
       "onFail": "error"
     }
   },
+  "scripts": {
+    "gen": "pnpm --dir tools run gen",
+    "boards": "pnpm --dir tools run boards",
+    "draw": "pnpm --dir tools run draw"
+  },
   "devDependencies": {
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
