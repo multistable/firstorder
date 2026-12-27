@@ -19,6 +19,7 @@ mod waits;
 
 pub use apart::{
     a_commands_key_is_its_organisations_alone,
+    a_commands_key_waits_for_its_own_organisations_units_alone,
     a_link_removed_in_one_organisation_stays_in_the_other,
     a_lock_that_does_not_wait_finds_its_organisations_card_alone,
     a_unit_of_another_organisation_is_misused, an_organisations_lines_wait_for_its_own_head_alone,
@@ -34,7 +35,7 @@ pub use follow::{
     a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
     the_cells_side_reads_every_organisations_head,
 };
-pub use given::{board, card, created, created_on, incompressible};
+pub use given::{board, card, created, created_on, incompressible, organisation};
 pub use kept::{
     a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
     a_kept_command_of_a_newer_name_reads_as_unknown,
