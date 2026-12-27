@@ -20,8 +20,8 @@ use crate::checks::tree;
 use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
-use crate::reports::{Report, Told};
-use crate::tool::{Printed, Scratch, inside};
+use crate::reports::{self, Report, Told};
+use crate::tool::{Scratch, inside};
 
 pub(crate) use rendered::write;
 
@@ -76,7 +76,7 @@ pub(crate) fn check(root: &Path, asked: Charts) -> Result<Vec<Finding>, Failure>
     if charts.is_empty() {
         return Ok(Vec::new());
     }
-    let path = pins::path(root)?;
+    let path = pins::path(root, &[])?;
     let helm = || Helm::new(root, path.clone());
     match asked {
         Charts::Lint => lint(root, &helm()?, &charts),
@@ -348,33 +348,11 @@ fn read(
     (program, words): (&str, &[&str]),
     ended: &Output,
 ) -> Result<Vec<Told>, Failure> {
-    let said = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-    let (stdout, stderr) = (said(&ended.stdout), said(&ended.stderr));
-    let last = stdout
-        .lines()
-        .chain(stderr.lines())
-        .rfind(|line| !line.trim().is_empty());
-    let what = format!(
-        "`{program} {}` ended with {}, and named no fault that can be read. Its last line: {}",
-        words.join(" "),
-        ended.status,
-        last.unwrap_or_default()
-    );
-    let printed = Printed {
-        stdout,
-        stderr,
-        unread: Failure::new(
-            program,
-            &what,
-            "run it as the finding says, and correct what stops it",
-        ),
-        code: ended.status.code(),
-    };
-    let told = report.read(root, &printed);
-    if told.is_empty() && !ended.status.success() {
-        return Err(printed.unread);
-    }
-    Ok(told)
+    reports::of(
+        |printed| report.read(root, printed),
+        (program, words),
+        ended,
+    )
 }
 
 /// Returns the finding of what a tool told, under `rule`, with `fix` where it gives none.

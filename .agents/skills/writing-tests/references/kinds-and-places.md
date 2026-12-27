@@ -72,6 +72,6 @@ A census is a test that reads every member of one list and holds each to what ev
 
 ## What runs them
 
-`cargo xtask verify` runs the checks that [`members.toml`](../../../../members.toml) lists. Two of them run the tests of the Rust workspace: `test`, which runs every test, and `examples`, which runs every example of a doc comment. `--fast` leaves out every check that runs tests. A test that fails is a finding named `test`, at the line where it failed.
+`cargo xtask verify` runs the checks that [`members.toml`](../../../../members.toml) lists. Three of them run the tests of the Rust workspace: `test` of the member `crates`, which runs every test but the tool's own of the checks of the Terraform modules; `cases` of the member `terraform`, which runs those; and `examples`, which runs every example of a doc comment. A run that owes the tool's tests runs both `test` and `cases`. `--fast` leaves out every check that runs tests. A test that fails is a finding named `test`, at the line where it failed.
 
 Three more checks read the tests and run none: `rules`, which holds TEST-002, TEST-005, TEST-017 and the skipped test of TEST-016; `clippy`, which holds the lints; and `weakened`, which compares each test with what it was where the change left `main`.

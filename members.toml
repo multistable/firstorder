@@ -110,8 +110,10 @@ limit = 600
 report = "own"
 fix = "Run `cargo xtask programs`, and correct what it says."
 
+# Every test but those of the checks of the Terraform modules, which are the member
+# `terraform`'s to run: they run Terraform and tflint, and no other test does.
 [member.crates.check.test]
-run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter --cargo-message-format json --message-format libtest-json-plus"
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E !(package(=xtask)&test(/(^|::)modules::/)) --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"
 limit = 600
 report = "cargo"
@@ -307,6 +309,46 @@ fix = "Do as `cargo xtask explain {code}` says."
 run = "ast-grep scan --json=stream charts"
 report = "ast-grep"
 fix = "Change the chart as `cargo xtask explain {code}` says."
+
+[member.terraform]
+holds = "The Terraform modules."
+
+# Each module, as the pinned Terraform and tflint hold it, with no cloud and no registry.
+[member.terraform.check.layout]
+run = "xtask modules layout --format json"
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+[member.terraform.check.rules]
+run = "xtask modules rules --format json"
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+[member.terraform.check.lint]
+run = "xtask modules lint --format json"
+report = "own"
+fix = "Change the module as `cargo xtask explain {code}` says."
+
+[member.terraform.check.validate]
+run = "xtask modules validate --format json"
+report = "own"
+fix = "Mend the module as `cargo xtask explain {code}` says."
+
+[member.terraform.check.test]
+run = "xtask modules test --format json"
+kind = "test"
+limit = 300
+report = "own"
+fix = "Do as `cargo xtask explain {code}` says."
+
+# The tool's own tests of these checks, each with a fault planted in a module. Its limit
+# holds the build of the workspace's tests too, and the wait for the builds of the crates.
+[member.terraform.check.cases]
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E package(=xtask)&test(/(^|::)modules::/) --cargo-message-format json --message-format libtest-json-plus"
+kind = "test"
+limit = 1200
+report = "cargo"
+fix = "Do as `cargo xtask explain test` says."
 
 [member.docs]
 holds = "The public prose: what firstorder promises, decides and stands for."

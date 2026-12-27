@@ -8,7 +8,8 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
 use board_application::Failure;
-use flow_processes::Told;
+use flow_application::Failing;
+use flow_processes::{NotAdvanced, Told};
 use landing_application::Failed;
 use serde_json::{Value, json};
 use tracing::Level;
@@ -104,7 +105,7 @@ const CARD: &str = "00000000-0000-0000-0000-000000000001";
 
 /// The engine's log line names a failure by its event and its code, and an organisation and a card each by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
 ///
-/// Scenario: the engine's loop tells that its beat met the board's store lost, that an organisation's portion met it lost, that the advance of a card there met the flow's store busy, and that it stands by.
+/// Scenario: the engine's loop tells that its beat met the board's store lost, that an organisation's portion met it lost, that the advance of a card there met the flow's store busy, whose keeping found the lease another's, and that it stands by.
 ///
 /// Expected behavior:
 /// - the first three are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code; `engine.portion` that `failed` with the organisation's id, as `org`, and the code; and `engine.advance` that `failed` with both ids and the code;
@@ -121,7 +122,7 @@ fn the_engines_line_names_the_failures_code_alone() {
         Told::NotAdvanced {
             organisation: ORG.parse().unwrap(),
             card,
-            failure: flow_application::Failure::Flow(flow_ports::Failure::Busy),
+            why: busy(Ok(Failing::Superseded)),
         },
         Told::StandsBy,
     ];
@@ -135,6 +136,48 @@ fn the_engines_line_names_the_failures_code_alone() {
             engine("engine.beat", None, None, "board_lost"),
             engine("engine.portion", Some(ORG), None, "board_lost"),
             engine("engine.advance", Some(ORG), Some(card), "flow_busy"),
+        ]
+    );
+}
+
+/// Returns that a card was not advanced since the flow's store was busy, and that keeping it answered `kept`.
+fn busy(kept: Result<Failing, flow_application::Failure>) -> NotAdvanced {
+    NotAdvanced {
+        failure: flow_application::Failure::Flow(flow_ports::Failure::Busy),
+        kept,
+    }
+}
+
+/// The engine's log line of a card not advanced says since when the card has failed, as an answer writes a time, or, where that was not kept, the code of the failure to keep it.
+///
+/// Scenario: the engine's loop tells twice that the advance of a card met the flow's store busy: once kept as failing since the start of 2027, and once not kept, since the board's store was lost.
+///
+/// Expected behavior:
+/// - the first is one log line, `engine.advance` that `failed`, with both ids and the code `flow_busy`, and `failing_since`, `2027-01-01T00:00:00Z`;
+/// - the second is that line with no `failing_since`, and `unkept`, `board_lost`, and nothing else.
+#[test]
+fn a_failing_cards_line_says_since_when_or_why_that_was_not_kept() {
+    let card = CardId::from_str(CARD).unwrap();
+    let since = serde_json::from_value(json!("2027-01-01T00:00:00Z")).unwrap();
+    let lost = flow_application::Failure::Board(Failure::Lost);
+    let told = [Ok(Failing::Since(since)), Err(lost)].map(|kept| Told::NotAdvanced {
+        organisation: ORG.parse().unwrap(),
+        card,
+        why: busy(kept),
+    });
+
+    let (_, lines) = written(&told);
+
+    let said = |field: &str, value: &str| {
+        let mut line = engine("engine.advance", Some(ORG), Some(card), "flow_busy");
+        line[field] = json!(value);
+        line
+    };
+    assert_eq!(
+        lines,
+        [
+            said("failing_since", "2027-01-01T00:00:00Z"),
+            said("unkept", "board_lost"),
         ]
     );
 }

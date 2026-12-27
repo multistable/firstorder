@@ -7,14 +7,17 @@ mod deny;
 mod github;
 mod helm;
 mod kubeconform;
+pub(crate) mod terraform;
+pub(crate) mod tflint;
 mod zizmor;
 
 use std::path::Path;
+use std::process::Output;
 
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::finding::Finding;
+use crate::finding::{Failure, Finding};
 use crate::tool::Printed;
 
 /// The form of what a check prints.
@@ -100,6 +103,41 @@ impl Told {
         let why = why.take(3).collect::<Vec<_>>().join(" ");
         Self::new(None, at, &format!("the test `{name}` failed: {why}"), None)
     }
+}
+
+/// Returns what `read` takes of the report of `program`, which a check of this tool ran with `words`, as it `ended`; or its failure, where it ended badly and named nothing that can be read.
+pub(crate) fn of(
+    read: impl FnOnce(&Printed) -> Vec<Told>,
+    (program, words): (&str, &[&str]),
+    ended: &Output,
+) -> Result<Vec<Told>, Failure> {
+    let said = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let (stdout, stderr) = (said(&ended.stdout), said(&ended.stderr));
+    let last = stdout
+        .lines()
+        .chain(stderr.lines())
+        .rfind(|line| !line.trim().is_empty());
+    let what = format!(
+        "`{program} {}` ended with {}, and named no fault that can be read. Its last line: {}",
+        words.join(" "),
+        ended.status,
+        last.unwrap_or_default()
+    );
+    let printed = Printed {
+        stdout,
+        stderr,
+        unread: Failure::new(
+            program,
+            &what,
+            "run it as the finding says, and correct what stops it",
+        ),
+        code: ended.status.code(),
+    };
+    let told = read(&printed);
+    if told.is_empty() && !ended.status.success() {
+        return Err(printed.unread);
+    }
+    Ok(told)
 }
 
 /// Reads `<path>:<line>`, and passes over what follows it.

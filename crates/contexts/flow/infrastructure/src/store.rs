@@ -86,6 +86,26 @@ impl Store for PostgresStore {
         runs::keep(unit, org, card, due).await
     }
 
+    async fn failing_since(
+        &self,
+        unit: Transaction,
+        card: CardId,
+    ) -> Result<(Transaction, Option<Time>), Failure> {
+        let org = self.ours(&unit)?;
+        runs::failing_since(unit, org, card).await
+    }
+
+    async fn keep_failing(
+        &self,
+        unit: Transaction,
+        card: CardId,
+        since: Time,
+        due: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        runs::keep_failing(unit, org, card, since, due).await
+    }
+
     async fn due(&self, at: Time, limit: NonZeroU16) -> Result<Vec<CardId>, Failure> {
         runs::due(&self.database, at, limit).await
     }
