@@ -5,7 +5,7 @@
 //!
 //! A run given crates (`--crates`) runs their tests alone ([`narrowed`]): nextest builds the workspace's tests as ever, and runs those of the crates given, by a filter for each, joined to the filter that the check has, and passes where they hold no test; a run given no crate is refused where a member that it checks runs nextest, so that a list of crates lost on its way never passes as a run. The build stays the workspace's, since cargo unifies the features of the dependencies over the crates that it is asked for, and a build of fewer would build again the dependencies that a build of the workspace kept. Every other check runs as it is, and so does one of nextest whose own filter names its package ([`narrows`]). The names are read against the workspace first, and a name of no crate of it is refused. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
 //!
-//! A run whose tests need a Postgres starts one beside the checks ([`postgres`]). A check that asks for a variable which the caller has not set is left out ([`unasked`]), and a note names it, so that it never passes in silence; such a run is not a whole one, whatever else it ran.
+//! A run whose tests need a Postgres starts one beside the checks ([`postgres`]). A check that asks for a variable is left out where the caller has not set it to `yes` ([`unasked`]), and a note names it, so that it never passes in silence; such a run is not a whole one, whatever else it ran.
 
 mod postgres;
 
@@ -29,6 +29,9 @@ use crate::tool::{self, Printed, Ran};
 
 /// The program of nextest's run, as `members.toml` names it.
 const NEXTEST: &str = "cargo-nextest";
+
+/// The one value by which a caller asks for a check, in the variable that the check's `asks` names.
+const YES: &str = "yes";
 
 /// How many findings are printed in words.
 const SHOWN: usize = 50;
@@ -65,7 +68,7 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     // A member that owes none of these checks is not said to have been checked.
     members.retain(|(_, of)| !owed(of, asked, chosen.as_ref()).is_empty());
     if members.is_empty() {
-        let why = "nothing was checked: `members.toml` lists no check of what was asked for, or `--fast` or a variable that is not set leaves it out";
+        let why = "nothing was checked: `members.toml` lists no check of what was asked for, or `--fast` or a variable that is not `yes` leaves it out";
         return writeln!(err, "xtask: {}", sentence(why)).map(|()| UNJUDGED);
     }
     let names: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
@@ -248,18 +251,18 @@ fn takes(asked: &Verify, kind: Kind) -> bool {
     }
 }
 
-/// Takes out of `members` each check that asks for a variable which is unset, or empty, and returns what to say of each that the run would otherwise have run.
+/// Takes out of `members` each check that asks for a variable which is not [`YES`], and returns what to say of each that the run would otherwise have run.
 fn unasked(members: &mut [(String, Member)], asked: &Verify) -> Vec<String> {
     let mut left_out = Vec::new();
     for (member, of) in members {
         of.check.retain(|(own, check)| {
-            let unset = |asks: &&String| std::env::var_os(asks).is_none_or(|set| set.is_empty());
-            let Some(asks) = check.asks.as_ref().filter(unset) else {
+            let unasked = |asks: &&String| std::env::var_os(asks).is_none_or(|set| set != YES);
+            let Some(asks) = check.asks.as_ref().filter(unasked) else {
                 return true;
             };
             if takes(asked, check.kind) {
                 left_out.push(format!(
-                    "`{member}/{own}` did not run: it asks for `{asks}`, which is not set, and `members.toml` says why; set it to run the check"
+                    "`{member}/{own}` did not run: it asks for `{asks}={YES}`, any other value is as unset, and `members.toml` says why; set it so to run the check"
                 ));
             }
             false

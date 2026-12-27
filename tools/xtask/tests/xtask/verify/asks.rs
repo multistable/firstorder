@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A check that asks for a variable: it runs only where the caller has set it, and a run without it says so.
+//! A check that asks for a variable: it runs only where the caller has set it to `yes`, and any other run says so.
 
 use crate::tree::{Said, Tree};
 
@@ -41,7 +41,7 @@ fix = "x"
 /// Returns the note of a run on the check `check`, which it left out.
 fn note(check: &str) -> String {
     format!(
-        "note: `{check}` did not run: it asks for `{VARIABLE}`, which is not set, and `members.toml` says why; set it to run the check\n"
+        "note: `{check}` did not run: it asks for `{VARIABLE}=yes`, any other value is as unset, and `members.toml` says why; set it so to run the check\n"
     )
 }
 
@@ -62,22 +62,25 @@ fn verified(tree: &Tree, words: &str, with: &[(&str, &str)]) -> (Said, Vec<Strin
     (said, ran)
 }
 
-/// A check that asks for a variable runs where the caller has set it, and with it; where it is unset, or empty, the check does not run, and the run says so each time.
+/// A check that asks for a variable runs where the caller has set it to `yes`, and with it; where it is unset, or holds anything else, the check does not run, and the run says so each time.
 ///
-/// Scenario: two members, each with a check that asks for one variable, and one of them with two that ask for nothing; the members are checked with the variable unset, with it empty, and with it set to `yes`.
+/// Scenario: two members, each with a check that asks for one variable, and one of them with two that ask for nothing; the members are checked with the variable unset, with it empty, with it set to `no`, `0`, `1`, `true`, `YES` and `yes` with a space after it, and with it set to `yes`.
 ///
 /// Expected behavior:
 /// - each run exits 0;
-/// - unset and empty, the two checks that ask for nothing run alone, and a note names each check that did not run, and the variable;
-/// - set, all four run, each with the variable, and no note says that one did not.
+/// - in each case but the last, the two checks that ask for nothing run alone, and a note names each check that did not run, and the variable with the one value that asks;
+/// - in the last, all four run, each with the variable, and no note says that one did not.
 #[test]
-fn a_check_that_asks_for_a_variable_runs_only_where_it_is_set() {
+fn a_check_that_asks_for_a_variable_runs_only_where_it_is_yes() {
     let tree = asking("asks-variable");
 
-    for with in [&[][..], &[(VARIABLE, "")]] {
-        let (said, ran) = verified(&tree, "", with);
+    let others = ["", "no", "0", "1", "true", "YES", "yes "];
+    for other in [None].into_iter().chain(others.map(Some)) {
+        let with: Vec<_> = other.map(|value| (VARIABLE, value)).into_iter().collect();
+        let (said, ran) = verified(&tree, "", &with);
         assert_eq!(said.exit, Some(0), "{}", said.err);
-        assert_eq!(ran, ["lints ", "test "], "{with:?}");
+        let had = other.unwrap_or_default();
+        assert_eq!(ran, [format!("lints {had}"), format!("test {had}")]);
         let notes = note("crates/server") + &note("other/server");
         assert!(said.err.starts_with(&notes), "{}", said.err);
     }

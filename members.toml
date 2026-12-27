@@ -30,7 +30,7 @@
 #   it started are stopped, and the finding shows the last lines that it printed. Each
 #   check of `kind = "test"` has one. A check with no limit runs as long as it takes.
 # - `asks` is the variable that a check asks for, where no machine runs it unasked. Where
-#   the variable is unset, or empty, the check is left out, and the run says so.
+#   the variable is not `yes`, the check is left out, and the run says so.
 # - `report` is the form of what the tool prints: `tools/xtask/src/reports.rs` lists
 #   them, and says what each reads.
 # - `fix` is what to do about a finding for which the tool names no fix. `{code}`
