@@ -56,7 +56,7 @@ fn before_the_key(name: &str) -> Tree {
     tree
 }
 
-/// The step that holds the key asks the model of the code by the base's rules, and of the cases by the change's, only where they are owed and the code was asked; each way to fail is one line, the key goes to perch alone, and perch's parser is given no place to download from.
+/// The step that holds the key asks the model of the code by the base's rules, and of the cases by the change's, only where they are owed and the code was asked; each way to fail is one line, the key is kept in no file, and perch's parser is given no place to download from.
 ///
 /// Scenario: the step runs with an empty key; then with one, where the cases are owed and perch ends well; where they are not owed; where perch exits 1 when it is asked of the code, and where it says then that the call was refused with HTTP 401; and where it exits 2 when it is asked of the cases. Then perch says that the call was refused with HTTP 402, when it exits 1 on the code, and when it exits 1 on the cases.
 ///
