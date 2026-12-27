@@ -161,6 +161,39 @@ pub fn the_list_is_every_attempt_held_or_a_failure(pool: &impl PoolUnderTest) {
     assert_holds(pool, &four);
 }
 
+/// A pool that cannot be read is never taken for one that holds nothing: a launcher starts no second run of an attempt that the pool may hold, and does not say of one that still runs that it is removed.
+///
+/// Card 1's attempt is started. What the pool holds cannot be read, and the attempt's claim is started again; the trait does not say whether that succeeds, and once the pool can be read, it holds the attempt, once, one thing was started for it, and it runs. Then the pool cannot be read again, and the attempt is removed. Where the removal succeeds, nothing of the attempt runs, and once the pool can be read, it holds nothing; where it fails, the pool holds the attempt still.
+///
+/// # Panics
+///
+/// Where the launcher does otherwise, as an assertion fails.
+pub fn a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one(pool: &impl PoolUnderTest) {
+    let held = attempt(1);
+    assert_starts(pool, held);
+
+    pool.fail_at(vec![Fault::Reading]);
+    let _ = pool.launcher().start(&claim(held));
+    pool.fail_at(Vec::new());
+
+    assert_holds(pool, &[held]);
+    assert_eq!(pool.started(held), 1, "times that it was started");
+    assert!(pool.runs(held), "it runs");
+
+    pool.fail_at(vec![Fault::Reading]);
+    let removal = pool.launcher().remove(held);
+    let still_runs = pool.runs(held);
+    pool.fail_at(Vec::new());
+
+    match removal {
+        Ok(()) => {
+            assert!(!still_runs, "nothing of an attempt said to be removed runs");
+            assert_holds(pool, &[]);
+        }
+        Err(_) => assert_holds(pool, &[held]),
+    }
+}
+
 /// A removal takes its attempt off the list and leaves the others on it, and an attempt that the pool does not hold is removed already.
 ///
 /// Four attempts are started, of which each after the first differs from the first in one alone of its card, its turn and its number; the first is removed twice, and card 3's, which was never started, once. Each removal succeeds, and after each the pool holds the other three alone, and each of them runs.

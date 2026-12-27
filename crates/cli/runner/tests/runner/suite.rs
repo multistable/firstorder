@@ -107,6 +107,17 @@ fn the_list_is_every_attempt_held_or_a_failure() {
     suite::the_list_is_every_attempt_held_or_a_failure(&InMemory::default());
 }
 
+/// A pool that cannot be read is never taken for one that holds nothing.
+///
+/// Scenario: the suite's clause of that name, on the launcher in memory.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one() {
+    suite::a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one(&InMemory::default());
+}
+
 /// A removal takes its attempt off the list, and an attempt that is not held is removed already.
 ///
 /// Scenario: the suite's clause of that name, on the launcher in memory.
