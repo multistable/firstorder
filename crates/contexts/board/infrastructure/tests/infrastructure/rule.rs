@@ -129,19 +129,6 @@ const THE_ENGINES: [&str; 10] = [
     "attempt.started",
 ];
 
-/// Every grant that the catalogue holds on a table of the schema `public`, or on one of its columns, to anyone but the table's owner: its grantee, `PUBLIC` where it is every role, the table, followed by `.` and the column for a column's, and the privilege, in that order.
-const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::text, a.privilege_type
-    FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(c.relacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    UNION ALL
-    SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname || '.' || t.attname, a.privilege_type
-    FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid
-    JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(t.attacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    ORDER BY 1, 2, 3";
-
 /// A row of `acme` in each of the board's tables, kept by hand as the migrations' database role: its board `main`, its card 1 on it, a line on the card, its head, a receipt, a link, a policy and an arrival with its number.
 const ACME: &str = "INSERT INTO arrivals (org, number) VALUES ('acme', 1);
     INSERT INTO inbox (org, number, kind, key, body) VALUES ('acme', 1, 'claimed', 'k', '{}');
@@ -207,12 +194,7 @@ async fn the_tables_keep_each_organisations_rows_apart_and_the_platform_alone_re
 #[tokio::test]
 async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     let empty = Empty::create().await.unwrap();
-    let mut reading = empty.database().begin().await.unwrap();
-    let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap();
-    drop(reading);
+    let grants = TestDatabase::grants(empty.database()).await.unwrap();
     empty.remove().await.unwrap();
     let granted: Vec<(String, String, String)> = GRANTED
         .iter()
@@ -263,7 +245,7 @@ async fn a_row_is_reached_in_its_organisations_transactions_alone() {
             .execute(in_beta.connection())
             .await
             .unwrap_err();
-        refused.push(code(&kept));
+        refused.push(TestDatabase::code(&Postgres::of(&kept)));
     }
     empty.remove().await.unwrap();
 
@@ -298,10 +280,7 @@ async fn a_row_is_reached_in_its_organisations_transactions_alone() {
             vec!["acme".to_owned(), "beta".to_owned(), "local".to_owned()]
         )
     );
-    assert_eq!(
-        refused,
-        [Some("42501".to_owned()), Some("42501".to_owned())]
-    );
+    assert_eq!(refused, ["42501", "42501"]);
 }
 
 /// The callers' database role keeps a line of a kind of the board's own commands, or a grant's two, alone: a line of a kind that only the engine writes, or of a kind that the program does not know, is refused it by the row rule; the platform's keeps a line of every kind.
@@ -340,7 +319,8 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
             match kept {
                 Ok(_) => unit.finish().await.unwrap(),
                 Err(error) => {
-                    assert_eq!(code(&error).as_deref(), Some("42501"), "{role} {kind}");
+                    let code = TestDatabase::code(&Postgres::of(&error));
+                    assert_eq!(code, "42501", "{role} {kind}");
                     refused.entry(role).or_default().push(kind);
                 }
             }
@@ -487,13 +467,6 @@ pub(crate) async fn refusal(bound: Bound, statement: String) -> Option<String> {
     let ran = sqlx::query(AssertSqlSafe(statement))
         .execute(unit.connection())
         .await;
-    ran.err().and_then(|error| code(&error))
-}
-
-/// Returns the code that Postgres gave `error`, where it gave one. The tests of the cell's side take it too.
-pub(crate) fn code(error: &sqlx::Error) -> Option<String> {
-    error
-        .as_database_error()
-        .and_then(sqlx::error::DatabaseError::code)
-        .map(std::borrow::Cow::into_owned)
+    ran.err()
+        .map(|error| TestDatabase::code(&Postgres::of(&error)))
 }

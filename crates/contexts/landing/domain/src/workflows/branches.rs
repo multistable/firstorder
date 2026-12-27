@@ -8,7 +8,7 @@ use std::str::Chars;
 
 use wire::landing::BranchName;
 
-/// Which branches a workflow that pushes start names, so that a push to one of them starts it. It answers by the branches alone: the files that a push changes, by which a workflow may narrow its starts further, are not read.
+/// Which branches a workflow that pushes start names, so that a push to one of them starts it. It answers by the branches alone: the files that a push changes, by which a workflow may narrow its starts further, are a [`super::FileFilter`]'s.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BranchFilter {
     /// It names no branch and no tag, and so a push to any branch starts it.
@@ -27,8 +27,8 @@ pub enum BranchFilter {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BranchPattern(String);
 
-/// Whether a push to a branch starts a workflow.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whether a push to a branch starts a workflow. In the order in which one answer gives way to another: of several starts of one workflow, the greatest of their answers is the workflow's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reach {
     /// It does not.
     NotReached,
@@ -84,7 +84,7 @@ struct Judged {
 
 /// Returns each of `patterns` judged for `branch`, none where one of them cannot be.
 fn judged(patterns: &[BranchPattern], branch: &BranchName) -> Option<Vec<Judged>> {
-    let name: Vec<char> = branch.as_str().chars().collect();
+    let name: Vec<Cased> = branch.as_str().chars().map(Cased::of).collect();
     patterns
         .iter()
         .map(|pattern| pattern.judged(&name))
@@ -96,7 +96,7 @@ fn judged(patterns: &[BranchPattern], branch: &BranchName) -> Option<Vec<Judged>
 enum Reading {
     /// `**/` stands for any number of letters and a `/`, and a letter for itself alone.
     Narrow,
-    /// `**/` stands for nothing too, and a letter for itself in either case.
+    /// `**/` stands for nothing too, and a letter for each letter that is the same but for its case.
     Wide,
 }
 
@@ -107,14 +107,8 @@ impl BranchPattern {
         (!text.is_empty()).then(|| Self(text.to_owned()))
     }
 
-    /// Returns the pattern as it is written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
     /// Returns the pattern judged for the branch `name`, none where it cannot be read, or where its two readings disagree on that branch.
-    fn judged(&self, name: &[char]) -> Option<Judged> {
+    fn judged(&self, name: &[Cased]) -> Option<Judged> {
         let (negates, text) = match self.0.strip_prefix('!') {
             Some(rest) => (true, rest),
             None => (false, self.0.as_str()),
@@ -148,11 +142,37 @@ enum Piece {
     Folders,
 }
 
+/// A letter, with the letters that may be the same but for their case.
+#[derive(Clone)]
+struct Cased {
+    /// The letter as it is written.
+    letter: char,
+    /// The letter, its lower and its upper case, the cases of those, and so on until there is no other. A case may be more than one character, as the upper case of `ß` is, and then each of them counts.
+    forms: Vec<char>,
+}
+
+impl Cased {
+    /// Returns `letter` with its forms.
+    fn of(letter: char) -> Self {
+        let mut forms = vec![letter];
+        let mut next = 0;
+        while let Some(form) = forms.get(next).copied() {
+            for case in form.to_lowercase().chain(form.to_uppercase()) {
+                if !forms.contains(&case) {
+                    forms.push(case);
+                }
+            }
+            next += 1;
+        }
+        Self { letter, forms }
+    }
+}
+
 /// What a piece takes for one letter.
 #[derive(Clone)]
 enum Letter {
     /// This letter.
-    Is(char),
+    Is(Cased),
     /// Any letter but `/`.
     NotSlash,
     /// Any letter.
@@ -162,48 +182,40 @@ enum Letter {
 }
 
 impl Letter {
-    /// Returns whether this takes `letter`, read by `reading`.
-    fn takes(&self, letter: char, reading: Reading) -> bool {
-        let one = |letter: char| match self {
-            Self::Is(own) => *own == letter,
-            Self::NotSlash => letter != '/',
-            Self::Any => true,
-            Self::Among(ranges) => ranges
-                .iter()
-                .any(|(first, last)| (*first..=*last).contains(&letter)),
-        };
-        match reading {
-            Reading::Narrow => one(letter),
-            Reading::Wide => match self {
-                Self::Is(own) => same_but_for_case(*own, letter),
-                Self::NotSlash | Self::Any | Self::Among(_) => {
-                    one(letter) || letter.to_lowercase().any(one) || letter.to_uppercase().any(one)
-                }
-            },
+    /// Returns whether this takes `letter`, read by `reading`. Read widely, a letter is the same as another where a form of the one is a form of the other, whichever of them is the pattern's. Brackets hold letters and digits of ASCII alone, and a letter that has one case of such a letter among its forms has the other too, so they take each letter that has a form in them.
+    fn takes(&self, letter: &Cased, reading: Reading) -> bool {
+        match (self, reading) {
+            (Self::Is(own), Reading::Narrow) => own.letter == letter.letter,
+            (Self::Is(own), Reading::Wide) => {
+                own.forms.iter().any(|form| letter.forms.contains(form))
+            }
+            (Self::NotSlash, _) => letter.letter != '/',
+            (Self::Any, _) => true,
+            (Self::Among(ranges), Reading::Narrow) => among(ranges, letter.letter),
+            (Self::Among(ranges), Reading::Wide) => {
+                letter.forms.iter().any(|form| among(ranges, *form))
+            }
         }
     }
 }
 
-/// Returns whether `left` and `right` may be one letter but for its case, whichever of them is the pattern's: the letter itself, its lower case and its upper case hold a character that those of the other hold. A case may be more than one character, as the upper case of `ß` is, and then each of them counts.
-fn same_but_for_case(left: char, right: char) -> bool {
-    let forms = |letter: char| {
-        std::iter::once(letter)
-            .chain(letter.to_lowercase())
-            .chain(letter.to_uppercase())
-    };
-    forms(left).any(|form| forms(right).any(|other| form == other))
+/// Returns whether one of `ranges` holds `letter`.
+fn among(ranges: &[(char, char)], letter: char) -> bool {
+    ranges
+        .iter()
+        .any(|(first, last)| (*first..=*last).contains(&letter))
 }
 
 impl Piece {
     /// Returns the places of `name` at which a match may stand after this piece, where it may stand at `reached` before it. A place is one of the ends of the name's letters, the first of them before any. The whole name is read once for each piece, so that no pattern makes the work grow faster than its own length times the name's.
-    fn after(&self, reached: &[bool], name: &[char], reading: Reading) -> Vec<bool> {
+    fn after(&self, reached: &[bool], name: &[Cased], reading: Reading) -> Vec<bool> {
         match self {
             Self::One(letter) => one(letter, reached, name, reading),
             Self::Maybe(letter) => either(reached, &one(letter, reached, name, reading)),
             Self::Many(letter) => many(letter, reached, name, reading),
             Self::Folders => {
                 let inside = many(&Letter::Any, reached, name, reading);
-                let below = one(&Letter::Is('/'), &inside, name, reading);
+                let below = one(&Letter::Is(Cased::of('/')), &inside, name, reading);
                 match reading {
                     Reading::Narrow => below,
                     Reading::Wide => either(reached, &below),
@@ -214,22 +226,22 @@ impl Piece {
 }
 
 /// Returns the places after one letter that `letter` takes.
-fn one(letter: &Letter, reached: &[bool], name: &[char], reading: Reading) -> Vec<bool> {
+fn one(letter: &Letter, reached: &[bool], name: &[Cased], reading: Reading) -> Vec<bool> {
     let taken = reached
         .iter()
         .zip(name)
-        .map(|(here, next)| *here && letter.takes(*next, reading));
+        .map(|(here, next)| *here && letter.takes(next, reading));
     std::iter::once(false).chain(taken).collect()
 }
 
 /// Returns the places after any number of letters that `letter` takes.
-fn many(letter: &Letter, reached: &[bool], name: &[char], reading: Reading) -> Vec<bool> {
+fn many(letter: &Letter, reached: &[bool], name: &[Cased], reading: Reading) -> Vec<bool> {
     let before = std::iter::once(None).chain(name.iter().map(Some));
     reached
         .iter()
         .zip(before)
         .scan(false, |inside, (here, before)| {
-            let goes_on = *inside && before.is_some_and(|last| letter.takes(*last, reading));
+            let goes_on = *inside && before.is_some_and(|last| letter.takes(last, reading));
             *inside = *here || goes_on;
             Some(*inside)
         })
@@ -274,8 +286,10 @@ fn pieces(text: &str) -> Option<Vec<Piece>> {
             }
             '?' | '+' | ']' => return None,
             '[' => Letter::Among(bracket(&mut letters)?),
-            '\\' => Letter::Is(letters.next().filter(|next| SPECIAL.contains(next))?),
-            plain => Letter::Is(plain),
+            '\\' => Letter::Is(Cased::of(
+                letters.next().filter(|next| SPECIAL.contains(next))?,
+            )),
+            plain => Letter::Is(Cased::of(plain)),
         };
         match letters.next_if(|next| ['?', '+'].contains(next)) {
             Some('?') => pieces.push(Piece::Maybe(one)),

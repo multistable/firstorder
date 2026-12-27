@@ -4,11 +4,11 @@
 use access_ports::suite::{self, Stores, actor, at, at_board, members};
 use access_ports::{Failure, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
-use pg::Database;
+use pg::{Database, Failure as Postgres, TestDatabase};
 use sqlx::AssertSqlSafe;
 use wire::access::GrantId;
 
-use crate::apart::{code, id};
+use crate::apart::id;
 
 /// A member's grants are those kept for them and not revoked, in the order that they were given in.
 ///
@@ -231,7 +231,7 @@ async fn refused(database: &Database, statement: &str) -> Option<String> {
         .execute(asking.connection())
         .await
         .err()?;
-    code(&error)
+    Some(TestDatabase::code(&Postgres::of(&error)))
 }
 
 /// A grant's row says who gave it and when, and its revocation's who revoked it and when, each at its unit's time.
@@ -323,7 +323,7 @@ async fn a_grants_and_a_revocations_rows_are_reached_in_their_organisations_tran
             .execute(writing.connection())
             .await
             .unwrap_err();
-        met.push(code(&error));
+        met.push(TestDatabase::code(&Postgres::of(&error)));
     }
     empty.remove().await.unwrap();
 
@@ -335,7 +335,7 @@ async fn a_grants_and_a_revocations_rows_are_reached_in_their_organisations_tran
             vec![],
         ]
     );
-    assert_eq!(met, [Some("42501".to_owned()), Some("42501".to_owned())]);
+    assert_eq!(met, ["42501", "42501"]);
 }
 
 /// Neither of access's database roles changes a grant or a revocation, and the platform's reaches neither table.
