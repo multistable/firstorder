@@ -61,7 +61,7 @@ fn the_repositories_file_may_be_absent_and_then_names_no_repository() {
 /// - the message counts the problems and says the first.
 #[test]
 fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
-    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml` and `limits.toml`.";
+    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`.";
 
     let (message, problems) = refused(&files(
         &[("README.md", "# Read me"), ("kinds.toml", "")],
@@ -84,16 +84,16 @@ fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
 
 /// A text that is no TOML of its file's shape is a problem at the line and the column where its reading stopped, the column counted in characters.
 ///
-/// Scenario: the board's prefix is written in small letters on the file's fourth line; the working week's `zone` is misspelt `timezone` on the people file's 22nd line; and the tags file is one line whose tag's misspelt key stands after a character of two bytes.
+/// Scenario: the board's prefix is written in small letters on the file's fourth line; a person's `slack` is misspelt `chat` on the people file's 12th line; and the tags file is one line whose tag's misspelt key stands after a character of two bytes.
 ///
 /// Expected behavior:
 /// - the board file's problem is the prefix's value, at line 4, column 10, with the sentence that says what a prefix is;
-/// - the people file's problem is the misspelt key, at line 22, column 1, with the TOML reader's sentence, which names the key and the two that are known;
+/// - the people file's problem is the misspelt key, at line 12, column 1, with the TOML reader's sentence, which names the key and the six that are known;
 /// - the tags file's problem is the misspelt key, at line 1, column 24.
 #[test]
 fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
     let boards = BOARDS.replace("prefix = \"FO\"", "prefix = \"fo\"");
-    let people = PEOPLE.replace("zone", "timezone");
+    let people = PEOPLE.replace("slack", "chat");
     let tags = "tag.t = { means = \"é\", grop = \"g\" }\n";
 
     let (_, problems) = refused(&files(
@@ -109,7 +109,7 @@ fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
         problems,
         json!([
             {"file": "board.toml", "location": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
-            {"file": "people.toml", "location": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
+            {"file": "people.toml", "location": "text", "line": 12, "column": 1, "message": "Unknown field `chat`, expected one of `email`, `name`, `role`, `github`, `slack`, `linear`."},
             {"file": "tags.toml", "location": "text", "line": 1, "column": 24, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
         ])
     );
@@ -124,7 +124,7 @@ fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
 /// - the message counts the two problems and says the first.
 #[test]
 fn each_name_of_no_file_beside_three_that_read_is_a_problem() {
-    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml` and `limits.toml`.";
+    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`.";
 
     let (message, problems) = refused(&files(
         &[("README.md", "# Read me"), ("kinds.toml", "")],
@@ -148,13 +148,13 @@ fn each_name_of_no_file_beside_three_that_read_is_a_problem() {
 
 /// Each file that is wrong is said, whichever file reads.
 ///
-/// Scenario: the board file reads, the people file's `zone` is misspelt `timezone`, and the tags file's tag has a key that no tag has.
+/// Scenario: the board file reads, a person's `slack` in the people file is misspelt `chat`, and the tags file's tag has a key that no tag has.
 ///
 /// Expected behavior:
 /// - the problems are the people file's and then the tags file's, each at its line and column.
 #[test]
 fn each_wrong_file_is_said_whichever_file_reads() {
-    let people = PEOPLE.replace("zone", "timezone");
+    let people = PEOPLE.replace("slack", "chat");
     let tags = "[tag.t]\nmeans = \"m\"\ngrop = \"g\"\n";
 
     let (_, problems) = refused(&files(
@@ -165,7 +165,7 @@ fn each_wrong_file_is_said_whichever_file_reads() {
     assert_eq!(
         problems,
         json!([
-            {"file": "people.toml", "location": "text", "line": 22, "column": 1, "message": "Unknown field `timezone`, expected `days` or `zone`."},
+            {"file": "people.toml", "location": "text", "line": 12, "column": 1, "message": "Unknown field `chat`, expected one of `email`, `name`, `role`, `github`, `slack`, `linear`."},
             {"file": "tags.toml", "location": "text", "line": 3, "column": 1, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
         ])
     );
@@ -173,10 +173,10 @@ fn each_wrong_file_is_said_whichever_file_reads() {
 
 /// The reading's problems come in the order of the policy files, and then each name that is no policy file, in the order of the names, whatever the names.
 ///
-/// Scenario: the board's prefix is written in small letters, the tags file's tag has a key that no tag has, the repositories file's `merge` is `rebase`, and the limits file writes the least that a turn may start with as nothing, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
+/// Scenario: the board's prefix is written in small letters, the tags file's tag has a key that no tag has, the repositories file's `merge` is `rebase`, the limits file writes the least that a turn may start with as nothing, and the settings file gives no working day, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
 ///
 /// Expected behavior:
-/// - the problems are the board file's, the tags file's, the repositories file's, the limits file's, `README.md` and `a.toml`, in that order.
+/// - the problems are the board file's, the tags file's, the repositories file's, the limits file's, the settings file's, `README.md` and `a.toml`, in that order.
 #[test]
 fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
     let boards = BOARDS.replace("prefix = \"FO\"", "prefix = \"fo\"");
@@ -189,6 +189,7 @@ fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
             ("tags.toml", tags),
             ("repositories.toml", &repositories),
             ("limits.toml", "[turn]\nleast_dollars = 0\n"),
+            ("settings.toml", "working_days = []\n"),
             ("a.toml", ""),
             ("README.md", "# Read me"),
         ],
@@ -207,6 +208,7 @@ fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
             "tags.toml",
             "repositories.toml",
             "limits.toml",
+            "settings.toml",
             "README.md",
             "a.toml"
         ]
@@ -293,7 +295,7 @@ fn the_reading_judges_nothing_across_entries() {
 /// Scenario: each file that the policy reads is asked its name, and is written.
 ///
 /// Expected behavior:
-/// - the files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml` and `limits.toml`, in that order, and each is written as its name.
+/// - the files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`, in that order, and each is written as its name.
 #[test]
 fn each_file_of_the_policy_is_read_under_its_name() {
     let named: Vec<(&str, Value)> = PolicyFile::ALL
@@ -306,6 +308,7 @@ fn each_file_of_the_policy_is_read_under_its_name() {
                 PolicyFile::Tags => "tags.toml",
                 PolicyFile::Repositories => "repositories.toml",
                 PolicyFile::Limits => "limits.toml",
+                PolicyFile::Settings => "settings.toml",
             };
             assert_eq!(file.name(), expected);
             (expected, serde_json::to_value(file).unwrap())
@@ -320,6 +323,7 @@ fn each_file_of_the_policy_is_read_under_its_name() {
             ("tags.toml", json!("tags.toml")),
             ("repositories.toml", json!("repositories.toml")),
             ("limits.toml", json!("limits.toml")),
+            ("settings.toml", json!("settings.toml")),
         ]
     );
 }
