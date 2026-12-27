@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What signals do to an attempt on a machine: that nothing which the runner does with its own reaches the attempt.
+//! What signals do to an attempt on a machine: that nothing which the runner does with its own reaches the attempt, and that an end by any of them is known.
 //!
 //! A program ignores from its first moment what it was started to ignore, and no safe call has a program ignore a signal later. So a test of a runner that ignores one runs twice: once as the test runner starts it, and once as it starts itself again by `stand-in/deaf`, the same test alone, in a process that ignores the signal, where it does what it says.
 
@@ -59,6 +59,31 @@ fn an_attempt_of_a_runner_that_ignores_the_ends_of_its_children_is_read_as_ended
     assert_eq!(own.is_err(), cfg!(target_os = "linux"), "{own:?}");
     assert_eq!(process, Ok(Some(Process::Ended(Ending::Exited(0)))));
     assert_eq!(listed, Ok(vec![held(attempt(1), Standing::Ended)]));
+}
+
+/// The signal that ended an attempt's program is known, whether it has a name or none.
+///
+/// Scenario: attempts whose programs end themselves by the signals 1, 14 and 15, each in a pool of its own; and on Linux, which alone has signals without a name, by two of those, 34 and 64.
+///
+/// Expected behavior:
+/// - each program is said to have been ended by the signal of that number.
+#[test]
+fn an_end_by_any_signal_is_known_by_its_number() {
+    let mut signals = vec![1, 14, 15];
+    if cfg!(target_os = "linux") {
+        signals.extend([34, 64]);
+    }
+    for signal in signals {
+        let ends = format!("signal-{signal}");
+        let pool = OnThisMachine::new(&ends, &ends, NEVER);
+        pool.launcher().start(&claim(attempt(1))).unwrap();
+        pool.gone(attempt(1));
+
+        let process = pool.launcher().process(attempt(1));
+
+        let ended = Process::Ended(Ending::Signalled(signal));
+        assert_eq!(process, Ok(Some(ended)), "signal {signal}");
+    }
 }
 
 /// Starts an attempt in the pool of the test `test`, whose program ends once it is asked to, removes it, and asserts that the program was asked, and that the removal succeeds, which waits an hour before it ends a program that does not hear.

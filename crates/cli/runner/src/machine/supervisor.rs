@@ -205,7 +205,7 @@ fn hear(words: &File, group: Pid, over: &AtomicBool) {
 
 /// Returns once the program that leads the group ended, and leaves it to be collected, so that its number, which is its group's, stays its own.
 ///
-/// Where the machine cannot tell of that end, it returns at once, and the program is ended with its group: later, no signal could be sent to it with certainty.
+/// Where the machine cannot tell of that end, it returns at once, and the program is ended with its group: later, no signal could be sent to it with certainty. An end by a signal that the library has no name for is told as an error, once it came.
 #[cfg(target_os = "linux")]
 fn await_end(leader: Pid) {
     use nix::sys::wait::{Id, WaitPidFlag, waitid};
@@ -248,9 +248,15 @@ fn until_nobody(group: Pid, signal: Option<Signal>, looks: u8) {
     }
 }
 
-/// Collects `program`, which ended or is about to, and returns how it ended, or nothing where the machine says it in no word that is known here, as by a signal that has a number and no name.
+/// Collects `program`, which ended or is about to, and returns how it ended, or nothing where the machine does not say it.
 fn collected(program: Pid) -> Option<Ending> {
-    let status = collect(program).ok()?;
+    // Before it is collected, after which the machine keeps nothing of it.
+    let kept = kept_signal(program);
+    let status = match collect(program) {
+        // The library has a name for each signal that it says, and none for a real-time one of Linux: where such a one ended the program, it collects the program and says only this.
+        Err(Errno::EINVAL) => return kept.map(Ending::Signalled),
+        status => status.ok()?,
+    };
     if let nix::sys::wait::WaitStatus::Exited(_, code) = status {
         return u8::try_from(code).ok().map(Ending::Exited);
     }
@@ -258,4 +264,16 @@ fn collected(program: Pid) -> Option<Ending> {
         return None;
     };
     u8::try_from(signal as i32).ok().map(Ending::Signalled)
+}
+
+/// Returns the number of the signal that ended `program`, as Linux keeps it in the file `stat` of a process that was not collected, or nothing where no signal ended it, or where the machine keeps no such file, as macOS, which has no signal without a name.
+fn kept_signal(program: Pid) -> Option<u8> {
+    let kept = fs::read(format!("/proc/{program}/stat")).ok()?;
+    let kept = String::from_utf8_lossy(&kept);
+    // The second field is the file's name in brackets, with any byte in it, so the fields are counted from its end: the 52nd is how the process ended, as a wait says it, whose low seven bits are the signal.
+    let (_, fields) = kept.rsplit_once(')')?;
+    let ended: u32 = fields.split_ascii_whitespace().nth(49)?.parse().ok()?;
+    u8::try_from(ended & 0x7f)
+        .ok()
+        .filter(|signal| *signal != 0)
 }

@@ -20,6 +20,7 @@
 #   unheard   with 0, at once, and takes the words of its attempt away
 #   links     with 0, at once, and leaves a link to `victim` where its supervisor writes next
 #   killed    by a signal, at once
+#   signal-N  by the signal of the number N, at once, whether it has a name or none
 #   a number  with that status, at once
 #
 # It ends its own group after a minute, so that a test that is ended at its limit leaves
@@ -86,5 +87,6 @@ case $2 in
         ;;
     unheard | links) ;;
     killed) kill -KILL $$ ;;
+    signal-*) kill "-${2#signal-}" $$ ;;
     *) exit "$2" ;;
 esac
