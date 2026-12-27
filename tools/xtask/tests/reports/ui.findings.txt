@@ -1,0 +1,5 @@
+[ui/stale] ui/design-system/canvas/kit/tokens.css:1: The file is not what its sources write. — fix: Run `pnpm --dir ui run gen`, and commit what it writes.
+[ui/board-colour] ui/design-system/canvases/additions/01a-tile-states.dc.html:18: `color` is a colour of the board's own, #c0ffee. — fix: Take the colour from a design token, as `var(--…)`.
+[ui/stale] ui/design-system/canvases/additions/02-columns.dc.html:1: The file is not what the canvas's sources draw. — fix: Run `pnpm --dir ui run draw`, and commit what it writes.
+[ui/board-addition] ui/design-system/canvases/additions/08-sending.dc.html:39: The part `k-sent--confirmed` is an addition, and no post-it names it. — fix: Name the class in a post-it headed "Addition to the system".
+[ui/board-size] ui/design-system/canvases/one, two/01-one.dc.html:4: `13.5px` is not on the type scale. — fix: Take a size of the type scale, written as `ui/design-system/foundations/tokens.json` writes it, such as `12px`.

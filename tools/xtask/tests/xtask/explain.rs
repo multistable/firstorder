@@ -14,7 +14,7 @@ mod judged;
 
 /// `explain` prints a rule of ours as a finding of it, points to a tool's own page for a tool's rule, and refuses one that nothing names.
 ///
-/// Scenario: one of ours by its id, the same by the lint that holds it, a lint of clippy's that no rule of ours is held by, the finding of ruff's formatter, ruff's name and ty's of code that does not parse, a rule of ty's, no rule at all, and a word that is no rule.
+/// Scenario: one of ours by its id, the same by the lint that holds it, a lint of clippy's that no rule of ours is held by, the finding of ruff's formatter, ruff's name and ty's of code that does not parse, a rule of ty's, a word of the design system's programs, no rule at all, and a word that is no rule.
 ///
 /// Expected behavior:
 /// - ours prints the rule, why, its planted fault and what to do, at the first file that holds it; asked by the lint, it prints the lint's page too;
@@ -22,6 +22,7 @@ mod judged;
 /// - the formatter's names the commands that lay out every file of its two checks, which take no path of a finding, since that is from the root and theirs from `python/`;
 /// - code that does not parse is pointed to its own message, and not to a rule of ruff's or ty's, which have none of it;
 /// - a rule of ty's prints the command by which ty explains it;
+/// - a word of the design system's programs says what each such word is of, and where the design rule of a board's stands;
 /// - one with a gap says what it does not see;
 /// - no rule lists ours, each as the command that explains it;
 /// - the word exits 2, with what to give.
@@ -59,6 +60,8 @@ fn a_rule_is_explained_by_what_the_list_says() {
     assert_eq!(said("ty/invalid-syntax"), (Some(0), untyped));
     let cast = "`uv run --directory python --locked ty explain rule redundant-cast` says what the rule asks, and why; `python/pyproject.toml` makes every rule of ty's an error\n";
     assert_eq!(said("ty/redundant-cast"), (Some(0), cast.to_owned()));
+    let stale = "`stale` is a word of the design system's own programs, in `ui/tools/`: `stale` is a file that its sources write otherwise, `refused` a source, or a board's CSS, that a program does not take, for the reason that the message gives, and a word that opens with `board-` breaks the design rule that names it in `ui/design-system/canvases/drawing.md`\n";
+    assert_eq!(said("ui/stale"), (Some(0), stale.to_owned()));
     let unseen = said("SECRET-001").1;
     assert!(unseen.contains(
         " It does not see: In `verify`, a secret that one commit adds and a later one takes out, "

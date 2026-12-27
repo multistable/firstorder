@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::board::{CardId, Replayed};
 use wire::{Code, Effect};
 
-use firstorder_cli::testing::{self, Named, program};
+use firstorder_cli::testing::{Named, answered_json, describe_action, program, words};
 
 /// The address that every test names its database by.
 const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
@@ -57,7 +57,7 @@ fn answered(
     variable: Option<&str>,
     reading: AddressRead,
     replay: &Finds,
-) -> (u8, Value, String) {
+) -> (u8, Value) {
     let program = Program {
         database: &Named {
             variable: variable.map(OsString::from),
@@ -66,9 +66,7 @@ fn answered(
         doctor_replay: replay,
         ..program()
     };
-    let (exit, text) = testing::answered(&program, line, std::io::empty()).unwrap();
-    assert_eq!(text.lines().count(), 1, "{text}");
-    (exit, serde_json::from_str(&text).unwrap(), text)
+    answered_json(&program, &words(line), std::io::empty()).unwrap()
 }
 
 /// `doctor` alone, and `doctor --replay` with what it does not take, are a wrong line, and nothing is replayed: the fix of the second names the command, and the first, which names no command and no group, offers the program's listing first, which lists `doctor --replay`.
@@ -90,7 +88,7 @@ fn doctor_alone_and_doctor_replay_with_what_it_does_not_take_are_a_wrong_line() 
     ];
 
     for line in &lines {
-        let (exit, said, _) = answered(line, Some(ADDRESS), AddressRead::Address, &replay);
+        let (exit, said) = answered(line, Some(ADDRESS), AddressRead::Address, &replay);
 
         assert_eq!(
             (exit, &said["error"]["code"]),
@@ -103,9 +101,9 @@ fn doctor_alone_and_doctor_replay_with_what_it_does_not_take_are_a_wrong_line() 
             "{line}: {fix}"
         );
     }
-    let (_, alone, _) = answered("doctor", Some(ADDRESS), AddressRead::Address, &replay);
+    let (_, alone) = answered("doctor", Some(ADDRESS), AddressRead::Address, &replay);
     assert_eq!(alone["next_actions"][0]["command"], json!("firstorder"));
-    let (_, listed, _) = answered("", Some(ADDRESS), AddressRead::Address, &replay);
+    let (_, listed) = answered("", Some(ADDRESS), AddressRead::Address, &replay);
     let entries = listed["result"]["listed"].as_array().unwrap();
     assert!(
         entries
@@ -128,9 +126,8 @@ fn doctor_alone_and_doctor_replay_with_what_it_does_not_take_are_a_wrong_line() 
 fn a_database_named_by_none_or_by_a_password_is_refused_before_the_replay() {
     let replay = Finds::new(Some(Vec::new()));
 
-    let (unnamed_exit, unnamed, _) =
-        answered("doctor --replay", None, AddressRead::Address, &replay);
-    let (shown_exit, shown, text) = answered(
+    let (unnamed_exit, unnamed) = answered("doctor --replay", None, AddressRead::Address, &replay);
+    let (shown_exit, shown) = answered(
         "doctor --replay --database postgresql://keeper:s3cret@db.example/firstorder",
         None,
         AddressRead::Password,
@@ -145,7 +142,7 @@ fn a_database_named_by_none_or_by_a_password_is_refused_before_the_replay() {
     let message = |said: &Value| said["error"]["message"].as_str().unwrap().to_owned();
     assert!(message(&unnamed).starts_with("No database is named"));
     assert!(message(&shown).contains("holds a password"));
-    assert!(!text.contains("s3cret"), "{text}");
+    assert!(!shown.to_string().contains("s3cret"), "{shown}");
     assert!(replay.asked.borrow().is_empty());
 }
 
@@ -174,7 +171,7 @@ fn a_replay_that_found_no_drift_answers_its_counts() {
         &replay,
     );
 
-    for (exit, said, _) in [from_variable, from_argument] {
+    for (exit, said) in [from_variable, from_argument] {
         assert_eq!((exit, &said["ok"]), (0, &json!(true)));
         assert_eq!(said["command"], "firstorder doctor --replay");
         assert_eq!(said["result"], json!({"cards": 3, "lines": 12, "newer": 1}));
@@ -194,7 +191,7 @@ fn a_replay_that_found_no_drift_answers_its_counts() {
 fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
     let replay = Finds::new(Some(vec![card(1), card(2)]));
 
-    let (exit, said, _) = answered(
+    let (exit, said) = answered(
         "doctor --replay",
         Some(ADDRESS),
         AddressRead::Address,
@@ -225,10 +222,7 @@ fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
     let fix = said["fix"].as_str().unwrap();
     assert!(fix.starts_with("Stop acting on the cards"), "{fix}");
     assert!(fix.contains("report this refusal whole"), "{fix}");
-    assert_eq!(
-        said["next_actions"],
-        json!([{"command": "firstorder describe", "description": "Say what the program is, and the parts that it is made of; or, with a command's words after it, say that command whole."}])
-    );
+    assert_eq!(said["next_actions"], json!([describe_action()]));
 }
 
 /// A replay that the part could not run now is passed on as the part refused it, with `doctor --replay` to run again first, its database a placeholder where the line gave one.
@@ -242,13 +236,13 @@ fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
 fn a_database_that_cannot_be_reached_is_away_and_offered_again() {
     let replay = Finds::new(None);
 
-    let (variable_exit, from_variable, _) = answered(
+    let (variable_exit, from_variable) = answered(
         "doctor --replay",
         Some(ADDRESS),
         AddressRead::Address,
         &replay,
     );
-    let (argument_exit, from_argument, text) = answered(
+    let (argument_exit, from_argument) = answered(
         &format!("doctor --replay --database {ADDRESS}"),
         None,
         AddressRead::Address,
@@ -276,7 +270,10 @@ fn a_database_that_cannot_be_reached_is_away_and_offered_again() {
             .get("value")
             .is_none()
     );
-    assert!(!text.contains("keeper"), "{text}");
+    assert!(
+        !from_argument.to_string().contains("keeper"),
+        "{from_argument}"
+    );
 }
 
 /// `doctor --replay` declares that it reads: it writes nothing to the database that it replays.

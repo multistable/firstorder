@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use wire::Sample;
 use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
 
-use firstorder_cli::testing::{self, next_lines, program};
+use firstorder_cli::testing::{answered_json, next_lines, program, words};
 
 /// The address that every line names its database by.
 const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
@@ -71,10 +71,9 @@ fn answered(line: &str, notes: &Notes) -> (u8, Value) {
         ..program()
     };
     let line = format!("{line} --database {ADDRESS}");
-    let (exit, text) = testing::answered(&program, &line, std::io::empty()).unwrap();
-    assert_eq!(text.lines().count(), 1, "{text}");
-    assert!(!text.contains("keeper"), "{text}");
-    (exit, serde_json::from_str(&text).unwrap())
+    let (exit, said) = answered_json(&program, &words(&line), std::io::empty()).unwrap();
+    assert!(!said.to_string().contains("keeper"), "{said}");
+    (exit, said)
 }
 
 /// Runs `migrate` with the file `name` of the folder `org/`, beside this one, named from the crate's folder, where its tests run, and returns its exit, its answer and what the part was asked.
