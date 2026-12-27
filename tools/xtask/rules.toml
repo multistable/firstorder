@@ -487,7 +487,7 @@ unseen = "A type is known by its file and its name: one renamed or moved, and ke
 [OUT-004]
 rule = "A field of an object's `spec` says in the contract what it is for, in a description, and where its default comes from, as `x-default-from`, one of the sources that the program knows; or no contract is written."
 because = "so that a client knows from the contract what a field that it leaves out becomes, and who decides it"
-fix = "Give the field a doc comment of one sentence or more, and `#[schemars(extend(\"x-default-from\" = \"<source>\"))]`, a source that `Source` in `crates/wire/src/object/shape.rs` lists; then run `cargo xtask gen`."
+fix = "Give the field a doc comment of one sentence or more, and `#[schemars(extend(\"x-default-from\" = \"<source>\"))]`, a source that `Source` in `crates/wire/src/object/shape.rs` lists; then run `cargo xtask gen`, and then `pnpm --dir typescript/firstorder run generate`."
 held = ["crates/wire/src/object/fields.rs", "crates/wire/examples/schemas.rs"]
 case = "crates/wire/tests/wire/objects/fields.rs::a_spec_field_that_does_not_state_its_purpose_or_its_default_is_found"
 unseen = "The value of the default, which the contract is not asked for and the object states under its `defaults`; whether the source that a field names is the one that its default has, and whether its description is true, which review holds; the fields of a type that a field of the spec holds, and a field that a spec gives in a case of a sum and not among its own; and an object whose spec has another name than `spec`, or that a contract holds in another place than its root and its `$defs`. `cargo xtask gen` reports what is found as a generator that failed, in the generator's words, and so as a failed tool and no finding."
@@ -495,7 +495,7 @@ unseen = "The value of the default, which the contract is not asked for and the 
 [OUT-005]
 rule = "No field of an object, or of its `spec`, takes a name that Terraform reserves in a resource: `provider`, `provisioner`, `connection`, `count`, `for_each`, `depends_on` or `lifecycle`; or no contract is written. `provisioner` is among them since Terraform reads a block of that name in every resource as its own."
 because = "so that a Terraform provider names each field of an object as the contract does"
-fix = "Give the field another name, and run `cargo xtask gen`."
+fix = "Give the field another name, and run `cargo xtask gen`, then `pnpm --dir typescript/firstorder run generate`."
 held = ["crates/wire/src/object/fields.rs", "crates/wire/examples/schemas.rs"]
 case = "crates/wire/tests/wire/objects/fields.rs::a_field_that_takes_a_name_that_terraform_reserves_is_found"
 unseen = "The fields of a type that a field of the object or of its spec holds, where Terraform reserves no name; and what OUT-004 says that it does not read of an object. It is reported as OUT-004 is."

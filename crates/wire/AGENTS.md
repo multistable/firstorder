@@ -61,7 +61,7 @@ Never says: lane; ledger.
 
 ```sh
 cargo xtask gen
-cargo xtask gen --check  # writes nothing
+pnpm --dir typescript/firstorder run generate
 cargo test --package firstorder-wire
 ```
 
