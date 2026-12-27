@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The published language: the shapes that leave the program, and the schemas by which other languages read them.
 //!
-//! The types here are the source. The files that [`generated`] lists are written from them, and every other language's types are written from those files. This crate imports nothing of the workspace, so that whatever speaks the language needs nothing else of the program.
+//! The types here, and the table of the endpoints, are the source. The files that [`generated`] lists are written from them, and every other language's types are written from those files. This crate imports nothing of the workspace, so that whatever speaks the language needs nothing else of the program.
 
 pub mod access;
 pub mod board;
