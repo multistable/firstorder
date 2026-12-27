@@ -142,7 +142,10 @@ async fn made(
     .map_err(|failure| match failure {
         Failure::Board(failure) => unstored(failure, address, doing, command),
         Failure::Flow(failure) => unflowed(failure, address, doing, command),
-        Failure::NoSuchCard(_) | Failure::Refused(_) | Failure::NoActor => Refused::bug(&format!(
+        Failure::NoSuchCard(_)
+        | Failure::Refused(_)
+        | Failure::NoActor
+        | Failure::Panicked => Refused::bug(&format!(
             "{doing} on the database at `{address}` did not run: it acts on no card, and failed as `{}`.",
             failure.code()
         )),
