@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each network policy of a rendered copy, held to the workload whose pods it selects, and, in `egress`, to what it lets them out to; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
+//! Each network policy of a rendered copy, held to the workload whose pods it selects, or to the namespace that the chart makes for pods of another's making, every one of which it selects; that no manifest is a `List`; and, in `egress`, to what it lets them out to; in `namespace`, the policy of a namespace that the chart makes and renders no workload in; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
 
 use super::{check, manifests};
+use crate::checks::charts::NAMESPACE;
 
 mod egress;
 mod health;
+mod namespace;
 
 /// A rendered copy that holds the rule: a front that names two ports and is given its database by `--database`; an engine and a job that name none, the job given its database by `--database=`; and a policy for each, the front's let in from two peers, each at one of its ports, and each let out at the database's port and at the resolver's.
 const COPY: &str = r#"---
@@ -255,6 +257,81 @@ fn a_policy_of_another_namespace_is_no_workloads_own() {
         nobodys("# the front's", "front"),
     ];
     assert_eq!(found, [apart.clone(), apart.clone(), apart, Vec::new()]);
+}
+
+/// A namespace that is given as nothing is the release's, which every render gives one name: Kubernetes reads a null one and an empty text as none, and helm installs what names none into its release's.
+///
+/// Scenario: six plants: the front, and then its policy, gives its namespace as null, as an empty text, and then by the name that every render gives the release's, where the other of the two names none.
+///
+/// Expected behavior:
+/// - none of them has a finding.
+#[test]
+fn a_namespace_given_as_nothing_is_the_releases() {
+    let given = |text: &str, namespace: &str| {
+        planted(text, &format!("{text}, namespace: {namespace}")).unwrap()
+    };
+    let workload = "# the front\nmetadata: {name: front";
+    let policy = "# the front's\nmetadata: {name: front";
+    let copies = [
+        given(workload, "null"),
+        given(workload, "\"\""),
+        given(workload, NAMESPACE),
+        given(policy, "null"),
+        given(policy, "\"\""),
+        given(policy, NAMESPACE),
+    ];
+
+    let found = copies.map(|copy| found(&copy));
+
+    assert_eq!(found, [const { Vec::new() }; 6]);
+}
+
+/// The namespace `default`, written as a text, is not the release's, since a release may be installed into any other: a policy that is in the one selects no pod of the other.
+///
+/// Scenario: three plants: the front's policy writes `default`, where the front names no namespace; the front writes it, where its policy names none; and both write it.
+///
+/// Expected behavior:
+/// - each of the first two is refused at the front, which has no policy of its own, and at its policy, which is no workload's;
+/// - the last has no finding.
+#[test]
+fn the_namespace_default_is_not_the_releases() {
+    let workload = "# the front\nmetadata: {name: front";
+    let policy = "# the front's\nmetadata: {name: front";
+    let written = |text: &str| format!("{text}, namespace: default");
+    let away = planted(policy, &written(policy)).unwrap();
+    let left = planted(workload, &written(workload)).unwrap();
+    let together = away.replacen(workload, &written(workload), 1);
+
+    let found = [away, left, together].map(|copy| found(&copy));
+
+    let apart = vec![
+        alone("# the front", "Deployment `front`"),
+        nobodys("# the front's", "front"),
+    ];
+    assert_eq!(found, [apart.clone(), apart, Vec::new()]);
+}
+
+/// A `List` is refused, whatever it holds, since the rule judges each manifest of a rendered copy, and none that stands inside another.
+///
+/// Scenario: a manifest of kind `List` stands at the end of the copy that holds the rule: one that holds a policy of every pod, let in from everywhere and out to everywhere, and then one that holds a Deployment that has no policy.
+///
+/// Expected behavior:
+/// - each is refused at the `List`, by its name, and nothing else is.
+#[test]
+fn a_list_of_manifests_is_refused() {
+    let policy = "{kind: NetworkPolicy, metadata: {name: wide}, spec: {podSelector: {}, policyTypes: [Ingress, Egress], ingress: [{}], egress: [{}]}}";
+    let workload = "{kind: Deployment, metadata: {name: hidden}, spec: {template: {metadata: {labels: {part: hidden}}, spec: {containers: [{name: hidden}]}}}}";
+    let copies = [policy, workload].map(|item| {
+        format!("{COPY}---\nkind: List\nmetadata: {{name: listed}}\nitems: [{item}]\n")
+    });
+
+    let found = copies.map(|copy| found(&copy));
+
+    let refused = vec![(
+        u32::try_from(COPY.lines().count() + 2).unwrap(),
+        "The manifest `listed` is a `List`, and this rule reads none of what it holds.".to_owned(),
+    )];
+    assert_eq!(found, [refused.clone(), refused]);
 }
 
 /// A policy that does not set both types is refused, by the type that it lacks.

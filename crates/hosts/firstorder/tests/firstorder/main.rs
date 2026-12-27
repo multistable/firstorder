@@ -26,6 +26,8 @@ mod logged;
 #[path = "../shared/mounts.rs"]
 mod mounts;
 #[cfg(test)]
+mod organisations;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod quiet;

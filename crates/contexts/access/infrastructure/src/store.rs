@@ -49,7 +49,7 @@ impl PostgresStore {
     }
 }
 
-/// Begins, on `database`, which is bound to no organisation, the unit in which [`Store::organisation`] makes one, as the program makes the organisation that it serves; [`Store::finish`] keeps it, once [`Store::organisation`] has bound it to the organisation that it made.
+/// Begins, on `database`, which is bound to no organisation, the unit in which [`Store::organisation`] makes one; [`Store::finish`] keeps it, once [`Store::organisation`] has bound it to the organisation that it made.
 ///
 /// # Errors
 ///

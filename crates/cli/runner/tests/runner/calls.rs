@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a runner's `claim` says: who calls, and what its pool holds, read again for each call.
 
-use firstorder_runner::testing::{Fault, LauncherInMemory, ProgramOfAPool};
-use firstorder_runner::{Next, Outcome};
+use firstorder_runner::Outcome;
+use firstorder_runner::testing::{Act, Call, Fault, LauncherInMemory, ProgramOfAPool};
 use wire::flow::{AttemptRef, ClaimCall};
 
-use crate::made::{attempt, claim, last_time, runner};
+use crate::made::{attempt, claim, last_time, returns, runner};
 
-/// Returns the call of the tests' runner that says `attempts`.
-fn saying(attempts: Option<Vec<AttemptRef>>) -> ClaimCall {
-    ClaimCall {
+/// Returns the `claim` of the tests' runner that says `attempts`.
+pub(crate) fn saying(attempts: Option<Vec<AttemptRef>>) -> Call {
+    Call::Claim(ClaimCall {
         runner: "runner-1".parse().unwrap(),
         version: "1.2.3".parse().unwrap(),
         build: "1a2b3c4".parse().unwrap(),
         attempts,
         wait_s: runner().waits,
-    }
+    })
 }
 
-/// Every call names its runner, its version and its build, and says every attempt that the pool holds.
+/// Every `claim` names its runner, its version and its build, and says every attempt that the pool holds.
 ///
-/// Scenario: a runner whose pool holds nothing makes a call, is handed card 1's attempt and starts it, and makes a second call.
+/// Scenario: a runner whose pool holds nothing goes round, is handed card 1's attempt and starts it, and goes round again.
 ///
 /// Expected behavior:
 /// - each call names `runner-1`, `1.2.3` and `1a2b3c4`, and waits for 30 seconds;
@@ -32,15 +32,9 @@ fn every_call_names_its_runner_version_and_build_and_says_what_the_pool_holds() 
     program.offer(claim(1));
 
     for _ in 0..2 {
-        let outcome = runner().claim(&program, &launcher, last_time);
+        let outcome = runner().round(&program, &launcher, last_time);
 
-        assert_eq!(
-            outcome,
-            Outcome {
-                unlisted: None,
-                next: Next::Acted(Vec::new()),
-            }
-        );
+        assert_eq!(outcome, Outcome::default());
     }
 
     assert_eq!(
@@ -51,7 +45,7 @@ fn every_call_names_its_runner_version_and_build_and_says_what_the_pool_holds() 
 
 /// A pool whose attempts could not all be read is said to be unread, and never empty, so that nothing that runs is taken for gone.
 ///
-/// Scenario: a runner whose pool holds card 1's attempt, which the program knows to be there, cannot read what its pool holds, and makes a call.
+/// Scenario: a runner whose pool holds card 1's attempt, which the program knows to be there, cannot read what its pool holds, and goes round.
 ///
 /// Expected behavior:
 /// - the call leaves out its list;
@@ -62,18 +56,18 @@ fn a_pool_not_read_whole_sends_no_list() {
     let program = ProgramOfAPool::new(runner().id);
     let launcher = LauncherInMemory::default();
     program.offer(claim(1));
-    let _ = runner().claim(&program, &launcher, last_time);
+    let _ = runner().round(&program, &launcher, last_time);
     launcher.fail_at(vec![Fault::Reading]);
 
-    let unread = runner().claim(&program, &launcher, last_time);
+    let unread = runner().round(&program, &launcher, last_time);
     launcher.fail_at(Vec::new());
-    let _ = runner().claim(&program, &launcher, last_time);
+    let _ = runner().round(&program, &launcher, last_time);
 
     assert_eq!(
         unread,
         Outcome {
             unlisted: Some(Fault::Reading.failure()),
-            next: Next::Acted(Vec::new()),
+            ..Outcome::default()
         }
     );
     assert_eq!(
@@ -83,9 +77,41 @@ fn a_pool_not_read_whole_sends_no_list() {
     assert_eq!(launcher.acts().len(), 1);
 }
 
-/// A runner keeps nothing between two calls: another one, on the same pool, makes the same next call.
+/// Where what the pool holds could not be read, no claim is started, since an attempt that the program no longer has may run there unnamed: the claim is handed out again.
 ///
-/// Scenario: a runner is handed card 1's attempt and starts it, and calls again; then a new runner, which never called, calls for the same pool.
+/// Scenario: card 1's attempt is offered to a runner that cannot read what its pool holds; it goes round, and then can read it, and goes round again.
+///
+/// Expected behavior:
+/// - the first round says why the pool was not read, starts nothing and returns nothing;
+/// - the second starts card 1's attempt.
+#[test]
+fn a_pool_not_read_starts_nothing_until_it_is() {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    launcher.fail_at(vec![Fault::Reading]);
+
+    let unread = runner().round(&program, &launcher, last_time);
+    let done_unread = launcher.acts();
+    launcher.fail_at(Vec::new());
+    let read = runner().round(&program, &launcher, last_time);
+
+    assert_eq!(
+        unread,
+        Outcome {
+            unlisted: Some(Fault::Reading.failure()),
+            ..Outcome::default()
+        }
+    );
+    assert_eq!(done_unread, []);
+    assert_eq!(read, Outcome::default());
+    assert_eq!(launcher.acts(), [Act::Started(claim(1))]);
+    assert_eq!(returns(&program), []);
+}
+
+/// A runner keeps nothing from one round to the next: another one, on the same pool, makes the same next call.
+///
+/// Scenario: a runner is handed card 1's attempt and starts it, and goes round again; then a new runner, which never called, goes round for the same pool.
 ///
 /// Expected behavior:
 /// - the new runner's call is the old one's last, to the letter;
@@ -96,10 +122,10 @@ fn a_new_runner_on_the_same_pool_makes_the_same_next_call() {
     let launcher = LauncherInMemory::default();
     program.offer(claim(1));
     let old = runner();
-    let _ = old.claim(&program, &launcher, last_time);
-    let _ = old.claim(&program, &launcher, last_time);
+    let _ = old.round(&program, &launcher, last_time);
+    let _ = old.round(&program, &launcher, last_time);
 
-    let _ = runner().claim(&program, &launcher, last_time);
+    let _ = runner().round(&program, &launcher, last_time);
 
     let calls = program.calls();
     assert_eq!(calls[2], calls[1]);

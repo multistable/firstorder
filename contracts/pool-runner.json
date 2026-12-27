@@ -18,6 +18,29 @@
       "minLength": 1,
       "description": "The build of its release that a runner (of a pool) runs, by the id that its maker gave it."
     },
+    "RegisterCall": {
+      "type": "object",
+      "properties": {
+        "runner": {
+          "$ref": "#/$defs/RunnerId",
+          "description": "The runner (of a pool)."
+        },
+        "version": {
+          "$ref": "#/$defs/RunnerVersion",
+          "description": "The release that it runs."
+        },
+        "build": {
+          "$ref": "#/$defs/RunnerBuild",
+          "description": "The build of that release."
+        }
+      },
+      "required": [
+        "runner",
+        "version",
+        "build"
+      ],
+      "description": "What `register` takes: a runner (of a pool) that asks to be its pool's active one."
+    },
     "AttemptRef": {
       "type": "object",
       "properties": {
@@ -117,7 +140,7 @@
           "items": {
             "$ref": "#/$defs/AttemptRef"
           },
-          "description": "The attempts that the program stopped, each to remove."
+          "description": "The attempts that the program stopped, or that the call names and that the program no longer has, each to remove."
         },
         "lapsed": {
           "type": "array",
@@ -203,6 +226,119 @@
         }
       ],
       "description": "What `claim` answers, a closed set: what the pool is handed, or, to a runner (of a pool) that is not its pool's active one, to retire."
+    },
+    "ReturnedLoss": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "never_started",
+          "description": "It was handed out to run, and never began to."
+        },
+        {
+          "type": "string",
+          "const": "crashed",
+          "description": "Where it ran crashed."
+        },
+        {
+          "type": "string",
+          "const": "preempted",
+          "description": "Where it ran was taken back, to make room for other work."
+        },
+        {
+          "type": "string",
+          "const": "unreachable",
+          "description": "It gave up, since it could not reach the program."
+        }
+      ],
+      "description": "What took an attempt that its runner (of a pool) returns, of what only that runner knows, a closed set."
+    },
+    "ReturnCall": {
+      "type": "object",
+      "properties": {
+        "runner": {
+          "$ref": "#/$defs/RunnerId",
+          "description": "The runner (of a pool)."
+        },
+        "version": {
+          "$ref": "#/$defs/RunnerVersion",
+          "description": "The release that it runs."
+        },
+        "build": {
+          "$ref": "#/$defs/RunnerBuild",
+          "description": "The build of that release."
+        },
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "The attempt's card."
+        },
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "Its turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt."
+        },
+        "how": {
+          "$ref": "#/$defs/ReturnedLoss",
+          "description": "What took it."
+        }
+      },
+      "required": [
+        "runner",
+        "version",
+        "build",
+        "card",
+        "turn",
+        "attempt",
+        "how"
+      ],
+      "description": "What `return` takes: an attempt that a runner (of a pool) hands back, and what took it."
+    },
+    "Acknowledged": {
+      "type": "object",
+      "description": "What a call answers that hands nothing back: that it was taken. It never holds `retire`, which tells a runner (of a pool) the opposite.",
+      "not": {
+        "required": [
+          "retire"
+        ]
+      }
+    },
+    "ReturnAnswer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Acknowledged",
+          "description": "The caller is its pool's active runner (of a pool), and the return was taken."
+        },
+        {
+          "$ref": "#/$defs/NotActive",
+          "description": "The caller is not, and the call changed nothing."
+        }
+      ],
+      "description": "What `return` answers, a closed set: that it was taken, or, to a runner (of a pool) that is not its pool's active one, to retire."
+    },
+    "RetireCall": {
+      "type": "object",
+      "properties": {
+        "runner": {
+          "$ref": "#/$defs/RunnerId",
+          "description": "The runner (of a pool)."
+        },
+        "version": {
+          "$ref": "#/$defs/RunnerVersion",
+          "description": "The release that it runs."
+        },
+        "build": {
+          "$ref": "#/$defs/RunnerBuild",
+          "description": "The build of that release."
+        }
+      },
+      "required": [
+        "runner",
+        "version",
+        "build"
+      ],
+      "description": "What `retire` takes: a runner (of a pool) that calls no more."
     }
   }
 }

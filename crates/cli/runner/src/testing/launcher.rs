@@ -4,10 +4,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use wire::flow::{AttemptRef, HandedClaim};
+use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss};
 
 use crate::suite::Fault;
-use crate::{Launcher, LauncherFailure};
+use crate::{Held, Launcher, LauncherFailure, Standing};
 
 /// Something that a launcher did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,8 +29,8 @@ impl Fault {
 /// A launcher that holds attempts in memory, and keeps what it did, in order. All of that is its pool's, which its clones share: a clone is another launcher over the same pool, as a runner that starts again makes one.
 #[derive(Clone, Debug, Default)]
 pub struct LauncherInMemory {
-    /// The attempts that it holds, in the order in which they were started.
-    held: Rc<RefCell<Vec<AttemptRef>>>,
+    /// The attempts that it holds, in the order in which they were started, each with how it stands.
+    held: Rc<RefCell<Vec<Held>>>,
     /// Those of them of which something still runs.
     running: Rc<RefCell<Vec<AttemptRef>>>,
     /// What it did, in order.
@@ -45,7 +45,7 @@ impl LauncherInMemory {
     pub fn holding(held: Vec<AttemptRef>) -> Self {
         Self {
             running: Rc::new(RefCell::new(held.clone())),
-            held: Rc::new(RefCell::new(held)),
+            held: Rc::new(RefCell::new(held.into_iter().map(running).collect())),
             ..Self::default()
         }
     }
@@ -55,11 +55,29 @@ impl LauncherInMemory {
         self.faults.replace(faults);
     }
 
-    /// Lets what runs of `attempt` end by itself: the launcher holds it still.
+    /// Lets what runs of `attempt` end by itself, well: the launcher holds it still. One of which nothing runs stands as it stood.
     pub fn end(&self, attempt: AttemptRef) {
+        self.falls(attempt, Standing::Ended);
+    }
+
+    /// Lets what runs of `attempt` be lost, as `how` says: the launcher holds it still. One of which nothing runs stands as it stood.
+    pub fn lose(&self, attempt: AttemptRef, how: ReturnedLoss) {
+        self.falls(attempt, Standing::Lost(how));
+    }
+
+    /// Ends what runs of `attempt`, which then stands as `standing` says.
+    fn falls(&self, attempt: AttemptRef, standing: Standing) {
+        if !self.runs(attempt) {
+            return;
+        }
         self.running
             .borrow_mut()
             .retain(|running| *running != attempt);
+        for held in self.held.borrow_mut().iter_mut() {
+            if held.attempt == attempt {
+                held.standing = standing;
+            }
+        }
     }
 
     /// Returns whether anything of `attempt` runs.
@@ -83,8 +101,16 @@ impl LauncherInMemory {
     }
 }
 
+/// Returns `attempt`, held, as it stands while it runs.
+const fn running(attempt: AttemptRef) -> Held {
+    Held {
+        attempt,
+        standing: Standing::Runs,
+    }
+}
+
 impl Launcher for LauncherInMemory {
-    fn held(&self) -> Result<Vec<AttemptRef>, LauncherFailure> {
+    fn held(&self) -> Result<Vec<Held>, LauncherFailure> {
         self.unless(Fault::Reading)?;
         Ok(self.held.borrow().clone())
     }
@@ -93,8 +119,8 @@ impl Launcher for LauncherInMemory {
         let attempt = claim.attempt_ref();
         self.unless(Fault::Starting(attempt))?;
         let mut held = self.held.borrow_mut();
-        if !held.contains(&attempt) {
-            held.push(attempt);
+        if !held.iter().any(|one| one.attempt == attempt) {
+            held.push(running(attempt));
             self.running.borrow_mut().push(attempt);
             self.acts.borrow_mut().push(Act::Started(claim.clone()));
         }
@@ -103,10 +129,10 @@ impl Launcher for LauncherInMemory {
 
     fn remove(&self, attempt: AttemptRef) -> Result<(), LauncherFailure> {
         self.unless(Fault::Removing(attempt))?;
+        self.end(attempt);
         let mut held = self.held.borrow_mut();
-        if held.contains(&attempt) {
-            self.end(attempt);
-            held.retain(|kept| *kept != attempt);
+        if held.iter().any(|one| one.attempt == attempt) {
+            held.retain(|kept| kept.attempt != attempt);
             self.acts.borrow_mut().push(Act::Removed(attempt));
         }
         Ok(())

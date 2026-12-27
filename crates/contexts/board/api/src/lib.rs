@@ -145,21 +145,25 @@ async fn entered<S: Store, A: access::Store>(
     Ok((bearer, stores))
 }
 
-/// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at an endpoint of `method`.
+/// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at an endpoint of `method`. Work that did not end is a `bug`, whose sentence says whether it panicked or was cancelled and never writes `error`, whose own text holds the panic's message, which may hold a value from outside.
 async fn whole<F>(command: String, method: wire::endpoints::Method, work: F) -> Response
 where
     F: Future<Output = Response> + Send + 'static,
 {
     match tokio::spawn(work).await {
         Ok(response) => response,
-        Err(error) => refused(
-            &command,
-            method,
-            Stop::from(Box::new(Refusal::new(
-                Code::Bug,
-                &format!("The request's work did not end: {error}."),
-            ))),
-        ),
+        Err(error) => {
+            let why = if error.is_panic() {
+                "The request's work did not end: it panicked."
+            } else {
+                "The request's work did not end: it was cancelled."
+            };
+            refused(
+                &command,
+                method,
+                Stop::from(Box::new(Refusal::new(Code::Bug, why))),
+            )
+        }
     }
 }
 

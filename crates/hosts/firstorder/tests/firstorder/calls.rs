@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::slice;
 use std::str::FromStr;
 
-use access_application::{Made, NewOrganisation, Store, Token, TokenType, make_organisation};
+use access_application::{
+    Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
+};
 use access_domain::Email;
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
@@ -108,21 +110,18 @@ pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
         &access,
         unit,
         &NewOrganisation::new(&grace),
-        ActorId::numbered(0xb0),
-        ActorId::numbered(0xb1),
+        Founders {
+            platform: ActorId::numbered(0xb0),
+            first: ActorId::numbered(0xb1),
+        },
     )
     .await
     .unwrap();
-    assert!(
-        matches!(
-            made,
-            Made::New {
-                platform: _,
-                first: _
-            }
-        ),
-        "{made:?}"
-    );
+    let (unit, _) = match made {
+        Made::New(made) => made,
+        Made::Kept | Made::Removed => panic!("the organisation `beta` was there already"),
+    };
+    unit.finish().await.unwrap();
     let files: BTreeMap<String, String> = fs::read_dir(policy)
         .unwrap()
         .map(|entry| {
@@ -233,7 +232,7 @@ pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
 }
 
 /// Returns the status and the JSON of the answer `text`, which must be whole.
-fn parsed(text: &str) -> (u16, Value) {
+pub(crate) fn parsed(text: &str) -> (u16, Value) {
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
     let (_, body) = text.split_once("\r\n\r\n").unwrap();
     (status, serde_json::from_str(body).unwrap())

@@ -1527,6 +1527,7 @@ dependencies = [
  "flate2",
  "hex",
  "log",
+ "nix 0.32.0",
  "rustls",
  "rustls-native-certs",
  "sha2 0.11.3",
@@ -1542,7 +1543,10 @@ dependencies = [
  "firstorder-runner",
  "firstorder-wire",
  "nix 0.32.0",
+ "proptest",
  "serde_json",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
