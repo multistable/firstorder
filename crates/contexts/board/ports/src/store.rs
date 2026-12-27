@@ -160,7 +160,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], after a lock that comes after it, or for files that do not read as a policy; and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], after a lock that comes after it, after the time was read, or for files that do not read as a policy; and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_policy(
         &self,
         unit: Self::Unit,
@@ -193,7 +193,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], or after a lock that comes after it; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], after a lock that comes after it, or after the time was read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_object(
         &self,
         unit: Self::Unit,

@@ -50,7 +50,7 @@ fn kept_under_the_lock(unit: &mut Transaction) -> Result<(), Postgres> {
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] without the policy's lock, after a lock that comes after it, or where the files do not read as a policy; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] without the policy's lock, after a lock that comes after it, after the time was read, or where the files do not read as a policy; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep(
     mut unit: Transaction,
     org: &str,
@@ -58,7 +58,7 @@ pub(crate) async fn keep(
 ) -> Result<(Transaction, PolicyNumber), Failure> {
     kept_under_the_lock(&mut unit).map_err(|_| {
         Failure::Misused(
-            "`keep_policy` came without the policy's lock, or after a lock that comes after it.",
+            "`keep_policy` came without the policy's lock, after a lock that comes after it, or after the time was read.",
         )
     })?;
     let policy = Policy::read(files).map_err(|_| {

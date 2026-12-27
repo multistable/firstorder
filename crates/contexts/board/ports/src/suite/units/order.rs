@@ -16,7 +16,7 @@ use crate::{Failure, KeptObject, Store, Wanted};
 
 /// A call out of the unit's order is `Misused`, and the order that the port states is not.
 ///
-/// Scenario: a policy names the boards `a` and `b`, on which the cards 1 and 2 are created; then fresh units make, each, one call out of order: a board's lock after a card's, after the time, or after a greater board's; a card's lock after a greater card's, after the time, or after the head; an append before the time, of a line on a card that the unit did not lock, of a card created without its board's lock, of a line on a card that the store does not hold, or of a line that creates a card or adds a link and names no card; the policy's lock after a board's, or after the time; a policy and an object kept without that lock, or after a board's under it, and a policy of files that do not read; the facts asked before the time, a count of a board that the unit did not lock, or a comment on a card that it did not lock. Last, one unit locks the policy twice, `a`, `b`, the card 1 twice and the card 2.
+/// Scenario: a policy names the boards `a` and `b`, on which the cards 1 and 2 are created; then fresh units make, each, one call out of order: a board's lock after a card's, after the time, or after a greater board's; a card's lock after a greater card's, after the time, or after the head; an append before the time, of a line on a card that the unit did not lock, of a card created without its board's lock, of a line on a card that the store does not hold, or of a line that creates a card or adds a link and names no card; the policy's lock after a board's, or after the time; a policy and an object kept without that lock, or, under it, after a board's or after the time, and a policy of files that do not read; the facts asked before the time, a count of a board that the unit did not lock, or a comment on a card that it did not lock. Last, one unit locks the policy twice, `a`, `b`, the card 1 twice and the card 2.
 ///
 /// Expected behavior:
 /// - each call out of order is `Misused`;
@@ -118,7 +118,7 @@ async fn writes_out_of_order<S: Store>(store: &S, a: &BoardId) {
     }
 }
 
-/// Asserts that each call of the policy out of order is `Misused`: its lock after a board's, or after the time; a policy and an object kept without that lock, or after a board's under it; and a policy of files that do not read.
+/// Asserts that each call of the policy out of order is `Misused`: its lock after a board's, or after the time; a policy and an object kept without that lock, or, under it, after a board's or after the time; and a policy of files that do not read.
 async fn policies_out_of_order<S: Store>(store: &S, a: &BoardId) {
     let unit = sure(store.begin().await, "begin");
     let (unit, _) = sure(store.lock_board(unit, a).await, "lock_board");
@@ -150,6 +150,15 @@ async fn policies_out_of_order<S: Store>(store: &S, a: &BoardId) {
         .await
         .err();
     assert_misused(met.as_ref(), "an object kept after a board's lock");
+    let unit = policy_then_time(store).await;
+    let met = store.keep_policy(unit, &files).await.err();
+    assert_misused(met.as_ref(), "a policy kept after the time");
+    let unit = policy_then_time(store).await;
+    let met = store
+        .keep_object(unit, "settings", &settings, &object)
+        .await
+        .err();
+    assert_misused(met.as_ref(), "an object kept after the time");
 
     let unit = sure(store.begin().await, "begin");
     let unit = sure(store.lock_policy(unit).await, "lock_policy");
@@ -162,6 +171,13 @@ async fn policy_then_board<S: Store>(store: &S, a: &BoardId) -> S::Unit {
     let unit = sure(store.begin().await, "begin");
     let unit = sure(store.lock_policy(unit).await, "lock_policy");
     sure(store.lock_board(unit, a).await, "lock_board").0
+}
+
+/// Returns a unit of `store`, still open, that locked the policy and then read the time.
+async fn policy_then_time<S: Store>(store: &S) -> S::Unit {
+    let unit = sure(store.begin().await, "begin");
+    let unit = sure(store.lock_policy(unit).await, "lock_policy");
+    sure(store.now(unit).await, "now").0
 }
 
 /// Returns an address, as a link's target.

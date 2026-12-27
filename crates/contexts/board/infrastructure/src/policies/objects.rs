@@ -54,7 +54,7 @@ pub(crate) async fn last_with(
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] without the policy's lock, or after a lock that comes after it; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] without the policy's lock, after a lock that comes after it, or after the time was read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep_object(
     mut unit: Transaction,
     org: &str,
@@ -64,7 +64,7 @@ pub(crate) async fn keep_object(
 ) -> Result<Transaction, Failure> {
     kept_under_the_lock(&mut unit).map_err(|_| {
         Failure::Misused(
-            "`keep_object` came without the policy's lock, or after a lock that comes after it.",
+            "`keep_object` came without the policy's lock, after a lock that comes after it, or after the time was read.",
         )
     })?;
     let unwritten = || {
