@@ -3,6 +3,8 @@
 
 use std::str::FromStr;
 
+use board_infrastructure::PostgresStore;
+use board_infrastructure::testing::{DatabaseRole, bound_to};
 use firstorder_board_application::{Act, Card, Store, act, begin, finish, lock, replay};
 use wire::Open;
 use wire::board::{
@@ -17,7 +19,7 @@ use crate::given::{card, create, head, judging, kept, sent};
 
 /// What the platform found of a card's pulls is written as one line of each state, in the order given, and the platform's move in the same unit acts on the card as those lines left it.
 ///
-/// Scenario: a person creates the card 1, takes it, and links it to pulls 1, 2 and 3, each by a link of the kind `pull`; a unit locks the card, and acts what the platform found: pull 1 open, pull 2 merged and pull 3 closed; then, on the card as that act handed it back, the platform's move into working for a pull request opened; the unit finishes.
+/// Scenario: a person creates the card 1, takes it, and links it to pulls 1, 2 and 3, each by a link of the kind `pull`, through the store run as the callers' database role; through the store run as the platform's, a unit locks the card, and acts what the platform found: pull 1 open, pull 2 merged and pull 3 closed; then, on the card as that act handed it back, the platform's move into working for a pull request opened; the unit finishes.
 ///
 /// Expected behavior:
 /// - the found act writes three lines, `pull.opened`, `pull.merged` and `pull.closed`, each of its link, in that order;
@@ -46,17 +48,21 @@ async fn what_the_platform_found_is_written_as_found_and_folded() {
         (link(3), PullState::Closed),
     ];
     let judging = judging(&["main"]);
+    let engines = PostgresStore::new(bound_to(
+        empty.as_role(DatabaseRole::Platform),
+        &"test".parse().unwrap(),
+    ));
 
-    let unit = begin(&store).await.unwrap();
-    let (unit, read) = lock(&store, unit, card(1)).await.unwrap();
+    let unit = begin(&engines).await.unwrap();
+    let (unit, read) = lock(&engines, unit, card(1)).await.unwrap();
     let locked = folded(read);
-    let (unit, written) = act(&store, unit, &judging, found(&locked, &pulls))
+    let (unit, written) = act(&engines, unit, &judging, found(&locked, &pulls))
         .await
         .unwrap();
     let written = written.unwrap();
     let after_found = written.card.clone().unwrap();
     let (unit, moved) = act(
-        &store,
+        &engines,
         unit,
         &judging,
         Act::Platform {
@@ -71,7 +77,7 @@ async fn what_the_platform_found_is_written_as_found_and_folded() {
     .await
     .unwrap();
     let moved = moved.unwrap();
-    finish(&store, unit).await.unwrap();
+    finish(&engines, unit).await.unwrap();
     let after = head(&store).await;
     let kept_card = folded(store.read_card(card(1)).await.unwrap());
     let replayed = replay(&store).await.unwrap();
@@ -153,7 +159,7 @@ async fn what_the_platform_found_of_a_link_not_held_as_a_pull_is_misused() {
 }
 
 /// Links the card 1 to pull `n` by the link numbered `n`, of `kind`.
-async fn linked(store: &board_infrastructure::PostgresStore, n: u8, kind: LinkKind) {
+async fn linked(store: &PostgresStore, n: u8, kind: LinkKind) {
     let command = Command::Link(Link {
         link: link(n),
         kind,

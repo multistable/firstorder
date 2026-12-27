@@ -16,7 +16,7 @@ const SHOWN: &str = "SELECT current_setting('lock_timeout') || ' ' || current_se
 
 /// Every role waits for a lock and lets a transaction sit idle as its own settings in the test database say, which the server keeps and no connection sends: in whole milliseconds rounded up from the nanoseconds, and zero as no limit; and each connection is in UTC.
 ///
-/// Scenario: two test databases are made at once. The first's wait for a lock is a nanosecond and its idle time zero; the second's wait is a millisecond and a nanosecond and its idle time 2001 ms. Two connections of the migrations' role are open at once, and one connection of each of two roles that the test names and of the superuser; each shows its settings, and where its wait was set. Each time under a few milliseconds is a wait for a lock, since a transaction let sit idle that briefly is ended before it can be asked.
+/// Scenario: two test databases are made at once. The first's wait for a lock is a nanosecond and its idle time zero; the second's wait is a millisecond and a nanosecond and its idle time 2001 ms. Two connections of the migrations' database role are open at once, and one connection of each of two roles that the test names and of the superuser; each shows its settings, and where its wait was set. Each time under a few milliseconds is a wait for a lock, since a transaction let sit idle that briefly is ended before it can be asked.
 ///
 /// Expected behavior:
 /// - the first's connections each wait `1ms` for a lock, since a nanosecond rounds up and no time above zero is written as zero, and let a transaction sit idle with no limit, `0`, which zero is written as;
@@ -78,7 +78,7 @@ async fn a_transactions_own_wait_ends_with_it() {
     assert_eq!(set.1, after.1);
 }
 
-/// Returns the settings that two connections of `test`'s migrations' role, open at once, and one of each of two roles that it names and of its superuser each show.
+/// Returns the settings that two connections of `test`'s migrations' database role, open at once, and one of each of two roles that it names and of its superuser each show.
 async fn shown(test: &TestDatabase) -> [String; 5] {
     let mut both = (
         test.database().begin().await.unwrap(),
