@@ -312,7 +312,7 @@ fn each_reason_is_said_in_full_sentences() {
         ),
         (
             NotStarted::NotRun { folder, why },
-            "The build of Postgres in `/x` does not run on this machine: it is full.",
+            "The build of Postgres in `/x` could not be run here: it is full.",
         ),
         (
             NotStarted::Ended {

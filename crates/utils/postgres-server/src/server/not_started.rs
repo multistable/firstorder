@@ -46,9 +46,9 @@ pub enum NotStarted {
         /// What the machine said of it.
         why: String,
     },
-    /// The build stands, and does not run on this machine, or is not the pinned version.
+    /// The build stands, and could not be run here, or is not the pinned version. The build may be whole: the machine may be at a limit of its own, as of open files or of processes.
     NotRun {
-        /// The build's folder. The kept archive is unpacked again once the folder is removed.
+        /// The build's folder. Where it is broken, the kept archive is unpacked again once the folder is removed.
         folder: PathBuf,
         /// What was seen of it.
         why: String,
@@ -108,7 +108,7 @@ impl Display for NotStarted {
             ),
             Self::NotRun { folder, why } => write!(
                 formatter,
-                "The build of Postgres in `{}` does not run on this machine: {why}.",
+                "The build of Postgres in `{}` could not be run here: {why}.",
                 folder.display()
             ),
             Self::Ended {

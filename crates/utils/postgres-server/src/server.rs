@@ -21,7 +21,7 @@ pub use not_started::NotStarted;
 pub(crate) use process::Process;
 use programs::Programs;
 
-/// A Postgres server that this program started, as a child process, on a socket alone. The server ends when the value drops: it is asked to, and waited for. Where this program is killed, the server lives on, and the next start on its data folder ends it.
+/// A Postgres server that this program started, as a child process, on a socket alone. The server ends when the value drops: it is asked to, and waited for. Where this program ends without dropping it, by a signal that it does not catch or by an exit, the server lives on; the next start on its data folder that comes as far as its lock asks it to end, where it is known to be the cluster's.
 #[derive(Debug)]
 pub struct Server {
     /// The server's process. It is the first field, since a value's fields drop in their order: the server ends before the data folder is let go.
@@ -33,13 +33,13 @@ pub struct Server {
 }
 
 impl Server {
-    /// Starts a server in `folders`, and returns once it takes connections. The build is fetched where the cache folder holds none, and the cluster is made where the data folder holds none; each folder that is absent is made, for this user alone. It blocks for as long as the fetch, or the server's own recovery, takes.
+    /// Starts a server in `folders`, and returns once it takes connections. The build is fetched where the cache folder holds none, and the cluster is made where the data folder holds none; each folder that is absent is made, for this user alone. It blocks for as long as the fetch, the end of a server that a killed caller left, the cluster's making or the server's own recovery takes, and no limit is set on any.
     ///
-    /// A server that outlived its caller on the same data folder is ended first. A data folder of another major version of Postgres is refused before anything is written in it.
+    /// A server that outlived its caller on the same data folder is asked to end first, and waited for. A data folder of another major version of Postgres is refused before anything is written in it.
     ///
     /// # Errors
     ///
-    /// [`NotStarted`], whose cases say why. No server is left running.
+    /// [`NotStarted`], whose cases say why. This call leaves no server of its own running. One that an earlier caller left may still run, but where the start came as far as ending it: after [`NotStarted::AnotherMajor`] it still writes in the data folder.
     pub fn start(folders: &Folders) -> Result<Self, NotStarted> {
         Self::start_by(geteuid(), folders, Platform::here().map(Archive::of))
     }
@@ -80,7 +80,7 @@ impl Server {
         })
     }
 
-    /// Returns the server's address: the database `postgres`, on the server's socket, as the superuser `postgres`. It holds no password, since there is none: the socket and its folder are open to this user alone. It leaves nothing out that a driver would take from the environment in its place.
+    /// Returns the server's address: the database `postgres`, on the server's socket, as the superuser `postgres`. It names the host, the port, the user, the database and that there is no TLS, so that no variable changes which server is reached. It holds no password, since there is none: the socket is open to this user alone, and so is its folder where the start made it; one that stood before keeps its mode.
     #[must_use]
     pub fn address(&self) -> &str {
         &self.address
