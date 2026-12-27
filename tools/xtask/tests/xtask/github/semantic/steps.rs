@@ -64,7 +64,7 @@ fn before_the_key(name: &str) -> Tree {
 /// - with no key it exits 1, with one line of error that names the key, and perch is not started;
 /// - where both are asked it exits 0 and says nothing: perch was given the key, and was asked of `crates` since the base with the base's rule, and then of `tools/semantic` with the change's, each time with the runner's folder of grammars and an empty file for the list of others; what it said is in the files that a later step prints;
 /// - where the cases are not owed, they are not asked, nor are they after the code could not be;
-/// - each failure of perch is its exit, with one line of error that says which was not asked, and a refusal with HTTP 401 has the same line as any other;
+/// - each failure of perch is its exit, with one line of error that says which was not asked and what of a change can be the cause, and a refusal with HTTP 401 has the same line as any other;
 /// - a refusal with HTTP 402 has one line of its own, the same for the code and for the cases, which says that payment is required and names no rule file;
 /// - no file holds the key, and no line that the step prints is what perch said, on its standard output or on its standard error.
 #[test]
@@ -111,7 +111,7 @@ fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
     let not_owed = asked("semantic-not-owed", KEY, ["no", "0", "0", ""]);
     assert_eq!(not_owed, (Some(0), String::new(), code.clone(), 1));
     let failed = line(
-        "The semantic tier could not ask the model: perch exited 1. This is no finding of the change, and it holds no landing.",
+        "The semantic tier could not ask the model: perch exited 1, and the last step of this job prints its own words. One cause is a change that moves a page that a rule names, since the code is asked by the base's rules. It holds no landing.",
     );
     for says in ["", &refused("401")] {
         let unasked = asked("semantic-code", KEY, ["yes", "1", "0", says]);
