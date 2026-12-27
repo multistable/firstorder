@@ -45,7 +45,7 @@ Never says: lane; ledger.
 ## Commands
 
 ```sh
-cargo xtask verify  # every check that members.toml lists
+cargo xtask verify  # every check that members.toml lists, but one that asks first
 cargo xtask explain <rule>  # what a rule holds, why, and the fix
 ```
 
