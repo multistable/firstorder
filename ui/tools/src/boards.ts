@@ -122,8 +122,12 @@ interface Named {
   readonly line: number;
 }
 
-/** Returns the classes that a rule's selector names, each with its line in the rule's own text. */
-function classesOf(rule: Rule): Named[] {
+/**
+ * Returns the classes that a rule's selector names, whole and unescaped, each with its line in the
+ * rule's own text. A selector that the selector parser cannot read throws the CSS parser's error, at
+ * the rule's line.
+ */
+export function classesOf(rule: Rule): Named[] {
   const named: Named[] = [];
   selectorParser((selectors) => {
     selectors.walkClasses((node) => {
@@ -152,19 +156,23 @@ export function namesOf(css: string): Names {
 }
 
 /**
- * Returns the system the boards are drawn with, from the canvas's stylesheet and the table; its
- * additions are the classes of `additions.css` that kinegraph's kit does not define, and that are no
- * class of the scaffold: the frame's bar (`header.line > .row`) is styled where it stands, and the
- * scaffold's own row and line are never a part.
+ * Returns the additions to the system, in the order of `additions.css`: its classes that kinegraph's
+ * kit does not define, and that are no class of the scaffold: the frame's bar (`header.line > .row`)
+ * is styled where it stands, and the scaffold's own row and line are never a part.
  */
-export function system(sheet: string, table: Table, additions = "", kit = ""): System {
+export function addedParts(additions: string, kit: string): ReadonlySet<string> {
   const own = namesOf(kit).classes;
+  return new Set(
+    [...namesOf(additions).classes].filter((name) => !own.has(name) && !SCAFFOLD.has(name)),
+  );
+}
+
+/** Returns the system the boards are drawn with, from the canvas's stylesheet, the table, and the additions to the kit. */
+export function system(sheet: string, table: Table, additions = "", kit = ""): System {
   return {
     ...namesOf(sheet),
     sizes: new Set(table.styles.map(({ fontSize }) => fontSize)),
-    additions: new Set(
-      [...namesOf(additions).classes].filter((name) => !own.has(name) && !SCAFFOLD.has(name)),
-    ),
+    additions: addedParts(additions, kit),
   };
 }
 

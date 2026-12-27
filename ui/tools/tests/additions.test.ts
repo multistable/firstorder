@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 import { rawValues } from "../src/additions.ts";
-import { ADDITION } from "../src/boards.ts";
+import { ADDITION, namesOf } from "../src/boards.ts";
 import { PHONE, tokensCss } from "../src/sheet.ts";
 import { board, faultsOf } from "./helpers/board.ts";
 import { family, small, tableOf } from "./helpers/small.ts";
@@ -37,8 +37,8 @@ function phoneLines(table: typeof COMMITTED): string[] {
  * part of the kit inside the frame's bar (`header.line`), which the kit does not draw, is the bar's,
  * as `header.line .k-input` is.
  */
-function kitsAlone(selector: string, kitParts: ReadonlySet<string | undefined>): boolean {
-  const parts = [...selector.matchAll(/\.(k-[a-z0-9-]+)/gu)].map(([, name]) => name ?? "");
+function kitsAlone(selector: string, kitParts: ReadonlySet<string>): boolean {
+  const parts = [...namesOf(`${selector} {}`).classes].filter((name) => name.startsWith("k-"));
   return (
     parts.length > 0 &&
     parts.every((name) => kitParts.has(name)) &&
@@ -132,8 +132,7 @@ test("a part of the additions that no post-it names is refused", () => {
   const drawn =
     '<div class="k-tile"><span class="k-chip">working</span><input class="k-input"><span class="k-off-why">why</span></div>';
   const named = `<div class="postit"><b>${ADDITION}</b>k-tile: a piece's tile</div>`;
-  const kit = readFileSync(new URL("components/kit.css", DESIGN), "utf8");
-  const kitParts = new Set([...kit.matchAll(/\.(k-[a-z0-9-]+)/gu)].map(([, name]) => name));
+  const kitParts = namesOf(readFileSync(new URL("components/kit.css", DESIGN), "utf8")).classes;
   const alone = ADDITIONS.split("\n")
     .filter((line) => /^[.[]/u.test(line))
     .flatMap((line) => line.slice(0, line.indexOf("{")).split(","))

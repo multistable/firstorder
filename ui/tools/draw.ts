@@ -18,6 +18,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { argv, exit } from "node:process";
 
+import { addedParts } from "./src/boards.ts";
 import { allBoards } from "./src/draw/boards.ts";
 import { additions, BOARD_WIDTH, page } from "./src/draw/html.ts";
 import { finding } from "./src/findings.ts";
@@ -207,13 +208,7 @@ const ADDED: Readonly<Record<string, string>> = {
     "a pull request that names the piece: its engineer is asked whether it is the piece's",
 };
 
-/** Returns the classes named in a sheet's selectors. */
-function classesOf(css: string): Set<string> {
-  const rules = css.replaceAll(/\/\*[\s\S]*?\*\//gu, "").replaceAll(/\{[^}]*\}/gu, "{}");
-  return new Set([...rules.matchAll(/\.(k-[a-z0-9-]+)/gu)].map(([, name]) => name ?? ""));
-}
-
-/** Returns the classes of the additions that a board's body names, in the order of `ADDED`. */
+/** Returns the parts of the additions that a board's body names, in the order of `additions.css`. */
 function addedIn(body: string, added: ReadonlySet<string>): string[] {
   const named = new Set(
     [...body.matchAll(/class="([^"]*)"/gu)].flatMap(([, list]) => (list ?? "").split(/\s+/u)),
@@ -239,8 +234,7 @@ function say(line: string): void {
 
 /** Returns each file of the canvas, by its path from the root, and its text. */
 function files(): Map<string, string> {
-  const kit = classesOf(textOf(KIT));
-  const added = new Set([...classesOf(textOf(ADDITIONS))].filter((name) => !kit.has(name)));
+  const added = addedParts(textOf(ADDITIONS), textOf(KIT));
   const unsaid = [...added].filter((name) => ADDED[name] === undefined);
   if (unsaid.length > 0) {
     throw new Error(`no post-it entry for ${unsaid.join(", ")}`);
