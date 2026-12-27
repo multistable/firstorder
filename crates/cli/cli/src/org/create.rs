@@ -12,7 +12,7 @@ use crate::words::{Flag, Form, Given, Place, Places, Unread};
 /// An organisation made on a database, with its first admin.
 pub const ORG_CREATE: Command = Command {
     words: "org create",
-    says: "Make an organisation with its first admin, under the id named after these words, on the database that `--database` or `FIRSTORDER_DATABASE` names, whole or not at all: its log, the default policy, and the person at the address of `--admin`, who may do everything in it; and give its id and that admin's.",
+    says: "Make an organisation with its first admin, under the id named after these words, on the database that `--database` or `FIRSTORDER_DATABASE` names, whole or not at all: its log, the default policy, and the person at the address of `--admin`, who is given the role `admin` in it, which no command on a card asks for yet; and give its id and that admin's.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
