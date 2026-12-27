@@ -129,19 +129,6 @@ const THE_ENGINES: [&str; 10] = [
     "attempt.started",
 ];
 
-/// Every grant that the catalogue holds on a table of the schema `public`, or on one of its columns, to anyone but the table's owner: its grantee, `PUBLIC` where it is every role, the table, followed by `.` and the column for a column's, and the privilege, in that order.
-const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::text, a.privilege_type
-    FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(c.relacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    UNION ALL
-    SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname || '.' || t.attname, a.privilege_type
-    FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid
-    JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(t.attacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    ORDER BY 1, 2, 3";
-
 /// A row of `acme` in each of the board's tables, kept by hand as the migrations' database role: its board `main`, its card 1 on it, a line on the card, its head, a receipt, a link, a policy and an arrival with its number.
 const ACME: &str = "INSERT INTO arrivals (org, number) VALUES ('acme', 1);
     INSERT INTO inbox (org, number, kind, key, body) VALUES ('acme', 1, 'claimed', 'k', '{}');
@@ -207,12 +194,7 @@ async fn the_tables_keep_each_organisations_rows_apart_and_the_platform_alone_re
 #[tokio::test]
 async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     let empty = Empty::create().await.unwrap();
-    let mut reading = empty.database().begin().await.unwrap();
-    let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap();
-    drop(reading);
+    let grants = TestDatabase::grants(empty.database()).await.unwrap();
     empty.remove().await.unwrap();
     let granted: Vec<(String, String, String)> = GRANTED
         .iter()

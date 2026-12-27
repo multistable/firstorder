@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::{Bound, Database, DatabaseRoles, Failure, Key, Timeouts, Transaction, migrations};
 
+mod asked;
 mod not_made;
 mod roles;
 
