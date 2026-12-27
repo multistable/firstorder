@@ -3,10 +3,16 @@
 //!
 //! Each leaf's file holds its command's entry first, which the list names, and then what answers it. A leaf knows no server: the program hands it the transport that carries its calls, and the keys that it makes, as values.
 
+pub(crate) mod assign;
+pub(crate) mod close;
 pub(crate) mod create;
+pub(crate) mod edit;
+pub(crate) mod hand_back;
 pub(crate) mod link;
 pub(crate) mod moves;
+pub(crate) mod reopen;
 pub(crate) mod show;
+pub(crate) mod take;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
