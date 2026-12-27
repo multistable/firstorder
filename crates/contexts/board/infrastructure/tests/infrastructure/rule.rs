@@ -348,11 +348,7 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
     }
     empty.remove().await.unwrap();
 
-    let not_theirs: Vec<&str> = THE_ENGINES
-        .iter()
-        .copied()
-        .chain(["org.created", "org.unknown"])
-        .collect();
+    let not_theirs = [&THE_ENGINES[..], &["org.created", "org.unknown"]].concat();
     assert_eq!(refused.get(CALLERS), Some(&not_theirs));
     assert_eq!(refused.get(PLATFORM), None);
 }
