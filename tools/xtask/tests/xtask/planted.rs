@@ -95,9 +95,10 @@ fn stopped_by_its_own_tool(tree: &Tree) {
 
 /// Each planted fault is refused at its line, by the rule that it is named for and by no other.
 ///
-/// Scenario: in a copy of this repository, as it stands, whose `main` holds a list of known findings with an entry that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The faults of TypeScript stand beside the code of the client and of the tools of `ui/`, an import across the edge of a package beside the code of each package of `ui/`, an export that does not state its type beside the kit's, the faults of CSS among the design system's stylesheets, and those of Python under `python/` and beside the scripts of `packaging/`. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The packages of the client and of `ui/` come from the store that the checkout's install filled, and the tools of Python from uv's cache, and no registry is asked. The copy starts with what the checkout built of the crates that the workspace takes from outside it, each file with the time that it has in the checkout, which cargo takes as it takes any build that it judges made, so that the copy builds its own crates and no other again. The test hands the run the pinned tools' folder first on its `PATH`, and then a Node of the machine's own, which refuses, before the caller's. After it, a session's stop runs one check there, the tree's shape, since a stop ends its checks at a limit of its own, which all of them can outlast on a machine at work.
+/// Scenario: in a copy of this repository, as it stands, whose `main` holds the whole copy, with an entry in its list of known findings that no fault meets, each program with a fault is put beside the code of a crate, the planted crates beside the others, and every check that is no test runs. The faults of TypeScript stand beside the code of the client and of the tools of `ui/`, an import across the edge of a package beside the code of each package of `ui/`, an export that does not state its type beside the kit's, the faults of CSS among the design system's stylesheets, and those of Python under `python/` and beside the scripts of `packaging/`. The run is started with what would change its verdict, had a check heard of it, and by a person whose own settings of rustfmt are others. The packages of the client and of `ui/` come from the store that the checkout's install filled, and the tools of Python from uv's cache, and no registry is asked. The copy starts with what the checkout built of the crates that the workspace takes from outside it, each file with the time that it has in the checkout, which cargo takes as it takes any build that it judges made, so that the copy builds its own crates and no other again. The test hands the run the pinned tools' folder first on its `PATH`, and then a Node of the machine's own, which refuses, before the caller's. After it, a session's stop runs one check there, the tree's shape, since a stop ends its checks at a limit of its own, which all of them can outlast on a machine at work.
 ///
 /// Expected behavior:
+/// - the copy differs from its `main` in nothing before the faults are planted;
 /// - the copy's build of its own tool makes nothing again of a crate from outside the workspace, or the test names each that it made;
 /// - the client, the workspace of `ui/` and the tools of Python install offline, the packages on the pinned Node from any shell, or the test says which store or cache lacks what;
 /// - the run exits 1, and no tool fails;
@@ -370,10 +371,9 @@ fn told_otherwise(tree: &Tree, tool: &str) -> Said {
     tree.run_with(&verify, &set)
 }
 
-/// Makes a commit that holds the list of known findings alone the one that the planted change starts from.
+/// Makes a commit that holds the whole copy, as it stands, the one that the planted change starts from: so the change is what is planted after it and nothing else, and the checks that judge a change read that alone.
 fn begin(tree: &Tree) {
-    // `main` holds the list of known findings as the copy does, so that the change adds no entry.
-    tree.run("git add known.toml");
+    let added = tree.run("git add --all");
     let planted_at = tree.run("git write-tree");
     let base = format!("git commit-tree -m base {}", planted_at.out.trim());
     let base = tree.run(&base).out;
@@ -382,6 +382,8 @@ fn begin(tree: &Tree) {
         "git update-ref refs/remotes/origin/main {}",
         base.trim()
     ));
+    let change = tree.run("git status --porcelain");
+    assert_eq!(change.out, "", "{}{}", added.err, change.err);
 }
 
 /// Every lint that the root manifest switches on has a planted fault, or a reason why it has none.
