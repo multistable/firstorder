@@ -66,13 +66,26 @@ impl Spans {
         }
     }
 
-    /// Returns each line of the crate's own that was written so far, in order.
-    fn lines(&self) -> Vec<Value> {
+    /// Returns each line that was written so far of the targets that begin with `target`, in order.
+    fn lines_of(&self, target: &str) -> Vec<Value> {
         let written = String::from_utf8(self.kept.0.lock().unwrap().clone()).unwrap();
         written
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .filter(|line| line["target"].as_str().unwrap().starts_with(OURS))
+            .filter(|line| line["target"].as_str().unwrap().starts_with(target))
+            .collect()
+    }
+
+    /// Returns each line of the crate's own that was written so far, in order.
+    fn lines(&self) -> Vec<Value> {
+        self.lines_of(OURS)
+    }
+
+    /// Returns each statement that the driver told so far, in order, by its first words, and the name of the span that it stood under, none where it stood under none.
+    fn statements(&self) -> Vec<(Value, Value)> {
+        self.lines_of("sqlx::query")
+            .into_iter()
+            .map(|line| (line["summary"].clone(), line["span"]["name"].clone()))
             .collect()
     }
 
@@ -219,6 +232,37 @@ async fn a_transactions_span_opens_before_the_wait_for_a_connection() {
             (json!("new"), Value::Null),
             (json!("close"), json!("kept")),
             (json!("close"), json!("dropped")),
+        ]
+    );
+}
+
+/// The binding and the finishing of a transaction stand under its span, and a statement of a store's own under none.
+///
+/// Scenario: a transaction of a test database bound to `acme` runs a store's statement, and is finished; the driver tells each statement that it ran.
+///
+/// Expected behavior:
+/// - four are told: the one that sets the key, under the span; the store's, under none; and the one that goes ahead of the commit, and the commit, each under the span.
+#[tokio::test]
+async fn the_binding_and_the_finishing_stand_under_the_span_and_a_stores_statement_under_none() {
+    let test = fresh(WAIT, WAIT).await.unwrap();
+    let acme = bound(&test, "acme");
+    let spans = Spans::begin();
+
+    let mut transaction = acme.begin().await.unwrap();
+    let ran = runs(&mut transaction, "SELECT 2").await;
+    transaction.finish().await.unwrap();
+    let statements = spans.statements();
+    test.remove().await.unwrap();
+
+    let under = json!("postgresql");
+    assert!(ran);
+    assert_eq!(
+        statements,
+        [
+            (json!("SET LOCAL firstorder.key = …"), under.clone()),
+            (json!("SELECT 2"), Value::Null),
+            (json!("SELECT 1"), under.clone()),
+            (json!("COMMIT"), under),
         ]
     );
 }
