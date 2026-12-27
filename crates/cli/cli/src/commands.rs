@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use wire::landing::PullRef;
 use wire::{Effect, Level, NextAction, Param, Saying};
 
-use crate::answers::{Answer, PROGRAM, Program, misread};
+use crate::answers::{Answer, PROGRAM, Program, misread, search};
 use crate::shell::quoted;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, doctor, policy, read, serve};
@@ -165,6 +165,7 @@ impl Command {
 /// Every command, in the order in which they are told. No two commands' words open one another, by whole words, so that a line names one command at most.
 pub const COMMANDS: &[Command] = &[
     DESCRIBE,
+    SEARCH,
     DEV_CASES,
     DEV_READ,
     DOCTOR_REPLAY,
@@ -201,6 +202,24 @@ pub(crate) const DESCRIBE: Command = Command {
         )),
         Err(unread) => Answer::of(&misread::<()>(&DESCRIBE, &unread)),
     },
+};
+
+/// The commands that fit what a caller wants to do, found by it.
+pub(crate) const SEARCH: Command = Command {
+    words: "search",
+    says: "Find the commands that fit what you want to do, said in your own words, and list the best first, twelve at most.",
+    effect: Effect::Reads,
+    reversible: true,
+    external: false,
+    level: Level::Zero,
+    examples: &["search \"policy\""],
+    given: "and one intent, between quotes where it holds a space",
+    form: Form {
+        places: Places::These(&[Place::any("intent")]),
+        flags: &[],
+        either: None,
+    },
+    run: |_, given, _, _| Answer::of(&search::answer(given)),
 };
 
 /// The recorded cases, answered by the program's own rules.

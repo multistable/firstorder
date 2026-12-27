@@ -102,7 +102,7 @@ mod serve {
     pub use served::Served;
 }
 
-/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program and a group (of commands) alone answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
+/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program, a group (of commands) alone and a search answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
 mod tree {
     mod effect;
     mod level;
