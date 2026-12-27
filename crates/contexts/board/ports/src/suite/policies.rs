@@ -3,11 +3,15 @@
 
 mod objects;
 
+use std::str::FromStr;
+
+use wire::object::Id;
+
 use crate::suite::Stores;
 use crate::suite::given::{
     board, card, case, created, kept_policy, next_number, policy, sure, written,
 };
-use crate::{Failure, KeptPolicy, Store};
+use crate::{Failure, KeptObject, KeptPolicy, Store};
 
 pub use objects::{
     a_policy_and_an_object_are_read_at_one_moment,
@@ -58,11 +62,13 @@ pub async fn policies_are_numbered_from_one_and_a_board_is_kept_once<S: Stores>(
     assert_eq!(case(unnamed.as_ref()), Some("Corrupt"), "{unnamed:?}");
 }
 
-/// A second unit that locks the policy while a first holds its lock waits until the first ends, then reads the policy that the first kept, and keeps its own after it.
+/// A second unit that locks the policy while a first holds its lock waits until the first ends, then reads the policy that the first kept, and keeps its own after it; past the time that the store gives a wait it is `Busy`; and a unit that only reads never waits.
 ///
-/// Scenario: a policy is kept. A unit locks the policy, keeps a second, of the board `second`, and holds the lock; meanwhile another locks the policy, and once it waits the first finishes; the other then reads the last policy, keeps a third, of the board `third`, and finishes.
+/// Scenario: a policy is kept. A unit locks the policy, keeps a second, of the board `second`, and holds the lock. Meanwhile a unit locks the policy and waits past its time; one reads the last policy, and one the last policy with an object of which nothing is kept; then another locks the policy, and once it waits the first finishes; the other then reads the last policy, keeps a third, of the board `third`, and finishes.
 ///
 /// Expected behavior:
+/// - the lock that waits past its time is `Busy`;
+/// - each of the two reads answers at once, with the first policy, whole, since the second is not kept yet;
 /// - the other unit reads the second policy, whole;
 /// - its own is numbered 3, and is the last policy read after it;
 /// - the board `third` is kept, its next number 1.
@@ -76,11 +82,19 @@ pub async fn a_second_unit_that_locks_the_policy_waits_and_keeps_its_own_after_t
     stores: &S,
 ) {
     let store = stores.store();
-    kept_policy(&store, &policy(&["first"])).await;
-    let (second, third) = (policy(&["second"]), policy(&["third"]));
+    let [first, second, third] = ["first", "second", "third"].map(|board| policy(&[board]));
+    kept_policy(&store, &first).await;
     let unit = sure(store.begin().await, "begin");
     let unit = sure(store.lock_policy(unit).await, "lock_policy");
     let (holding, _) = sure(store.keep_policy(unit, &second).await, "keep_policy");
+    let unit = sure(store.begin().await, "begin");
+    let busy = store.lock_policy(unit).await.err();
+    let unit = sure(store.begin().await, "begin");
+    let (_, beside) = sure(store.policy(unit).await, "policy");
+    let unit = sure(store.begin().await, "begin");
+    let settings = sure(Id::from_str("settings"), "an object's id");
+    let with = store.policy_and_object(unit, "settings", &settings).await;
+    let (_, with) = sure(with, "policy_and_object");
 
     let after = async {
         let unit = store.lock_policy(store.begin().await?).await?;
@@ -101,6 +115,12 @@ pub async fn a_second_unit_that_locks_the_policy_waits_and_keeps_its_own_after_t
     let (_, last) = sure(store.policy(unit).await, "policy");
 
     let numbered = |kept: KeptPolicy| (kept.number.get().get(), kept.files);
+    assert_eq!(busy, Some(Failure::Busy));
+    assert_eq!(beside.map(numbered), Some((1, first.clone())));
+    assert_eq!(
+        with.map(|kept| (numbered(kept.policy), kept.object)),
+        Some(((1, first), KeptObject::UNWRITTEN))
+    );
     assert_eq!(read.map(numbered), Some((2, second)));
     assert_eq!(kept, 3);
     assert_eq!(last.map(numbered), Some((3, third)));
