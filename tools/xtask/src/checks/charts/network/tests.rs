@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each network policy of a rendered copy, held to the workload whose pods it selects, and, in `egress`, to what it lets them out to; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
+//! Each network policy of a rendered copy, held to the workload whose pods it selects, and, in `egress`, to what it lets them out to; in `namespace`, the policy of a namespace that the chart makes and renders no workload in; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
 
 use super::{check, manifests};
 
 mod egress;
 mod health;
+mod namespace;
 
 /// A rendered copy that holds the rule: a front that names two ports and is given its database by `--database`; an engine and a job that name none, the job given its database by `--database=`; and a policy for each, the front's let in from two peers, each at one of its ports, and each let out at the database's port and at the resolver's.
 const COPY: &str = r#"---
@@ -255,6 +256,31 @@ fn a_policy_of_another_namespace_is_no_workloads_own() {
         nobodys("# the front's", "front"),
     ];
     assert_eq!(found, [apart.clone(), apart.clone(), apart, Vec::new()]);
+}
+
+/// A namespace that is given as nothing is the release's, as Kubernetes reads it.
+///
+/// Scenario: four plants: the front, and then its policy, gives its namespace as null, and then as an empty text, where the other of the two names none.
+///
+/// Expected behavior:
+/// - none of them has a finding.
+#[test]
+fn a_namespace_given_as_nothing_is_the_releases() {
+    let given = |text: &str, namespace: &str| {
+        planted(text, &format!("{text}, namespace: {namespace}")).unwrap()
+    };
+    let workload = "# the front\nmetadata: {name: front";
+    let policy = "# the front's\nmetadata: {name: front";
+    let copies = [
+        given(workload, "null"),
+        given(workload, "\"\""),
+        given(policy, "null"),
+        given(policy, "\"\""),
+    ];
+
+    let found = copies.map(|copy| found(&copy));
+
+    assert_eq!(found, [const { Vec::new() }; 4]);
 }
 
 /// A policy that does not set both types is refused, by the type that it lacks.

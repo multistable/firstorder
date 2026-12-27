@@ -2,6 +2,8 @@
 //! Each network policy of a rendered copy, held to the workload whose pods it selects (CHART-007): what a chart's page says of who reaches each workload, and of what each reaches, held of the manifests that the chart renders, which a template that breaks it changes once its rendered copies are written again.
 //!
 //! A workload is a Deployment or a Job. Its pods carry the labels of its pod template, and its ports are those that its containers name. A policy is a workload's where it is in the workload's namespace, since it selects no pod of another, and its pod selector holds exactly those labels, and nothing else.
+//!
+//! A namespace that the chart makes, and in which it renders no Deployment and no Job, is held as a workload too, since something else makes the pods that run there, whose labels and ports no manifest says. The chart marks one by the manifest that makes it, a Namespace, whose name the policy gives as its own namespace. Such a policy selects every pod there, by a pod selector that holds nothing, and lets nothing in.
 
 use serde_json::{Map, Value};
 use serde_saphyr::Spanned;
@@ -28,20 +30,28 @@ struct Manifest {
     value: Value,
 }
 
-/// A Deployment or a Job, by what its pods carry and name.
+/// A Deployment or a Job, by what its pods carry and name; or a namespace that the chart makes and renders neither in, whose pods carry and name what no manifest says.
 struct Workload<'a> {
     /// Its kind and its name, as a finding says them.
     said: String,
     /// The line at which its manifest begins.
     line: u32,
-    /// The namespace that it names, or none where it leaves that to the release.
-    namespace: Option<&'a Value>,
-    /// The labels of its pod template, which its pods carry, where it gives one at least.
-    labels: Option<&'a Map<String, Value>>,
+    /// The namespace of its pods, or none where it leaves that to the release.
+    namespace: Option<&'a str>,
+    /// Which pods are its own.
+    pods: Pods<'a>,
     /// Each port that a container of its pods names, by its name and its protocol.
     ports: Vec<(&'a str, &'a str)>,
     /// The port of each address that a container is given by `--database`, or none where it cannot be read.
     databases: Vec<Option<u64>>,
+}
+
+/// Which pods of its namespace are a workload's.
+enum Pods<'a> {
+    /// Those that carry the labels of its pod template, where it gives one at least.
+    Labelled(Option<&'a Map<String, Value>>),
+    /// Every one, since something else than the chart makes them.
+    Every,
 }
 
 /// A network policy.
@@ -51,7 +61,7 @@ struct Policy<'a> {
     /// The line at which its manifest begins.
     line: u32,
     /// The namespace that it names, or none where it leaves that to the release.
-    namespace: Option<&'a Value>,
+    namespace: Option<&'a str>,
     /// Its `spec`, where it gives one.
     spec: Option<&'a Value>,
 }
@@ -69,7 +79,7 @@ fn manifests(copy: &str) -> Result<Vec<Manifest>, String> {
     Ok(read.into_iter().map(manifest).collect())
 }
 
-/// Returns a finding at `path` for each network policy of the rendered copy `copy` that does not hold what the rule says, and for each workload whose pods are not selected by one policy of its own, each with `fix`.
+/// Returns a finding at `path` for each network policy of the rendered copy `copy` that does not hold what the rule says, and for each workload, a namespace that the chart makes and fills with none among them, whose pods are not selected by one policy of its own, each with `fix`.
 pub(super) fn check(path: &str, copy: &str, fix: &str) -> Vec<Finding> {
     let finding = |line: u32, what: &str| Finding {
         path: path.to_owned(),
@@ -85,7 +95,13 @@ pub(super) fn check(path: &str, copy: &str, fix: &str) -> Vec<Finding> {
             return vec![finding(1, &what)];
         }
     };
-    let workloads: Vec<Workload> = manifests.iter().filter_map(workload).collect();
+    let mut workloads: Vec<Workload> = manifests.iter().filter_map(workload).collect();
+    let made: Vec<Workload> = manifests
+        .iter()
+        .filter_map(namespace)
+        .filter(|made| !workloads.iter().any(|one| one.namespace == made.namespace))
+        .collect();
+    workloads.extend(made);
     let policies: Vec<Policy> = manifests.iter().filter_map(policy).collect();
     let mut found = Vec::new();
     for workload in &workloads {
@@ -139,10 +155,24 @@ fn workload(manifest: &Manifest) -> Option<Workload<'_>> {
     Some(Workload {
         said: format!("{kind} `{}`", name(value)),
         line: manifest.line,
-        namespace: value.pointer("/metadata/namespace"),
-        labels: labels(value.pointer("/spec/template/metadata/labels")),
+        namespace: within(value),
+        pods: Pods::Labelled(labels(value.pointer("/spec/template/metadata/labels"))),
         ports,
         databases,
+    })
+}
+
+/// Returns the namespace that `manifest` makes, as a workload of every pod there, where it is a Namespace.
+fn namespace(manifest: &Manifest) -> Option<Workload<'_>> {
+    let value = &manifest.value;
+    let is = value.get("kind").and_then(Value::as_str) == Some("Namespace");
+    is.then(|| Workload {
+        said: format!("namespace `{}`", name(value)),
+        line: manifest.line,
+        namespace: Some(name(value)),
+        pods: Pods::Every,
+        ports: Vec::new(),
+        databases: Vec::new(),
     })
 }
 
@@ -153,45 +183,62 @@ fn policy(manifest: &Manifest) -> Option<Policy<'_>> {
     is.then(|| Policy {
         name: name(value),
         line: manifest.line,
-        namespace: value.pointer("/metadata/namespace"),
+        namespace: within(value),
         spec: value.get("spec"),
     })
 }
 
 impl Policy<'_> {
-    /// Whether it is in the namespace of `workload`, and its pod selector holds exactly the labels of the pods of `workload`, and nothing else.
+    /// Whether it is in the namespace of `workload`, and its pod selector holds exactly the labels of the pods of `workload`, and nothing else; or nothing at all, where every pod there is the workload's.
     fn is_of(&self, workload: &Workload) -> bool {
         let selector = self.spec.and_then(|spec| spec.get("podSelector"));
-        let alone = selector.and_then(Value::as_object).map(Map::len) == Some(1);
+        let keys = selector.and_then(Value::as_object).map(Map::len);
         let held = labels(selector.and_then(|selector| selector.get("matchLabels")));
-        self.namespace == workload.namespace && alone && held.is_some() && held == workload.labels
+        self.namespace == workload.namespace
+            && match workload.pods {
+                Pods::Labelled(carried) => keys == Some(1) && held.is_some() && held == carried,
+                Pods::Every => keys == Some(0),
+            }
     }
 
-    /// Whether it is in the namespace of `workload`, and the labels of its pod selector are all carried by the pods of `workload`, so that it selects them, as a selector of no label does.
+    /// Whether it is in the namespace of `workload`, and the labels of its pod selector are all carried by the pods of `workload`, so that it selects them, as a selector of no label does. Where every pod there is the workload's, it may select some of them, whatever its labels.
     fn selects(&self, workload: &Workload) -> bool {
         let held = self
             .spec
             .and_then(|spec| spec.pointer("/podSelector/matchLabels"));
-        let carried = |(label, value): (&String, &Value)| {
-            workload.labels.and_then(|labels| labels.get(label)) == Some(value)
-        };
         self.namespace == workload.namespace
-            && labels(held).is_none_or(|held| held.iter().all(carried))
+            && match workload.pods {
+                Pods::Labelled(carried) => labels(held).is_none_or(|held| {
+                    held.iter().all(|(label, value)| {
+                        carried.and_then(|carried| carried.get(label)) == Some(value)
+                    })
+                }),
+                Pods::Every => true,
+            }
     }
 }
 
 /// Returns why the pods of `workload` are not selected by one of `policies` that is its own, or none where they are.
 fn unselected(workload: &Workload, policies: &[Policy]) -> Option<String> {
     let said = &workload.said;
-    if workload.labels.is_none() {
-        return Some(format!(
-            "the pod template of the {said} gives no label, so no network policy is its own"
-        ));
-    }
-    if !policies.iter().any(|policy| policy.is_of(workload)) {
-        return Some(format!(
-            "no network policy in the namespace of the {said} holds in its pod selector exactly the labels of its pod template"
-        ));
+    let own = policies.iter().any(|policy| policy.is_of(workload));
+    match workload.pods {
+        Pods::Labelled(None) => {
+            return Some(format!(
+                "the pod template of the {said} gives no label, so no network policy is its own"
+            ));
+        }
+        Pods::Labelled(Some(_)) if !own => {
+            return Some(format!(
+                "no network policy in the namespace of the {said} holds in its pod selector exactly the labels of its pod template"
+            ));
+        }
+        Pods::Every if !own => {
+            return Some(format!(
+                "no network policy in the {said}, in which the chart renders no Deployment and no Job, selects every pod, by a pod selector that holds nothing"
+            ));
+        }
+        Pods::Labelled(Some(_)) | Pods::Every => {}
     }
     let selecting: Vec<&str> = policies
         .iter()
@@ -221,8 +268,12 @@ fn untyped(policy: &Policy) -> Vec<String> {
 fn ingress(policy: &Policy, workload: &Workload) -> Vec<String> {
     let rules = listed(policy.spec, "ingress");
     if workload.ports.is_empty() && !rules.is_empty() {
+        let why = match workload.pods {
+            Pods::Labelled(_) => "whose containers name no port",
+            Pods::Every => "whose ports no manifest says",
+        };
         return vec![format!(
-            "lets something in to the pods of the {}, whose containers name no port",
+            "lets something in to the pods of the {}, {why}",
             workload.said
         )];
     }
@@ -334,6 +385,12 @@ fn egress(policy: &Policy, workload: &Workload) -> Vec<String> {
 fn name(value: &Value) -> &str {
     let name = value.pointer("/metadata/name").and_then(Value::as_str);
     name.unwrap_or_default()
+}
+
+/// Returns the namespace that the metadata of `value` names, or none where it names none, or gives it as null or as an empty text, which Kubernetes reads as none.
+fn within(value: &Value) -> Option<&str> {
+    let named = value.pointer("/metadata/namespace").and_then(Value::as_str);
+    named.filter(|named| !named.is_empty())
 }
 
 /// Returns the labels that `value` holds, where it holds one at least: a selector of none selects everything.
