@@ -67,7 +67,7 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
 }
 
 /// One call for each step, in the order that the board's port states. A card's step has another call, the board's `lock_if_free`, which the board's suite holds.
-const ORDER: [Step; 12] = [
+const ORDER: [Step; 14] = [
     step(Call::KeepPolicy, "keep_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
     step(Call::LockBoard, "lock_board", &[]),
