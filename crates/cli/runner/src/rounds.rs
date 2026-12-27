@@ -28,7 +28,7 @@ pub enum Word {
 
 /// Why a runner calls no more. What its pool holds then runs on, for the runner that takes its place to find.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Ended {
+pub enum Finished {
     /// Its caller had it retire, and the program took its `retire`.
     Retired,
     /// Its caller had it retire, and nothing answered its `retire`: the program may take it for its pool's active one until another registers.
@@ -52,7 +52,7 @@ impl Runner {
         launcher: &impl Launcher,
         now: impl Fn() -> Time,
         mut rest: impl FnMut(Went) -> Word,
-    ) -> Ended {
+    ) -> Finished {
         let mut told = BTreeSet::new();
         let mut registered = false;
         loop {
@@ -63,9 +63,9 @@ impl Runner {
                     None => went(&outcome),
                     Some(Halt::Unanswered(Unanswered::Away)) => Went::Amiss,
                     Some(Halt::Unanswered(Unanswered::Refused(refusal))) => {
-                        return Ended::Refused(refusal);
+                        return Finished::Refused(refusal);
                     }
-                    Some(Halt::Retire) => return Ended::Replaced,
+                    Some(Halt::Retire) => return Finished::Replaced,
                 }
             } else {
                 match calls.register(&self.register_call()) {
@@ -77,16 +77,16 @@ impl Runner {
                         self.tell_away();
                         Went::Amiss
                     }
-                    Err(Unanswered::Refused(refusal)) => return Ended::Refused(refusal),
+                    Err(Unanswered::Refused(refusal)) => return Finished::Refused(refusal),
                 }
             };
             match rest(went) {
                 Word::GoOn => {}
                 Word::Retire => {
                     return match calls.retire(&self.retire_call()) {
-                        Ok(_) => Ended::Retired,
-                        Err(Unanswered::Away) => Ended::RetiredUnheard,
-                        Err(Unanswered::Refused(refusal)) => Ended::Refused(refusal),
+                        Ok(_) => Finished::Retired,
+                        Err(Unanswered::Away) => Finished::RetiredUnheard,
+                        Err(Unanswered::Refused(refusal)) => Finished::Refused(refusal),
                     };
                 }
             }

@@ -14,5 +14,5 @@ pub mod testing;
 
 pub use calls::{PoolCalls, Unanswered};
 pub use launcher::{Held, Launcher, LauncherFailure, Standing};
-pub use rounds::{Ended, Went, Word};
+pub use rounds::{Finished, Went, Word};
 pub use runner::{Halt, Outcome, Runner, Unremoved, Unstarted, WhyUnstarted};

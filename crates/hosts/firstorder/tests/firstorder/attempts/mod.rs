@@ -284,10 +284,9 @@ fn a_planted_stand_in_that_hears_amiss_differs_in_every_row_and_column() {
 
     let found = differences(|told| match told {
         Stop => Lapse,
-        Lapse => Stop,
+        Lapse | Return => Stop,
         NotNamed => NotRead,
         NotRead | Named => Named,
-        Return => Stop,
     });
 
     let mut cells: Vec<_> = found

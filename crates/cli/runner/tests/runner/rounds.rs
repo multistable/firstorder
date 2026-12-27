@@ -2,7 +2,7 @@
 //! The loop: a runner registers, goes round until something ends it, and says to its caller how each round went.
 
 use firstorder_runner::testing::{Act, Call, Fault, LauncherInMemory, Play, ProgramOfAPool};
-use firstorder_runner::{Ended, PoolCalls as _, Unanswered, Went, Word};
+use firstorder_runner::{Finished, PoolCalls as _, Unanswered, Went, Word};
 use wire::flow::{RegisterCall, RetireCall, ReturnCall, ReturnedLoss};
 use wire::{Code, Refusal};
 
@@ -11,7 +11,11 @@ use crate::calls::saying;
 use crate::made::{attempt, claim, last_time, lists, returns, runner};
 
 /// Runs the tests' runner until it has asked `asks` times what to do next, when it is had to retire, or until something else ends it. Returns what ended it, and how each call or round before an ask went.
-fn run(program: &ProgramOfAPool, launcher: &LauncherInMemory, asks: usize) -> (Ended, Vec<Went>) {
+fn run(
+    program: &ProgramOfAPool,
+    launcher: &LauncherInMemory,
+    asks: usize,
+) -> (Finished, Vec<Went>) {
     let mut all = Vec::new();
     let ended = runner().run(program, launcher, last_time, |went| {
         all.push(went);
@@ -58,7 +62,7 @@ fn a_runner_registers_goes_round_and_retires_as_its_caller_says() {
 
     let (ended, went) = run(&program, &launcher, 3);
 
-    assert_eq!(ended, Ended::Retired);
+    assert_eq!(ended, Finished::Retired);
     assert_eq!(went, [Went::Well; 3]);
     let returned = Call::HandBack(ReturnCall {
         runner: "runner-1".parse().unwrap(),
@@ -112,7 +116,7 @@ fn an_answer_of_retire_ends_the_rounds_and_starts_nothing() {
             Word::GoOn
         });
 
-        assert_eq!((ended, asks), (Ended::Replaced, 1), "{lost:?}");
+        assert_eq!((ended, asks), (Finished::Replaced, 1), "{lost:?}");
         let calls = (lists(&program).len(), returns(&program));
         let expected = match lost {
             None => (before + 1, Vec::new()),
@@ -141,7 +145,7 @@ fn a_call_that_nothing_answers_is_tried_again_after_a_rest() {
 
     let (ended, went) = run(&program, &launcher, 5);
 
-    assert_eq!(ended, Ended::Retired);
+    assert_eq!(ended, Finished::Retired);
     assert_eq!(
         went,
         [
@@ -210,7 +214,11 @@ fn a_refusal_ends_a_runner_and_is_handed_on() {
 
         let (ended, _) = run(&program, &LauncherInMemory::default(), 2);
 
-        assert_eq!(ended, Ended::Refused(Box::new(refusal.clone())), "{before}");
+        assert_eq!(
+            ended,
+            Finished::Refused(Box::new(refusal.clone())),
+            "{before}"
+        );
         assert_eq!(program.calls().len(), before + 1);
     }
 }
@@ -228,6 +236,6 @@ fn a_retire_that_nothing_answers_is_not_made_again() {
 
     let (ended, _) = run(&program, &LauncherInMemory::default(), 1);
 
-    assert_eq!(ended, Ended::RetiredUnheard);
+    assert_eq!(ended, Finished::RetiredUnheard);
     assert_eq!(program.calls(), [register(), retire()]);
 }
