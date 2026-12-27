@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a logger writes while a test runs, kept in the test's memory: written once here, and reached by its path by each test that reads log lines, this crate's own, the use cases' of access and the program's.
 //!
-//! It stands with the lowest of the crates whose tests read log lines: the tests of a crate of `utils` import no other crate of the workspace, and a change of a file here owes the tests of every crate that imports this one, so of each that reaches it.
+//! It stands with the lowest of the crates whose tests read log lines: the tests of a crate of `utils` import no other crate of the workspace, and a change of a file here owes the tests of every crate that imports this one, so of each that reaches it today. Beside this crate's own, only the tests of a crate that depends on it, straight or through another, may reach this file, since a change of it owes the tests of those crates and of no other.
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
