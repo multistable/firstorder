@@ -107,7 +107,7 @@ pub fn run(
     written(&answer.line, answer.exit, output)
 }
 
-/// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them; or no word, or a group's words, and after them at most `--detail full`; and each of them with `--help` after it, whatever else the line gives. A line that it takes may still be refused, as a folder that holds no policy is.
+/// Returns whether the program takes `words`, those that follow its name: the words of a command of the list, and after them what that command takes, as [`run`] reads them, or `--help`, whatever else the line gives, but where it is a flag's value; or no word, or a group's words, and after them at most `--detail full`, or `--help`. `--help` after a group's words, or after none, answers the listing, whatever else the line gives from its first flag on, but where it is the value of `--detail`, and a line whose words before that flag name neither a command nor a group is refused with the closest commands. A line that it takes may still be refused, as a folder that holds no policy is.
 ///
 /// # Examples
 ///

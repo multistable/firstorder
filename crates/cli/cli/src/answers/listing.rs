@@ -51,12 +51,12 @@ pub(crate) fn asked<'a>(list: &[Command], words: &'a [OsString]) -> Option<Asked
     (group.is_empty() || !entries(list, &group).is_empty()).then_some(Asked { group, rest })
 }
 
-/// Returns whether the form of a listing takes the words after `asked`'s group, or `--help` stands among them.
+/// Returns whether the form of a listing takes the words after `asked`'s group, or they ask for help, as [`asks_help`] says.
 pub(crate) fn takes(asked: &Asked<'_>) -> bool {
     reading(&FORM, asked.rest).is_ok() || asks_help(&FORM, asked.rest)
 }
 
-/// Answers the listing that `asked` asks of `list`: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`Listing::MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are; but where `--help` stands among them, it is answered as the group's words alone are.
+/// Answers the listing that `asked` asks of `list`: its entries, every level whole or not at all, the lowest first, and each level above the lowest while they fit in [`Listing::MOST`]; all where `--detail full` is given, and how many it leaves out where it is not. It offers to run each group listed, and `--detail full` where it leaves any out. A line whose words after the group's the listing does not take is refused `usage`, as a command's are; but where they ask for help, as [`asks_help`] says, it is answered as the group's words alone are.
 pub(crate) fn answer(list: &[Command], asked: &Asked<'_>) -> Envelope<Listing> {
     let words = asked.group.join(" ");
     let line = if words.is_empty() {

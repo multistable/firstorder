@@ -195,19 +195,20 @@ fn help_of_a_group_is_its_listing() {
     }
 }
 
-/// `--help` with a group's words, or with none, answers the listing whatever else the line gives it, as it tells a command whatever else the line gives that; and after `--detail` it is that flag's value.
+/// `--help` with a group's words, or with none, answers the listing whatever else the line gives from its first flag on; but after `--detail` it is that flag's value, and a line whose words before the first flag name neither a command nor a group is refused.
 ///
-/// Scenario: `card` with a flag that a listing does not take, `card` with a value that `--detail` does not take, and the program with such a flag and with words after `--help`, are each answered with `--help`; then `card --detail --help`.
+/// Scenario: `card` with a flag that a listing does not take, alone and with a word after it, `card` with a value that `--detail` does not take, and the program with such a flag and with words after `--help`, are each answered with `--help`; then `card --detail --help`, and `card extra --help`.
 ///
 /// Expected behavior:
-/// - each of the first four answers as the group's words alone do, or as no word does, and is a line that the program takes;
-/// - the last is refused `usage`, exit 2, for the value of `--detail`, and is not taken.
+/// - each of the first five answers as the group's words alone do, or as no word does, and is a line that the program takes;
+/// - the last two are refused `usage`, exit 2, and are not taken: the one for the value of `--detail`, and the other with commands of `card` as the closest.
 #[test]
 fn help_of_a_group_is_read_before_its_form_refuses() {
     let server = Answering::new(Vec::new());
 
     for (line, listing) in [
         ("card --nosuch --help", "card"),
+        ("card --nosuch extra --help", "card"),
         ("card --detail more --help", "card"),
         ("--nosuch --help", ""),
         ("--help card show", ""),
@@ -227,6 +228,15 @@ fn help_of_a_group_is_read_before_its_form_refuses() {
         json!({"argument": "--detail", "valid": ["full"]})
     );
     assert!(!takes(&words("card --detail --help")));
+
+    let (said, exit) = answered("card extra --help", &server);
+
+    assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
+    assert_eq!(
+        said["error"]["details"],
+        json!({"closest": ["card create", "card show", "card move"]})
+    );
+    assert!(!takes(&words("card extra --help")));
 }
 
 /// A flag close to `--help` that a command does not take is refused with `--help` among the closest.
