@@ -112,67 +112,71 @@ fn a_command_to_a_card_carries_and_prints_what_its_line_says() {
     }
 }
 
-/// A command to one card whose line does not read is refused by its key first, then by its own words, and then by the revision that it expects, printing each argument of its line as it was typed, before any call.
+/// A command to one card whose line does not read is refused by its key first, then by its own words, and then by the revision that it expects, printing each argument of its line as it was typed but an id or a revision that does not read, whichever it was refused for, before any call.
 ///
-/// Scenario: a move and a link are each given a key that is none, a word of their own that does not read, a comment's id or a card's id, and the revision 0; then the same with no key; then with no key and their own words mended; run against a server that answers nothing.
+/// Scenario: a move and a link are each given a key that is none, a word of their own that does not read, a comment's id or a card's id, and a revision that is none; then the same with no key; then with no key and their own words mended; run against a server that answers nothing. Each id and each revision that does not read is `s3cret`.
 ///
 /// Expected behavior:
-/// - each is refused `bad_key`, then `bad_ref`, then `usage`;
-/// - each prints the card, the role or the kind and the target, and the comment cited, the revision and the key where its line gives them, as they were typed; and no key and no link that the run would have made;
-/// - no call is made.
+/// - each is refused `bad_key`, then `bad_ref`, then `usage`, and the last two name the flag whose value does not read, and what such a value is;
+/// - each prints the card, the role or the kind, a target that is an address, and the key where its line gives it, as they were typed; and no key and no link that the run would have made;
+/// - no part of any answer holds `s3cret`, and no call is made.
 #[test]
 fn a_command_to_a_card_is_refused_by_its_key_then_its_words_then_its_revision() {
     let server = recording(Vec::new());
-    let moved = json!({"card": "ABC-1", "to": "done", "expect": "0"});
-    let linked = json!({"card": "ABC-1", "kind": "duplicate", "expect": "0"});
-    let given = |args: &Value, more: Value| {
+    let moved = json!({"card": "ABC-1", "to": "done"});
+    let linked = json!({"card": "ABC-1", "kind": "duplicate"});
+    let given = |args: &Value, name: &str, value: Value| {
         let mut args = args.clone();
-        for (name, value) in more.as_object().unwrap() {
-            args[name] = value.clone();
-        }
+        args[name] = value;
         args
     };
-    let to_card = json!({"form": "card", "locator": "7"});
     let to_pull = json!({"form": "address", "locator": "example/widgets#12"});
-    let link = "card link ABC-1 --kind duplicate --expect 0";
+    let key = "A command's key is 1 to 255 characters";
+    let cites = "The value of `--cites` is no comment's id: an id is a UUID.";
+    let card = "The value of `--card` is no card's id: an id is a UUID.";
+    let expect = "The value of `--expect` is no revision: a revision is a whole number from 1.";
+    let link = "card link ABC-1 --kind duplicate --expect s3cret";
     let lines = [
         (
-            "card move ABC-1 done --expect 0 --cites 7 --key é".to_owned(),
-            "bad_key",
-            given(&moved, json!({"cites": "7", "key": "é"})),
+            "card move ABC-1 done --expect s3cret --cites s3cret --key é".to_owned(),
+            ("bad_key", key),
+            given(&moved, "key", json!("é")),
         ),
         (
-            "card move ABC-1 done --expect 0 --cites 7".to_owned(),
-            "bad_ref",
-            given(&moved, json!({"cites": "7"})),
-        ),
-        (
-            "card move ABC-1 done --expect 0".to_owned(),
-            "usage",
+            "card move ABC-1 done --expect s3cret --cites s3cret".to_owned(),
+            ("bad_ref", cites),
             moved.clone(),
         ),
         (
-            format!("{link} --card 7 --key é"),
-            "bad_key",
-            given(&linked, json!({"target": to_card, "key": "é"})),
+            "card move ABC-1 done --expect s3cret".to_owned(),
+            ("usage", expect),
+            moved.clone(),
         ),
         (
-            format!("{link} --card 7"),
-            "bad_ref",
-            given(&linked, json!({"target": to_card})),
+            format!("{link} --card s3cret --key é"),
+            ("bad_key", key),
+            given(&linked, "key", json!("é")),
+        ),
+        (
+            format!("{link} --card s3cret"),
+            ("bad_ref", card),
+            linked.clone(),
         ),
         (
             format!("{link} --address example/widgets#12"),
-            "usage",
-            given(&linked, json!({"target": to_pull})),
+            ("usage", expect),
+            given(&linked, "target", to_pull),
         ),
     ];
 
-    for (line, code, args) in lines {
+    for (line, (code, sentence), args) in lines {
         let (_, said) = answered(&line, &server);
 
         assert_eq!(said["error"]["code"], code, "{line}");
+        let message = said["error"]["message"].as_str().unwrap_or_default();
+        assert!(message.starts_with(sentence), "{line}: {message}");
         assert_eq!(said["args"], args, "{line}");
+        assert!(!said.to_string().contains("s3cret"), "{line}: {said}");
     }
     assert_eq!(server.calls(), Vec::<Value>::new());
 }

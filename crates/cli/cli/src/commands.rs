@@ -70,19 +70,20 @@ impl Command {
         })
     }
 
-    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of a pair under the pair's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
+    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or whose value its leaf reads and this one does not read: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of a pair under the pair's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
     pub(crate) fn args(&self, given: &Given<'_>) -> Map<String, Value> {
         let mut args = Map::new();
         match self.form.places {
             Places::These(places) => {
                 for (place, word) in places.iter().zip(&given.places) {
-                    if !place.values.withheld() {
+                    if place.values.says_back(word) {
                         args.insert(place.name.to_owned(), Value::from(*word));
                     }
                 }
             }
             Places::OneOrMore(place) => {
-                if !place.values.withheld() {
+                let mut words = given.places.iter();
+                if words.all(|word| place.values.says_back(word)) {
                     let words = Value::from(given.places.clone());
                     args.insert(format!("{}s", place.name), words);
                 }
@@ -96,7 +97,8 @@ impl Command {
                     }
                 }
                 Takes::Value(values) => {
-                    let value = given.value(flag.name).filter(|_| !values.withheld());
+                    let value = given.value(flag.name);
+                    let value = value.filter(|value| values.says_back(value));
                     let Some(value) = value else {
                         continue;
                     };
