@@ -51,6 +51,10 @@ impl Bound {
     ///
     /// The [`Failure`] of [`Database::begin`], or of the statement that sets the key.
     pub async fn begin(&self) -> Result<Transaction, Failure> {
-        self.database.begin().await?.bind_to(self.key.clone()).await
+        self.database
+            .begin_for(Some(&self.key))
+            .await?
+            .bind_to(self.key.clone())
+            .await
     }
 }

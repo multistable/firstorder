@@ -40,7 +40,7 @@ async fn check_survives(part: Part) {
 /// - its two lines are followed, and the move's line waits for the next beat.
 #[tokio::test]
 async fn a_card_survives_an_engine_killed_at_any_call_of_its_follow_and_the_next_finishes_it() {
-    check_survives(Part::Follow).await;
+    Box::pin(check_survives(Part::Follow)).await;
 }
 
 /// A card survives an engine killed after any call between its follow and its advance, and the next engine finishes it.
@@ -52,7 +52,7 @@ async fn a_card_survives_an_engine_killed_at_any_call_of_its_follow_and_the_next
 /// - its two lines are followed, and the move's line waits for the next beat.
 #[tokio::test]
 async fn a_card_survives_an_engine_killed_at_any_call_of_its_look_and_the_next_finishes_it() {
-    check_survives(Part::Look).await;
+    Box::pin(check_survives(Part::Look)).await;
 }
 
 /// A card survives an engine killed after any call of the advance that moves it, the one that keeps the move among them, and the next engine finishes it.
@@ -64,7 +64,7 @@ async fn a_card_survives_an_engine_killed_at_any_call_of_its_look_and_the_next_f
 /// - its two lines are followed; the move's line is, where the dead engine had kept the move, and else waits for the next beat.
 #[tokio::test]
 async fn a_card_survives_an_engine_killed_at_any_call_of_its_advance_and_the_next_finishes_it() {
-    check_survives(Part::Advance).await;
+    Box::pin(check_survives(Part::Advance)).await;
 }
 
 /// A stand-by takes over once the lease of an engine that died has run out, and not a second before.

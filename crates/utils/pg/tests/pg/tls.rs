@@ -11,7 +11,7 @@ use firstorder_pg::{
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair};
 
 /// The host that each address of these tests names, which no name service is asked for: the address gives the loopback address beside it.
-const HOST: &str = "db.example";
+pub(crate) const HOST: &str = "db.example";
 
 /// Returns a new authority of the name `name`, with a key of its own.
 fn authority_of(name: &str) -> CertifiedIssuer<'static, KeyPair> {
@@ -22,12 +22,12 @@ fn authority_of(name: &str) -> CertifiedIssuer<'static, KeyPair> {
 }
 
 /// Returns a new authority, with its key.
-fn authority() -> CertifiedIssuer<'static, KeyPair> {
+pub(crate) fn authority() -> CertifiedIssuer<'static, KeyPair> {
     authority_of("the named authority")
 }
 
 /// Returns a new certificate for `host`, signed by `authority`, and its key, in one text of PEM.
-fn proof(host: &str, authority: &CertifiedIssuer<'static, KeyPair>) -> String {
+pub(crate) fn proof(host: &str, authority: &CertifiedIssuer<'static, KeyPair>) -> String {
     let key = KeyPair::generate().unwrap();
     let certificate = CertificateParams::new(vec![host.to_owned()])
         .unwrap()
@@ -37,7 +37,7 @@ fn proof(host: &str, authority: &CertifiedIssuer<'static, KeyPair>) -> String {
 }
 
 /// Returns the address of [`HOST`] on the port of `server`, with the parameters `asked`.
-fn address(server: &TestServer, asked: &str) -> Address {
+pub(crate) fn address(server: &TestServer, asked: &str) -> Address {
     let port = server.port();
     Address::read(&format!(
         "postgresql://keeper@{HOST}:{port}/served?hostaddr=127.0.0.1{asked}"
@@ -46,12 +46,12 @@ fn address(server: &TestServer, asked: &str) -> Address {
 }
 
 /// Returns the parameters that ask for a server that is checked against the authority's certificate in `file`.
-fn checked(file: &TestAuthority) -> String {
+pub(crate) fn checked(file: &TestAuthority) -> String {
     format!("&sslmode=verify-full&sslrootcert={}", file.path().display())
 }
 
 /// Opens the database at `address`.
-async fn opened(address: &Address) -> Result<Database, Failure> {
+pub(crate) async fn opened(address: &Address) -> Result<Database, Failure> {
     let timeouts = Timeouts {
         lock: Duration::from_secs(1),
         idle: Duration::from_secs(1),
