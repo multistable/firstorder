@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The published language: the shapes that leave the program, and the schemas by which other languages read them.
 //!
-//! The types here are the source. The files that [`generated`] lists are written from them, and every other language's types are written from those files. This crate imports nothing of the workspace, so that whatever speaks the language needs nothing else of the program.
+//! The types here, and the table of the endpoints, are the source. The files that [`generated`] lists are written from them, and every other language's types are written from those files. This crate imports nothing of the workspace, so that whatever speaks the language needs nothing else of the program.
 
 pub mod access;
 pub mod board;
@@ -102,7 +102,7 @@ mod serve {
     pub use served::Served;
 }
 
-/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program and a group (of commands) alone answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
+/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program, a group (of commands) alone and a search answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
 mod tree {
     mod effect;
     mod level;

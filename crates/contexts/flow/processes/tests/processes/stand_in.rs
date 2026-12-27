@@ -3,21 +3,25 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, ready};
-use std::num::{NonZeroU16, NonZeroU64};
+use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
 
-use firstorder_flow_processes::{Beat, NotAdvanced, Worked};
+use flow_application::testing::Scripted;
 pub(crate) use flow_application::testing::pull;
-use flow_application::testing::{Scripted, found};
 use flow_application::{
     Advanced, Asking, Engine, Failing, Failure, Following, InOrganisation, Landing, Lease,
     LeaseNumber, Look, Reading,
 };
-use serde_json::json;
 use wire::access::OrganisationId;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
-use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
+use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::{Open, Time};
+
+pub(crate) use self::values::{
+    acme, at, card, each, lease, not_advanced, open, organisation, worked,
+};
+
+mod values;
 
 /// A call that the loop made of the engine, with what it gave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +53,17 @@ pub(crate) enum Step {
     Follow,
     /// `due`.
     Due,
+}
+
+/// A part of a card's step that a script makes panic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// `look`.
+    Look,
+    /// `read`.
+    Read,
+    /// `advance`.
+    Advance,
 }
 
 /// The stand-in of the cell, whose organisations are those that have work, and the one that each of them gives.
@@ -89,6 +104,8 @@ struct Script {
     calls: Mutex<Vec<(Option<OrganisationId>, Call)>>,
     /// The card whose look fails, if one does.
     unlooked: Option<CardId>,
+    /// The part of a card's step that panics, with its card, if one does.
+    panicking: Option<(Part, CardId)>,
     /// The links of the kind `pull` that each card's look finds due a read; a card not here has none.
     links: BTreeMap<CardId, Vec<LinkAdded>>,
     /// The store's time that each look answers.
@@ -140,6 +157,7 @@ impl StandIn {
             failing_now: Mutex::new(None),
             calls: Mutex::new(Vec::new()),
             unlooked: None,
+            panicking: None,
             links: BTreeMap::new(),
             at: Mutex::new(at(0)),
             forge: Scripted::default(),
@@ -170,6 +188,11 @@ impl StandIn {
     /// Returns the stand-in whose look at `card` fails.
     pub(crate) fn unlooked_at(self, card: CardId) -> Self {
         self.scripted(|script| script.unlooked = Some(card))
+    }
+
+    /// Returns the stand-in in which `part` of the step of `card` panics.
+    pub(crate) fn panicking_at(self, part: Part, card: CardId) -> Self {
+        self.scripted(|script| script.panicking = Some((part, card)))
     }
 
     /// Returns the stand-in whose advance of `card` fails.
@@ -292,6 +315,14 @@ impl Script {
     fn fails(&self, step: Step) -> bool {
         *self.failing_now.lock().unwrap() == Some(step)
     }
+
+    /// Panics where `part` of the step of `card` is scripted to.
+    fn panics(&self, part: Part, card: CardId) {
+        assert!(
+            self.panicking != Some((part, card)),
+            "the script makes {part:?} of {card} panic"
+        );
+    }
 }
 
 /// The failure that a scripted call answers: the flow's store busy.
@@ -375,6 +406,7 @@ impl InOrganisation for Within {
     }
 
     fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send {
+        self.script.panics(Part::Look, card);
         if self.script.unlooked == Some(card) {
             return ready(Err(BUSY));
         }
@@ -386,7 +418,13 @@ impl InOrganisation for Within {
 
     fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a {
         let landing = Landing::new(self.script.forge.clone());
-        async move { landing.read(links).await }
+        async move {
+            let mut held = self.script.links.iter();
+            if let Some((card, _)) = held.find(|(_, held)| held.as_slice() == links) {
+                self.script.panics(Part::Read, *card);
+            }
+            landing.read(links).await
+        }
     }
 
     fn advance(
@@ -402,6 +440,7 @@ impl InOrganisation for Within {
             .lock()
             .unwrap()
             .push((card, reading.clone()));
+        self.script.panics(Part::Advance, card);
         if self.script.failing == Some(card) {
             return ready(Err(Failure::NoSuchCard(card)));
         }
@@ -422,70 +461,10 @@ impl InOrganisation for Within {
     }
 }
 
-/// Returns the organisation's id `text`.
-pub(crate) fn organisation(text: &str) -> OrganisationId {
-    text.parse().unwrap()
-}
-
-/// Returns the id of the organisation that has work where a test names none.
-pub(crate) fn acme() -> OrganisationId {
-    organisation("acme")
-}
-
-/// Returns what the engine did in each organisation, in order, in the beat that answered `beaten`.
-pub(crate) fn each(
-    beaten: Result<Beat, Failure>,
-) -> Vec<(OrganisationId, Result<Worked, Failure>)> {
-    match beaten {
-        Ok(Beat::Held { lease: _, worked }) => worked,
-        Ok(Beat::StandsBy) => panic!("the engine stood by"),
-        Err(failure) => panic!("the beat failed: {failure:?}"),
-    }
-}
-
-/// Returns what the engine did in the one organisation that had a portion of the beat that answered `beaten`.
-pub(crate) fn worked(beaten: Result<Beat, Failure>) -> Worked {
-    let [(_, did)] = <[_; 1]>::try_from(each(beaten)).unwrap();
-    did.unwrap()
-}
-
-/// Returns why a card was not advanced, `failure`, kept as failing since the tests' first instant, as the stand-in keeps it where a test scripts nothing else.
-pub(crate) fn not_advanced(failure: Failure) -> NotAdvanced {
-    NotAdvanced {
-        failure,
-        kept: Ok(Failing::Since(at(0))),
-    }
-}
-
-/// Returns the lease numbered `n`.
-pub(crate) fn lease(n: u64) -> Lease {
-    let until: Time = serde_json::from_value(json!("2027-01-01T00:00:45Z")).unwrap();
-    Lease {
-        number: LeaseNumber::new(NonZeroU64::new(n).unwrap()),
-        until,
-    }
-}
-
-/// Returns the instant `seconds` after the tests' first: the start of 2027.
-pub(crate) fn at(seconds: u32) -> Time {
-    let first: Time = serde_json::from_value(json!("2027-01-01T00:00:00Z")).unwrap();
-    first.plus_seconds(seconds)
-}
-
 /// The number past which the links' ids are numbered, so that a link's id never meets a card's.
 const LINKS: u128 = 0xa_0000;
 
 /// Returns the link numbered `n`'s id, past [`LINKS`].
 fn link(n: u32) -> LinkId {
     LinkId::numbered(LINKS + u128::from(n))
-}
-
-/// Returns the pull numbered `n` as found open.
-pub(crate) fn open(n: u32) -> PullFound {
-    found(n, PullState::Open)
-}
-
-/// Returns the card whose id is numbered `n`.
-pub(crate) fn card(n: u32) -> CardId {
-    CardId::numbered(n.into())
 }

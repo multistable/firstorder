@@ -59,9 +59,9 @@ unseen = "GitHub runs a branch's own copy of a workflow under `pull_request`, be
 rule = "A line that names no command and no group of commands, or that its command's form or a listing's does not take, is refused `usage` before any command runs: its details give the commands or the flags closest to what was given under `closest`, or each value of a declared choice under `valid`. A line that names no command and no group offers to run next the program's listing, `firstorder`, to which its fix points, and then `describe`; a line that a command's form or a listing's does not take offers `describe`; neither offers a guess."
 because = "since an agent takes a guess that it is offered for a confirmation, and a wrong line must change nothing"
 fix = "Declare what the command takes in its form, flags and choices among it, and let the program read the line by it before the command runs; offer no guess to run next."
-held = ["crates/cli/cli/src/answers.rs", "crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers/listing.rs"]
+held = ["crates/cli/cli/src/answers.rs", "crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/src/answers/search.rs"]
 case = "crates/cli/cli/src/answers/tests.rs::a_line_is_read_by_its_commands_form_before_the_command_runs"
-unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; a group's words misspelt, which `closest` weighs against the commands' whole words alone, and so may answer with none; and how close a guess must be, which is a number of the reader's."
+unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; and how close a guess must be, which is a number of the reader's."
 
 [CLI-002]
 rule = "No usage refusal writes back a value that a word of its line gave: its message, its details and its fix name a flag of the command by its name alone, and one that it lacks up to the first character that is no lower-case letter and no `-`, refuse a flag joined to its value as such, and say that a value is outside its choice without writing it."
@@ -80,12 +80,12 @@ case = "crates/cli/cli/tests/cli/census.rs::a_planted_example_is_refused"
 unseen = "Whether an effect is true of what the command does, and whether a command that writes or destroys can be undone, which review and the command's own tests hold; a reach or a level that a line shows only against a real server, forge or folder; and an example that the program takes and that its server, its forge or its folder would refuse."
 
 [CLI-004]
-rule = "The program run with no word, and a group of commands run alone, list their groups and commands, read from the one list by their words, one entry each with its level: whole levels, the lowest first, the lowest always and each above it while the listing holds at most twelve entries, with `more`, the count of what it leaves out, which `--detail full` lists; every command is listed by a listing; and `describe` with a command's words, and `--help` after them, answer the same line, which says that command whole, and run nothing."
-because = "so that an agent that has never seen the program finds a command in a few calls, and meets nothing of a higher level before a lower one"
-fix = "Give the command words that open with its group's word, or one word, and a level that keeps the lowest level of its group, and of the program's listing, within twelve entries. Where `describe` and `--help` differ, answer both by the one `answer` of `describe.rs`, before the command runs, and write no help of the command's own."
-held = ["crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/describe.rs", "crates/cli/cli/src/describe/tests.rs", "crates/cli/cli/src/answers.rs", "crates/cli/cli/tests/cli/help.rs"]
+rule = "The program run with no word, and a group of commands run alone, list their groups and commands, read from the one list by their words, one entry each with its level: whole levels, the lowest first, the lowest always and each above it while the listing holds at most twelve entries, with `more`, the count of what it leaves out, which `--detail full` lists; every command is listed by a listing; `describe` with a command's words, and `--help` after them, answer the same line, which says that command whole, and run nothing; `--help` after a group's words, or after none, answers the listing, whatever else the line gives from its first flag on, but where it is the value of `--detail`, and a line whose words before that flag name neither a command nor a group is refused with the closest commands; and `search` lists the commands that fit an intent, the best first, twelve at most, with `more`, and offers to run next the program's listing alone."
+because = "so that an agent that has never seen the program finds a command in a few calls, and no listing of the program or of a group shows it a higher level before a lower one"
+fix = "Give the command words that open with its group's word, or one word, and a level that keeps the lowest level of its group, and of the program's listing, within twelve entries. Where `describe` and `--help` differ, answer both by the one `answer` of `describe.rs`, before the command runs, and write no help of the command's own. Offer nothing that a search finds to run next."
+held = ["crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/describe.rs", "crates/cli/cli/src/describe/tests.rs", "crates/cli/cli/src/answers.rs", "crates/cli/cli/tests/cli/help.rs", "crates/cli/cli/src/answers/search.rs", "crates/cli/cli/tests/cli/census/found.rs"]
 case = "crates/cli/cli/tests/cli/census.rs::a_planted_listing_is_refused"
-unseen = "Whether a command's level is true of who meets it first, and whether the commands of a group belong together, which review holds."
+unseen = "Whether a command's level is true of who meets it first, and whether the commands of a group belong together, which review holds. How well a search's order fits what its caller meant is review's too, past a command's own words."
 
 [CHART-001]
 rule = "Each chart of `charts/` has a schema of its values, `values.schema.json`, in which every object closes, by `false` or by a schema of the values that it does not name; and its `values.yaml`, and each file `<name>.yaml` under its `ci/values/` laid over it, passes the schema."
@@ -495,7 +495,7 @@ unseen = "A type is known by its file and its name: one renamed or moved, and ke
 [OUT-004]
 rule = "A field of an object's `spec` says in the contract what it is for, in a description, and where its default comes from, as `x-default-from`, one of the sources that the program knows; or no contract is written."
 because = "so that a client knows from the contract what a field that it leaves out becomes, and who decides it"
-fix = "Give the field a doc comment of one sentence or more, and `#[schemars(extend(\"x-default-from\" = \"<source>\"))]`, a source that `Source` in `crates/wire/src/object/shape.rs` lists; then run `cargo xtask gen`."
+fix = "Give the field a doc comment of one sentence or more, and `#[schemars(extend(\"x-default-from\" = \"<source>\"))]`, a source that `Source` in `crates/wire/src/object/shape.rs` lists; then run `cargo xtask gen`, and then `pnpm --dir typescript/firstorder run generate`."
 held = ["crates/wire/src/object/fields.rs", "crates/wire/examples/schemas.rs"]
 case = "crates/wire/tests/wire/objects/fields.rs::a_spec_field_that_does_not_state_its_purpose_or_its_default_is_found"
 unseen = "The value of the default, which the contract is not asked for and the object states under its `defaults`; whether the source that a field names is the one that its default has, and whether its description is true, which review holds; the fields of a type that a field of the spec holds, and a field that a spec gives in a case of a sum and not among its own; and an object whose spec has another name than `spec`, or that a contract holds in another place than its root and its `$defs`. `cargo xtask gen` reports what is found as a generator that failed, in the generator's words, and so as a failed tool and no finding."
@@ -503,7 +503,7 @@ unseen = "The value of the default, which the contract is not asked for and the 
 [OUT-005]
 rule = "No field of an object, or of its `spec`, takes a name that Terraform reserves in a resource: `provider`, `provisioner`, `connection`, `count`, `for_each`, `depends_on` or `lifecycle`; or no contract is written. `provisioner` is among them since Terraform reads a block of that name in every resource as its own."
 because = "so that a Terraform provider names each field of an object as the contract does"
-fix = "Give the field another name, and run `cargo xtask gen`."
+fix = "Give the field another name, and run `cargo xtask gen`, then `pnpm --dir typescript/firstorder run generate`."
 held = ["crates/wire/src/object/fields.rs", "crates/wire/examples/schemas.rs"]
 case = "crates/wire/tests/wire/objects/fields.rs::a_field_that_takes_a_name_that_terraform_reserves_is_found"
 unseen = "The fields of a type that a field of the object or of its spec holds, where Terraform reserves no name; and what OUT-004 says that it does not read of an object. It is reported as OUT-004 is."
@@ -674,7 +674,7 @@ unseen = "A size in another unit, such as `0.6rem`, or one that a custom propert
 # the tool that it runs names none.
 
 [gen]
-rule = "A generated file is what its source writes now, and `contracts/` and `.perch/rules/` hold nothing else: no link, and no file or folder that no type, or no judged rule, writes. A hub's generated lines are held by GUIDE-003, not here."
+rule = "A generated file is what its source writes now, and `contracts/` and `.perch/rules/` hold nothing else: no link, and no file or folder that no source of theirs writes. A hub's generated lines are held by GUIDE-003, not here."
 because = "so that a reader of the file is told what the code does"
 fix = "Change the source and not the file, run `cargo xtask gen`, which writes each file and removes each link and each file that no source writes, remove each folder that it leaves, and commit what changes; the types and the calls of the TypeScript client, `pnpm --dir typescript/firstorder run generate`."
 held = ["tools/xtask/src/checks/generate.rs", "tools/xtask/src/checks/generate/judged.rs", "typescript/firstorder/calls.ts", "typescript/firstorder/generate.ts", "typescript/firstorder/parts.ts", "typescript/firstorder/references.ts"]
