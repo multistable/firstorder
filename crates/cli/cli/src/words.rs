@@ -9,10 +9,10 @@ mod unread;
 pub(crate) use unread::Unread;
 
 /// How alike a guess must be to what was given, as a share from 0 to 1 of the longer of the two that its fewest edits of one character leave unchanged, to be among the closest.
-const CLOSE: f64 = 0.6;
+pub(crate) const CLOSE: f64 = 0.6;
 
 /// The most guesses that are given as the closest.
-const MOST_CLOSE: usize = 3;
+pub(crate) const MOST_CLOSE: usize = 3;
 
 /// The one flag that no form declares and that every line takes: it asks for what the line would run to be told, and nothing runs.
 const HELP: &str = "--help";
@@ -314,7 +314,7 @@ pub(crate) enum Chosen<'a> {
 
 /// Returns what `words`, those after a command's own, give as `form` reads them; or, where it does not take them, why not.
 ///
-/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form in one word with a value among them, and the rest are words by place: a path that opens with `--` is given as `./--…`. A form that takes a command's words takes no flag, and each word is by place. `--help` is passed over: a command's line that gives it is told before it is read, as [`asks_help`] says, and a listing's answers as the line without it.
+/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form in one word with a value among them, and the rest are words by place: a path that opens with `--` is given as `./--…`. A form that takes a command's words takes no flag, and each word is by place. `--help` is passed over: a command's line that gives it is told before it is read, as [`asks_help`] says, and a listing's answers the listing where this refuses it.
 ///
 /// # Errors
 ///

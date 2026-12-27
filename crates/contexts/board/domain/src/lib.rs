@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's rules, as pure functions: what a command to a card writes, or why it is refused; how each line of the log folds into the card; the chain of the log's lines; the three tables of moves, as data; its judgement of a policy; and its judgement of a project's plan handed in.
+//! The board's rules, as pure functions: what a command to a card writes, or why it is refused; how each line of the log folds into the card; the chain of the log's lines; the three tables of moves, as data; the etag of an object; its judgement of a policy; and its judgement of a project's plan handed in.
 //!
 //! Nothing here reads a clock, the network, a file or randomness: the time, the policy and every other fact from outside come as values, and every new id comes with its command.
 
@@ -7,6 +7,7 @@ mod card;
 pub mod chain;
 mod citation;
 mod decide;
+mod etag;
 mod evolve;
 mod given;
 mod moves;
@@ -18,6 +19,7 @@ mod tags;
 pub use card::{Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Standing};
 pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
 pub use decide::{NEVER_WAIVED, Written, decide, decide_platform, gate, platform_moves_open};
+pub use etag::etag;
 pub use evolve::{closing_role, evolve, replay};
 pub use given::{
     Acceptance, Author, Channel, Declared, Engineer, Given, OwnedBy, Presence, Required, Route,

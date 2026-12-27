@@ -46,7 +46,7 @@ fn listed_then_describe() -> Value {
 /// Scenario: `card shwo ABC-1`, whose command is misspelt, is answered by a program whose server keeps each call that it is given.
 ///
 /// Expected behavior:
-/// - it is refused `usage`, exit 2, with `card show`, the one command alike enough, under `closest` in its details;
+/// - it is refused `usage`, exit 2, with `card show`, the closest, first under `closest` in its details, and then two of the others of `card`, the group that the line names;
 /// - the commands offered to run next are the program's listing and `describe`, never the guess, and the server is never called.
 #[test]
 fn a_wrong_commands_words_give_the_closest_built_commands() {
@@ -55,7 +55,10 @@ fn a_wrong_commands_words_give_the_closest_built_commands() {
     let (said, exit) = answered("card shwo ABC-1", &server);
 
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
-    assert_eq!(said["error"]["details"], json!({"closest": ["card show"]}));
+    assert_eq!(
+        said["error"]["details"],
+        json!({"closest": ["card show", "card create", "card move"]})
+    );
     assert_eq!(said["next_actions"], listed_then_describe());
     assert_eq!(server.calls(), Vec::<Value>::new());
 }

@@ -123,12 +123,14 @@ pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
         ),
         "{made:?}"
     );
-    let files: BTreeMap<String, String> = ["board.toml", "people.toml", "tags.toml"]
-        .map(|name| {
-            let content = fs::read_to_string(policy.join(name)).unwrap();
-            (name.to_owned(), content)
+    let files: BTreeMap<String, String> = fs::read_dir(policy)
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            let content = fs::read_to_string(entry.path()).unwrap();
+            (entry.file_name().into_string().unwrap(), content)
         })
-        .into();
+        .collect();
     let board = board_infrastructure::PostgresStore::new(bound.clone());
     board_application::keep_policy_files(&board, &files)
         .await
@@ -164,6 +166,17 @@ fn place(name: &str) -> PathBuf {
     }
     fs::create_dir_all(&place).unwrap();
     place
+}
+
+/// Reads the settings of the organisation that `org` gives in the address, by `token`, and returns what it answers.
+pub(crate) fn settings_of(org: &str, listen: SocketAddr, token: &str) -> (u16, Value) {
+    http(
+        listen,
+        "GET",
+        &format!("/v1/orgs/{org}/settings"),
+        &pairs(&by(token, None)),
+        "",
+    )
 }
 
 /// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the status and the JSON that it answers. Its write and its read are each bounded by [`WAIT`].

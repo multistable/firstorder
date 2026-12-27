@@ -92,6 +92,35 @@ fn a_judged_entry_that_names_a_lint_or_that_perch_refuses_is_refused() {
     assert_eq!(taken(scope), Ok(()));
 }
 
+/// A scope judges one of the things that perch knows, and shows beside it what perch can show: any other word is refused where the list is read, with no call to perch.
+///
+/// Scenario: a list whose judged rule has one scope, of each test, of each method and of each file, in turn, and one of each test that shows its calls; then the same with a word that is none in the place of each.
+///
+/// Expected behavior:
+/// - each of the first four is read, and says its own word;
+/// - each of the others is refused, with the word and those that it could be.
+#[test]
+fn a_scope_of_a_word_that_perch_does_not_know_is_refused() {
+    let said = |scope: &str| {
+        let scope = format!("[[ONE-001.judged]]\nwhere = \"a\"\n{scope}\n");
+        let rules = read(&list(&scope)).map_err(|error| error.to_string());
+        rules.map(|rules| rules[0].1.judged[0].said())
+    };
+
+    for word in ["test", "method", "file"] {
+        let each = said(&format!("each = \"{word}\""));
+        assert_eq!(each, Ok(format!("each {word} of `a`")));
+    }
+    let calls = said("each = \"test\"\nsees = \"calls\"");
+    assert_eq!(calls, Ok("each test of `a`, with its calls".to_owned()));
+    let each = said("each = \"tests\"").unwrap_err();
+    let says = "unknown variant `tests`, expected one of `test`, `method`, `file`";
+    assert!(each.contains(says), "{each}");
+    let sees = said("each = \"test\"\nsees = \"call\"").unwrap_err();
+    let says = "unknown variant `call`, expected `calls`";
+    assert!(sees.contains(says), "{sees}");
+}
+
 /// A scope says what it judges, in perch's own words.
 ///
 /// Scenario: a scope of files alone; one that sees what a test calls; one with a page; and one with both.

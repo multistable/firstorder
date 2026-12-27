@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: Apache-2.0
+# The workflow `semantic`: a model is asked the judged rules of `tools/xtask/rules.toml`
+# about the Rust code that a pull request changes, through perch, as advice. It is
+# no part of `ci`, `ci-ok` does not read it, and no result of it holds a landing.
+#
+# One step holds a key, `PERCH_API_KEY`: the rule CI-004 holds the whole of this
+# file below this comment to a copy in its test, and says what it cannot hold. That
+# step runs no program of the pull request's: perch, Node and pnpm are those that
+# the base pins, and the rules that perch asks of the code are the base's. Of the
+# pull request, perch reads the text alone. That step downloads nothing: the one
+# grammar that perch's parser loads beside the key is fetched before it, by the
+# address and the hash that stand below.
+#
+# What the runner's own image holds is pinned by no file of this repository: the
+# shell and its commands, in every step; the `git` that perch starts beside the key,
+# with the key in its environment; and the `python3` of two steps that hold no key.
+#
+# The labelled cases, under `tools/semantic/`, are asked by the change's own rule
+# files, where the change touches what can turn an answer: `.perch/`, a case, a page
+# that a rule shows the model, or this file. A change of perch's version is judged by
+# the version on `main`: the new one is first asked the cases by the next change,
+# after it lands, that touches a case, such a page or this file.
+
+name: semantic
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    # So that the base, whose programs run beside the key, is `main`.
+    branches: [main]
+
+# A newer run of a pull request ends the one that it follows.
+concurrency:
+  group: semantic-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+# Every script stops at a failing command, an unset variable or a broken pipe.
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+env:
+  NO_COLOR: "1"
+
+jobs:
+  # GitHub gives neither a fork's pull request nor Dependabot's a secret.
+  skip:
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Say that nothing was asked
+        run: >-
+          echo "::notice title=semantic::The workflow \`semantic\` asked nothing: a pull request from a fork or from Dependabot is given no secret."
+
+  ask:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every commit, so that the base is at hand.
+          fetch-depth: 0
+
+      # perch reads the code and the pages from the commit, and its rules from the
+      # checkout: from the commit where the checkout lacks a rule file that the commit
+      # holds. So each rule file of the change is emptied, which states no rule, and
+      # not taken away, before the base's are laid over them.
+      - name: Take the base's rules, and say whether the cases are owed
+        id: owed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          for file in perch.yaml .env; do
+            if [ -e "$file" ] || [ -L "$file" ]; then
+              echo "::error title=semantic::The change holds a file $file at its root, which perch would read as its settings: nothing was asked. Take the file out."
+              exit 1
+            fi
+          done
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" "$BASE"
+          mkdir -p .perch/rules
+          cp -R .perch/rules "$RUNNER_TEMP/head-rules"
+          find .perch/rules ! -type d -print0 | while IFS= read -r -d '' file; do
+            rm "$file"
+            : > "$file"
+          done
+          cp -R "$RUNNER_TEMP/base/.perch/rules/." .perch/rules/
+          # The base's pages are enough: a rule file that names another is a change to `.perch`.
+          pages=$(find "$RUNNER_TEMP/base/.perch/rules" -type f -exec sed -n 's/^ *"context": "\(.*\)",$/\1/p' {} +)
+          cases=no
+          for path in .perch tools/semantic .github/workflows/semantic.yml $pages; do
+            git diff --quiet "$BASE" HEAD -- "$path" || cases=yes
+          done
+          echo "cases=$cases" | tee -a "$GITHUB_OUTPUT"
+
+      # Node and pnpm by the pins of the base's `tools.toml`, each checked as an archive
+      # and as a program, then the base's perch by the base's lock, with no script of any
+      # package run.
+      - name: Install the base's perch
+        run: |
+          mkdir "$RUNNER_TEMP/tools"
+          python3 -I -c '
+          import sys, tomllib
+          rows = tomllib.load(open(sys.argv[1], "rb"))["tool"]
+          for name in ["node", "pnpm"]:
+              [row] = [row for row in rows if (row["name"], row["machine"]) == (name, "linux-x86_64")]
+              print(name, row["url"], row["sha256"], row["program"], row["program_sha256"])
+          ' "$RUNNER_TEMP/base/tools/xtask/tools.toml" > "$RUNNER_TEMP/pins.txt"
+          while read -r name url sha256 program program_sha256; do
+            archive="$RUNNER_TEMP/$name.tar.gz"
+            curl --fail --silent --show-error --location --retry 3 --output "$archive" "$url"
+            echo "$sha256  $archive" | sha256sum --check --strict -
+            tar --extract --gzip --to-stdout --file "$archive" "$program" > "$RUNNER_TEMP/tools/$name"
+            echo "$program_sha256  $RUNNER_TEMP/tools/$name" | sha256sum --check --strict -
+            chmod +x "$RUNNER_TEMP/tools/$name"
+          done < "$RUNNER_TEMP/pins.txt"
+          "$RUNNER_TEMP/tools/pnpm" --dir "$RUNNER_TEMP/base/.perch" install --frozen-lockfile --ignore-scripts
+
+      # The grammar of Rust, the one language that a judged rule reads. perch's parser
+      # would download it at its first use, in the process that holds the key, by a hash
+      # that no file here pins. Instead it reads the folder of `…_LIBS_DIR`, and finds no
+      # list of what it could download at `…_MANIFEST_URL`. The release is the parser's
+      # own version, as `.perch/pnpm-lock.yaml` names it. perch passes over a file whose
+      # grammar does not load, and says nothing, so the last line loads it.
+      - name: Fetch the grammar of perch's parser
+        env:
+          URL: https://github.com/xberg-io/tree-sitter-language-pack/releases/download/v1.22.1/parsers-linux-x86_64.tar.zst
+          SHA256: 4ad211e4a265be2106909ef9db4ccdc706e557436a446fbc10afbf23d668a2a5
+          TREE_SITTER_LANGUAGE_PACK_LIBS_DIR: ${{ runner.temp }}/grammars
+          TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL: file:///dev/null
+        run: |
+          archive="$RUNNER_TEMP/grammars.tar.zst"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" "$URL"
+          echo "$SHA256  $archive" | sha256sum --check --strict -
+          mkdir "$TREE_SITTER_LANGUAGE_PACK_LIBS_DIR"
+          tar --extract --file "$archive" --directory "$TREE_SITTER_LANGUAGE_PACK_LIBS_DIR" ./libtree_sitter_rust.so
+          "$RUNNER_TEMP/tools/node" --input-type=module --eval '
+          const { createSourceAnalyzer } = await import(process.argv[1]);
+          const read = await createSourceAnalyzer().analyzeSource("fn a() {}", "rust");
+          if (read.parser_status !== "parsed") throw new Error(read.parser_message);
+          ' "$RUNNER_TEMP/base/.perch/node_modules/@lakeday/perch/dist/cli.mjs"
+
+      # The one step that holds the key. What perch says goes to files, which a later
+      # step prints: a name of the change, or a line that perch quotes, could hold a
+      # command of GitHub's.
+      # `PERCH_CONTEXT_LENGTH` sets how much of a page the model is shown, about its
+      # first 47,000 bytes, so that no `Never says` of a context's page is cut away.
+      - name: Ask the model, with the key
+        timeout-minutes: 15
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          CASES: ${{ steps.owed.outputs.cases }}
+          PERCH_API_KEY: ${{ secrets.PERCH_API_KEY }}
+          PERCH_BASE_URL: https://api.typesafe.ai/v1/systemone
+          PERCH_CONTEXT_LENGTH: "40000"
+          TREE_SITTER_LANGUAGE_PACK_LIBS_DIR: ${{ runner.temp }}/grammars
+          TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL: file:///dev/null
+        run: |
+          # Ends the step with the line that is given, or with what perch says of a call that the
+          # model's endpoint refused for payment, which no file of a change can mend.
+          unasked() {
+            line="$2"
+            if grep --quiet --fixed-strings 'perch: System One request failed with HTTP 402: ' "$RUNNER_TEMP/said/$1.txt"; then
+              line="The workflow \`semantic\` could not ask the model: its endpoint refused the call with HTTP 402, payment required. This is no finding of the change, and it holds no landing."
+            fi
+            echo "::error title=semantic::$line"
+            exit "$status"
+          }
+          if [ -z "$PERCH_API_KEY" ]; then
+            echo "::error title=semantic::The workflow \`semantic\` asked nothing: this run was given no key PERCH_API_KEY. This is no finding of the change, and it holds no landing."
+            exit 1
+          fi
+          export HOME="$RUNNER_TEMP/home" PATH="$RUNNER_TEMP/tools:$PATH"
+          mkdir "$HOME" "$RUNNER_TEMP/said"
+          perch=("$RUNNER_TEMP/tools/node" "$RUNNER_TEMP/base/.perch/node_modules/@lakeday/perch/bin/perch.mjs")
+          status=0
+          "${perch[@]}" scan crates --since "$BASE" --filter type=lint --out "$RUNNER_TEMP/judged" > "$RUNNER_TEMP/said/code.txt" 2>&1 || status=$?
+          if [ "$status" != 0 ]; then
+            unasked code "The workflow \`semantic\` could not ask the model: perch exited $status, and the last step of this job prints its own words. One cause is a change that moves a page that a rule names, since the code is asked by the base's rules. It holds no landing."
+          fi
+          if [ "$CASES" = yes ]; then
+            rm -rf .perch/rules
+            cp -R "$RUNNER_TEMP/head-rules" .perch/rules
+            "${perch[@]}" scan tools/semantic --all --filter type=lint --out "$RUNNER_TEMP/cases" > "$RUNNER_TEMP/said/cases.txt" 2>&1 || status=$?
+            if [ "$status" != 0 ]; then
+              unasked cases "The workflow \`semantic\` could not ask the model the labelled cases: perch exited $status. They are asked by the change's own rule files, so a rule file of the change is a likely cause. It holds no landing."
+            fi
+          fi
+
+      # A case that was not asked fails the run, since its answer would otherwise read as
+      # one that holds. A case judged otherwise than its label is said, and fails nothing.
+      - name: Count the cases against their labels
+        if: ${{ steps.owed.outputs.cases == 'yes' }}
+        run: |
+          failed=no
+          python3 -I - "$RUNNER_TEMP/cases/scan.jsonl" > "$RUNNER_TEMP/said/tally.txt" 2>&1 << 'PYTHON' || failed=yes
+          import json, pathlib, sys, tomllib
+          FLOOR = 0.7
+          folders = sorted(path.parent for path in pathlib.Path("tools/semantic").glob("*/cases.toml"))
+          broken = {}
+          for line in open(sys.argv[1], encoding="utf-8"):
+              row = json.loads(line)
+              if row["type"] == "checked" and row["broken"] is not None:
+                  broken[row["rule"].split(".")[0], row["unit"]] = (row["rule"], row["broken"])
+              elif row["type"] == "read":
+                  # Of a method perch keeps, under each rule, the probability that it holds.
+                  for rule in row.keys() & {folder.name for folder in folders}:
+                      broken[rule, row["method"]] = (rule, 1 - row[rule])
+          counts, unlike, lost = {}, [], []
+          for folder in folders:
+              for case in tomllib.loads((folder / "cases.toml").read_text(encoding="utf-8"))["case"]:
+                  file, named, name = case["unit"].partition("::")
+                  # perch joins a type and its method by a dot.
+                  unit = f"{folder}/{file}{named}{name.replace('::', '.')}"
+                  if (folder.name, unit) not in broken:
+                      lost.append(f"not asked: {unit}")
+                      continue
+                  scope, chance = broken[folder.name, unit]
+                  judged = "reported" if chance > FLOOR else "holds"
+                  count = counts.setdefault(scope, {"reported": [0, 0], "holds": [0, 0]})[case["expect"]]
+                  count[0] += judged == case["expect"]
+                  count[1] += 1
+                  if judged != case["expect"]:
+                      unlike.append(f"not as labelled: {unit} is labelled {case['expect']}, and breaks {scope} with probability {chance:.2f}: {case['why']}")
+          # Apart, since a model that reports nothing judges every case that holds as labelled.
+          for scope, count in sorted(counts.items()):
+              (reported, breaks), (held, holds) = count["reported"], count["holds"]
+              print(f"{scope}: {reported} of {breaks} cases labelled reported were reported, and {held} of {holds} labelled holds held")
+          print(*unlike, *lost, sep="\n")
+          sys.exit(1 if lost else 0)
+          PYTHON
+          if [ "$failed" = yes ]; then
+            echo "::error title=semantic::A labelled case was not asked, or the cases could not be counted: the next step prints which. It holds no landing."
+            exit 1
+          fi
+
+      - name: Print what was said, as text and never as commands
+        if: ${{ always() && steps.owed.outcome == 'success' }}
+        run: |
+          token=$(openssl rand -hex 16)
+          echo "::stop-commands::$token"
+          for file in "$RUNNER_TEMP"/said/*.txt; do
+            [ -f "$file" ] || continue
+            echo "== ${file##*/}"
+            cat "$file"
+            echo
+          done
+          echo "::$token::"
