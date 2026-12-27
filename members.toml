@@ -104,7 +104,8 @@ fix = "Write the crate's descriptions again, as `cargo xtask explain queries` sa
 
 # Each program of the workspace that the tests start, run once before any test of `crates` is
 # timed: a system that checks a newly built program on its first run makes that run slow, and
-# each test that starts the program would wait on it. It builds the tests, so the next check finds them built.
+# each test that starts the program would wait on it. It builds the tests, so the next check
+# finds them built.
 [member.crates.check.programs]
 run = "xtask programs --format json"
 kind = "test"
@@ -124,9 +125,9 @@ fix = "Do as `cargo xtask explain test` says. `cargo nextest run --workspace` sh
 
 # The tests that start a real Postgres on this machine, of the build that its maker published.
 # They ask first, and refuse by themselves where nobody asked, since that runs programs that
-# somebody else compiled; `test` runs the one test that holds the refusal. They need the
-# build: `cargo run --locked --package firstorder-postgres-server --example build` fetches it
-# into the cache folder, checked against its pin. CI does both.
+# somebody else compiled; `test` runs those that hold the refusal. They need the build:
+# `cargo run --locked --package firstorder-postgres-server --example build` fetches it into
+# the cache folder, checked against its pin. CI does both.
 [member.crates.check.server]
 run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E binary_id(=firstorder::postgres)&!test(/^unasked::/) --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"

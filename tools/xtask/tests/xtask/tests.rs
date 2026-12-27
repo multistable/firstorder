@@ -95,7 +95,7 @@ fn a_test_that_fails_or_waits_is_a_finding() {
 ///
 /// Expected behavior:
 /// - that of `terraform` takes the tool's tests that stand in a module `modules`, and no other;
-/// - that of the check `server` of `crates` takes one test program of the host, but for its test of the refusal of a run that nobody asked for, and no other, and the check asks for a variable;
+/// - that of the check `server` of `crates` takes one test program of the host, but for its tests of the refusal of a run that nobody asked for, and no other, and the check asks for a variable;
 /// - that of its check `test` takes every test but those of the two, so that none is run by neither.
 #[test]
 fn each_test_of_the_tool_is_run_by_one_member() {
