@@ -153,7 +153,7 @@ async fn a_row_is_reached_in_its_organisations_transactions_alone() {
             .execute(in_beta.connection())
             .await
             .unwrap_err();
-        refused.push(code(&kept));
+        refused.push(TestDatabase::code(&Postgres::of(&kept)));
     }
     empty.remove().await.unwrap();
 
@@ -188,10 +188,7 @@ async fn a_row_is_reached_in_its_organisations_transactions_alone() {
             vec!["acme".to_owned(), "beta".to_owned(), "local".to_owned()]
         )
     );
-    assert_eq!(
-        refused,
-        [Some("42501".to_owned()), Some("42501".to_owned())]
-    );
+    assert_eq!(refused, ["42501", "42501"]);
 }
 
 /// The callers' database role keeps a line of a kind of the board's own commands, or a grant's two, alone: a line of a kind that only the engine writes, or of a kind that the program does not know, is refused it by the row rule; the platform's keeps a line of every kind.
@@ -230,7 +227,8 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
             match kept {
                 Ok(_) => unit.finish().await.unwrap(),
                 Err(error) => {
-                    assert_eq!(code(&error).as_deref(), Some("42501"), "{role} {kind}");
+                    let code = TestDatabase::code(&Postgres::of(&error));
+                    assert_eq!(code, "42501", "{role} {kind}");
                     refused.entry(role).or_default().push(kind);
                 }
             }
@@ -380,13 +378,6 @@ pub(crate) async fn refusal(bound: Bound, statement: String) -> Option<String> {
     let ran = sqlx::query(AssertSqlSafe(statement))
         .execute(unit.connection())
         .await;
-    ran.err().and_then(|error| code(&error))
-}
-
-/// Returns the code that Postgres gave `error`, where it gave one. The tests of the cell's side take it too.
-pub(crate) fn code(error: &sqlx::Error) -> Option<String> {
-    error
-        .as_database_error()
-        .and_then(sqlx::error::DatabaseError::code)
-        .map(std::borrow::Cow::into_owned)
+    ran.err()
+        .map(|error| TestDatabase::code(&Postgres::of(&error)))
 }

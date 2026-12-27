@@ -37,16 +37,12 @@ pub(crate) const CARD_REOPEN: Command = Command {
 
 /// Answers `card reopen` with what its form read of the words after its own, the card and `--reason`, then `--expect` and `--key` where they are given: what the reopen wrote, or the refusal whole.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let &[card] = given.places.as_slice() else {
-        return misread(&CARD_REOPEN, &Unread::Places(given.places.len()));
-    };
     let Some(reason) = given.value("--reason") else {
         return misread(&CARD_REOPEN, &Unread::Missing("--reason"));
     };
     let sending = Sending {
         entry: &CARD_REOPEN,
         given,
-        card,
     };
     sending.sent(program, |_| {
         Ok(Made {

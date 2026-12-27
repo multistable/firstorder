@@ -2,6 +2,7 @@
 //! What the board's migrations grant: each of its database roles what its calls need, and nothing else.
 
 use firstorder_board_infrastructure::testing::Empty;
+use pg::TestDatabase;
 
 use super::{CALLERS, PLATFORM};
 
@@ -89,19 +90,6 @@ const GRANTED: [(&str, &str, &str); 45] = [
     (PLATFORM, "policies", "SELECT"),
 ];
 
-/// Every grant that the catalogue holds on a table of the schema `public`, or on one of its columns, to anyone but the table's owner: its grantee, `PUBLIC` where it is every role, the table, followed by `.` and the column for a column's, and the privilege, in that order.
-const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::text, a.privilege_type
-    FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(c.relacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    UNION ALL
-    SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname || '.' || t.attname, a.privilege_type
-    FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid
-    JOIN pg_namespace s ON s.oid = c.relnamespace
-    CROSS JOIN LATERAL aclexplode(t.attacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee
-    WHERE s.nspname = 'public' AND a.grantee <> c.relowner
-    ORDER BY 1, 2, 3";
-
 /// The board's migrations grant each of its database roles what its store calls need, and nothing else: no other privilege, no other table and no other column, and nothing to any other role or to every role.
 ///
 /// Scenario: on an empty database of the board's shape, every grant on a table of its schema, or on a column, to anyone but the table's owner is read from the catalogue.
@@ -111,12 +99,7 @@ const GRANTS: &str = "SELECT coalesce(r.rolname::text, 'PUBLIC'), c.relname::tex
 #[tokio::test]
 async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     let empty = Empty::create().await.unwrap();
-    let mut reading = empty.database().begin().await.unwrap();
-    let grants: Vec<(String, String, String)> = sqlx::query_as(GRANTS)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap();
-    drop(reading);
+    let grants = TestDatabase::grants(empty.database()).await.unwrap();
     empty.remove().await.unwrap();
     let granted: Vec<(String, String, String)> = GRANTED
         .iter()

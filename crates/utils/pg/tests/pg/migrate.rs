@@ -11,7 +11,7 @@ use firstorder_pg::{
 };
 use sqlx::migrate::Migrator;
 
-use crate::fresh;
+use crate::{fresh, reported};
 
 /// The history's table of the tests' migrations.
 const HISTORY: &str = "tests_migrations";
@@ -85,13 +85,8 @@ async fn a_history_that_holds_a_later_migration_runs_nothing_again_and_a_changed
         .unwrap();
     let database = test.database();
     let first = migrate(database, HISTORY, migrations(), &[]).await;
-    test.kept(
-        "CREATE TABLE third (n integer);
-        INSERT INTO tests_migrations (version, description, success, checksum, execution_time)
-        VALUES (3, 'third', true, '\\x03', 1)",
-    )
-    .await
-    .unwrap();
+    test.kept("CREATE TABLE third (n integer)").await.unwrap();
+    test.keep_a_later_migration(HISTORY).await.unwrap();
 
     let runs = [
         migrate(database, HISTORY, migrations(), &[]).await,
@@ -266,25 +261,6 @@ async fn each_history_is_its_own_and_numbers_its_migrations_from_one() {
     assert_eq!(ran, [1, 2]);
     assert_eq!(reported(other).as_deref(), Some("42P07"));
     assert!(!other_kept);
-}
-
-/// Returns the code that Postgres reported where `run` failed so, and none for any other outcome.
-fn reported(run: Result<(), Unmigrated>) -> Option<String> {
-    match run {
-        Err(Unmigrated::Failed(Failure::Reported { code, words: _ })) => code,
-        Err(
-            Unmigrated::Failed(
-                Failure::Busy
-                | Failure::Lost
-                | Failure::Unique { constraint: _ }
-                | Failure::OutOfOrder
-                | Failure::BoundAgain
-                | Failure::Unbelieved { words: _ },
-            )
-            | Unmigrated::Unfit(_),
-        )
-        | Ok(()) => None,
-    }
 }
 
 /// A run tells its migrations the role under each key that its caller gives, for its transaction alone.
