@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-runner"
-description = "The runner of a pool: it claims attempts, and starts each that it can where its pool runs turns."
+description = "The runner of a pool: it claims attempts, starts each that it can where its pool runs turns, and hands back what it cannot run."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -24,11 +24,16 @@ testing = ["suite"]
 [dependencies]
 # The written form of a claim, which the suite hands a launcher to start.
 serde_json = { workspace = true, optional = true }
+tracing.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
 # The crate itself, with the feature `testing` for its own tests, under its own name: cargo
 # links a crate's dependency on itself by that name alone.
 firstorder-runner = { path = ".", features = ["testing"] }
-# The tests write a work order as a newer or another program would.
+# The tests draw orders of events for a runner and its pool.
+proptest.workspace = true
+# The tests write a work order as a newer or another program would, and read log lines.
 serde_json.workspace = true
+# The tests' own logger, by which a test reads the log lines of the loop.
+tracing-subscriber.workspace = true

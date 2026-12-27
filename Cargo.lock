@@ -1546,7 +1546,10 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-runner",
  "firstorder-wire",
+ "proptest",
  "serde_json",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

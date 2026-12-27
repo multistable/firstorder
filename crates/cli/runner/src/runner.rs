@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A runner (of a pool): one `claim`, and what it does with the answer.
+//! A runner (of a pool): one round, its `claim` with the returns that it owes, and what it does with the answer.
 
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::Seconds;
 use wire::flow::{
-    AttemptRef, ClaimAnswer, ClaimCall, Claims, HandedClaim, RunnerBuild, RunnerId, RunnerVersion,
+    AttemptRef, ClaimAnswer, ClaimCall, Claims, HandedClaim, RegisterCall, RetireCall,
+    ReturnAnswer, ReturnCall, ReturnedLoss, RunnerBuild, RunnerId, RunnerVersion,
 };
 use wire::object::Id;
 
-use crate::{Launcher, LauncherFailure, PoolCalls, Unanswered};
+use crate::{Launcher, LauncherFailure, PoolCalls, Standing, Unanswered};
 
-/// A runner (of a pool): who it is, and for whom it calls. It keeps nothing of one call for the next: what its pool holds is its launcher's to say.
+/// A runner (of a pool): who it is, and for whom it calls. It keeps nothing from one round to the next: what its pool holds is its launcher's to say.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Runner {
     /// The id that it gives itself.
@@ -28,26 +29,32 @@ pub struct Runner {
     pub waits: Seconds,
 }
 
-/// What one `claim` came to.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What one round came to.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
-    /// Why the call did not say what the pool holds. None where it did.
+    /// Why the `claim` did not say what the pool holds, and then nothing was started: each claim that was handed out is handed out again, since no call lists it. None where it did.
     pub unlisted: Option<LauncherFailure>,
-    /// What the runner did next.
-    pub next: Next,
+    /// Each removal that failed, in order. Where one of them was of an attempt that was stopped or lapsed, and of which something may run, nothing was started: each claim that was handed out is handed out again, since no call lists it.
+    pub unremoved: Vec<Unremoved>,
+    /// Each claim that was not started, each returned as never started, until the round halted: one that was not returned is handed out again.
+    pub unstarted: Vec<Unstarted>,
+    /// Why the round ended before its end. None where it did not.
+    pub halted: Option<Halt>,
 }
 
-/// What a runner did once its `claim` was over.
+/// Why a round ended at one of its calls, after which it did nothing more.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Next {
-    /// It removed what was stopped and lapsed, and started each claim but these, each to return as never started.
-    Acted(Vec<Unstarted>),
-    /// It could not remove these, and so it started nothing: each claim that it was handed is handed out again, since no call lists it.
-    Unremoved(Vec<Unremoved>),
-    /// It did nothing: another runner is its pool's active one, and it is to call no more.
+pub enum Halt {
+    /// Another runner is its pool's active one, and this one is to call no more.
     Retire,
-    /// It did nothing, since no answer came that it could act on.
+    /// No answer came that it could act on.
     Unanswered(Unanswered),
+}
+
+impl From<Unanswered> for Halt {
+    fn from(why: Unanswered) -> Self {
+        Self::Unanswered(why)
+    }
 }
 
 /// A claim that was not started.
@@ -74,7 +81,20 @@ pub enum WhyUnstarted {
     Failed(LauncherFailure),
 }
 
-/// An attempt that was stopped or lapsed, and that could not be removed.
+impl WhyUnstarted {
+    /// Returns the word that a log line says it by, with none of what an order's reader or a launcher said.
+    pub(crate) const fn code(&self) -> &'static str {
+        match self {
+            Self::Unreadable(_) => "unreadable",
+            Self::AnotherAttempt => "another_attempt",
+            Self::AnotherPool => "another_pool",
+            Self::TooLate => "too_late",
+            Self::Failed(_) => "launcher_failed",
+        }
+    }
+}
+
+/// An attempt that was to be removed, and could not be.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unremoved {
     /// The attempt.
@@ -84,28 +104,111 @@ pub struct Unremoved {
 }
 
 impl Runner {
-    /// Makes one `claim`, which says every attempt that `launcher` holds, or none of them where they could not all be read, and acts on the answer before it returns; `now` gives the time, and is asked as each claim is to be started, since to wait for the answer and to remove what was stopped each take time.
+    /// Goes round once: it reads what the pool holds, returns each attempt that was lost and removes it, makes one `claim`, and acts on the answer before it returns. The `claim` says every attempt that `launcher` holds, or none of them where they could not all be read, and then none is returned or removed as ended, and no claim is started: an attempt that the program no longer has may run in the pool still, unnamed, and one of the claims may be the next of its turn. `now` gives the time, and is asked as each claim is to be started, since to wait for the answer and to remove what was stopped each take time.
+    ///
+    /// A call that is answered to retire, or that brings no answer to act on, ends the round there. The next one begins from what the pool holds, so nothing that a round left undone is lost.
     #[must_use]
-    pub fn claim(
+    pub fn round(
         &self,
         calls: &impl PoolCalls,
         launcher: &impl Launcher,
         now: impl Fn() -> Time,
     ) -> Outcome {
-        let (attempts, unlisted) = match launcher.held() {
-            Ok(held) => (Some(held), None),
-            Err(why) => (None, Some(why)),
+        let mut outcome = Outcome::default();
+        outcome.halted = self.go_round(calls, launcher, now, &mut outcome).err();
+        outcome
+    }
+
+    /// Goes round once, and writes what it came to into `outcome` but why it halted, which it returns.
+    fn go_round(
+        &self,
+        calls: &impl PoolCalls,
+        launcher: &impl Launcher,
+        now: impl Fn() -> Time,
+        outcome: &mut Outcome,
+    ) -> Result<(), Halt> {
+        let mut ended = Vec::new();
+        let named = match launcher.held() {
+            Err(why) => {
+                outcome.unlisted = Some(why);
+                None
+            }
+            Ok(held) => {
+                let mut named = Vec::new();
+                for one in held {
+                    match one.standing {
+                        Standing::Runs => {}
+                        Standing::Ended => ended.push(one.attempt),
+                        Standing::Lost(how) => {
+                            self.hand_back(one.attempt, how, calls)?;
+                            if remove(one.attempt, launcher, &mut outcome.unremoved) {
+                                continue;
+                            }
+                        }
+                    }
+                    named.push(one.attempt);
+                }
+                Some(named)
+            }
         };
-        let next = match calls.claim(&self.call(attempts)) {
-            Ok(ClaimAnswer::Claims(claims)) => self.act(&claims, launcher, now),
-            Ok(ClaimAnswer::NotActive(_)) => Next::Retire,
-            Err(why) => Next::Unanswered(why),
+        let claims = match calls.claim(&self.claim_call(named))? {
+            ClaimAnswer::Claims(claims) => claims,
+            ClaimAnswer::NotActive(_) => return Err(Halt::Retire),
         };
-        Outcome { unlisted, next }
+        self.act(&claims, &ended, launcher, now, outcome);
+        for unstarted in &outcome.unstarted {
+            self.hand_back(unstarted.attempt, ReturnedLoss::NeverStarted, calls)?;
+        }
+        Ok(())
+    }
+
+    /// Returns `attempt` to the program, lost as `how` says.
+    fn hand_back(
+        &self,
+        attempt: AttemptRef,
+        how: ReturnedLoss,
+        calls: &impl PoolCalls,
+    ) -> Result<(), Halt> {
+        let AttemptRef {
+            card,
+            turn,
+            attempt,
+        } = attempt;
+        let call = ReturnCall {
+            runner: self.id.clone(),
+            version: self.version.clone(),
+            build: self.build.clone(),
+            card,
+            turn,
+            attempt,
+            how,
+        };
+        match calls.hand_back(&call)? {
+            ReturnAnswer::Acknowledged(_) => Ok(()),
+            ReturnAnswer::NotActive(_) => Err(Halt::Retire),
+        }
+    }
+
+    /// Returns the call `register`.
+    pub(crate) fn register_call(&self) -> RegisterCall {
+        RegisterCall {
+            runner: self.id.clone(),
+            version: self.version.clone(),
+            build: self.build.clone(),
+        }
+    }
+
+    /// Returns the call `retire`.
+    pub(crate) fn retire_call(&self) -> RetireCall {
+        RetireCall {
+            runner: self.id.clone(),
+            version: self.version.clone(),
+            build: self.build.clone(),
+        }
     }
 
     /// Returns the call `claim` that says `attempts`.
-    fn call(&self, attempts: Option<Vec<AttemptRef>>) -> ClaimCall {
+    fn claim_call(&self, attempts: Option<Vec<AttemptRef>>) -> ClaimCall {
         ClaimCall {
             runner: self.id.clone(),
             version: self.version.clone(),
@@ -115,25 +218,34 @@ impl Runner {
         }
     }
 
-    /// Acts on what the pool was handed, in the one order: every attempt that was stopped or lapsed is removed, and only once each is gone is any claim started, since an attempt that still runs may be of a turn that one of them goes on with. Each is started at the time that `now` gives then.
-    fn act(&self, claims: &Claims, launcher: &impl Launcher, now: impl Fn() -> Time) -> Next {
-        let mut unremoved = Vec::new();
-        for &attempt in claims.stopped.iter().chain(&claims.lapsed) {
-            if let Err(why) = launcher.remove(attempt) {
-                unremoved.push(Unremoved { attempt, why });
-            }
+    /// Acts on what the pool was handed, in the one order. Each attempt of `ended`, which had ended before the call that named it, is removed: the program knows by that call that the pool had it, and never hands it out again. Then every other attempt that was stopped or lapsed is removed, and only once each of those is gone is any claim started, since an attempt that still runs may be of a turn that one of them goes on with. One that had ended, or that was lost and could not be removed before the call, holds no claim back, though it was stopped too: nothing of it runs. None is started either where the call did not say what the pool holds, since the program could not say then which of it to remove. Each is started at the time that `now` gives then.
+    fn act(
+        &self,
+        claims: &Claims,
+        ended: &[AttemptRef],
+        launcher: &impl Launcher,
+        now: impl Fn() -> Time,
+        outcome: &mut Outcome,
+    ) {
+        let lost = outcome.unremoved.iter().map(|unremoved| unremoved.attempt);
+        let over: Vec<AttemptRef> = lost.chain(ended.iter().copied()).collect();
+        for attempt in ended {
+            remove(*attempt, launcher, &mut outcome.unremoved);
         }
-        if !unremoved.is_empty() {
-            return Next::Unremoved(unremoved);
+        let mut all_gone = true;
+        let asked = claims.stopped.iter().chain(&claims.lapsed);
+        for attempt in asked.filter(|one| !over.contains(one)) {
+            all_gone &= remove(*attempt, launcher, &mut outcome.unremoved);
         }
-        let mut unstarted = Vec::new();
+        if !all_gone || outcome.unlisted.is_some() {
+            return;
+        }
         for claim in &claims.claims {
             if let Err(why) = self.start(claim, launcher, now()) {
                 let attempt = claim.attempt_ref();
-                unstarted.push(Unstarted { attempt, why });
+                outcome.unstarted.push(Unstarted { attempt, why });
             }
         }
-        Next::Acted(unstarted)
     }
 
     /// Starts `claim` at the time `now`, where its work order can be used: it reads, it is for this attempt and this pool, and its last time has not passed.
@@ -162,5 +274,16 @@ impl Runner {
             return Err(WhyUnstarted::TooLate);
         }
         launcher.start(claim).map_err(WhyUnstarted::Failed)
+    }
+}
+
+/// Removes `attempt`, and returns whether it is gone: where it is not, `unremoved` gains it, with why.
+fn remove(attempt: AttemptRef, launcher: &impl Launcher, unremoved: &mut Vec<Unremoved>) -> bool {
+    match launcher.remove(attempt) {
+        Ok(()) => true,
+        Err(why) => {
+            unremoved.push(Unremoved { attempt, why });
+            false
+        }
     }
 }
