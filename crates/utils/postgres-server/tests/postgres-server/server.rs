@@ -58,6 +58,14 @@ fn a_first_start_makes_the_cluster_and_starts_its_server() {
         ]
     );
     assert_eq!(
+            "-c",
+            "logging_collector=off",
+            "-c",
+            "log_destination=stderr",
+            "-c",
+            "log_min_messages=warning",
+            "-c",
+            "lc_messages=C",
         test.environment("initdb").unwrap(),
         ["LC_ALL=C", "PATH=/usr/bin:/bin", "TZ=UTC"]
     );

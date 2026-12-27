@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The two programs of a build that this crate starts, `initdb` and `postgres`, and what it gives and hears of each.
 //!
-//! What stands here of Postgres's own, its arguments, the variables that it reads, the line that says it is ready and what it does with its standard input, is known by memory: the crate's tests start stand-ins, which do as this file expects, and only a run of a real build proves it.
+//! What stands here of Postgres's own, its arguments, its settings and what outranks them, the variables that it reads, the line that says it is ready and what it does with its standard input, is known by memory: the crate's tests start stand-ins, which do as this file expects, and only a run of a real build proves it.
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -128,6 +128,12 @@ impl Programs {
             .args(["-k", socket, "-p", PORT])
             .args(["-c", "listen_addresses="])
             .args(["-c", "unix_socket_permissions=0700"])
+            // These outrank the cluster's own files, where a person may have set another value, and
+            // decide whether the line that says it is ready is written here, and in which language.
+            .args(["-c", "logging_collector=off"])
+            .args(["-c", "log_destination=stderr"])
+            .args(["-c", "log_min_messages=warning"])
+            .args(["-c", "lc_messages=C"])
             .process_group(0)
             .stdin(lock)
             .stdout(Stdio::null())
