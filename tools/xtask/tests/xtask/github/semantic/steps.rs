@@ -12,15 +12,16 @@ use crate::tree::{Said, Tree};
 /// The value that stands for the key.
 const KEY: &str = "not-a-key";
 
-/// What stands where perch does: it keeps the words that it was given, how long the key was and each rule that it would ask, says a line that GitHub would read as a command, and ends as `CODE` or `LABELLED` says, by what it was asked of.
+/// What stands where perch does: it keeps the words that it was given, how long the key was, where its parser would look for a grammar and then for a list of them, and each rule that it would ask; it says a line that GitHub would read as a command, and then `SAYS`; and it ends as `CODE` or `LABELLED` says, by what it was asked of.
 const STAND_IN: &str = "\
-{ echo \"$@\"; echo \"key: ${#PERCH_API_KEY}\"; cat .perch/rules/*; } >> \"$RUNNER_TEMP/asked\"
+{ echo \"$@\"; echo \"key: ${#PERCH_API_KEY}\"; echo \"grammars: $TREE_SITTER_LANGUAGE_PACK_LIBS_DIR, $TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL\"; cat .perch/rules/*; } >> \"$RUNNER_TEMP/asked\"
 echo '::error::a reason of the change'
+echo \"$SAYS\"
 [ \"$2\" = crates ] && exit \"$CODE\"
 exit \"$LABELLED\"
 ";
 
-/// Runs the script of the step `name` of the job `ask` at the root of `tree`, with `temp/`, there, as the runner's folder, and with these variables too.
+/// Runs the script of the step `name` of the job `ask` at the root of `tree`, with `temp/`, there, as the runner's folder, with the variables that the workflow gives the step but those that GitHub alone can tell, and with these too.
 fn step(tree: &Tree, name: &str, with: &[(&str, &str)]) -> Said {
     let workflow: Value = serde_saphyr::from_str(COPY).unwrap();
     let steps = workflow["jobs"]["ask"]["steps"].as_array().unwrap();
@@ -29,7 +30,15 @@ fn step(tree: &Tree, name: &str, with: &[(&str, &str)]) -> Said {
     let shell = workflow["defaults"]["run"]["shell"].as_str().unwrap();
     let temp = tree.run("pwd").out.trim_end().to_owned() + "/temp";
     let output = format!("{temp}/output");
+    let own: Vec<(&String, String)> = step["env"].as_object().map_or_else(Vec::new, |own| {
+        let told = |value: &Value| value.as_str().unwrap().replace("${{ runner.temp }}", &temp);
+        own.iter()
+            .map(|(name, value)| (name, told(value)))
+            .collect()
+    });
     let mut all = vec![("RUNNER_TEMP", &*temp), ("GITHUB_OUTPUT", &*output)];
+    let known = own.iter().filter(|(_, value)| !value.contains("${{"));
+    all.extend(known.map(|(name, value)| (name.as_str(), value.as_str())));
     all.extend(with);
     tree.run_with(&shell.replace("{0}", "temp/step.sh"), &all)
 }
@@ -47,19 +56,20 @@ fn before_the_key(name: &str) -> Tree {
     tree
 }
 
-/// The step that holds the key asks the model of the code by the base's rules, and of the cases by the change's, only where they are owed and the code was asked; each way to fail is one line, and the key goes to perch alone.
+/// The step that holds the key asks the model of the code by the base's rules, and of the cases by the change's, only where they are owed and the code was asked; each way to fail is one line, the key goes to perch alone, and perch's parser is given no place to download from.
 ///
-/// Scenario: the step runs with an empty key; then with one, where the cases are owed and perch ends well; where they are not owed; where perch exits 1 when it is asked of the code; and where it exits 1 when it is asked of the cases.
+/// Scenario: the step runs with an empty key; then with one, where the cases are owed and perch ends well; where they are not owed; where perch exits 1 when it is asked of the code, and where it says then that the call was refused with HTTP 401; and where it exits 2 when it is asked of the cases. Then perch says that the call was refused with HTTP 402, when it exits 1 on the code, and when it exits 1 on the cases.
 ///
 /// Expected behavior:
 /// - with no key it exits 1, with one line of error that names the key, and perch is not started;
-/// - where both are asked it exits 0 and says nothing: perch was given the key, and was asked of `crates` since the base with the base's rule, and then of `tools/semantic` with the change's; what it said is in the files that a later step prints;
+/// - where both are asked it exits 0 and says nothing: perch was given the key, and was asked of `crates` since the base with the base's rule, and then of `tools/semantic` with the change's, each time with the runner's folder of grammars and an empty file for the list of others; what it said is in the files that a later step prints;
 /// - where the cases are not owed, they are not asked, nor are they after the code could not be;
-/// - each failure of perch is its exit, with one line of error that says which was not asked;
+/// - each failure of perch is its exit, with one line of error that says which was not asked, and a refusal with HTTP 401 has the same line as any other;
+/// - a refusal with HTTP 402 has one line of its own, the same for the code and for the cases, which says that payment is required and names no rule file;
 /// - no file holds the key, and no line that the step prints is what perch said.
 #[test]
 fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
-    let asked = |name: &str, key: &str, [cases, code, labelled]: [&str; 3]| {
+    let asked = |name: &str, key: &str, [cases, code, labelled, says]: [&str; 4]| {
         let tree = before_the_key(name);
         let with = [
             ("BASE", "b1"),
@@ -67,6 +77,7 @@ fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
             ("PERCH_API_KEY", key),
             ("CODE", code),
             ("LABELLED", labelled),
+            ("SAYS", says),
         ];
         let said = step(&tree, "Ask the model, with the key", &with);
         assert_eq!(tree.run(&format!("grep -r {KEY} .")).exit, Some(1));
@@ -80,29 +91,44 @@ fn the_step_with_the_key_asks_the_code_and_then_the_cases() {
         (said.exit, said.out, asked, kept.len())
     };
     let line = |says: &str| format!("::error title=semantic::{says}\n");
-    let code =
-        "scan crates --since b1 --filter type=lint --out /temp/judged\nkey: 9\nthe base's rule\n";
-    let cases = "scan tools/semantic --all --filter type=lint --out /temp/cases\nkey: 9\nthe change's rule\n";
+    let given = "key: 9\ngrammars: /temp/grammars, file:///dev/null\n";
+    let code = format!(
+        "scan crates --since b1 --filter type=lint --out /temp/judged\n{given}the base's rule\n"
+    );
+    let cases = format!(
+        "scan tools/semantic --all --filter type=lint --out /temp/cases\n{given}the change's rule\n"
+    );
+    let refused = |status: &str| format!("perch: System One request failed with HTTP {status}: a");
 
     let none = line(
         "The semantic tier asked nothing: this run was given no key PERCH_API_KEY. This is no finding of the change, and it holds no landing.",
     );
-    let empty = asked("semantic-no-key", "", ["yes", "0", "0"]);
+    let empty = asked("semantic-no-key", "", ["yes", "0", "0", ""]);
     assert_eq!(empty, (Some(1), none, String::new(), 0));
-    let both = asked("semantic-both", KEY, ["yes", "0", "0"]);
+    let both = asked("semantic-both", KEY, ["yes", "0", "0", ""]);
     assert_eq!(both, (Some(0), String::new(), format!("{code}{cases}"), 2));
-    let not_owed = asked("semantic-not-owed", KEY, ["no", "0", "0"]);
-    assert_eq!(not_owed, (Some(0), String::new(), code.to_owned(), 1));
+    let not_owed = asked("semantic-not-owed", KEY, ["no", "0", "0", ""]);
+    assert_eq!(not_owed, (Some(0), String::new(), code.clone(), 1));
     let failed = line(
         "The semantic tier could not ask the model: perch exited 1. This is no finding of the change, and it holds no landing.",
     );
-    let unasked = asked("semantic-code", KEY, ["yes", "1", "0"]);
-    assert_eq!(unasked, (Some(1), failed, code.to_owned(), 1));
+    for says in ["", &refused("401")] {
+        let unasked = asked("semantic-code", KEY, ["yes", "1", "0", says]);
+        assert_eq!(unasked, (Some(1), failed.clone(), code.clone(), 1));
+    }
     let failed = line(
         "The semantic tier could not ask the model the labelled cases: perch exited 2. They are asked by the change's own rule files, so a rule file of the change is a likely cause. It holds no landing.",
     );
-    let unasked = asked("semantic-cases", KEY, ["yes", "0", "2"]);
+    let unasked = asked("semantic-cases", KEY, ["yes", "0", "2", ""]);
     assert_eq!(unasked, (Some(2), failed, format!("{code}{cases}"), 2));
+    let unpaid = line(
+        "The semantic tier could not ask the model: its endpoint refused the call with HTTP 402, payment required. This is no finding of the change, and it holds no landing.",
+    );
+    let says = &*refused("402");
+    let unasked = asked("semantic-code-unpaid", KEY, ["yes", "1", "0", says]);
+    assert_eq!(unasked, (Some(1), unpaid.clone(), code.clone(), 1));
+    let unasked = asked("semantic-cases-unpaid", KEY, ["yes", "0", "1", says]);
+    assert_eq!(unasked, (Some(1), unpaid, format!("{code}{cases}"), 2));
 }
 
 /// Before the key, the base's rules stand in the checkout and no rule of the change's does; the cases are owed where the change touches what can turn an answer; and a file of perch's own settings is refused.
@@ -221,6 +247,45 @@ fn the_pinned_node_and_pnpm_install_the_base_s_perch() {
         let other = pins.replace(&own, &"0".repeat(64));
         assert_eq!(installed(&other), (Some(1), String::new()));
     }
+}
+
+/// The one grammar that perch's parser loads is taken from the pinned archive before any step holds the key, and it is loaded there, since perch says nothing of a grammar that does not load.
+///
+/// Scenario: an archive, a file here, that holds two grammars, with its hash, and a stand-in for Node that keeps what it was given where it finds the grammar of Rust; then the same with another hash; and then with a grammar that does not load.
+///
+/// Expected behavior:
+/// - the first exits 0: the grammar of Rust stands alone in the folder of grammars, and the base's perch was asked to load it with no list of others to download;
+/// - with another hash it exits 1, nothing is taken out of the archive, and nothing is loaded;
+/// - where the grammar does not load, it exits as Node does.
+#[test]
+fn the_grammar_is_taken_by_its_hash_and_loaded_before_the_key() {
+    let tree = Tree::new("semantic-grammar", "");
+    let [rust, other] = ["./libtree_sitter_rust.so", "./libtree_sitter_c.so"];
+    tree.write(&format!("in/{rust}"), "rust\n");
+    tree.write(&format!("in/{other}"), "c\n");
+    tree.run(&format!("tar -czf grammars.tar.gz -C in {rust} {other}"));
+    let hash = tree.run("sha256sum grammars.tar.gz").out;
+    let hash = hash.split(' ').next().unwrap();
+    let root = tree.run("pwd").out.trim_end().to_owned();
+    let url = format!("file://{root}/grammars.tar.gz");
+    let node = "#!/bin/sh\ncat \"$TREE_SITTER_LANGUAGE_PACK_LIBS_DIR/libtree_sitter_rust.so\" > \"$RUNNER_TEMP/loaded\"\necho \"$TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL $4\" >> \"$RUNNER_TEMP/loaded\"\nexit \"$LOADS\"\n";
+    let fetched = |hash: &str, loads: &str| {
+        tree.run("rm -rf temp");
+        tree.write("temp/tools/node", node);
+        tree.run("chmod +x temp/tools/node");
+        let with = [("URL", &*url), ("SHA256", hash), ("LOADS", loads)];
+        let said = step(&tree, "Fetch the grammar of perch's parser", &with);
+        let [kept, loaded] = ["ls temp/grammars", "cat temp/loaded"].map(|line| tree.run(line).out);
+        (said.exit, kept, loaded)
+    };
+    let kept = "libtree_sitter_rust.so\n".to_owned();
+    let perch = format!("{root}/temp/base/.perch/node_modules/@lakeday/perch/dist/cli.mjs");
+    let loaded = format!("rust\nfile:///dev/null {perch}\n");
+
+    assert_eq!(fetched(hash, "0"), (Some(0), kept.clone(), loaded.clone()));
+    let unlike = fetched(&"0".repeat(64), "0");
+    assert_eq!(unlike, (Some(1), String::new(), String::new()));
+    assert_eq!(fetched(hash, "3"), (Some(3), kept, loaded));
 }
 
 /// The answers of `the_cases_are_counted_against_their_labels`, as perch keeps them: of a file and of a test, the probability that the rule is broken; of a method, by the rule's name, that it holds.

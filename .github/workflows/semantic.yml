@@ -7,13 +7,12 @@
 # file below this comment to a copy in its test, and says what it cannot hold. That
 # step runs no program of the pull request's: perch, Node and pnpm are those that
 # the base pins, and the rules that perch asks of the code are the base's. Of the
-# pull request, perch reads the text alone.
+# pull request, perch reads the text alone. That step downloads nothing: the one
+# grammar that perch's parser loads beside the key is fetched before it, by the
+# address and the hash that stand below.
 #
-# Two things that run here are pinned by no file of this repository. The `python3`
-# of the steps before and after the key is the runner's own: it reads files, and
-# holds no key. And perch's parser fetches the grammars of the languages that it
-# reads from the release of its own version, and loads them in perch's process,
-# beside the key.
+# What the runner's own image holds is pinned by no file of this repository: the
+# shell and its commands, in every step, and the `python3` of two that hold no key.
 #
 # The labelled cases, under `tools/semantic/`, are asked by the change's own rule
 # files, where the change touches what can turn an answer: `.perch/`, a case, a page
@@ -123,6 +122,30 @@ jobs:
           done < "$RUNNER_TEMP/pins.txt"
           "$RUNNER_TEMP/tools/pnpm" --dir "$RUNNER_TEMP/base/.perch" install --frozen-lockfile --ignore-scripts
 
+      # The grammar of Rust, the one language that a judged rule reads. perch's parser
+      # would download it at its first use, in the process that holds the key, by a hash
+      # that no file here pins. Instead it reads the folder of `…_LIBS_DIR`, and finds no
+      # list of what it could download at `…_MANIFEST_URL`. The release is the parser's
+      # own version, as `.perch/pnpm-lock.yaml` names it. perch passes over a file whose
+      # grammar does not load, and says nothing, so the last line loads it.
+      - name: Fetch the grammar of perch's parser
+        env:
+          URL: https://github.com/xberg-io/tree-sitter-language-pack/releases/download/v1.22.1/parsers-linux-x86_64.tar.zst
+          SHA256: 4ad211e4a265be2106909ef9db4ccdc706e557436a446fbc10afbf23d668a2a5
+          TREE_SITTER_LANGUAGE_PACK_LIBS_DIR: ${{ runner.temp }}/grammars
+          TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL: file:///dev/null
+        run: |
+          archive="$RUNNER_TEMP/grammars.tar.zst"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" "$URL"
+          echo "$SHA256  $archive" | sha256sum --check --strict -
+          mkdir "$TREE_SITTER_LANGUAGE_PACK_LIBS_DIR"
+          tar --extract --file "$archive" --directory "$TREE_SITTER_LANGUAGE_PACK_LIBS_DIR" ./libtree_sitter_rust.so
+          "$RUNNER_TEMP/tools/node" --input-type=module --eval '
+          const { createSourceAnalyzer } = await import(process.argv[1]);
+          const read = await createSourceAnalyzer().analyzeSource("fn a() {}", "rust");
+          if (read.parser_status !== "parsed") throw new Error(read.parser_message);
+          ' "$RUNNER_TEMP/base/.perch/node_modules/@lakeday/perch/dist/cli.mjs"
+
       # The one step that holds the key. What perch says goes to files, which a later
       # step prints: a reason or a name of the change could hold a command of GitHub's.
       # `PERCH_CONTEXT_LENGTH` sets how much of a page the model is shown, about its
@@ -135,7 +158,19 @@ jobs:
           PERCH_API_KEY: ${{ secrets.PERCH_API_KEY }}
           PERCH_BASE_URL: https://api.typesafe.ai/v1/systemone
           PERCH_CONTEXT_LENGTH: "40000"
+          TREE_SITTER_LANGUAGE_PACK_LIBS_DIR: ${{ runner.temp }}/grammars
+          TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL: file:///dev/null
         run: |
+          # Ends the step with the line that is given, or with what perch says of a call that the
+          # model's endpoint refused for payment, which no file of a change can mend.
+          unasked() {
+            line="$2"
+            if grep --quiet --fixed-strings 'perch: System One request failed with HTTP 402: ' "$RUNNER_TEMP/said/$1.txt"; then
+              line="The semantic tier could not ask the model: its endpoint refused the call with HTTP 402, payment required. This is no finding of the change, and it holds no landing."
+            fi
+            echo "::error title=semantic::$line"
+            exit "$status"
+          }
           if [ -z "$PERCH_API_KEY" ]; then
             echo "::error title=semantic::The semantic tier asked nothing: this run was given no key PERCH_API_KEY. This is no finding of the change, and it holds no landing."
             exit 1
@@ -146,16 +181,14 @@ jobs:
           status=0
           "${perch[@]}" scan crates --since "$BASE" --filter type=lint --out "$RUNNER_TEMP/judged" > "$RUNNER_TEMP/said/code.txt" 2>&1 || status=$?
           if [ "$status" != 0 ]; then
-            echo "::error title=semantic::The semantic tier could not ask the model: perch exited $status. This is no finding of the change, and it holds no landing."
-            exit "$status"
+            unasked code "The semantic tier could not ask the model: perch exited $status. This is no finding of the change, and it holds no landing."
           fi
           if [ "$CASES" = yes ]; then
             rm -rf .perch/rules
             cp -R "$RUNNER_TEMP/head-rules" .perch/rules
             "${perch[@]}" scan tools/semantic --all --filter type=lint --out "$RUNNER_TEMP/cases" > "$RUNNER_TEMP/said/cases.txt" 2>&1 || status=$?
             if [ "$status" != 0 ]; then
-              echo "::error title=semantic::The semantic tier could not ask the model the labelled cases: perch exited $status. They are asked by the change's own rule files, so a rule file of the change is a likely cause. It holds no landing."
-              exit "$status"
+              unasked cases "The semantic tier could not ask the model the labelled cases: perch exited $status. They are asked by the change's own rule files, so a rule file of the change is a likely cause. It holds no landing."
             fi
           fi
 

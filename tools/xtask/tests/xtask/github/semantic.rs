@@ -18,6 +18,23 @@ const COPY: &str = include_str!("semantic.yml");
 /// The one place where the word `secrets` stands: the key, in the environment of the step that asks the model.
 const KEY: &str = ".jobs.ask.steps.Ask the model, with the key.env.PERCH_API_KEY";
 
+/// The lock of perch's package, from the root.
+const LOCK: &str = ".perch/pnpm-lock.yaml";
+
+/// The settings by which perch's parser loads the grammars of one folder, and finds no list of others to download.
+const LOCAL: [(&str, &str); 2] = [
+    (
+        "TREE_SITTER_LANGUAGE_PACK_LIBS_DIR",
+        "${{ runner.temp }}/grammars",
+    ),
+    ("TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL", "file:///dev/null"),
+];
+
+/// The programs that fetch what they are asked for, none of which may run beside the key.
+const FETCHERS: [&str; 8] = [
+    "corepack", "curl", "gh", "git", "npm", "npx", "pnpm", "wget",
+];
+
 /// Returns a text of YAML below the comment that opens it.
 fn below_its_comment(text: &str) -> &str {
     text.split_once("\n\n").map_or(text, |(_, below)| below)
@@ -126,6 +143,46 @@ fn faults_of_the_key(files: &BTreeMap<String, String>) -> Vec<String> {
     faults
 }
 
+/// Returns each way in which a workflow lets the step with the key download, or fetches a grammar that no hash pins or that is not of the version that `lock` gives perch's parser, each as a sentence.
+///
+/// It reads the workflow and not its copy, so that a change which moves both is still held.
+fn faults_of_the_download(workflow: &Value, lock: &str) -> Vec<String> {
+    let mut faults = Vec::new();
+    let steps = named(&workflow["jobs"]["ask"]["steps"]);
+    let holds = |step: &Value| !secrets_in("", &step["env"]).is_empty();
+    for (name, step) in steps.iter().filter(|(_, step)| holds(step)) {
+        for (setting, value) in LOCAL {
+            if step["env"][setting] != value {
+                faults.push(format!("`{name}` holds the key, and may download a grammar: its `{setting}` is not `{value}`"));
+            }
+        }
+        let script = step["run"].as_str().unwrap_or_default();
+        let apart = |letter: char| !letter.is_alphanumeric() && !"-_".contains(letter);
+        let fetches = script.split(apart).filter(|word| FETCHERS.contains(word));
+        faults.extend(fetches.map(|word| format!("`{name}` holds the key, and runs `{word}`")));
+    }
+    let parser = "'@xberg-io/tree-sitter-language-pack@";
+    let version = lock
+        .split_once(parser)
+        .and_then(|(_, of)| of.split_once('\''));
+    let version = version.map_or("", |(version, _)| version);
+    let fetch = steps
+        .iter()
+        .find(|(_, step)| step["env"]["URL"].is_string());
+    let [url, hash] =
+        ["URL", "SHA256"].map(|key| fetch.and_then(|(_, step)| step["env"][key].as_str()));
+    if !url.is_some_and(|url| url.contains(&format!("/v{version}/"))) {
+        faults.push(format!(
+            "the grammar is not of the parser's version, `{version}`"
+        ));
+    }
+    let pins = |hash: &str| hash.len() == 64 && hash.chars().all(|digit| digit.is_ascii_hexdigit());
+    if !hash.is_some_and(pins) {
+        faults.push("the grammar is pinned by no hash".to_owned());
+    }
+    faults
+}
+
 /// Returns each file of YAML of this repository's `.github/`, by its path from the root, with its text.
 fn of_the_repository() -> BTreeMap<String, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -148,11 +205,12 @@ fn of_the_repository() -> BTreeMap<String, String> {
     files
 }
 
-/// The one secret of the repository's workflows reaches the one step that asks a model, and the workflow of that step is the one that was read.
+/// The one secret of the repository's workflows reaches the one step that asks a model, which downloads nothing, and the workflow of that step is the one that was read.
 ///
-/// Scenario: each file of YAML under this repository's `.github/`, beside the copy of `semantic.yml`.
+/// Scenario: each file of YAML under this repository's `.github/`, beside the copy of `semantic.yml`; and `semantic.yml` beside the lock of perch's package.
 ///
 /// Expected behavior:
+/// - the step with the key is told where its grammar is and that there is no list of others, and runs no program that fetches; the grammar is pinned by a hash, and is of the parser's version;
 /// - there is no fault: `semantic.yml` is its copy, below its opening comment, and the word `secrets` stands in no key and no value of any file but at the key of that step.
 #[test]
 fn the_key_reaches_one_step_alone() {
@@ -160,10 +218,70 @@ fn the_key_reaches_one_step_alone() {
 
     assert!(files.len() > 1, "{:?}", files.keys());
     assert_eq!(faults_of_the_key(&files), Vec::<String>::new());
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let lock = fs::read_to_string(root.join(LOCK)).unwrap();
+    let workflow = serde_saphyr::from_str(&files[WORKFLOW]).unwrap();
+    assert_eq!(
+        faults_of_the_download(&workflow, &lock),
+        Vec::<String>::new()
+    );
+}
+
+/// The changes of `a_download_beside_the_key_is_found`: a text of the workflow, what stands in its place, and the fault that each gives.
+const DOWNLOADS: [(&str, &str, &str); 6] = [
+    (
+        "          TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL: file:///dev/null\n        run: |\n          # Ends",
+        "        run: |\n          # Ends",
+        "`Ask the model, with the key` holds the key, and may download a grammar: its `TREE_SITTER_LANGUAGE_PACK_MANIFEST_URL` is not `file:///dev/null`",
+    ),
+    (
+        "\"40000\"\n          TREE_SITTER_LANGUAGE_PACK_LIBS_DIR: ${{ runner.temp }}/grammars\n",
+        "\"40000\"\n          TREE_SITTER_LANGUAGE_PACK_LIBS_DIR: grammars\n",
+        "`Ask the model, with the key` holds the key, and may download a grammar: its `TREE_SITTER_LANGUAGE_PACK_LIBS_DIR` is not `${{ runner.temp }}/grammars`",
+    ),
+    (
+        "          status=0\n",
+        "          status=0\n          curl --output a https://example.com/a\n",
+        "`Ask the model, with the key` holds the key, and runs `curl`",
+    ),
+    (
+        "          status=0\n",
+        "          status=0\n          \"$RUNNER_TEMP/tools/pnpm\" install\n",
+        "`Ask the model, with the key` holds the key, and runs `pnpm`",
+    ),
+    (
+        "/download/v1.22.1/",
+        "/download/v1.22.0/",
+        "the grammar is not of the parser's version, `1.22.1`",
+    ),
+    (
+        "          SHA256: 4ad211",
+        "          SHA256: ",
+        "the grammar is pinned by no hash",
+    ),
+];
+
+/// A download beside the key is found, and so is a grammar that is not pinned as the parser's own, though the workflow and its copy move together.
+///
+/// Scenario: the copy of `semantic.yml` and a lock that names the parser's version; then the workflow with one change at a time, each of `DOWNLOADS`.
+///
+/// Expected behavior:
+/// - the first has no fault;
+/// - each change has the one fault that names it.
+#[test]
+fn a_download_beside_the_key_is_found() {
+    let lock = "packages:\n\n  '@xberg-io/tree-sitter-language-pack@1.22.1':\n";
+    let found = |text: &str| faults_of_the_download(&serde_saphyr::from_str(text).unwrap(), lock);
+
+    assert_eq!(found(COPY), Vec::<String>::new());
+    for (from, to, says) in DOWNLOADS {
+        assert_eq!(COPY.matches(from).count(), 1, "{from}");
+        assert_eq!(found(&COPY.replacen(from, to, 1)), [says], "{from}");
+    }
 }
 
 /// The changes to `semantic.yml` of `a_change_to_who_holds_the_key_is_found`: a text of the workflow, what stands in its place, and the fault that each gives.
-const CHANGES: [(&str, &str, &str); 23] = [
+const CHANGES: [(&str, &str, &str); 24] = [
     (
         "      - name: Install the base's perch\n",
         "      - run: cargo build\n      - name: Install the base's perch\n",
@@ -244,6 +362,11 @@ const CHANGES: [(&str, &str, &str); 23] = [
         "PERCH_CONTEXT_LENGTH: \"40000\"",
         "PERCH_CONTEXT_LENGTH: \"30000\"",
         "`.jobs.ask.steps.Ask the model, with the key.env.PERCH_CONTEXT_LENGTH` is changed",
+    ),
+    (
+        "SHA256: 4ad211",
+        "SHA256: 5ad211",
+        "`.jobs.ask.steps.Fetch the grammar of perch's parser.env.SHA256` is changed",
     ),
     (
         "          if [ -z \"$PERCH_API_KEY\" ]; then\n",
