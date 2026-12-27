@@ -18,7 +18,7 @@ pub trait Launcher {
     ///
     /// # Errors
     ///
-    /// Returns why the start failed, and then the pool is as it was: it holds nothing of an attempt that it did not hold, and holds still one that it held.
+    /// Returns why the start failed, and then the pool is as it was: it holds nothing of an attempt that it did not hold, and holds still one that it held. The runner hands the attempt back as never started on that word, and its turn may go on with another at once, so a launcher that does not know whether its start took effect finds out, or undoes it, before it says that it failed.
     fn start(&self, claim: &HandedClaim) -> Result<(), LauncherFailure>;
 
     /// Ends what runs of `attempt`, and returns once nothing of it does and the pool no longer holds it. One that the pool does not hold is removed already.
