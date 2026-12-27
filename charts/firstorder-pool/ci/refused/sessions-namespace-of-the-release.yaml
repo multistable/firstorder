@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # The release's own namespace, in which the pool's runner is, for its sessions. The checks render
-# each chart in the namespace `default`.
+# each chart in the namespace `namespace-of-the-release`.
 # Helm says: `sessions.namespace` is the release's own namespace, in which the pool's runner is: name another, which the chart makes
 sessions:
-  namespace: default
+  namespace: namespace-of-the-release

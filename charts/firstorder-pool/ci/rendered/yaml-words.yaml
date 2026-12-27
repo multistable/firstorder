@@ -285,7 +285,7 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: firstorder-pool-runner
-    namespace: "default"
+    namespace: "namespace-of-the-release"
 
 ---
 # Source: firstorder-pool/templates/deployment-runner.yaml
