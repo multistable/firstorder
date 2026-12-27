@@ -25,7 +25,7 @@ Owns:
 - **unit**: what the store writes in, which its caller begins and finishes: what is written in one is kept, or lost, whole.
 - **bearer (of a token)**: the actor whose live token a request shows, with the token's type. A request that shows no token, a text that is no token of ours, or a token that the store does not keep has no bearer, and nor has one whose token is of another organisation than its address names, or has ended, each of which is told apart. `Bearer`, `NoBearer`.
 - **first token**: the token that `serve --first-token` keeps for the first owner that the policy lists, where no owner holds one that has not ended: an install's way in before anyone has signed in.
-- **kind (of session)**: what a session may read and do, as the policy states it: building is one kind, and investigating another.
+- **kind (of session)**: what a session may read and do: building is one kind, and investigating another.
 - **scope**: what a piece of work may reach: the repositories to clone, and the paths that it may change.
 - **read class**: how restricted a piece of data is, which decides who may read it.
 - **role (of a person)**: what a person may do: an owner's, an engineer's, a reporter's or a guest's part. An actor's is the one that the policy in force gives their address, and a guest's where it lists them not (`roles`, `role`).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The committed files that are written from the types of this crate, and from its table of the endpoints.
 //!
-//! Other languages read these files and never the Rust source, so a committed file that differs from its type would tell them something false. Writing and checking share one answer, [`Generated::stale`]: the example `schemas` writes the files, and the tests ask whether one is stale.
+//! Other languages read these files and never the Rust source, so a committed file that differs from its source would tell them something false. Writing and checking share one answer, [`Generated::stale`]: the example `schemas` writes the files, and the tests ask whether one is stale.
 
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
@@ -27,12 +27,12 @@ use bounds::{bounded, own_bounded};
 use nulls::absent;
 use shared::{REFUSAL, refusal, shared};
 
-/// A file that is written from a type.
+/// A file that is written from a type, or from the table of the endpoints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Generated {
     /// Where the file stands, from the repository's root.
     pub path: &'static str,
-    /// What it holds, as the type stands now.
+    /// What it holds, as its source stands now.
     pub text: String,
 }
 
@@ -45,7 +45,7 @@ impl Generated {
         }
     }
 
-    /// Returns whether the `committed` text, or none where the file does not exist, is not what the type says now.
+    /// Returns whether the `committed` text, or none where the file does not exist, is not what its source says now.
     #[must_use]
     pub fn stale(&self, committed: Option<&str>) -> bool {
         committed != Some(self.text.as_str())

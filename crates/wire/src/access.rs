@@ -200,7 +200,7 @@ pub enum Role {
     Guest,
 }
 
-/// A kind of session: what a session may read and do, as the policy states it for each kind, from a set that may grow.
+/// A kind of session: what a session may read and do, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The programs that the tests start, each run once before any test is timed.
+//! The programs that the tests start, each run once before any test of the member `crates` is timed.
 //!
 //! A system may check a newly built program on its first run, before it lets it start, and that check can take seconds on a machine at work. Every test that starts the program then waits on that one run together, and a test's limit of a few seconds ends each of them, though nothing in the test is slow. A program that has run once starts at once, so this command runs each one first, outside any limit of a test, in CI as on a laptop.
 //!
