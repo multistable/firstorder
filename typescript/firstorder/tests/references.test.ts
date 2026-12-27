@@ -5,7 +5,8 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 
 import { expect, test } from "vitest";
 
-import { generate, type Place, written } from "../generate.ts";
+import { generate, written } from "../generate.ts";
+import type { Place } from "../references.ts";
 import { header, placed, SIGHTING } from "./placed.ts";
 
 /** Returns the text of a module of a place. */

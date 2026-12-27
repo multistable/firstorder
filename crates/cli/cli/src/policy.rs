@@ -37,14 +37,15 @@ pub(crate) fn answer(judgements: &dyn Judgements, given: &Given<'_>) -> Envelope
     }
 }
 
-/// Returns the refusal of `command`, run with `args`, whose policy in `folder` does not hold, as `refusal` says each of its problems: its fix is to mend each, and the one command that it offers is `policy check` of the folder, the line that says each problem. `policy check` and `serve` each refuse so.
+/// Returns the refusal of `command`, run with `args`, whose policy in `folder` does not hold, as `refusal` says each of its problems: its fix is to mend each, and the one command that it offers is `policy check` of the folder, the line that says each problem, a folder that opens with `--`, which `serve` takes as `--policy`'s value, given as `./--…`. `policy check` and `serve` each refuse so.
 pub(crate) fn refused<R>(
     command: &str,
     refusal: Refusal,
     folder: &str,
     args: Map<String, Value>,
 ) -> Envelope<R> {
-    let check = POLICY_CHECK.with(&[folder]);
+    let here = if folder.starts_with("--") { "./" } else { "" };
+    let check = POLICY_CHECK.with(&[format!("{here}{folder}")]);
     let next = vec![NextAction::literal(&check, POLICY_CHECK.says)];
     Envelope::refused(command, refusal, MEND, next).with_args(args)
 }
