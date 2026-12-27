@@ -3,8 +3,9 @@
 // boards and its `canvas.json`, from `ui/tools/src/draw/`, and never the stylesheet that the boards
 // link, which is the signed-off one: a person moves it, with a sign-off. Each board's post-it
 // headed "Addition to the system" names the parts of `additions.css` that the board draws, from
-// `ADDED` below; a part that has no entry there stops the program. A board's height is the one that
-// `render.ts` measured, in `src/draw/heights.json`.
+// `ADDED` below; a part that has no entry there stops the program. A board's height is the one that a
+// browser measured, in `src/draw/heights.json`; a board that has none there, and a height there of no
+// board, stop the program.
 //
 // Run from the repository's root:
 //
@@ -223,9 +224,20 @@ function sourceOf(path: string): string {
   return text;
 }
 
-/** Returns the height that the render measured for each board, by its file; none where it measured none. */
+/** Returns the height that a browser measured for each board, by its file; none where it measured none. */
 function measured(): Readonly<Record<string, unknown>> {
   return existsSync(HEIGHTS) ? (record(JSON.parse(readFileSync(HEIGHTS, "utf8"))) ?? {}) : {};
+}
+
+/** Returns a board's height, by its file, or stops the program where none was measured. */
+function heightOf(file: string, heights: Readonly<Record<string, unknown>>): number {
+  const height = heights[file];
+  if (typeof height !== "number") {
+    throw new TypeError(
+      `no height for ${file}: measure it in a browser, and write it in \`ui/tools/src/draw/heights.json\``,
+    );
+  }
+  return height;
 }
 
 /** Says a line of what the program did. */
@@ -241,10 +253,18 @@ function files(): Map<string, string> {
   if (unsaid.length > 0) {
     throw new Error(`no post-it entry for ${unsaid.join(", ")}`);
   }
+  const boards = allBoards();
   const heights = measured();
+  const undrawn = Object.keys(heights).filter(
+    (file) => !boards.some((board) => board.file === file),
+  );
+  if (undrawn.length > 0) {
+    throw new Error(
+      `no source draws ${undrawn.join(", ")}, whose height \`ui/tools/src/draw/heights.json\` gives: take it out`,
+    );
+  }
   const written = new Map<string, string>();
   const placed: Record<string, unknown> = {};
-  const boards = allBoards();
   let x = 0;
   let y = 220;
   let tallest = 0;
@@ -252,8 +272,7 @@ function files(): Map<string, string> {
     const parts = addedIn(board.body, added);
     const postIt =
       parts.length === 0 ? "" : additions(parts.map((name) => [name, ADDED[name] ?? ""]));
-    const kept = heights[board.file];
-    const height = typeof kept === "number" ? kept : 4000;
+    const height = heightOf(board.file, heights);
     written.set(
       `${CANVAS}/${board.file}`,
       page({ ...board, body: `${postIt}${board.body}` }, height),

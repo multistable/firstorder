@@ -3,6 +3,9 @@
 // `additions` read a board with: its frames, its words, and each rule that a reader held, as a
 // list of what breaks it; and the small repository in which they run the program that writes it.
 // `canvas.test.ts` holds the tests.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { type DefaultTreeAdapterMap, parse } from "parse5";
 
 import { classList, elements, nodeText, SHEET } from "../../src/boards.ts";
@@ -10,7 +13,8 @@ import { DECIDED, PEOPLE, PIECES, type PlanKey, PLANS } from "../../src/draw/con
 import { seconds } from "../../src/draw/parts-record.ts";
 import { closedCounts, RECORD, recordLength } from "../../src/draw/record.ts";
 import { ADDITIONS_FILE, boards, CANVAS, GENERATED, KIT_FILE } from "../../src/files.ts";
-import { holding, ROOT, taking } from "./repository.ts";
+import { record as objectOf } from "../../src/json.ts";
+import { committed, holding, ROOT, run, taking } from "./repository.ts";
 
 type Element = DefaultTreeAdapterMap["element"];
 
@@ -52,6 +56,23 @@ export function smallCanvas(): string {
   });
   taking(root, PROGRAM);
   return root;
+}
+
+/** The height of each board, by its path from the root. */
+const HEIGHTS = "ui/tools/src/draw/heights.json";
+
+/**
+ * Runs the drawing program in a small repository whose heights are the committed ones, changed as
+ * given, where nothing given for a board takes its height out: how it exits, its lines, and what it
+ * says on its error stream.
+ */
+export function drawnAt(
+  heights: Readonly<Record<string, number | undefined>>,
+): [number | null, string[], string] {
+  const root = smallCanvas();
+  const measured = objectOf(JSON.parse(committed(HEIGHTS))) ?? {};
+  writeFileSync(join(root, HEIGHTS), JSON.stringify({ ...measured, ...heights }));
+  return run(root, PROGRAM);
 }
 
 /** Returns whether an element has a class. */

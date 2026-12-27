@@ -8,7 +8,8 @@
 // once in Orchard's list, each tile with its title there (DS-BOARD-005). Each check is shown first to
 // catch a fault planted in a small board. The committed canvas is what `draw.ts` writes, and that
 // program, run in a small repository of the test's own, refuses a word that it does not take, says
-// each file of the canvas that is stale, and leaves the signed-off sheet as it stands.
+// each file of the canvas that is stale, leaves the signed-off sheet as it stands, and stops where a
+// board has no height, or a height no board.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +27,7 @@ import {
   alike,
   alone,
   crowded,
+  drawnAt,
   frames,
   inCanvas,
   landings,
@@ -400,4 +402,37 @@ test("the drawing program leaves the signed-off sheet as it stands", () => {
   expect(lines.filter((line) => line.includes(SIGNED_OFF))).toEqual([]);
   expect(readFileSync(join(root, SIGNED_OFF), "utf8")).toBe("signed off");
   expect(run(root, PROGRAM, "--check").slice(0, 2)).toEqual([0, ["draw: 0 stale"]]);
+});
+
+/**
+ * A board whose height was never measured is drawn at no height of the program's own.
+ *
+ * Scenario: in a small repository whose heights leave out one board's, the program runs.
+ *
+ * Expected behavior:
+ * - it exits 1, writes nothing, and says which board has no height, and where one is written.
+ */
+test("a board with no measured height stops the drawing program", () => {
+  const [status, lines, said] = drawnAt({ "02-columns.dc.html": undefined });
+
+  expect([status, lines]).toEqual([1, []]);
+  expect(said).toContain(
+    "no height for 02-columns.dc.html: measure it in a browser, and write it in `ui/tools/src/draw/heights.json`",
+  );
+});
+
+/**
+ * A height that outlived its board, or that names it wrongly, is not passed over.
+ *
+ * Scenario: in a small repository whose heights hold one of a board that no source draws, the
+ * program runs.
+ *
+ * Expected behavior:
+ * - it exits 1, writes nothing, and says which height is of no board.
+ */
+test("a height of no board stops the drawing program", () => {
+  const [status, lines, said] = drawnAt({ "99-left-over.dc.html": 900 });
+
+  expect([status, lines]).toEqual([1, []]);
+  expect(said).toContain("no source draws 99-left-over.dc.html, whose height");
 });
