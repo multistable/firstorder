@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The use cases of an organisation's pools: a pool made, its runner (of a pool) registered, and the organisation paused and resumed, each in a unit of the board's store that the test begins and finishes, as their caller does.
+//! The use cases of an organisation's pools: a pool made, its runner (of a pool) registered and retired, and the organisation paused and resumed, each in a unit of the board's store that the test begins and finishes, as their caller does.
 
 use std::sync::Mutex;
 
 use board_ports::Store as _;
 use flow_application::{
-    KeptPool, Making, Pause, Pausing, Pool, Pools, Proof, Registering, Resuming, Runner, Slots,
-    make_pool, pause, register, resume,
+    KeptPool, Making, Pause, Pausing, Pool, Pools, Proof, Registering, Resuming, Retiring, Runner,
+    Slots, make_pool, pause, register, resume, retire,
 };
 use flow_infrastructure::PostgresPools;
 use flow_ports::Failure;
@@ -83,6 +83,10 @@ impl Pools for Noted {
         self.real.keep_active(unit, id, runner, at).await
     }
 
+    async fn keep_none_active(&self, unit: Unit, id: &Id) -> Result<Unit, Failure> {
+        self.real.keep_none_active(unit, id).await
+    }
+
     async fn lock_organisation(&self, unit: Unit) -> Result<(Unit, Option<Pause>), Failure> {
         self.real.lock_organisation(unit).await
     }
@@ -110,6 +114,21 @@ async fn registered(
             true
         }
         Registering::NoSuchPool => false,
+    }
+}
+
+/// Retires the runner (of a pool) `id` of the pool `pool`, in a unit at `seconds`, keeps the unit where it is retired, and returns the word for what was done.
+async fn retired(both: &Both, seconds: u32, pool: &str, id: &str) -> &'static str {
+    let board = both.board(seconds);
+    let unit = board.begin().await.unwrap();
+    let (pool, id) = (pool.parse().unwrap(), runner(id).id);
+    match retire(&both.pools(), unit, &pool, &id).await.unwrap() {
+        Retiring::Retired(unit) => {
+            board.finish(unit).await.unwrap();
+            "retired"
+        }
+        Retiring::NotActive => "not active",
+        Retiring::NoSuchPool => "no such pool",
     }
 }
 
@@ -194,6 +213,49 @@ async fn a_registration_gives_the_store_its_units_own_time() {
 
     assert_eq!([first, second], [true, true]);
     assert_eq!(noted.times.into_inner().unwrap(), [at(2), at(3)]);
+}
+
+/// The active runner (of a pool) that retires leaves its pool with none, until one registers, itself among them; a `retire` of any other changes nothing, one that retired already among them, and one that names no pool of the organisation's is answered so.
+///
+/// Scenario: the pool `main` is made; the runner `one` registers with it, and then `two`. Then `one` retires, then `two`, and `two` again; `two` retires of the pool `spare`, which was not made; and `two` registers with `main` again, as where the program acts late on a call that it gave up. `main` is read after each but the one of `spare`, and `spare` last.
+///
+/// Expected behavior:
+/// - `one` is answered as not active, and `two` is active still;
+/// - `two` is retired, and the pool has none;
+/// - `two` is not active when it retires again, and the pool has none still;
+/// - that of `spare` answers that there is no such pool, and there is none after it;
+/// - `two` is active once it registered again.
+#[tokio::test]
+async fn the_active_runner_that_retires_leaves_its_pool_with_none_and_another_changes_nothing() {
+    let both = Both::create().await;
+    let pools = both.pools();
+    made(&both, &pool("main", 2)).await.unwrap();
+    for (seconds, id) in [(2, "one"), (3, "two")] {
+        assert!(registered(&both, &pools, seconds, "main", id).await, "{id}");
+    }
+
+    let mut seen = Vec::new();
+    for (seconds, id) in [(4, "one"), (5, "two"), (6, "two")] {
+        let answered = retired(&both, seconds, "main", id).await;
+        seen.push((answered, kept(&both, "main").await.unwrap().active));
+    }
+    let nowhere = retired(&both, 7, "spare", "two").await;
+    let spare = kept(&both, "spare").await;
+    let again = registered(&both, &pools, 8, "main", "two").await;
+    let last = kept(&both, "main").await.unwrap().active;
+    both.remove().await;
+
+    let two = Some(runner("two").id);
+    assert_eq!(
+        seen,
+        [
+            ("not active", two.clone()),
+            ("retired", None),
+            ("not active", None),
+        ]
+    );
+    assert_eq!((nowhere, spare), ("no such pool", None));
+    assert_eq!((again, last), (true, two));
 }
 
 /// A pause stands as it was first given, with its unit's time, until it is resumed: a second one changes nothing, and a pause is resumed once.
