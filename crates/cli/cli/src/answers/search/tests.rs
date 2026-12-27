@@ -16,12 +16,12 @@ fn fitting(intent: &str) -> Vec<String> {
         .collect()
 }
 
-/// A search gives first the command that does what the caller wants, a letter wrong or not, whatever other words the intent holds, and nothing where no command fits.
+/// A search gives first the command that does what the caller wants, a letter wrong or not, in capitals or not, whatever other words the intent holds, and nothing where no command fits.
 ///
-/// Scenario: the program's list is searched for eight intents: five in a command's words or its sentence's, two of them the same with a letter wrong; and three that name a card's command by both its words, beside words that another command's sentence alone holds, as `another` and `pull` or `want`. Then it is searched for a word that is close to none, and for no word at all.
+/// Scenario: the program's list is searched for nine intents: six in a command's words or its sentence's, two of them the same with a letter wrong and one the same in capitals; and three that name a card's command by both its words, beside words that another command's sentence alone holds, as `another` and `pull` or `want`. Then it is searched for a word that is close to none, and for no word at all.
 ///
 /// Expected behavior:
-/// - `move a card` and `moev a card` give `card move` first; `read the policy` and `read the polcy` give `policy check` first; and `serve the API` gives `serve` first;
+/// - `move a card`, `moev a card` and `MOVE A CARD` give `card move` first; `read the policy` and `read the polcy` give `policy check` first; and `serve the API` gives `serve` first;
 /// - `link a card to another card` and `link a card to a pull request` give `card link` first, and `I want to show a card` gives `card show` first;
 /// - the word that is close to none, and no word, give nothing, and leave nothing out.
 #[test]
@@ -29,6 +29,7 @@ fn a_search_gives_first_what_the_caller_wants() {
     for (intent, first) in [
         ("move a card", "card move"),
         ("moev a card", "card move"),
+        ("MOVE A CARD", "card move"),
         ("read the policy", "policy check"),
         ("read the polcy", "policy check"),
         ("serve the API", "serve"),
