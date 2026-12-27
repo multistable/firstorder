@@ -116,19 +116,7 @@ pub fn a_start_that_failed_holds_nothing_and_can_be_made_again(pool: &impl PoolU
 ///
 /// Where the launcher does otherwise, as an assertion fails.
 pub fn the_list_is_every_attempt_held_or_a_failure(pool: &impl PoolUnderTest) {
-    let first = attempt(1);
-    let four = [
-        first,
-        attempt(2),
-        AttemptRef {
-            turn: first.turn.next(),
-            ..first
-        },
-        AttemptRef {
-            attempt: first.attempt.next(),
-            ..first
-        },
-    ];
+    let four = four_attempts();
     assert_holds(pool, &[]);
 
     for attempt in four {
@@ -145,7 +133,7 @@ pub fn the_list_is_every_attempt_held_or_a_failure(pool: &impl PoolUnderTest) {
 
 /// A removal takes its attempt off the list and leaves the others on it, and an attempt that the pool does not hold is removed already.
 ///
-/// Card 1's and card 2's attempts are started; card 1's is removed twice, and card 3's, which was never started, once. Each removal succeeds, and after each the pool holds card 2's attempt alone.
+/// Four attempts are started, of which each after the first differs from the first in one alone of its card, its turn and its number; the first is removed twice, and card 3's, which was never started, once. Each removal succeeds, and after each the pool holds the other three alone, and each of them runs.
 ///
 /// # Panics
 ///
@@ -153,14 +141,17 @@ pub fn the_list_is_every_attempt_held_or_a_failure(pool: &impl PoolUnderTest) {
 pub fn a_removal_takes_an_attempt_off_the_list_and_one_not_held_is_removed_already(
     pool: &impl PoolUnderTest,
 ) {
-    let (removed, kept, never_held) = (attempt(1), attempt(2), attempt(3));
-    assert_starts(pool, removed);
-    assert_starts(pool, kept);
+    let four = four_attempts();
+    let ([removed, others @ ..], never_held) = (four, attempt(3));
+    for attempt in four {
+        assert_starts(pool, attempt);
+    }
 
     for attempt in [removed, removed, never_held] {
         assert_removes(pool, attempt);
 
-        assert_holds(pool, &[kept]);
+        assert_holds(pool, &others);
+        assert_run(pool, &others);
     }
 }
 
@@ -187,7 +178,7 @@ pub fn a_removal_that_failed_leaves_the_attempt_held(pool: &impl PoolUnderTest) 
 
 /// Once a removal returned, nothing of its attempt runs, and what runs of another attempt runs on.
 ///
-/// Card 1's and card 2's attempts are started, and card 1's is removed. Both ran before; at the moment that the removal returns, nothing of card 1's attempt runs, and card 2's does.
+/// Four attempts are started, of which each after the first differs from the first in one alone of its card, its turn and its number, and the first is removed. All four ran before; at the moment that the removal returns, nothing of the first runs, and each of the other three does; and the pool holds those three.
 ///
 /// It claims this of what [`PoolUnderTest::runs`] can see where the pool runs turns, and no more. No test sees the whole of that place: a process that left its attempt's group is not seen, nor is one on a machine that no longer answers.
 ///
@@ -195,16 +186,18 @@ pub fn a_removal_that_failed_leaves_the_attempt_held(pool: &impl PoolUnderTest) 
 ///
 /// Where the launcher does otherwise, as an assertion fails.
 pub fn nothing_of_an_attempt_runs_once_its_removal_returned(pool: &impl PoolUnderTest) {
-    let (removed, other) = (attempt(1), attempt(2));
-    for attempt in [removed, other] {
+    let four = four_attempts();
+    let [removed, others @ ..] = four;
+    for attempt in four {
         assert_starts(pool, attempt);
-        assert!(pool.runs(attempt), "{attempt:?} runs before the removal");
     }
+    assert_run(pool, &four);
 
     assert_removes(pool, removed);
 
     assert!(!pool.runs(removed), "nothing of the removed attempt runs");
-    assert!(pool.runs(other), "the other attempt runs on");
+    assert_run(pool, &others);
+    assert_holds(pool, &others);
 }
 
 /// Returns the first attempt of the first turn of the card numbered `card`.
@@ -255,6 +248,23 @@ pub fn claim(attempt: AttemptRef) -> HandedClaim {
     handed
 }
 
+/// Returns card 1's first attempt, and three that each differ from it in one alone of their card, their turn and their number: a launcher that tells attempts apart by less than all three takes one of them for the first.
+const fn four_attempts() -> [AttemptRef; 4] {
+    let first = attempt(1);
+    [
+        first,
+        attempt(2),
+        AttemptRef {
+            turn: first.turn.next(),
+            ..first
+        },
+        AttemptRef {
+            attempt: first.attempt.next(),
+            ..first
+        },
+    ]
+}
+
 /// Asserts that the launcher starts the claim of `attempt`, or leaves it as it is, without a failure.
 #[track_caller]
 fn assert_starts(pool: &impl PoolUnderTest, attempt: AttemptRef) {
@@ -267,6 +277,14 @@ fn assert_starts(pool: &impl PoolUnderTest, attempt: AttemptRef) {
 fn assert_removes(pool: &impl PoolUnderTest, attempt: AttemptRef) {
     let removal = pool.launcher().remove(attempt);
     assert_eq!(removal, Ok(()), "the removal of {attempt:?}");
+}
+
+/// Asserts that something of each of `attempts` runs.
+#[track_caller]
+fn assert_run(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
+    for attempt in attempts {
+        assert!(pool.runs(*attempt), "{attempt:?} runs");
+    }
 }
 
 /// Asserts that the launcher says that the pool holds `attempts`, each once, and no other, in whatever order: the trait promises none.
