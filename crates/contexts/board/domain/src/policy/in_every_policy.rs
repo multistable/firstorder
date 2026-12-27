@@ -5,7 +5,7 @@ use wire::policy::{Hold, PAUSED, Policy, PolicyFile, QUARANTINED, Setter, Stops,
 use wire::{Location, Problem};
 
 /// A tag that every policy declares with a hold of turns: its name, whom it may name to set it, and what is said where a policy lacks it or weakens it.
-struct Held {
+struct InEveryPolicy {
     /// The tag's name.
     name: &'static str,
     /// Whom its `set_by` may name.
@@ -43,8 +43,8 @@ impl Settable {
 }
 
 /// The tags that every policy declares with a hold of turns, in the order in which their problems are said.
-const HELD: [Held; 2] = [
-    Held {
+const IN_EVERY_POLICY: [InEveryPolicy; 2] = [
+    InEveryPolicy {
         name: PAUSED,
         settable: Settable::ByActors,
         undeclared: "`tags.toml` declares no tag `paused`, and every policy declares it, so that a person can stop a card's turns: add `[tag.paused]`, with its `means` and `hold = { what = \"turns\" }`.",
@@ -53,7 +53,7 @@ const HELD: [Held; 2] = [
         clashes: "it declares no group and no route, type, acceptance or runner, so that a person can put it on every card",
         only_its_hold: "it declares no scope and no requirement, since a pause is its hold and nothing else",
     },
-    Held {
+    InEveryPolicy {
         name: QUARANTINED,
         settable: Settable::ByNoOne,
         undeclared: "`tags.toml` declares no tag `quarantined`, and every policy declares it, so that an engineer can put aside a card whose work looks wrong: add `[tag.quarantined]`, with its `means` and `hold = { what = \"turns\" }`.",
@@ -64,12 +64,15 @@ const HELD: [Held; 2] = [
     },
 ];
 
-/// Returns the problems of the two tags that every policy declares with a hold of turns: those of [`PAUSED`], and then those of [`QUARANTINED`], each as [`Held::problems`] says.
+/// Returns the problems of the two tags that every policy declares with a hold of turns: those of [`PAUSED`], and then those of [`QUARANTINED`], each as [`InEveryPolicy::problems`] says.
 pub(super) fn problems(policy: &Policy) -> Vec<Problem> {
-    HELD.iter().flat_map(|held| held.problems(policy)).collect()
+    IN_EVERY_POLICY
+        .iter()
+        .flat_map(|tag| tag.problems(policy))
+        .collect()
 }
 
-impl Held {
+impl InEveryPolicy {
     /// Returns the problem of the tag at `key` below it, or at the tag itself where that is none, saying `message`.
     fn problem(&self, key: Option<&str>, message: &str) -> Problem {
         let steps: Vec<&str> = ["tag", self.name].into_iter().chain(key).collect();

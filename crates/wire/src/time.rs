@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An instant, as the published language writes it.
 
+use std::fmt::{self, Display, Formatter};
+
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -55,6 +57,13 @@ impl Time {
                 .checked_add(SignedDuration::from_secs(i64::from(seconds)))
                 .unwrap_or(Timestamp::MAX),
         )
+    }
+}
+
+/// The text that its JSON holds, with no quotes, so that a log line writes an instant as an answer does.
+impl Display for Time {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, formatter)
     }
 }
 

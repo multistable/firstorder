@@ -11,6 +11,9 @@
 #   that is taken out: no other entry of the archive is written. An archive whose address
 #   ends in `.zip` is read by `unzip`, and any other by `tar`, as gzip's.
 # - `program_sha256` is of that program's bytes, which are read before each use.
+# - `member` is the one member whose checks run it, where no other's do: a run that owes
+#   none of that member's checks does not ask for it. A tool without it is asked for by
+#   every run.
 #
 # A release is at least 14 days old when it is taken here, since a bad one is most often
 # found, and withdrawn, in its first days. A younger one is taken where it mends an
@@ -242,6 +245,7 @@ program_sha256 = "457722b36e98d7bdbc91525e594951ef5d7ea3a29da2d13b9b28a2fb8a5097
 # none of it.
 [[tool]]
 name = "terraform"
+member = "terraform"
 version = "1.17.3"
 machine = "macos-aarch64"
 url = "https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_darwin_arm64.zip"
@@ -251,6 +255,7 @@ program_sha256 = "a437845d98726def00fbd437c074ff367f8ca53b7cc62c55dca9282e162a72
 
 [[tool]]
 name = "terraform"
+member = "terraform"
 version = "1.17.3"
 machine = "linux-x86_64"
 url = "https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip"
@@ -261,6 +266,7 @@ program_sha256 = "1adb12a74e822f9e41db5716c1b07e361bd488aaf984d5bb6b315ec07b2b75
 # Of 8 November 2026, as zip archives alone. It lints the Terraform modules.
 [[tool]]
 name = "tflint"
+member = "terraform"
 version = "0.66.0"
 machine = "macos-aarch64"
 url = "https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_darwin_arm64.zip"
@@ -270,6 +276,7 @@ program_sha256 = "8db8f965e4f8cf9d39d564b6e71865bfcd006bfd4316caddd5e0d47da8d957
 
 [[tool]]
 name = "tflint"
+member = "terraform"
 version = "0.66.0"
 machine = "linux-x86_64"
 url = "https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_linux_amd64.zip"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Laws 14 and 15: what an open pull touches, of the paths of its files, of a test that it removes or skips, of hidden text, and of a file whose text the forge did not show. The known paths, one by one, are in `known`; the characters that hide text and the test lines, one by one, are in `text`.
+//! Laws 14 and 15: what an open pull touches, of the paths of its files, of a test that it removes or skips, of hidden text, and of a file whose text the forge did not show. The known paths, one by one, are in `known`; the test lines, one by one, are in `text`.
 
 use firstorder_landing_domain::{Touch, Touched, touches};
 use serde_json::{Value, json};
