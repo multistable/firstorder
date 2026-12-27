@@ -10,6 +10,8 @@ mod census;
 #[cfg(test)]
 mod doctor;
 #[cfg(test)]
+mod help;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod read;

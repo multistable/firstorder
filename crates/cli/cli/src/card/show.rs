@@ -3,11 +3,11 @@
 
 use client::{Client, Read};
 use wire::board::CardView;
-use wire::{Envelope, Level};
+use wire::{Effect, Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
 use crate::card::{called, linking, moving};
-use crate::commands::{Command, Effect};
+use crate::commands::Command;
 use crate::words::{Form, Given, Place, Places, Unread};
 
 /// A card, as the server answers it.
