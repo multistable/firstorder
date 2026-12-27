@@ -74,8 +74,8 @@ unseen = "Whether an effect is true of what the command does, and whether a comm
 [CLI-004]
 rule = "The program run with no word, and a group of commands run alone, list their groups and commands, read from the one list by their words, one entry each with its level: whole levels, the lowest first, the lowest always and each above it while the listing holds at most twelve entries, with `more`, the count of what it leaves out, which `--detail full` lists; every command is listed by a listing; and `describe` with a command's words, and `--help` after them, answer the same line, which says that command whole, and run nothing."
 because = "so that an agent that has never seen the program finds a command in a few calls, and meets nothing of a higher level before a lower one"
-fix = "Give the command words that open with its group's word, or one word, and a level that keeps the lowest level of its group, and of the program's listing, within twelve entries."
-held = ["crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/describe.rs", "crates/cli/cli/src/describe/tests.rs"]
+fix = "Give the command words that open with its group's word, or one word, and a level that keeps the lowest level of its group, and of the program's listing, within twelve entries. Where `describe` and `--help` differ, answer both by the one `answer` of `describe.rs`, before the command runs, and write no help of the command's own."
+held = ["crates/cli/cli/src/answers/listing.rs", "crates/cli/cli/tests/cli/census.rs", "crates/cli/cli/src/describe.rs", "crates/cli/cli/src/describe/tests.rs", "crates/cli/cli/src/answers.rs", "crates/cli/cli/tests/cli/help.rs"]
 case = "crates/cli/cli/tests/cli/census.rs::a_planted_listing_is_refused"
 unseen = "Whether a command's level is true of who meets it first, and whether the commands of a group belong together, which review holds."
 
