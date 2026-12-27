@@ -70,7 +70,7 @@
           "format": "uint32",
           "minimum": 0,
           "maximum": 4294967295,
-          "description": "How many more there are: 0 where none is left out. `--detail full` lists them, but for a search's, which a closer search finds."
+          "description": "How many more there are: 0 where none is left out. `--detail full` lists them, but for a search's, which a search in other words may find."
         }
       },
       "required": [

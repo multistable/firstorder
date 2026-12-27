@@ -11,7 +11,7 @@ use crate::{Level, Sample};
 pub struct Listing {
     /// Each group and each command listed, the lowest level first; of a search, each command that fits, the best first.
     pub listed: Vec<Listed>,
-    /// How many more there are: 0 where none is left out. `--detail full` lists them, but for a search's, which a closer search finds.
+    /// How many more there are: 0 where none is left out. `--detail full` lists them, but for a search's, which a search in other words may find.
     pub more: u32,
 }
 

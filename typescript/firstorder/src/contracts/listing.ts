@@ -48,7 +48,7 @@ export interface Listing {
    */
   listed: Listed[];
   /**
-   * How many more there are: 0 where none is left out. `--detail full` lists them, but for a search's, which a closer search finds.
+   * How many more there are: 0 where none is left out. `--detail full` lists them, but for a search's, which a search in other words may find.
    */
   more: number;
 }
