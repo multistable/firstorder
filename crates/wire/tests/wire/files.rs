@@ -150,7 +150,7 @@ fn unmet(said: &str) -> Vec<String> {
         }
     }
     if order
-        != "A listing shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one."
+        != "The listing of the program or of a group shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one."
     {
         faults.push(format!("order: {order}"));
     }
