@@ -23,5 +23,5 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     query: &[],
     takes: Takes::Nothing,
     answers: "settings.json",
-    says: "Reads an organisation's settings: what the organisation wrote of them, and each value in force that it left out, with where that value comes from.",
+    says: "Reads an organisation's settings: what the organisation wrote of them, and each value in force that it left out, with where that value comes from. The generation stays 1 while no write of the settings is taken, so the etag alone tells two states of them apart.",
 }];
