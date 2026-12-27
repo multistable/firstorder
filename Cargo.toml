@@ -36,6 +36,7 @@ members = [
     "crates/utils/objects",
     "crates/utils/pg",
     "crates/utils/postgres-server",
+    "crates/utils/sandbox",
     "crates/wire",
     "tools/xtask",
 ]
