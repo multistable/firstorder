@@ -11,7 +11,7 @@ use wire::flow::{
     WorkOrder,
 };
 
-use crate::{Launcher, LauncherFailure, Standing};
+use crate::{Launcher, Standing};
 
 /// Something that a clause makes a launcher fail at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,10 +99,10 @@ pub fn a_claim_handed_again_is_started_once(pool: &impl PoolUnderTest) {
 
     assert_starts(pool, handed);
     assert_starts(pool, handed);
-    assert_holds(pool, &[handed]);
+    assert_holds(pool.launcher(), &[handed]);
     assert_starts(pool, handed);
 
-    assert_holds(pool, &[handed]);
+    assert_holds(pool.launcher(), &[handed]);
     assert_eq!(pool.started(handed), 1, "times that it was started");
     assert!(pool.runs(handed), "it runs");
 }
@@ -120,13 +120,13 @@ pub fn an_attempt_that_ended_is_held_until_its_removal(pool: &impl PoolUnderTest
 
     pool.end(ended, End::Well);
 
-    assert_holds(pool, &[ended]);
+    assert_holds(pool.launcher(), &[ended]);
     assert_starts(pool, ended);
-    assert_holds(pool, &[ended]);
+    assert_holds(pool.launcher(), &[ended]);
     assert_eq!(pool.started(ended), 1, "times that it was started");
     assert!(!pool.runs(ended), "nothing of it runs");
     assert_removes(pool, ended);
-    assert_holds(pool, &[]);
+    assert_holds(pool.launcher(), &[]);
 }
 
 /// How each attempt stands is told with it: one that runs, one that ended well, and one that crashed.
@@ -175,11 +175,11 @@ pub fn a_start_that_failed_holds_nothing_and_can_be_made_again(pool: &impl PoolU
     let start = pool.launcher().start(&claim(failed));
 
     assert!(start.is_err(), "a start that failed says so");
-    assert_holds(pool, &[]);
+    assert_holds(pool.launcher(), &[]);
     assert!(!pool.runs(failed), "nothing of it runs");
     pool.fail_at(Vec::new());
     assert_starts(pool, failed);
-    assert_holds(pool, &[failed]);
+    assert_holds(pool.launcher(), &[failed]);
     assert!(pool.runs(failed), "it runs");
 }
 
@@ -192,18 +192,18 @@ pub fn a_start_that_failed_holds_nothing_and_can_be_made_again(pool: &impl PoolU
 /// Where the launcher does otherwise, as an assertion fails.
 pub fn the_list_is_every_attempt_held_or_a_failure(pool: &impl PoolUnderTest) {
     let four = four_attempts();
-    assert_holds(pool, &[]);
+    assert_holds(pool.launcher(), &[]);
 
     for attempt in four {
         assert_starts(pool, attempt);
     }
 
-    assert_holds(pool, &four);
+    assert_holds(pool.launcher(), &four);
     pool.fail_at(vec![Fault::Reading]);
     let part = pool.launcher().held().ok();
     assert_eq!(part, None, "a list that could not all be read is a failure");
     pool.fail_at(Vec::new());
-    assert_holds(pool, &four);
+    assert_holds(pool.launcher(), &four);
 }
 
 /// A pool that cannot all be read is never taken for one that holds nothing, nor for one that holds no more than the part that was read: a launcher starts no second run of an attempt that the pool may hold, and does not say of one that still runs that it is removed.
@@ -225,7 +225,7 @@ pub fn a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one(pool: &impl Pool
     }
     pool.fail_at(Vec::new());
 
-    assert_holds(pool, &four);
+    assert_holds(pool.launcher(), &four);
     for attempt in four {
         let started = pool.started(attempt);
         assert_eq!(started, 1, "times that {attempt:?} was started");
@@ -241,10 +241,10 @@ pub fn a_pool_that_cannot_be_read_is_not_taken_for_an_empty_one(pool: &impl Pool
         if removal.is_ok() {
             assert!(!still_runs, "{attempt:?} is said to be removed, and runs");
             let others = four.into_iter().filter(|other| *other != attempt);
-            assert_holds(pool, &others.collect::<Vec<_>>());
+            assert_holds(pool.launcher(), &others.collect::<Vec<_>>());
             assert_starts(pool, attempt);
         }
-        assert_holds(pool, &four);
+        assert_holds(pool.launcher(), &four);
     }
 }
 
@@ -267,7 +267,7 @@ pub fn a_removal_takes_an_attempt_off_the_list_and_one_not_held_is_removed_alrea
     for attempt in [removed, removed, never_held] {
         assert_removes(pool, attempt);
 
-        assert_holds(pool, &others);
+        assert_holds(pool.launcher(), &others);
         assert_run(pool, &others);
     }
 }
@@ -287,10 +287,10 @@ pub fn a_removal_that_failed_leaves_the_attempt_held(pool: &impl PoolUnderTest) 
     let removal = pool.launcher().remove(kept);
 
     assert!(removal.is_err(), "a removal that failed says so");
-    assert_holds(pool, &[kept]);
+    assert_holds(pool.launcher(), &[kept]);
     pool.fail_at(Vec::new());
     assert_removes(pool, kept);
-    assert_holds(pool, &[]);
+    assert_holds(pool.launcher(), &[]);
 }
 
 /// Once a removal returned, nothing of its attempt runs, and what runs of another attempt runs on.
@@ -314,7 +314,7 @@ pub fn nothing_of_an_attempt_runs_once_its_removal_returned(pool: &impl PoolUnde
 
     assert!(!pool.runs(removed), "nothing of the removed attempt runs");
     assert_run(pool, &others);
-    assert_holds(pool, &others);
+    assert_holds(pool.launcher(), &others);
 }
 
 /// What the pool holds is known from the pool alone: a launcher that is made anew over it knows all that another one started there, and the other one knows what the new one removed.
@@ -334,10 +334,7 @@ pub fn a_launcher_made_anew_knows_what_the_pool_holds(pool: &impl PoolUnderTest)
 
     let anew = pool.made_anew();
 
-    let mut expected = four.to_vec();
-    expected.sort_unstable();
-    let held = attempts_held(&anew);
-    assert_eq!(held, Ok(expected), "what the new launcher finds");
+    assert_holds(&anew, &four);
     for attempt in four {
         let start = anew.start(&claim(attempt));
         assert_eq!(start, Ok(()), "the new launcher's start of {attempt:?}");
@@ -349,7 +346,7 @@ pub fn a_launcher_made_anew_knows_what_the_pool_holds(pool: &impl PoolUnderTest)
     assert!(!pool.runs(removed), "nothing of the removed attempt runs");
     assert_run(pool, &others);
     let kept = four.into_iter().filter(|attempt| *attempt != removed);
-    assert_holds(pool, &kept.collect::<Vec<_>>());
+    assert_holds(pool.launcher(), &kept.collect::<Vec<_>>());
 }
 
 /// An attempt that the pool holds is held still, as it was, once its claim was started again and that start failed, where the pool can be read.
@@ -371,9 +368,9 @@ pub fn an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed(pool: &im
         let _ = pool.launcher().start(&claim(attempt));
     }
 
-    assert_holds(pool, &[runs, ended]);
+    assert_holds(pool.launcher(), &[runs, ended]);
     pool.fail_at(Vec::new());
-    assert_holds(pool, &[runs, ended]);
+    assert_holds(pool.launcher(), &[runs, ended]);
     for attempt in [runs, ended] {
         let started = pool.started(attempt);
         assert_eq!(started, 1, "times that {attempt:?} was started");
@@ -383,7 +380,7 @@ pub fn an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed(pool: &im
     for attempt in [runs, ended] {
         assert_removes(pool, attempt);
     }
-    assert_holds(pool, &[]);
+    assert_holds(pool.launcher(), &[]);
 }
 
 /// Returns the first attempt of the first turn of the card numbered `card`.
@@ -486,19 +483,15 @@ fn assert_run(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
     }
 }
 
-/// Asserts that the launcher says that the pool holds `attempts`, each once, and no other, in whatever order: the trait promises none.
+/// Asserts that `launcher` says that its pool holds `attempts`, each once, and no other, in whatever order: the trait promises none.
 #[track_caller]
-fn assert_holds(pool: &impl PoolUnderTest, attempts: &[AttemptRef]) {
+fn assert_holds(launcher: &impl Launcher, attempts: &[AttemptRef]) {
     let mut expected = attempts.to_vec();
     expected.sort_unstable();
-    let held = attempts_held(pool.launcher());
+    let held = launcher.held().map(|held| {
+        let mut held: Vec<_> = held.iter().map(|one| one.attempt).collect();
+        held.sort_unstable();
+        held
+    });
     assert_eq!(held, Ok(expected), "what the pool holds");
-}
-
-/// Returns each attempt that `launcher` says that its pool holds, in their order, without how it stands.
-fn attempts_held(launcher: &impl Launcher) -> Result<Vec<AttemptRef>, LauncherFailure> {
-    let held = launcher.held()?;
-    let mut held: Vec<_> = held.iter().map(|one| one.attempt).collect();
-    held.sort_unstable();
-    Ok(held)
 }

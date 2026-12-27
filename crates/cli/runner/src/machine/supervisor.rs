@@ -3,7 +3,7 @@
 //!
 //! **It stands outside what it ends.** It makes a session of its own, so that it has no terminal, and starts the program in a group of its own inside that session. So nothing that the program does to its own group, and nothing that a terminal does to one, stops the supervisor.
 //!
-//! **It signals one group, which it started itself, and only while the group's number is certain.** The machine gives a number to no other group while the process that leads this one was not collected, so the supervisor learns of the program's end without collecting it, ends what is left of the group, and collects it last. Nothing reads a number from a file.
+//! **It signals one group, which it started itself, and only while the group's number is certain.** The machine gives a number to no other group while the process that leads this one was not collected, so the supervisor learns of the program's end without collecting it, ends what is left of the group, and collects it last. Nothing reads a number from a file. A launcher asks it to end the group by a word, and ends no process but a supervisor of its own that did not say that the program began.
 //!
 //! **It starts the program by a call that starts that file, or nothing.** The standard library's `Command` starts one through a call that, on macOS, hands a file of a form that the machine does not know to a shell, which reads it as a script. So the program is looked for here, and started by `posix_spawn`, which refuses such a file on each system.
 
@@ -20,7 +20,7 @@ use std::thread;
 use nix::errno::Errno;
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
 use nix::sys::signal::{SigSet, Signal, killpg};
-use nix::sys::wait::{WaitStatus, waitpid};
+use nix::sys::wait::waitpid;
 use nix::unistd::{Pid, chdir, fchdir, setsid};
 
 use super::form::{BEGAN, ENDED, Ending, LONGEST, STARTED, UNSAID, WORDS, WORK, Word};
@@ -251,10 +251,10 @@ fn collected(program: Pid) -> Option<Ending> {
             status => break status.ok()?,
         }
     };
-    if let WaitStatus::Exited(_, code) = status {
+    if let nix::sys::wait::WaitStatus::Exited(_, code) = status {
         return u8::try_from(code).ok().map(Ending::Exited);
     }
-    let WaitStatus::Signaled(_, signal, _) = status else {
+    let nix::sys::wait::WaitStatus::Signaled(_, signal, _) = status else {
         return None;
     };
     u8::try_from(signal as i32).ok().map(Ending::Signalled)

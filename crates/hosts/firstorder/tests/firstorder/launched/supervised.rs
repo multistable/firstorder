@@ -11,8 +11,8 @@ use runner::suite::{PoolUnderTest as _, attempt, claim};
 use runner::{Ending, Launcher as _, Process, Standing, Waits};
 use wire::flow::ReturnedLoss;
 
+use super::listed::{held, in_order};
 use super::pool::{BRIEF, NEVER, OnThisMachine, SUPERVISOR};
-use super::{held, in_order};
 
 /// A program whose whole group the machine stopped is removed as any other.
 ///

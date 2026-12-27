@@ -3,7 +3,7 @@
 //!
 //! **Whether something of the attempt runs is told by the lock on its output,** and never by a process's number, which the machine gives to another once its process ended. The launcher locks the output before the folder can be seen, hands it to the attempt's supervisor, and closes its own: so the lock lasts for as long as any process holds that output, whatever became of the runner, and the machine itself frees it once none does. A supervisor that still reads the words says the same, where something put another file in the output's place.
 //!
-//! **What is read here stands where the attempt's program can reach,** though the program's own folder is another. So it is opened without waiting and without following a link, and only a plain file is believed: anything else costs that attempt what it would have said, and no other attempt anything.
+//! **What is read here stands where the attempt's program can reach,** though the program's own folder is another. So it is opened without waiting and without following a link, and only a plain file is believed: anything else costs that attempt what it would have said, and no other attempt anything. A program that reaches out of its folder on purpose can still hide that it runs, which only a sandbox stops.
 
 use std::ffi::OsStr;
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
