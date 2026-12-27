@@ -149,13 +149,9 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         let history = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
             .execute(reading.connection())
             .await
-            .err()
-            .map(|error| Postgres::of(&error));
+            .err();
         drop(reading);
-        histories.push(match history {
-            Some(Postgres::Reported { code, words: _ }) => code,
-            other => Some(format!("{other:?}")),
-        });
+        histories.push(history.map(|error| TestDatabase::code(&Postgres::of(&error))));
     }
     empty.remove().await.unwrap();
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of every store ask of Postgres, and write into it by hand, that no store does: every grant of a database, and a history of migrations as another release would have left it.
+//! What the tests of every store ask of Postgres, and write into it by hand, that no store does: every grant of a database, a history of migrations as another release would have left it, and the code of a failure.
 
 use sqlx::AssertSqlSafe;
 
@@ -56,5 +56,19 @@ impl TestDatabase {
             "DELETE FROM {history} WHERE version = {version}"
         )))
         .await
+    }
+
+    /// Returns the code that Postgres reported with `failure`, where [`Failure::Reported`] holds one, for a test that says which failure it expects by its code; and for any other failure its case and what it holds, as its `Debug` prints them, so that a test that met another failure than its own says which.
+    #[must_use]
+    pub fn code(failure: &Failure) -> String {
+        if let Failure::Reported {
+            code: Some(code),
+            words: _,
+        } = failure
+        {
+            code.clone()
+        } else {
+            format!("{failure:?}")
+        }
     }
 }

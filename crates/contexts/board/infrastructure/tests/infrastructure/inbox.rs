@@ -7,6 +7,7 @@ use board_ports::{
 };
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
 use jiff::Timestamp;
+use pg::{Failure as Postgres, TestDatabase};
 use sqlx::AssertSqlSafe;
 use wire::flow::{AttemptNumber, AttemptRef, TurnNumber};
 
@@ -110,7 +111,7 @@ async fn each_database_role_reaches_of_the_inbox_what_its_calls_need_alone() {
         .execute(unbound.connection())
         .await
         .unwrap_err();
-    refused.push(crate::rule::code(&moved));
+    refused.push(Some(TestDatabase::code(&Postgres::of(&moved))));
     drop(unbound);
     empty.remove().await.unwrap();
 

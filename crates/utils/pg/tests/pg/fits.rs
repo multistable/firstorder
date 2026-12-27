@@ -4,13 +4,11 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use firstorder_pg::{
-    Failure, Fit, Misfit, TestDatabase, Timeouts, Unfit, Unmigrated, fits, migrate,
-};
+use firstorder_pg::{Fit, Misfit, TestDatabase, Timeouts, Unfit, Unmigrated, fits, migrate};
 use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
 
-use crate::fresh;
+use crate::{fresh, reported};
 
 /// The history's table of the tests' migrations.
 const HISTORY: &str = "tests_migrations";
@@ -163,25 +161,6 @@ async fn a_relation_of_the_historys_name_that_is_no_history_is_failed_with_its_c
     test.remove().await.unwrap();
 
     assert_eq!(reported(fit), Some("42703".to_owned()));
-}
-
-/// Returns the code that Postgres reported, where `fit` is `Failed` with one; none otherwise.
-fn reported(fit: Result<Fit, Unmigrated>) -> Option<String> {
-    match fit {
-        Err(Unmigrated::Failed(Failure::Reported { code, words: _ })) => code,
-        Err(
-            Unmigrated::Failed(
-                Failure::Busy
-                | Failure::Lost
-                | Failure::Unique { constraint: _ }
-                | Failure::OutOfOrder
-                | Failure::BoundAgain
-                | Failure::Unbelieved { words: _ },
-            )
-            | Unmigrated::Unfit(_),
-        )
-        | Ok(_) => None,
-    }
 }
 
 /// The reading only reads: a history's name that names a view whose reading would write is refused, and nothing moves, though a write of a sequence is one that no ending of a transaction takes back.

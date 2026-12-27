@@ -15,7 +15,7 @@ use sqlx::AssertSqlSafe;
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 
-use crate::empty::{DatabaseRole, Empty, bound, code};
+use crate::empty::{DatabaseRole, Empty, bound};
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 22] = [
@@ -225,16 +225,20 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     ] {
         let mut writing = bound(role, &acme).begin().await.unwrap();
         let written = sqlx::query(statement).execute(writing.connection()).await;
-        refused.push(written.err().as_ref().and_then(code));
+        refused.push(written.err());
     }
     for role in [callers, empty.served().clone()] {
         let mut reading = role.begin().await.unwrap();
         let read = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
             .execute(reading.connection())
             .await;
-        refused.push(read.err().as_ref().and_then(code));
+        refused.push(read.err());
     }
     empty.remove().await.unwrap();
+    let refused: Vec<Option<String>> = refused
+        .into_iter()
+        .map(|error| error.map(|error| TestDatabase::code(&Postgres::of(&error))))
+        .collect();
 
     let corrupt = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
     assert_eq!([fenced, due], [corrupt.clone(), corrupt.clone()]);
