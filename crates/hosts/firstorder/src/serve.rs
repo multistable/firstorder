@@ -113,7 +113,7 @@ where
     let database = Database::open(&address, settings.timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;
-    // The server runs every context's store today as the one database role that it connects as, the migrations', which owns the tables, and so holds every right on them, whatever is granted, and is bound by no row rule; so each context's migrations are told that role for the callers' and for the platform's alike. That a store is run as either of those two is designed and not built.
+    // The server runs every context's store today as the one database role that it connects as, the migrations', which owns the tables, and so holds every right on them, whatever is granted, and is bound by no row rule; so each context's migrations are told that role for the callers' and for the platform's alike. That a store is run as either of those two is designed and not built. `doctor --replay`, `migrate`, `org create` and `org list` run their stores too as whatever database role the address that they are given names.
     let role = database.role();
     let roles = DatabaseRoles {
         callers: &role,
