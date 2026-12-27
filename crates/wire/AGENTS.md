@@ -1,6 +1,6 @@
 The published language: every shape that leaves the program.
 
-The row `wire`: this crate, the package `firstorder-wire`, with the schemas that other languages read the shapes by.
+The row `wire`: this crate, the package `firstorder-wire`.
 
 ## Rules
 
@@ -20,7 +20,7 @@ The row `wire`: this crate, the package `firstorder-wire`, with the schemas that
 <!-- begin generated map -->
 - [`src/object/`](src/object/AGENTS.md): the configured objects of the published language: the shape that every object has, whatever its collection, and a client's write of one.
 <!-- end generated map -->
-- [`src/lib.rs`](src/lib.rs): its modules, each saying in its file what it holds; [`examples/schemas.rs`](examples/schemas.rs) writes `contracts/`.
+- [`src/lib.rs`](src/lib.rs): its modules, each saying what it holds; [`examples/schemas.rs`](examples/schemas.rs) writes `contracts/`.
 
 ## Language
 
@@ -61,7 +61,7 @@ Never says: lane; ledger.
 
 ```sh
 cargo xtask gen
-cargo xtask gen --check  # writes nothing
+pnpm --dir typescript/firstorder run generate
 cargo test --package firstorder-wire
 ```
 
