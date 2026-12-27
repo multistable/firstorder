@@ -109,7 +109,7 @@ fn a_pool_not_read_starts_nothing_until_it_is() {
     assert_eq!(returns(&program), []);
 }
 
-/// A runner keeps nothing between two calls: another one, on the same pool, makes the same next call.
+/// A runner keeps nothing from one round to the next: another one, on the same pool, makes the same next call.
 ///
 /// Scenario: a runner is handed card 1's attempt and starts it, and goes round again; then a new runner, which never called, goes round for the same pool.
 ///

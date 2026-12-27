@@ -12,7 +12,7 @@ use wire::object::Id;
 
 use crate::{Launcher, LauncherFailure, PoolCalls, Standing, Unanswered};
 
-/// A runner (of a pool): who it is, and for whom it calls. It keeps nothing of one call for the next: what its pool holds is its launcher's to say.
+/// A runner (of a pool): who it is, and for whom it calls. It keeps nothing from one round to the next: what its pool holds is its launcher's to say.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Runner {
     /// The id that it gives itself.
