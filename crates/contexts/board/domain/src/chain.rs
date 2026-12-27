@@ -6,7 +6,6 @@
 pub(crate) mod canonical;
 
 use std::collections::BTreeSet;
-use std::fmt::{self, Display, Formatter};
 use std::num::NonZeroU16;
 
 use sha2::{Digest as _, Sha256};
@@ -120,17 +119,9 @@ pub enum How {
     Unreadable,
 }
 
-/// That a line has no canonical text, and so no digest. Its payload is not JSON, or nests deeper than 127 levels; or one of its objects writes a name twice; or one of its numbers is a fraction, or is written with a point, with an exponent or as `-0`; or a number of the line or of its payload is further from 0 than 2^53 − 1.
+/// That a line has no canonical text, and so no digest, for one of the reasons that law 50 of the board's page lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NoCanonicalText;
-
-impl Display for NoCanonicalText {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(
-            "A line's payload is JSON of 127 levels at most, whose objects write each name once, and each number of the line and of its payload is whole and at most 2^53 − 1 from 0.",
-        )
-    }
-}
 
 /// Returns the canonical text of `line` after the line whose digest is `prev`: one JSON object in the form of RFC 8785 with the members `actor`, `at_micros`, `card`, `cause`, `kind`, `organisation`, `payload`, `policy`, `prev`, `revision`, `salt`, `seq`, `v` and `via`, each of them always there, and null where the line holds nothing. The payload is there as its value, so that a store that writes its JSON another way changes no digest.
 ///
