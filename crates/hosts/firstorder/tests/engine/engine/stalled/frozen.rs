@@ -13,8 +13,11 @@ use pg::Timeouts;
 
 use super::{Both, FINISHED, FOLLOWED, Kept, MOVED, Moving, Part, Stop, UNFOLLOWED};
 
-/// How many claims a test asks for at most while a frozen engine holds the lease's row: each waits for the row as long as the test's lock limit, so that all of them outlast its idle limit three times over.
-const CLAIMS: usize = 15;
+/// Ends the session that sits idle in a transaction with a lock on the lease's row, and waits until it is gone, and its locks with it: a frozen engine's. The session of a claim that was refused is none of these: its transaction failed, which the server tells apart from one that is idle. The role that runs it is the one that the engines' stores run as, which may end its own sessions. The minute that it waits is far more than the runner gives a test, so that no test meets its end.
+const END_THE_SLEEPERS_SESSION: &str = "SELECT pg_terminate_backend(session.pid, 60000)
+    FROM pg_stat_activity AS session JOIN pg_locks AS held ON held.pid = session.pid
+    WHERE session.datname = current_database() AND session.state = 'idle in transaction'
+        AND held.relation = 'fleet'::regclass AND held.mode = 'RowShareLock'";
 
 /// Returns the numbers of the calls of `part` after which an engine that makes the calls of `moving` does not hold the lease's row: a unit takes it at its fence, and holds it until it finishes. A claim takes the row too, within its one call. There is one such call at least: the last of each part keeps a unit.
 fn row_free(moving: &Moving, part: Part) -> Vec<usize> {
@@ -162,37 +165,33 @@ async fn an_engine_that_wakes_in_its_advance_within_its_lease_does_nothing_twice
     check_goes_on(Part::Advance).await;
 }
 
-/// Checks that an engine frozen at `stop`, with the lease's row in hand, holds off every claim until the database ends its idle session, that a claim then succeeds, and that what the engine finishes late is not kept: `kept` is what the database keeps while it sleeps, and still once its beat has ended.
+/// Checks that an engine frozen at `stop`, with the lease's row in hand, holds off a claim until its session ends, that a claim then succeeds, and that what the engine finishes late is not kept: `kept` is what the database keeps while it sleeps, and still once its beat has ended.
 ///
-/// On a database that lets a unit wait 200 ms for a lock and sit idle for 1 s, an accepted card is made; an engine claims a lease at 10 s, beats, and freezes at `stop`; another engine asks for the lease at 60 s, long after the first's ran out, again and again, each claim waiting for the row in the database, until one is given it; the first engine wakes, and its beat ends; then the other beats twice.
+/// An accepted card is made; an engine claims a lease at 10 s, beats, and freezes at `stop`; another engine asks for the lease at 60 s, long after the first's ran out, and is refused; the test ends the first's session, and the other asks again; the first engine wakes, and its beat ends; then the other beats twice.
+///
+/// In a deployment it is the database that ends such a session, once it has sat idle in its transaction for as long as its role's setting allows; `a_transaction_idle_for_too_long_is_lost_at_its_next_use`, of `firstorder-pg`'s own tests, holds that it does. Here a transaction may sit idle for ever, and the test ends the session, once it has seen the claim refused. So nothing races a clock: however late the first claim comes, the row is held, and its wait of 200 ms ends in the refusal; and the second comes once the session is gone, and finds the row free.
 async fn check_holds_off(stop: Stop, kept: &Kept) {
     let mut both = Both::create_with(Timeouts {
         lock: Duration::from_millis(200),
-        idle: Duration::from_secs(1),
+        idle: Duration::ZERO,
     })
     .await;
     let card = both.yes(5).await;
 
     let claimed = async {
-        let cell = both.cell(60);
-        let first = hold_lease(&cell, None).await;
-        let mut last = first.clone();
-        for _ in 1..CLAIMS {
-            if last != Err(Failure::Flow(Flow::Busy)) {
-                break;
-            }
-            last = hold_lease(&cell, None).await;
-        }
-        (first, last, both.kept(card).await)
+        let refused = hold_lease(&both.cell(60), None).await;
+        assert_eq!(refused, Err(Failure::Flow(Flow::Busy)));
+        both.empty.kept(END_THE_SLEEPERS_SESSION).await.unwrap();
+        let given = hold_lease(&both.cell(60), None).await;
+        (given, both.kept(card).await)
     };
-    let (first, last, asleep) = both.frozen(10, None, stop, claimed).await;
+    let (given, asleep) = both.frozen(10, None, stop, claimed).await;
     let woken = both.kept(card).await;
-    let other = last.unwrap().unwrap().number;
+    let other = given.unwrap().unwrap().number;
     both.works(Some(other), &[61, 62]).await;
     let after = both.kept(card).await;
     both.remove().await;
 
-    assert_eq!(first, Err(Failure::Flow(Flow::Busy)));
     assert_eq!(asleep, *kept);
     assert_eq!(woken, *kept);
     assert_eq!(after, FINISHED);
@@ -200,10 +199,10 @@ async fn check_holds_off(stop: Stop, kept: &Kept) {
 
 /// An engine frozen before it keeps its follow, with the lease's row in hand, holds off a claim until its session ends; the claim then succeeds, and the follow that the engine finishes late is not kept.
 ///
-/// Scenario: a card is created at 5 s and accepted; an engine claims a lease at 10 s, follows the card's lines, and freezes before it keeps that unit; another engine asks for the lease at 60 s, long after the first's ran out, and again until it is given it, once the database has ended the first engine's idle session; the first engine wakes and finishes its unit; then the other beats twice.
+/// Scenario: a card is created at 5 s and accepted; an engine claims a lease at 10 s, follows the card's lines, and freezes before it keeps that unit; another engine asks for the lease at 60 s, long after the first's ran out, and again once the first engine's session was ended; the first engine wakes and finishes its unit; then the other beats twice.
 ///
 /// Expected behavior:
-/// - the other's first claim fails as busy, and a later one is given the lease;
+/// - the other's first claim fails as busy, and its second is given the lease;
 /// - what is kept is the same before the first engine woke and after: neither line followed, and the card not due;
 /// - after the other's beats, the card moved once, every line is followed, and the card is due at no time.
 #[tokio::test]
@@ -214,10 +213,10 @@ async fn an_engine_frozen_in_its_follow_with_the_leases_row_in_hand_holds_off_a_
 
 /// An engine frozen before it keeps a card's move, with the lease's row in hand, holds off a claim until its session ends; the claim then succeeds, and the move that the engine finishes late is not kept.
 ///
-/// Scenario: a card is created at 5 s and accepted; an engine claims a lease at 10 s, follows the card's lines, moves the card, and freezes before it keeps that unit; another engine asks for the lease at 60 s, long after the first's ran out, and again until it is given it, once the database has ended the first engine's idle session; the first engine wakes and finishes its unit; then the other beats twice.
+/// Scenario: a card is created at 5 s and accepted; an engine claims a lease at 10 s, follows the card's lines, moves the card, and freezes before it keeps that unit; another engine asks for the lease at 60 s, long after the first's ran out, and again once the first engine's session was ended; the first engine wakes and finishes its unit; then the other beats twice.
 ///
 /// Expected behavior:
-/// - the other's first claim fails as busy, and a later one is given the lease;
+/// - the other's first claim fails as busy, and its second is given the lease;
 /// - what is kept is the same before the first engine woke and after: the lines followed and the card due, with no move;
 /// - after the other's beats, the card moved once, every line is followed, and the card is due at no time.
 #[tokio::test]
