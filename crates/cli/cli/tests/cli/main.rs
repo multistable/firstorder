@@ -12,6 +12,8 @@ mod doctor;
 #[cfg(test)]
 mod help;
 #[cfg(test)]
+mod org;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod read;

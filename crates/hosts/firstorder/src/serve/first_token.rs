@@ -6,19 +6,17 @@ use std::io::{ErrorKind, Write};
 use std::net::SocketAddr;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-use std::str::FromStr;
 
 use access_application::{First, Token, TokenType};
 use board_application::{Store, Unkept};
 use cli::{Refused, SERVE};
 use pg::Address;
 use serde_json::Value;
-use wire::board::ActorId;
 use wire::policy::People;
 use wire::{Code, Credentials};
 
 use crate::database::local_id;
-use crate::machine::random;
+use crate::machine::{drawn, random};
 use crate::refusals::unstored;
 
 #[cfg(test)]
@@ -102,20 +100,6 @@ fn removed(file: &Path) -> Result<(), Box<Refused>> {
             file.display()
         ))
     })
-}
-
-/// Returns an actor's id drawn at random.
-///
-/// # Errors
-///
-/// `bug` where the system gives no random bytes.
-pub(super) fn drawn() -> Result<ActorId, Box<Refused>> {
-    ActorId::from_str(
-        &uuid::Builder::from_random_bytes(random()?)
-            .into_uuid()
-            .to_string(),
-    )
-    .map_err(|_| Refused::bug("A random id did not read as an actor's."))
 }
 
 /// Returns the folder that holds `file`: its parent, or the working folder where the path names none.

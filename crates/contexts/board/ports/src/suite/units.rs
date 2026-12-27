@@ -3,13 +3,16 @@
 
 mod order;
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
+use wire::Sample as _;
 use wire::board::Seq;
+use wire::log::Event;
 
 use crate::suite::given::{
-    board, card, case, created, fed, followed, kept_policy, locked, next_number, note, policy,
-    read, sure, written,
+    about_none, board, card, case, created, fed, followed, kept_policy, locked, next_number, note,
+    policy, read, sure, written,
 };
 use crate::suite::{ByHand, Stores};
 use crate::{Fed, Followed, Read, Replay, Store};
@@ -173,6 +176,61 @@ pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_pas
             cards: 1,
             newer: 2,
             lines: 8,
+            drifted: Vec::new()
+        }
+    );
+}
+
+/// A unit appends a line that names no card, as a line about the organisation does, beside a card's: it takes the next `seq` and the log's chain as any line does, and moves no card's revision.
+///
+/// Scenario: a unit that locks nothing appends the first line of the log, a grant given, which names no card. A card is created on `main`, and in one unit noted, a grant is given again, and it is noted once more. A follower reads the whole log, the log's chain is checked, and the log is replayed.
+///
+/// Expected behavior:
+/// - `append` returns the grants' lines with the `seq` 1 and 4 and no spot, and the card's with the `seq` 2, 3 and 5, at its revisions 1, 2 and 3;
+/// - the follower reads each line as `append` returned it;
+/// - the check finds the chain whole, at the tip 5;
+/// - the replay reads 5 lines, folds the one card, and finds no drift.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_line_that_names_no_card_is_appended_and_moves_no_revision<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let main = board("main");
+    kept_policy(&store, &policy(&["main"])).await;
+    let given: Vec<Event> = Event::samples()
+        .into_iter()
+        .filter(|event| event.kind() == "grant.given")
+        .take(1)
+        .collect();
+    assert_eq!(given.len(), 1);
+    let granted: Vec<_> = given.into_iter().map(about_none).collect();
+    let mut entries = written(&store, None, &[], &granted).await;
+    let made = [created(card(1), &main, 1)];
+    entries.extend(written(&store, Some(&main), &[card(1)], &made).await);
+    let mut beside = vec![note(card(1), "noted")];
+    beside.extend(granted);
+    beside.push(note(card(1), "again"));
+    entries.extend(written(&store, None, &[card(1)], &beside).await);
+    let run = sure(store.chained(None, NonZeroU16::MAX).await, "chained");
+    let whole = sure(run.verify(None, &BTreeSet::new()), "the check");
+
+    let spots: Vec<_> = entries
+        .iter()
+        .map(|entry| entry.spot.map(|spot| (spot.card, spot.revision.get())))
+        .collect();
+    let at = |revision| Some((card(1), revision));
+    assert_eq!(spots, [None, at(1), at(2), None, at(3)]);
+    let seqs: Vec<_> = entries.iter().map(|entry| entry.seq.get().get()).collect();
+    assert_eq!(seqs, [1, 2, 3, 4, 5]);
+    assert_eq!(followed(&store).await, fed(&entries));
+    assert_eq!(whole.tip.map(|tip| tip.seq), Seq::new(5));
+    assert_eq!(
+        sure(store.replay().await, "replay"),
+        Replay {
+            cards: 1,
+            newer: 0,
+            lines: 5,
             drifted: Vec::new()
         }
     );
