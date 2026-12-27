@@ -52,7 +52,7 @@ pub struct Waits {
 pub struct MachineLauncher {
     /// The pool's place: the folder that holds a folder for each attempt that the pool holds.
     place: PathBuf,
-    /// The built program, which it starts as each attempt's supervisor.
+    /// The built program, by its whole path, which it starts as each attempt's supervisor.
     supervisor: PathBuf,
     /// What the supervisor starts for each attempt.
     program: Program,
@@ -67,13 +67,19 @@ impl MachineLauncher {
     ///
     /// # Errors
     ///
-    /// Returns why the place is not there, and could not be made, or why it could not be told there whether an attempt runs.
+    /// Returns that `supervisor` is no whole path, before anything is made; why the place is not there, and could not be made; or why it could not be told there whether an attempt runs.
     pub fn open(
         place: PathBuf,
         supervisor: PathBuf,
         program: Program,
         waits: Waits,
     ) -> Result<Self, LauncherFailure> {
+        if !supervisor.is_absolute() {
+            return Err(LauncherFailure::new(format!(
+                "The supervisor's path `{}` is not whole, so which file it is would change with the folder that the runner stands in. Give the built program's path from the root.",
+                supervisor.display()
+            )));
+        }
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)

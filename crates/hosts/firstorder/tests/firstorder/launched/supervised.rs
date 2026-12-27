@@ -10,7 +10,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use runner::suite::{PoolUnderTest as _, attempt, claim};
-use runner::{Ending, Launcher as _, Process, Standing, Waits};
+use runner::{Ending, Launcher as _, MachineLauncher, Process, Program, Standing, Waits};
 use wire::flow::ReturnedLoss;
 
 use super::listed::{held, in_order};
@@ -217,6 +217,37 @@ fn a_supervisor_that_never_answers_fails_the_start() {
 
     assert!(failure.contains("did not answer"), "{failure}");
     assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+}
+
+/// A launcher is not made where its supervisor's path is not whole.
+///
+/// Scenario: a launcher is opened over a place that is not there, once with a supervisor's path that begins at the folder that the process stands in, and once with a bare name.
+///
+/// Expected behavior:
+/// - each time, it is refused, and the refusal says the path;
+/// - each time, the place is not made.
+#[test]
+fn a_supervisors_path_that_is_not_whole_is_refused() {
+    let pool = OnThisMachine::staying("no-whole-path");
+    let place = pool.place().with_file_name("unmade");
+    for path in ["target/debug/firstorder", "firstorder"] {
+        let program = Program {
+            path: "/usr/bin/true".into(),
+            arguments: Vec::new(),
+            environment: Vec::new(),
+        };
+        let waits = Waits {
+            start: NEVER,
+            grace: NEVER,
+            gone: NEVER,
+        };
+
+        let opened = MachineLauncher::open(place.clone(), path.into(), program, waits);
+
+        let refusal = opened.unwrap_err().to_string();
+        assert!(refusal.contains(&format!("`{path}`")), "{refusal}");
+        assert!(!place.exists(), "{path}");
+    }
 }
 
 /// A supervisor's file whose form the machine does not know fails the start, and no shell is handed it.
