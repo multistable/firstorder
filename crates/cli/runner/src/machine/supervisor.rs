@@ -7,7 +7,7 @@
 
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead as _, BufReader, Read as _, Write};
+use std::io::{self, BufRead as _, BufReader, Read as _, Write};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -110,12 +110,25 @@ fn see_out(started: Started) {
     end(group);
     if let Some(ending) = program.wait().ok().and_then(ending) {
         // Where it cannot be written, nothing says how the program ended, and the launcher says that.
-        let _ = fs::write(UNSAID, ending.to_string()).and_then(|()| fs::rename(UNSAID, ENDED));
+        let _ = write_down(ending);
     }
     // Now the number may be another's, so nothing is sent to it: the machine is only asked.
     until_nobody(group, None, LOOKS);
     // Last, since a launcher takes them for the sign that something of the attempt runs where its output is not what it was.
     drop(words);
+}
+
+/// Writes `ending` beside, and puts it in its place in one step.
+///
+/// The file is made anew, whatever the program left at its path: a link there is taken away, and never written through into another file of the same person.
+///
+/// # Errors
+///
+/// Returns why it could not be written.
+fn write_down(ending: Ending) -> io::Result<()> {
+    let _ = fs::remove_file(UNSAID);
+    File::create_new(UNSAID)?.write_all(ending.to_string().as_bytes())?;
+    fs::rename(UNSAID, ENDED)
 }
 
 /// Reads `words` by the line, and signals `group` as each asks, until a line comes once it is `over`.

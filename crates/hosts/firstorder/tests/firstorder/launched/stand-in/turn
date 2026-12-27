@@ -17,6 +17,7 @@
 #             where one of the group reads a terminal that is not in front of it
 #   replaces  as `stays`, and puts another file in the place of its output
 #   unheard   with 0, at once, and takes the words of its attempt away
+#   links     with 0, at once, and leaves a link to `victim` where its supervisor writes next
 #   killed    by a signal, at once
 #   a number  with that status, at once
 #
@@ -47,6 +48,7 @@ esac
 case $2 in
     replaces) rm ../out && echo another >../out ;;
     unheard) rm ../words ;;
+    links) echo mine >"$kept/victim" && ln -s "$kept/victim" ../ended.new ;;
 esac
 echo started >>"$kept/starts"
 : >begun
@@ -74,7 +76,7 @@ case $2 in
         kill -TTIN 0
         until read -r _ <&3; do :; done
         ;;
-    unheard) ;;
+    unheard | links) ;;
     killed) kill -KILL $$ ;;
     *) exit "$2" ;;
 esac

@@ -126,6 +126,26 @@ fn an_ending_that_is_no_plain_file_of_the_supervisors_is_silent() {
     assert_eq!(before, Ok(Some(Process::Ended(Ending::Exited(0)))));
 }
 
+/// The supervisor writes how a program ended through no link that the program left.
+///
+/// Scenario: an attempt's program leaves a link to a file of its own where the supervisor writes an ending before it is whole, and exits with 0.
+///
+/// Expected behavior:
+/// - the file is as the program wrote it;
+/// - the program is said to have exited with 0.
+#[test]
+fn an_ending_is_written_through_no_link_of_the_programs() {
+    let pool = OnThisMachine::new("links", "links", NEVER);
+    pool.launcher().start(&claim(attempt(1))).unwrap();
+    pool.gone(attempt(1));
+
+    let victim = fs::read_to_string(pool.kept(attempt(1), "victim")).unwrap();
+    let process = pool.launcher().process(attempt(1));
+
+    assert_eq!(victim, "mine\n");
+    assert_eq!(process, Ok(Some(Process::Ended(Ending::Exited(0)))));
+}
+
 /// What keeps an attempt's output and is out of reach fails the removal, which says what to do, and the attempt is removed once that is gone.
 ///
 /// Scenario: an attempt's program ended, and the test holds its output locked, as a process that left the program's group and kept the output does; the attempt is removed, then the test lets go, and it is removed again.
