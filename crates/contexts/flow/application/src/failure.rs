@@ -18,7 +18,7 @@ pub enum Failure {
     Refused(Box<Refusal>),
     /// The engine has no actor to act by in an organisation: the program could draw no id for the organisation's platform's actor, which it needs where access keeps none yet.
     NoActor,
-    /// A card's step panicked: the look at it, the reading of its pulls or its advance. The engine's loop answers it, where it caught the panic; no use case does. The unit that the step held then keeps nothing.
+    /// A card's step panicked: the look at it, the reading of its pulls or its advance. The engine's loop answers it, where it caught the panic; no use case does. The unit that the step held then keeps nothing, but where the panic came once the database was asked to keep it, which leaves it unknown whether the unit was kept.
     Panicked,
 }
 

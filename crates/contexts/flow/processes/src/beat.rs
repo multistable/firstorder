@@ -168,7 +168,7 @@ async fn caught(
 ) -> Result<Advanced, Failure> {
     let mut step = pin!(step);
     poll_fn(|context| {
-        // A step that panicked is never polled again, and is dropped before the loop goes on, so that its unit keeps nothing. What it borrowed of the loop is plain values, each whole at every moment.
+        // A step that panicked is never polled again, and is dropped before the loop goes on, so that its unit keeps nothing where the database was not yet asked to keep it; where it was, it is unknown whether the unit was kept. What it borrowed of the loop is plain values, each whole at every moment.
         let polled = catch_unwind(AssertUnwindSafe(|| step.as_mut().poll(context)));
         polled.unwrap_or(Poll::Ready(Err(Failure::Panicked)))
     })
