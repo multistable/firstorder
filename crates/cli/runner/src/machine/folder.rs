@@ -5,7 +5,7 @@
 //!
 //! **Whether something of the attempt runs is told by a lock on `out`,** and never by a process's number, which the machine gives to another once its process ended. The launcher locks `out` before the folder can be seen, hands it to the program as its output, and closes its own: so the lock lasts for as long as any process holds that output, whatever became of the runner, and the machine itself frees it once none does. A process that left the attempt's group and keeps the output is still seen; one that left both is not.
 //!
-//! **No signal is sent from here.** A shell of a few lines, [`SHELL`], is the first of a group of processes that the start makes for the attempt alone, and it signals its own group, which it names by no number. A launcher asks it to, by a word in `words`: so no signal can reach a process that the launcher did not start.
+//! **No signal is sent from here.** A shell of a few lines, [`SHELL`], is the first of a group of processes that the start makes for the attempt alone, and it signals its own group, whose number is its own and is read from nowhere. A launcher asks it to, by a word in `words`: so no signal can reach a process that the launcher did not start.
 
 use std::ffi::OsStr;
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
@@ -28,7 +28,14 @@ use crate::LauncherFailure;
 /// What the first process of an attempt runs, with the program and its arguments as its own arguments: none of them stands in this text. It is started with its standard output on a pipe, by whose end the launcher knows that it began, and with its standard error on `out`.
 ///
 /// It makes `words`, which says that it began, and holds it open before it turns its output to `out`, since a word that is written while nothing holds the queue is lost. A part of it reads `words` and signals the group; the rest runs the program, writes the status that it exits with to `exit`, and ends whatever the program left in the group. Both outlive the word `term`, which the program may take for a request to end well; nothing of the group outlives `kill`.
+///
+/// **The group is ended again and again until none of it is left,** since on macOS a process that is started at the moment that its group is ended can outlive it. What does so stands outside the group, where the shell can start it there: under `set -m`, which bash takes, macOS's `sh`. Under a shell that does not take it, as Linux's dash, it is of the group itself, and ends with it: Linux misses no process of a group. The group's number is the shell's own, `$$`, and is no other group's for as long as anything of this one is left.
 const SHELL: &str = r#"
+end_group() {
+    set -m 2>/dev/null
+    (while kill -KILL -$$; do :; done) </dev/null >/dev/null 2>&1 3>&- &
+    wait
+}
 command -v -- "$1" >/dev/null || { echo "There is no program $1 to run." >&2; exit 1; }
 command -p mkfifo words || exit 1
 exec 3<>words
@@ -40,13 +47,13 @@ trap : TERM
         read -r word <&3 || continue
         case $word in
             term) kill -TERM 0 ;;
-            kill) kill -KILL 0 ;;
+            kill) end_group ;;
         esac
     done
 ) &
 "$@" 3>&-
 echo $? >exit
-kill -KILL 0
+end_group
 "#;
 
 /// How long what runs of an attempt has to be gone, once it is ended without being asked: the machine's own time to end processes, and nothing of theirs.
@@ -216,7 +223,7 @@ impl Folder {
             }
         }
         Err(unended(
-            &"something that left its group of processes keeps its output",
+            &"something still keeps its output, which it does where it left its group of processes",
         ))
     }
 

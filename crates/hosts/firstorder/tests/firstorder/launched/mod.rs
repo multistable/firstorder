@@ -13,7 +13,7 @@ use std::time::Duration;
 use runner::suite::{self, PoolUnderTest as _, attempt, claim};
 use runner::{Launcher as _, Process, Program};
 
-use self::pool::{GIVEN, OnThisMachine};
+use self::pool::{BRIEF, GIVEN, OnThisMachine};
 
 /// A wait that no test comes to the end of: a removal that waits it out is ended by the test's own limit.
 const NEVER: Duration = Duration::from_hours(1);
@@ -203,6 +203,27 @@ fn what_a_program_leaves_in_its_group_is_ended_with_it() {
     assert_eq!(said, "here\n");
     assert_eq!(removal, Ok(()));
     assert_eq!(child.read_to_string(&mut said).unwrap(), 0, "{said}");
+}
+
+/// What a program starts while it is being ended is ended too.
+///
+/// Scenario: four attempts, whose programs start one process after another and do not end when they are asked to, are each removed as they do so.
+///
+/// Expected behavior:
+/// - each removal succeeds;
+/// - nothing of the attempt runs then.
+#[test]
+fn what_a_program_starts_as_it_is_ended_is_ended_too() {
+    let pool = OnThisMachine::new("starts", "starts", BRIEF);
+    for card in 1..=4 {
+        pool.launcher().start(&claim(attempt(card))).unwrap();
+        pool.settled(attempt(card));
+
+        let removal = pool.launcher().remove(attempt(card));
+
+        assert_eq!(removal, Ok(()), "card {card}");
+        assert!(!pool.runs(attempt(card)), "card {card}");
+    }
 }
 
 /// The launcher says what became of each process that it started, and a launcher made anew says the same.

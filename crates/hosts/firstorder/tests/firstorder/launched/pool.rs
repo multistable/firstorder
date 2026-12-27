@@ -22,7 +22,7 @@ const TURN: &str = concat!(
 );
 
 /// How long a removal waits before it ends a program that does not end when it is asked to: short, since the suite's program never does.
-const BRIEF: Duration = Duration::from_millis(100);
+pub(super) const BRIEF: Duration = Duration::from_millis(100);
 
 /// The one variable of the environment that a test's launcher gives beside `PATH`.
 pub(super) const GIVEN: (&str, &str) = ("GIVEN", "by the launcher");
@@ -39,8 +39,6 @@ pub(super) struct OnThisMachine {
     grace: Duration,
     /// The lines of the queue on which each program says that it began.
     begun: RefCell<BufReader<File>>,
-    /// The queue whose writer each program watches, to end with the test.
-    _alive: File,
 }
 
 impl OnThisMachine {
@@ -50,14 +48,11 @@ impl OnThisMachine {
             .join(format!("firstorder-launched-{test}-{}", std::process::id()));
         let kept = root.join("kept");
         fs::create_dir_all(&kept).unwrap();
-        let [begun, alive] = ["begun", "alive"].map(|queue| {
-            let path = kept.join(queue);
-            let made = Command::new("mkfifo").arg(&path).status().unwrap();
-            assert!(made.success(), "the queue {queue} is made");
-            // Opened to be read and written, it opens at once, and is never at its end.
-            let opened = OpenOptions::new().read(true).write(true).open(&path);
-            opened.unwrap()
-        });
+        let begun = kept.join("begun");
+        let made = Command::new("mkfifo").arg(&begun).status().unwrap();
+        assert!(made.success(), "the queue is made");
+        // Opened to be read and written, it opens at once, and is never at its end.
+        let begun = OpenOptions::new().read(true).write(true).open(begun);
         let program = Program {
             path: PathBuf::from(TURN),
             arguments: vec![kept.into(), ends.into()],
@@ -70,8 +65,7 @@ impl OnThisMachine {
             root,
             program,
             grace,
-            begun: RefCell::new(BufReader::new(begun)),
-            _alive: alive,
+            begun: RefCell::new(BufReader::new(begun.unwrap())),
         }
     }
 

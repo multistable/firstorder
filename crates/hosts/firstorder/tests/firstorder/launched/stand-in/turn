@@ -12,10 +12,12 @@
 #   asked     as soon as it is asked to, once it wrote that down in `asked`
 #   leaves    as `asked`, and leaves a process that is told of no request, and whose output is
 #             its queue `child`
+#   starts    not when it is asked to, and starts one process after another meanwhile
 #   killed    by a signal, at once
 #   a number  with that status, at once
 #
-# Where the tests end before it, it ends its own group: the queue `alive` then has no writer.
+# It ends its own group after a minute, so that a test that is ended at its limit leaves
+# nothing behind for longer.
 #
 # It is a file of the repository, and no test writes it: on Linux, a file that a thread
 # writes and then runs is refused as a program ("Text file busy") where another thread of
@@ -32,9 +34,9 @@ done
 # Held open before the tests are told that it began: what is written to a queue that
 # nothing holds is lost. Opened to be written too, it opens at once, and has no end.
 exec 3<>"$kept/end"
-(trap '' TERM; read -r _ <"$1/alive"; kill -KILL 0) &
+(trap '' TERM; sleep 60; kill -KILL 0) &
 case $2 in
-    stays) trap : TERM ;;
+    stays | starts) trap : TERM ;;
     asked | leaves) trap 'echo yes >"$kept/asked"; exit 0' TERM ;;
 esac
 echo started >>"$kept/starts"
@@ -53,6 +55,11 @@ case $2 in
         (trap '' TERM; echo here; exec sleep 60) >"$kept/child" 2>&1 &
         cat <&3 &
         wait $!
+        ;;
+    starts)
+        # As many as a removal's wait and its end meet, and no more, whatever goes wrong.
+        for _ in $(seq 300); do sleep 60 & done
+        wait
         ;;
     killed) kill -KILL $$ ;;
     *) exit "$2" ;;
