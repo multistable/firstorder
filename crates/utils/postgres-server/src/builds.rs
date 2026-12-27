@@ -2,6 +2,7 @@
 //! The six builds of Postgres that the program takes, each pinned by its name, its size and its SHA-256, as the maker's release lists them.
 
 use crate::archive::Archive;
+use crate::fetch::Over;
 use crate::platform::{Platform, Processor, System};
 
 /// The maker's release, whose first two numbers are Postgres's own version.
@@ -50,5 +51,6 @@ pub(crate) fn pinned(platform: Platform) -> Archive {
         name,
         size,
         digest: digest.to_owned(),
+        over: Over::Https,
     }
 }
