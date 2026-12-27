@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# A pool: its runner. `values.schema.json` refuses a key that it does not name. `README.md` says
-# who sets each value, and what stops a placeholder from being deployed.
+# A pool: its runner, and the namespace of its sessions. `values.schema.json` refuses a key that it
+# does not name. `README.md` says who sets each value, and what stops a placeholder from being
+# deployed.
 
 # The image, by its digest alone. The digest is a placeholder that names no image: whoever
 # packages the chart for a release writes over it the digest of the image that the same
@@ -36,11 +37,35 @@ runner:
     cpu: 100m
     memory: 256Mi
 
+# The namespace in which the pool's sessions are to run, which the chart makes.
+sessions:
+  # Its name: not that of the release's own namespace, and no other pool's of the cluster.
+  namespace: firstorder-sessions
+  # What it holds at once, at the most. `jobs` counts every Job that is there, one that ended among
+  # them; `pods` counts the pods that have not ended; `cpu` and `memory` are each the most that those
+  # pods may ask for together, and the most that their limits may come to.
+  quota:
+    jobs: 20
+    pods: 2
+    cpu: "4"
+    memory: 8Gi
+  # What a session reaches over HTTPS, at port 443 alone: every IPv4 address but the ranges that are
+  # private, shared or of a link, in which a cluster's own pods and nodes lie. A range that holds the
+  # node's metadata address, 169.254.169.254, is refused unless its `except` leaves it out.
+  outside:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 100.64.0.0/10
+        - 169.254.0.0/16
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+
 # What the pool's runner reaches, as a network policy: nothing that is not named here. Nothing
 # reaches it.
 network:
-  # The cluster's resolver of names, which it asks on port 53: its pods, by the labels of their
-  # namespace and of their own, one of each at least.
+  # The cluster's resolver of names, which it asks on port 53, as a session does: its pods, by the
+  # labels of their namespace and of their own, one of each at least.
   resolver:
     namespace:
       kubernetes.io/metadata.name: kube-system

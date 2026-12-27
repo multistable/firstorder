@@ -2,7 +2,8 @@
 # A pool whose runner proves it by a pool token, since the control plane cannot reach its cluster's
 # issuer: another registry's image, a control plane at a port of its own and at any address outside
 # the private ranges, another resolver, a cluster's API at two ranges and another port, and more of
-# the processor and the memory. Every name is an example.
+# the processor and the memory; and whose sessions have a namespace of another name, more room, and
+# two ranges alone outside. Every name is an example.
 image:
   repository: registry.example/firstorder
   digest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -21,6 +22,18 @@ runner:
   resources:
     cpu: "0.5"
     memory: 1Gi
+sessions:
+  namespace: sessions-example
+  quota:
+    jobs: 200
+    pods: 12
+    cpu: "48"
+    memory: 192Gi
+  outside:
+    - cidr: 192.0.2.0/24
+    - cidr: 203.0.113.0/24
+      except:
+        - 203.0.113.128/25
 network:
   resolver:
     namespace:
