@@ -4,8 +4,8 @@
 use serde_json::{Value, json};
 
 use super::whole;
-use crate::commands::{COMMANDS, Command, SERVE};
-use crate::words::{Form, Need, Places, Takes};
+use crate::commands::{COMMANDS, Command, PULL, SERVE};
+use crate::words::{Choice, Flag, Form, Need, Places, Takes, Values};
 
 /// Returns what `said`, a command whole as JSON, leaves out of `form` or says against it.
 fn misdescribed(form: &Form, said: &Value) -> Vec<&'static str> {
@@ -136,4 +136,54 @@ fn a_choice_and_a_way_of_writing_are_told() {
     assert!(roles.contains(&json!("working")), "{roles:?}");
     assert_eq!(moved["places"][0].get("valid"), None);
     assert_eq!(read["places"][0]["written"], "owner/name#number");
+}
+
+/// A form of the tests' own, whose flags are held each in its own way: `--size` to a choice, `--pull` to a way of writing, `--title` to neither, and `--quiet`, which stands alone. No command of the list has a flag held to either of the first two.
+const HELD: Form = Form {
+    places: Places::These(&[]),
+    flags: &[
+        Flag::one_of(
+            "--size",
+            Choice {
+                valid: || vec!["low".to_owned(), "high".to_owned()],
+            },
+        ),
+        Flag {
+            name: "--pull",
+            takes: Takes::Value(Values::Written(PULL)),
+            need: Need::Optional,
+        },
+        Flag::valued("--title"),
+        Flag {
+            name: "--quiet",
+            takes: Takes::Nothing,
+            need: Need::Optional,
+        },
+    ],
+    either: None,
+};
+
+/// A flag whose value is held to a choice, or to a way of writing, is told with it, as a word by place is, and any other with neither.
+///
+/// Scenario: a command of a form of the test's own is told whole: `--size`, held to `low` and `high`; `--pull`, written as a pull; `--title`, held to nothing; and `--quiet`, which takes no value.
+///
+/// Expected behavior:
+/// - `--size` holds the two under `valid`, and `--pull` holds `owner/name#number` under `written`;
+/// - nothing else is said of either, and `--title` and `--quiet` hold neither key.
+#[test]
+fn a_flags_choice_and_its_way_of_writing_are_told() {
+    let said = told(&Command {
+        form: HELD,
+        ..SERVE
+    });
+
+    assert_eq!(
+        said["flags"],
+        json!([
+            {"name": "--size", "takes_value": true, "required": false, "valid": ["low", "high"]},
+            {"name": "--pull", "takes_value": true, "required": false, "written": "owner/name#number"},
+            {"name": "--title", "takes_value": true, "required": false},
+            {"name": "--quiet", "takes_value": false, "required": false},
+        ])
+    );
 }
