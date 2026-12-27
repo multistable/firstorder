@@ -8,6 +8,7 @@ use toml::Table;
 
 use crate::tree::Tree;
 
+mod cases;
 mod generators;
 mod judged;
 

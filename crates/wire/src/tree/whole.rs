@@ -50,6 +50,7 @@ impl CommandWhole {
             given: "and a kind, with `--card` or `--pull`".to_owned(),
             places: vec![CommandPlace {
                 name: "kind".to_owned(),
+                what: None,
                 required: true,
                 repeated: false,
                 valid: Some(vec!["duplicate".to_owned()]),
@@ -78,6 +79,9 @@ impl CommandWhole {
 pub struct CommandPlace {
     /// The name under which an answer gives the word among its arguments, as `card`; words that it gives as a list stand under that name in the plural, as `pulls` for `pull`. A refusal names the place by what the word names, which may be another word, as `role` for `to`.
     pub name: String,
+    /// What the word names, by which a refusal names the place, as `role` for `to`. Absent where it is the `name`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
     /// Whether a line must give it.
     pub required: bool,
     /// Whether a line may give more than one word for it.

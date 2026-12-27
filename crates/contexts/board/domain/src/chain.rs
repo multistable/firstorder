@@ -3,7 +3,7 @@
 //!
 //! What a digest covers is what the store keeps of a line, and not what this program understands of it, so that a line of a kind that a newer program wrote is judged as any other. The list is closed: whatever else a store keeps beside a line is outside its digest. Each line and its salt come as values, and nothing here reads or draws one.
 
-mod canonical;
+pub(crate) mod canonical;
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;

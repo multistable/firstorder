@@ -35,6 +35,7 @@ A file is a guide by its place alone. [`crates/AGENTS.md`](../../../crates/AGENT
 1. **A rule that the tool holds** is an entry of [`rules.toml`](../../../tools/xtask/rules.toml), with a planted fault that it must refuse: the hub of [`tools/`](../../../tools/AGENTS.md) says so, and [`planted-faults.md`](../writing-tests/references/planted-faults.md) how.
 2. **The hub's rule** stands in the hub of the part that owns every file the rule governs: a bold clause that stands alone, its reason after "so that", and what holds it after "Held by".
 3. **A skill's step** follows where doing it needs a way of working. The skill gives the rule in one line, with what holds it, and points at the hub.
+4. **A rule that no tool can hold and a reader can judge** may be asked of a model as well: its entry states `judged`, with cases of both labels in place of a planted fault, as the hub of [`tools/`](../../../tools/AGENTS.md) says. What a model reports is a lead: review holds the rule still.
 
 Name the rule or the test that fails when the rule is broken, and open the test before you name it. Where nothing fails, write "held by review". Never add a note under a guide's last section, outside its form: nobody looks for a rule there.
 
