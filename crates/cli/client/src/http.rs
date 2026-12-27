@@ -201,6 +201,8 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
         | ureq::Error::BodyExceedsLimit(_)
         | ureq::Error::TooManyRedirects
         | ureq::Error::Tls(_)
+        | ureq::Error::Pem(_)
+        | ureq::Error::Rustls(_)
         | ureq::Error::RequireHttpsOnly(_)
         | ureq::Error::ConnectProxyFailed(_)
         | ureq::Error::TlsRequired

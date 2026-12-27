@@ -3,8 +3,10 @@
 
 use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use tracing::Instrument as _;
 
-use crate::{Address, Failure, Timeouts, Transaction};
+use crate::transaction::TransactionSpan;
+use crate::{Address, Failure, Key, Timeouts, Transaction};
 
 /// A Postgres database, and the connections that its transactions take: each connection is in UTC, as the driver sets it, and waits for a lock and lets a transaction sit idle as its user's own settings say, or as the [`Timeouts`] that it was opened with say over them. It is bound to no key: its transactions set none, so a table's row rule gives them none of its rows where the rule binds their role, one that owns no table under it, is a member of no role that does, is no superuser and may not pass it by, but where a policy of the table lets that role read across keys, as [`Across`](crate::Across) says; the table's owner, a member of its role and a superuser read every row. [`Bound`](crate::Bound) is the same database bound to one.
 ///
@@ -81,14 +83,19 @@ impl Database {
     ///
     /// [`Failure::Busy`] where no connection is free in time: a server that refuses a connection is tried again until the pool's wait ends, 30 s by the driver's default, which nothing here sets, and is then `Busy`. [`Failure::Lost`] where a connection fails in another way, [`Failure::Unbelieved`] where the certificate of the server that a new one reached was refused, and [`Failure::Reported`] where the server fails otherwise.
     pub async fn begin(&self) -> Result<Transaction, Failure> {
+        self.begin_for(None).await
+    }
+
+    /// Begins a transaction as [`Database::begin`] does, which its caller binds to `key` next where it gives one: the transaction's span says the key from its opening, so that one that could not be begun says whose it was. The span opens before the wait for a connection, and closes when the transaction is finished or dropped.
+    pub(crate) async fn begin_for(&self, key: Option<&Key>) -> Result<Transaction, Failure> {
         let time = match self.clock {
             Clock::Server => None,
             Clock::Fixed(micros) => Some(micros),
         };
-        self.pool
-            .begin()
-            .await
-            .map(|inner| Transaction::new(inner, time))
-            .map_err(|error| Failure::of(&error))
+        let mut span = TransactionSpan::open(&self.pool.connect_options(), key);
+        match self.pool.begin().instrument(span.span()).await {
+            Ok(inner) => Ok(Transaction::new(inner, time, span)),
+            Err(error) => Err(span.failed(&error)),
+        }
     }
 }

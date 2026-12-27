@@ -30,7 +30,7 @@ pub enum Following {
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails to begin or finish the unit, to read its time, or to read the feed; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Following::Superseded`]. Nothing of the unit is kept then.
+/// [`Failure::Board`] where the board's store fails to begin or finish the unit, to read its time, or to read the feed; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Following::Superseded`]. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept, as [`Store::finish`] says.
 pub async fn follow_once<B, F>(
     board: &B,
     flow: &F,
