@@ -45,6 +45,9 @@
 /ui/packages/kit/package.json @raufer
 /ui/packages/kit/tsconfig.json @raufer
 /ui/pnpm-workspace.yaml @raufer
+/ui/tools/boards.ts @raufer
+/ui/tools/draw.ts @raufer
+/ui/tools/generate.ts @raufer
 /ui/tools/package.json @raufer
 /ui/tools/src/ @raufer
 /ui/tools/tsconfig.json @raufer

@@ -19,8 +19,8 @@ testing = []
 
 [dependencies]
 client.workspace = true
-# Each command's answer, written as JSON whatever its result's type.
-serde = { version = "1.0.228", default-features = false, features = ["std"] }
+# Each command's answer, written as JSON whatever its result's type, and an entry of `migrate`'s file, read.
+serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true
 # How close a word of a wrong line is to a command or a flag, for the closest that a usage refusal gives.
 strsim = { version = "0.11.1", default-features = false }

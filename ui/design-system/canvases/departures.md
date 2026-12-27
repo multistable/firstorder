@@ -1,0 +1,33 @@
+---
+covers:
+  - ui/design-system/components/kit.css
+---
+
+# Where the kit departs from the design rules
+
+Holds places where the kit, as signed off in kinegraph at bf926c90 and as copied here, departs from a design rule: the kit's lengths, from DS-SHAPE-001. The design rule stands, and so does the kit as signed off, until a change to it is signed off: none is mended here. Origin: kinegraph's leaf of the same name at bf926c90, less what it said of the graph's parts and of kinegraph's own canvases, which stay behind (`ORIGIN.md`). The additions depart from no design rule: they write every length by a design token.
+
+## The kit's lengths, from DS-SHAPE-001
+
+DS-SHAPE-001 takes each space from the 8 px unit, in steps of 4 to 64 px, and each line from 1, 1.5 and 2 px. The kit as signed off writes the lengths below in pixels, of space (`padding`, `margin`, `gap`) and of line (a border's width, a stroke), rather than by a design token: each is off the scale, or on it and written raw. A position and a size are no space and no line of the design rule, and are not listed.
+
+- `.k-mark .s`: `stroke-width: 2`, on the scale, and written raw.
+- `.k-mark .t`: `stroke-width: 1.6`, off the scale.
+- `.k-mark .f`: `stroke-width: 2`, on the scale, and written raw.
+- `.k-mark .c`: `stroke-width: 2`, on the scale, and written raw.
+- `.k-mark .d`: `stroke-width: 1.8`, off the scale.
+- `.k-mark .b`: `stroke-width: 2.4`, off the scale.
+- `.k-button`: `padding: 0 18px`, off the scale.
+- `.k-input`: `padding: 0 10px`, off the scale.
+- `.k-input--multi`: `padding: var(--space-8) 10px`, off the scale.
+- `.k-readout-plate`: `padding: var(--space-4) 10px`, off the scale.
+- `.k-table--wrap td, .k-table--wrap th[scope='row']`: `padding-top: 4px`, on the scale, and written raw.
+- `.k-table--wrap td, .k-table--wrap th[scope='row']`: `padding-bottom: 4px`, on the scale, and written raw.
+- `.k-dial .ring`: `stroke-width: 2`, on the scale, and written raw.
+- `.k-dial .tick`: `stroke-width: 1.5`, on the scale, and written raw.
+- `.k-dial .hand`: `stroke-width: 3`, off the scale.
+- `.k-keep`: `padding: 0 10px`, off the scale.
+- `.k-keep-pause`: `border-left: 3px solid currentColor`, off the scale.
+- `.k-keep-pause`: `border-right: 3px solid currentColor`, off the scale.
+- `.k-json`: `padding: var(--space-8) 10px`, off the scale.
+- `.k-kbd`: `padding: 0 6px`, off the scale.

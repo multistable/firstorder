@@ -2,11 +2,12 @@
 //! The caller, the door that an entry writes of it, the credentials that a laptop calls with, an organisation's id, the permissions, and a grant's two lines.
 
 use firstorder_wire::access::{
-    Caller, Connector, GrantGiven, GrantRevoked, Kind, OrganisationId, Permission, Role, RoleId,
-    Surface, Turn,
+    Caller, Connector, GrantGiven, GrantRevoked, KeptOrganisation, Kind, OrganisationId,
+    Organisations, Permission, Role, RoleId, Surface, Turn,
 };
 use firstorder_wire::board::{ActorId, CardId, Via};
 use firstorder_wire::{Code, Credentials, Open, Sample};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, ORGANISATION_ID, PERMISSIONS, admits, definition, schema};
@@ -466,4 +467,29 @@ fn a_roles_id_is_a_slug_as_an_objects_id_is() {
 
     assert_eq!(apart, Vec::<String>::new());
     assert!(!published.is_valid(&json!(12)));
+}
+
+/// A list of organisations holds a hundred at most, and names the last of them where more follow it.
+///
+/// Scenario: a list is made of 100 organisations, `org-0` to `org-99`, and of those and `org-100`.
+///
+/// Expected behavior:
+/// - each holds the first 100, and the second alone names `org-99`, to list from.
+#[test]
+fn a_list_of_organisations_names_its_last_where_more_follow() {
+    let kept = |count: usize| -> Vec<KeptOrganisation> {
+        (0..count)
+            .map(|n| KeptOrganisation {
+                id: format!("org-{n}").parse().unwrap(),
+                made: Timestamp::UNIX_EPOCH.into(),
+                removed: None,
+            })
+            .collect()
+    };
+    let whole = Organisations::of(kept(100));
+    let cut = Organisations::of(kept(101));
+
+    assert_eq!((&whole.organisations, whole.after), (&kept(100), None));
+    assert_eq!(cut.organisations, kept(100));
+    assert_eq!(cut.after, Some("org-99".parse().unwrap()));
 }

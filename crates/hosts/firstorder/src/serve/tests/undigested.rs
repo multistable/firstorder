@@ -65,7 +65,7 @@ async fn a_log_kept_without_digests_is_refused_with_what_to_do_and_nothing_is_ma
     );
     assert_eq!(
         fix,
-        "Name a new, empty database, in `--database` or `FIRSTORDER_DATABASE`, and begin the log again there: `serve` brings it to this program's tables as it starts. The release that kept this log still serves it."
+        "Name a new, empty database, in `--database` or `FIRSTORDER_DATABASE`, and begin the log again there: `serve` brings it to this program's tables. The release that kept this log still serves it."
     );
     assert_eq!(details, json!({ "database": database }));
     assert_eq!(after, before);
