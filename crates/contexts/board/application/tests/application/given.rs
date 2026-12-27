@@ -46,10 +46,9 @@ pub(crate) fn files(boards: &[&str]) -> BTreeMap<String, String> {
         })
         .collect::<Vec<_>>()
         .concat();
-    let people = "person = []\n\n[working]\ndays = [\"monday\"]\nzone = \"Europe/London\"\n\n[reminders]\nunseen_after_hours = 24\n";
     BTreeMap::from([
         ("board.toml".to_owned(), board_toml),
-        ("people.toml".to_owned(), people.to_owned()),
+        ("people.toml".to_owned(), "person = []\n".to_owned()),
         ("tags.toml".to_owned(), "[tag]\n".to_owned()),
     ])
 }

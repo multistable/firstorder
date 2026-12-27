@@ -58,15 +58,17 @@ pub mod endpoints {
     pub use table::{Address, Asks, Endpoint, Method, Query, Shape, Takes, declared};
 }
 
-/// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, and how it is judged; a board as an object, the first collection; and what each field of an object states before its contract is written. Their files stand in `src/object/`, and it has no file of its own, as the log has none.
+/// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, and how it is judged; a board as an object, the first collection; what an organisation writes of its settings, which no object holds yet; and what each field of an object states before its contract is written. Their files stand in `src/object/`, and it has no file of its own, as the log has none.
 pub mod object {
     mod board;
     mod fields;
+    mod settings;
     mod shape;
     mod write;
 
     pub use board::BoardSpec;
     pub use fields::unstated;
+    pub use settings::SettingsSpec;
     pub use shape::{
         Condition, Etag, Generation, Holds, Id, InForce, ManagedBy, Manager, ManagerId, Object,
         Source, Status,
