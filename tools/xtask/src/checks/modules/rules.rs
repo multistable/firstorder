@@ -179,15 +179,26 @@ fn unread(rule: &str, file: &str, refused: &Unread, what: &str) -> Result<Findin
     finding(rule, (file, refused.line), &said)
 }
 
-/// Returns a finding of TF-001 for each Terraform provider that the module requires, beside Terraform's own, that it requires with no lower bound, or that its lock does not pin by a version and its hashes. Where Terraform cannot say what the module requires, it names none: `validate` names why.
+/// Returns a finding of TF-001 for each Terraform provider that the module requires, beside Terraform's own, that it requires with no lower bound, or that its lock does not pin by a version and its hashes; or the one finding that Terraform cannot list them, where it can read the module. A module that Terraform cannot read has none: `validate` names why.
 fn pinned(sealed: &Sealed, module: &Module) -> Result<Vec<Finding>, Failure> {
     let got = sealed.terraform(Over::Unlocked, module, &["get", "-no-color"])?;
+    // Terraform cannot read the module, and so its `init` refuses it, in the same words.
     if !got.status.success() {
         return Ok(Vec::new());
     }
     let listed = sealed.terraform(Over::Unlocked, module, &["providers", "-no-color"])?;
     if !listed.status.success() {
-        return Ok(Vec::new());
+        // The first two lines of its error say what is wrong, and why or where; those after them, how to initialise a module by hand. A warning may stand before it.
+        let said = String::from_utf8_lossy(&listed.stderr);
+        let error = said
+            .split_once("Error: ")
+            .map_or(&*said, |(_, error)| error);
+        let lines = error.lines().filter(|line| !line.trim().is_empty());
+        let what = format!(
+            "Terraform cannot list the Terraform providers that the module requires: {}",
+            lines.take(2).collect::<Vec<_>>().join(" ")
+        );
+        return Ok(vec![finding("TF-001", (&module.folder, 1), &what)?]);
     }
     let lock = format!("{}/{LOCK}", module.folder);
     // Read from the copy, which holds the lock only where git lists it.

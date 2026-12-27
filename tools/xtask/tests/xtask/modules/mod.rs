@@ -362,6 +362,48 @@ fn a_provider_that_its_lock_does_not_pin_is_refused() {
     );
 }
 
+/// A module whose Terraform providers cannot be listed is refused once: by TF-001, with Terraform's words, where Terraform can read the module, which is then neither validated nor tested; and by `terraform init` alone where it cannot.
+///
+/// Scenario: two modules each hold a `backend` block, which Terraform lists nothing of a module with before it is initialised. One requires a Terraform provider at an exact version, with no lock; the other holds a block of a kind that Terraform does not know.
+///
+/// Expected behavior:
+/// - of the first, the one finding is TF-001's, at its folder, and says what Terraform says;
+/// - of the second, the findings are `terraform/init`'s, one of them at the block, and none is TF-001's.
+#[test]
+fn a_module_whose_providers_cannot_be_listed_is_refused_once() {
+    let tree = bare("modules-unlistable");
+    let backend = "\nterraform {\n  backend \"http\" {\n    address = \"https://registry.invalid/state\"\n  }\n}\n";
+    let requires = NULL.replace("BOUND", "3.2.3");
+    for (name, more) in [("kept", requires.as_str()), ("unread", "nonsense {}\n")] {
+        let folder = format!("terraform/{name}");
+        copied(&tree, "module", &folder);
+        let main = format!("{folder}/main.tf");
+        let text = format!("{}{backend}\n{more}", tree.read(&main));
+        tree.write(&main, &text);
+    }
+
+    let found = found(&tree);
+
+    let (kept, unread): (Vec<String>, Vec<String>) = found
+        .into_iter()
+        .partition(|line| line.contains(" terraform/kept"));
+    assert_eq!(placed(&kept), ["TF-001 terraform/kept:1"], "{kept:?}");
+    assert!(
+        kept[0].contains("requires: Backend initialization required"),
+        "{kept:?}"
+    );
+    assert!(
+        unread
+            .iter()
+            .all(|line| line.starts_with("terraform/init ")),
+        "{unread:?}"
+    );
+    assert!(
+        placed(&unread).contains(&"terraform/init terraform/unread/main.tf:19"),
+        "{unread:?}"
+    );
+}
+
 /// A module that calls a module outside its own folder is refused, at the call, and is neither validated nor tested.
 ///
 /// Scenario: the module calls a module of a registry, at a version.
