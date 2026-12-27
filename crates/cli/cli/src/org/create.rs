@@ -7,7 +7,7 @@ use wire::{Effect, Envelope, Level};
 use super::operate::{ADDRESS, Asked, ID, address, answered};
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
-use crate::words::{Flag, Form, Given, Place, Places, Takes, Unread, Values};
+use crate::words::{Flag, Form, Given, Place, Places, Unread};
 
 /// An organisation made on a database, with its first admin.
 pub const ORG_CREATE: Command = Command {
@@ -25,10 +25,7 @@ pub const ORG_CREATE: Command = Command {
     form: Form {
         places: Places::These(&[Place::written("id", ID)]),
         flags: &[
-            Flag {
-                takes: Takes::Value(Values::Written(ADDRESS)),
-                ..Flag::required("--admin")
-            },
+            Flag::required("--admin").read_by(ADDRESS.reads),
             Flag::valued("--database").withheld(),
         ],
         either: None,

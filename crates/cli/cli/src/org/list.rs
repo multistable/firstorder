@@ -7,7 +7,7 @@ use wire::{Effect, Envelope, Level};
 use super::operate::{ID, answered};
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
-use crate::words::{Flag, Form, Given, Places, Takes, Unread, Values};
+use crate::words::{Flag, Form, Given, Places, Unread};
 
 /// The organisations that a database keeps.
 pub const ORG_LIST: Command = Command {
@@ -22,10 +22,7 @@ pub const ORG_LIST: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag {
-                takes: Takes::Value(Values::Written(ID)),
-                ..Flag::valued("--after")
-            },
+            Flag::valued("--after").read_by(ID.reads),
             Flag::valued("--database").withheld(),
         ],
         either: None,
