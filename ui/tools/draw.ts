@@ -6,13 +6,21 @@
 // has no entry there stops the program. A board's height is the one that `render.ts` measured,
 // in `src/draw/heights.json`.
 //
-// Run as `node draw.ts`, which writes the files, or `node draw.ts --check`, which writes nothing and
-// exits 1 where a file is not what the sources write.
+// Run from the repository's root:
+//
+// - `pnpm --dir ui run draw` writes each file that is stale, and removes each board that no source
+//   draws;
+// - with `--check` it writes nothing, says each of those files as a finding, with the command that
+//   mends it, and exits 1 where there is one.
+//
+// It takes no other word: given one, or a word after `--check`, it writes nothing, says what it
+// takes, and exits 1.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { argv, exit } from "node:process";
 
 import { allBoards } from "./src/draw/boards.ts";
 import { additions, BOARD_WIDTH, page } from "./src/draw/html.ts";
+import { finding } from "./src/findings.ts";
 import { record } from "./src/json.ts";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -21,6 +29,8 @@ const SHEET = "ui/design-system/canvas/kit/firstorder.css";
 const KIT = "ui/design-system/components/kit.css";
 const ADDITIONS = "ui/design-system/components/additions.css";
 const HEIGHTS = new URL("src/draw/heights.json", import.meta.url);
+/** The command that writes the canvas again, from the repository's root. */
+const COMMAND = "pnpm --dir ui run draw";
 
 /** What each part of the additions is for, as its post-it says it. */
 const ADDED: Readonly<Record<string, string>> = {
@@ -275,9 +285,12 @@ function files(): Map<string, string> {
   return written;
 }
 
-/** Writes the canvas, or with `--check` says each file that is stale, and exits 1 if any is. */
+/** Writes the canvas, or with `--check` says each file that is stale. Returns how it exits: 1 if any is. */
 function main(words: readonly string[]): number {
-  const check = words.includes("--check");
+  const check = words.length === 1 && words[0] === "--check";
+  if (!check && words.length > 0) {
+    throw new Error("give nothing, which writes the canvas, or `--check`");
+  }
   const stale: string[] = [];
   const written = files();
   for (const [path, text] of written) {
@@ -308,7 +321,8 @@ function main(words: readonly string[]): number {
     say(`removed ${path}`);
   }
   for (const path of stale) {
-    say(`::error file=${path}::stale: run \`node draw.ts\``);
+    const help = `run \`${COMMAND}\`, and commit what it writes`;
+    say(finding(path, "stale", "the file is not what the canvas's sources draw", help));
   }
   say(check ? `draw: ${stale.length} stale` : "draw: the canvas is written");
   return stale.length === 0 ? 0 : 1;
