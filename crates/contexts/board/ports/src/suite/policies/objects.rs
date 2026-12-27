@@ -16,14 +16,15 @@ const SETTINGS: &str = "settings";
 
 /// What the store keeps of an object is read with the last policy, by its collection and its id: the first generation and no manager where it keeps nothing, and else what the last unit that finished kept of it, a manager that a newer program wrote among it.
 ///
-/// Scenario: the object `settings` of the collection `settings` is read before any policy, and after a first. One unit keeps a second policy and the object at generation 2, managed by the Terraform workspace `infra`; another the object at generation 3, managed by hand; another at generation 4, by a manager of the kind `pulumi`, which this program does not know; and one at generation 9 is dropped. The object is read after each, and at the end `settings` of the collection `boards`, and `other` of `settings`.
+/// Scenario: the object `settings` of the collection `settings` is read before any policy, and after a first. One unit keeps a second policy and the object at generation 2, managed by the Terraform workspace `infra`; another the object at generation 3, managed by hand; another at generation 4, by a manager of the kind `pulumi`, which this program does not know; and one at generation 9 is dropped. The object is read after each. Then `other` of `settings`, and `settings` of the collection `boards`, are read; one unit keeps the first at generation 5 and the second at 6; and the three are read.
 ///
 /// Expected behavior:
 /// - no policy and no object is read before the first policy;
 /// - with the first, the object is at generation 1 with no manager;
 /// - after each unit that finished, it is as that unit kept it, with the policy 2;
 /// - the dropped unit changes nothing;
-/// - each of the two others is at generation 1 with no manager.
+/// - each of the two others is at generation 1 with no manager before the unit that keeps them;
+/// - after it, each of the three is at its own generation, 4, 5 and 6, the first's manager as it was.
 ///
 /// # Panics
 ///
@@ -41,10 +42,11 @@ pub async fn an_object_is_read_as_the_last_unit_kept_it_with_the_last_policy<S: 
         }),
     };
     let by_terraform = managed(2, Open::Known(Manager::Terraform));
-    let by_hand = KeptObject {
-        generation: generation(3),
+    let unmanaged = |n| KeptObject {
+        generation: generation(n),
         manager: None,
     };
+    let by_hand = unmanaged(3);
     let by_a_newer = managed(4, Open::Unknown(Value::from("pulumi")));
 
     let before = read(&store, SETTINGS, &settings).await;
@@ -64,24 +66,47 @@ pub async fn an_object_is_read_as_the_last_unit_kept_it_with_the_last_policy<S: 
         sure(store.finish(unit).await, "finish");
         after.push(read(&store, SETTINGS, &settings).await);
     }
-    let dropped = KeptObject {
-        generation: generation(9),
-        manager: None,
-    };
-    drop(keeping(&store, &settings, &dropped).await);
+    drop(keeping(&store, &settings, &unmanaged(9)).await);
     after.push(read(&store, SETTINGS, &settings).await);
-    let others = [
-        read(&store, "boards", &settings).await,
-        read(&store, SETTINGS, &other).await,
-    ];
+    let others = [(SETTINGS, &other), ("boards", &settings)];
+    let mut unwritten_others = Vec::new();
+    for (collection, id) in others {
+        unwritten_others.push(read(&store, collection, id).await);
+    }
+    let unit = sure(store.begin().await, "begin");
+    let mut unit = sure(store.lock_policy(unit).await, "lock_policy");
+    let apart = [5, 6].map(unmanaged);
+    for ((collection, id), object) in others.into_iter().zip(&apart) {
+        let kept = store.keep_object(unit, collection, id, object).await;
+        unit = sure(kept, "keep_object");
+    }
+    sure(store.finish(unit).await, "finish");
+    let mut three = Vec::new();
+    for (collection, id) in [(SETTINGS, &settings)].into_iter().chain(others) {
+        three.push(read(&store, collection, id).await);
+    }
 
     assert_eq!(before, None);
     assert_eq!(unwritten, Some((1, KeptObject::UNWRITTEN)));
     assert_eq!(
         after,
-        [by_terraform, by_hand, by_a_newer.clone(), by_a_newer].map(|object| Some((2, object)))
+        [
+            by_terraform,
+            by_hand,
+            by_a_newer.clone(),
+            by_a_newer.clone()
+        ]
+        .map(|object| Some((2, object)))
     );
-    assert_eq!(others, [2, 2].map(|n| Some((n, KeptObject::UNWRITTEN))));
+    assert_eq!(
+        unwritten_others,
+        [2, 2].map(|n| Some((n, KeptObject::UNWRITTEN)))
+    );
+    let [fifth, sixth] = apart;
+    assert_eq!(
+        three,
+        [by_a_newer, fifth, sixth].map(|object| Some((2, object)))
+    );
 }
 
 /// How many policies the writer of [`a_policy_and_an_object_are_read_at_one_moment`] keeps after the first.
