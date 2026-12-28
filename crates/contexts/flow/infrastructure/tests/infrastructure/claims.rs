@@ -86,12 +86,14 @@ fn first(n: u8) -> AttemptRef {
     }
 }
 
-/// Begins a unit of the pools' side of `empty` that locks the pool `main` and what it claimed.
+/// Begins a unit of the pools' side of `empty` that locks the pool `main`, what it claimed, and the offers (of an attempt) that wait for it, up to 9 builds, but those that another unit has locked.
 async fn claiming(empty: &Empty) -> Transaction {
     let (pools, main) = (empty.pools(), "main".parse().unwrap());
     let unit = empty.begin(at(0, 0)).await;
     let (unit, _) = pools.lock_pool(unit, &main).await.unwrap();
-    pools.lock_claims(unit, &main).await.unwrap().0
+    let (unit, _) = pools.lock_claims(unit, &main).await.unwrap();
+    let slots = by_token("main", 9).slots;
+    pools.lock_offers(unit, &main, slots).await.unwrap().0
 }
 
 /// A claim's row keeps the runner (of a pool) that claimed it, whichever is handed it again, and when it was last heard of, each time that it is handed or listed, and what is claimed or listed of one turn changes no row of another turn of the card; and a runner that is heard keeps its row, with what it says of itself then and when it was heard, and is made active by none of it.
@@ -302,7 +304,7 @@ async fn a_lock_of_claims_that_waits_for_one_that_waits_for_it_is_busy() {
 
 /// A claim of an offer (of an attempt) that another unit has locked is `Misused` at once, as one of an attempt that is not kept: it waits for no other unit.
 ///
-/// Scenario: the pool `main` is made by hand, and the attempt of the card 1 is offered to it. A transaction of the test's own locks the attempt, and is held open while a unit that locked what the pool claimed claims it. Once that transaction ended, another unit claims it.
+/// Scenario: the pool `main` is made by hand, and the attempt of the card 1 is offered to it. A transaction of the test's own locks the attempt, and is held open while a unit that locked what the pool claimed, and the offers that it found free, claims it. Once that transaction ended, another unit that does the same claims it.
 ///
 /// Expected behavior:
 /// - the first claim is `Misused`, and never `Busy`, which a wait for the lock ends as;

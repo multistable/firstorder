@@ -126,11 +126,11 @@ pub trait Pools: Send + Sync {
         free: Slots,
     ) -> impl Future<Output = Result<(Self::Unit, Vec<AttemptRef>), Failure>> + Send;
 
-    /// Keeps that the pool `id` was handed `attempt` at `at`, which is when its claim was last heard of, and returns its work order, as it was offered. An offer (of an attempt) is claimed by it, through `runner`; an attempt that the pool claimed before keeps the runner (of a pool) that claimed it. It waits for no other unit: an offer that another has locked is not claimed.
+    /// Keeps that the pool `id` was handed `attempt` at `at`, which is when its claim was last heard of, and returns its work order, as it was offered. An offer (of an attempt) is claimed by it, through `runner`; an attempt that the pool claimed before keeps the runner (of a pool) that claimed it. It waits for no other unit, since it takes no lock: the unit locked the attempt before, by [`Pools::lock_claims`] where the pool claimed it, and by [`Pools::lock_offers`] where it waits for the pool.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where the store keeps no such attempt that waits for that pool or that it claimed, where another unit has locked it, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where it has not locked `attempt` by one of those two calls, as of one that the store does not keep for that pool or that another unit has locked, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_claim(
         &self,
         unit: Self::Unit,
