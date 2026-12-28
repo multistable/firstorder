@@ -61,7 +61,11 @@ async fn fifty_cards_that_always_fail_hold_back_no_other_past_the_second_beat() 
         let engine = both.engine(seconds, &Scripted::default());
         let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
         let worked = match beaten.unwrap() {
-            Beat::Held { lease: _, worked } => worked,
+            Beat::Held {
+                lease: _,
+                worked,
+                unrenewed: _,
+            } => worked,
             Beat::StandsBy => panic!("the engine stood by"),
         };
         let [(_, did)] = <[_; 1]>::try_from(worked).unwrap();
