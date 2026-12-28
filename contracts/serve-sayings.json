@@ -1,8 +1,18 @@
 {
-  "description": "A line that `serve` says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.",
+  "description": "A line that a command that serves, `serve` or `up`, says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.",
   "title": "Saying",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "OrganisationId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,38}$",
+      "description": "An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it."
+    },
+    "Email": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A person's email address, by which the policy names them."
+    },
     "Saying": {
       "type": "object",
       "properties": {
@@ -28,7 +38,15 @@
       "properties": {
         "address": {
           "type": "string",
-          "description": "The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`."
+          "description": "The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`, or none, as `up` is."
+        },
+        "organisation": {
+          "$ref": "#/$defs/OrganisationId",
+          "description": "The organisation that `up` made, or found there with this person as its admin. Absent from `serve`'s line, which names none."
+        },
+        "person": {
+          "$ref": "#/$defs/Email",
+          "description": "That organisation's admin whom `up` serves: the user who ran it, by their address. Absent where the organisation is."
         }
       },
       "required": [

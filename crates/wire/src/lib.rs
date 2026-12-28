@@ -91,15 +91,17 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve` says before its answer, what it answers, and the credentials file that it writes the first token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve` and `up` say before their answer, what each answers, and the credentials file that `serve` writes the first token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
     mod saying;
     mod served;
+    mod up;
 
     pub use credentials::{Credentials, organisation_of};
     pub use saying::Saying;
     pub use served::Served;
+    pub use up::Up;
 }
 
 /// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program, a group (of commands) alone and a search answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
@@ -125,7 +127,7 @@ pub use open::{Grows, Open};
 pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
-pub use serve::{Credentials, Saying, Served, organisation_of};
+pub use serve::{Credentials, Saying, Served, Up, organisation_of};
 pub use time::Time;
 pub use tree::{
     CommandEither, CommandFlag, CommandPlace, CommandWhole, Effect, Level, Listed, Listing,
