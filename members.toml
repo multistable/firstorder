@@ -40,8 +40,10 @@
 [member.crates]
 holds = "The crates of the program: the program itself, its commands and the published language."
 publishes = ["contracts", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
-# The host's tests run the TypeScript client against the built program.
-reads = ["typescript"]
+# The host's tests run the TypeScript client against the built program, and one of them,
+# `organisations/addresses.rs`, asks the chart's schema of values what it takes for the
+# address of an organisation's first admin.
+reads = ["typescript", "charts"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
@@ -314,6 +316,8 @@ fix = "Run `uv run --directory python --locked ty explain rule {code}`, and chan
 
 [member.charts]
 holds = "The Helm charts that install the program in a cluster."
+# The schema of the values of the chart `firstorder`, which a test of the host reads.
+publishes = ["charts/firstorder/values.schema.json"]
 
 # Each chart, as `helm lint` holds it, with each file of its values. Its schema is
 # `values`' to hold, so that a value that the schema does not take is one finding.

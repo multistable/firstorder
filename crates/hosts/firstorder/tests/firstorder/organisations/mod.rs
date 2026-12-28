@@ -23,6 +23,8 @@ use crate::schema::admitted;
 use crate::serve::organisation::{served_from, unowned};
 use crate::serve::{LOCAL, VARIABLE, local};
 
+mod addresses;
+
 /// The schema of `migrate`, as the repository holds it.
 const MIGRATE: &str = include_str!("../../../../../../contracts/migrate.json");
 
