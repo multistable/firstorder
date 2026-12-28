@@ -2,6 +2,8 @@
 //! The built program, run as a caller runs it; in `cards::http`, the client's transport against a listener of the test's own; and in `attempts`, the program that stands in for this one in a runner's tests, held to flow's table of an attempt.
 
 #[cfg(test)]
+mod asked;
+#[cfg(test)]
 mod attempts;
 #[cfg(test)]
 mod calls;

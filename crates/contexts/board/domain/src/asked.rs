@@ -30,7 +30,7 @@ pub enum Asked {
     Unknown,
 }
 
-/// Returns what `command`, sent by `caller` to `card`, asks, where `tags` are the tags that the policy declares. The card is absent where the log holds none of that id, as for a create: a command that would be read by the card then asks its endpoint's permission, and is refused `no_card` whatever it asks.
+/// Returns what `command`, sent by `caller` to `card`, asks, where `tags` are the tags that the policy declares. The card is absent where the log holds none of that id, as for a create; any other command is then refused `no_card`, whatever it asks.
 #[must_use]
 pub fn asked(
     command: &Command,
