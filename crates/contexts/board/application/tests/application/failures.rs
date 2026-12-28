@@ -2,12 +2,12 @@
 //! A failure of the store, and what a command that met it is answered: `busy` where the same command sent again may pass, and `bug` where the program cannot decide on what the store gave it.
 
 use board_infrastructure::testing::Empty;
-use firstorder_board_application::{Failure, commit};
+use firstorder_board_application::Failure;
 use wire::Code;
 use wire::board::Seq;
 
 use crate::commit::code;
-use crate::given::{caller, card, comment, create, head, judging, kept, key, sent};
+use crate::given::{caller, card, comment, commit, create, head, judging, kept, key, sent};
 use crate::twisted::{Twist, Twisted};
 
 /// A connection lost as the unit finishes is answered `busy`, whether the unit was kept or not, and the same command sent again under its key is answered as it was kept, or kept then, once.

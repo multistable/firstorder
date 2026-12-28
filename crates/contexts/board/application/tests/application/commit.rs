@@ -8,13 +8,13 @@ mod owners;
 
 use board_infrastructure::PostgresStore;
 use board_ports::KeptReceipt;
-use firstorder_board_application::{Read, Store, act, commit};
+use firstorder_board_application::{Read, Store, act};
 use serde_json::json;
 use wire::board::{Receipt, Role, Why};
 use wire::{Code, Open};
 
 use crate::act::{folded, platform};
-use crate::given::{caller, card, comment, create, head, judging, kept, key, sent};
+use crate::given::{caller, card, comment, commit, create, head, judging, kept, key, sent};
 use crate::twisted::{Twist, Twisted};
 
 /// A command commits once, and its key given again with it answers what it committed and writes nothing.

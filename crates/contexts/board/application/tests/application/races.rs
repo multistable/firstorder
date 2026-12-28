@@ -7,13 +7,13 @@ use std::sync::Mutex;
 use tokio::task::JoinSet;
 
 use board_ports::Line;
-use firstorder_board_application::{Store, commit};
+use firstorder_board_application::Store;
 use wire::board::{CardCreated, Command, Move, Piece, Role, Split, Via};
 use wire::log::Event;
 use wire::{Code, Sample};
 
 use crate::commit::code;
-use crate::given::{board, caller, card, create, head, judging, kept, key, person, sent};
+use crate::given::{board, caller, card, commit, create, head, judging, kept, key, person, sent};
 use crate::twisted::{Twist, Twisted};
 
 /// A create that another unit beat to a card of the same id, on another board, runs once more, and is refused `duplicate`, which its key keeps.

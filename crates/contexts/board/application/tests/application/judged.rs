@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A command judged by a policy that another followed: it writes nothing and is refused `busy`, unless its key holds its receipt already, which answers it.
 
-use firstorder_board_application::{Judging, Store, commit};
+use firstorder_board_application::{Judging, Store};
 use wire::Code;
 
 use crate::commit::code;
-use crate::given::{caller, card, create, files, head, judging, kept, key};
+use crate::given::{caller, card, commit, create, files, head, judging, kept, key};
 
 /// A command is judged by the policy that its unit reads as the last kept: one judged by a policy that another followed writes nothing and is refused `busy`, and sent again, judged by the policy kept last, its lines carry that policy's number.
 ///

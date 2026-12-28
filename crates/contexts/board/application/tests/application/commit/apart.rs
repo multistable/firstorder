@@ -12,7 +12,7 @@ use board_infrastructure::testing::{DatabaseRole, Empty};
 use board_ports::KeptPolicy;
 use board_ports::suite::Stores;
 use firstorder_board_application::{
-    Declared, Failure, Followed, Judging, Read, Replay, Store, commit, follow, linked,
+    Declared, Failure, Followed, Judging, Read, Replay, Store, follow, linked,
 };
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -27,7 +27,7 @@ use wire::board::{
 use wire::{Refusal, Time};
 
 use crate::act::split;
-use crate::given::{asked, board, card, comment, files, first_owner, judging, key, person};
+use crate::given::{asked, board, card, comment, commit, files, first_owner, judging, key, person};
 
 /// How many cases each test draws and runs.
 const CASES: usize = 2;
