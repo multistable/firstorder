@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `up` does on a database that exists, each step once: the two database roles and the tables, the organisation of this machine with the person who runs it as its first admin, and then the server that `serve` runs, on the loopback. Each step finds what an earlier run did, and does the rest, so that a run that was ended at any of them is mended by the next.
+//! What `up` does on a database that exists, each step once: the two database roles and the tables, the organisation of this machine with the person who runs it as its first admin, that person's credential in their credentials file, and then the server that `serve` runs, on the loopback. Each step finds what an earlier run did, and does the rest, so that a run that was ended at any of them is mended by the next.
+
+mod credentials;
 
 use std::ffi::OsString;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use access_application::{DefaultRole, Email, Store as _};
@@ -35,6 +37,8 @@ pub(crate) struct Machine<'a> {
     pub(crate) folder: PathBuf,
     /// The user's name, as `USER` and then `LOGNAME` give it, where each is set.
     pub(crate) users: [Option<OsString>; 2],
+    /// The place of the user's credentials file, none where the environment names no folder of theirs: `up` leaves the admin's credential there, and the card commands read it.
+    pub(crate) credentials: Option<PathBuf>,
 }
 
 impl Start for Machine<'_> {
@@ -50,6 +54,7 @@ impl Start for Machine<'_> {
             id: crate::database::local_id()?,
             admin: person(&self.users)?,
         };
+        let file = credentials::placed(self.credentials.as_deref())?;
         let settings = self.server.settings;
         runtime(tokio::runtime::Builder::new_multi_thread())?.block_on(async {
             let landing = Landing::new(self.server.forge.forge()?);
@@ -61,12 +66,8 @@ impl Start for Machine<'_> {
                 .map_err(|failure| unmade(failure, ROLES, &address, command))?;
             tables::migrated(&database, ROLES, &address, command).await?;
             administered(&database, &asked, &address, command).await?;
-            let unbound =
-                |error| Refused::bug(&format!("The loopback cannot be listened on: {error}."));
-            let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-                .await
-                .map_err(unbound)?;
-            let listened = socket.local_addr().map_err(unbound)?.to_string();
+            let (socket, listened) = reachable(&database, &asked, file, &address, command).await?;
+            let listened = listened.to_string();
             let Asked { id, admin } = asked;
             let line = Saying::Listening {
                 address: listened.clone(),
@@ -192,6 +193,39 @@ async fn admin(
     Ok(grants.iter().any(|grant| {
         grant.role.as_str() == DefaultRole::Admin.id() && grant.at == At::Organisation.into()
     }))
+}
+
+/// Listens on the loopback for `database`, whose organisation the person whom `asked` names is an admin of, and leaves them, in the credentials file at `file`, a live token of it with the address listened on: at the port that the file holds for this database, or at another that the system chooses where that one cannot be had, or where the file holds none. It returns the socket and its address.
+///
+/// # Errors
+///
+/// What [`credentials::locked`] and [`credentials::kept`] refuse; `busy` or `away` as anywhere; and `bug` where the loopback cannot be listened on, or the store fails otherwise.
+async fn reachable(
+    database: &Database,
+    asked: &Asked,
+    file: &Path,
+    address: &Address,
+    command: &str,
+) -> Result<(TcpListener, SocketAddr), Box<Refused>> {
+    let bound = crate::database::local(database)?;
+    let access = access_infrastructure::PostgresStore::new(bound.clone());
+    let board = board_infrastructure::PostgresStore::new(bound);
+    let person = Email::read(&asked.admin);
+    let file = credentials::locked(file)?;
+    let known = file.known(&access, &person).await.map_err(|failure| {
+        let doing = "The reading of your credentials file's tokens";
+        unkept(failure, address, doing, command)
+    })?;
+    let at = |port| TcpListener::bind((Ipv4Addr::LOCALHOST, port));
+    let socket = match at(known.port()).await {
+        Ok(socket) => Ok(socket),
+        Err(_) => at(0).await,
+    };
+    let unbound = |error| Refused::bug(&format!("The loopback cannot be listened on: {error}."));
+    let socket = socket.map_err(unbound)?;
+    let listened = socket.local_addr().map_err(unbound)?;
+    credentials::kept(&file, known, &board, &access, &person, listened, address).await?;
+    Ok((socket, listened))
 }
 
 #[cfg(test)]

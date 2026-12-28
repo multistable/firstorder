@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `up`, run by the built program on a test database of its own, in a folder of the test's own that stands in a git repository, by a user whom the test names.
+//! `up`, run by the built program on a test database of its own, in a folder of the test's own that stands in a git repository, by a user whom the test names, whose home is in that folder. What it leaves in that user's credentials file is held in `credentials`.
+
+mod credentials;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -48,13 +50,21 @@ impl Folder {
         folder
     }
 
-    /// Returns `up` of the built program, run in a folder below this one by the user `user`.
+    /// Returns `up` of the built program, run in a folder below this one by the user `user`, whose home is a folder below it too.
     fn up(&self, user: &str) -> Command {
         let below = self.0.join("below");
         fs::create_dir_all(&below).unwrap();
         let mut command = program(&["up"]);
-        command.current_dir(below).env("USER", user);
         command
+            .current_dir(below)
+            .env("USER", user)
+            .env("HOME", self.0.join("home"));
+        command
+    }
+
+    /// Returns where the user's credentials file is, in the home that [`Folder::up`] gives them.
+    fn credentials(&self) -> PathBuf {
+        self.0.join("home/.config/firstorder/credentials.toml")
     }
 }
 
@@ -202,13 +212,14 @@ async fn the_two_roles_are_told_apart() {
     }
 }
 
-/// A second `up` by the same person finds what the first made, writes nothing over it, and serves.
+/// A second `up` by the same person finds what the first made, writes nothing over it, and serves where the first did.
 ///
 /// Scenario: `ada` runs `up` on an empty database and stops it, and then runs it again.
 ///
 /// Expected behavior:
-/// - each is ready, and names the same organisation and person;
-/// - the organisation's log holds the two lines of its making after each, and the policy is still number 1.
+/// - each is ready, at the same address, and names the same organisation and person;
+/// - the organisation's log holds the two lines of its making after each, and the policy is still number 1;
+/// - the credentials file is as the first left it, and the database keeps one token.
 #[tokio::test]
 async fn a_second_up_makes_nothing_twice() {
     let test = empty().await;
@@ -217,9 +228,12 @@ async fn a_second_up_makes_nothing_twice() {
 
     let first = brought_up(&test, &folder, "ada");
     let lines = log(&test, &organisation).await;
+    let written = fs::read_to_string(folder.credentials()).unwrap();
     let second = brought_up(&test, &folder, "ada");
     let after = log(&test, &organisation).await;
+    let left = fs::read_to_string(folder.credentials()).unwrap();
     let (grants, policy) = kept(&test, "ada@localhost").await;
+    let one = test.kept(credentials::ONE_TOKEN).await;
     test.remove().await.unwrap();
 
     for (said, ready, _) in [&first, &second] {
@@ -229,6 +243,9 @@ async fn a_second_up_makes_nothing_twice() {
             (&json!("local"), &json!("ada@localhost"))
         );
     }
+    assert_eq!(second.0["address"], first.0["address"]);
+    assert!(left == written, "the file is as the first run left it");
+    assert_eq!(one, Ok(()));
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert_eq!(after, lines);
     assert_eq!(grants.len(), 1, "{grants:?}");
