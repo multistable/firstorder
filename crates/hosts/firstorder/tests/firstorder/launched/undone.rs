@@ -198,3 +198,28 @@ fn a_start_over_a_queue_in_the_outputs_place_is_answered_and_does_not_fail() {
     let listed: Vec<_> = listed.unwrap().iter().map(|held| held.attempt).collect();
     assert_eq!(listed, [attempt(1)]);
 }
+
+/// A start that failed waits for the moment that the output is held once its supervisor ended, and leaves nothing of the attempt.
+///
+/// Scenario: a launcher starts a claim under a supervisor that ends without an answer, and that leaves a process which holds the output until the launcher collected the supervisor, and for a tenth of a second then.
+///
+/// Expected behavior:
+/// - the start fails;
+/// - the pool's place holds nothing.
+#[test]
+fn a_failed_start_waits_for_an_output_that_is_held_a_moment_longer() {
+    let pool = OnThisMachine::staying("lingers");
+    let supervisor = Path::new(STAND_INS).join("lingers");
+    let waits = Waits {
+        start: NEVER,
+        grace: NEVER,
+        gone: LONG,
+    };
+
+    let start = pool
+        .waiting(supervisor.to_str().unwrap(), waits)
+        .start(&claim(attempt(1)));
+
+    assert!(start.is_err(), "nothing of it runs, so the start failed");
+    assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+}

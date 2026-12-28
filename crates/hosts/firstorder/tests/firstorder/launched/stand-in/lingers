@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# What stands in for an attempt's supervisor that ends without an answer, and whose output is
+# held a moment longer, as macOS itself may hold it, in the tests, `launched/undone.rs`. What it
+# leaves asks for its number until the launcher collected it, and goes a tenth of a second later.
+(
+    # With its output alone, so that the launcher's pipe closes once this process ends.
+    exec >&2
+    while kill -0 "$$" 2>&-; do sleep 0.01; done
+    sleep 0.1
+) &
