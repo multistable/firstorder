@@ -269,7 +269,7 @@ pub(crate) fn unheld(what: &str, error: &io::Error) -> Failure {
     Failure::new("xtask", &why, &fix)
 }
 
-/// Returns the failure of a run that cannot read the file or the folder `path`, from the root, as the machine's `error` says.
+/// Returns the failure of a run that cannot read the file or the folder `path`, from the root, as the machine's `error` says. Each check takes it where a read failed, so that one fault has one sentence and one fix: the file may be right, so nobody is told to correct it. A file that was read and is not of its form is another fault, which the check that reads its form words, and there the fix is to correct the file. What the run cannot make or write in its own folder is [`unheld`]'s.
 pub(crate) fn unreadable(path: &str, error: &io::Error) -> Failure {
     let why = format!("`{path}` cannot be read: {error}");
     Failure::new("xtask", &why, "see that it can be read")
