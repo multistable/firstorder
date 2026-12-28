@@ -117,7 +117,7 @@ pub(crate) fn unmade(
                 "The server of the database at `{address}` lacks one of the program's two database roles, and the role that the address names may make none."
             ),
             &format!(
-                "Have the server's administrator make the two roles that the details name, then run `{command}` again."
+                "Have the server's administrator make whichever of the two roles that the details name is missing, then run `{command}` again."
             ),
         );
         return refused.told([

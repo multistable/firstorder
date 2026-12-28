@@ -268,7 +268,7 @@ async fn a_policy_that_changed_is_left_in_force() {
 ///
 /// Expected behavior:
 /// - each is refused `already_exists`, exit 4, with one line, whose details give the database, the organisation and the person;
-/// - its message says that the person is not the organisation's admin, and its fix to run it as the one who made it, or to name a new database.
+/// - its message says that the person is not the organisation's admin, and its fix to name a new database, or, where another user's `up` made the organisation, to run it as that user.
 #[tokio::test]
 async fn an_organisation_of_another_person_is_refused() {
     let repository = Folder::repository("another");
@@ -308,7 +308,7 @@ async fn an_organisation_of_another_person_is_refused() {
         );
         assert_eq!(
             answer["fix"],
-            "Run `up` as the user who made the organisation, or name a new, empty database."
+            "Name a new, empty database, and run `up` again; or, where another user's `up` made the organisation, run it as that user."
         );
     }
 }

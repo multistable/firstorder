@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made. What `up` leaves on a database is held by the built program's tests.
 
-use pg::{Address, Failure};
+use pg::{Address, DatabaseRoles, Failure, TestDatabase};
 use serde_json::json;
 use wire::Code;
 
-use super::ROLES;
+use super::{ROLES, prepared};
 use crate::refusals::unmade;
 use crate::refused::parts;
 
@@ -14,7 +14,7 @@ use crate::refused::parts;
 /// Scenario: the making of the two roles fails with Postgres's code for a right that is not held, `42501`; then as `Busy`; then as `Lost`; then with another code.
 ///
 /// Expected behavior:
-/// - the first is `usage`, whose details name the database and the two roles, and whose fix is to have the server's administrator make them;
+/// - the first is `usage`, whose details name the database and the two roles, and whose fix is to have the server's administrator make whichever is missing;
 /// - the others are `busy`, `away` and `bug`.
 #[test]
 fn roles_that_could_not_be_made_are_refused_by_why() {
@@ -32,7 +32,7 @@ fn roles_that_could_not_be_made_are_refused_by_why() {
     assert_eq!(code, Code::Usage);
     assert_eq!(
         fix,
-        "Have the server's administrator make the two roles that the details name, then run `up` again."
+        "Have the server's administrator make whichever of the two roles that the details name is missing, then run `up` again."
     );
     assert_eq!(
         details,
@@ -42,4 +42,32 @@ fn roles_that_could_not_be_made_are_refused_by_why() {
         })
     );
     assert_eq!(others, [Code::Busy, Code::Away, Code::Bug]);
+}
+
+/// The two roles are made before the tables, whose migrations grant to them: where they cannot be made, no migration has run.
+///
+/// Scenario: the migrations' database role of an empty test database, which may make no role, prepares it for two roles that the server does not hold, whose names open with the database's own.
+///
+/// Expected behavior:
+/// - it is refused `usage`, whose details name the two roles, and not for a migration that found no such role;
+/// - the database holds no table.
+#[tokio::test]
+async fn the_roles_are_made_before_the_tables() {
+    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    let address = Address::read("postgresql://keeper@db.example/firstorder").unwrap();
+    let [callers, platform] = ["callers", "platform"].map(|key| format!("{}_{key}", test.name()));
+    let roles = DatabaseRoles {
+        callers: &callers,
+        platform: &platform,
+    };
+
+    let answer = prepared(test.database(), roles, &address, "up").await;
+    let tables = test.tables().await.unwrap();
+    test.remove().await.unwrap();
+
+    let refused = answer.err().unwrap();
+    let (code, message, _, details) = parts(&refused);
+    assert_eq!(code, Code::Usage, "{message}");
+    assert_eq!(details["roles"], json!([callers, platform]));
+    assert!(tables.is_empty(), "{tables:?}");
 }

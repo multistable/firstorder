@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create` and `org list` do, and each other's here. Its group (of commands) is read from its words.
+//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create`, `org list` and `up` do, and each other's here. Its group (of commands) is read from its words.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead};
