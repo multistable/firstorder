@@ -27,7 +27,7 @@ pub(crate) const CARD_CREATE: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::required("--title").withheld(),
+            Flag::valued("--title").withheld().required(),
             Flag::valued("--body").withheld(),
             Flag::valued("--board"),
             Flag::valued("--key"),

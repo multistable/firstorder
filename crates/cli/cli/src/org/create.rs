@@ -25,7 +25,7 @@ pub const ORG_CREATE: Command = Command {
     form: Form {
         places: Places::These(&[Place::written("id", ID)]),
         flags: &[
-            Flag::required("--admin").read_by(ADDRESS.reads),
+            Flag::valued("--admin").read_by(ADDRESS.reads).required(),
             Flag::valued("--database").withheld(),
         ],
         either: None,

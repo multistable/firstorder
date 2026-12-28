@@ -8,8 +8,7 @@ use std::os::unix::ffi::OsStringExt;
 use serde_json::{Value, json};
 
 use super::{
-    Choice, Chosen, Either, Flag, Form, Given, Need, Place, Places, Takes, Unread, Values, Written,
-    closest, reading,
+    Choice, Chosen, Either, Flag, Form, Given, Place, Places, Unread, Written, closest, reading,
 };
 use crate::testing::words;
 
@@ -30,14 +29,7 @@ const SOME_AND_ONE_NAME: Form = Form {
 /// A form that takes one word by place, `--yes`, which stands alone, and `--key` with its value.
 const ONE_AND_ALONE: Form = Form {
     places: Places::These(&[Place::any("card")]),
-    flags: &[
-        Flag {
-            name: "--yes",
-            takes: Takes::Nothing,
-            need: Need::Optional,
-        },
-        Flag::valued("--key"),
-    ],
+    flags: &[Flag::alone("--yes"), Flag::valued("--key")],
     either: None,
 };
 
@@ -59,7 +51,7 @@ const TARGET: Either = Either {
 const REQUIRED_AND_EITHER: Form = Form {
     places: Places::These(&[Place::any("card")]),
     flags: &[
-        Flag::required("--kind"),
+        Flag::valued("--kind").required(),
         Flag::valued("--card"),
         Flag::valued("--address"),
     ],
@@ -95,11 +87,7 @@ const SIZE: Choice = Choice { valid: sizes };
 /// A form that takes one size by place, and `--level`, whose value is a size.
 const SIZED: Form = Form {
     places: Places::These(&[Place::one_of("size", SIZE)]),
-    flags: &[Flag {
-        name: "--level",
-        takes: Takes::Value(Values::OneOf(SIZE)),
-        need: Need::Optional,
-    }],
+    flags: &[Flag::one_of("--level", SIZE)],
     either: None,
 };
 

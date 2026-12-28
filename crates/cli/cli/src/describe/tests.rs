@@ -138,7 +138,7 @@ fn a_choice_and_a_way_of_writing_are_told() {
     assert_eq!(read["places"][0]["written"], "owner/name#number");
 }
 
-/// A form of the tests' own, whose flags are held each in its own way: `--size` to a choice, `--pull` to a way of writing, `--title` to neither, and `--quiet`, which stands alone. No command of the list has a flag held to either of the first two.
+/// A form of the tests' own, whose flags are held each in its own way: `--size` to a choice, `--pull` to a way of writing, `--title` to neither, and `--quiet`, which stands alone. No one command of the list has a flag of each.
 const HELD: Form = Form {
     places: Places::These(&[]),
     flags: &[
@@ -154,11 +154,7 @@ const HELD: Form = Form {
             need: Need::Optional,
         },
         Flag::valued("--title"),
-        Flag {
-            name: "--quiet",
-            takes: Takes::Nothing,
-            need: Need::Optional,
-        },
+        Flag::alone("--quiet"),
     ],
     either: None,
 };

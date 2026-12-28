@@ -195,11 +195,20 @@ impl Flag {
         }
     }
 
-    /// Returns the flag `name`, which takes a value of any text, and which a line must give.
-    pub(crate) const fn required(name: &'static str) -> Self {
+    /// Returns the flag `name`, which stands alone, and which a line may leave out.
+    pub(crate) const fn alone(name: &'static str) -> Self {
+        Self {
+            name,
+            takes: Takes::Nothing,
+            need: Need::Optional,
+        }
+    }
+
+    /// Returns this flag as one that a line must give.
+    pub(crate) const fn required(self) -> Self {
         Self {
             need: Need::Required,
-            ..Self::valued(name)
+            ..self
         }
     }
 
