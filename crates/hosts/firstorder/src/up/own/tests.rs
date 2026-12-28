@@ -159,8 +159,8 @@ type Case = (NotStarted, Code, Value, &'static str);
 /// How the fix begins of a person whom no Postgres of the program's own can serve.
 const OWN: &str = "Name a database of your own, as `up --database <address>`";
 
-/// How the fix begins of a folder that the machine did not let be used.
-const USABLE: &str = "Make `/f` a folder that this user may read and write in";
+/// The fix of a folder that the machine did not let be used.
+const USABLE: &str = "Make `/f` a folder that this user may read and write in, with room left on its disk, and run `up` again; or name a database of your own, as `up --database <address>`.";
 
 /// Returns the details of a refusal for `reason` that is of the folder `/f`.
 fn within(reason: &str) -> Value {

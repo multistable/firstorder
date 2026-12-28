@@ -203,7 +203,7 @@ fn not_unpacked(why: &NotUnpacked) -> Box<Refused> {
 /// The refusal, which says `said`, of a folder that the machine did not let be read or written.
 fn unusable(said: &str, folder: &Path) -> Box<Refused> {
     let fix = format!(
-        "Make `{}` a folder that this user may read and write in, with room left on its disk, and run `up` again.",
+        "Make `{}` a folder that this user may read and write in, with room left on its disk, and run `up` again; {OR_NAME_ONE}.",
         folder.display()
     );
     down(said, "folder", &fix, Some(folder))
