@@ -2,7 +2,7 @@
 //! The supervisor of an attempt on a machine, which is the built program under another name: what it ends whatever the attempt's program does, what the launcher believes of the files that it leaves, and that its name is no command.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Error, Read as _, Write as _};
+use std::io::{self, BufRead as _, Error, Read as _, Write as _};
 use std::os::unix::fs::{OpenOptionsExt as _, symlink};
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
@@ -14,7 +14,7 @@ use std::time::Duration;
 use nix::fcntl::{FcntlArg, OFlag, fcntl};
 use nix::sys::signal::{Signal, killpg};
 use nix::sys::stat::Mode;
-use nix::unistd::{Pid, mkfifo};
+use nix::unistd::{Pid, getpgid, getsid, mkfifo};
 use runner::suite::{PoolUnderTest as _, attempt, claim};
 use runner::{Ending, Launcher as _, MachineLauncher, Process, Program, Standing, Waits};
 use wire::flow::ReturnedLoss;
@@ -61,6 +61,32 @@ fn a_program_that_replaces_its_output_does_not_outlive_its_removal() {
     assert_eq!(removal, Ok(()));
     // The supervisor holds the first output still as it exits, a moment after its last sign.
     pool.gone(attempt(1));
+}
+
+/// The supervisor stands outside the runner's session and outside the group that it ends.
+///
+/// Scenario: an attempt's program, one process, says its number and its supervisor's; the test asks the machine for the session and the group of each.
+///
+/// Expected behavior:
+/// - the supervisor leads a session, and both stand in it;
+/// - each leads a group of its own.
+#[test]
+fn a_supervisor_leads_a_session_and_its_program_a_group_in_it() {
+    let pool = OnThisMachine::staying("session");
+    let (program, mut numbers) = pool.lone(attempt(1));
+    let start = pool.starting(program).start(&claim(attempt(1)));
+    assert_eq!(start, Ok(()));
+    let mut line = String::new();
+    numbers.read_line(&mut line).unwrap();
+    let both: Vec<_> = line
+        .split_whitespace()
+        .map(|number| Pid::from_raw(number.parse().unwrap()))
+        .collect();
+
+    let of = [getsid, getpgid].map(|asked| [asked(Some(both[0])), asked(Some(both[1]))]);
+
+    let [program, supervisor] = [Ok(both[0]), Ok(both[1])];
+    assert_eq!(of, [[supervisor, supervisor], [program, supervisor]]);
 }
 
 /// A program that keeps the words full does not hold its supervisor once it ended.
