@@ -4,8 +4,9 @@
 use std::fmt::{self, Display, Formatter};
 use std::str::FromStr;
 
+use schemars::{JsonSchema, Schema};
 use serde::de::{Error, MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::access::Role;
 use crate::board::name;
@@ -13,11 +14,20 @@ use crate::sample::Sample;
 use crate::{Code, Refusal};
 
 /// A person's email address, by which the policy names them: something, one `@` and something, with no white space, and its case as it is written. It asks no dot of the place, so that `ada@localhost` is one.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
-pub struct Email(String);
+#[schemars(
+    description = "A person's email address, by which the policy names them.",
+    transform = Email::not_empty
+)]
+pub struct Email(#[schemars(length(min = 1))] String);
 
 impl Email {
+    /// Gives the address's schema its least length, 1, which a schema of the address as it is read takes from `String` without, since it is read through `try_from`. The schema says no more of the rule.
+    fn not_empty(schema: &mut Schema) {
+        schema.insert("minLength".to_owned(), 1.into());
+    }
+
     /// Returns the address `text`, for the samples.
     pub(crate) fn named(text: &str) -> Self {
         Self(text.to_owned())
