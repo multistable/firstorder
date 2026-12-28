@@ -11,7 +11,7 @@ use serde_json::Value;
 use wire::access::{Migrated, OrganisationId};
 use wire::{Code, Effect, Envelope, Level, Location, Problem, Problems, capital};
 
-use super::operate::{Asked, Granted, address};
+use super::operate::{Asked, Granted};
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
 use crate::database::answered;
@@ -134,11 +134,8 @@ fn organisation(at: &str, entry: Value) -> Result<Asked, Problem> {
     let id = id.parse().map_err(|refusal: wire::Refusal| {
         Problem::at(Location::value(&[at, "id"]), &refusal.to_string())
     })?;
-    let admin = address(&admin).ok_or_else(|| {
-        Problem::at(
-            Location::value(&[at, "admin"]),
-            "This is no email address, as `name@example.com`.",
-        )
+    let admin = admin.parse().map_err(|refusal: wire::Refusal| {
+        Problem::at(Location::value(&[at, "admin"]), &refusal.to_string())
     })?;
     Ok(Asked { id, admin })
 }

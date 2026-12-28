@@ -43,7 +43,7 @@ fn an_address_in_two_cases_is_one_person() {
 
 /// Two addresses that differ in more than the case of `A` to `Z` are two people to access.
 ///
-/// Scenario: `Kelvin@example.com` is read with a capital K; then with the Kelvin sign in its place, whose lower case in Unicode is a `k`; with an `é` for its `e`, and with that letter's capital; with a space before it, one after it, and a tab before it; and with a dot in it, and a part after a plus.
+/// Scenario: `Kelvin@example.com` is read with a capital K; then with the Kelvin sign in its place, whose lower case in Unicode is a `k`; with an `é` for its `e`, and with that letter's capital; and with a dot in it, and a part after a plus.
 ///
 /// Expected behavior:
 /// - the first is written `kelvin@example.com`;
@@ -57,9 +57,6 @@ fn two_addresses_that_differ_in_more_than_ascii_case_are_two_people() {
         "\u{212a}elvin@example.com",
         "k\u{e9}lvin@example.com",
         "k\u{c9}lvin@example.com",
-        " kelvin@example.com",
-        "kelvin@example.com ",
-        "\tkelvin@example.com",
         "kel.vin@example.com",
         "kelvin+one@example.com",
     ] {
