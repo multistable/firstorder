@@ -140,6 +140,7 @@ pub(crate) fn run_with(
     let streams = ["out", "err"].map(|stream| root.join(&log).with_extension(stream));
     let status = ended(&mut tool, &streams, limit, (program, &log));
     let [stdout, stderr] = streams.map(|stream| {
+        // The run's own file, which `ended` made, or failed and says so below.
         let bytes = fs::read(&stream).unwrap_or_default();
         let _ = fs::remove_file(stream);
         String::from_utf8_lossy(&bytes).into_owned()

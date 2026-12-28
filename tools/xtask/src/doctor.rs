@@ -9,6 +9,7 @@ use std::process::Command;
 
 use crate::UNJUDGED;
 use crate::asked::Doctor;
+use crate::checks::tree;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::pins::{self, FILE, FOLDER, INSTALL, Tool};
 use crate::tool::at_once;
@@ -41,6 +42,7 @@ pub(crate) fn run(asked: Doctor, out: &mut impl Write, err: &mut impl Write) -> 
         .map(|tool| format!("{} {}", tool.name, tool.version));
     let held = held.collect::<Vec<_>>().join(", ");
     // An image is pulled by the run that starts its container, so it is named here and never looked for.
+    // The file was read for the tools just above, and what is wrong with it was said there.
     let images = pins::images(&root).unwrap_or_default();
     let images = images
         .iter()
@@ -120,20 +122,27 @@ fn hooked(root: &Path) -> Result<(), Failure> {
         );
     };
     let hooks = Path::new(&folder).join("hooks");
-    let own = hooks.join("pre-push.local").exists();
-    let listed = fs::read_dir(&hooks).into_iter().flatten().flatten();
-    // Git runs a hook that is a file, or a link to one, and can be run: no folder, no dangling link and no other file.
-    let runs = |file: &fs::DirEntry| {
-        let data = fs::metadata(file.path());
-        data.is_ok_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0)
+    let there = |at: &Path| tree::there(at, &at.display().to_string());
+    let unread = |error: io::Error| tool::unreadable(&hooks.display().to_string(), &error);
+    let own = there(&hooks.join("pre-push.local"))?.is_some();
+    // A clone may have no such folder. One that cannot be read may hold a hook that git would no longer run.
+    let listed = match fs::read_dir(&hooks) {
+        Ok(listed) => listed.collect::<Result<_, _>>().map_err(unread)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(unread(error)),
     };
-    let mut others: Vec<String> = listed
-        .filter(runs)
-        .map(|file| file.file_name().to_string_lossy().into_owned())
-        .filter(|name| {
-            !name.ends_with(".sample") && name != "pre-push.local" && !(own && name == "pre-push")
-        })
-        .collect();
+    let mut others = Vec::new();
+    for file in listed {
+        let name = file.file_name().to_string_lossy().into_owned();
+        // Git runs a hook that is a file, or a link to one, and can be run: no folder, no dangling link and no other file.
+        let runs = there(&file.path())?
+            .is_some_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0);
+        let stays =
+            name.ends_with(".sample") || name == "pre-push.local" || (own && name == "pre-push");
+        if runs && !stays {
+            others.push(name);
+        }
+    }
     others.sort();
     if !others.is_empty() {
         let what = format!(
@@ -161,7 +170,7 @@ fn hooked(root: &Path) -> Result<(), Failure> {
     }
 }
 
-/// Returns each worktree of the clone that has no `HOOK`.
+/// Returns each worktree of the clone that has no `HOOK`. One whose folder cannot be read is among them: git, which runs the hook from there, could not read it either.
 fn hookless(root: &Path) -> Vec<String> {
     let listed = git(root, &["worktree", "list", "--porcelain"]).unwrap_or_default();
     let trees = listed.split("\n\n").filter(|tree| {

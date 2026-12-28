@@ -4,7 +4,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 
-use crate::tree::Tree;
+use crate::tree::{Tree, unread};
 
 mod unpacked;
 mod whole;
@@ -463,4 +463,27 @@ fn an_install_with_no_packages_to_put_asks_for_no_tool() {
         "{}",
         installed.err
     );
+}
+
+/// A folder of git's hooks that cannot be read stops the install, since it may hold a hook that git would no longer run.
+///
+/// Scenario: a repository of git's is installed while nobody may open its folder of hooks.
+///
+/// Expected behavior:
+/// - it exits 2, prints nothing, and says in one line that the folder cannot be read; and git is pointed at no other.
+#[test]
+fn hooks_that_cannot_be_read_are_not_switched_off() {
+    let tree = Tree::new("hooks-unread", "");
+    tree.run("git init --quiet");
+    tree.write("tools/hooks/pre-push", "");
+    let hooks = ".git/hooks";
+    tree.run(&format!("mkdir -p {hooks}"));
+    let root = tree.run("pwd -P").out;
+
+    let said = tree.closed(hooks, || tree.xtask("doctor --install"));
+
+    let folder = format!("{}/{hooks}", root.trim());
+    assert_eq!(said.whole(), unread(&folder));
+    let set = tree.run("git config --get core.hooksPath");
+    assert_eq!((set.exit, set.out.as_str()), (Some(1), ""));
 }
