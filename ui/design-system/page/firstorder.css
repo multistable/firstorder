@@ -2289,6 +2289,7 @@ h3,
 .k-two {
   display: inline-flex;
   align-self: flex-start;
+  min-width: 0;
   border: var(--line-regular) solid var(--ink);
   border-radius: var(--radius-control);
 }

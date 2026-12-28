@@ -1110,7 +1110,7 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-chooser-option[aria-selected='true'] > span { font-weight: 700; }
 
 /* a control of two: its pressed side filled in ink, with a tick; the other open */
-.k-two { display: inline-flex; align-self: flex-start; border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); }
+.k-two { display: inline-flex; align-self: flex-start; min-width: 0; border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); }
 .k-two-side { display: inline-flex; align-items: center; gap: var(--space-4); min-width: var(--target-min); height: var(--control-small);
   padding: 0 var(--space-12); font-family: var(--font-text); font-weight: 700; color: var(--ink); background: var(--surface); border: 0; cursor: pointer; }
 .k-two-side + .k-two-side { border-left: var(--line-regular) solid var(--ink); }
