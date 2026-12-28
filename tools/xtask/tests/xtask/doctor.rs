@@ -230,6 +230,65 @@ fn an_address_is_of_its_version() {
     );
 }
 
+/// A row's version is never empty, though every address holds the empty text.
+///
+/// Scenario: the version of the row is empty, and its address is of 1.2.3.
+///
+/// Expected behavior:
+/// - `verify` and `doctor` exit 2, and name the address.
+#[test]
+fn an_empty_version_is_of_no_address() {
+    let tree = pinned("pinned-empty");
+    let row = tree.read("tools/xtask/tools.toml");
+    let empty = row.replace("version = \"1.2.3\"", "version = \"\"");
+    tree.write("tools/xtask/tools.toml", &empty);
+    for line in ["verify", "doctor"] {
+        let said = tree.xtask(line);
+
+        assert_eq!(said.exit, Some(2), "{line}: {}", said.err);
+        let why = "pinned-1.2.3.tar.gz` is not of the version.";
+        assert!(said.err.contains(why), "{}", said.err);
+    }
+}
+
+/// A row's version is refused where its address holds only another version, of which it is a part.
+///
+/// Scenario: the address stays at 1.2.3 and the row's version is each of four parts of it, beside a digit, or beside a dot and a digit; then the version stays at 1.2.3, and the address is of 11.2.3, of 1.2.31, of 4.1.2.3 and of 1.2.3.4; then the address holds 1.2.3 in 1.2.31, and whole after it.
+///
+/// Expected behavior:
+/// - for each but the last, `verify` and `doctor` exit 2, and name the address and the version;
+/// - for the last, the row passes, and `doctor` says only that the tool is not installed.
+#[test]
+fn a_part_of_a_version_is_not_the_version() {
+    let tree = pinned("pinned-part");
+    let row = tree.read("tools/xtask/tools.toml");
+    let parts = ["1.2", "1.2.", "2.3", ".2.3"].map(|version| ("1.2.3", version));
+    let others = ["11.2.3", "1.2.31", "4.1.2.3", "1.2.3.4"].map(|address| (address, "1.2.3"));
+    for (address, version) in parts.into_iter().chain(others) {
+        let of = row
+            .replace("pinned-1.2.3.tar.gz", &format!("pinned-{address}.tar.gz"))
+            .replace("version = \"1.2.3\"", &format!("version = \"{version}\""));
+        tree.write("tools/xtask/tools.toml", &of);
+        for line in ["verify", "doctor"] {
+            let said = tree.xtask(line);
+            assert_eq!(said.exit, Some(2), "{line}: {address}, {version}");
+            let why = format!("pinned-{address}.tar.gz` is not of the version {version}");
+            assert!(said.err.contains(&why), "{}", said.err);
+        }
+    }
+    let whole = row.replace("pinned-1.2.3.tar.gz", "1.2.31/pinned-1.2.3.tar.gz");
+    tree.write("tools/xtask/tools.toml", &whole);
+
+    let passed = tree.xtask("doctor");
+
+    assert_eq!(passed.exit, Some(1), "{}", passed.err);
+    assert!(
+        passed.out.contains("does not hold `pinned` 1.2.3"),
+        "{}",
+        passed.out
+    );
+}
+
 /// The rows of one tool share one version.
 ///
 /// Scenario: a second row of the tool, for another machine, pins another version.
@@ -319,6 +378,29 @@ fn an_image_is_pinned_by_its_digest() {
         )
     );
     assert_eq!(tree.run("test -e docker.log").exit, Some(1));
+}
+
+/// An image's row gives a version.
+///
+/// Scenario: beside the tool, `tools.toml` pins an image whose version is empty, by a reference whose tag is empty too, and by a digest of its index.
+///
+/// Expected behavior:
+/// - `verify` and `doctor` exit 2, and name the reference whose tag is not a version.
+#[test]
+fn an_image_with_no_version_is_refused() {
+    let tree = pinned("pinned-image-unversioned");
+    let tool = tree.read("tools/xtask/tools.toml");
+    let reference = format!("example.org/postgres:@sha256:{}", "a".repeat(64));
+    let row =
+        format!("[[image]]\nname = \"postgres\"\nversion = \"\"\nreference = \"{reference}\"\n");
+    tree.write("tools/xtask/tools.toml", &format!("{tool}\n{row}"));
+    for line in ["verify", "doctor"] {
+        let said = tree.xtask(line);
+
+        assert_eq!(said.exit, Some(2), "{line}: {}", said.err);
+        let why = format!("the tag of the image `postgres`, in `{reference}`, is not its version");
+        assert!(said.err.contains(&why), "{}", said.err);
+    }
 }
 
 /// The install puts each member's packages in place, by the member's check `install`, so that a test that installs offline finds them.
