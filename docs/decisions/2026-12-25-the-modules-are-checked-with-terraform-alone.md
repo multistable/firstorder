@@ -14,7 +14,7 @@ Status: accepted
 - **The door checks the modules with Terraform alone,** pinned in [`tools/xtask/tools.toml`](../../tools/xtask/tools.toml) by its version, by the hash of each release's archive, and by the hash of the program in it.
 - **The door fetches HashiCorp's own program.** Every contributor's set-up, `cargo xtask doctor --install`, fetches it from its maker's releases, and this repository holds none of it.
 - **That use is within the licence's grant.** The program is run to check this repository's own modules, which is no offering of it to anyone.
-- **A contributor whose rules allow only open-source tools cannot run the member `terraform`,** nor `doctor --install`, which installs every pinned tool. The other members do not need it.
+- **A contributor whose rules allow only open-source tools cannot run the member `terraform`,** nor `doctor --install`, which installs every pinned tool. Of the other members, `ui` alone needs a tool that is not open source: [its browser](2026-12-28-the-design-systems-pages-are-drawn-in-chrome-for-testing.md).
 - **The modules are written in the language that Terraform and OpenTofu both read.** A module uses nothing that one of the two reads and the other does not.
 - **OpenTofu is not checked yet.** A report from one of its users that a module does not work with it is a fault, and it is mended. OpenTofu becomes a second check of the member when a user asks for one.
 
