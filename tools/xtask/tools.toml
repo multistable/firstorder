@@ -294,12 +294,15 @@ program_sha256 = "8f33a3e34dd83cd4bf43646f2e8492d4d5bb8941036a9ae517b611e56004e7
 
 # Of 25 August 2026, as the files of its archive say. A browser that opens no window, to
 # draw a page and measure it. It reads the files beside it, so its folder is installed whole.
+# It is Google's: the file `ABOUT` of its archive names it Google Chrome, reserves all rights
+# to Google, and points at Google's terms of service, which are not an open-source licence.
+# Each checkout fetches the program, and this repository holds none of it.
 [[tool]]
 name = "chrome-headless-shell"
 member = "ui"
 version = "153.0.8010.12"
 machine = "macos-aarch64"
-url = "https://cdn.playwright.dev/builds/cft/153.0.8010.12/mac-arm64/chrome-headless-shell-mac-arm64.zip"
+url = "https://storage.googleapis.com/chrome-for-testing-public/153.0.8010.12/mac-arm64/chrome-headless-shell-mac-arm64.zip"
 sha256 = "89d80a6d26ccd0ccfd51e22d9e1297283862af2b0cd91dce07459b35ca0059f2"
 program = "chrome-headless-shell-mac-arm64/chrome-headless-shell"
 program_sha256 = "a0bfe7b4da4787b66058477d696cd1d09065d25f06a548947722b9af77ee8282"
@@ -310,7 +313,7 @@ name = "chrome-headless-shell"
 member = "ui"
 version = "153.0.8010.12"
 machine = "linux-x86_64"
-url = "https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip"
+url = "https://storage.googleapis.com/chrome-for-testing-public/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip"
 sha256 = "a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d"
 program = "chrome-headless-shell-linux64/chrome-headless-shell"
 program_sha256 = "ded93a9c9a53a1ae040f08124badcca95c938e9d5015ff340c3b5538c41bf39e"
