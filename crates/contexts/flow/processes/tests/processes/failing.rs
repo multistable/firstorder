@@ -93,7 +93,7 @@ async fn a_failure_that_is_not_kept_stops_no_other_card() {
 /// Scenario: an engine holding lease 1 loops for two beats, with cards 1, 2 and 3 due in each; the advance of card 2 passes it over.
 ///
 /// Expected behavior:
-/// - in each beat the engine advances the three cards, in order, and is asked to keep no failure;
+/// - in each beat the engine advances the three cards, in order, and is asked to keep no failure; the loop then gives the lease back;
 /// - the loop tells that card 2 of `acme` was passed over, twice, once a beat, and nothing more.
 #[tokio::test]
 async fn a_card_passed_over_keeps_no_failure_and_is_told_each_time() {
@@ -108,9 +108,10 @@ async fn a_card_passed_over_keeps_no_failure_and_is_told_each_time() {
     let number = lease(1).number;
     let advances = due.map(|card| Call::Advance(number, card));
     let calls = engine.calls();
-    assert_eq!(calls.len(), 14, "{calls:?}");
+    assert_eq!(calls.len(), 15, "{calls:?}");
     assert_eq!(calls[4..7], advances);
-    assert_eq!(calls[11..], advances);
+    assert_eq!(calls[11..14], advances);
+    assert_eq!(calls[14], Call::GiveBack(number));
     let passed = Told::PassedOver {
         organisation: acme(),
         card: card(2),

@@ -62,6 +62,8 @@ struct Script {
     holds: Mutex<VecDeque<Option<Lease>>>,
     /// What each `renew` answers, or the lease that it is asked for where none is scripted.
     renewing: Option<Result<Option<Lease>, Failure>>,
+    /// What each `give_back` answers.
+    giving_back: Result<(), Failure>,
     /// How long the advance of a card takes, by the runtime's paused clock; a card not here takes no time.
     taking: BTreeMap<CardId, Duration>,
     /// The organisations that have work, each with the cards that its `due` answers, as many as it is asked for at most.
@@ -102,6 +104,7 @@ impl StandIn {
         let script = Script {
             holds: Mutex::new(holds.iter().copied().collect()),
             renewing: None,
+            giving_back: Ok(()),
             taking: BTreeMap::new(),
             due: BTreeMap::from([(acme(), due.to_vec())]),
             shut: None,
@@ -164,6 +167,11 @@ impl StandIn {
     /// Returns the stand-in whose every renewal of a lease answers `renewed`.
     pub(crate) fn renewing(self, renewed: Result<Option<Lease>, Failure>) -> Self {
         self.scripted(|script| script.renewing = Some(renewed))
+    }
+
+    /// Returns the stand-in whose every give-back of a lease fails with `failure`.
+    pub(crate) fn not_giving_back(self, failure: Failure) -> Self {
+        self.scripted(|script| script.giving_back = Err(failure))
     }
 
     /// Returns the stand-in whose advance of `card` takes `seconds`, by which it moves the runtime's paused clock.
@@ -337,6 +345,11 @@ impl Engine for StandIn {
         self.script.called(None, Call::Renew(lease));
         let renewed = self.script.renewing.clone();
         ready(renewed.unwrap_or_else(|| Ok(Some(values::lease(lease.get().get())))))
+    }
+
+    fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send {
+        self.script.called(None, Call::GiveBack(lease));
+        ready(self.script.giving_back.clone())
     }
 
     fn organisations_with_work(
