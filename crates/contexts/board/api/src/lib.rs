@@ -133,7 +133,7 @@ fn filter(method: wire::endpoints::Method) -> MethodFilter {
 ///
 /// # Errors
 ///
-/// `not_signed_in` where `headers` show no token of ours, or one that is not kept; `no_organisation` where it is a token of ours and `org` is not its organisation's id; `token_ended` where it has ended; `busy` or `bug` where access's store failed.
+/// `not_signed_in` where `headers` show no token of ours, one that is not kept, or one of an organisation that was removed, live or ended; `no_organisation` where it is a token of ours and `org` is not its organisation's id; `token_ended` where any other has ended; `busy` or `bug` where access's store failed.
 async fn entered<S: Store, A: access::Store>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
     org: &str,
