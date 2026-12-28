@@ -13,7 +13,7 @@ use crate::open::Grows;
 pub enum Class {
     /// What was named does not exist.
     NotFound,
-    /// What was asked does not fit what stands now: a card as it stands, a key already given, or an address that another program holds.
+    /// What was asked does not fit what stands now: a card as it stands, a key already given, an address that another program holds, or a first token's file that a making whose answer was lost left.
     Conflict,
     /// The caller may not ask this.
     Forbidden,
