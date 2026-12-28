@@ -192,7 +192,11 @@ fn what_both_charts_have_is_one_text() {
         Vec::<String>::new(),
         "in `charts/firstorder-pool/`"
     );
-    assert_eq!(found, Vec::<String>::new());
+    assert_eq!(
+        found,
+        Vec::<String>::new(),
+        "`charts/firstorder/` is the source of what both have, and `charts/firstorder-pool/` holds its copy"
+    );
 }
 
 /// The helpers of a small chart, whose prefix is `a`.
