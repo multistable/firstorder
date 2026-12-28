@@ -4,8 +4,8 @@
 use access_infrastructure::testing::Empty;
 use access_ports::suite::Stores;
 use firstorder_access_application::{
-    Bearer, Failure, NoBearer, Store, Token, TokenType, bearer, first_token, no_organisation,
-    token_at,
+    Bearer, Failure, NoBearer, Store, Token, TokenType, When, bearer, first_token, no_organisation,
+    owners, token_at,
 };
 use wire::board::ActorId;
 use wire::policy::People;
@@ -47,16 +47,16 @@ fn summed(token: &Token) -> String {
 async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store_of(&ours());
-    let people = People::samples().remove(0);
+    let owners = owners(&People::samples().remove(0));
     let actor = ActorId::numbered(1);
     let (ended, kept, stranger) = (token(6), token(7), token(8));
     let unit = empty.begin_at(&ours(), LONG_AGO).await.unwrap();
-    let (unit, _) = first_token(&store, unit, &people, actor, &ended)
+    let (unit, _) = first_token(&store, unit, &owners, When::NoneIsLive, actor, &ended)
         .await
         .unwrap();
     empty.finish(unit).await;
     let unit = empty.begin_now(&ours()).await.unwrap();
-    let (unit, _) = first_token(&store, unit, &people, actor, &kept)
+    let (unit, _) = first_token(&store, unit, &owners, When::NoneIsLive, actor, &kept)
         .await
         .unwrap();
     empty.finish(unit).await;
