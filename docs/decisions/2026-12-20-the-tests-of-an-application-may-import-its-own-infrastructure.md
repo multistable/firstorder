@@ -7,7 +7,7 @@ Status: accepted
 - **What the map says of the two layers.** In [`crates/map.toml`](../../crates/map.toml), an `application` holds the use cases, which talk to ports, and it may import `ports`, `domain`, `mechanisms` and `wire`. It may not import `infrastructure`, so no use case can name an adapter.
 - **What the check reads.** MAP-001 reads every dependency that a manifest names by a path, for the crate's tests as for its code: [`the-map.md`](../../.agents/skills/architecture/references/the-map.md). So a test of an `application` could import no adapter either.
 - **What a use case promises.** The board's store is a port that writes in one unit of the store at a time: [`crates/contexts/board/ports/src/store.rs`](../../crates/contexts/board/ports/src/store.rs). What a use case does with that unit, and what is kept when a write fails inside it, shows only against a store that keeps units.
-- **What exists.** No `application` exists yet. The board's is the first, and it arrives with the first adapter of that port.
+- **What existed.** On the day of this record, no context had an `application`: the board's was to be the first, and to arrive with the first adapter of that port. [`crates/contexts/`](../../crates/contexts/) shows which contexts have one.
 
 ## Decision
 
