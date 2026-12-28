@@ -5,7 +5,7 @@ use access_ports::suite::{self, Stores, actor, at, at_board, members};
 use access_ports::{Failure, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{PostgresStore, bound};
-use pg::{Database, Failure as Postgres, TestDatabase};
+use pg::{Bound, Failure as Postgres, TestDatabase};
 use sqlx::AssertSqlSafe;
 use wire::access::GrantId;
 
@@ -238,8 +238,8 @@ async fn given_and_revoked(empty: &Empty, organisation: &str) {
     empty.finish(unit).await;
 }
 
-/// Returns the code with which `database` refuses `statement`, a test's own, or none where it runs it.
-async fn refused(database: &Database, statement: &str) -> Option<String> {
+/// Returns the code with which `database` refuses `statement`, a test's own, in a transaction bound to its organisation, or none where it runs it.
+async fn refused(database: &Bound, statement: &str) -> Option<String> {
     let mut asking = database.begin().await.unwrap();
     let error = sqlx::query(AssertSqlSafe(statement.to_owned()))
         .execute(asking.connection())
@@ -380,7 +380,7 @@ async fn the_platforms_database_role_reads_the_live_grants() {
 
 /// Neither of access's database roles changes a grant or a revocation, and the platform's keeps none.
 ///
-/// Scenario: on an empty database of access's shape, the callers' database role updates and deletes the grants, then the revocations; the platform's does each too, and keeps a row in each from none.
+/// Scenario: on an empty database of access's shape, in transactions bound to `acme`, the callers' database role updates and deletes the grants, then the revocations; the platform's does each too, and keeps in each table a row of `acme` alone, which the row rule lets by, so that only a right not held refuses it with this code: with the right, the row's other columns, left out, would.
 ///
 /// Expected behavior:
 /// - each of the ten is refused, as a right not held, `42501`.
@@ -395,14 +395,16 @@ async fn no_database_role_changes_a_grant_and_the_platforms_keeps_none() {
         "DELETE FROM revocations",
     ];
     let kept = [
-        "INSERT INTO grants DEFAULT VALUES",
-        "INSERT INTO revocations DEFAULT VALUES",
+        "INSERT INTO grants (org) VALUES ('acme')",
+        "INSERT INTO revocations (org) VALUES ('acme')",
     ];
+    let callers = bound(empty.as_role(DatabaseRole::Callers), &id("acme"));
     for statement in changes {
-        met.push(refused(&empty.as_role(DatabaseRole::Callers), statement).await);
+        met.push(refused(&callers, statement).await);
     }
+    let platform = bound(empty.as_role(DatabaseRole::Platform), &id("acme"));
     for statement in changes.into_iter().chain(kept) {
-        met.push(refused(&empty.as_role(DatabaseRole::Platform), statement).await);
+        met.push(refused(&platform, statement).await);
     }
     empty.remove().await.unwrap();
 
