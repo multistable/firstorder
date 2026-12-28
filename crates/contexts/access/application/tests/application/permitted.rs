@@ -10,7 +10,7 @@ use firstorder_access_application::{
     Asker, Board, Card, DefaultRole, Failure, Missing, Refused, Relation, Resource, Step, Target,
     permitted,
 };
-use wire::access::{Caller, GrantId, Kind, OrganisationId, Permission, Role, Turn};
+use wire::access::{Caller, Connector, GrantId, Kind, OrganisationId, Permission, Role, Turn};
 use wire::board::{ActorId, CardId};
 
 use crate::given::{actor, organisation, ours};
@@ -33,7 +33,7 @@ fn on(target: Target) -> Resource {
 }
 
 /// Returns the card 1 on `factory`, which the person numbered `reporter` reported.
-fn reported_by(reporter: u8) -> Resource {
+pub(crate) fn reported_by(reporter: u8) -> Resource {
     on(Target::Card(Card {
         board: factory(),
         id: CardId::numbered(1),
@@ -42,7 +42,7 @@ fn reported_by(reporter: u8) -> Resource {
 }
 
 /// Returns `caller` of `organisation`, citing nobody, where the policy lists the people of `listed`.
-fn asker<'a>(
+pub(crate) fn asker<'a>(
     organisation: &'a OrganisationId,
     caller: &'a Caller,
     listed: &'a BTreeMap<ActorId, Role>,
@@ -57,7 +57,7 @@ fn asker<'a>(
 }
 
 /// Asks, in a unit of its own that writes nothing, whether `asker` may do every one of `permissions` on `resource`.
-async fn judged(
+pub(crate) async fn judged(
     empty: &Empty,
     asker: &Asker<'_>,
     permissions: &[Permission],
@@ -233,4 +233,111 @@ async fn a_turn_is_judged_on_its_kind_and_on_the_person_whom_it_cites() {
         ]
     );
     assert!(matches!(misused, Err(Failure::Misused(_))), "{misused:?}");
+}
+
+/// A person whose command cites another's words is judged on their own grants, whoever they cite, since a turn alone is judged as the person whom it cites.
+///
+/// Scenario: the policy lists one person as a reporter and another as an engineer; at the page, each asks to accept a card that they see, citing the other.
+///
+/// Expected behavior:
+/// - the reporter who cites the engineer is refused at the step `given`;
+/// - the engineer who cites the reporter is permitted.
+#[tokio::test]
+async fn a_person_who_cites_is_judged_on_their_own_grants() {
+    let empty = people().await;
+    let listed = BTreeMap::from([
+        (actor(NOBODY), Role::Reporter),
+        (actor(ENGINEER), Role::Engineer),
+    ]);
+    let (acme, card) = (ours(), reported_by(ADMIN));
+    let mut steps = Vec::new();
+    for (asks, cites) in [(NOBODY, ENGINEER), (ENGINEER, NOBODY)] {
+        let caller = person(asks);
+        let asker = Asker {
+            cites: Some(actor(cites)),
+            ..asker(&acme, &caller, &listed)
+        };
+        let answer = judged(&empty, &asker, &[Permission::CardAccept], &card).await;
+        steps.push(answer.unwrap().err().map(|refused| refused.step));
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(steps, [Some(Step::Given), None]);
+}
+
+/// A person for whom a connector acts is judged on the grants that they hold.
+///
+/// Scenario: a connector asks to edit a card at `factory`: for `factory`'s engineer, whom the policy does not list; and for a person whom it lists as a reporter, and who holds no grant.
+///
+/// Expected behavior:
+/// - the engineer's edit is permitted, by their grant;
+/// - the reporter's is refused at the step `given`.
+#[tokio::test]
+async fn a_connectors_person_is_judged_on_their_own_grants() {
+    let empty = people().await;
+    let listed = BTreeMap::from([(actor(NOBODY), Role::Reporter)]);
+    let (acme, card) = (ours(), reported_by(ADMIN));
+    let mut steps = Vec::new();
+    for whom in [ENGINEER, NOBODY] {
+        let caller = Caller::Connector {
+            connector: Connector::Slack,
+            actor: actor(whom),
+            role: Role::Guest,
+        };
+        let asker = asker(&acme, &caller, &listed);
+        let answer = judged(&empty, &asker, &[Permission::CardEdit], &card).await;
+        steps.push(answer.unwrap().err().map(|refused| refused.step));
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(steps, [None, Some(Step::Given)]);
+}
+
+/// A grant that a unit has revoked counts for a command that reads it before that unit ends, since no read waits for the grants' lock.
+///
+/// Scenario: a unit revokes the grant of `factory`'s engineer, whom the policy does not list, and is not finished; they ask, in another unit, to edit a card at `factory`; the first unit is kept; and they ask again.
+///
+/// Expected behavior:
+/// - the first edit is permitted;
+/// - the second is refused at the step `organisation`, since the card is hidden from whoever holds no more than a guest's grant.
+#[tokio::test]
+async fn a_grant_revoked_by_a_unit_that_has_not_ended_still_counts() {
+    let empty = people().await;
+    let (acme, engineer, unlisted) = (ours(), person(ENGINEER), BTreeMap::new());
+    let asker = asker(&acme, &engineer, &unlisted);
+    let (edit, card) = ([Permission::CardEdit], reported_by(ADMIN));
+    let store = empty.store_of(&ours());
+
+    let unit = empty.begin_now(&ours()).await.unwrap();
+    let unit = store.lock_grants(unit).await.unwrap();
+    let revoking = store
+        .revoke_grant(unit, GrantId::numbered(3), actor(ADMIN))
+        .await
+        .unwrap();
+    let before = judged(&empty, &asker, &edit, &card).await;
+    empty.finish(revoking).await;
+    let after = judged(&empty, &asker, &edit, &card).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(before, Ok(Ok(())));
+    let step = after.unwrap().err().map(|refused| refused.step);
+    assert_eq!(step, Some(Step::Organisation));
+}
+
+/// To ask for no permission is misused, and permits nothing, whoever asks.
+///
+/// Scenario: the administrator, whom every permission is given, asks for none of them on a card.
+///
+/// Expected behavior:
+/// - the call fails as `Misused`, in the place of an answer.
+#[tokio::test]
+async fn to_ask_for_no_permission_is_misused() {
+    let empty = people().await;
+    let (acme, admin, unlisted) = (ours(), person(ADMIN), BTreeMap::new());
+
+    let asker = asker(&acme, &admin, &unlisted);
+    let answer = judged(&empty, &asker, &[], &reported_by(ADMIN)).await;
+    empty.remove().await.unwrap();
+
+    assert!(matches!(answer, Err(Failure::Misused(_))), "{answer:?}");
 }

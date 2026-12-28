@@ -462,3 +462,31 @@ fn whoever_an_ask_is_put_to_answers_it_and_does_nothing_else_there() {
     let answer = check(&nobody, Permission::CardAnswer, &asked);
     assert_eq!(refused(&answer), hidden);
 }
+
+/// A project's engineer signs its milestone, though the card is hidden from them, and does nothing else there.
+///
+/// Scenario: a person granted `guest` at the closed board `main`, the engineer of a card that another person reported, asks each permission on the card.
+///
+/// Expected behavior:
+/// - `plan.sign` is permitted, by the engineer's relation;
+/// - every other permission is refused at Organisation, as on a card that is not there.
+#[test]
+fn a_projects_engineer_signs_on_a_card_hidden_from_them_and_does_nothing_else_there() {
+    let relations = vec![
+        (actor(2), Relation::Engineer),
+        (actor(3), Relation::Reporter),
+    ];
+    let project = card(closed("main"), relations);
+    let guest = asking(person(2), vec![at_board(DefaultRole::Guest, "main")]);
+
+    for permission in Permission::ALL {
+        let judged = check(&guest, *permission, &project);
+        if *permission == Permission::PlanSign {
+            let by = Allowed::Relation(Relation::Engineer);
+            assert_eq!(judged.unwrap().allowed(), &by);
+        } else {
+            let hidden = Some((Step::Organisation, Missing::Resource));
+            assert_eq!(refused(&judged), hidden, "{permission:?}");
+        }
+    }
+}

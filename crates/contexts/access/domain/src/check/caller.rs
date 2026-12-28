@@ -9,7 +9,7 @@ use wire::board::{ActorId, BoardId};
 
 use crate::DefaultRole;
 
-/// A role given at a place. A guest's is given at the board of the desk where a connector admitted them, by a grant that no row holds.
+/// A role given at a place. Two sorts are held by no row: a guest's at the board of the desk where a connector admitted them; and, at the organisation, the one that the policy's people file implies for each person, a guest's for whoever it does not list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
     /// The role given.
