@@ -28,7 +28,7 @@ pub(crate) const CARD_LINK: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag::required("--kind"),
+            Flag::valued("--kind").required(),
             Flag::valued("--card").read_by(|word| word.parse::<CardId>().is_ok()),
             Flag::valued("--address"),
             EXPECTED,

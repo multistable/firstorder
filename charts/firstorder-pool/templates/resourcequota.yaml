@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# What the sessions' namespace holds at once, at the most. The processor and the memory are each
+# held twice, as what the pods ask for and as their limits, so that the cluster refuses a pod that
+# gives no limit of either.
+{{- $sessions := dict "root" . "part" "sessions" }}
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ include "firstorder-pool.name" $sessions }}
+  namespace: {{ include "firstorder-pool.sessions.namespace" . | quote }}
+  labels:
+    {{- include "firstorder-pool.labels" $sessions | nindent 4 }}
+spec:
+  hard:
+    {{- with .Values.sessions.quota }}
+    # Every Job that is there, one that ended among them, until it is removed.
+    count/jobs.batch: {{ .jobs | quote }}
+    # Every pod that has not ended.
+    pods: {{ .pods | quote }}
+    requests.cpu: {{ .cpu | quote }}
+    limits.cpu: {{ .cpu | quote }}
+    requests.memory: {{ .memory | quote }}
+    limits.memory: {{ .memory | quote }}
+    {{- end }}

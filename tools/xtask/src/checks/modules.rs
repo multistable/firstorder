@@ -3,7 +3,7 @@
 //!
 //! A module is a folder below `terraform/` that holds a file `<name>.tf`, as git lists it. Its tests are the files `<name>.tftest.hcl` in its folder and in its `tests/`. Terraform reads each kind in JSON too, as `<name>.tf.json` and `<name>.tftest.json`, which the rules of ours do not read: so a file of such a name is refused, wherever it stands (TF-005).
 //!
-//! Terraform and tflint run over a copy, in a folder of this run's own, of the files that git lists below `terraform/`, each at its own path ([`Over`]): so a file that git ignores, as a person's own values of a module's variables, changes no verdict, and what Terraform installs for a module lands in no other's folder. They run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting and no plugin of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Every proxy that they are told of leads nowhere ([`NOWHERE`]), so that an address which the rules of ours passed over is not reached. Each module is initialised with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. A module that a rule of `rules` refuses for what it calls, for a state that it reads, for a run that applies, for a file in JSON or for its lock is neither validated nor tested, since its initialising would reach outside, or its test would make something: that rule's finding is its finding.
+//! Terraform and tflint run over a copy, in a folder of this run's own, of the files that git lists below `terraform/`, each at its own path ([`Over`]): so a file that git ignores, as a person's own values of a module's variables, changes no verdict, and what Terraform installs for a module lands in no other's folder. They run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting and no plugin of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Every proxy that they are told of leads nowhere ([`NOWHERE`]), so that an address which the rules of ours passed over is not reached. Each module is initialised with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. Nothing fills that folder yet, so `terraform init` refuses a module that requires any but Terraform's own, whatever its lock holds. A module that a rule of `rules` refuses for what it calls, for a state that it reads, for a run that applies, for a file in JSON or for its lock is neither validated nor tested, since its initialising would reach outside, or its test would make something: that rule's finding is its finding.
 
 mod rules;
 mod source;
@@ -19,7 +19,7 @@ use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
 use crate::reports::{self, Told, terraform, tflint};
-use crate::tool::Scratch;
+use crate::tool::{Scratch, unheld};
 
 /// The folder of the modules, from the root.
 const TERRAFORM: &str = "terraform";
@@ -165,16 +165,19 @@ impl Sealed {
     /// Returns Terraform and tflint, to run with the pinned tools over copies of `files`.
     fn new(root: &Path, files: &[String]) -> Result<Self, Failure> {
         let path = pins::path(root, &[TERRAFORM])?;
-        let own = Scratch::new(root, "terraform").map_err(|error| unwritten(&error))?;
+        let uncopied = |error: std::io::Error| {
+            unheld(&format!("a copy of the files of `{TERRAFORM}/`"), &error)
+        };
+        let own = Scratch::new(root, "terraform").map_err(uncopied)?;
         for over in [Over::Whole, Over::Unlocked] {
             for file in files.iter().filter(|file| over.holds(file)) {
                 let to = own.path().join(over.folder()).join(file);
                 let made = to.parent().map_or(Ok(()), fs::create_dir_all);
                 made.and_then(|()| fs::copy(root.join(file), &to))
-                    .map_err(|error| unwritten(&error))?;
+                    .map_err(uncopied)?;
             }
         }
-        fs::create_dir(own.path().join(PLUGINS)).map_err(|error| unwritten(&error))?;
+        fs::create_dir(own.path().join(PLUGINS)).map_err(uncopied)?;
         Ok(Self { own, path })
     }
 
@@ -208,13 +211,6 @@ impl Sealed {
             .collect();
         self.run(over, ("terraform", &words))
     }
-}
-
-/// Returns the failure of a run whose own folder cannot be written.
-fn unwritten(error: &std::io::Error) -> Failure {
-    let what = format!("the files of `{TERRAFORM}/` cannot be copied into `target/xtask`: {error}");
-    let fix = "make `target/xtask` a folder that can be written to";
-    Failure::new("xtask", &what, fix)
 }
 
 /// Returns a finding for each file of `terraform/` that `terraform fmt` would lay out otherwise.

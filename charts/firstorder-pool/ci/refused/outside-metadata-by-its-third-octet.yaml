@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A range of the link's, which holds the node's metadata address by the first bits of its third octet.
+# Helm says: at '/sessions/outside/0': missing property 'except'
+sessions:
+  outside:
+    - cidr: 169.254.160.0/19
