@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `migrate`, `org create` and `org list` work on a database with: the migrations of each context, the one act that makes an organisation whole, and access's list of the organisations. Each opens the database as the database role that its address names, the migrations', which owns the tables and which no row rule binds.
+//! What `migrate`, `org create` and `org list` work on a database with: the migrations of each context, the one act that makes an organisation whole, with the policy files and the first token that `org create` may be given, and access's list of the organisations. Each opens the database as the database role that its address names, the migrations', which owns the tables and which no row rule binds.
+
+use std::path::Path;
 
 use access_application::{Founders, NewOrganisation};
-use board_application::{MadeWhole, Making};
-use cli::{Asked, Granted, MIGRATE, ORG_CREATE, ORG_LIST, Operate, Refused};
-use flow_application::Failure;
-use pg::{Address, Database, DatabaseRoles, Timeouts};
+use board_application::{MadeWhole, Making, Store, access_failed};
+use board_infrastructure::PostgresStore;
+use cli::{
+    Asked, FirstToken, Granted, KeptWith, MIGRATE, ORG_CREATE, ORG_LIST, Operate, Refused,
+    Uncreated,
+};
+use flow_application::{Failure, Unmade};
+use pg::{Address, Bound, Database, DatabaseRoles, Timeouts, Transaction};
 use serde_json::Value;
 use wire::Code;
 use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
 
+use crate::credentials::{self, removed};
 use crate::machine::{drawn, runtime};
 use crate::refusals::{unflowed, unkept, unopened, unstored};
 use crate::tables;
+
+#[cfg(test)]
+mod tests;
 
 /// Those who run the program, with what its composition gives their commands.
 pub(crate) struct Operator {
@@ -26,12 +36,12 @@ impl Operator {
     /// # Errors
     ///
     /// `bug` where the runtime does not start, or the address, which the command line read, does not read again; what [`unopened`] reads of a failure to open the database; and what `done` refuses.
-    fn on<R>(
+    fn on<R, E: From<Box<Refused>>>(
         &self,
         database: &str,
         command: &str,
-        done: impl AsyncFnOnce(Database, &Address) -> Result<R, Box<Refused>>,
-    ) -> Result<R, Box<Refused>> {
+        done: impl AsyncFnOnce(Database, &Address) -> Result<R, E>,
+    ) -> Result<R, E> {
         runtime(tokio::runtime::Builder::new_current_thread())?.block_on(async {
             let address = crate::database::address(database)?;
             let database = Database::open(&address, self.timeouts)
@@ -75,21 +85,14 @@ impl Operate for Operator {
         })
     }
 
-    fn create(&self, database: &str, asked: &Asked) -> Result<OrgCreated, Box<Refused>> {
-        let command = ORG_CREATE.words;
-        self.on(database, command, async |database, address| {
-            tables::fitting(&database, address, command).await?;
-            let another = "Make the organisation under another id; `org list` lists those that the database keeps.";
-            let (why, fix) = match made(&database, asked, address, command).await? {
-                MadeWhole::New(made) => return Ok(made),
-                MadeWhole::Kept => (KEPT, another),
-                MadeWhole::Removed => (REMOVED, another),
-                MadeWhole::PolicyKept => (
-                    HOLDS_A_POLICY,
-                    "Run `serve` with a policy that names an owner, which makes that organisation as it starts; or make one under another id.",
-                ),
-            };
-            Err(taken(&asked.id, why, fix, address))
+    fn create(
+        &self,
+        database: &str,
+        asked: &Asked,
+        with: &KeptWith,
+    ) -> Result<OrgCreated, Uncreated> {
+        self.on(database, ORG_CREATE.words, async |database, address| {
+            created(&database, address, asked, with, PostgresStore::new).await
         })
     }
 
@@ -113,7 +116,105 @@ impl Operate for Operator {
     }
 }
 
-/// Makes the organisation `asked` on `database`, which `address` names, whole and in one unit, by the flow's act, for `command`: the platform's actor, its first admin where access keeps none, and the admin's grant, each with an id drawn at random.
+/// Makes the organisation `asked` for `org create` on `database`, which `address` names, with what `with` says, in one unit of the board's store that `board` builds. The first token is drawn, and written with its server's address to its new file, before the unit begins. The file stays where the organisation was made, and is removed where it is known that it was not.
+///
+/// # Errors
+///
+/// `usage` where the database's tables are not the program's, or the token's file exists or cannot be made, or its folder cannot be synced, nothing then being asked of the database; `already_exists` where the id is taken; and as [`made`] says. Where the database went as the unit was being kept and a file holds the token, [`Uncreated::Unknown`], and the file is left.
+async fn created<B: Store<Unit = Transaction>>(
+    database: &Database,
+    address: &Address,
+    asked: &Asked,
+    with: &KeptWith,
+    board: impl FnOnce(Bound) -> B,
+) -> Result<OrgCreated, Uncreated> {
+    let command = ORG_CREATE.words;
+    tables::fitting(database, address, command).await?;
+    let mut making = making(asked)?;
+    making.policy.clone_from(&with.policy);
+    let file = match &with.first_token {
+        Some(FirstToken { file, server }) => {
+            let (token, credentials) = credentials::made(&asked.id, server.clone())?;
+            credentials::given(file, &credentials, || there(file, &asked.id))?;
+            making.token = Some(token);
+            Some(file)
+        }
+        None => None,
+    };
+    let another =
+        "Make the organisation under another id; `org list` lists those that the database keeps.";
+    let refused = match whole(database, &making, board).await {
+        Ok(MadeWhole::New(created)) => return Ok(created),
+        Ok(MadeWhole::Kept) => taken(&asked.id, KEPT, another, address),
+        Ok(MadeWhole::Removed) => taken(&asked.id, REMOVED, another, address),
+        Ok(MadeWhole::PolicyKept) => {
+            let fix = "Run `serve` with a policy that names an owner, which makes that organisation as it starts; or make one under another id.";
+            taken(&asked.id, HOLDS_A_POLICY, fix, address)
+        }
+        Err(Unmade::Unknown) if let Some(file) = file => {
+            return Err(Uncreated::Unknown(unknown(file, &asked.id, address)));
+        }
+        Err(unmade) => not_made(unmade, address, command),
+    };
+    if let Some(file) = file {
+        removed(file)?;
+    }
+    Err(refused.into())
+}
+
+/// The refusal `usage` of `file`, the new file of `--first-token`, which exists already, as a run of `org create` for the organisation `id` whose answer was lost may have left it.
+fn there(file: &Path, id: &OrganisationId) -> Box<Refused> {
+    Refused::usage(
+        &format!(
+            "The file `{}` exists already, and the first token goes to a new file alone, so no organisation is made. An earlier `org create` may have made one and left its first admin's token there, and its answer been lost.",
+            file.display()
+        ),
+        &format!(
+            "Run `org list`, and look for `{id}`: where it is listed and that file holds a token of its, call the server with that token; else give `--first-token` a file that does not exist."
+        ),
+    )
+}
+
+/// The refusal of a making of the organisation `id` whose answer was lost: the database at `address` went as the unit was being kept, so whether the organisation and its first admin's token were kept is not known, and `file`, which holds the token, is left. It is `bug`, which no run of the same line mends, and not `away`: the file is there now, so the same line is refused for it, whatever the database kept.
+fn unknown(file: &Path, id: &OrganisationId, address: &Address) -> Box<Refused> {
+    let shown = file.display();
+    Refused::new(
+        Code::Bug,
+        &format!(
+            "The database at `{address}` went as the organisation `{id}` was being kept, so it is not known whether it was made, and the file `{shown}`, which holds its first admin's token, is left. The same line is not worth running again as it is: that file exists now, and a first token goes to a new file alone."
+        ),
+        &format!(
+            "Run `org list` on the same database, to its last page: where it lists `{id}`, the organisation is made, and the token in `{shown}` is its first admin's; where it does not, nothing was kept, so remove that file and run `{}` again.",
+            ORG_CREATE.words
+        ),
+    )
+    .told([
+        ("database", Value::from(address.to_string())),
+        ("organisation", Value::from(id.to_string())),
+        ("file", Value::from(shown.to_string())),
+    ])
+}
+
+/// Returns the making of the organisation `asked`, with the default policy alone and no first token: the platform's actor, its first admin where access keeps none, and the admin's grant, each with an id drawn at random.
+///
+/// # Errors
+///
+/// `bug` where randomness is not given.
+fn making(asked: &Asked) -> Result<Making, Box<Refused>> {
+    Ok(Making {
+        organisation: asked.id.clone(),
+        new: NewOrganisation::new(&asked.admin),
+        ids: Founders {
+            platform: drawn()?,
+            first: drawn()?,
+        },
+        grant: drawn()?,
+        policy: None,
+        token: None,
+    })
+}
+
+/// Makes the organisation `asked` on `database`, which `address` names, whole and in one unit, by the flow's act, for `command`, with the default policy alone and no first token.
 ///
 /// # Errors
 ///
@@ -124,29 +225,43 @@ pub(crate) async fn made(
     address: &Address,
     command: &str,
 ) -> Result<MadeWhole<OrgCreated>, Box<Refused>> {
-    let doing = "The organisation's making";
-    let making = Making {
-        organisation: asked.id.clone(),
-        new: NewOrganisation::new(&asked.admin),
-        ids: Founders {
-            platform: drawn()?,
-            first: drawn()?,
-        },
-        grant: drawn()?,
-    };
-    let bound = access_infrastructure::bound(database.clone(), &asked.id);
+    whole(database, &making(asked)?, PostgresStore::new)
+        .await
+        .map_err(|unmade| not_made(unmade, address, command))
+}
+
+/// Makes the organisation of `making` whole on `database`, in one unit, by the flow's act, on access's store and the flow's and the board's, which `board` builds.
+///
+/// # Errors
+///
+/// As the flow's act says, and [`Unmade::Failed`] where the unit was not begun.
+async fn whole<B: Store<Unit = Transaction>>(
+    database: &Database,
+    making: &Making,
+    board: impl FnOnce(Bound) -> B,
+) -> Result<MadeWhole<OrgCreated>, Unmade> {
+    let bound = access_infrastructure::bound(database.clone(), &making.organisation);
     let unit = access_infrastructure::begin(database)
         .await
-        .map_err(|failure| unkept(failure, address, doing, command))?;
+        .map_err(|failure| Unmade::Failed(Failure::Board(access_failed(failure))))?;
     flow_application::make_organisation(
-        &board_infrastructure::PostgresStore::new(bound.clone()),
+        &board(bound.clone()),
         &access_infrastructure::PostgresStore::new(bound.clone()),
         &flow_infrastructure::PostgresStore::new(bound),
         unit,
-        &making,
+        making,
     )
     .await
-    .map_err(|failure| match failure {
+}
+
+/// Reads why an organisation was not made on the database at `address` for `command`, as [`unstored`] and [`unflowed`] read a store's failure; and a making whose answer was lost as `away`, since the same command again finds the organisation kept, or makes it.
+fn not_made(unmade: Unmade, address: &Address, command: &str) -> Box<Refused> {
+    let doing = "The organisation's making";
+    let failure = match unmade {
+        Unmade::Failed(failure) => failure,
+        Unmade::Unknown => Failure::Board(board_application::Failure::Lost),
+    };
+    match failure {
         Failure::Board(failure) => unstored(failure, address, doing, command),
         Failure::Flow(failure) => unflowed(failure, address, doing, command),
         Failure::HeadBusy
@@ -157,7 +272,7 @@ pub(crate) async fn made(
             "{doing} on the database at `{address}` did not run: it acts on no card, and failed as `{}`.",
             failure.code()
         )),
-    })
+    }
 }
 
 /// What is said of an organisation whose id the database keeps already.

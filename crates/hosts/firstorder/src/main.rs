@@ -28,7 +28,7 @@ mod handed;
 #[cfg(test)]
 #[path = "../tests/shared/logged.rs"]
 mod logged;
-/// The board's store with a unit's end that the test chooses, which the tests of the first token and of `up`'s credential both hand their step: one file, which both reach here.
+/// The board's store with a unit's end that the test chooses, which the tests of `serve`'s first token, of `up`'s credential and of `org create` each hand their step: one file, which each reaches here.
 #[cfg(test)]
 #[path = "../tests/shared/lossy.rs"]
 mod lossy;

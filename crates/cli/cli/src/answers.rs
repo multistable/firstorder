@@ -41,7 +41,7 @@ pub struct Program<'a> {
     pub version: &'static str,
     /// What answers the cases of `dev cases`.
     pub rules: &'a dyn Rules,
-    /// What judges the policy that `policy check` and `serve` read.
+    /// What judges the policy that `policy check`, `serve` and `org create` read.
     pub judgements: &'a dyn Judgements,
     /// What names and reads the database that a command opens.
     pub database: &'a dyn Addresses,
@@ -248,7 +248,7 @@ fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
     )
 }
 
-/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`, after the listing that names the commands where the words should name one. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf gives it too where what its form read does not hold what the form says, which the reader refused already: a count of words by place, a required flag, one flag of an either, a value of a choice or a word not written as it must be.
+/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`, after the listing that names the commands where the words should name one. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf gives it too where what its form read does not hold what the form says, which the reader refused already: a count of words by place, a required flag, one flag of an either, both of two that go together, a value of a choice or a word not written as it must be.
 pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
     unread_by(
         &command.line(),
@@ -320,6 +320,9 @@ pub(crate) fn unread_by<R>(
             "Give `{words}` either `{}` or `{}`, with its value, and not both.",
             either.one, either.other
         ),
+        Unread::Apart(one, other) => {
+            format!("Give `{words}` both `{one}` and `{other}`, each with its value, or neither.")
+        }
     };
     let details = unread.details();
     let refusal = Refusal::new(Code::Usage, &unread.message(words));

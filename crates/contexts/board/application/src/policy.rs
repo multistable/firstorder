@@ -50,15 +50,27 @@ pub async fn keep_policy_files<S: Store>(
     store: &S,
     files: &BTreeMap<String, String>,
 ) -> Result<PolicyNumber, Failure> {
-    let unit = store.lock_policy(store.begin().await?).await?;
+    let (unit, number) = keep_files_in(store, store.begin().await?, files).await?;
+    store.finish(unit).await?;
+    Ok(number)
+}
+
+/// Keeps `files` as the next policy where they differ from the last kept, in `unit`, which its caller began and finishes, and hands it back with the number of the policy in force: theirs, or the last kept where it holds the same texts, nothing then being written here. It locks the policy first, as [`keep_policy_files`] says, or holds that lock already.
+///
+/// # Errors
+///
+/// As [`keep_policy_files`] says, but of a connection lost as the unit finishes; the unit is then dropped, and keeps nothing.
+pub(crate) async fn keep_files_in<S: Store>(
+    store: &S,
+    unit: S::Unit,
+    files: &BTreeMap<String, String>,
+) -> Result<(S::Unit, PolicyNumber), Failure> {
+    let unit = store.lock_policy(unit).await?;
     let (unit, last) = store.policy(unit).await?;
     if let Some(kept) = last
         && &kept.files == files
     {
-        // The unit wrote nothing, and is dropped.
-        return Ok(kept.number);
+        return Ok((unit, kept.number));
     }
-    let (unit, number) = store.keep_policy(unit, files).await?;
-    store.finish(unit).await?;
-    Ok(number)
+    store.keep_policy(unit, files).await
 }

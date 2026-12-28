@@ -2,6 +2,8 @@
 //! `migrate`, `org create` and `org list`, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, and what it writes of an organisation, which is all kept or none.
 
 mod first_admin;
+mod first_token;
+mod policies;
 
 use std::collections::BTreeMap;
 use std::fs;

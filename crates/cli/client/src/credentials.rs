@@ -295,7 +295,8 @@ fn judged(
 }
 
 /// Returns `text` as a server's address, `http://` and a host with its port, with no `/` after it, as the library of HTTP reads an address; none where it is not one: an address of another scheme, as one of TLS, which the command line does not speak yet; with no host; with no port, or one that is no port from 1 to 65535; with a user; or with a path but `/`, or a query.
-fn address(text: &str) -> Option<String> {
+#[must_use]
+pub fn address(text: &str) -> Option<String> {
     let read: Uri = text.parse().ok()?;
     let authority = read.authority()?;
     let plain = read.scheme() == Some(&Scheme::HTTP)
