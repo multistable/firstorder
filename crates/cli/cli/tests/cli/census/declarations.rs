@@ -104,7 +104,7 @@ fn misdeclared(command: &Command, said: &Value, outside: &Outside) -> Vec<&'stat
 
 /// Each command of the list needs nothing of a higher level than its own, and reaches outside the program's own only where it declares that it does: no answer names a command of a higher level, to run next or in its fix, and no part outside is reached by a command that declares that it reaches none.
 ///
-/// Scenario: each command is run by its words alone and by each of its examples, with stand-ins for the forge and the server that note whether a command reached them, and a server that nothing names, as where no variable is set and no credentials file is found. The examples of `policy check` and `serve` name the folder `policy`, which the crate does not hold, so neither reaches what serves.
+/// Scenario: each command is run by its words alone and by each of its examples, with stand-ins for the forge and the server that note whether a command reached them, and a server that nothing names, as where no variable is set and no credentials file is found. The examples of `policy check` name the folder `policy`, which the crate does not hold; of those of `serve`, the one that names a database reaches what serves.
 ///
 /// Expected behavior:
 /// - no answer of any command has a fault of its declarations.

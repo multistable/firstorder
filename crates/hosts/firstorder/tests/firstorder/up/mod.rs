@@ -20,11 +20,10 @@ use serde_json::{Value, json};
 use wire::access::{At, GrantGiven};
 use wire::policy::{self, default_policy};
 
-use crate::organisations::log;
+use crate::organisations::{files, log, policy_kept};
 use crate::policy::folder;
 use crate::running::{Running, program};
 use crate::schema::admitted;
-use crate::serve::organisation::served_from;
 use crate::serve::{LOCAL, SAYINGS, VARIABLE, asked, local, stopped};
 
 /// The schema of `up`, as the repository holds it.
@@ -241,11 +240,11 @@ async fn a_second_up_makes_nothing_twice() {
 
 /// A policy that changed since `up` made the organisation is left in force by the next `up`.
 ///
-/// Scenario: `ada` runs `up` on an empty database; `serve` then takes another policy there, which the store keeps as number 2; and `ada` runs `up` again.
+/// Scenario: `ada` runs `up` on an empty database; another policy is then kept there, as number 2; and `ada` runs `up` again.
 ///
 /// Expected behavior:
 /// - the last run is ready;
-/// - the policy in force is still number 2, with the files that `serve` took.
+/// - the policy in force is still number 2, with that policy's files.
 #[tokio::test]
 async fn a_policy_that_changed_is_left_in_force() {
     let test = empty().await;
@@ -253,15 +252,11 @@ async fn a_policy_that_changed_is_left_in_force() {
     let changed = folder("up changed", "OPS", "grace@example.com");
 
     brought_up(&test, &repository, "ada");
-    served_from(&test, &changed);
+    policy_kept(&test, &changed).await;
     let (_, ready, _) = brought_up(&test, &repository, "ada");
     let (_, policy) = kept(&test, "ada@localhost").await;
     test.remove().await.unwrap();
 
     assert_eq!(ready, 200);
-    let files = ["board.toml", "people.toml", "tags.toml"].map(|name| {
-        let taken = fs::read_to_string(changed.join(name)).unwrap();
-        (name.to_owned(), taken)
-    });
-    assert_eq!(policy, Some((2, files.into())));
+    assert_eq!(policy, Some((2, files(&changed))));
 }

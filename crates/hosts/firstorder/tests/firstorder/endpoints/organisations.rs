@@ -13,9 +13,10 @@ use tokio::net::TcpListener;
 use wire::access::OrganisationId;
 
 use crate::calls::{
-    BETA, CARD, COMMITTED, First, OTHER, beta, by, cards_of, create, ended_token, http, made_up,
-    pairs, parsed, read, read_in, request, served, settings_of,
+    BETA, CARD, COMMITTED, OTHER, beta, by, cards_of, create, ended_token, http, made_up, pairs,
+    parsed, read, read_in, request, served, serving, settings_of,
 };
+use crate::organisations::migrated;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::schema::admitted;
@@ -106,7 +107,7 @@ fn refusal((status, answer): &(u16, Value)) -> (u16, Value, Value) {
 
 /// A token of one organisation at another's address is refused by one answer, whether that organisation exists, never was, or is a text that no organisation's id is, and whether the token is live, ended or made up, so that a caller learns of no organisation but their own whether it exists; and nothing is written.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token, of `local`; the card 1 is created; a token of `local` that has ended is kept, and the organisation `beta` is made, with a policy and a live token of its own; then the first token, the ended one and a made-up one of `local`, which is not kept, are each sent to the four endpoints of each of [`OTHERS`]; last, the first token reads the cards 1 and 2 of `local`, and `beta`'s token the cards 1 and 2 of `beta`.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created; a token of `local` that has ended is kept, and the organisation `beta` is made, with a policy and a live token of its own; then the first token, the ended one and a made-up one of `local`, which is not kept, are each sent to the four endpoints of each of [`OTHERS`]; last, the first token reads the cards 1 and 2 of `local`, and `beta`'s token the cards 1 and 2 of `beta`.
 ///
 /// Expected behavior:
 /// - each of the 36 answers is 404 `no_organisation`, with one error and one fix, word for word, neither of which holds the text that the address gave;
@@ -115,8 +116,8 @@ fn refusal((status, answer): &(u16, Value)) -> (u16, Value, Value) {
 async fn another_organisations_address_is_refused_alike_whether_or_not_it_exists() {
     let test = fresh().await;
     let policy = folder("organisations apart", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "organisations apart", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "organisations apart", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
     let ended = ended_token(&test).await;
@@ -153,7 +154,7 @@ async fn another_organisations_address_is_refused_alike_whether_or_not_it_exists
 
 /// A made-up token whose checksum is right, sent to the organisation that it names, is refused by one answer whether that organisation exists or not, so that no one who makes a token up learns which organisations there are.
 ///
-/// Scenario: the program serves on an empty test database, and the organisation `beta` is made there; a made-up token of `beta` is sent to the four endpoints of `beta`, and one of `gamma`, which there is none of, to those of `gamma`.
+/// Scenario: the program serves on a test database brought to the program's tables with no organisation, and the organisation `beta` is made there; a made-up token of `beta` is sent to the four endpoints of `beta`, and one of `gamma`, which there is none of, to those of `gamma`.
 ///
 /// Expected behavior:
 /// - each of the 8 answers is 401 `not_signed_in`, with one error and one fix, word for word.
@@ -161,14 +162,15 @@ async fn another_organisations_address_is_refused_alike_whether_or_not_it_exists
 async fn a_made_up_token_is_refused_alike_whether_or_not_its_organisation_exists() {
     let test = fresh().await;
     let policy = folder("organisations made up", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "organisations made up", First::Nothing, &[]);
+    migrated(&test);
+    let (running, listen) = serving(&test, &[]);
     beta(&test, &policy).await;
 
     let answers = [BETA, "gamma"].map(|org| {
         let shown = made_up(org);
-        (org, at_each_endpoint(server.listen, org, &shown))
+        (org, at_each_endpoint(listen, org, &shown))
     });
-    drop(server);
+    drop(running);
     test.remove().await.unwrap();
 
     for (org, answers) in &answers {
@@ -180,7 +182,7 @@ async fn a_made_up_token_is_refused_alike_whether_or_not_its_organisation_exists
 
 /// An address that names no organisation of the caller's is refused before the database is asked anything, so that not even the time that the answer takes, or a store that is gone, tells one organisation from another.
 ///
-/// Scenario: the program serves on a test database and writes the first token, of `local`; the test database is then removed; the first token is sent to the four endpoints of each of [`OTHERS`], and a made-up token of `beta` to those of `local`; then the first token to those of `local`, and a made-up token of `beta` to those of `beta`.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the test database is then removed; the first token is sent to the four endpoints of each of [`OTHERS`], and a made-up token of `beta` to those of `local`; then the first token to those of `local`, and a made-up token of `beta` to those of `beta`.
 ///
 /// Expected behavior:
 /// - each answer at an address that is not the token's own is 404 `no_organisation`, as where the database stands;
@@ -189,8 +191,8 @@ async fn a_made_up_token_is_refused_alike_whether_or_not_its_organisation_exists
 async fn another_organisations_address_is_refused_before_the_database_is_asked() {
     let test = fresh().await;
     let policy = folder("organisations unasked", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "organisations unasked", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "organisations unasked", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
     let theirs = made_up(BETA);
     test.remove().await.unwrap();
@@ -219,7 +221,7 @@ async fn another_organisations_address_is_refused_before_the_database_is_asked()
 
 /// Once an organisation is removed, a token of it is answered as a token of an organisation that never was, byte for byte, whether it was live, had ended or was never kept, so that whoever holds one learns nothing from the answer of whether there was an organisation, or a token.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token, of `local`; a token of `local` that has ended is kept; those two, and a made-up one of `local`, each read the settings of `local`; `local` is marked removed by hand; then each of the three is sent to the four endpoints of `local`, and a made-up token of `gamma`, which there is none of, to those of `gamma`.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; a token of `local` that has ended is kept; those two, and a made-up one of `local`, each read the settings of `local`; `local` is marked removed by hand; then each of the three is sent to the four endpoints of `local`, and a made-up token of `gamma`, which there is none of, to those of `gamma`.
 ///
 /// Expected behavior:
 /// - before the removal, the first token reads the settings, the ended one is refused `token_ended`, and the made-up one `not_signed_in`;
@@ -228,10 +230,10 @@ async fn another_organisations_address_is_refused_before_the_database_is_asked()
 async fn a_removed_organisations_token_is_answered_as_one_of_none_that_was() {
     let test = fresh().await;
     let policy = folder("organisations removed", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "organisations removed", First::Token, &[]);
+    let server = served(&test, &policy, "organisations removed", &[]);
     let listen = server.listen;
     let ended = ended_token(&test).await;
-    let shown = [server.token.clone().unwrap(), ended, made_up(LOCAL)];
+    let shown = [server.token.clone(), ended, made_up(LOCAL)];
 
     let before = shown
         .each_ref()
@@ -306,7 +308,7 @@ const ROUNDS: usize = 8;
 
 /// Two organisations that hold a card of one id, made under one command key on a board of one prefix, each reach their own alone, by its id and by its key, though both ask at once: this holds each store's own statements to one organisation, since the program runs its stores today as the database role that `served`, in the host's `serve.rs`, says, which no row rule binds.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token, of `local`; the organisation `beta` is made there, with the same policy and a live token of its own; each creates the card 1 on `fo` under the key `create-1`, `local` titled `Ours` and `beta` titled `Theirs`; `local` sends its card a comment; then both read the card 1 at once, each by its own token at its own address, by the card's id and by its key, [`ROUNDS`] times.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the organisation `beta` is made there, with the same policy and a live token of its own; each creates the card 1 on `fo` under the key `create-1`, `local` titled `Ours` and `beta` titled `Theirs`; `local` sends its card a comment; then both read the card 1 at once, each by its own token at its own address, by the card's id and by its key, [`ROUNDS`] times.
 ///
 /// Expected behavior:
 /// - both creates are answered 200, neither as the other's receipt nor as a duplicate;
@@ -316,10 +318,10 @@ const ROUNDS: usize = 8;
 async fn two_organisations_reach_their_own_card_of_one_id_and_one_key() {
     let test = fresh().await;
     let policy = folder("organisations two", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "organisations two", First::Token, &[]);
+    let server = served(&test, &policy, "organisations two", &[]);
     let listen = server.listen;
     let callers = [
-        (LOCAL, server.token.clone().unwrap(), "Ours"),
+        (LOCAL, server.token.clone(), "Ours"),
         (BETA, beta(&test, &policy).await, "Theirs"),
     ];
     let created = callers.each_ref().map(|(org, token, title)| {
@@ -382,7 +384,7 @@ async fn two_organisations_reach_their_own_card_of_one_id_and_one_key() {
 
 /// An address of before the endpoints named an organisation is one that no endpoint holds: it answers as any unknown path does, with the addresses to use instead, and does nothing.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created; the first token then creates the card 2, comments on the card 1 and reads it, each at its address with no organisation in it; the cards are read at `local`.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created; the first token then creates the card 2, comments on the card 1 and reads it, each at its address with no organisation in it; the cards are read at `local`.
 ///
 /// Expected behavior:
 /// - each of the three is 422 `bad_request`, that no endpoint answers it, by its method and its path, and its fix names the four endpoints as they are;
@@ -391,8 +393,8 @@ async fn two_organisations_reach_their_own_card_of_one_id_and_one_key() {
 async fn an_address_that_names_no_organisation_is_no_endpoints() {
     let test = fresh().await;
     let policy = folder("organisations unnamed", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "organisations unnamed", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "organisations unnamed", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
     let asked = [

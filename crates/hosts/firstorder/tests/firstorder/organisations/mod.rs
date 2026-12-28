@@ -3,9 +3,10 @@
 
 mod first_admin;
 mod first_token;
+mod local;
 mod policies;
+mod tables;
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::num::NonZeroU16;
 use std::path::PathBuf;
@@ -23,12 +24,15 @@ use wire::log::{Entry, Event};
 use wire::policy::{self, default_policy};
 
 use self::first_token::{SERVER, file, keeps_no_token};
+use crate::policy::folder;
 use crate::running::{ended, program};
 use crate::schema::admitted;
-use crate::serve::organisation::{served_from, unowned};
-use crate::serve::{LOCAL, VARIABLE, local};
+use crate::serve::{LOCAL, VARIABLE, fresh, local};
+use crate::shaped::shaped;
 
 mod addresses;
+
+pub(crate) use self::local::{files, made, made_with_token, migrated, policy_kept};
 
 /// The schema of `migrate`, as the repository holds it.
 const MIGRATE: &str = include_str!("../../../../../../contracts/migrate.json");
@@ -41,14 +45,6 @@ const ORG_LIST: &str = include_str!("../../../../../../contracts/org-list.json")
 
 /// The words that make `acme`, whose first admin is Grace.
 const ACME: [&str; 5] = ["org", "create", "acme", "--admin", "Grace@Example.com"];
-
-/// Makes an empty test database whose server holds the two database roles that [`migrate`] names.
-pub(crate) async fn empty() -> TestDatabase {
-    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
-    TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
-        .await
-        .unwrap()
-}
 
 /// Runs the built program with `words` on `test`, and returns the status that it exits with and its one line, which `schema` admits.
 fn answered(test: &TestDatabase, words: &[&str], schema: &str) -> (Option<i32>, Value) {
@@ -87,7 +83,7 @@ pub(crate) fn migrate(
 }
 
 /// Returns each organisation that `org list` lists on `test`, by its id, and whether it was removed.
-fn listed(test: &TestDatabase) -> Vec<(String, bool)> {
+pub(crate) fn listed(test: &TestDatabase) -> Vec<(String, bool)> {
     let (exit, answer) = answered(test, &["org", "list"], ORG_LIST);
     assert_eq!(exit, Some(0), "{answer}");
     let kept = answer["result"]["organisations"].as_array().unwrap();
@@ -137,7 +133,7 @@ fn acme() -> OrganisationId {
 /// - the database keeps no token, of any of the three.
 #[tokio::test]
 async fn migrate_brings_the_tables_and_makes_each_organisation_once() {
-    let test = empty().await;
+    let test = fresh().await;
 
     let first = migrate(
         &test,
@@ -199,7 +195,7 @@ async fn migrate_brings_the_tables_and_makes_each_organisation_once() {
 /// - the second is refused `already_exists`, exit 4, saying that it is there already, and the log holds two lines still.
 #[tokio::test]
 async fn org_create_writes_all_of_an_organisation_once() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "none", &[]);
 
     let (exit, made) = answered(&test, &ACME, ORG_CREATE);
@@ -276,18 +272,19 @@ async fn org_create_writes_all_of_an_organisation_once() {
 
 /// An id that holds a policy and no organisation is refused by either command that makes one, which writes nothing there, so that the policy kept there stays the one in force; and `migrate` is refused at that id, with those before it in its file made and those after it not.
 ///
-/// Scenario: `serve` runs on an empty database with a policy that names no owner, which it keeps under the id `local` while it makes no organisation, and is stopped; `org create local` is run with a first token to a new file, and then `migrate` with `beta`, `local` and `gamma` in its file, in that order.
+/// Scenario: a made-up policy is kept under the id `local` on a database of the program's tables that holds no organisation; `org create local` is run with a first token to a new file, and then `migrate` with `beta`, `local` and `gamma` in its file, in that order.
 ///
 /// Expected behavior:
-/// - each is refused `already_exists`, exit 4, saying that the id already holds a policy, with the id in its details and `serve` in its fix;
-/// - the policy in force is still the one that was served, the number 1;
+/// - each is refused `already_exists`, exit 4, saying that the id already holds a policy, with the id in its details; the fix of each says to take another id, or, of `migrate`, to take the organisation out of its file;
+/// - the policy in force is still the one that was kept, the number 1;
 /// - `org list` lists `beta` alone, not removed;
 /// - no file is left, and the database keeps no token.
 #[tokio::test]
 async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_policy() {
-    let test = empty().await;
-    let policy = unowned("held by a policy");
-    let served = served_from(&test, &policy);
+    let test = fresh().await;
+    shaped(test.database()).await;
+    let policy = folder("held by a policy", "OPS", "grace@example.com");
+    policy_kept(&test, &policy).await;
 
     let path = file("held");
     let token = path.to_str().unwrap();
@@ -310,8 +307,11 @@ async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_
     let no_token = keeps_no_token(&test).await;
     test.remove().await.unwrap();
 
-    assert_eq!(served, (200, Some(0)));
-    for (exit, answer) in [created, migrated] {
+    let fixes = [
+        "Make the organisation under another id; `org list` lists those that the database keeps.",
+        "Take the organisation out of the file of `--organisations`, or list it there by another id; then run `migrate` again.",
+    ];
+    for ((exit, answer), fix) in [created, migrated].into_iter().zip(fixes) {
         assert_eq!(
             (exit, &answer["error"]["code"], &answer["error"]["message"]),
             (
@@ -322,15 +322,10 @@ async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_
             "{answer}"
         );
         assert_eq!(answer["error"]["details"]["organisation"], LOCAL);
-        let fix = answer["fix"].as_str().unwrap();
-        assert!(fix.contains("`serve`"), "{fix}");
+        assert_eq!(answer["fix"], fix);
     }
-    let files = ["board.toml", "people.toml", "tags.toml"].map(|name| {
-        let kept = fs::read_to_string(policy.join(name)).unwrap();
-        (name.to_owned(), kept)
-    });
     let kept = kept.map(|kept| (kept.number.get().get(), kept.files));
-    assert_eq!(kept, Some((1, BTreeMap::from(files))));
+    assert_eq!(kept, Some((1, files(&policy))));
     assert_eq!(listed, [("beta".to_owned(), false)]);
     assert!(!left, "a file is left");
     assert!(no_token, "a token was kept");
@@ -345,7 +340,7 @@ async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_
 /// - the first alone names its last, `org-199`, to list from.
 #[tokio::test]
 async fn a_list_that_is_cut_names_its_last_and_a_whole_one_does_not() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "many", &[]);
     test.kept(
         "INSERT INTO organisations (id, made)
@@ -382,7 +377,7 @@ async fn a_list_that_is_cut_names_its_last_and_a_whole_one_does_not() {
 /// - the second exits 0, and the log holds its two lines, from 1.
 #[tokio::test]
 async fn an_organisation_whose_last_row_fails_keeps_nothing() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "planted", &[]);
     test.kept("ALTER TABLE places ADD CONSTRAINT planted CHECK (followed > 0)")
         .await
@@ -416,7 +411,7 @@ async fn an_organisation_whose_last_row_fails_keeps_nothing() {
 /// - `acme`'s log holds the two lines of its making alone.
 #[tokio::test]
 async fn a_removed_organisations_id_is_never_given_again() {
-    let test = empty().await;
+    let test = fresh().await;
     let (made, _) = migrate(&test, "removed", &[("acme", "grace@example.com")]);
     test.kept("UPDATE organisations SET removed = made WHERE id = 'acme'")
         .await
@@ -464,7 +459,7 @@ async fn a_removed_organisations_id_is_never_given_again() {
 /// - the database holds no table.
 #[tokio::test]
 async fn a_database_without_the_tables_is_refused_and_told_of_migrate() {
-    let test = empty().await;
+    let test = fresh().await;
 
     let created = answered(&test, &ACME, ORG_CREATE);
     let listed = answered(&test, &["org", "list"], ORG_LIST);

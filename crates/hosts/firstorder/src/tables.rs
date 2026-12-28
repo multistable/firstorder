@@ -82,3 +82,6 @@ fn lacking(context: &str, versions: &[i64], address: &Address, command: &str) ->
         ("migrations", Value::from(versions.to_vec())),
     ])
 }
+
+#[cfg(test)]
+mod tests;
