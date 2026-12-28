@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What only Postgres shows of the organisations: their ids, as the table's domain takes them, are the ids that an organisation's type takes, each a key of a database; and a member's row is reached in its organisation's transactions alone; and the organisations are read across all of them, by their ids.
 
-use std::borrow::Cow;
-
 use access_ports::suite::{Stores, actor, email};
 use access_ports::{Organisation, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{bound, organisations};
-use pg::{Key, TestDatabase};
+use pg::{Failure as Postgres, Key, TestDatabase};
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
@@ -61,7 +59,7 @@ async fn the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key() {
             .await
             .err();
         drop(reading);
-        domain.push(cast.and_then(|error| error.as_database_error()?.code().map(Cow::into_owned)));
+        domain.push(cast.map(|error| TestDatabase::code(&Postgres::of(&error))));
     }
     empty.remove().await.unwrap();
     let typed: Vec<Option<String>> = EDGES
@@ -135,12 +133,7 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
     assert_eq!(acme, [("acme".to_owned(), grace.as_uuid())]);
     assert_eq!(beta, [("beta".to_owned(), ada.as_uuid())]);
     assert_eq!(none, []);
-    assert_eq!(
-        kept.as_database_error()
-            .and_then(sqlx::error::DatabaseError::code)
-            .as_deref(),
-        Some("42501")
-    );
+    assert_eq!(TestDatabase::code(&Postgres::of(&kept)), "42501");
 }
 
 /// The organisations of a database are read by their ids, a run of them at a time, each with when it was made and, where it was, removed.

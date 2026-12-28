@@ -11,7 +11,7 @@ pub(crate) const COMMANDS: &str = "\
 cargo xtask
     lists every command
 cargo xtask verify [--fast | --tests [--crates <names>]] [--member <name> | --repository] [--format text|json|github]
-    runs the checks that `members.toml` lists, every member's and the repository's, or one member's, or the repository's, and prints a line for each fault; only a run of all of them judges the list of known findings
+    runs the checks that `members.toml` lists, every member's and the repository's, or one member's, or the repository's, and prints a line for each fault; only a run of all of them judges the list of known findings. A check that asks for a variable, by its `asks` there, is left out where that is not `yes`, and a note names it
     --fast     leaves out the checks that run tests
     --tests    runs the checks that run tests alone
     --crates   runs the tests of these crates alone, named by their packages and parted by spaces in one word, as `ci plan` prints them, where `*` names every crate: nextest builds the workspace's tests and runs theirs alone, and the other checks run as they are; given no crate, a run of a member whose tests nextest runs is refused
@@ -39,11 +39,11 @@ cargo xtask queries [--format text|json|github]
     prints each description of a crate's queries in its `.sqlx/` that is not what sqlx's macros write of it now against a database that the crate's migrations made, on the Postgres that `FIRSTORDER_TEST_POSTGRES_URL` names; `cargo xtask verify` gives it one
     exit 0: none; 1: at least one; 2: no server is named, or a migration, `psql` or the build failed
 cargo xtask programs [--format text|json|github]
-    runs once each program that the tests start, before any test of the member `crates` is timed: nextest's listing builds the tests as its run does and runs each test binary, and then each program of the workspace runs with no words and no input. A system that checks a newly built program on its first run makes that run slow, and each test that starts it would wait on it
+    runs once each program of the workspace that the tests start, before any test of the member `crates` is timed: nextest's listing builds the tests as its run does and runs each test binary, and then each program of the workspace runs with no words and no input. A system that checks a newly built program on its first run makes that run slow, and each test that starts it would wait on it
     exit 0: each ran, or the build failed, which the tests' check says; 2: nextest cannot be run, or its listing cannot be read
 cargo xtask charts lint|values|rendered|manifests [--format text|json|github]
 cargo xtask charts rendered --write
-    holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the rendered copy under `ci/rendered/` of what it renders with each file of its values, and each network policy of it to the workload whose pods it selects; and `manifests` each manifest of those rendered copies to the strict schema of its kind, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
+    holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the rendered copy under `ci/rendered/` of what it renders with each file of its values, and each network policy of it to the workload whose pods it selects, or to the namespace that the chart makes for pods of another's making, every one of which it selects; and `manifests` each manifest of those rendered copies to the strict schema of its kind, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
     --write    writes each rendered copy as the chart renders it now, and says which it wrote
     exit 0: none, or written; 1: at least one; 2: helm or kubeconform failed, or a chart does not render
 cargo xtask modules layout|rules|lint|validate|test [--format text|json|github]

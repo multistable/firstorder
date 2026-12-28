@@ -4,8 +4,9 @@
 use flow_domain::Slots;
 use flow_ports::suite::{self, Stores, at, by_token, runner};
 use flow_ports::{Failure, Pools};
+use pg::{Failure as Postgres, TestDatabase};
 
-use crate::empty::{DatabaseRole, Empty, code};
+use crate::empty::{DatabaseRole, Empty};
 
 /// A pool is kept once by its id, as its maker said it, and a later one of the id changes nothing; a unit dropped keeps none.
 ///
@@ -30,6 +31,19 @@ async fn a_pool_is_kept_once_by_its_id_as_the_callers_database_role() {
 async fn the_runner_kept_last_is_its_pools_active_one_as_the_callers_database_role() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
     suite::the_runner_kept_last_is_its_pools_active_one(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A pool kept with no active runner (of a pool) has none until one is kept, and no other pool's changes.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_pool_kept_with_none_active_has_none_until_one_is_kept_as_the_callers_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::a_pool_kept_with_none_active_has_none_until_one_is_kept(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -146,9 +160,9 @@ async fn a_pool_kept_makes_the_organisations_row_once() {
     assert_eq!(read, [vec![], vec!["acme"], vec!["acme"]]);
 }
 
-/// Each runner (of a pool) that registered is kept once, with the release and the build that it last said and when it was last heard, one that is active no longer among them.
+/// Each runner (of a pool) that registered is kept once, with the release and the build that it last said and when it was last heard, one that is active no longer among them, whether another took its place or the pool was kept with none.
 ///
-/// Scenario: as the callers' database role, the pool `main` is kept; the runner `one`, of the build `a`, is kept as its active one at 1 s, `two`, of `a`, at 2 s, and `one`, of `b`, at 3 s and 5 µs. The runners' rows are read by hand.
+/// Scenario: as the callers' database role, the pool `main` is kept; the runner `one`, of the build `a`, is kept as its active one at 1 s, `two`, of `a`, at 2 s, and `one`, of `b`, at 3 s and 5 µs; then the pool is kept with none active, at 4 s. The runners' rows are read by hand.
 ///
 /// Expected behavior:
 /// - `one` is there once, with `b` and the last time, and `two` with `a` and its own, each of the release `1.2.3`.
@@ -171,6 +185,10 @@ async fn a_runner_is_kept_once_with_what_it_last_said() {
         let unit = pools.keep_active(unit, &pool.id, &runner, time).await;
         empty.finish(unit.unwrap()).await;
     }
+    let unit = empty.begin(at(4, 0)).await;
+    let (unit, _) = pools.lock_pool(unit, &pool.id).await.unwrap();
+    let unit = pools.keep_none_active(unit, &pool.id).await;
+    empty.finish(unit.unwrap()).await;
     let read = texts(
         &empty,
         "SELECT concat_ws(' ', org, pool, runner, version, build,
@@ -208,7 +226,8 @@ async fn a_part_of_a_pause_or_of_a_proof_is_refused() {
     ] {
         let mut writing = empty.begin(at(0, 0)).await;
         let written = sqlx::query(statement).execute(writing.connection()).await;
-        refused.push(written.err().as_ref().and_then(code));
+        let error = written.err();
+        refused.push(error.map(|error| TestDatabase::code(&Postgres::of(&error))));
     }
     empty.remove().await.unwrap();
 

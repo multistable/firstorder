@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How the member's checks run: with none of the settings of a person's own cluster, and with `--write` taken by the one check that writes.
+//! How the member's checks run: with none of the settings of a person's own cluster, with one namespace for the release in every render, and with `--write` taken by the one check that writes.
 
-use super::{CHART, charted, found_with};
+use super::{CHART, charted, found};
 
-/// What a person's own settings of a cluster say: a context whose namespace is not `default`.
+/// What a person's own settings of a cluster say: a context whose namespace is not the one that the checks give a release.
 const KUBECONFIG: &str = "apiVersion: v1\nkind: Config\ncurrent-context: elsewhere\ncontexts:\n  - name: elsewhere\n    context:\n      cluster: elsewhere\n      namespace: elsewhere\nclusters:\n  - name: elsewhere\n    cluster:\n      server: https://127.0.0.1:1\nusers: []\n";
 
 /// The settings of a cluster that `KUBECONFIG` names change no verdict, since helm runs with a file of its own run's in their place.
 ///
-/// Scenario: the template names its `ConfigMap` with a character that Kubernetes takes in no name wherever the release's namespace is not `default`; the checks run with `KUBECONFIG` naming settings whose context's namespace is another.
+/// Scenario: the template names its `ConfigMap` with a character that Kubernetes takes in no name wherever the release's namespace is not `namespace-of-the-release`, which every run of helm that renders gives it; the checks run with `KUBECONFIG` naming settings whose context's namespace is another.
 ///
 /// Expected behavior:
 /// - the member gives no finding.
@@ -19,16 +19,78 @@ fn the_settings_of_a_person_s_own_cluster_change_no_verdict() {
         let template = tree.read(&format!("{CHART}/templates/configmap.yaml"));
         let named = template.replace(
             "{{ .Release.Name }}",
-            "{{ .Release.Name }}{{ if ne .Release.Namespace \"default\" }}_{{ end }}",
+            "{{ .Release.Name }}{{ if ne .Release.Namespace \"namespace-of-the-release\" }}_{{ end }}",
         );
         tree.write(&format!("{CHART}/templates/configmap.yaml"), &named);
         tree.write("kubeconfig", KUBECONFIG);
     });
     let settings = format!("{}/{name}/kubeconfig", env!("CARGO_TARGET_TMPDIR"));
 
-    let found = found_with(&tree, &[("KUBECONFIG", &settings)]);
+    let found = tree.found("charts", &[("KUBECONFIG", &settings)]);
 
     assert_eq!(found, Vec::<String>::new());
+}
+
+/// The namespace that a render gives its release is the one in which the check of network policies reads a manifest that names none, so that a policy of every pod is not let stand over a workload of the chart's.
+///
+/// Scenario: the chart renders a Deployment that names no namespace, with its own policy; the release's namespace, by the template's word for it; and in that one, by the same word, a policy of every pod.
+///
+/// Expected behavior:
+/// - the findings are CHART-007's, two in each rendered copy: the policy of every pod is nobody's, and the Deployment's pods are selected by two; and no other check's.
+#[test]
+fn a_render_gives_its_release_the_namespace_that_a_manifest_with_none_is_read_in() {
+    let tree = charted("charts-namespace", |tree| {
+        tree.write(&format!("{CHART}/templates/runner.yaml"), &runner());
+    });
+
+    let found = found(&tree);
+
+    let copy = |name: &str| format!("CHART-007 {CHART}/ci/rendered/{name}");
+    let nobodys = "The network policy `every` holds in its pod selector the labels of no pod template of a Deployment or a Job in its namespace, exactly.";
+    let twice = "The pods of the Deployment `runner` are selected by 2 network policies, `runner`, `every`, where one selects them.";
+    let mut said: Vec<(&str, &str)> = found
+        .iter()
+        .map(|line| {
+            let (place, what) = line.split_once(": ").unwrap();
+            (place.rsplit_once(':').unwrap().0, what)
+        })
+        .collect();
+    said.sort_unstable();
+    let [other, values] = ["other.yaml", "values.yaml"].map(copy);
+    assert_eq!(
+        said,
+        [
+            (other.as_str(), nobodys),
+            (other.as_str(), twice),
+            (values.as_str(), nobodys),
+            (values.as_str(), twice),
+        ]
+    );
+}
+
+/// Returns a template that renders a Deployment, `runner`, that names no namespace, and its own policy, let out at the resolver's port alone; the release's namespace; and in it a policy of every pod, `every`, let out at 443 too.
+fn runner() -> String {
+    let digest = "0".repeat(64);
+    let names = "    - to: [{namespaceSelector: {matchLabels: {name: kube-system}}, podSelector: {matchLabels: {app: dns}}}]\n      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]\n";
+    let outside =
+        "    - to: [{ipBlock: {cidr: 0.0.0.0/0}}]\n      ports: [{port: 443, protocol: TCP}]\n";
+    let policy = |metadata: &str, selector: &str, egress: &str| {
+        format!(
+            "---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n{metadata}spec:\n  podSelector: {selector}\n  policyTypes: [Ingress, Egress]\n  egress:\n{egress}"
+        )
+    };
+    let deployment = format!(
+        "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: runner\nspec:\n  selector:\n    matchLabels: {{part: runner}}\n  template:\n    metadata:\n      labels: {{part: runner}}\n    spec:\n      containers:\n        - name: runner\n          image: registry.example/runner@sha256:{digest}\n"
+    );
+    let own = policy("  name: runner\n", "{matchLabels: {part: runner}}", names);
+    let made =
+        "---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: {{ .Release.Namespace }}\n";
+    let every = policy(
+        "  name: every\n  namespace: {{ .Release.Namespace }}\n",
+        "{}",
+        &format!("{names}{outside}"),
+    );
+    format!("{deployment}{own}{made}{every}")
 }
 
 /// `--write` is refused to each check of the charts but `rendered`, which alone writes, and nothing is written.

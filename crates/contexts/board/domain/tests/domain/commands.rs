@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, a card's owner, and a declared tag's group, cap and setters.
+//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, a card's owner, its comments, and a declared tag's group, cap and setters.
 
 #[cfg(test)]
 mod guards;
@@ -7,6 +7,8 @@ mod guards;
 mod ids;
 #[cfg(test)]
 mod owner;
+#[cfg(test)]
+mod words;
 
 use std::num::NonZeroU32;
 

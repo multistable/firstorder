@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Law 21: what the program learns of an attempt moves it as the table of an attempt says, and two attempts of one turn never run at once, whatever the order of claims, lapses, returns, calls and stops.
 
+mod pools;
+
 use std::collections::BTreeSet;
 
 use firstorder_flow_domain::{

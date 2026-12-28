@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the clauses are given: organisations, ids, numbers and instants, the cell's side that claims and renews, the units that fence and read, and the pools and the pause that a unit keeps and reads.
+//! What the clauses are given: organisations, ids, numbers and instants, the cell's side that claims and renews, the units that fence and read, the pools and the pause that a unit keeps and reads, and the work orders and the attempts of a card's turns.
 
 use std::fmt::Debug;
-use std::num::NonZeroU64;
+use std::num::{NonZeroU32, NonZeroU64};
 
-use flow_domain::{KeptPool, Lease, LeaseNumber, Pause, Pool, Proof, Runner, Slots};
+use flow_domain::{KeptAttempt, KeptPool, Lease, LeaseNumber, Pause, Pool, Proof, Runner, Slots};
 use jiff::Timestamp;
-use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, Seq};
+use wire::flow::{AttemptNumber, TurnNumber, WorkOrder};
 use wire::object::Id;
+use wire::{Sample, Time};
 
 use crate::suite::Stores;
-use crate::{Cell, Failure, Pools, Store};
+use crate::{Attempts, Cell, Failure, Pools, Store};
 
 /// The instant from which the clauses count their times: 20 December 2026, 10:00:00 UTC, in seconds since the Unix epoch.
 const START: i64 = 1_797_760_800;
@@ -236,4 +237,68 @@ pub(super) async fn paused<S: Stores>(stores: &S, id: &OrganisationId) -> Option
     let unit = stores.begin_in(id.clone(), at(9, 0)).await;
     let read = stores.pools_of(id).lock_organisation(unit).await;
     sure(read, "lock_organisation").1
+}
+
+/// Returns the number of the turn `n`, which is not 0.
+pub(super) fn turn(n: u32) -> TurnNumber {
+    TurnNumber::new(above_zero(n))
+}
+
+/// Returns the number `n`, which is not 0.
+fn above_zero(n: u32) -> NonZeroU32 {
+    sure(NonZeroU32::new(n).ok_or("zero"), "a number")
+}
+
+/// Returns the work order of the attempt `attempt` of the turn `turn_number` of the card `card_number` of the organisation `org`, for the pool `default`: the published language's sample of a build but for those four.
+pub(super) fn order(org: &str, card_number: u8, turn_number: u32, attempt: u32) -> WorkOrder {
+    let sample = WorkOrder::samples().into_iter().next();
+    WorkOrder {
+        org: organisation(org),
+        card: card(card_number),
+        turn: turn(turn_number),
+        attempt: AttemptNumber::new(above_zero(attempt)),
+        ..sure(sample.ok_or("no sample"), "a work order")
+    }
+}
+
+/// Begins a unit of the organisation `id` whose time is `at`, which locks the attempts of `card` and is then fenced for the lease numbered `number`: one in which each call that writes an attempt of that card comes in its order.
+pub(super) async fn ready<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    at: Time,
+    number: LeaseNumber,
+    card: CardId,
+) -> <S::Store as Store>::Unit {
+    let unit = stores.begin_in(id.clone(), at).await;
+    let locked = stores.attempts_of(id).lock_attempts(unit, card).await;
+    let (unit, _) = sure(locked, "lock_attempts");
+    sure(stores.store_of(id).fence(unit, number).await, "fence")
+}
+
+/// Offers `order`'s attempt in the organisation `id`, in a unit at `at` fenced for the lease numbered `number`, keeps the unit where the attempt is kept, and returns whether it is.
+pub(super) async fn offer<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    number: LeaseNumber,
+    at: Time,
+    order: &WorkOrder,
+) -> bool {
+    let unit = ready(stores, id, at, number, order.card).await;
+    let offered = stores.attempts_of(id).keep_offer(unit, order, at).await;
+    let Some(unit) = sure(offered, "keep_offer") else {
+        return false;
+    };
+    stores.finish(unit).await;
+    true
+}
+
+/// Returns the attempts of `card` that the organisation `id` keeps, as a unit that writes nothing locks and reads them.
+pub(super) async fn attempts_in<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    card: CardId,
+) -> Vec<KeptAttempt> {
+    let unit = stores.begin_in(id.clone(), at(9, 0)).await;
+    let read = stores.attempts_of(id).lock_attempts(unit, card).await;
+    sure(read, "lock_attempts").1
 }

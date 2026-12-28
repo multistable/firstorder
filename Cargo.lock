@@ -1203,6 +1203,7 @@ dependencies = [
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
  "firstorder-pg",
+ "firstorder-postgres-server",
  "firstorder-runner",
  "firstorder-wire",
  "getrandom 0.4.3",
@@ -1413,6 +1414,7 @@ dependencies = [
  "firstorder-pg",
  "firstorder-wire",
  "jiff",
+ "serde_json",
  "sqlx",
  "tokio",
  "uuid",
@@ -1530,8 +1532,11 @@ dependencies = [
  "nix 0.32.0",
  "rustls",
  "rustls-native-certs",
+ "serde_json",
  "sha2 0.11.3",
  "tar",
+ "tracing",
+ "tracing-subscriber",
  "ureq",
  "uuid",
 ]
@@ -1542,7 +1547,10 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-runner",
  "firstorder-wire",
+ "proptest",
  "serde_json",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

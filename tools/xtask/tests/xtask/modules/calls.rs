@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a module may call: a module in a folder of its own, which is held to the same rule, and so is what a `run` of its tests calls. Each address here is one that nothing answers.
 
-use super::{MODULE, copied, found, moduled, placed};
-use crate::tree::Tree;
+use super::{MODULE, TAKEN, found, moduled};
+use crate::tree::{Tree, placed};
 
 /// Adds `text` to the end of the file `name`.
 fn added(tree: &Tree, name: &str, text: &str) {
@@ -20,7 +20,7 @@ fn added(tree: &Tree, name: &str, text: &str) {
 fn a_call_of_a_module_that_calls_outside_is_passed_over() {
     let inner = format!("{MODULE}/parts/inner");
     let tree = moduled("modules-inner", |tree| {
-        copied(tree, "module", &inner);
+        tree.takes(TAKEN, &inner);
         let call =
             "\nmodule \"inner\" {\n  source   = \"./parts/inner\"\n  greeting = var.greeting\n}\n";
         added(tree, &format!("{MODULE}/main.tf"), call);
@@ -48,7 +48,7 @@ fn a_call_of_a_module_that_calls_outside_is_passed_over() {
 #[test]
 fn a_source_that_ends_in_a_slash_is_taken() {
     let tree = moduled("modules-slash", |tree| {
-        copied(tree, "module", &format!("{MODULE}/parts/inner"));
+        tree.takes(TAKEN, &format!("{MODULE}/parts/inner"));
         let call =
             "\nmodule \"inner\" {\n  source   = \"./parts/inner/\"\n  greeting = var.greeting\n}\n";
         added(tree, &format!("{MODULE}/main.tf"), call);
@@ -69,8 +69,8 @@ fn a_source_that_ends_in_a_slash_is_taken() {
 fn a_run_that_calls_a_module_outside_is_refused() {
     let tests = format!("{MODULE}/tests/plan.tftest.hcl");
     let tree = moduled("modules-run-calls", |tree| {
-        copied(tree, "module", "terraform/other");
-        copied(tree, "module", &format!("{MODULE}/tests/own"));
+        tree.takes(TAKEN, "terraform/other");
+        tree.takes(TAKEN, &format!("{MODULE}/tests/own"));
         for (name, source) in [
             (
                 "asks",

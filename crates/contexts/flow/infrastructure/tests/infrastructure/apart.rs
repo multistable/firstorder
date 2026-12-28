@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of organisations kept apart: the platform's database role reaches an organisation's places and due times in that organisation's transactions alone, and reads every organisation's, and writes none, in a transaction bound to none; and the engine's place and the cards' due times that a release before this one kept are the organisation `local`'s, and that release keeps no due time on a database that this one migrated.
+//! What only Postgres shows of organisations kept apart: the platform's database role reaches an organisation's places and due times in that organisation's transactions alone, and reads every organisation's, and writes none, in a transaction bound to none; it reaches an organisation's attempts in that organisation's transactions alone; and the engine's place and the cards' due times that a release before this one kept are the organisation `local`'s, and that release keeps no due time on a database that this one migrated.
 
 use firstorder_flow_infrastructure::HISTORY;
 use flow_ports::suite::{Stores, at, card};
 use flow_ports::{Cell, Store};
-use pg::{TestDatabase, Transaction};
+use pg::{Failure as Postgres, TestDatabase, Transaction};
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 use wire::board::Seq;
 
-use crate::empty::{Empty, bound, code};
+use crate::empty::{Empty, bound};
 
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
@@ -87,9 +87,61 @@ async fn written(mut writing: Transaction) -> (u64, u64, Option<String>) {
         .execute(writing.connection())
         .await
         .err()
-        .as_ref()
-        .and_then(code);
+        .map(|error| TestDatabase::code(&Postgres::of(&error)));
     (moved[0], moved[1], kept)
+}
+
+/// The attempts are reached, by the platform's database role, in their organisation's transactions alone, bound to none among them: no statement of its reads, stops or removes another organisation's, and none makes one.
+///
+/// Scenario: as the migrations' database role, a claimed attempt of `acme`'s card 1 is made by hand. The platform's database role then reads every attempt by hand, stops every one, makes one of `acme`'s card 2, each statement naming no organisation but the last, in a transaction bound to `beta`, and in one bound to none; and removes every one in another of each. Last, it reads them bound to `acme`.
+///
+/// Expected behavior:
+/// - bound to `beta` or to none, the read, the stop and the removal reach no row, and the making is refused by the row rule, with the code of a right not held, `42501`;
+/// - bound to `acme`, it reads the one attempt.
+#[tokio::test]
+async fn the_platform_reaches_an_organisations_attempts_in_its_transactions_alone() {
+    let empty = Empty::create().await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at)
+            VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'build', 'main', '{}', now(), 'one', now())",
+        )
+        .await
+        .unwrap();
+    let mut reached = Vec::new();
+    for key in [Some("beta"), None] {
+        for statements in [
+            [
+                "SELECT FROM attempts",
+                "UPDATE attempts SET stopped_at = now()",
+                "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+                VALUES ('acme', '00000000-0000-0000-0000-000000000002', 1, 1, 'build', 'main', '{}', now())",
+            ]
+            .as_slice(),
+            &["DELETE FROM attempts"],
+        ] {
+            let mut unit = match key {
+                Some(key) => bound(empty.served(), &id(key)).begin().await.unwrap(),
+                None => empty.served().begin().await.unwrap(),
+            };
+            for statement in statements {
+                let done = sqlx::query(*statement).execute(unit.connection()).await;
+                let done = done.map(|done| done.rows_affected());
+                reached.push(done.map_err(|error| TestDatabase::code(&Postgres::of(&error))));
+            }
+        }
+    }
+    let mut reading = bound(empty.served(), &id("acme")).begin().await.unwrap();
+    let ours: i64 = sqlx::query_scalar("SELECT count(*) FROM attempts")
+        .fetch_one(reading.connection())
+        .await
+        .unwrap();
+    drop(reading);
+    empty.remove().await.unwrap();
+
+    let in_each = [Ok(0), Ok(0), Err("42501".to_owned()), Ok(0)];
+    assert_eq!(reached, [in_each.clone(), in_each].concat());
+    assert_eq!(ours, 1);
 }
 
 /// The engine's place and a card's due time that a release before this one kept are the organisation `local`'s, and no other's; and the statement by which that release keeps a due time is refused on a database that this one migrated.
@@ -146,8 +198,7 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
     .execute(writing.connection())
     .await
     .err()
-    .as_ref()
-    .and_then(code);
+    .map(|error| TestDatabase::code(&Postgres::of(&error)));
     drop(writing);
     empty.remove().await.unwrap();
 

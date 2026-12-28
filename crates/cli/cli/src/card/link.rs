@@ -48,9 +48,6 @@ const LINK_TARGET: Either = Either {
 
 /// Answers `card link` with what its form read of the words after its own: the card, `--kind`, one of `--card` and `--address`, and `--expect` and `--key` where they are given. It answers what the link wrote, or the refusal whole. The link's id is made from the run's key, so the same line sent again under the key that it printed is the same command.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let &[card] = given.places.as_slice() else {
-        return misread(&CARD_LINK, &Unread::Places(given.places.len()));
-    };
     let Some(kind) = given.value("--kind") else {
         return misread(&CARD_LINK, &Unread::Missing("--kind"));
     };
@@ -60,7 +57,6 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     let sending = Sending {
         entry: &CARD_LINK,
         given,
-        card,
     };
     sending.sent(program, |key| {
         let (kind, target) = tied(kind, target)?;

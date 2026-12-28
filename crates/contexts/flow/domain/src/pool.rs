@@ -49,8 +49,16 @@ pub struct Pool {
 pub struct KeptPool {
     /// The pool, as its maker said it.
     pub pool: Pool,
-    /// Its active runner (of a pool), the last that registered. None until one has.
+    /// Its active runner (of a pool): the last whose `register` the program acted on, though that call was given up. None until one has registered, and none again from when the active one retired until another registers: nothing here tells the two apart.
     pub active: Option<RunnerId>,
+}
+
+impl KeptPool {
+    /// Returns whether `runner` is the pool's active runner (of a pool), on whose `claim`s and `return`s alone the program is to act. One whose place another took is not, nor one that retired; where the pool has none, no runner (of a pool) is.
+    #[must_use]
+    pub fn is_active(&self, runner: &RunnerId) -> bool {
+        self.active.as_ref() == Some(runner)
+    }
 }
 
 /// A runner (of a pool), as it says itself when it registers.

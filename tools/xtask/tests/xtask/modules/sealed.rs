@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a module's checks run over: the files that git lists, each module's at its own path, and nothing else.
 
-use super::{LOCK, MODULE, NULL, bare, copied, defaulted, found, moduled, placed};
+use super::{LOCK, MODULE, NULL, TAKEN, bare, defaulted, found, moduled};
+use crate::tree::placed;
 
 /// A file that git ignores changes no verdict.
 ///
@@ -60,7 +61,7 @@ fn a_lock_that_git_ignores_pins_nothing() {
 fn two_modules_of_like_paths_are_judged_apart() {
     let tree = bare("modules-like");
     for folder in ["terraform/p-col", "terraform/p/col"] {
-        copied(&tree, "module", folder);
+        tree.takes(TAKEN, folder);
     }
     let main = "terraform/p/col/main.tf";
     let requires = NULL.replace("BOUND", "3.2.3");
