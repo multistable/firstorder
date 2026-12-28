@@ -36,8 +36,8 @@ Owns:
 - **`doctor --replay`**: the command that replays the board's log, writing nothing.
 - **commands of organisations**: `migrate`, `org create` and `org list`, each as its sentence says.
 - **`DevRead`, `Serve`, `Start`, `Addresses`, `DoctorReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
-- **`policy check`**: the command that reads the policy in one folder, as its sentence and `policy::held` say whole.
-- **`serve`**: the command that serves the API on one database, under the policy in one folder, as its sentence says whole.
+- **`policy check`**: the command that reads a folder's policy, as its sentence and `policy::held` say whole.
+- **`serve`**: the command that serves the API, as its sentence says whole.
 - **`up`**: the command that brings the program up on one machine, serves it and leaves its admin a token.
 - **card commands**: the group `card`, each one call of the client, naming a card by its id or key. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else `serve.rs`'s `LISTEN`. In this row address to listen on is this one; utils owns **address (of a database)**.
@@ -61,5 +61,5 @@ Reads from below: from `wire`, envelope, refusal, code, next action, description
 ## Commands
 
 ```sh
-cargo test --package firstorder-cli  # the crate's tests, the census among them
+cargo test --package firstorder-cli  # the crate's tests
 ```

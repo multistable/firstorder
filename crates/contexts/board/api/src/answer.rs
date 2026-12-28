@@ -160,9 +160,8 @@ const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 /// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where each caller is a laptop's session. What it says differs by the method alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
-    let code = match code {
-        Open::Known(code) => code,
-        Open::Unknown(_) => return REPORT,
+    let Open::Known(code) = code else {
+        return REPORT;
     };
     match *code {
         Code::NoCard => by_method(method, NO_CARD.0, NO_CARD.1),
