@@ -110,7 +110,7 @@ jobs:
       - name: Read the version of uv that the tool pins
         id: uv
         run: |
-          # Read as `dev-build.yml` reads it. A tool pins one version, as PIN-001 holds; a value that is no version passes nothing on.
+          # Read as `build.yml` reads it. A tool pins one version, as PIN-001 holds; a value that is no version passes nothing on.
           version=$(python3 -I packaging/package.py pin uv)
           printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "tools/xtask/tools.toml pins no version of uv: \`$version\`." >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -118,9 +118,17 @@ jobs:
         with:
           version: ${{ steps.uv.outputs.version }}
           enable-cache: false
+      # Node's version is the one that the same file pins.
+      - name: Read the version of Node that the tool pins
+        id: node
+        run: |
+          # Read and refused as uv's is, above.
+          version=$(python3 -I packaging/package.py pin node)
+          printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "tools/xtask/tools.toml pins no version of node: \`$version\`." >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.14.0
+          node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - name: Build each placeholder, and refuse one that holds anything else
         run: packaging/names/build.sh "$RUNNER_TEMP/out"
@@ -207,8 +215,7 @@ jobs:
             exit 1
           fi
       # The list of what a wheel may hold holds its notices byte for byte, so
-      # they are written again here, at the commit, as `dev-build.yml` wrote
-      # them.
+      # they are written again here, at the commit, as `build.yml` wrote them.
       - name: Install the toolchain that rust-toolchain.toml names, and the tools that tools/xtask/tools.toml pins
         run: |
           rustup toolchain install

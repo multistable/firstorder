@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's rules, as pure functions: how a card's log folds into its run, how much of every budget above it a turn may spend, where a turn's attempt is and what the loss of an attempt makes of its turn, when a claim lapses and a turn reaches its limit, which lines (of the log) are news, the step that a card's run, its situation and the time decide next, when a card's pulls are read again, and when what fails is tried again. Beside them stand the values that the flow keeps of a pool and of an organisation's pause.
+//! The flow's rules, as pure functions: how a card's log folds into its run, how much of every budget above it a turn may spend, where a turn's attempt is and what the loss of an attempt makes of its turn, when a claim lapses and a turn reaches its limit, which lines (of the log) are news, the step that a card's run, its situation and the time decide next, when a card's pulls are read again, and when what fails is tried again. Beside them stand the values that the flow keeps of a pool, of an attempt and of an organisation's pause.
 //!
 //! Nothing here reads a clock, the network, a file or randomness: every fact comes as a value, and what a turn did comes from its card's log.
 
@@ -18,7 +18,7 @@ mod situation;
 mod step;
 mod turn;
 
-pub use attempt::{Afterwards, Attempt};
+pub use attempt::{Afterwards, Attempt, KeptAttempt};
 pub use begin::Begin;
 pub use due::{
     AGAIN_AT_LEAST_SECONDS, AGAIN_AT_MOST_SECONDS, Looked, READ_EVERY_MINUTES, again_at,

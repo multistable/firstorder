@@ -75,6 +75,9 @@ pub(crate) struct Check {
     pub(crate) report: Report,
     /// The seconds that it may run for, after which it is stopped, and is a finding. A check that names none runs for as long as it takes.
     pub(crate) limit: Option<u64>,
+    /// The variable that it asks for, where no machine runs it unasked. A run in which it is not `yes` leaves the check out, and says so.
+    #[serde(default)]
+    pub(crate) asks: Option<String>,
     /// What to do about a finding for which the tool names no fix. `{code}` stands for the tool's own name of the rule.
     pub(crate) fix: String,
 }

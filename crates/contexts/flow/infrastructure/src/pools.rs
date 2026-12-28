@@ -133,26 +133,8 @@ impl Pools for PostgresPools {
         at: Time,
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
-        if !unit.taken(POOL, id.as_str().as_bytes()) {
-            return Err(Failure::Misused(
-                "`keep_active` came in a unit that has not locked the pool.",
-            ));
-        }
         let at = written(at)?;
-        let moved = sqlx::query!(
-            "UPDATE pools SET active = $3 WHERE org = $1 AND id = $2",
-            org,
-            id.as_str(),
-            runner.id.as_str()
-        )
-        .execute(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
-        if moved.rows_affected() == 0 {
-            return Err(Failure::Misused(
-                "`keep_active` came for a pool that the store does not keep.",
-            ));
-        }
+        move_active(&mut unit, org, id, Some(&runner.id)).await?;
         sqlx::query!(
             "INSERT INTO runners (org, pool, runner, version, build, heard_at)
             VALUES ($1, $2, $3, $4, $5, timestamptz 'epoch' + $6::bigint * interval '1 second' + $7::bigint * interval '1 microsecond')
@@ -169,6 +151,16 @@ impl Pools for PostgresPools {
         .execute(unit.connection())
         .await
         .map_err(|error| of(&error))?;
+        Ok(unit)
+    }
+
+    async fn keep_none_active(
+        &self,
+        mut unit: Transaction,
+        id: &Id,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        move_active(&mut unit, org, id, None).await?;
         Ok(unit)
     }
 
@@ -220,6 +212,39 @@ fn step(unit: &mut Transaction, id: &Id) -> Result<(), Failure> {
     unit.take(POOL, id.as_str().as_bytes()).map_err(|_| {
         Failure::Misused("A pool's lock came after a lock or a time that comes after it.")
     })
+}
+
+/// Writes `active` in `unit` as the active runner (of a pool) of the pool `id` of the organisation `org`, in place of any other: none where the pool is to have none.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the unit has not locked that pool, or where the store keeps no such pool; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn move_active(
+    unit: &mut Transaction,
+    org: &str,
+    id: &Id,
+    active: Option<&RunnerId>,
+) -> Result<(), Failure> {
+    if !unit.taken(POOL, id.as_str().as_bytes()) {
+        return Err(Failure::Misused(
+            "A pool's active runner was to change in a unit that has not locked the pool.",
+        ));
+    }
+    let moved = sqlx::query!(
+        "UPDATE pools SET active = $3 WHERE org = $1 AND id = $2",
+        org,
+        id.as_str(),
+        active.map(RunnerId::as_str)
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    if moved.rows_affected() == 0 {
+        return Err(Failure::Misused(
+            "The active runner was to change of a pool that the store does not keep.",
+        ));
+    }
+    Ok(())
 }
 
 /// Takes the step of the lock of the row of the organisation `org` in `unit`, makes the row, which holds no pause, where there is none, locks it until the unit ends, and returns the pause that stands.

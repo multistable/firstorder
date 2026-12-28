@@ -6,6 +6,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use serde_json::Value;
+
+/// The root of this repository.
+pub(crate) const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
 /// Prints the file `$1` on the stream `$3`, and exits with `$2`.
 const SAYS: &str = "cat \"$1\" >&\"$3\"\nexit \"$2\"\n";
 
@@ -32,6 +37,17 @@ impl Said {
     }
 }
 
+/// Returns the rule and the place of each finding of [`Tree::found`], as `<rule> <path>:<line>`.
+pub(crate) fn placed(found: &[String]) -> Vec<&str> {
+    found
+        .iter()
+        .map(|line| {
+            line.split_once(": ")
+                .map_or(line.as_str(), |(place, _)| place)
+        })
+        .collect()
+}
+
 impl Tree {
     /// Returns a new repository for the test `name`, with `members` in its `members.toml`.
     pub(crate) fn new(name: &str, members: &str) -> Self {
@@ -46,6 +62,14 @@ impl Tree {
         tree
     }
 
+    /// Returns a repository of the test `name`, a checkout of git, with this repository's own `members.toml`.
+    pub(crate) fn opened(name: &str) -> Self {
+        let tree = Self::new(name, "");
+        tree.takes("members.toml", "members.toml");
+        tree.run("git init --quiet");
+        tree
+    }
+
     /// Returns a repository that holds each file of this one, as it stands, and a link to this one's pinned tools. Of what an earlier run left there, only `target/` stays, which is what was built: what git ignores beside it, as an environment that an install made, is taken away, so that the copy installs afresh.
     pub(crate) fn copy(name: &str) -> Self {
         let tree = Self(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
@@ -54,10 +78,10 @@ impl Tree {
         // Git takes away no file that it holds, and an earlier run may have committed one that this repository has no more.
         tree.run("git read-tree --empty");
         tree.run("git clean --quiet --force -d -x --exclude=/target/");
-        let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let here = Path::new(ROOT);
         let listed = Command::new("git")
             .args(["ls-files", "--cached", "--others", "--exclude-standard"])
-            .current_dir(&here)
+            .current_dir(here)
             .output()
             .unwrap();
         let listed = String::from_utf8(listed.stdout).unwrap();
@@ -73,9 +97,8 @@ impl Tree {
 
     /// Returns a repository of the test `name` with one check, the check `check` of the member `member` as this repository's `members.toml` runs it, with the pinned tools and the files `settings` that it reads.
     pub(crate) fn checked(name: &str, [member, check]: [&str; 2], settings: &[&str]) -> Self {
-        let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let read = |path: &str| fs::read_to_string(here.join(path)).unwrap();
-        let members: toml::Table = toml::from_str(&read("members.toml")).unwrap();
+        let members = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
+        let members: toml::Table = toml::from_str(&members).unwrap();
         let own = &members["member"][member]["check"][check];
         let [run, report] = ["run", "report"].map(|key| own[key].as_str().unwrap());
         let members = format!(
@@ -83,7 +106,7 @@ impl Tree {
         );
         let tree = Self::new(name, &members);
         for file in ["tools/xtask/tools.toml"].iter().chain(settings) {
-            tree.write(file, &read(file));
+            tree.takes(file, file);
         }
         tree.tools();
         tree
@@ -103,7 +126,7 @@ impl Tree {
     pub(crate) fn tools(&self) {
         let tools = self.0.join("target/tools");
         if !tools.is_symlink() {
-            let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tools");
+            let here = Path::new(ROOT).join("target/tools");
             fs::create_dir_all(self.0.join("target")).unwrap();
             std::os::unix::fs::symlink(here, tools).unwrap();
         }
@@ -130,6 +153,19 @@ impl Tree {
         fs::write(path, text).unwrap();
     }
 
+    /// Copies the file or the folder `from` of this repository there, at `to`, each by its path from its own root. Each file is written as [`Self::write`] writes it.
+    pub(crate) fn takes(&self, from: &str, to: &str) {
+        let path = Path::new(ROOT).join(from);
+        if path.is_file() {
+            self.write(to, &fs::read_to_string(path).unwrap());
+            return;
+        }
+        for entry in fs::read_dir(path).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            self.takes(&format!("{from}/{name}"), &format!("{to}/{name}"));
+        }
+    }
+
     /// Returns what a file holds.
     pub(crate) fn read(&self, name: &str) -> String {
         fs::read_to_string(self.0.join(name)).unwrap()
@@ -138,6 +174,29 @@ impl Tree {
     /// Runs the tool here with the words of `line`.
     pub(crate) fn xtask(&self, line: &str) -> Said {
         self.run(&format!("{} {line}", env!("CARGO_BIN_EXE_xtask")))
+    }
+
+    /// Returns each finding of a run of the checks of `member`, with the variables `with` too, as `<rule> <path>:<line>: <message>`, in order, once the run has said that no tool failed in its five checks.
+    pub(crate) fn found(&self, member: &str, with: &[(&str, &str)]) -> Vec<String> {
+        let line = format!(
+            "{} verify --member {member} --format json",
+            env!("CARGO_BIN_EXE_xtask")
+        );
+        let said = self.run_with(&line, with);
+        assert!(
+            said.err.contains(" and no failed tool in 5 commands"),
+            "{}",
+            said.err
+        );
+        let found = said.out.lines().map(|line| {
+            let one: Value = serde_json::from_str(line).unwrap();
+            let [rule, path, message] =
+                ["rule", "path", "message"].map(|key| one[key].as_str().unwrap().to_owned());
+            format!("{rule} {path}:{}: {message}", one["line"])
+        });
+        let mut found: Vec<String> = found.collect();
+        found.sort();
+        found
     }
 
     /// Asserts that each line of `out` that opens with `opening`, a finding's, says what `cargo xtask explain <rule>` says to do, and that `out` holds one such line.

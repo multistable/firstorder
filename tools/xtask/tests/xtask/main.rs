@@ -399,6 +399,38 @@ fn a_tool_that_could_not_judge_is_a_failed_tool() {
     );
 }
 
+/// A run that cannot write in `target/xtask` is a failed tool, which says what that folder cannot hold, and the one thing to do about it.
+///
+/// Scenario: a file stands in the folder's place, in a repository that holds a chart and a module; `verify` runs a check, `charts lint` helm over the chart, and `modules layout` Terraform over the module.
+///
+/// Expected behavior:
+/// - each run exits 2, prints nothing on standard output, and says in one line that `target/xtask` cannot hold the check's log, helm's own folder or the copy of the modules' files, with the machine's words, and to make it a folder that can be written to.
+#[test]
+fn a_run_that_cannot_write_its_folder_says_what_it_cannot_hold() {
+    let tree = Tree::new("unheld", MEMBERS);
+    tree.run("git init --quiet");
+    tree.write("found.txt", "");
+    tree.write("charts/one/Chart.yaml", "");
+    tree.write("terraform/one/main.tf", "");
+    tree.write("target/xtask", "");
+    for (line, what) in [
+        (
+            "verify --member ant --fast",
+            "the log `target/xtask/ant-layout.log`",
+        ),
+        ("charts lint", "helm's own folder"),
+        ("modules layout", "a copy of the files of `terraform/`"),
+    ] {
+        let said = tree.xtask(line);
+
+        let failed = format!(
+            "tool `xtask` failed: `target/xtask` cannot hold {what}: File exists (os error 17). — fix: Make `target/xtask` a folder that can be written to.\n"
+        );
+        assert_eq!((said.exit, said.out.as_str()), (Some(2), ""), "{line}");
+        assert!(said.err.contains(&failed), "{line}: {}", said.err);
+    }
+}
+
 /// Findings are sorted, one that is said twice is printed once, and a person is shown the first 50.
 ///
 /// Scenario: a check that names 60 files from the last to the first, the last of them twice; and a check of the next member that names the same.

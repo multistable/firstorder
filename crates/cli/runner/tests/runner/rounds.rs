@@ -85,7 +85,7 @@ fn a_runner_registers_goes_round_and_retires_as_its_caller_says() {
     );
 }
 
-/// An answer to retire ends the rounds, whichever call it answers, and what the pool holds is left to the runner that took its place.
+/// An answer to retire ends the rounds of a runner that is not its pool's active one any more, whichever call it answers, and what runs is left to the pool's next active runner.
 ///
 /// Scenario: a pool holds card 1's and card 2's attempts, and card 3's is offered; the runner registers, and then another registers in its place; the runner goes round, once with both attempts running, so that its `claim` is so answered, and once where card 1's was lost, so that its `return` is.
 ///
