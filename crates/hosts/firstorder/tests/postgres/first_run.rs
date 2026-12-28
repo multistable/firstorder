@@ -186,7 +186,7 @@ fn a_newcomer_gets_from_an_empty_home_to_a_card() {
     let nouns: Vec<_> = met(&[said.clone(), created, shown, answer])
         .into_iter()
         .collect();
-    assert_eq!(nouns, ["card", "comment", "kind", "link", "role"]);
+    assert_eq!(nouns, ["card", "comment", "kind", "link", "owner", "role"]);
     assert!(nouns.len() <= 7, "{nouns:?}");
     assert!(gone, "the first stop ends the Postgres");
     assert_eq!(again["address"], said["address"]);
