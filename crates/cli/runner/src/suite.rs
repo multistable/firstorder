@@ -89,7 +89,7 @@ pub fn an_attempt_is_started_from_its_order_as_it_came_and_its_token(pool: &impl
 
 /// A claim whose attempt the pool holds already is left as it is, however often it is handed.
 ///
-/// Card 1's claim is started twice; the pool is asked what it holds, as a runner's next call asks it; and the claim is started once more. Each start succeeds; the pool holds the attempt, once, before the last start and after it; one thing was started for it, and it runs.
+/// Card 1's claim is started twice; the pool is asked what it holds, as a runner's next call asks it; and, once the attempt is seen to run, the claim is started once more. Each start succeeds; the pool holds the attempt, once, before the last start and after it; one thing was started for it, and it runs.
 ///
 /// # Panics
 ///
@@ -100,6 +100,8 @@ pub fn a_claim_handed_again_is_started_once(pool: &impl PoolUnderTest) {
     assert_starts(pool, handed);
     assert_starts(pool, handed);
     assert_holds(pool.launcher(), &[handed]);
+    // What was started is counted once it began, so another start is one more from here on.
+    assert!(pool.runs(handed), "it runs before the last start");
     assert_starts(pool, handed);
 
     assert_holds(pool.launcher(), &[handed]);
