@@ -18,7 +18,7 @@ The crate `cli/`, the package `firstorder-cli`, of the row `cli`, whose [hub](..
 <!-- end generated map -->
 - [`commands.rs`](src/commands.rs): `COMMANDS`, the list of commands.
 - [`answers.rs`](src/answers.rs): `Program`, `run` and `takes`; [`listing.rs`](src/answers/listing.rs), the listings.
-- [`words.rs`](src/words.rs): the one reader of the words after a command's own. [`shell.rs`](src/shell.rs): a next action's word, quoted for a shell.
+- [`words.rs`](src/words.rs): the one reader of the words after a command's own.
 - [`database.rs`](src/database.rs): `Addresses`. [`refused.rs`](src/refused.rs): `Refused`. [`testing.rs`](src/testing.rs): the stand-ins.
 - Each leaf, with its part: [`describe.rs`](src/describe.rs), [`search.rs`](src/answers/search.rs), [`cases.rs`](src/cases.rs), [`read.rs`](src/read.rs), [`doctor.rs`](src/doctor.rs), [`policy.rs`](src/policy.rs), [`serve.rs`](src/serve.rs), [`up.rs`](src/serving/up.rs), [`card.rs`](src/card.rs), the card commands', and [`org/`](src/org/operate.rs), the commands of organisations'.
 - [`census.rs`](tests/cli/census.rs): the census.
@@ -30,15 +30,15 @@ Owns:
 - **command (of the command line)**: one entry of `COMMANDS`: the words after the program's name, its sentence, its declarations, what it takes and its leaf. In this row command alone means this one; board owns **command (to the board)**.
 - **leaf**: a command's code that answers from what its form read, in a file of its own.
 - **`describe`**: the command that says what the program is, and its parts, or one command whole, as `--help` after its words does.
-- **`search`**: the command that lists those that fit an **intent**, what a caller wants to do, the best first.
+- **`search`**: the command that lists those that fit an **intent**, a caller's aim, best first.
 - **`dev cases`**: the command that answers each case of standard input by its rule.
-- **`dev read`**: the command that asks the forge for each pull named, as `read.rs` says whole.
+- **`dev read`**: the command that asks the forge for each pull named, as `read.rs` says.
 - **`doctor --replay`**: the command that replays the board's log, writing nothing.
 - **commands of organisations**: `migrate`, `org create` and `org list`, each as its sentence says.
 - **`DevRead`, `Serve`, `Start`, `Addresses`, `DoctorReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
 - **`policy check`**: the command that reads the policy in one folder, as its sentence and `policy::held` say whole.
 - **`serve`**: the command that serves the API on one database, under the policy in one folder, as its sentence says whole.
-- **`up`**: the command that brings the program up on one machine and serves it there.
+- **`up`**: the command that brings the program up on one machine, serves it and leaves its admin a token.
 - **card commands**: the group `card`, each one call of the client, naming a card by its id or key. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else `serve.rs`'s `LISTEN`. In this row address to listen on is this one; utils owns **address (of a database)**.
 - **case**: one recorded call of a function of the program, as one line of JSON: its rule, `rule`; its values, `args` and `defaults`; and what it answered, `ok`, or raised, `raised`. It may carry `stays`, where it may not leave where it was recorded. A value is written in place: its bytes as text, else `{"$base64": …}` where they are no UTF-8.

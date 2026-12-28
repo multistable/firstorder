@@ -152,6 +152,29 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
     );
 }
 
+/// The fix for a credentials file that is open to others holds a command that a shell runs on that file as it is written, whatever the file's path holds.
+///
+/// Scenario: the server is found with no variable, where the file at [`PATH`] is open to others, and where one is whose path holds a space.
+///
+/// Expected behavior:
+/// - each fix gives `chmod 600` with the file's path, the second between single quotes, and then says to write a new token where others may have read it.
+#[test]
+fn the_fix_for_a_file_open_to_others_runs_as_written() {
+    let spaced = "/home/ada/my settings/firstorder/credentials.toml";
+    let fixes = [PATH, spaced].map(|path| {
+        let refused = found(None, None, || Filed::Open(path.to_owned()));
+        refused.unwrap_err().fix.unwrap()
+    });
+
+    assert_eq!(
+        fixes,
+        [
+            "Let its owner alone read and write it, as `chmod 600 /home/ada/.config/firstorder/credentials.toml`, and write a new token where others may have read it.",
+            "Let its owner alone read and write it, as `chmod 600 '/home/ada/my settings/firstorder/credentials.toml'`, and write a new token where others may have read it.",
+        ]
+    );
+}
+
 /// A token that no header can carry is `usage` as the server is found, before any call, naming its variable or its file; the library of HTTP reads what a header may carry.
 ///
 /// Scenario: the server is found with a token holding a line break in `FIRSTORDER_TOKEN`, and with one holding a carriage return and one holding a byte of nothing in the credentials file.

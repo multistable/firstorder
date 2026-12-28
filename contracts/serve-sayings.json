@@ -38,7 +38,7 @@
       "properties": {
         "address": {
           "type": "string",
-          "description": "The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`, or none, as `up` is."
+          "description": "The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`; and, of `up`, which is given none, the port that the credentials file holds for its database, or one that the system chose where the file holds none or that one cannot be had."
         },
         "organisation": {
           "$ref": "#/$defs/OrganisationId",
