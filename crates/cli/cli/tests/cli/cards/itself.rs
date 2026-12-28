@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands that change the card itself, `card edit`, `card take`, `card hand-back`, `card assign`, `card close` and `card reopen`: what each sends, what each refuses before any call, and what each declares of its undoing.
+//! The commands that change the card itself, `card edit`, `card take`, `card hand-back`, `card assign`, `card close` and `card reopen`: what each sends, and what each refuses before any call.
 
 use std::ffi::OsString;
 
-use firstorder_cli::testing::{next_lines, program, words};
-use firstorder_cli::{COMMANDS, Program, run, takes};
+use firstorder_cli::testing::{answered_json, next_lines, program, words};
+use firstorder_cli::{Program, takes};
 use serde_json::{Value, json};
 use wire::Sample;
 use wire::board::Committed;
@@ -195,9 +195,7 @@ fn a_value_that_a_command_to_the_card_itself_does_not_read_is_refused_before_any
             ..program()
         };
         let words: Vec<OsString> = line.iter().map(OsString::from).collect();
-        let mut printed = Vec::new();
-        let exit = run(&program, &words, std::io::empty(), &mut printed).unwrap();
-        let said: Value = serde_json::from_slice(&printed).unwrap();
+        let (exit, said) = answered_json(&program, &words, std::io::empty()).unwrap();
 
         let error = &said["error"];
         assert_eq!((exit, &error["code"]), (status, &json!(code)), "{line:?}");
@@ -208,28 +206,4 @@ fn a_value_that_a_command_to_the_card_itself_does_not_read_is_refused_before_any
         assert!(!said.to_string().contains("s3cret"), "{line:?}: {said}");
     }
     assert_eq!(server.calls(), Vec::<Value>::new());
-}
-
-/// What a command to the card itself changes is not always put back whole by a later command, so each declares that it cannot be undone: an edit may give a card its first type, and an assignment its first engineer, and no command takes either away; a hand back gives a card to the program alone, and a take to its caller alone, whoever held it before; a reopen takes a closed card to working or intake, whichever role it left, and a move back to its role puts it back, but may give an engineer to a card that had none; and a card closed again after a reopen is closed at a new time. The program's test of a served card shows the edit's, and where a reopen takes a closed card.
-///
-/// Scenario: the six commands are found among every command.
-///
-/// Expected behavior:
-/// - each declares that what it does cannot be undone.
-#[test]
-fn what_a_command_to_the_card_itself_changes_is_not_put_back_whole() {
-    let six = [
-        "card edit",
-        "card take",
-        "card hand-back",
-        "card assign",
-        "card close",
-        "card reopen",
-    ];
-    let undone = six.map(|words| {
-        let command = COMMANDS.iter().find(|command| command.words == words);
-        command.map(|command| command.reversible)
-    });
-
-    assert_eq!(undone, [Some(false); 6]);
 }

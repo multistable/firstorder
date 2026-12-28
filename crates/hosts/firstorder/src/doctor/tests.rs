@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The replay that `doctor --replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it, and one that cannot be reached.
 
+use std::num::NonZeroU16;
+
 use board_infrastructure::PostgresStore;
-use board_infrastructure::testing::Empty;
-use board_ports::Store;
-use board_ports::suite::{board, card, created};
+use board_infrastructure::testing::{Empty, keep_main};
+use board_ports::suite::{ByHand, board, card, created_on};
 use pg::TestDatabase;
 use serde_json::json;
 use wire::Code;
 use wire::board::{CardId, Replayed};
 
 use super::replayed;
+use crate::database::{local, local_id};
 use crate::handed::address;
 use crate::refused::parts;
 use crate::unreached::NOWHERE;
@@ -18,22 +20,10 @@ use crate::unreached::NOWHERE;
 /// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each, in the organisation that `serve` makes as it starts, whose rows `doctor --replay` reads.
 async fn two_cards() -> Empty {
     let empty = Empty::create().await.unwrap();
-    empty
-        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
-        .await
-        .unwrap();
-    let store = PostgresStore::new(crate::database::local(empty.database()).unwrap());
-    let main = board("main");
+    let store = PostgresStore::new(local(empty.database()).unwrap());
+    keep_main(&store).await.unwrap();
     for (number, id) in [(1, card(1)), (2, card(2))] {
-        let unit = store.begin().await.unwrap();
-        let (unit, _) = store.lock_board(unit, &main).await.unwrap();
-        let (unit, _) = store.lock(unit, id).await.unwrap();
-        let (unit, _) = store.now(unit).await.unwrap();
-        let (unit, _) = store
-            .append(unit, &[created(id, &main, number)])
-            .await
-            .unwrap();
-        store.finish(unit).await.unwrap();
+        created_on(&store, &board("main"), id, number, &[]).await;
     }
     empty
 }
@@ -67,7 +57,7 @@ async fn a_log_that_folds_as_kept_answers_its_counts() {
 async fn a_card_changed_by_hand_is_named_by_its_id() {
     let empty = two_cards().await;
     empty
-        .kept("UPDATE cards SET revision = 5 WHERE id = '00000000-0000-0000-0000-000000000001'")
+        .write_in(&local_id().unwrap(), ByHand::Revision(card(1), 5))
         .await
         .unwrap();
 
@@ -90,12 +80,7 @@ async fn a_card_changed_by_hand_is_named_by_its_id() {
 async fn a_card_whose_row_is_gone_and_whose_lines_remain_is_named_by_its_id() {
     let empty = two_cards().await;
     empty
-        .kept(
-            // This setting lets the test's database lose a row that others refer to. It ends with the transaction, and is not the organisation's.
-            // ast-grep-ignore: ORG-003
-            "SET LOCAL session_replication_role = replica;
-            DELETE FROM cards WHERE id = '00000000-0000-0000-0000-000000000001'",
-        )
+        .write_in(&local_id().unwrap(), ByHand::Unkept(card(1)))
         .await
         .unwrap();
 
@@ -145,18 +130,12 @@ async fn the_replay_answers_where_every_transaction_only_reads() {
 async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
     let empty = two_cards().await;
     empty.keep_a_later_migration().await.unwrap();
-    empty
-        .kept(
-            "WITH head AS (UPDATE head SET seq = seq + 1 RETURNING seq),
-            card AS (UPDATE cards SET revision = revision + 1
-                WHERE id = '00000000-0000-0000-0000-000000000002' RETURNING id, revision, board)
-            INSERT INTO events (seq, card, revision, board, at, actor, via, kind, v, body, policy, cause, prev, digest, salt)
-            SELECT head.seq, card.id, card.revision, card.board, now(), card.id, 'engine', 'card.weighed', 1, '{}', 1, NULL,
-                decode(repeat('00', 32), 'hex'), decode(repeat('00', 32), 'hex'), decode(repeat('00', 16), 'hex')
-            FROM head, card",
-        )
-        .await
-        .unwrap();
+    let newer = ByHand::Line {
+        card: Some(card(2)),
+        kind: "card.weighed".to_owned(),
+        v: NonZeroU16::MIN,
+    };
+    empty.write_in(&local_id().unwrap(), newer).await.unwrap();
 
     let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
     empty.remove().await.unwrap();

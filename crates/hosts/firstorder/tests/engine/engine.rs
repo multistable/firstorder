@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, and those of an organisation's pools and its pause in `pools`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
+//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, and a turn's lines written and read back in `turns`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
+mod attempts;
 mod locks;
 mod organisations;
 mod pools;
 mod stalled;
+mod turns;
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -18,7 +20,9 @@ use board_ports::{Line, Store as _};
 use flow_application::{
     Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
-use flow_infrastructure::{PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore};
+use flow_infrastructure::{
+    PostgresAttempts, PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore,
+};
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::access::OrganisationId;
@@ -111,6 +115,11 @@ impl Both {
     /// Returns the flow's store of the organisation's pools.
     fn pools(&self) -> PostgresPools {
         PostgresPools::new(self.bound())
+    }
+
+    /// Returns the flow's store of the attempts of the organisation's turns.
+    fn attempts(&self) -> PostgresAttempts {
+        PostgresAttempts::new(self.bound())
     }
 
     /// Returns access's store, of the organisation that the board's units are bound to.

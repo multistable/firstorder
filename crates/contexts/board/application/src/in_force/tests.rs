@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the policy in force gives: a declared tag's hold, as the policy writes it, its first owner who has an actor, and the round robin's engineers. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
+//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, the first owner, and the round robin's engineers. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -11,9 +11,9 @@ use wire::Sample;
 use wire::access::{Caller, Role, Surface};
 use wire::board::{ActorId, CardId, Command, Create, PolicyNumber};
 use wire::log::Entry;
-use wire::policy::{Boards, Hold, People, Person, Stops, Tag};
+use wire::policy::{Boards, Hold, People, Person, Policy, Stops, Tag};
 
-use super::{engineers, first_owner, one};
+use super::{engineers, first_owner, judging_of, one};
 use crate::judging::Judging;
 
 /// Returns a declared tag of the policy that means `means`, whose hold is `hold`, and that gives no other effect.
@@ -79,6 +79,16 @@ fn people(person: Vec<Person>) -> People {
     People { person }
 }
 
+/// Returns the judging that a policy whose people are `people` gives, with the actors `actors` and the admins numbered `admins`, in that order.
+fn judged_by(people: People, actors: &BTreeMap<Email, ActorId>, admins: &[u128]) -> Judging {
+    let policy = Policy {
+        people,
+        ..Policy::samples().remove(0)
+    };
+    let admins: Vec<ActorId> = admins.iter().copied().map(ActorId::numbered).collect();
+    judging_of(PolicyNumber::new(NonZeroU32::MIN), &policy, actors, &admins)
+}
+
 /// Returns the address `email` as access keeps it, with the actor numbered `n` that it keeps for it.
 fn actor(email: &str, n: u128) -> (Email, ActorId) {
     (Email::read(&email.parse().unwrap()), ActorId::numbered(n))
@@ -107,10 +117,66 @@ fn direct_is_owned_by_the_first_owner_who_has_an_actor() {
     ]);
 
     assert_eq!(
-        first_owner(&people, &with_owners),
+        first_owner(&people, &with_owners, &[]),
         Some(ActorId::numbered(3))
     );
-    assert_eq!(first_owner(&people, &BTreeMap::from([engineer])), None);
+    assert_eq!(first_owner(&people, &BTreeMap::from([engineer]), &[]), None);
+}
+
+/// Where no owner of the policy has an actor, `direct` is the first admin's, in the order that they come in and never in that of their ids; and an admin takes it from no owner who has one.
+///
+/// Scenario: the policy lists the owner `owner@example.com` alone; the admins are the actors 5 and 4, in that order. The owner has no actor; then they have the actor 6.
+///
+/// Expected behavior:
+/// - of the first, it is the actor 5;
+/// - of the second, the actor 6.
+#[test]
+fn direct_is_the_first_admins_where_no_owner_has_an_actor() {
+    let people = people(vec![person("owner@example.com", Role::Owner)]);
+    let with_owner = BTreeMap::from([actor("owner@example.com", 6)]);
+
+    let given = [BTreeMap::new(), with_owner]
+        .map(|actors| judged_by(people.clone(), &actors, &[5, 4]).first_owner);
+
+    assert_eq!(given, [5, 6].map(|n| Some(ActorId::numbered(n))));
+}
+
+/// An admin has an owner's role whatever the policy says of them, or where it does not list them, and everyone else the role that it gives them; and an admin whom it lists as an engineer stays in the round robin.
+///
+/// Scenario: the policy lists a guest, an engineer and two reporters, who have the actors 1 to 4. The admins are the actors 1, 2 and 3, and the actor 5, whom it does not list.
+///
+/// Expected behavior:
+/// - the actors 1, 2, 3 and 5 have an owner's role, and the actor 4 a reporter's;
+/// - the round robin's one engineer is the actor 2.
+#[test]
+fn an_admin_has_an_owners_role_whatever_the_policy_says() {
+    let people = people(vec![
+        person("guest@example.com", Role::Guest),
+        person("engineer@example.com", Role::Engineer),
+        person("reporter@example.com", Role::Reporter),
+        person("other@example.com", Role::Reporter),
+    ]);
+    let actors = BTreeMap::from([
+        actor("guest@example.com", 1),
+        actor("engineer@example.com", 2),
+        actor("reporter@example.com", 3),
+        actor("other@example.com", 4),
+    ]);
+
+    let judging = judged_by(people, &actors, &[1, 2, 3, 5]);
+    let listed: Vec<ActorId> = judging
+        .engineers
+        .iter()
+        .map(|engineer| engineer.actor)
+        .collect();
+
+    let owner = |n| (ActorId::numbered(n), Role::Owner);
+    let reporter = (ActorId::numbered(4), Role::Reporter);
+    assert_eq!(
+        judging.roles,
+        BTreeMap::from([owner(1), owner(2), owner(3), reporter, owner(5)])
+    );
+    assert_eq!(listed, [ActorId::numbered(2)]);
 }
 
 /// A person whom `people.toml` lists twice is the first owner only where their first line says that they are an owner, since that line gives them their role: whoever owns `direct` may own a card.
@@ -131,8 +197,8 @@ fn a_guest_whom_a_later_line_calls_an_owner_is_no_first_owner() {
     let ana = actor("ana@example.com", 1);
     let both = BTreeMap::from([ana.clone(), actor("bo@example.com", 2)]);
 
-    assert_eq!(first_owner(&people, &both), Some(ActorId::numbered(2)));
-    assert_eq!(first_owner(&people, &BTreeMap::from([ana])), None);
+    assert_eq!(first_owner(&people, &both, &[]), Some(ActorId::numbered(2)));
+    assert_eq!(first_owner(&people, &BTreeMap::from([ana]), &[]), None);
 }
 
 /// Returns the engineer that each of the cards numbered 1 to `last` is given as the actor `asker`, an engineer, creates it, under a policy whose people are `people`, with the actors `actors`. Each card is of the one type of the sample's board that waits for no yes, so that its create asks the round robin.
@@ -149,7 +215,7 @@ fn engineers_given(
         tags: BTreeMap::new(),
         engineers: engineers(people, actors),
         roles: roles(people, actors),
-        first_owner: first_owner(people, actors),
+        first_owner: first_owner(people, actors, &[]),
     };
     let caller = Caller::Person {
         actor: asker,

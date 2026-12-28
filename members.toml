@@ -13,8 +13,9 @@
 # them, on a laptop and in CI, from the repository's root: the members at once, and a
 # member's checks in the order of this file. A member without one owes none yet. What
 # no check here builds, a workflow does: `.github/workflows/release.yml` builds and
-# checks the placeholders of `packaging`, and `dev-build.yml` beside it the wheels and
-# the container image of the Linux wheels' programs.
+# checks the placeholders of `packaging`, and `build.yml` beside it, which
+# `dev-build.yml` and `image.yml` call, the wheels and the container image of the Linux
+# wheels' programs.
 #
 # `[repository]` holds the checks that read the whole repository, which are no
 # member's: every change owes them, and `cargo xtask verify` runs them once, beside
@@ -29,6 +30,8 @@
 # - `limit` is the seconds that a check may run for. Past it, the check and all that
 #   it started are stopped, and the finding shows the last lines that it printed. Each
 #   check of `kind = "test"` has one. A check with no limit runs as long as it takes.
+# - `asks` is the variable that a check asks for, where no machine runs it unasked. Where
+#   the variable is not `yes`, the check is left out, and the run says so.
 # - `report` is the form of what the tool prints: `tools/xtask/src/reports.rs` lists
 #   them, and says what each reads.
 # - `fix` is what to do about a finding for which the tool names no fix. `{code}`
@@ -37,8 +40,10 @@
 [member.crates]
 holds = "The crates of the program: the program itself, its commands and the published language."
 publishes = ["contracts", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
-# The host's tests run the TypeScript client against the built program.
-reads = ["typescript"]
+# The host's tests run the TypeScript client against the built program, and one of them,
+# `organisations/addresses.rs`, asks the chart's schema of values what it takes for the
+# address of an organisation's first admin.
+reads = ["typescript", "charts"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
@@ -100,9 +105,10 @@ limit = 300
 report = "own"
 fix = "Write the crate's descriptions again, as `cargo xtask explain queries` says."
 
-# Each program that the tests start, run once before any test of `crates` is timed: a system that
-# checks a newly built program on its first run makes that run slow, and each test that
-# starts the program would wait on it. It builds the tests, so the next check finds them built.
+# Each program of the workspace that the tests start, run once before any test of `crates` is
+# timed: a system that checks a newly built program on its first run makes that run slow, and
+# each test that starts the program would wait on it. It builds the tests, so the next check
+# finds them built.
 [member.crates.check.programs]
 run = "xtask programs --format json"
 kind = "test"
@@ -111,13 +117,27 @@ report = "own"
 fix = "Run `cargo xtask programs`, and correct what it says."
 
 # Every test but those of the checks of the Terraform modules, which are the member
-# `terraform`'s to run: they run Terraform and tflint, and no other test does.
+# `terraform`'s to run: they run Terraform and tflint, and no other test does; and those
+# that `server` runs.
 [member.crates.check.test]
-run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E !(package(=xtask)&test(/(^|::)modules::/)) --cargo-message-format json --message-format libtest-json-plus"
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E !(package(=xtask)&test(/(^|::)modules::/))&!(binary_id(=firstorder::postgres)&!test(/^unasked::/)) --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"
 limit = 600
 report = "cargo"
 fix = "Do as `cargo xtask explain test` says. `cargo nextest run --workspace` shows the whole report."
+
+# The tests that start a real Postgres on this machine, of the build that its maker published.
+# They ask first, and refuse by themselves where nobody asked, since that runs programs that
+# somebody else compiled; `test` runs those that hold the refusal. They need the build:
+# `cargo run --locked --package firstorder-postgres-server --example build` fetches it into
+# the cache folder, checked against its pin. CI does both.
+[member.crates.check.server]
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E binary_id(=firstorder::postgres)&!test(/^unasked::/) --cargo-message-format json --message-format libtest-json-plus"
+kind = "test"
+limit = 600
+asks = "FIRSTORDER_TEST_POSTGRES_SERVER"
+report = "cargo"
+fix = "Do as `cargo xtask explain test` says."
 
 # Nextest runs no example of the documentation.
 [member.crates.check.examples]
@@ -241,6 +261,24 @@ run = "ui/packages/kit/node_modules/.bin/tsc --project ui/packages/kit"
 report = "tsc"
 fix = "Change the code so that its types agree. `ui/packages/kit/node_modules/.bin/tsc --project ui/packages/kit` shows the whole report."
 
+# The generated files, as the design system's sources write them now.
+[member.ui.check.gen]
+run = "pnpm --dir ui run gen --check"
+report = "github"
+fix = "Run `pnpm --dir ui run gen`, and commit what it writes."
+
+# The canvas, as its sources draw it now.
+[member.ui.check.draw]
+run = "pnpm --dir ui run draw --check"
+report = "github"
+fix = "Run `pnpm --dir ui run draw`, and commit what it writes."
+
+# Each board of a canvas, held to the design rules.
+[member.ui.check.boards]
+run = "pnpm --dir ui run boards"
+report = "github"
+fix = "Change the board's source under `ui/tools/src/draw/` as the design rule says, then run `pnpm --dir ui run draw`."
+
 [member.ui.check.test]
 run = "pnpm --dir ui --recursive run test --reporter=default --reporter=github-actions"
 kind = "test"
@@ -278,6 +316,8 @@ fix = "Run `uv run --directory python --locked ty explain rule {code}`, and chan
 
 [member.charts]
 holds = "The Helm charts that install the program in a cluster."
+# The schema of the values of the chart `firstorder`, which a test of the host reads.
+publishes = ["charts/firstorder/values.schema.json"]
 
 # Each chart, as `helm lint` holds it, with each file of its values. Its schema is
 # `values`' to hold, so that a value that the schema does not take is one finding.

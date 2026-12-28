@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Another port for a range, where a session reaches each at 443 alone.
+# Helm says: at '/sessions/outside/0': additional properties 'port' not allowed
+sessions:
+  outside:
+    - cidr: 192.0.2.0/24
+      port: 22

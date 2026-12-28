@@ -76,7 +76,7 @@ fn the_repository_checks_run_once() {
     );
 }
 
-/// A run of the repository's checks alone judges no entry of the list of known findings; a whole run does.
+/// A run of the repository's checks alone does not say which entry of the list of known findings covers less than it says; a whole run does.
 ///
 /// Scenario: the list names one finding of the repository's check in a file that no check names now, in a commit that says why; `verify` runs whole, then with `--repository`.
 ///

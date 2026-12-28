@@ -11,7 +11,7 @@ use crate::card::{linking, moving, show};
 use crate::policy::refused;
 use crate::takes;
 use crate::testing::{next_lines, words};
-use crate::words::{Form, Need, Places, reading};
+use crate::words::{Form, Places, reading};
 
 /// What `given` says of a command that takes nothing after its words.
 const NOTHING: &str = "and nothing after it";
@@ -43,7 +43,7 @@ fn unsaid(command: &Command) -> Vec<&'static str> {
         faults.push("it does not name a word by place by what it names");
     }
     let mut flags = command.form.flags.iter();
-    if !flags.all(|flag| flag.need == Need::Optional || named(flag.name)) {
+    if !flags.all(|flag| !flag.is_required() || named(flag.name)) {
         faults.push("it does not name a flag that a line must give");
     }
     let either = command.form.either;

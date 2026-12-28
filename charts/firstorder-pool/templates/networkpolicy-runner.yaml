@@ -27,16 +27,7 @@ spec:
           protocol: TCP
     # The control plane, at the port of its address.
     - to:
-        {{- range .Values.network.controlPlane }}
-        - ipBlock:
-            cidr: {{ .cidr | quote }}
-            {{- with .except }}
-            except:
-              {{- range . }}
-              - {{ . | quote }}
-              {{- end }}
-            {{- end }}
-        {{- end }}
+        {{- include "firstorder-pool.network.ranges" .Values.network.controlPlane | nindent 8 }}
       ports:
         - port: {{ include "firstorder-pool.control-plane.port" . | atoi }}
           protocol: TCP

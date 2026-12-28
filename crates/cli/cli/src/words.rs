@@ -46,7 +46,7 @@ pub(crate) enum Values {
     Path,
     /// One value of a declared choice.
     OneOf(Choice),
-    /// A word written as it says.
+    /// A word written as it says, which the form holds it to and refuses any other. One that is not written so may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
     Written(Written),
 }
 
@@ -59,12 +59,13 @@ impl Values {
         }
     }
 
-    /// Returns whether the program says `word`, given as such a value, back: one that it does not withhold, and that reads where the leaf reads it.
+    /// Returns whether the program says `word`, given as such a value, back: one that it does not withhold, and that reads where the leaf reads it or the form holds it to how it is written.
     pub(crate) fn says_back(self, word: &str) -> bool {
         match self {
             Self::Withheld => false,
             Self::Read(reads) => reads(word),
-            Self::Any | Self::Path | Self::OneOf(_) | Self::Written(_) => true,
+            Self::Written(written) => (written.reads)(word),
+            Self::Any | Self::Path | Self::OneOf(_) => true,
         }
     }
 }
@@ -156,16 +157,7 @@ pub(crate) enum Takes {
     Value(Values),
 }
 
-/// Whether a line must give a flag.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Need {
-    /// A line may leave it out.
-    Optional,
-    /// A line that leaves it out is refused.
-    Required,
-}
-
-/// A flag: a word that opens with `--`, which a command takes once, with a value or alone, before its words by place or after them.
+/// A flag: a word that opens with `--`, which a command takes once, with a value or alone, before its words by place or after them. It is made by a constructor alone: a field of it is this module's own, so that no other writes one out, and leaves out how its value is written.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Flag {
     /// The flag as a caller writes it: `--policy`.
@@ -173,7 +165,7 @@ pub(crate) struct Flag {
     /// What it takes.
     pub(crate) takes: Takes,
     /// Whether a line must give it.
-    pub(crate) need: Need,
+    required: bool,
 }
 
 impl Flag {
@@ -182,7 +174,7 @@ impl Flag {
         Self {
             name,
             takes: Takes::Value(Values::Any),
-            need: Need::Optional,
+            required: false,
         }
     }
 
@@ -191,15 +183,33 @@ impl Flag {
         Self {
             name,
             takes: Takes::Value(Values::OneOf(choice)),
-            need: Need::Optional,
+            required: false,
         }
     }
 
-    /// Returns the flag `name`, which takes a value of any text, and which a line must give.
-    pub(crate) const fn required(name: &'static str) -> Self {
+    /// Returns the flag `name`, whose value is written as `written` says, and which a line may leave out.
+    pub(crate) const fn written(name: &'static str, written: Written) -> Self {
         Self {
-            need: Need::Required,
-            ..Self::valued(name)
+            name,
+            takes: Takes::Value(Values::Written(written)),
+            required: false,
+        }
+    }
+
+    /// Returns the flag `name`, which stands alone, and which a line may leave out.
+    pub(crate) const fn alone(name: &'static str) -> Self {
+        Self {
+            name,
+            takes: Takes::Nothing,
+            required: false,
+        }
+    }
+
+    /// Returns this flag as one that a line must give.
+    pub(crate) const fn required(self) -> Self {
+        Self {
+            required: true,
+            ..self
         }
     }
 
@@ -217,6 +227,11 @@ impl Flag {
             takes: Takes::Value(Values::Read(reads)),
             ..self
         }
+    }
+
+    /// Returns whether a line that leaves this flag out is refused.
+    pub(crate) const fn is_required(&self) -> bool {
+        self.required
     }
 
     /// Returns the name that an answer prints it under, and that a placeholder of its value has: the flag with no dashes before it, and `_` for each inside: `first_token`.
@@ -309,6 +324,8 @@ pub(crate) enum Chosen<'a> {
 ///
 /// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form in one word with a value among them, and the rest are words by place: a path that opens with `--` is given as `./--…`. A form that takes a command's words takes no flag, and each word is by place. `--help` is passed over: a command's line that gives it is told before it is read, as [`asks_help`] says, and a listing's answers the listing where this refuses it.
 ///
+/// Each flag is judged with its value as it is met; then, once the line is read, the words by place, their number and then each; and last the flags that the line must give. So a line whose flag has a value that the form does not take, and whose words by place it does not take either, is refused for the flag.
+///
 /// # Errors
 ///
 /// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, neither or both of its either, or fewer or more words by place than it takes.
@@ -372,7 +389,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
     if let Some(flag) = form
         .flags
         .iter()
-        .find(|flag| flag.need == Need::Required && !given_at_all(flag.name))
+        .find(|flag| flag.required && !given_at_all(flag.name))
     {
         return Err(Unread::Missing(flag.name));
     }
@@ -451,10 +468,7 @@ fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
             if (written.reads)(word) {
                 Ok(())
             } else {
-                Err(Unread::NotWritten {
-                    what,
-                    written: written.as_written,
-                })
+                Err(written.unread(what))
             }
         }
     }

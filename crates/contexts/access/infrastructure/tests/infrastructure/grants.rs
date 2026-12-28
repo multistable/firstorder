@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of the grants of its port's suite, each on an empty database of access's shape, as the callers' database role; and the two clauses that keep organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of the grants: the rows that a grant and its revocation leave, that a database role that the row rule binds reaches them in their organisation's transactions alone, what each database role is refused of them, and a row that does not read.
+//! The store on Postgres, held to each clause of the grants of its port's suite, each on an empty database of access's shape, as the callers' database role; and the two clauses that keep organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of the grants: the rows that a grant and its revocation leave, that a database role that the row rule binds reaches them in their organisation's transactions alone, that the platform's reads the live ones, what each database role is refused of them, and a row that does not read.
 
 use access_ports::suite::{self, Stores, actor, at, at_board, members};
 use access_ports::{Failure, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
-use pg::{Database, Failure as Postgres, TestDatabase};
+use firstorder_access_infrastructure::{PostgresStore, bound};
+use pg::{Bound, Failure as Postgres, TestDatabase};
 use sqlx::AssertSqlSafe;
 use wire::access::GrantId;
 
@@ -20,6 +21,19 @@ use crate::apart::id;
 async fn a_grant_is_kept_and_read_until_it_is_revoked() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
     suite::a_grant_is_kept_and_read_until_it_is_revoked(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The live grants are every member's that are kept and not revoked, in the order that they were given in.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_live_grants_are_every_members_that_are_not_revoked() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::the_live_grants_are_every_members_that_are_not_revoked(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -224,8 +238,8 @@ async fn given_and_revoked(empty: &Empty, organisation: &str) {
     empty.finish(unit).await;
 }
 
-/// Returns the code with which `database` refuses `statement`, a test's own, or none where it runs it.
-async fn refused(database: &Database, statement: &str) -> Option<String> {
+/// Returns the code with which `database` refuses `statement`, a test's own, in a transaction bound to its organisation, or none where it runs it.
+async fn refused(database: &Bound, statement: &str) -> Option<String> {
     let mut asking = database.begin().await.unwrap();
     let error = sqlx::query(AssertSqlSafe(statement.to_owned()))
         .execute(asking.connection())
@@ -338,39 +352,68 @@ async fn a_grants_and_a_revocations_rows_are_reached_in_their_organisations_tran
     assert_eq!(met, ["42501", "42501"]);
 }
 
-/// Neither of access's database roles changes a grant or a revocation, and the platform's reaches neither table.
+/// The platform's database role reads the live grants, in its transaction's organisation alone.
 ///
-/// Scenario: on an empty database of access's shape, the callers' database role updates and deletes the grants, then the revocations; the platform's reads each table, and keeps a row in each from none.
+/// Scenario: in `acme`, the grant 1 is kept and revoked, and the grant 2, of `viewer`, is then kept to the actor 2, each as the callers' database role; the store of `acme`, run as the platform's, reads the live grants, and so does that of `beta`, which keeps none.
 ///
 /// Expected behavior:
-/// - each of the eight is refused, as a right not held, `42501`.
+/// - `acme`'s are the grant 2 alone, and `beta` has none.
 #[tokio::test]
-async fn no_database_role_changes_a_grant_and_the_platforms_reaches_none() {
+async fn the_platforms_database_role_reads_the_live_grants() {
     let empty = Empty::create().await.unwrap();
-    let mut met = Vec::new();
-    for (role, statement) in [
-        (DatabaseRole::Callers, "UPDATE grants SET role = 'admin'"),
-        (DatabaseRole::Callers, "DELETE FROM grants"),
-        (DatabaseRole::Callers, "UPDATE revocations SET at = now()"),
-        (DatabaseRole::Callers, "DELETE FROM revocations"),
-        (DatabaseRole::Platform, "SELECT FROM grants"),
-        (DatabaseRole::Platform, "SELECT FROM revocations"),
-        (DatabaseRole::Platform, "INSERT INTO grants DEFAULT VALUES"),
-        (
-            DatabaseRole::Platform,
-            "INSERT INTO revocations DEFAULT VALUES",
-        ),
-    ] {
-        met.push(refused(&empty.as_role(role), statement).await);
+    given_and_revoked(&empty, "acme").await;
+    let second = at_board(2, actor(2), "viewer");
+    let unit = empty.begin(at(2, 0)).await;
+    let unit = empty.store().lock_grants(unit).await.unwrap();
+    let unit = empty.store().keep_grant(unit, &second, actor(1)).await;
+    empty.finish(unit.unwrap()).await;
+    let mut read = Vec::new();
+    for organisation in ["acme", "beta"] {
+        let platform = empty.as_role(DatabaseRole::Platform);
+        let store = PostgresStore::new(bound(platform, &id(organisation)));
+        read.push(store.live_grants().await);
     }
     empty.remove().await.unwrap();
 
-    assert_eq!(met, vec![Some("42501".to_owned()); 8]);
+    assert_eq!(read, [Ok(vec![second]), Ok(vec![])]);
 }
 
-/// A grant's row whose role or whose board is no id, as only a hand writes one, is `Corrupt`, and says which, by its id and among its member's grants.
+/// Neither of access's database roles changes a grant or a revocation, and the platform's keeps none.
 ///
-/// Scenario: in `acme`, the migrations' database role keeps by hand, to the actor 1, the grant 1 of the role `No Role` and, to the actor 2, the grant 2 of `viewer` at the empty board; the store reads the grant 1, the grant 2 and the actor 1's grants.
+/// Scenario: on an empty database of access's shape, in transactions bound to `acme`, the callers' database role updates and deletes the grants, then the revocations; the platform's does each too, and keeps in each table a row of `acme` alone, which the row rule lets by, so that only a right not held refuses it with this code: with the right, the row's other columns, left out, would.
+///
+/// Expected behavior:
+/// - each of the ten is refused, as a right not held, `42501`.
+#[tokio::test]
+async fn no_database_role_changes_a_grant_and_the_platforms_keeps_none() {
+    let empty = Empty::create().await.unwrap();
+    let mut met = Vec::new();
+    let changes = [
+        "UPDATE grants SET role = 'admin'",
+        "DELETE FROM grants",
+        "UPDATE revocations SET at = now()",
+        "DELETE FROM revocations",
+    ];
+    let kept = [
+        "INSERT INTO grants (org) VALUES ('acme')",
+        "INSERT INTO revocations (org) VALUES ('acme')",
+    ];
+    let callers = bound(empty.as_role(DatabaseRole::Callers), &id("acme"));
+    for statement in changes {
+        met.push(refused(&callers, statement).await);
+    }
+    let platform = bound(empty.as_role(DatabaseRole::Platform), &id("acme"));
+    for statement in changes.into_iter().chain(kept) {
+        met.push(refused(&platform, statement).await);
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(met, vec![Some("42501".to_owned()); 10]);
+}
+
+/// A grant's row whose role or whose board is no id, as only a hand writes one, is `Corrupt`, and says which, by its id, among its member's grants and among every member's.
+///
+/// Scenario: in `acme`, the migrations' database role keeps by hand, to the actor 1, the grant 1 of the role `No Role` and, to the actor 2, the grant 2 of `viewer` at the empty board; the store reads the grant 1, the grant 2, the actor 1's grants and every member's, the grant 1 first.
 ///
 /// Expected behavior:
 /// - each read is `Corrupt`, naming the grant and what of it does not read.
@@ -406,6 +449,7 @@ async fn a_grants_row_that_does_not_read_is_corrupt() {
         .grants(empty.begin(at(0, 0)).await, actor(1))
         .await
         .err();
+    let every = store.live_grants().await.err();
     empty.remove().await.unwrap();
 
     let said = |failure: Option<Failure>| match failure {
@@ -420,5 +464,6 @@ async fn a_grants_row_that_does_not_read_is_corrupt() {
         said(board),
         Some("The board of the grant 00000000-0000-0000-0000-000000000002".to_owned())
     );
-    assert_eq!(said(listed), Some(role_said));
+    assert_eq!(said(listed), Some(role_said.clone()));
+    assert_eq!(said(every), Some(role_said));
 }

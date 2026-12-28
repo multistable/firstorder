@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A number of pods written as a string.
+# Helm says: at '/sessions/quota/pods': got string, want integer
+sessions:
+  quota:
+    pods: "2"

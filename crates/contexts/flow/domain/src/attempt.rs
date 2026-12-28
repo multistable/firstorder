@@ -3,7 +3,8 @@
 //!
 //! An attempt is gone only where something says that nothing of it still runs: a return by its runner (of a pool), or a call of its pool that no longer lists it. A stop and a lapse only ask it to go. So the next attempt of its turn, which is offered only once the one before is gone, never works beside it, and no clock decides that.
 
-use wire::flow::Loss;
+use wire::Time;
+use wire::flow::{AttemptRef, Loss};
 
 use crate::pool::Listing;
 use crate::turn::Phase;
@@ -21,6 +22,39 @@ pub enum Attempt {
     Leaving,
 }
 
+/// An attempt, as the store keeps it from its offer until it is withdrawn (of an offer) or known to be gone. No call of the store removes a claimed attempt that is known to be gone yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeptAttempt {
+    /// The attempt, by its card, its turn and its number.
+    pub attempt: AttemptRef,
+    /// Where it is, as far as the store tells: a claimed attempt that was heard to run reads as [`Attempt::Claimed`], since the log says that, and the store does not.
+    pub is: Attempt,
+    /// Since when it is stopped. None where no stop asked it to go: a leaving attempt with none is leaving since its claim lapsed.
+    pub stopped: Option<Time>,
+}
+
+/// Where a turn's attempt that runs is, as its card's log has it, which the run keeps. A pool may have claimed the attempt before the line of its claim is written, so of an attempt that is started or leaving it says whether that line is in the log; an attempt that is offered has none, and a claimed one is so by that line. It is a type apart from [`Attempt`], so that what the log has of an attempt is never given for where the attempt is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoggedAttempt {
+    /// It is offered, and no line says more of it.
+    Offered,
+    /// Its claim is written, and it has not been heard to run.
+    Claimed,
+    /// It has been heard to run.
+    Started(ClaimLine),
+    /// The program asked it to go, by a stop.
+    Leaving(ClaimLine),
+}
+
+/// Whether the line of an attempt's claim is in its card's log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClaimLine {
+    /// It is not: no pool claimed the attempt, or one did and its line is still to be written.
+    Unwritten,
+    /// It is.
+    Written,
+}
+
 /// What a thing that the program learns of an attempt makes of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Afterwards {
@@ -34,6 +68,35 @@ pub enum Afterwards {
     Gone(Loss),
     /// It went while its turn was stopping, whether the stop or an earlier lapse of its claim asked it to go: its turn ends, stopped, and no loss is written.
     Stopped,
+}
+
+impl LoggedAttempt {
+    /// Returns the attempt once the line of its claim is written: claimed where it was offered, and where it was otherwise.
+    pub(crate) const fn claimed(self) -> Self {
+        match self {
+            Self::Offered | Self::Claimed => Self::Claimed,
+            Self::Started(_) => Self::Started(ClaimLine::Written),
+            Self::Leaving(_) => Self::Leaving(ClaimLine::Written),
+        }
+    }
+
+    /// Returns the attempt once the line that it was heard to run is written: started, unless it is leaving.
+    pub(crate) const fn started(self) -> Self {
+        match self {
+            Self::Offered => Self::Started(ClaimLine::Unwritten),
+            Self::Claimed => Self::Started(ClaimLine::Written),
+            Self::Started(_) | Self::Leaving(_) => self,
+        }
+    }
+
+    /// Returns the attempt once the line that asks it to go is written: leaving, with the line of its claim written or not, as it was.
+    pub(crate) const fn leaving(self) -> Self {
+        match self {
+            Self::Offered => Self::Leaving(ClaimLine::Unwritten),
+            Self::Claimed => Self::Leaving(ClaimLine::Written),
+            Self::Started(claim) | Self::Leaving(claim) => Self::Leaving(claim),
+        }
+    }
 }
 
 impl Attempt {

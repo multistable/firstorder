@@ -10,11 +10,11 @@ use crate::UNJUDGED;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::members;
 use crate::registry::design::{self, INDEX};
-use crate::registry::judged::Scope;
+use crate::registry::judged::{self, Scope};
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
-const TOOLS: [(&str, &str); 21] = [
+const TOOLS: [(&str, &str); 22] = [
     (
         "betterleaks/",
         "`{rule}` is a rule of https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml",
@@ -41,11 +41,11 @@ const TOOLS: [(&str, &str); 21] = [
     ),
     (
         "tflint/",
-        "https://github.com/terraform-linters/tflint-ruleset-terraform/blob/v0.17.0/docs/rules/{rule}.md, which shows an example; `tools/xtask/tflint.hcl` says which rules hold",
+        "https://github.com/terraform-linters/tflint-ruleset-terraform/blob/main/docs/rules/{rule}.md, which shows an example; `tools/xtask/tflint.hcl` says which rules hold",
     ),
     (
         "tflint",
-        "https://github.com/terraform-linters/tflint/blob/v0.66.0/docs/user-guide/config.md: tflint could not read the module or its settings, and the message names what, and where",
+        "https://github.com/terraform-linters/tflint/blob/master/docs/user-guide/config.md: tflint could not read the module or its settings, and the message names what, and where",
     ),
     (
         "oxlint/",
@@ -78,6 +78,10 @@ const TOOLS: [(&str, &str); 21] = [
     (
         "ty/",
         "`uv run --directory python --locked ty explain rule {rule}` says what the rule asks, and why; `python/pyproject.toml` makes every rule of ty's an error",
+    ),
+    (
+        "ui/",
+        "`{rule}` is a word of the design system's own programs, in `ui/tools/`: `stale` is a file that its sources write otherwise, `refused` a source, or a board's CSS, that a program does not take, for the reason that the message gives, and a word that opens with `board-` breaks the design rule that names it in `ui/design-system/canvases/drawing.md`",
     ),
     (
         "rustc/E",
@@ -150,17 +154,18 @@ pub(crate) fn run(
     .map(|()| UNJUDGED)
 }
 
-/// Returns a rule of ours as a finding of it, at the first file that holds it: with the fault that it refuses, or, for a judged rule, what a model is asked it of, and its cases.
+/// Returns a rule of ours as a finding of it, at the first file that holds it: with the fault that it refuses, or, for a judged rule, what a model is asked it of, its cases, and, after what it does not see itself, what no judged rule sees.
 fn said(id: &str, entry: &Entry) -> Finding {
     let case = &entry.case;
-    let case = if entry.judged.is_empty() {
-        format!("A fault that it refuses: `{case}`.")
+    let (case, common) = if entry.judged.is_empty() {
+        (format!("A fault that it refuses: `{case}`."), String::new())
     } else {
         let scopes: Vec<String> = entry.judged.iter().map(Scope::said).collect();
         let scopes = scopes.join("; of ");
-        format!(
+        let case = format!(
             "It is for a model to judge, as advice that gates nothing, of {scopes}. Its cases: `{case}`."
-        )
+        );
+        (case, format!(" {}", judged::unseen()))
     };
     let shown = match entry.shown.join("`, `") {
         none if none.is_empty() => none,
@@ -174,7 +179,7 @@ fn said(id: &str, entry: &Entry) -> Finding {
         line: 1,
         rule: id.to_owned(),
         message: format!(
-            "{}{shown} {case}{unseen}",
+            "{}{shown} {case}{unseen}{common}",
             sentence(&format!("{rule}, {because}"))
         ),
         fix: sentence(&entry.fix),

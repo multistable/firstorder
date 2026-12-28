@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A pool made, and its runner (of a pool) registered. Each writes in a unit of the board's store that its caller began, and gives it back open, so that what its caller writes beside it is kept or lost with it; an answer with no unit has written nothing.
+//! A pool made, and its runner (of a pool) registered and retired. Each writes in a unit of the board's store that its caller began, and gives it back open, so that what its caller writes beside it is kept or lost with it; an answer with no unit has written nothing.
 
 use board_application::{Store, now};
 use flow_domain::{KeptPool, Pool, Runner};
 use flow_ports::Pools;
+use wire::flow::RunnerId;
 use wire::object::Id;
 
 use crate::Failure;
@@ -22,6 +23,17 @@ pub enum Making<U> {
 pub enum Registering<U> {
     /// The runner (of a pool) is its pool's active one, once the unit is kept.
     Active(U),
+    /// The organisation keeps no pool of that id.
+    NoSuchPool,
+}
+
+/// What [`retire`] did, with its unit, `U`, where it wrote in it. The first two are answered alike, that the call was taken, since the runner (of a pool) is not its pool's active one after either.
+#[derive(Debug)]
+pub enum Retiring<U> {
+    /// The runner (of a pool) was its pool's active one, and the pool has none, once the unit is kept.
+    Retired(U),
+    /// The runner (of a pool) is not its pool's active one, since another registered after it, it retired already, or it never registered: the pool stays as it was.
+    NotActive,
     /// The organisation keeps no pool of that id.
     NoSuchPool,
 }
@@ -69,4 +81,29 @@ pub async fn register<B: Store, P: Pools<Unit = B::Unit>>(
         .await
         .map_err(Failure::Flow)?;
     Ok(Registering::Active(unit))
+}
+
+/// Retires `runner` of the pool `id`, in `unit`: where it is the pool's active one, the pool has none from then on, until another registers, or it registers again. What the store keeps of the runner (of a pool) stays as it registered. The caller answers for the runner (of a pool) being the pool's own.
+///
+/// # Errors
+///
+/// [`Failure::Flow`] where the flow's store fails; nothing of the unit is kept then.
+pub async fn retire<P: Pools>(
+    pools: &P,
+    unit: P::Unit,
+    id: &Id,
+    runner: &RunnerId,
+) -> Result<Retiring<P::Unit>, Failure> {
+    let (unit, pool) = pools.lock_pool(unit, id).await.map_err(Failure::Flow)?;
+    let Some(pool) = pool else {
+        return Ok(Retiring::NoSuchPool);
+    };
+    if !pool.is_active(runner) {
+        return Ok(Retiring::NotActive);
+    }
+    let unit = pools
+        .keep_none_active(unit, id)
+        .await
+        .map_err(Failure::Flow)?;
+    Ok(Retiring::Retired(unit))
 }

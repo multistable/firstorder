@@ -7,7 +7,7 @@ use wire::{Effect, Envelope, Level};
 
 use crate::Refused;
 use crate::answers::{Answer, Program, misread};
-use crate::card::{EXPECTED, Made, Sending, unread};
+use crate::card::{EXPECTED, Made, Sending, id_of};
 use crate::commands::Command;
 use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread};
 
@@ -69,17 +69,13 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
 fn assigning(assigned: Chosen<'_>) -> Result<wire::board::Command, Box<Refused>> {
     match assigned {
         Chosen::One(engineer) => {
-            let engineer = engineer.parse::<ActorId>().map_err(unread(
-                "The value of `--engineer` is no actor's id: an id is a UUID.",
-                "Give `--engineer` the id of an engineer, as the view of a card that they answer for gives it under `engineer`.",
-            ))?;
+            let fix = "Give `--engineer` the id of an engineer, as the view of a card that they answer for gives it under `engineer`.";
+            let engineer = id_of("--engineer", engineer, "actor", fix)?;
             Ok(wire::board::Command::Assign(Assign { engineer }))
         }
         Chosen::Other(owner) => {
-            let owner = owner.parse::<ActorId>().map_err(unread(
-                "The value of `--owner` is no actor's id: an id is a UUID.",
-                "Give `--owner` the id of a person, as the view of a card that they own gives it under `owner`.",
-            ))?;
+            let fix = "Give `--owner` the id of a person, as the view of a card that they own gives it under `owner`.";
+            let owner = id_of("--owner", owner, "actor", fix)?;
             Ok(wire::board::Command::SetOwner(SetOwner { owner }))
         }
     }

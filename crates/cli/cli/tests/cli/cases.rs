@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `dev cases`: the answers to recorded cases, with rules that stand in for the program's.
 
-use firstorder_cli::testing::{self, program};
+use firstorder_cli::testing::{answered_json, program, words};
 use firstorder_cli::{Program, Ruled, Rules};
 use serde_json::{Value, json};
 use wire::{Outcome, Raised};
@@ -31,9 +31,7 @@ fn answered(input: &str) -> (u8, Value) {
         rules: &EchoRules,
         ..program()
     };
-    let (exit, text) = testing::answered(&program, "dev cases", input.as_bytes()).unwrap();
-    assert_eq!(text.lines().count(), 1, "{text}");
-    (exit, serde_json::from_str(&text).unwrap())
+    answered_json(&program, &words("dev cases"), input.as_bytes()).unwrap()
 }
 
 /// Every case is answered in its own keys, in the order of the lines.

@@ -9,15 +9,21 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 
-import { DESIGN, generate, GENERATED, type Outcome } from "../src/files.ts";
+import {
+  ADDITIONS_FILE as ADDITIONS,
+  CONTRAST_FILE as CONTRAST,
+  DESIGN,
+  generate,
+  GENERATED,
+  KIT_FILE as KIT,
+  type Outcome,
+  TABLE_FILE as TABLE,
+} from "../src/files.ts";
 import { LEAF_FOLDERS } from "../src/leaves.ts";
-import { holding, rooted, run, TABLE, taking } from "./helpers/repository.ts";
+import { FIRST_START, holding, rooted, run, taking } from "./helpers/repository.ts";
 
-const CONTRAST = "ui/design-system/foundations/contrast.json";
-const KIT = "ui/design-system/components/kit.css";
-const ADDITIONS = "ui/design-system/components/additions.css";
 /** The program, by its path from `ui/tools/`. */
 const PROGRAM = "generate.ts";
 const USAGE = "give nothing, which writes the files, or `--check`";
@@ -55,6 +61,11 @@ function repository(source: unknown, files: Readonly<Record<string, string>> = {
   }
   return root;
 }
+
+// The program is started once before a test is timed, so that no test pays for the first start.
+beforeAll(() => {
+  run(repository(table()), PROGRAM, "--check");
+}, FIRST_START);
 
 /** Returns where a finding in the form that GitHub reads is, and what it is: the part before `::`. */
 function where(line: string): string | undefined {

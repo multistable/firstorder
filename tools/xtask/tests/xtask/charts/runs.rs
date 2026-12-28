@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How the member's checks run: with none of the settings of a person's own cluster, with one namespace for the release in every render, and with `--write` taken by the one check that writes.
 
-use super::{CHART, charted, found, found_with};
+use super::{CHART, charted, found};
 
 /// What a person's own settings of a cluster say: a context whose namespace is not the one that the checks give a release.
 const KUBECONFIG: &str = "apiVersion: v1\nkind: Config\ncurrent-context: elsewhere\ncontexts:\n  - name: elsewhere\n    context:\n      cluster: elsewhere\n      namespace: elsewhere\nclusters:\n  - name: elsewhere\n    cluster:\n      server: https://127.0.0.1:1\nusers: []\n";
@@ -26,7 +26,7 @@ fn the_settings_of_a_person_s_own_cluster_change_no_verdict() {
     });
     let settings = format!("{}/{name}/kubeconfig", env!("CARGO_TARGET_TMPDIR"));
 
-    let found = found_with(&tree, &[("KUBECONFIG", &settings)]);
+    let found = tree.found("charts", &[("KUBECONFIG", &settings)]);
 
     assert_eq!(found, Vec::<String>::new());
 }

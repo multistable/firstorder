@@ -3,24 +3,19 @@
 //!
 //! `module/` is a module that every check takes: it says a greeting by Terraform's own provider alone, and its one test plans it.
 
-use std::fs;
-use std::path::Path;
-
-use serde_json::Value;
-
-use crate::tree::Tree;
+use crate::tree::{Tree, placed};
 
 mod calls;
 mod reading;
 mod sealed;
 
-/// The repository's root.
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+/// The module that every check takes, from this repository's root.
+const TAKEN: &str = "tools/xtask/tests/xtask/modules/module";
 
 /// The module's folder in a test's repository.
 const MODULE: &str = "terraform/greeter";
 
-/// A Terraform provider that the planted modules require beside Terraform's own, which no check installs: the checks that would install it pass the module over.
+/// A Terraform provider that the planted modules require beside Terraform's own, which no check installs: the checks that would install it pass the module over, but where its lock pins it.
 const NULL: &str = "terraform {\n  required_providers {\n    null = {\n      source  = \"hashicorp/null\"\n      version = \"BOUND\"\n    }\n  }\n}\n\nresource \"null_resource\" \"held\" {}\n";
 
 /// A lock of the provider of [`NULL`], with a version and, in the place of `HASHES`, its hashes or none. The hashes are a test's own, of no package.
@@ -28,18 +23,15 @@ const LOCK: &str = "# This file is maintained automatically by \"terraform init\
 
 /// Returns a repository of the test `name`, a checkout of git, with the repository's own members and settings of tflint, and with no module. The member `terraform` has each of its checks but `cases`, which runs these tests.
 fn bare(name: &str) -> Tree {
-    let members = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
+    let tree = Tree::opened(name);
+    let members = tree.read("members.toml");
     let (above, cases) = members
         .split_once("[member.terraform.check.cases]\n")
         .unwrap();
     let (_, below) = cases.split_once("\n\n").unwrap();
-    let tree = Tree::new(name, &format!("{above}{below}"));
-    tree.run("git init --quiet");
+    tree.write("members.toml", &format!("{above}{below}"));
     let settings = "tools/xtask/tflint.hcl";
-    tree.write(
-        settings,
-        &fs::read_to_string(format!("{ROOT}/{settings}")).unwrap(),
-    );
+    tree.takes(settings, settings);
     tree.write("terraform/AGENTS.md", "The Terraform modules.\n");
     tree
 }
@@ -47,24 +39,9 @@ fn bare(name: &str) -> Tree {
 /// Returns a repository of the test `name` that holds the module that every check takes, once `plant` has changed it.
 fn moduled(name: &str, plant: impl FnOnce(&Tree)) -> Tree {
     let tree = bare(name);
-    copied(&tree, "module", MODULE);
+    tree.takes(TAKEN, MODULE);
     plant(&tree);
     tree
-}
-
-/// Copies the file or the folder `from` of this test's folder into the repository, at `to`.
-fn copied(tree: &Tree, from: &str, to: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/xtask/modules")
-        .join(from);
-    if path.is_file() {
-        tree.write(to, &fs::read_to_string(path).unwrap());
-        return;
-    }
-    for entry in fs::read_dir(path).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        copied(tree, &format!("{from}/{name}"), &format!("{to}/{name}"));
-    }
 }
 
 /// Replaces `was` with `now` in the file `name` of the repository, once.
@@ -86,50 +63,9 @@ fn defaulted(tree: &Tree) {
     changed(tree, &tests, given, "");
 }
 
-/// Returns each file at or below `path` that git does not hold, as it holds none of these repositories' files: those that the test wrote, and those that a check did, by their paths from the root, in order.
-fn written(tree: &Tree, path: &str) -> Vec<String> {
-    let listed = tree.run(&format!("git ls-files --others {path}"));
-    assert_eq!(listed.exit, Some(0), "{}", listed.err);
-    listed.out.lines().map(str::to_owned).collect()
-}
-
-/// Returns each finding of a run of the member's checks, as `<rule> <path>:<line>: <message>`, in order, once no tool has failed.
+/// Returns each finding of a run of the member's checks, as [`Tree::found`] gives them.
 fn found(tree: &Tree) -> Vec<String> {
-    found_with(tree, &[])
-}
-
-/// Returns what [`found`] does, of a run with the variables `with` too.
-fn found_with(tree: &Tree, with: &[(&str, &str)]) -> Vec<String> {
-    let line = format!(
-        "{} verify --member terraform --format json",
-        env!("CARGO_BIN_EXE_xtask")
-    );
-    let said = tree.run_with(&line, with);
-    assert!(
-        said.err.contains(" and no failed tool in 5 commands"),
-        "{}",
-        said.err
-    );
-    let found = said.out.lines().map(|line| {
-        let one: Value = serde_json::from_str(line).unwrap();
-        let [rule, path, message] =
-            ["rule", "path", "message"].map(|key| one[key].as_str().unwrap().to_owned());
-        format!("{rule} {path}:{}: {message}", one["line"])
-    });
-    let mut found: Vec<String> = found.collect();
-    found.sort();
-    found
-}
-
-/// Returns the rule and the place of each finding, as `<rule> <path>:<line>`.
-fn placed(found: &[String]) -> Vec<&str> {
-    found
-        .iter()
-        .map(|line| {
-            line.split_once(": ")
-                .map_or(line.as_str(), |(place, _)| place)
-        })
-        .collect()
+    tree.found("terraform", &[])
 }
 
 /// The member passes with no module, and with a module that every check takes.
@@ -157,7 +93,7 @@ fn the_member_passes_with_no_module_and_with_one_that_every_check_takes() {
     );
     assert_eq!(found, Vec::<String>::new());
     assert_eq!(
-        written(&tree, MODULE),
+        tree.untracked(MODULE),
         [
             "main.tf",
             "outputs.tf",
@@ -192,8 +128,8 @@ fn the_machine_s_settings_change_no_verdict() {
         tree.run(&format!("chmod +x {program}"));
     }
 
-    let found = found_with(
-        &tree,
+    let found = tree.found(
+        "terraform",
         &[
             ("TF_CLI_CONFIG_FILE", &settings),
             ("TF_DATA_DIR", &data),
@@ -206,7 +142,8 @@ fn the_machine_s_settings_change_no_verdict() {
 
     assert_eq!(found, Vec::<String>::new());
     assert!(
-        !written(&tree, MODULE)
+        !tree
+            .untracked(MODULE)
             .iter()
             .any(|file| file.contains(".terraform"))
     );
@@ -337,7 +274,7 @@ fn a_provider_that_its_lock_does_not_pin_is_refused() {
         ("unbound", "3.2.3", Some(hashes)),
     ] {
         let folder = format!("terraform/{name}");
-        copied(&tree, "module", &folder);
+        tree.takes(TAKEN, &folder);
         let main = tree.read(&format!("{folder}/main.tf"));
         tree.write(
             &format!("{folder}/main.tf"),
@@ -368,6 +305,38 @@ fn a_provider_that_its_lock_does_not_pin_is_refused() {
     );
 }
 
+/// A module that requires a Terraform provider beside Terraform's own is refused by `terraform init` though its lock pins it, since the checks can install none, and the finding says where that is explained.
+///
+/// Scenario: the module requires a Terraform provider with a lower bound and uses it, and its lock pins it by a version and its hashes; the check `rules` runs, and then `validate`.
+///
+/// Expected behavior:
+/// - `rules` exits 0, with no finding;
+/// - `validate` exits 1, and each of its findings is `terraform/init`'s, whose fix sends the reader to TF-001.
+#[test]
+fn a_provider_that_no_check_can_install_is_refused_by_the_initialising() {
+    let tree = moduled("modules-uninstalled", |tree| {
+        let main = format!("{MODULE}/main.tf");
+        let requires = NULL.replace("BOUND", ">= 3.0");
+        tree.write(&main, &format!("{}\n{requires}", tree.read(&main)));
+        let hashes = "    \"h1:0000000000000000000000000000000000000000000=\",\n";
+        let lock = LOCK.replace("HASHES", hashes);
+        tree.write(&format!("{MODULE}/.terraform.lock.hcl"), &lock);
+    });
+
+    let rules = tree.xtask("modules rules");
+    let validate = tree.xtask("modules validate");
+
+    assert_eq!((rules.exit, rules.out.as_str()), (Some(0), ""));
+    assert_eq!(validate.exit, Some(1), "{}", validate.err);
+    let fix = " — fix: Mend the module as Terraform says, and where it cannot install a Terraform provider, as `cargo xtask explain TF-001` says.";
+    for line in validate.out.lines() {
+        assert!(
+            line.starts_with("[terraform/init] ") && line.ends_with(fix),
+            "{line}"
+        );
+    }
+}
+
 /// A module whose Terraform providers cannot be listed is refused once: by TF-001, with Terraform's words, where Terraform can read the module, which is then neither validated nor tested; and by `terraform init` alone where it cannot.
 ///
 /// Scenario: two modules each hold a `backend` block, which Terraform lists nothing of a module with before it is initialised. One requires a Terraform provider at an exact version, with no lock; the other holds a block of a kind that Terraform does not know.
@@ -382,7 +351,7 @@ fn a_module_whose_providers_cannot_be_listed_is_refused_once() {
     let requires = NULL.replace("BOUND", "3.2.3");
     for (name, more) in [("kept", requires.as_str()), ("unread", "nonsense {}\n")] {
         let folder = format!("terraform/{name}");
-        copied(&tree, "module", &folder);
+        tree.takes(TAKEN, &folder);
         let main = format!("{folder}/main.tf");
         let text = format!("{}{backend}\n{more}", tree.read(&main));
         tree.write(&main, &text);
@@ -461,7 +430,7 @@ fn a_test_that_applies_is_refused() {
         [format!("TF-003 {MODULE}/tests/plan.tftest.hcl:7")],
         "{found:?}"
     );
-    assert_eq!(written(&tree, "made"), Vec::<String>::new());
+    assert_eq!(tree.untracked("made"), Vec::<String>::new());
 }
 
 /// A module with no test is refused, at its folder, and by no other check.

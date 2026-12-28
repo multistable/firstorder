@@ -16,6 +16,10 @@ orderKey:
 runner:
   resources:
     cpu: "1"
+sessions:
+  namespace: "null"
+  quota:
+    cpu: "2"
 network:
   resolver:
     namespace:
