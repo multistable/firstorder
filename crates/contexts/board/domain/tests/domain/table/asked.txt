@@ -618,7 +618,7 @@ engineer owner engineers_laptop build investigation connector | card.ask | ok | 
 reporter guest reporters_laptop extension platform | card.ask | not_yours | not_permitted | another code
 
 [answer] on=card owner=reporter addressed=everyone cited=nobody
-# The ask is put to this guest, and an addressee's relation gives them its answer. The check's first step refuses them before that: it shows a card to whoever a grant or a relation gives `card.read` on it, which an addressee's relation does not give.
+# The ask is put to this guest, and an addressee's relation gives them its answer. The check's first step refuses them before that: it shows a card to whoever a grant or a relation gives `card.read` on it, which an addressee's relation does not give. That is the check's to mend before a command is judged by it.
 engineer owner reporter connector | card.answer | ok | ok | -
 guest | card.answer | ok | not_permitted | the check refuses, the board allows
 engineers_laptop reporters_laptop | card.answer | person_only | ok | the check allows, the board refuses
