@@ -6,7 +6,7 @@ use flow_ports::suite::{self, Stores, at, by_token, runner};
 use flow_ports::{Failure, Pools};
 use pg::{Failure as Postgres, TestDatabase};
 
-use crate::empty::{DatabaseRole, Empty};
+use crate::empty::{DatabaseRole, Empty, texts};
 
 /// A pool is kept once by its id, as its maker said it, and a later one of the id changes nothing; a unit dropped keeps none.
 ///
@@ -276,13 +276,4 @@ async fn a_pools_row_that_does_not_read_is_corrupt() {
             corrupt("A runner's id is never empty."),
         ]
     );
-}
-
-/// Returns what `statement`, the test's own, reads: one text a row, as the migrations' database role, which no row rule binds.
-async fn texts(empty: &Empty, statement: &'static str) -> Vec<String> {
-    let mut reading = empty.database().begin().await.unwrap();
-    sqlx::query_scalar(statement)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap()
 }

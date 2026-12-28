@@ -5,13 +5,14 @@ use std::sync::Mutex;
 
 use board_ports::Store as _;
 use flow_application::{
-    KeptPool, Making, Pause, Pausing, Pool, Pools, Proof, Registering, Resuming, Retiring, Runner,
-    Slots, make_pool, pause, register, resume, retire,
+    ClaimedAttempt, KeptPool, Making, Pause, Pausing, Pool, Pools, Proof, Registering, Resuming,
+    Retiring, Runner, Slots, make_pool, pause, register, resume, retire,
 };
 use flow_infrastructure::PostgresPools;
 use flow_ports::Failure;
 use wire::Time;
 use wire::board::ActorId;
+use wire::flow::{AttemptRef, HandedOrder, RunnerId};
 use wire::object::Id;
 
 use super::{Both, at};
@@ -89,6 +90,58 @@ impl Pools for Noted {
 
     async fn lock_organisation(&self, unit: Unit) -> Result<(Unit, Option<Pause>), Failure> {
         self.real.lock_organisation(unit).await
+    }
+
+    async fn share_organisation(&self, unit: Unit) -> Result<(Unit, Option<Pause>), Failure> {
+        self.real.share_organisation(unit).await
+    }
+
+    async fn keep_heard(
+        &self,
+        unit: Unit,
+        id: &Id,
+        runner: &Runner,
+        at: Time,
+    ) -> Result<Unit, Failure> {
+        self.real.keep_heard(unit, id, runner, at).await
+    }
+
+    async fn lock_claims(
+        &self,
+        unit: Unit,
+        id: &Id,
+    ) -> Result<(Unit, Vec<ClaimedAttempt>), Failure> {
+        self.real.lock_claims(unit, id).await
+    }
+
+    async fn lock_offers(
+        &self,
+        unit: Unit,
+        id: &Id,
+        free: Slots,
+    ) -> Result<(Unit, Vec<AttemptRef>), Failure> {
+        self.real.lock_offers(unit, id, free).await
+    }
+
+    async fn keep_claim(
+        &self,
+        unit: Unit,
+        id: &Id,
+        attempt: AttemptRef,
+        runner: &RunnerId,
+        at: Time,
+    ) -> Result<(Unit, HandedOrder), Failure> {
+        self.real.keep_claim(unit, id, attempt, runner, at).await
+    }
+
+    async fn keep_listed(
+        &self,
+        unit: Unit,
+        id: &Id,
+        attempts: &[AttemptRef],
+        at: Time,
+    ) -> Result<Unit, Failure> {
+        self.real.keep_listed(unit, id, attempts, at).await
     }
 
     async fn keep_pause(&self, unit: Unit, pause: Option<&Pause>) -> Result<Unit, Failure> {

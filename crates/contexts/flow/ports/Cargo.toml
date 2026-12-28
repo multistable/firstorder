@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-ports"
-description = "The flow's store, as ports that each database meets: the engine's place in the feed and each card's due time, written in a unit of the board's store, the cell's side, which claims, renews and gives back the engine's lease in a unit of its own, the pools' side, an organisation's pools and its pause, and the attempts' side, the attempts of its turns that are offered, claimed or leaving."
+description = "The flow's store, as ports that each database meets: the engine's place in the feed and each card's due time, written in a unit of the board's store, the cell's side, which claims, renews and gives back the engine's lease in a unit of its own, the pools' side, an organisation's pools, what each claimed, and its pause, and the attempts' side, the attempts of its turns that are offered, claimed or leaving."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
