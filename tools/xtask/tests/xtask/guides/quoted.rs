@@ -113,13 +113,13 @@ fn the_program_is_asked_beside_its_answers() {
     );
 }
 
-/// What `guides` could not judge is a failed tool to `verify` too, beside its findings, and a run with one settles no known finding.
+/// What `guides` could not judge is a failed tool to `verify` too, beside its findings, and a run with one does not say which entry of `known.toml` covers less than it says.
 ///
 /// Scenario: the repository's one check is `guides`; the hub of `docs` links a file that is not there and quotes `firstorder describe`; `known.toml` lists a finding that no fault meets. A whole run is made with a reader of the program that answers, then with one that does not compile, then `--repository` with the broken one.
 ///
 /// Expected behavior:
 /// - with the reader that answers, the whole run prints the dead link and that the known entry meets no fault, and exits 1;
-/// - with the broken one, each run prints the dead link, says that the reader failed in cargo's words, counts one failed tool, judges no known entry, and exits 2.
+/// - with the broken one, each run prints the dead link, says that the reader failed in cargo's words, counts one failed tool, says nothing of the known entry, and exits 2.
 #[test]
 fn a_reader_that_fails_fails_the_run_of_verify() {
     let check = "[repository.check.guides]\nrun = \"xtask guides --format json\"\nreport = \"own\"\nfix = \"Mend the guide.\"\n";
