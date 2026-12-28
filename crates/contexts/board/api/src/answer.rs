@@ -236,6 +236,7 @@ pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
         | Code::BudgetOverCeiling
         | Code::PieceAlreadyCut
         | Code::AlreadyExists
+        | Code::AnswerLost
         | Code::ManagedElsewhere
         | Code::Invalid
         | Code::Usage => NO_ENDPOINT,

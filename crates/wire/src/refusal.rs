@@ -75,6 +75,8 @@ pub enum Code {
     AddressTaken,
     /// A write would make an object whose id another object holds already.
     AlreadyExists,
+    /// The making of an organisation was sent with a first token, and its answer was lost: the organisation may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, so the same line again is refused for that file: list the organisations first, to see whether it was made.
+    AnswerLost,
     /// The request shows no token of ours that the program keeps: none, one that does not read as a token, or one that it does not know.
     NotSignedIn,
     /// The token that the request shows has ended.
@@ -193,6 +195,7 @@ impl Code {
         Self::NewerCard,
         Self::AddressTaken,
         Self::AlreadyExists,
+        Self::AnswerLost,
         Self::NotSignedIn,
         Self::TokenEnded,
         Self::NotYours,
@@ -271,7 +274,8 @@ impl Code {
             | Self::PieceIdReused
             | Self::CriterionNumberReused
             | Self::PieceAlreadyCut
-            | Self::AlreadyExists => Class::Conflict,
+            | Self::AlreadyExists
+            | Self::AnswerLost => Class::Conflict,
             Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,
             Self::NotYours
             | Self::PersonOnly
