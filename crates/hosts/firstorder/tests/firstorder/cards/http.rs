@@ -236,7 +236,7 @@ fn a_tokens_organisation_goes_with_that_token() {
 /// Scenario: the client reads a card from listeners that answer HTTP's own 400, 414 and 431 with no body, a page at 200, a 302 to a second listener, a page at 499, 500, 502 and 599, the edges of the 5xx kind and a gateway's, and one at 600.
 ///
 /// Expected behavior:
-/// - each but those of the 5xx kind is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the address that `serve` answers, 499 and 600 among them;
+/// - each but those of the 5xx kind is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the server's address, 499 and 600 among them;
 /// - 500, 502 and 599 are `away`, with the status, and the fix to read the card again;
 /// - the second listener is never called.
 #[test]
@@ -376,7 +376,7 @@ fn the_fix_of_away_names_a_writes_key_and_none_for_a_read() {
 /// Scenario: the client reads a card from a listener that answers a line that is no HTTP, and from one that answers 200 with an envelope of 11 MiB: the card view of the samples, with a field of a newer server that long, which would read as the card were it read whole.
 ///
 /// Expected behavior:
-/// - the first is `usage`, saying that what answered does not answer as the server does, with the fix to name the address that `serve` answers;
+/// - the first is `usage`, saying that what answered does not answer as the server does, with the fix to name the server's address;
 /// - the second is `usage`, as `unread` says an answer of 200, with its status in `details`.
 #[test]
 fn what_answers_in_no_http_or_past_the_bound_is_no_envelope() {
