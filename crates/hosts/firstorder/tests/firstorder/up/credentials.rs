@@ -137,16 +137,16 @@ async fn another_addresss_credential_stays() {
         others: vec![other(2, LOCAL)],
     };
     let before = toml::to_string(&before).unwrap();
-    let text = format!("# By hand.\nnote = \"mine\"\n{before}");
-    written(&folder, &text, 0o600);
+    let by_hand = format!("# By hand.\nnote = \"mine\"\n{before}");
+    written(&folder, &by_hand, 0o600);
 
     let (said, ready, _) = brought_up(&test, &folder, "ada");
     let after = held(&folder);
-    let text = fs::read_to_string(folder.credentials()).unwrap();
+    let whole = fs::read_to_string(folder.credentials()).unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(ready, 200);
-    assert!(!text.contains("By hand") && !text.contains("note"));
+    assert!(!whole.contains("By hand") && !whole.contains("note"));
     assert_eq!(
         json!(address(&after.first).to_string()),
         said["address"],
