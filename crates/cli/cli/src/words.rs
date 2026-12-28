@@ -157,16 +157,7 @@ pub(crate) enum Takes {
     Value(Values),
 }
 
-/// Whether a line must give a flag.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Need {
-    /// A line may leave it out.
-    Optional,
-    /// A line that leaves it out is refused.
-    Required,
-}
-
-/// A flag: a word that opens with `--`, which a command takes once, with a value or alone, before its words by place or after them.
+/// A flag: a word that opens with `--`, which a command takes once, with a value or alone, before its words by place or after them. It is made by a constructor alone: a field of it is this module's own, so that no other writes one out, and leaves out how its value is written.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Flag {
     /// The flag as a caller writes it: `--policy`.
@@ -174,7 +165,7 @@ pub(crate) struct Flag {
     /// What it takes.
     pub(crate) takes: Takes,
     /// Whether a line must give it.
-    pub(crate) need: Need,
+    required: bool,
 }
 
 impl Flag {
@@ -183,7 +174,7 @@ impl Flag {
         Self {
             name,
             takes: Takes::Value(Values::Any),
-            need: Need::Optional,
+            required: false,
         }
     }
 
@@ -192,7 +183,7 @@ impl Flag {
         Self {
             name,
             takes: Takes::Value(Values::OneOf(choice)),
-            need: Need::Optional,
+            required: false,
         }
     }
 
@@ -201,7 +192,7 @@ impl Flag {
         Self {
             name,
             takes: Takes::Value(Values::Written(written)),
-            need: Need::Optional,
+            required: false,
         }
     }
 
@@ -210,14 +201,14 @@ impl Flag {
         Self {
             name,
             takes: Takes::Nothing,
-            need: Need::Optional,
+            required: false,
         }
     }
 
     /// Returns this flag as one that a line must give.
     pub(crate) const fn required(self) -> Self {
         Self {
-            need: Need::Required,
+            required: true,
             ..self
         }
     }
@@ -236,6 +227,11 @@ impl Flag {
             takes: Takes::Value(Values::Read(reads)),
             ..self
         }
+    }
+
+    /// Returns whether a line that leaves this flag out is refused.
+    pub(crate) const fn is_required(&self) -> bool {
+        self.required
     }
 
     /// Returns the name that an answer prints it under, and that a placeholder of its value has: the flag with no dashes before it, and `_` for each inside: `first_token`.
@@ -393,7 +389,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
     if let Some(flag) = form
         .flags
         .iter()
-        .find(|flag| flag.need == Need::Required && !given_at_all(flag.name))
+        .find(|flag| flag.required && !given_at_all(flag.name))
     {
         return Err(Unread::Missing(flag.name));
     }
