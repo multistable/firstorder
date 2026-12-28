@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a module's checks run over: the files that git lists, each module's at its own path, and nothing else.
 
-use super::{LOCK, MODULE, NULL, bare, copied, defaulted, found, moduled, placed};
+use super::{LOCK, MODULE, NULL, TAKEN, bare, defaulted, found, moduled};
+use crate::tree::placed;
 
 /// A file that git ignores changes no verdict.
 ///
@@ -50,6 +51,44 @@ fn a_lock_that_git_ignores_pins_nothing() {
     );
 }
 
+/// A file of a module that cannot be read is told apart from a copy that cannot be written: only the second blames the folder that holds the copies.
+///
+/// Scenario: `layout` runs over the module twice: once where nobody may read its `main.tf`; and once where its files can be read, and the run may write no byte into any file, by the system's limit on a file's size.
+///
+/// Expected behavior:
+/// - each run exits 2, with no finding;
+/// - the first says in one line that `main.tf` cannot be read, with the machine's words, and to see that it can be;
+/// - the second says in one line that `target/xtask` cannot hold the copy, with the machine's words, and to make it a folder that can be written to.
+#[test]
+fn a_file_that_cannot_be_read_is_told_apart_from_a_copy_that_cannot_be_written() {
+    let tree = moduled("modules-unread", |_| {});
+    let main = format!("{MODULE}/main.tf");
+    // The signal of the limit is passed over, so that the write itself fails.
+    tree.write(
+        "full.sh",
+        "trap '' XFSZ\nulimit -f 0\nexec \"$1\" modules layout\n",
+    );
+
+    tree.run(&format!("chmod 000 {main}"));
+    let unread = tree.xtask("modules layout");
+    tree.run(&format!("chmod 644 {main}"));
+    let unwritten = tree.run(&format!("sh full.sh {}", env!("CARGO_BIN_EXE_xtask")));
+
+    let failed = |why: &str| (Some(2), "", format!("tool `xtask` failed: {why}\n"));
+    assert_eq!(
+        (unread.exit, unread.out.as_str(), unread.err),
+        failed(&format!(
+            "`{main}` cannot be read: Permission denied (os error 13). — fix: See that it can be read."
+        ))
+    );
+    assert_eq!(
+        (unwritten.exit, unwritten.out.as_str(), unwritten.err),
+        failed(
+            "`target/xtask` cannot hold a copy of the files of `terraform/`: File too large (os error 27). — fix: Make `target/xtask` a folder that can be written to."
+        )
+    );
+}
+
 /// Two modules whose paths differ only in where a `/` and a `-` stand are each judged by their own files.
 ///
 /// Scenario: `terraform/p-col` is a module that every check takes, and `terraform/p/col` requires a Terraform provider at an exact version, with no lock.
@@ -60,7 +99,7 @@ fn a_lock_that_git_ignores_pins_nothing() {
 fn two_modules_of_like_paths_are_judged_apart() {
     let tree = bare("modules-like");
     for folder in ["terraform/p-col", "terraform/p/col"] {
-        copied(&tree, "module", folder);
+        tree.takes(TAKEN, folder);
     }
     let main = "terraform/p/col/main.tf";
     let requires = NULL.replace("BOUND", "3.2.3");

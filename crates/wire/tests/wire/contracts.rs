@@ -42,8 +42,11 @@ pub(crate) const RECEIPT: &str = include_str!("../../../../contracts/receipt.jso
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SERVE: &str = include_str!("../../../../contracts/serve.json");
 
-/// The schema of a line that `serve` says before its answer, as the repository holds it.
+/// The schema of a line that `serve` or `up` says before its answer, as the repository holds it.
 pub(crate) const SERVE_SAYINGS: &str = include_str!("../../../../contracts/serve-sayings.json");
+
+/// The schema of `up`, as the repository holds it.
+pub(crate) const UP: &str = include_str!("../../../../contracts/up.json");
 
 /// The schema of what `GET /v1/orgs/{org}/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../contracts/card-view.json");

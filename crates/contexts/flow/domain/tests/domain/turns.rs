@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that events of other kinds move nothing of it; and where the running turn's attempt is, when a pool first claimed one of its attempts, and what its lost attempts spent.
+//! The turn's table: how each of a turn's events moves the turn that a run keeps, that a lost attempt never ends it, and that events of other kinds move nothing of it; and where the running turn's attempt is, when a pool first claimed one of its attempts, and what its lost attempts spent. Which line (of the log) each thing that happens to a turn writes is in `lines`.
+
+mod lines;
 
 use std::collections::BTreeSet;
 
-use firstorder_flow_domain::{Attempt, Ended, Phase, Run, Running, Turn, fold};
+use firstorder_flow_domain::{ClaimLine, Ended, LoggedAttempt, Phase, Run, Running, Turn, fold};
 use wire::Open;
 use wire::Sample;
 use wire::access::Kind;
@@ -16,8 +18,11 @@ use crate::fixtures::{
     stopping, turn, written,
 };
 
+/// An attempt that the program asked to go, the line of its claim not written.
+const UNCLAIMED: LoggedAttempt = LoggedAttempt::Leaving(ClaimLine::Unwritten);
+
 /// Returns the tests' first turn, running in session 1 at attempt `a`, which `is` as it says, with `counted` of its lost attempts counted, in `phase`, none of whose attempts a pool claimed, and whose lost attempts spent nothing that they named.
-fn running(a: u32, is: Attempt, counted: u32, phase: Phase) -> Turn {
+fn running(a: u32, is: LoggedAttempt, counted: u32, phase: Phase) -> Turn {
     Turn::Running(Running {
         turn: turn(1),
         attempt: attempt(a),
@@ -57,7 +62,7 @@ fn second() -> Turn {
     Turn::Running(Running {
         turn: turn(2),
         attempt: attempt(1),
-        is: Attempt::Offered,
+        is: LoggedAttempt::Offered,
         session: session(1),
         occasion: Open::Known(Occasion::First),
         counted: 0,
@@ -122,26 +127,36 @@ fn table() -> [[Turn; 9]; 4] {
             settled(Ending::Stopped),
         ],
         [
-            running(2, Attempt::Offered, 1, Phase::Going),
-            first_claimed(running(2, Attempt::Claimed, 1, Phase::Going)),
-            running(2, Attempt::Started, 1, Phase::Going),
-            running(3, Attempt::Offered, 2, Phase::Going),
-            running(3, Attempt::Offered, 1, Phase::Going),
-            running(2, Attempt::Offered, 1, Phase::Going),
-            running(2, Attempt::Leaving, 1, Phase::Stopping),
+            running(2, LoggedAttempt::Offered, 1, Phase::Going),
+            first_claimed(running(2, LoggedAttempt::Claimed, 1, Phase::Going)),
+            running(
+                2,
+                LoggedAttempt::Started(ClaimLine::Unwritten),
+                1,
+                Phase::Going,
+            ),
+            running(3, LoggedAttempt::Offered, 2, Phase::Going),
+            running(3, LoggedAttempt::Offered, 1, Phase::Going),
+            running(2, LoggedAttempt::Offered, 1, Phase::Going),
+            running(2, UNCLAIMED, 1, Phase::Stopping),
             settled(Ending::Lost),
-            running(2, Attempt::Offered, 1, Phase::Going),
+            running(2, LoggedAttempt::Offered, 1, Phase::Going),
         ],
         [
-            running(1, Attempt::Leaving, 0, Phase::Stopping),
-            first_claimed(running(1, Attempt::Leaving, 0, Phase::Stopping)),
-            running(1, Attempt::Leaving, 0, Phase::Stopping),
-            running(2, Attempt::Offered, 1, Phase::Stopping),
-            running(2, Attempt::Offered, 0, Phase::Stopping),
-            running(1, Attempt::Leaving, 0, Phase::Stopping),
-            running(1, Attempt::Leaving, 0, Phase::Stopping),
+            running(1, UNCLAIMED, 0, Phase::Stopping),
+            first_claimed(running(
+                1,
+                LoggedAttempt::Leaving(ClaimLine::Written),
+                0,
+                Phase::Stopping,
+            )),
+            running(1, UNCLAIMED, 0, Phase::Stopping),
+            running(2, LoggedAttempt::Offered, 1, Phase::Stopping),
+            running(2, LoggedAttempt::Offered, 0, Phase::Stopping),
+            running(1, UNCLAIMED, 0, Phase::Stopping),
+            running(1, UNCLAIMED, 0, Phase::Stopping),
             settled(Ending::Lost),
-            running(1, Attempt::Leaving, 0, Phase::Stopping),
+            running(1, UNCLAIMED, 0, Phase::Stopping),
         ],
     ]
 }
@@ -152,9 +167,9 @@ fn table() -> [[Turn; 9]; 4] {
 ///
 /// Expected behavior:
 /// - a start begins the second turn, going at its first attempt in session 1, where no turn runs, and changes nothing where one does;
-/// - a claim of the running attempt moves it as the table of an attempt says, claimed where it was offered and leaving where it was, and keeps the line's time as the turn's first claim; its being heard to run makes it started where it was offered, and leaves a leaving one leaving; neither changes the turn's phase;
+/// - a claim of the running attempt moves it as the table of an attempt says, claimed where it was offered and leaving where it was, its claim written now, and keeps the line's time as the turn's first claim; its being heard to run makes it started where it was offered, and leaves a leaving one leaving, its claim not written; neither changes the turn's phase;
 /// - the loss of the running attempt gives the turn its next attempt, offered, counted where it crashed and not where it was preempted, and keeps the turn's phase;
-/// - a stop asked of the running attempt puts a going turn into stopping, its attempt leaving;
+/// - a stop asked of the running attempt puts a going turn into stopping, its attempt leaving, its claim not written;
 /// - the end of the running attempt settles the turn as it says, lost;
 /// - a claim, a start of an attempt, a loss, a stop or an end where no turn runs, or that names another attempt or another turn, changes nothing.
 #[test]
@@ -321,11 +336,11 @@ fn a_turns_attempt_is_offered_at_its_start_and_after_each_loss_and_leaving_once_
     assert_eq!(
         seen,
         [
-            (attempt(1), Attempt::Offered),
-            (attempt(2), Attempt::Offered),
-            (attempt(3), Attempt::Offered),
-            (attempt(3), Attempt::Leaving),
-            (attempt(4), Attempt::Offered),
+            (attempt(1), LoggedAttempt::Offered),
+            (attempt(2), LoggedAttempt::Offered),
+            (attempt(3), LoggedAttempt::Offered),
+            (attempt(3), UNCLAIMED),
+            (attempt(4), LoggedAttempt::Offered),
         ]
     );
 }
@@ -365,7 +380,8 @@ fn a_running_turn_keeps_what_its_lost_attempts_spent() {
 /// Expected behavior:
 /// - the attempt is offered, then claimed, and stays claimed after the second claim;
 /// - it is started once heard, and stays started after a claim and another start;
-/// - it is leaving once asked to stop, and stays leaving after a start and a claim.
+/// - it is leaving once asked to stop, and stays leaving after a start and a claim;
+/// - its claim is written from the first on, wherever it is.
 #[test]
 fn a_claim_and_a_start_move_the_turns_attempt_as_the_table_of_an_attempt_says() {
     let log = [
@@ -387,15 +403,52 @@ fn a_claim_and_a_start_move_the_turns_attempt_as_the_table_of_an_attempt_says() 
     assert_eq!(
         seen,
         [
-            Attempt::Offered,
-            Attempt::Claimed,
-            Attempt::Claimed,
-            Attempt::Started,
-            Attempt::Started,
-            Attempt::Started,
-            Attempt::Leaving,
-            Attempt::Leaving,
-            Attempt::Leaving,
+            LoggedAttempt::Offered,
+            LoggedAttempt::Claimed,
+            LoggedAttempt::Claimed,
+            LoggedAttempt::Started(ClaimLine::Written),
+            LoggedAttempt::Started(ClaimLine::Written),
+            LoggedAttempt::Started(ClaimLine::Written),
+            LoggedAttempt::Leaving(ClaimLine::Written),
+            LoggedAttempt::Leaving(ClaimLine::Written),
+            LoggedAttempt::Leaving(ClaimLine::Written),
+        ]
+    );
+}
+
+/// The run keeps whether the claim of its attempt that runs is written, whatever else is written of the attempt before it, and never takes an earlier attempt's claim for it.
+///
+/// Scenario: a turn starts, and its first attempt is heard to run, and only then claimed, and it crashes; its second is asked to go, is heard to run, and only then claimed.
+///
+/// Expected behavior:
+/// - the first is started with its claim not written, and with it written once it is claimed;
+/// - the second is offered, then leaving with its claim not written, through its being heard to run, and with it written once it is claimed.
+#[test]
+fn the_run_keeps_whether_the_claim_of_its_attempt_is_written() {
+    let log = [
+        started(1, 1, Kind::Build),
+        heard(1, 1),
+        claimed(1, 1),
+        lost(1, 1, Loss::Crashed),
+        stopping(1, 2),
+        heard(1, 2),
+        claimed(1, 2),
+    ];
+
+    let seen: Vec<_> = (1..=log.len())
+        .map(|n| now(log.get(..n).unwrap()).is)
+        .collect();
+
+    assert_eq!(
+        seen,
+        [
+            LoggedAttempt::Offered,
+            LoggedAttempt::Started(ClaimLine::Unwritten),
+            LoggedAttempt::Started(ClaimLine::Written),
+            LoggedAttempt::Offered,
+            UNCLAIMED,
+            UNCLAIMED,
+            LoggedAttempt::Leaving(ClaimLine::Written),
         ]
     );
 }

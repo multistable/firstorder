@@ -23,7 +23,7 @@ mod unpack;
 
 pub use archive::Archive;
 pub use failure::NotUnpacked;
-pub use folders::Folders;
+pub use folders::{Folders, cache_folder};
 pub use platform::{NoBuild, Platform, Processor, System};
 pub use server::{NotStarted, Server};
 #[cfg(feature = "testing")]

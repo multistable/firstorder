@@ -12,9 +12,11 @@ use firstorder_wire::Sample;
 use firstorder_wire::access::Kind;
 use firstorder_wire::object::SettingsSpec;
 use firstorder_wire::policy::{
-    Acceptance, ActorName, Boards, Limits, People, Repositories, Requirement, Setter, Tags,
+    Acceptance, ActorName, Boards, Email, Limits, People, Repositories, Requirement, Setter, Tags,
 };
+use schemars::generate::SchemaSettings;
 use serde::de::DeserializeOwned;
+use serde_json::json;
 use toml::{Table, Value};
 
 /// The board file that the sample of [`Boards`] is.
@@ -313,6 +315,39 @@ fn a_people_file_that_says_no_person_is_refused() {
 
     assert_eq!(refused::<People>(""), "missing field `person`");
     assert_eq!(nobody, People { person: Vec::new() });
+}
+
+/// An email address is published as a text that is not empty, under one sentence, and is written as its text, so that a contract that holds one says no more than that.
+///
+/// Scenario: the definition that a contract holds of an email address is made as the address is written and as it is read; and `Ada@example.com` is read and written.
+///
+/// Expected behavior:
+/// - each definition holds its type, its least length of 1 and the one sentence that describes it, and nothing else;
+/// - the address is written as the plain text `Ada@example.com`.
+#[test]
+fn an_email_address_is_published_as_a_text_that_is_not_empty() {
+    for settings in [
+        SchemaSettings::draft2020_12().for_serialize(),
+        SchemaSettings::draft2020_12().for_deserialize(),
+    ] {
+        let mut generator = settings.into_generator();
+        generator.subschema_for::<Email>();
+        assert_eq!(
+            generator.take_definitions(true).get("Email"),
+            Some(&json!({
+                "type": "string",
+                "minLength": 1,
+                "description": "A person's email address, by which the policy names them.",
+            })),
+            "{:?}",
+            generator.contract()
+        );
+    }
+    let address: Email = "Ada@example.com".parse().unwrap();
+    assert_eq!(
+        serde_json::to_value(address).unwrap(),
+        json!("Ada@example.com")
+    );
 }
 
 /// A key that no type knows refuses its whole file in every table of it, so that a rule written in the wrong place is never read as no rule.

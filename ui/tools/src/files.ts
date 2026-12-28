@@ -34,6 +34,9 @@ import { read } from "./table.ts";
 /** The design system's folder. */
 export const DESIGN = "ui/design-system";
 
+/** The canvas of the additions, whose boards `draw.ts` writes. */
+export const CANVAS = `${DESIGN}/canvases/additions`;
+
 /** The command that writes the generated files again. */
 export const COMMAND = "pnpm --dir ui run gen";
 
@@ -212,10 +215,12 @@ function writtenFrom(sources: string): string {
   return `Written from ${sources} by \`${COMMAND}\`, never by hand.`;
 }
 
-/** The table of design tokens, the pairs whose contrast is held, and the kit's parts. */
-const TABLE_FILE = `${DESIGN}/foundations/tokens.json`;
-const CONTRAST_FILE = `${DESIGN}/foundations/contrast.json`;
-const KIT_FILE = `${DESIGN}/components/kit.css`;
+/** The table of design tokens. */
+export const TABLE_FILE = `${DESIGN}/foundations/tokens.json`;
+/** The pairs whose contrast is held. */
+export const CONTRAST_FILE = `${DESIGN}/foundations/contrast.json`;
+/** The kit's parts. */
+export const KIT_FILE = `${DESIGN}/components/kit.css`;
 /** This product's additions to the kit, which the sheet carries after kinegraph's parts. */
 export const ADDITIONS_FILE = `${DESIGN}/components/additions.css`;
 /** What the two lists of the kit's classes are written from, as they say it. */

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Room for no pod, in which no session ever runs.
+# Helm says: at '/sessions/quota/pods': minimum: got 0, want 1
+sessions:
+  quota:
+    pods: 0

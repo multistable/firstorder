@@ -3,12 +3,14 @@
 
 use std::cell::RefCell;
 
-use firstorder_cli::{Asked, Granted, Operate, Program, Refused};
+use firstorder_cli::{Asked, Granted, Operate, Program, Refused, takes};
 use serde_json::{Value, json};
 use wire::Sample;
 use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
 
-use firstorder_cli::testing::{answered_json, next_lines, program, words};
+use firstorder_cli::testing::{
+    answered_json, describe_action, next_lines, program, shell_words, words,
+};
 
 /// The address that every line names its database by.
 const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
@@ -120,6 +122,7 @@ fn migrate_hands_on_the_roles_and_the_organisations_of_its_file() {
 ///
 /// Expected behavior:
 /// - it is refused `invalid`, exit 6, with a problem at each of the four, by its place in the list;
+/// - the admin's problem says what an email address is, as a policy's does;
 /// - the part is asked nothing.
 #[test]
 fn a_file_of_organisations_that_does_not_read_is_refused_with_each_problem() {
@@ -132,6 +135,10 @@ fn a_file_of_organisations_that_does_not_read_is_refused_with_each_problem() {
         .map(|problem| problem["pointer"].as_str().unwrap_or_default())
         .collect();
     assert_eq!(pointers, ["/1/id", "/2/admin", "/3", "/4/id"], "{said}");
+    assert_eq!(
+        problems[1]["message"],
+        "A person's email address is a name, one `@` and a place, with no white space, as `name@example.com`."
+    );
     assert_eq!(asked, [""; 0]);
 }
 
@@ -210,6 +217,83 @@ fn org_create_hands_on_an_id_and_an_address_that_are_written_as_such() {
         *notes.asked.borrow(),
         [format!("{ADDRESS}: acme ada@example.com")]
     );
+}
+
+/// A flag's value that is not written as its command's form holds it to be is refused by the form, and no part of what is printed holds it, since it may be a secret put in its place.
+///
+/// Scenario: `org create acme --admin 's3cret words'` and `org list --after 's3cret words'` are answered, each value one word of a shell; and the program is asked whether it takes each, and `org create acme --admin ada@example.com` and `org list --after acme`.
+///
+/// Expected behavior:
+/// - each of the first two is refused `usage`, exit 2, with the flag under `argument` and how it is written under `written`; the answer, whole, has no `args`, offers `describe` alone, and holds the value nowhere;
+/// - the program takes neither of the first two, and takes the other two;
+/// - the part is asked nothing.
+#[test]
+fn a_flags_value_that_is_not_written_as_it_must_be_is_refused_and_printed_nowhere() {
+    let notes = Notes::default();
+    let program = Program {
+        operate: &notes,
+        ..program()
+    };
+    let lines = [
+        (
+            "org create acme",
+            "org create",
+            "--admin",
+            "name@example.com",
+        ),
+        ("org list", "org list", "--after", "[a-z][a-z0-9-]{1,38}"),
+    ];
+
+    for (line, command, flag, written) in lines {
+        let line = shell_words(&format!("{line} {flag} 's3cret words'")).unwrap();
+        let (exit, said) = answered_json(&program, &line, std::io::empty()).unwrap();
+
+        let refused = json!({
+            "ok": false,
+            "command": format!("firstorder {command}"),
+            "error": {
+                "code": "usage",
+                "class": "usage",
+                "message": format!("This line gives `{flag}` a value that is not written `{written}`."),
+                "retryable": false,
+                "details": {"argument": flag, "written": written},
+            },
+            "fix": format!("Give `{command}` each `{flag}` written `{written}`."),
+            "next_actions": [describe_action()],
+        });
+        assert_eq!((exit, said), (2, refused), "{line:?}");
+        assert!(!takes(&line), "{line:?}");
+    }
+    assert!(takes(&words("org create acme --admin ada@example.com")));
+    assert!(takes(&words("org list --after acme")));
+    assert!(notes.asked.borrow().is_empty());
+}
+
+/// A line whose flag and whose words by place are both wrong is refused for the flag, as each flag is judged before the words by place are.
+///
+/// Scenario: `org create` is given `--admin ada` with the id `Acme`, and with no id; and `org list`, which takes no word by place, `more` and `--after Acme`.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, with the flag under `argument`: `--admin`, `--admin` and `--after`;
+/// - the part is asked nothing.
+#[test]
+fn a_line_whose_flag_and_id_are_both_wrong_is_refused_for_the_flag() {
+    let notes = Notes::default();
+
+    for (line, flag) in [
+        ("org create Acme --admin ada", "--admin"),
+        ("org create --admin ada", "--admin"),
+        ("org list more --after Acme", "--after"),
+    ] {
+        let (exit, said) = answered(line, &notes);
+        assert_eq!(
+            (exit, &said["error"]["code"]),
+            (2, &json!("usage")),
+            "{line}: {said}"
+        );
+        assert_eq!(said["error"]["details"]["argument"], flag, "{line}: {said}");
+    }
+    assert!(notes.asked.borrow().is_empty());
 }
 
 /// `org list` offers the line that lists the organisations after the last where more are left, which hands the part that id.

@@ -51,7 +51,7 @@ pub(crate) struct Image {
 }
 
 impl Image {
-    /// Returns what is wrong with the row, where its reference is not of its version or names no digest.
+    /// Returns what is wrong with the row, where its version is empty, or its reference is not of that version or names no digest.
     fn wrong(&self) -> Option<String> {
         let Self {
             name,
@@ -69,7 +69,7 @@ impl Image {
             ));
         }
         let tag = tagged.rsplit_once(':').map(|(_, tag)| tag);
-        (tag != Some(version)).then(|| {
+        (version.is_empty() || tag != Some(version)).then(|| {
             format!("the tag of the image `{name}`, in `{reference}`, is not its version {version}")
         })
     }
@@ -153,6 +153,19 @@ fn read(root: &Path) -> Result<Tools, Failure> {
     }
 }
 
+/// Whether `address` holds `version` whole at one place at least. An empty version is held nowhere, and one that stands beside a digit, or beside a dot and a digit, on either side, is a part of another version there. It does not see a release's suffix after the version, such as `-rc.1`: the archive's SHA-256 holds that.
+fn holds(address: &str, version: &str) -> bool {
+    let digit = |next: Option<char>| next.is_some_and(|next| next.is_ascii_digit());
+    let whole = |(at, _): (usize, &str)| {
+        let (before, rest) = address.split_at(at);
+        let after = rest.strip_prefix(version).unwrap_or_default();
+        let before = before.strip_suffix('.').unwrap_or(before);
+        let after = after.strip_prefix('.').unwrap_or(after);
+        !digit(before.chars().next_back()) && !digit(after.chars().next())
+    };
+    !version.is_empty() && address.match_indices(version).any(whole)
+}
+
 /// Returns the images that a run may start a container of.
 pub(crate) fn images(root: &Path) -> Result<Vec<Image>, Failure> {
     read(root).map(|read| read.image)
@@ -162,7 +175,7 @@ pub(crate) fn images(root: &Path) -> Result<Vec<Image>, Failure> {
 pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
     let Tools { tool: all, .. } = read(root)?;
     if let Some(Tool { url, version, .. }) =
-        all.iter().find(|tool| !tool.url.contains(&tool.version))
+        all.iter().find(|tool| !holds(&tool.url, &tool.version))
     {
         return Err(wrong(&format!("`{url}` is not of the version {version}")));
     }

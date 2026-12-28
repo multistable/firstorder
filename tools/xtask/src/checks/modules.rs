@@ -3,7 +3,7 @@
 //!
 //! A module is a folder below `terraform/` that holds a file `<name>.tf`, as git lists it. Its tests are the files `<name>.tftest.hcl` in its folder and in its `tests/`. Terraform reads each kind in JSON too, as `<name>.tf.json` and `<name>.tftest.json`, which the rules of ours do not read: so a file of such a name is refused, wherever it stands (TF-005).
 //!
-//! Terraform and tflint run over a copy, in a folder of this run's own, of the files that git lists below `terraform/`, each at its own path ([`Over`]): so a file that git ignores, as a person's own values of a module's variables, changes no verdict, and what Terraform installs for a module lands in no other's folder. They run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting and no plugin of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Every proxy that they are told of leads nowhere ([`NOWHERE`]), so that an address which the rules of ours passed over is not reached. Each module is initialised with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. A module that a rule of `rules` refuses for what it calls, for a state that it reads, for a run that applies, for a file in JSON or for its lock is neither validated nor tested, since its initialising would reach outside, or its test would make something: that rule's finding is its finding.
+//! Terraform and tflint run over a copy, in a folder of this run's own, of the files that git lists below `terraform/`, each at its own path ([`Over`]): so a file that git ignores, as a person's own values of a module's variables, changes no verdict, and what Terraform installs for a module lands in no other's folder. They run with nothing of the machine's environment but the programs of `PATH`: no credential of a cloud, no setting and no plugin of a person's own, and no word to Terraform's maker, since `CHECKPOINT_DISABLE` is set. Every proxy that they are told of leads nowhere ([`NOWHERE`]), so that an address which the rules of ours passed over is not reached. Each module is initialised with no backend, from its lock as it stands, and with its Terraform providers taken from `target/tools/terraform/providers` alone, so that no registry is asked. Nothing fills that folder yet, so `terraform init` refuses a module that requires any but Terraform's own, whatever its lock holds. A module that a rule of `rules` refuses for what it calls, for a state that it reads, for a run that applies, for a file in JSON or for its lock is neither validated nor tested, since its initialising would reach outside, or its test would make something: that rule's finding is its finding.
 
 mod rules;
 mod source;
@@ -19,7 +19,7 @@ use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
 use crate::reports::{self, Told, terraform, tflint};
-use crate::tool::Scratch;
+use crate::tool::{Scratch, unheld};
 
 /// The folder of the modules, from the root.
 const TERRAFORM: &str = "terraform";
@@ -32,6 +32,9 @@ const SETTINGS: &str = "tools/xtask/tflint.hcl";
 
 /// What to do about a fault that Terraform names, which it says no fix for.
 const MEND: &str = "Mend the module as Terraform says";
+
+/// What to do about a fault that Terraform names as it initialises a module: one of the module's, or a Terraform provider that the checks cannot install.
+const UNREADY: &str = "Mend the module as Terraform says, and where it cannot install a Terraform provider, as `cargo xtask explain TF-001` says";
 
 /// What to do about a fault that a rule of tflint names.
 const LINTED: &str = "Change the module as `cargo xtask explain {code}` says";
@@ -162,19 +165,23 @@ fn listed(files: &[String]) -> Listed {
 }
 
 impl Sealed {
-    /// Returns Terraform and tflint, to run with the pinned tools over copies of `files`.
+    /// Returns Terraform and tflint, to run with the pinned tools over copies of `files`. A file that cannot be read is one failure, which names it, and a copy that cannot be written another.
     fn new(root: &Path, files: &[String]) -> Result<Self, Failure> {
         let path = pins::path(root, &[TERRAFORM])?;
-        let own = Scratch::new(root, "terraform").map_err(|error| unwritten(&error))?;
+        let uncopied = |error: std::io::Error| {
+            unheld(&format!("a copy of the files of `{TERRAFORM}/`"), &error)
+        };
+        let own = Scratch::new(root, "terraform").map_err(uncopied)?;
         for over in [Over::Whole, Over::Unlocked] {
             for file in files.iter().filter(|file| over.holds(file)) {
+                let held = fs::read(root.join(file));
+                let held = held.map_err(|error| rules::unreadable(file, &error))?;
                 let to = own.path().join(over.folder()).join(file);
                 let made = to.parent().map_or(Ok(()), fs::create_dir_all);
-                made.and_then(|()| fs::copy(root.join(file), &to))
-                    .map_err(|error| unwritten(&error))?;
+                made.and_then(|()| fs::write(&to, held)).map_err(uncopied)?;
             }
         }
-        fs::create_dir(own.path().join(PLUGINS)).map_err(|error| unwritten(&error))?;
+        fs::create_dir(own.path().join(PLUGINS)).map_err(uncopied)?;
         Ok(Self { own, path })
     }
 
@@ -208,13 +215,6 @@ impl Sealed {
             .collect();
         self.run(over, ("terraform", &words))
     }
-}
-
-/// Returns the failure of a run whose own folder cannot be written.
-fn unwritten(error: &std::io::Error) -> Failure {
-    let what = format!("the files of `{TERRAFORM}/` cannot be copied into `target/xtask`: {error}");
-    let fix = "make `target/xtask` a folder that can be written to";
-    Failure::new("xtask", &what, fix)
 }
 
 /// Returns a finding for each file of `terraform/` that `terraform fmt` would lay out otherwise.
@@ -285,35 +285,29 @@ fn planned(
             "-json",
             &providers,
         ];
-        let told = judged(sealed, module, &init, "terraform/init")?;
+        let told = judged(sealed, module, &init, ("terraform/init", UNREADY))?;
         if !told.is_empty() {
             found.extend(told);
             continue;
         }
         let words = [command, "-json", "-no-color"];
-        found.extend(judged(
-            sealed,
-            module,
-            &words,
-            &format!("terraform/{command}"),
-        )?);
+        let rule = format!("terraform/{command}");
+        found.extend(judged(sealed, module, &words, (&rule, MEND))?);
     }
     Ok(found)
 }
 
-/// Runs Terraform with `words` in `module`'s folder, and returns a finding under `rule` for each error and warning that it names, at its file from the root.
+/// Runs Terraform with `words` in `module`'s folder, and returns a finding under `rule`, with `fix`, for each error and warning that it names, at its file from the root.
 fn judged(
     sealed: &Sealed,
     module: &Module,
     words: &[&str],
-    rule: &str,
+    (rule, fix): (&str, &str),
 ) -> Result<Vec<Finding>, Failure> {
     let ended = sealed.terraform(Over::Whole, module, words)?;
     let read = |printed: &crate::tool::Printed| terraform::read(&printed.stdout, rule);
     let told = reports::of(read, ("terraform", words), &ended)?;
-    let found = told
-        .into_iter()
-        .map(|told| said(told, &module.folder, MEND));
+    let found = told.into_iter().map(|told| said(told, &module.folder, fix));
     Ok(found.collect())
 }
 

@@ -69,11 +69,18 @@ jobs:
         run: |
           python3 --version
           python3 -I packaging/package.py version
+          # Each value is read on a line of its own before any is written: a read that fails inside an argument of `echo` would not stop the step. Python's and uv's are each held to a version's form, whole, as `release.yml` holds uv's.
+          linux=$(python3 -I packaging/package.py image-matrix)
+          others=$(python3 -I packaging/package.py matrix --others)
+          python=$(python3 -I packaging/package.py runtime python)
+          [[ $python =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "packaging/release.toml pins no version of Python: \`$python\`." >&2; exit 1; }
+          uv=$(python3 -I packaging/package.py pin uv)
+          [[ $uv =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tools/xtask/tools.toml pins no version of uv: \`$uv\`." >&2; exit 1; }
           {
-            echo "linux=$(python3 -I packaging/package.py image-matrix)"
-            echo "others=$(python3 -I packaging/package.py matrix --others)"
-            echo "python=$(python3 -I packaging/package.py runtime python)"
-            echo "uv=$(python3 -I packaging/package.py pin uv)"
+            echo "linux=$linux"
+            echo "others=$others"
+            echo "python=$python"
+            echo "uv=$uv"
           } >> "$GITHUB_OUTPUT"
           python3 -I packaging/package.py files
       # A case that fails prints a line that starts with `FAIL`.
@@ -191,7 +198,8 @@ jobs:
             "$by_uv/bin/firstorder" describe > "$by_uv/said"
             cmp "$RUNNER_TEMP/program" "$by_uv/said"
             by_pip="$RUNNER_TEMP/by-pip-$python"
-            "$(uv python find --no-config --no-project "$python")" -m venv "$by_pip"
+            interpreter=$(uv python find --no-config --no-project "$python")
+            "$interpreter" -m venv "$by_pip"
             "$by_pip/bin/python" -m pip install --no-index "$wheel"
             "$by_pip/bin/firstorder" describe > "$by_pip/said"
             cmp "$RUNNER_TEMP/program" "$by_pip/said"
@@ -255,8 +263,12 @@ jobs:
       - id: pins
         name: Read the pins of buildx and BuildKit from packaging/release.toml
         run: |
-          echo "buildx=$(python3 -I packaging/package.py image-pin buildx)" >> "$GITHUB_OUTPUT"
-          echo "buildkit=$(python3 -I packaging/package.py image-pin buildkit)" >> "$GITHUB_OUTPUT"
+          buildx=$(python3 -I packaging/package.py image-pin buildx)
+          [[ $buildx =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "packaging/release.toml pins no version of buildx: \`$buildx\`." >&2; exit 1; }
+          buildkit=$(python3 -I packaging/package.py image-pin buildkit)
+          [[ $buildkit =~ ^[^[:space:]@]+:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ ]] || { echo "packaging/release.toml pins no BuildKit by its version and its digest: \`$buildkit\`." >&2; exit 1; }
+          echo "buildx=$buildx" >> "$GITHUB_OUTPUT"
+          echo "buildkit=$buildkit" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           version: v${{ steps.pins.outputs.buildx }}
@@ -265,7 +277,8 @@ jobs:
           cache-binary: false
       - name: Build the image twice from the wheels' programs, refused unless both builds are the same bytes and hold those programs and their licence files
         run: |
-          docker buildx version | grep -F " v$(python3 -I packaging/package.py image-pin buildx) "
+          buildx=$(python3 -I packaging/package.py image-pin buildx)
+          docker buildx version | grep -F " v$buildx "
           python3 -I packaging/package.py image --wheels "$RUNNER_TEMP/wheels" --notices "$RUNNER_TEMP/notices" --out "$RUNNER_TEMP/image"
           (cd "$RUNNER_TEMP/image" && sha256sum -- *)
       - name: Run describe in this platform's image, as its user, and compare what it says with what the wheel's program says

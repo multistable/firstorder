@@ -118,7 +118,7 @@ fn a_lapsed_attempt_that_cannot_be_removed_starts_nothing() {
     assert_eq!(launcher.acts()[2..], []);
 }
 
-/// A runner that is not its pool's active one is told to retire, and starts and removes nothing: what runs is left to the runner that took its place.
+/// A runner that is not its pool's active one is told to retire, and starts and removes nothing: what runs is left to the pool's next active runner.
 ///
 /// Scenario: the program's active runner is `runner-2`; card 2's attempt is offered to the pool, which holds card 1's; `runner-1` goes round.
 ///

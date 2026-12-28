@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `up`: the program brought up on one machine, on a database that is named, until a signal stops it.
+//!
+//! This crate reads the database's address, and refuses what it gets wrong before anything connects. It knows no server and no database: the [`Start`] that it is handed does each step.
+
+use wire::{Effect, Envelope, Level, Saying, Up};
+
+use crate::answers::{Answer, Program};
+use crate::commands::Command;
+use crate::database::answered;
+use crate::refused::Refused;
+use crate::words::{Flag, Form, Given, Places};
+
+/// The program brought up on one machine, with an organisation and its first admin, and served until a signal stops it.
+pub const UP: Command = Command {
+    words: "up",
+    says: "Bring the program up on this machine, in a git repository, on the database that `--database` or `FIRSTORDER_DATABASE` names, whose role there may make tables, and roles where the program's two are missing: make those two and the tables, make the organisation `local` with the default policy and you as its first admin where it is not there, and serve the API to this machine alone, running the engine beside, on a port that it says once it serves, until a signal stops it. Run again, it finds what it made and changes none of it. It gives no token yet, so on a new database nobody can call the API.",
+    effect: Effect::Writes,
+    reversible: false,
+    external: true,
+    level: Level::Zero,
+    examples: &["up", "up --database postgresql://db.example/firstorder"],
+    given: "and at most `--database` with its address",
+    form: Form {
+        places: Places::These(&[]),
+        flags: &[Flag::valued("--database").withheld()],
+        either: None,
+    },
+    run: |program, given, _, say| Answer::of(&answer(program, given, say)),
+};
+
+/// The part that the program hands `up`, which the host fills: how the program comes up on one machine. The host hands it to [`run`](crate::run), as it hands what serves.
+pub trait Start {
+    /// Makes on the database whose address is `database`, which the program's reader read, each thing that it lacks: the program's two database roles, its tables, and one organisation, with the default policy and the person who runs the program as its first admin; then serves on the loopback until a signal stops it, and answers where it listened, the organisation and that person. It hands each line that it says before to `saying`, as [`Serve::serve`](crate::Serve::serve) does: the first, once it can serve, says those three, and where that line did not go out it ends at once.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not start, or why it stopped before a signal, with what to do about it. What it made before stays made, and the same run again does the rest.
+    fn up(
+        &self,
+        database: &str,
+        saying: &mut dyn FnMut(&Saying) -> bool,
+    ) -> Result<Up, Box<Refused>>;
+}
+
+/// Answers `up` with what its form read of the words after its own: once a signal stops it, where it listened, and whom it served; or the refusal that says why it did not. Each line that it says before, it hands to `saying`. An address that is wrong is refused before anything connects.
+fn answer(
+    program: &Program<'_>,
+    given: &Given<'_>,
+    saying: &mut dyn FnMut(&Saying) -> bool,
+) -> Envelope<Up> {
+    let up = |database: &str| program.up.up(database, saying);
+    answered(&UP, program.database, given, up, |_| Vec::new())
+}
