@@ -5,10 +5,12 @@
 
 mod in_every_policy;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use wire::board::{CardId, TagName};
-use wire::policy::{Board, Disagreeing, Policy, PolicyFile};
+use wire::policy::{
+    Acceptance, ActorName, Board, Disagreeing, Email, Policy, PolicyFile, Setter, Tag,
+};
 use wire::{Location, Problem};
 
 use crate::card::Card;
@@ -39,12 +41,12 @@ const NAMINGS: [Naming; 2] = [
     },
 ];
 
-/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then a tag whose lead no person of the policy is, at its lead, in the order of the tags' names; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none. Empty where the policy names each board once, each lead is a person, and it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold.
+/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then each email address that a tag gives as an actor of its `set_by`, as its lead or as an actor of its `accept`, and that no person of the policy has, at that address, in the order of the tags' names and then of the keys in `tags.toml`; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none. Empty where the policy names each board once, each address that a tag names is a person's, and it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold.
 #[must_use]
 pub fn problems(policy: &Policy) -> Vec<Problem> {
     boards(policy)
         .into_iter()
-        .chain(leads(policy))
+        .chain(nobodies(policy))
         .chain(in_every_policy::problems(policy))
         .collect()
 }
@@ -75,24 +77,77 @@ fn boards(policy: &Policy) -> Vec<Problem> {
         .collect()
 }
 
-/// Returns a problem for each tag whose lead no person of the policy is, by the email as it is written, at the pointer of its lead, in the order of the tags' names.
-fn leads(policy: &Policy) -> Vec<Problem> {
-    let people = &policy.people.person;
+/// A person whom a tag names by their email address.
+struct Named {
+    /// The address, as the tag writes it.
+    email: Email,
+    /// Where the policy writes it.
+    at: Location,
+    /// What the tag names them for, as the end of a sentence.
+    naming: String,
+}
+
+/// Returns a problem for each email address that a tag names and that no person of the policy has, in any case of its letters `A` to `Z`: at its own pointer, in the order of the tags' names, and then of [`named`]. One rule for every person whom a tag names.
+fn nobodies(policy: &Policy) -> Vec<Problem> {
+    let people: BTreeSet<String> = policy
+        .people
+        .person
+        .iter()
+        .map(|person| person.email.folded())
+        .collect();
     policy
         .tags
         .tag
         .iter()
-        .filter_map(|(name, tag)| {
-            let lead = &tag.route.as_ref()?.lead;
-            (!people.iter().any(|person| person.email == *lead)).then(|| {
-                let location = Location::value(&["tag", name.as_str(), "route", "lead"]);
-                let message = format!(
-                    "No person of `people.toml` has the email `{lead}`, and a tag's lead is the person whom the cards that it brings go to."
-                );
-                Problem::new(PolicyFile::Tags.name(), location, &message)
-            })
+        .flat_map(|(name, tag)| named(name, tag))
+        .filter(|named| !people.contains(&named.email.folded()))
+        .map(|Named { email, at, naming }| {
+            let message =
+                format!("No person of `people.toml` has the email `{email}`, and {naming}.");
+            Problem::new(PolicyFile::Tags.name(), at, &message)
         })
         .collect()
+}
+
+/// Returns each person whom `tag`, declared under `name`, names by their address, in the order of the keys in `tags.toml`: each actor of its `set_by` that is one, as [`address`] tells, its lead, and each such actor of its `accept`.
+fn named(name: &TagName, tag: &Tag) -> Vec<Named> {
+    let at = |steps: &[&str]| Location::value(&[["tag", name.as_str()].as_slice(), steps].concat());
+    let setters = tag.set_by.iter().enumerate().filter_map(|(index, setter)| {
+        let actor = match setter {
+            Setter::Kind(_) => return None,
+            Setter::Actor(actor) => actor,
+        };
+        Some(Named {
+            email: address(actor)?,
+            at: at(&["set_by", &index.to_string()]),
+            naming: format!("the tag `{name}` names them in its `set_by`, as one who may set it"),
+        })
+    });
+    let lead = tag.route.iter().map(|route| Named {
+        email: route.lead.clone(),
+        at: at(&["route", "lead"]),
+        naming: "a tag's lead is the person whom the cards that it brings go to".to_owned(),
+    });
+    let accepting: &[ActorName] = match &tag.accept {
+        Some(Acceptance::Creator { actors }) => actors,
+        Some(Acceptance::Engineer | Acceptance::Nobody) | None => &[],
+    };
+    let creators = accepting.iter().enumerate().filter_map(|(index, actor)| {
+        Some(Named {
+            email: address(actor)?,
+            at: at(&["accept", "actors", &index.to_string()]),
+            naming: format!(
+                "the tag `{name}` names them in its `accept.actors`, as one whose creating a card accepts it"
+            ),
+        })
+    });
+    setters.chain(lead).chain(creators).collect()
+}
+
+/// Returns the email address by which `name` names a person, or none where it is no address, as no name without an `@` is: such a name may be an extension's.
+#[must_use]
+pub fn address(name: &ActorName) -> Option<Email> {
+    name.as_str().parse().ok()
 }
 
 /// Returns each open card among `cards` that carries two tags in effect which disagree under `declared`, the declared tags as the given facts hold them: one entry for each such pair, with every key that the two disagree over. A closed card is never listed, nor a tag carried plain or no longer declared. The entries come in the order of the cards' ids, which is not that of their keys, and then of the tags' names; a card given twice is read once.

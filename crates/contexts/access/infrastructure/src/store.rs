@@ -116,14 +116,7 @@ impl Store for PostgresStore {
         }
         // A second statement, so that a unit that waited for another's row of the same id
         // reads it once the other is kept.
-        let removed = sqlx::query_scalar!(
-            r#"SELECT removed IS NOT NULL AS "removed!" FROM organisations WHERE id = $1::text"#,
-            id
-        )
-        .fetch_optional(unit.connection())
-        .await
-        .map_err(|error| of(&error))?
-        .ok_or_else(|| {
+        let removed = was_removed(&mut unit, id).await?.ok_or_else(|| {
             Failure::Corrupt(format!(
                 "The store keeps no organisation `{id}`, though it kept one as it was asked."
             ))
@@ -368,18 +361,22 @@ impl Store for PostgresStore {
     }
 
     async fn token(&self, hash: &Hash) -> Result<Found, Failure> {
+        let key = self.database.key().as_str();
         let mut reading = self.database.begin().await.map_err(read)?;
         let row = sqlx::query!(
             r#"SELECT actor, kind, ends > clock_timestamp() AS "live!"
             FROM tokens WHERE org = $1::text AND hash = $2"#,
-            self.database.key().as_str(),
+            key,
             &hash.bytes()[..]
         )
         .fetch_optional(reading.connection())
         .await
         .map_err(|error| of(&error))?;
+        // Asked after the token, so that a removal kept between the two counts, and whether
+        // or not the token was found, so that each token costs the same statements.
+        let removed = was_removed(&mut reading, key).await? == Some(true);
         reading.finish().await.map_err(read)?;
-        let Some(row) = row else {
+        let Some(row) = row.filter(|_| !removed) else {
             return Ok(Found::NotKept);
         };
         if !row.live {
@@ -439,6 +436,21 @@ impl Store for PostgresStore {
         reading.finish().await.map_err(read)?;
         Ok(live)
     }
+}
+
+/// Returns whether the organisation `id` was removed, as `unit` reads its row, or nothing where the store keeps none of that id.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] or [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where the database role is not granted the row.
+async fn was_removed(unit: &mut Transaction, id: &str) -> Result<Option<bool>, Failure> {
+    sqlx::query_scalar!(
+        r#"SELECT removed IS NOT NULL AS "removed!" FROM organisations WHERE id = $1::text"#,
+        id
+    )
+    .fetch_optional(unit.connection())
+    .await
+    .map_err(|error| of(&error))
 }
 
 /// An actor's row, as the store reads it: a person, who has an address, or the platform, which has none.
