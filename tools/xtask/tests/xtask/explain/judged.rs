@@ -362,19 +362,22 @@ fn no_tool_holds_a_judged_rule_still() {
     assert_eq!(held_still("ONE-001", &planted), planted[..4]);
 }
 
-/// `explain` says of a judged rule what a model is asked it of, and where its cases are, in place of a fault that it refuses.
+/// What `explain` says that no judged rule sees, with the floor of every judged rule.
+const COMMON: &str = "Of any judged rule, a break to which the model gives a probability of 0.70 or less is not reported, so that a file of which nothing is said is not shown to keep the rule. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so.";
+
+/// `explain` says of a judged rule what a model is asked it of, and where its cases are, in place of a fault that it refuses; and, after what it does not see itself, what no judged rule sees.
 ///
-/// Scenario: TEST-028, which has one scope, and WORD-004, which has four, each with a page; what each says is read from the list.
+/// Scenario: TEST-028, which has one scope, and WORD-004, which has four, each with a page; what each says is read from the list, and what is said of both is written out here.
 ///
 /// Expected behavior:
-/// - each exits 0, and prints the rule as a finding at its first rule file: its sentence word for word, why, each of its scopes in turn, its cases, what it does not see and what to do.
+/// - each exits 0, and prints the rule as a finding at its first rule file: its sentence word for word, why, each of its scopes in turn, its cases, what it does not see, what no judged rule sees, with the floor of 0.70, and what to do.
 #[test]
 fn a_judged_rule_is_explained_by_its_scopes_and_its_cases() {
     let list = list();
     let expected = |id: &str, file: &str, scopes: &str| {
         let text = |key: &str| list[id][key].as_str().unwrap();
         format!(
-            "[{id}] {file}:1: {}, {}. It is for a model to judge, as advice that gates nothing, {scopes}. Its cases: `tools/semantic/{id}`. It does not see: {} — fix: {}\n",
+            "[{id}] {file}:1: {}, {}. It is for a model to judge, as advice that gates nothing, {scopes}. Its cases: `tools/semantic/{id}`. It does not see: {} {COMMON} — fix: {}\n",
             text("rule").trim_end_matches('.'),
             text("because"),
             text("unseen"),

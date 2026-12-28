@@ -9,6 +9,17 @@ use serde::{Deserialize, Serialize};
 /// The folder of the rule files, from the root, where perch looks for them.
 pub(crate) const FOLDER: &str = ".perch/rules/";
 
+/// The probability, in percent, over which perch reports a break. It is the one floor of every judged rule: a rule that reports what is right is worded again, and its floor stays.
+pub(crate) const FLOOR: u8 = 70;
+
+/// Returns what no judged rule sees, in full sentences: a break at the floor or under it, and the files that perch passes over. A rule's own `unseen` says what it alone does not see.
+pub(crate) fn unseen() -> String {
+    let floor = f64::from(FLOOR) / 100.0;
+    format!(
+        "Of any judged rule, a break to which the model gives a probability of {floor:.2} or less is not reported, so that a file of which nothing is said is not shown to keep the rule. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so."
+    )
+}
+
 /// What a scope judges one at a time, by perch's word for it. The set is closed, so that a misspelt word is refused where the list is read, and not first by perch.
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]

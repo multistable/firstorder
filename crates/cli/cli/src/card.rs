@@ -19,6 +19,7 @@ pub(crate) mod withdraw_comment;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
+use std::str::FromStr;
 
 use client::{Client, Read, Stop};
 use serde::Serialize;
@@ -50,9 +51,20 @@ pub(crate) fn refusing(fix: &'static str) -> impl Fn(Refusal) -> Box<Refused> {
     move |refusal| Refused::of(refusal, fix)
 }
 
-/// Returns what gives the refusal of a flag's value that is no id, as the command line's own: `bad_ref`, as its reader's, whose sentence holds the value, and in its place `message`, which names the flag alone; with `fix`.
-pub(crate) fn unread(message: &str, fix: &str) -> impl Fn(Refusal) -> Box<Refused> {
-    move |_| Refused::new(Code::BadRef, message, fix)
+/// Returns the id, of a thing of the sort `sort`, as `actor`, that `word`, the value of `flag`, gives: the one reader of an id that a flag gives a card command.
+///
+/// # Errors
+///
+/// The refusal of a value that is no id, `bad_ref`, with `fix`. Its sentence names the flag alone, where that of the id's own reader holds the value.
+pub(crate) fn id_of<T: FromStr>(
+    flag: &str,
+    word: &str,
+    sort: &str,
+    fix: &str,
+) -> Result<T, Box<Refused>> {
+    let message = format!("The value of `{flag}` is no {sort}'s id: an id is a UUID.");
+    word.parse()
+        .map_err(|_| Refused::new(Code::BadRef, &message, fix))
 }
 
 /// Returns the flag `name`, whose value is the id of a comment on the card of the line, as [`comment_of`] reads it, and which a line may leave out.
@@ -66,13 +78,10 @@ pub(crate) const fn naming_a_comment(name: &'static str) -> Flag {
 ///
 /// The refusal of a value that is no id, `bad_ref`, whose sentence names the flag alone, with what to do about it, which sends the caller to the card.
 pub(crate) fn comment_of(flag: &str, word: &str) -> Result<CommentId, Unsent> {
-    let message = format!("The value of `{flag}` is no comment's id: an id is a UUID.");
     let fix = format!(
         "Give `{flag}` the id of a comment on the card, as its card view lists it under `comments`."
     );
-    let unread = unread(&message, &fix);
-    word.parse()
-        .map_err(|refusal| Unsent::Look(unread(refusal)))
+    id_of(flag, word, "comment", &fix).map_err(Unsent::Look)
 }
 
 /// Returns the name of each of `set`, the values of a set of the published language that lists none itself, in their order.

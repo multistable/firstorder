@@ -32,6 +32,19 @@ def pin_cases() -> Cases:
             "pins `another` at no version" in refusal(lambda: pin([row], "another")),
         ),
     ]
+    unversioned: Row = {"name": "tool", "program_sha256": sum_of_it}
+    for what, pinned in (
+        ("whose one row gives no version", [unversioned]),
+        ("of which one row gives a version and another none", [row, unversioned]),
+        ("whose row gives an empty version", [{**row, "version": ""}]),
+    ):
+        said = refusal(lambda pinned=pinned: pin(pinned, "tool"))
+        results.append(
+            (
+                f"a tool {what} is refused",
+                "a row of `tool` in `tools/xtask/tools.toml` gives no `version`" in said,
+            )
+        )
     ran = command("pin", "uv")
     results.append(
         (
@@ -67,4 +80,12 @@ def pin_cases() -> Cases:
                     and "`cargo xtask doctor --install` puts it there" in said,
                 )
             )
+        unsummed: Row = {"name": "tool", "version": "1.2.3"}
+        said = refusal(lambda: pinned_program([row, unsummed], "tool", installed))
+        results.append(
+            (
+                "a pinned tool of which one row gives no sum of its program is refused",
+                "a row of `tool` in `tools/xtask/tools.toml` gives no `program_sha256`" in said,
+            )
+        )
     return results

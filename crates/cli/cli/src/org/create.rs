@@ -4,9 +4,10 @@
 use wire::access::OrgCreated;
 use wire::{Effect, Envelope, Level};
 
-use super::operate::{ADDRESS, Asked, ID, address, answered};
+use super::operate::{ADDRESS, Asked, ID, address};
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
+use crate::database::answered;
 use crate::words::{Flag, Form, Given, Place, Places, Unread};
 
 /// An organisation made on a database, with its first admin.
@@ -25,7 +26,7 @@ pub const ORG_CREATE: Command = Command {
     form: Form {
         places: Places::These(&[Place::written("id", ID)]),
         flags: &[
-            Flag::required("--admin").read_by(ADDRESS.reads),
+            Flag::written("--admin", ADDRESS).required(),
             Flag::valued("--database").withheld(),
         ],
         either: None,
@@ -41,19 +42,18 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<OrgCreated> {
     let Some(admin) = given.value("--admin") else {
         return misread(&ORG_CREATE, &Unread::Missing("--admin"));
     };
-    let unwritten = |what, written| misread(&ORG_CREATE, &Unread::NotWritten { what, written });
     let Ok(id) = id.parse() else {
-        return unwritten("id", ID.as_written);
+        return misread(&ORG_CREATE, &ID.unread("id"));
     };
     let Some(admin) = address(admin) else {
-        return unwritten("--admin", ADDRESS.as_written);
+        return misread(&ORG_CREATE, &ADDRESS.unread("--admin"));
     };
     let asked = Asked { id, admin };
     answered(
         &ORG_CREATE,
-        program,
+        program.database,
         given,
-        |operate, database| operate.create(database, &asked),
+        |database| program.operate.create(database, &asked),
         |_| Vec::new(),
     )
 }

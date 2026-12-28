@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Nothing said of what a session reaches outside.
+# Helm says: at '/sessions': missing property 'outside'
+sessions:
+  outside: null

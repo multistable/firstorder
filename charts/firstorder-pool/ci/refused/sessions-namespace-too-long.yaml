@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A namespace's name of 64 characters, one more than Kubernetes takes.
+# Helm says: at '/sessions/namespace': maxLength: got 64, want 63
+sessions:
+  namespace: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
