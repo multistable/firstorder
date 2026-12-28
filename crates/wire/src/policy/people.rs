@@ -1,20 +1,77 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The file `people.toml`: the organisation's people, each with their role (of a person), in the order of the round robin.
 
-use std::fmt::{self, Formatter};
+use std::fmt::{self, Display, Formatter};
+use std::str::FromStr;
 
+use schemars::{JsonSchema, Schema};
 use serde::de::{Error, MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::access::Role;
 use crate::board::name;
 use crate::sample::Sample;
+use crate::{Code, Refusal};
 
-name!(
-    /// A person's email address, by which the policy names them.
-    Email,
-    "person's email address"
-);
+/// A person's email address, by which the policy names them: something, one `@` and something, with no white space, and its case as it is written. It asks no dot of the place, so that `ada@localhost` is one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "String")]
+#[schemars(
+    description = "A person's email address, by which the policy names them.",
+    transform = Email::not_empty
+)]
+pub struct Email(#[schemars(length(min = 1))] String);
+
+impl Email {
+    /// Gives the address's schema its least length, 1, which a schema of the address as it is read takes from `String` without, since it is read through `try_from`. The schema says no more of the rule.
+    fn not_empty(schema: &mut Schema) {
+        schema.insert("minLength".to_owned(), 1.into());
+    }
+
+    /// Returns the address `text`, for the samples.
+    pub(crate) fn named(text: &str) -> Self {
+        Self(text.to_owned())
+    }
+
+    /// Returns the address as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for Email {
+    type Error = Refusal;
+
+    /// Reads an address, and refuses a text that is none, without saying the text again: a secret may stand in its place.
+    fn try_from(text: String) -> Result<Self, Refusal> {
+        let parted = text.split_once('@').is_some_and(|(name, place)| {
+            !name.is_empty() && !place.is_empty() && !place.contains('@')
+        });
+        if !parted || text.contains(char::is_whitespace) {
+            return Err(Refusal::new(
+                Code::BadRef,
+                "A person's email address is a name, one `@` and a place, with no white space, as `name@example.com`.",
+            ));
+        }
+        Ok(Self(text))
+    }
+}
+
+impl FromStr for Email {
+    type Err = Refusal;
+
+    fn from_str(text: &str) -> Result<Self, Refusal> {
+        Self::try_from(text.to_owned())
+    }
+}
+
+impl Display for Email {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 name!(
     /// A person's name in an outside place: their login, member id or user id there.
     Identity,

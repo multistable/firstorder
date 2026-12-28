@@ -11,7 +11,7 @@ pub(crate) const COMMANDS: &str = "\
 cargo xtask
     lists every command
 cargo xtask verify [--fast | --tests [--crates <names>]] [--member <name> | --repository] [--format text|json|github]
-    runs the checks that `members.toml` lists, every member's and the repository's, or one member's, or the repository's, and prints a line for each fault; only a run of all of them judges the list of known findings. A check that asks for a variable, by its `asks` there, is left out where that is not `yes`, and a note names it
+    runs the checks that `members.toml` lists, every member's and the repository's, or one member's, or the repository's, and prints a line for each fault; only a run of all of them says which entry of `known.toml` covers less than it says. A check that asks for a variable, by its `asks` there, is left out where that is not `yes`, and a note names it
     --fast     leaves out the checks that run tests
     --tests    runs the checks that run tests alone
     --crates   runs the tests of these crates alone, named by their packages and parted by spaces in one word, as `ci plan` prints them, where `*` names every crate: nextest builds the workspace's tests and runs theirs alone, and the other checks run as they are; given no crate, a run of a member whose tests nextest runs is refused
