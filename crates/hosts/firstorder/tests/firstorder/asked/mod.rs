@@ -74,6 +74,26 @@ fn caller(name: &str) -> Caller {
     }
 }
 
+/// Returns whether `caller` is a session's turn.
+fn is_turn(caller: &Caller) -> bool {
+    match caller {
+        Caller::Turn(_) => true,
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Extension { actor: _ }
+        | Caller::Platform { actor: _ } => false,
+    }
+}
+
 /// Returns the one grant of the caller `name`, a laptop's being its person's: the role of their name at the card's board, but `admin` at the organisation for the owner, an engineer's role for the connector's person and a reporter's for the extension; and none for a turn and the platform.
 fn grants(name: &str) -> Vec<Grant> {
     let at_board = |role| {
@@ -174,11 +194,10 @@ impl<'a> Case<'a> {
                 panic!("the case {:?} asks {text:?}, no permission", self.name)
             });
             let caller = caller(name);
-            let words = matches!(caller, Caller::Turn(_))
-                && self.cited != "nobody"
-                && CITED.contains(&permission);
+            let turn = is_turn(&caller);
+            let words = turn && self.cited != "nobody" && CITED.contains(&permission);
             let asker = CallerGrants {
-                board: matches!(caller, Caller::Turn(_)).then(board),
+                board: turn.then(board),
                 caller,
                 organisation: self.resource.organisation.clone(),
                 grants: grants(name),
