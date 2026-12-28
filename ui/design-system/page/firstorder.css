@@ -1057,15 +1057,12 @@
     "calt" 0;
 }
 
-/* tile: a piece, in a column or a row; at a desk never narrower than its least width, the width it is drawn at, whatever
-   the track it stands in (DS-AGENT-001); on a phone it is its column's width, the screen's */
+/* tile: a piece on the board, as wide as its column; at a desk never narrower than its least width (DS-AGENT-001) */
 .k-tile {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  width: var(--tile-width);
   min-width: var(--tile-width);
-  max-width: 100%;
   padding: var(--space-12);
   background: var(--tile-fill);
   color: var(--ink);
@@ -1166,24 +1163,21 @@
   height: var(--line-hair);
 }
 
-/* columns: a project's pieces as a board */
+/* columns: a project's pieces as a board of four, which share its width; wider or longer than its screen, it scrolls with
+   the page, never in a box of its own (DS-LIST-001) */
 .k-columns {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(var(--column-width), 1fr));
+  align-items: start;
   gap: var(--space-12);
   min-width: 0;
-  overflow-x: auto;
 }
-/* a column is never narrower than a tile's (DS-AGENT-001); on a desk's board one that holds nothing is a narrow strip
-   (`k-lanes-head--empty`) */
+/* a column is never narrower than a tile's (DS-AGENT-001) */
 .k-column {
-  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  width: var(--column-width);
   min-width: var(--column-width);
-  max-width: 100%;
   padding: 0 var(--space-8) var(--space-8);
   background: var(--column-fill);
   border-radius: var(--radius-panel);
@@ -1220,7 +1214,6 @@
   min-width: var(--target-min);
 }
 [data-size="phone"] .k-column {
-  width: 100%;
   min-width: 0;
 }
 /* a project's board on a desk: a lane is one row across the columns, its head once, as wide as the board */

@@ -6,9 +6,8 @@
    markup, never a size written here; a number alone is a count or a ratio. Laid out by hand, and
    copied byte for byte. This head, to the first empty line, stays here. */
 
-/* tile: a piece, in a column or a row; at a desk never narrower than its least width, the width it is drawn at, whatever
-   the track it stands in (DS-AGENT-001); on a phone it is its column's width, the screen's */
-.k-tile { display: flex; flex-direction: column; gap: var(--space-8); width: var(--tile-width); min-width: var(--tile-width); max-width: 100%; padding: var(--space-12);
+/* tile: a piece on the board, as wide as its column; at a desk never narrower than its least width (DS-AGENT-001) */
+.k-tile { display: flex; flex-direction: column; gap: var(--space-8); min-width: var(--tile-width); padding: var(--space-12);
   background: var(--tile-fill); color: var(--ink); border: var(--line-regular) solid var(--tile-edge); border-radius: var(--radius-control); }
 [data-size='phone'] .k-tile { min-width: 0; }
 .k-tile-key { color: var(--ink-muted); }
@@ -36,11 +35,11 @@
 .k-row .k-who { flex-direction: row; }
 .k-row .k-who-line { width: var(--space-4); height: var(--line-hair); }
 
-/* columns: a project's pieces as a board */
-.k-columns { display: flex; align-items: flex-start; gap: var(--space-12); min-width: 0; overflow-x: auto; }
-/* a column is never narrower than a tile's (DS-AGENT-001); on a desk's board one that holds nothing is a narrow strip
-   (`k-lanes-head--empty`) */
-.k-column { flex: none; display: flex; flex-direction: column; gap: var(--space-8); width: var(--column-width); min-width: var(--column-width); max-width: 100%;
+/* columns: a project's pieces as a board of four, which share its width; wider or longer than its screen, it scrolls with
+   the page, never in a box of its own (DS-LIST-001) */
+.k-columns { display: grid; grid-template-columns: repeat(4, minmax(var(--column-width), 1fr)); align-items: start; gap: var(--space-12); min-width: 0; }
+/* a column is never narrower than a tile's (DS-AGENT-001) */
+.k-column { display: flex; flex-direction: column; gap: var(--space-8); min-width: var(--column-width);
   padding: 0 var(--space-8) var(--space-8); background: var(--column-fill); border-radius: var(--radius-panel); }
 .k-column-head { position: sticky; top: 0; display: flex; align-items: baseline; gap: var(--space-8); min-height: var(--row-regular);
   padding: var(--space-8) 0; background: var(--column-fill); }
@@ -48,7 +47,7 @@
 .k-lane-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .k-pager { display: flex; align-items: center; gap: var(--space-8); }
 .k-pager > button { min-width: var(--target-min); }
-[data-size='phone'] .k-column { width: 100%; min-width: 0; }
+[data-size='phone'] .k-column { min-width: 0; }
 /* a project's board on a desk: a lane is one row across the columns, its head once, as wide as the board */
 /* a board is no box that scrolls: wider or longer than its screen, it scrolls with the page, so that its column heads stay
    in view at the screen's top and a lane's name at its left (DS-LIST-001) */

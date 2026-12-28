@@ -100,7 +100,7 @@ function specimens(width: number): string {
     ),
     named(
       phone ? "a tile, 358 wide" : "a tile, 272 wide",
-      tileNow(PIECES.atWork, PLANS.signIn.name, VIEWER, true),
+      `<div style="width: var(--tile-width); max-width: 100%">${tileNow(PIECES.atWork, PLANS.signIn.name, VIEWER)}</div>`,
     ),
     named(
       phone
