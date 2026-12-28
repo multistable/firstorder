@@ -23,7 +23,7 @@ The crate `postgres-server/`, the package `firstorder-postgres-server`, of the r
 
 <!-- begin generated map -->
 <!-- end generated map -->
-- [`src/server.rs`](src/server.rs): `Server`, its start in order. Its parts, the one signal and `NotStarted` among them: [`src/server/`](src/server). [`src/folders.rs`](src/folders.rs): `Folders`, and `cache_folder`, where a machine keeps builds: `up`'s in `~/Library/Caches/firstorder/postgres`, or on Linux `~/.cache/firstorder/postgres`. With the build there it asks no host; else `github.com` and where it leads.
+- [`src/server.rs`](src/server.rs): `Server`, its start in order. Its parts, the one signal and `NotStarted` among them: [`src/server/`](src/server). [`src/folders.rs`](src/folders.rs): `Folders`, and `cache_folder`, where a machine keeps builds: `up`'s in `~/Library/Caches/firstorder/postgres`, or on Linux `firstorder/postgres` in `XDG_CACHE_HOME` where that is set, else in `~/.cache`. With the build there, or its kept archive, whole, it asks no host; else `github.com` and where it leads.
 - [`src/archive.rs`](src/archive.rs): `Archive`, and the way from its address to its folder. [`src/builds.rs`](src/builds.rs): the six pinned builds.
 - [`src/platform.rs`](src/platform.rs): `Platform`, a `System` and a `Processor`; `NoBuild`, why a machine has none.
 - [`src/fetch.rs`](src/fetch.rs): the one request, and why it failed. [`src/unpack.rs`](src/unpack.rs): each entry judged, then the unpacking. [`src/scratch.rs`](src/scratch.rs): a call's own folder.
