@@ -8,12 +8,13 @@ use board_domain::chain::Whole;
 use board_ports::suite::{Stores, board, card, created_on};
 use board_ports::{Chained, Store, suite};
 use firstorder_board_infrastructure::PostgresStore;
-use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
+use firstorder_board_infrastructure::testing::{DatabaseRole, Empty, keep_main};
 use jiff::Timestamp;
 use pg::TestDatabase;
 use wire::Time;
-use wire::board::{NoteAdded, Seq};
-use wire::log::Event;
+use wire::board::Seq;
+
+use crate::lines::noted;
 
 /// Each line is kept with a salt of its own, the digest of the line before it and its own digest, and a run of lines reads back as a chain that holds.
 ///
@@ -142,7 +143,7 @@ async fn a_line_with_no_canonical_text_is_misused_and_nothing_is_kept() {
 #[tokio::test]
 async fn the_database_holds_the_lengths_of_a_lines_digests_and_its_salt() {
     let empty = Empty::create().await.unwrap();
-    let store = noted_store(&empty, empty.store()).await;
+    let store = noted_store(empty.store()).await;
     let mut refused = Vec::new();
     for statement in [
         "UPDATE events SET digest = substr(digest, 2) WHERE seq = 2",
@@ -197,7 +198,7 @@ async fn the_database_holds_the_lengths_of_a_lines_digests_and_its_salt() {
 #[tokio::test]
 async fn a_row_of_no_instant_or_of_no_lines_number_is_reported() {
     let empty = Empty::create().await.unwrap();
-    let store = noted_store(&empty, empty.store()).await;
+    let store = noted_store(empty.store()).await;
     empty
         .kept("UPDATE events SET at = 'infinity' WHERE seq = 2")
         .await
@@ -237,7 +238,7 @@ async fn a_lines_salt_is_drawn_for_it_alone_and_the_tests_count_theirs() {
     let mut counted = Vec::new();
     for _ in 0..2 {
         let empty = Empty::create().await.unwrap();
-        let store = noted_store(&empty, empty.fixed(at)).await;
+        let store = noted_store(empty.fixed(at)).await;
         counted.push(store.chained(None, NonZeroU16::MAX).await.unwrap());
         let served = PostgresStore::new(empty.bound());
         created_on(&served, &board("main"), card(2), 2, &[noted()]).await;
@@ -256,21 +257,11 @@ async fn a_lines_salt_is_drawn_for_it_alone_and_the_tests_count_theirs() {
     assert_eq!(counted[0], counted[1]);
 }
 
-/// Keeps the board `main` by hand on `empty`, creates the card 1 on it through `store` with a note beside its creation, the lines 1 and 2, and returns the store.
-async fn noted_store(empty: &Empty, store: PostgresStore) -> PostgresStore {
-    empty
-        .kept("INSERT INTO boards (org, id, next_number) VALUES ('test', 'main', 1)")
-        .await
-        .unwrap();
+/// Keeps the board `main` through `store`, creates the card 1 on it with a note beside its creation, the lines 1 and 2, and returns the store.
+async fn noted_store(store: PostgresStore) -> PostgresStore {
+    keep_main(&store).await.unwrap();
     created_on(&store, &board("main"), card(1), 1, &[noted()]).await;
     store
-}
-
-/// Returns a note's event.
-fn noted() -> Event {
-    Event::NoteAdded(NoteAdded {
-        text: "noted".to_owned(),
-    })
 }
 
 /// Returns the salt of each line of `run`, as the number that its bytes are, the most significant first.

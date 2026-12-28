@@ -6,14 +6,14 @@ use std::num::NonZeroU16;
 use std::str::FromStr;
 use std::time::Duration;
 
-use board_ports::suite::{Stores, board, card, created, incompressible};
+use board_ports::suite::{Stores, board, card, created, created_on, incompressible};
 use board_ports::{Failure, Line, Replay, Store};
-use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
+use firstorder_board_infrastructure::testing::{DatabaseRole, Empty, keep_main};
 use firstorder_board_infrastructure::{HISTORY, NotMigrated, PostgresStore, migrate};
 use pg::{TestDatabase, Timeouts};
 use serde_json::json;
 use wire::Open;
-use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Seq, Target};
+use wire::board::{LinkAdded, LinkId, LinkKind, Seq, Target};
 use wire::log::Event;
 
 /// The board's migrations run once on a database, and a history that does not fit them is `Corrupt`.
@@ -169,7 +169,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
 async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    seeded(&empty, &store).await;
+    seeded(&store).await;
     empty.kept("DELETE FROM events").await.unwrap();
 
     let unit = store.begin().await.unwrap();
@@ -204,7 +204,7 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
 async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    seeded(&empty, &store).await;
+    seeded(&store).await;
     empty.kept("UPDATE events SET body = '{}'").await.unwrap();
 
     let unit = store.begin().await.unwrap();
@@ -274,7 +274,7 @@ async fn a_unit_whose_connection_went_is_lost() {
 async fn a_follower_reads_the_head_and_its_lines_in_one_snapshot() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    seeded(&empty, &store).await;
+    seeded(&store).await;
 
     let followed = beside_a_kept_line(&empty, store.follow(None, NonZeroU16::MAX))
         .await
@@ -294,7 +294,7 @@ async fn a_follower_reads_the_head_and_its_lines_in_one_snapshot() {
 async fn a_replay_reads_the_cards_and_their_lines_in_one_snapshot() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    seeded(&empty, &store).await;
+    seeded(&store).await;
 
     let replayed = beside_a_kept_line(&empty, store.replay()).await;
     empty.remove().await.unwrap();
@@ -337,7 +337,7 @@ async fn beside_a_kept_line<F: Future>(empty: &Empty, read: F) -> F::Output {
 
 /// A link of a form that a newer program wrote is kept as it was written, its locator's JSON as its text, as every locator is, and a replay finds its card as its lines fold it.
 ///
-/// Scenario: the board `main` is kept by hand, the card 1 is created on it, and a unit keeps a line that links it to a target of the form `page`, which this program does not know, whose locator is an object. The table of links is read, the log is replayed, and the cards linked to the address that is the locator's JSON as text are found.
+/// Scenario: the board `main` is kept, the card 1 is created on it, and a unit keeps a line that links it to a target of the form `page`, which this program does not know, whose locator is an object. The table of links is read, the log is replayed, and the cards linked to the address that is the locator's JSON as text are found.
 ///
 /// Expected behavior:
 /// - the target reads as a case that this program does not know;
@@ -348,7 +348,7 @@ async fn beside_a_kept_line<F: Future>(empty: &Empty, read: F) -> F::Output {
 async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    seeded(&empty, &store).await;
+    seeded(&store).await;
     let written = json!({ "form": "page", "locator": { "path": "/notes" } });
     let target: Open<Target> = serde_json::from_value(written.clone()).unwrap();
     let mut linking = created(card(1), &board("main"), 1);
@@ -391,7 +391,7 @@ async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
 
 /// An address is kept in the table of links as the text of its JSON, so that a null character, which a text of Postgres cannot hold, is kept as its escape, and no index bounds its length.
 ///
-/// Scenario: the board `main` is kept by hand, the card 1 is created on it, and a unit links it to the address `a`, a null character and `b`, and to an address of a megabyte that does not compress. The table's locators are read, and the cards linked to the long address are found.
+/// Scenario: the board `main` is kept, the card 1 is created on it, and a unit links it to the address `a`, a null character and `b`, and to an address of a megabyte that does not compress. The table's locators are read, and the cards linked to the long address are found.
 ///
 /// Expected behavior:
 /// - the table holds the first address as `"a\u0000b"`, its quotes and its escape as JSON writes them, and the long one as its JSON, two characters longer than it;
@@ -400,7 +400,7 @@ async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
 async fn an_address_is_kept_as_the_text_of_its_json_whatever_its_length() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    seeded(&empty, &store).await;
+    seeded(&store).await;
     let long = incompressible(1 << 20);
     let links: Vec<Line> = [(1, "a\u{0}b".to_owned()), (2, long.clone())]
         .into_iter()
@@ -442,22 +442,8 @@ async fn an_address_is_kept_as_the_text_of_its_json_whatever_its_length() {
     assert_eq!(found, Ok(vec![card(1)]));
 }
 
-/// Keeps the board `main` by hand, of the organisation `test` that the store's database is bound to, and creates the card 1 on it through `store`, numbered 1, in a unit of its own.
-async fn seeded(empty: &Empty, store: &PostgresStore) {
-    empty
-        .kept("INSERT INTO boards (org, id, next_number) VALUES ('test', 'main', 1)")
-        .await
-        .unwrap();
-    appended(store, card(1), 1).await.unwrap();
-}
-
-/// Creates `card` on `main`, numbered `number`, in a unit of its own, and keeps it.
-async fn appended<S: Store>(store: &S, card: CardId, number: u32) -> Result<(), Failure> {
-    let main = board("main");
-    let unit = store.begin().await?;
-    let (unit, _) = store.lock_board(unit, &main).await?;
-    let (unit, _) = store.lock(unit, card).await?;
-    let (unit, _) = store.now(unit).await?;
-    let (unit, _) = store.append(unit, &[created(card, &main, number)]).await?;
-    store.finish(unit).await
+/// Keeps the board `main` through `store`, and creates the card 1 on it, numbered 1, each in a unit of its own.
+async fn seeded(store: &PostgresStore) {
+    keep_main(store).await.unwrap();
+    created_on(store, &board("main"), card(1), 1, &[]).await;
 }
