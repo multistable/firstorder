@@ -3,7 +3,7 @@
 
 use firstorder_pg::{Bound, Gap, Key, TestDatabase, keyed};
 
-use super::{BOUND, run};
+use super::{BOUND, read, run};
 
 /// Returns the gap of a policy that calls what it may not.
 fn calls(table: &str, policy: &str, calls: &str) -> Gap {
@@ -267,23 +267,4 @@ async fn what_postgres_marks_leakproof_writes_no_setting() {
 
     assert_eq!(volatile_or_of_any, ["gen_random_uuid()"]);
     assert_eq!(marks, [true, false, true]);
-}
-
-/// Returns what each of `queries` answers, in their order, as [`BOUND`] reads them in one transaction bound to `alpha`.
-async fn read<const N: usize>(test: &TestDatabase, queries: [&'static str; N]) -> Vec<Vec<String>> {
-    let served = test.as_role(BOUND).unwrap();
-    let mut reading = Bound::new(served, Key::read("alpha").unwrap())
-        .begin()
-        .await
-        .unwrap();
-    let mut answers = Vec::new();
-    for query in queries {
-        let answer = sqlx::query_scalar(query)
-            .fetch_all(reading.connection())
-            .await
-            .unwrap();
-        answers.push(answer);
-    }
-    reading.finish().await.unwrap();
-    answers
 }

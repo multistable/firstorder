@@ -294,6 +294,8 @@ fn no_usage_refusal_holds_a_value_given_to_a_flag() {
 fn listening() -> Saying {
     Saying::Listening {
         address: "127.0.0.1:54321".to_owned(),
+        organisation: None,
+        person: None,
     }
 }
 

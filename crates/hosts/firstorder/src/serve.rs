@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs: its runtime, its database and the database's migrations, the organisation that `serve` makes as it starts, the first token where it is asked for one, its health, the board's endpoints, which answer for each organisation of the database, the engine's loop beside them, which works in each, and its stop on a signal, which waits for the requests that it is answering, and the engine's beat in flight, within a bound.
+//! The server that `serve` runs, and that `up` runs on a database that it made ready: its runtime, its database and the database's migrations, the organisation that `serve` makes as it starts, the first token where it is asked for one, its health, the board's endpoints, which answer for each organisation of the database, the engine's loop beside them, which works in each, and its stop on a signal, which waits for the requests that it is answering, and the engine's beat in flight, within a bound.
 
 mod engine;
 mod first_token;
@@ -82,9 +82,9 @@ impl Serve for Server<'_> {
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's store and access's on it bound to the organisation that `serve` makes as it starts, makes that organisation where its policy names an owner and it is not kept already, and takes its policy, writes and keeps the first token where it is asked for one, then says to `saying` that it listens, and where, and serves, and runs the engine's loop beside, until what `stops` gives ends, and answers where it listened and the number of the policy that it took. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
+/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's store and access's on it bound to the organisation that `serve` makes as it starts, makes that organisation where its policy names an owner and it is not kept already, and takes its policy, writes and keeps the first token where it is asked for one, then serves by [`run`], which says to `saying` that it listens, and where, until what `stops` gives ends, and answers where it listened and the number of the policy that it took.
 ///
-/// It listens first, so that an address that it cannot take is refused before anything connects. It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says that it listens only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where. The policy was read and judged before it is handed here.
+/// It listens first, so that an address that it cannot take is refused before anything connects. The policy was read and judged before it is handed here.
 async fn served<S, F>(
     serving: Serving,
     settings: Settings,
@@ -130,13 +130,66 @@ where
     if let Some(file) = first_token {
         first_token::given(&store, &access, &people, listened, &file, &address).await?;
     }
+    let line = Saying::Listening {
+        address: listened.to_string(),
+        organisation: None,
+        person: None,
+    };
+    let ready = Ready {
+        socket,
+        line,
+        database,
+        landing,
+        settings,
+    };
+    run(ready, stops, saying).await?;
+    Ok(Served {
+        listened: listened.to_string(),
+        policy,
+    })
+}
+
+/// What a command that serves has made ready before it does.
+pub(crate) struct Ready {
+    /// The socket that it listens on.
+    pub(crate) socket: TcpListener,
+    /// The line that it says once it serves, which says where it listens.
+    pub(crate) line: Saying,
+    /// The database that it serves, whose tables are the program's.
+    pub(crate) database: Database,
+    /// Landing, over the forge that its engine reads the cards' pulls from.
+    pub(crate) landing: Landing,
+    /// How long a stop waits, among what the program sets of `serve`.
+    pub(crate) settings: Settings,
+}
+
+/// Serves what `ready` holds, and runs the engine's loop beside, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
+///
+/// It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
+///
+/// # Errors
+///
+/// What `stops` refuses; and `bug` where the line did not go out, or the server stopped of itself.
+pub(crate) async fn run<S, F>(
+    ready: Ready,
+    stops: S,
+    saying: &mut dyn FnMut(&Saying) -> bool,
+) -> Result<(), Box<Refused>>
+where
+    S: FnOnce() -> Result<F, Box<Refused>>,
+    F: Future<Output = ()> + Send + 'static,
+{
+    let Ready {
+        socket,
+        line,
+        database,
+        landing,
+        settings,
+    } = ready;
     let engine = engine::engine(&database, landing);
     let routes = router(stores(database.clone())).with_state(database);
     let stop = stops()?;
-    let said = saying(&Saying::Listening {
-        address: listened.to_string(),
-    });
-    if !said {
+    if !saying(&line) {
         return Err(Refused::bug(
             "The line that says where the server listens did not go out, so it does not serve.",
         ));
@@ -153,11 +206,7 @@ where
         saying,
         settings.stop,
     )
-    .await?;
-    Ok(Served {
-        listened: listened.to_string(),
-        policy,
-    })
+    .await
 }
 
 /// Returns the router that the server serves: the two paths of its health, and the board's endpoints, which ask `stores` for each request. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
@@ -256,7 +305,7 @@ async fn cut(begun: oneshot::Receiver<()>, bound: Duration) {
 /// # Errors
 ///
 /// `bug` where a signal cannot be taken.
-fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Refused>> {
+pub(crate) fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Refused>> {
     let taken = |kind| {
         signal(kind).map_err(|error| Refused::bug(&format!("A signal cannot be taken: {error}.")))
     };
@@ -272,7 +321,7 @@ fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Refused>> 
     })
 }
 
-/// Answers that the program runs: always 200, once it serves. The socket is bound before the database opens, so a request that comes while the program starts waits, whole, until it serves, and gets no answer where the start fails.
+/// Answers that the program runs: always 200, once it serves. `serve` binds its socket before the database opens, so a request that comes while the program starts waits, whole, until it serves, and gets no answer where the start fails; `up` binds its own last, once the database is ready, so nothing listens there while it makes that.
 async fn healthz() -> StatusCode {
     StatusCode::OK
 }
