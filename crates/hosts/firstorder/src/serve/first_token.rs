@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-use access_application::{First, Token, TokenType};
+use access_application::{First, Token, TokenType, When, owners};
 use board_application::{Store, Unkept};
 use cli::{Refused, SERVE};
 use pg::Address;
@@ -46,7 +46,9 @@ where
         token: token.written().to_owned(),
     };
     written(file, &credentials)?;
-    match board_application::first_token(board, access, people, id, &token).await {
+    let owners = owners(people);
+    match board_application::first_token(board, access, &owners, When::NoneIsLive, id, &token).await
+    {
         Ok(First::Kept(_)) => Ok(()),
         Ok(First::Held) => removed(file),
         Ok(First::NoOwner) => {
