@@ -28,13 +28,14 @@ fn planned(name: &str, file: &str, base: Option<&str>) -> String {
     planned_by(name, |tree| tree.write(file, "b\n"), base)
 }
 
-/// A pull request owes the tests of the members that it changes, and of those that read what it changes of what they publish; the tests of a member that holds crates are those of the crates that it reaches, and a path of no member owes the checks that run no test alone.
+/// A pull request owes the tests of the members that it changes, and of those that read what it changes of what they publish; the tests of a member that holds crates are those of the crates that it reaches, and a path of no member owes no member's tests. A file named as Cargo's manifest, its lock, the policy or pnpm's lock owes the advisories too, wherever it stands.
 ///
-/// Scenario: a pull request changes a file of `docs`; one a file of what `docs` publishes; others a file of `crates` named as the manifest, the lock or the policy of the dependencies; one a file of `notes`; one a file of `style`, whose checks run no test; one a file of `docsx`, a folder that only begins as `docs` does; one a file at the root; one a file of the crate `k`; one a file of `lib` that no crate holds; one moves a file from `crates` to `docs`.
+/// Scenario: a pull request changes a file of `docs`; one a file of what `docs` publishes; others a file of `crates` named as the manifest, the lock or the policy of the dependencies; others pnpm's lock in `.perch`, in `typescript/firstorder` and in `ui`, folders of no member here; one a file of `notes`; one a file of `style`, whose checks run no test; one a file of `docsx`, a folder that only begins as `docs` does; one a file at the root; one a file of the crate `k`; one a file of `lib` that no crate holds; one moves a file from `crates` to `docs`.
 ///
 /// Expected behavior:
 /// - the first owes the tests of `docs` alone, and the second those of `site` too, which reads `docs`, and not of `book`, which reads `site`;
 /// - each of `Cargo.toml`, `Cargo.lock` and `deny.toml` owes the advisories too, of `crates` alone;
+/// - each of pnpm's locks owes the advisories too, and no member's tests;
 /// - `notes`, which owes no check, `style`, which owes no test, and `docsx` and the root's file, which are of no member, owe no member's tests: the checks that run no test alone, and so `members=` names none of them;
 /// - `k`'s file owes `lib` with the crate `k` alone, and `lib`'s other file owes no test, since `lib` holds crates and that file is of none;
 /// - the move owes both the place it left and the place it went to.
@@ -53,6 +54,17 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
         let said = planned(&format!("ci-{file}"), &format!("crates/{file}"), None);
         assert_eq!(
             said, "due=verify program advisories\nwhole=no\nmembers=crates\ncrates=\n",
+            "{file}"
+        );
+    }
+    for (name, file) in [
+        ("ci-perch", ".perch/pnpm-lock.yaml"),
+        ("ci-typescript", "typescript/firstorder/pnpm-lock.yaml"),
+        ("ci-ui", "ui/pnpm-lock.yaml"),
+    ] {
+        assert_eq!(
+            planned(name, file, None),
+            "due=verify program advisories\nwhole=no\nmembers=\ncrates=\n",
             "{file}"
         );
     }
