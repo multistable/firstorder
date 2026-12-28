@@ -50,7 +50,7 @@ const STEPS: readonly Entry[] = [
   ["pending", "Note the release order for the change"],
 ];
 
-/** A failed command opened in place: its terminal, whose lines scroll inside it, and the difference of its edit; no foot. */
+/** A failed command opened in place: its terminal, whose lines wrap; no foot. */
 function opened(): string {
   const lines = [
     "test sessions::backfill::keeps_expiry ... FAILED",
@@ -58,12 +58,9 @@ function opened(): string {
     "  right: null",
     "1 failed, 41 passed; finished in 48.2 s",
   ]
-    .map(
-      (line) =>
-        `<span class="k-terminal-line k-mono-s" style="white-space: pre">${esc(line)}</span>`,
-    )
+    .map((line) => `<span class="k-terminal-line k-mono-s">${esc(line)}</span>`)
     .join("");
-  const terminal = `<div class="k-terminal" style="overflow-x: auto"><div class="k-terminal-head k-mono-s"><span>$ make test-sessions</span><span><b>exit\u00A01</b></span></div><button class="k-button k-button--small k-button--quiet k-terminal-more" type="button">212 lines before</button>${lines}</div>`;
+  const terminal = `<div class="k-terminal"><div class="k-terminal-head k-mono-s"><span>$ make test-sessions</span><span><b>exit\u00A01 · failed</b></span></div><button class="k-button k-button--small k-button--quiet k-terminal-more" type="button">212 lines before</button>${lines}</div>`;
   return `<div class="k-event-open">${terminal}</div>`;
 }
 
@@ -90,7 +87,7 @@ export function traceBoard(): Board {
         `<div class="col"><div class="row" style="justify-content: space-between">${switchNow(true)}${followNow(0)}</div><div class="k-trace">${noteNow("Reading the migration's tables", "13:02", { trace: true, folds: true, open: true })}${foldNow(READING)}${noteNow("Writing the backfill", "13:51", { trace: true, folds: true, open: true })}${foldNow(WRITING)}</div></div>`,
       ),
       named(
-        "a failed command opened in place: its terminal, its lines kept and scrolled inside it; no foot",
+        "a failed command opened in place: its terminal, its last lines, which wrap; no foot",
         `<div class="k-trace">${callNow({ verb: "ran", object: "make test-sessions", ended: "failed", took: "48 s", at: "13:52" })}${opened()}</div>`,
       ),
     ].join(""),
