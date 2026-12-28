@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a run owes: the jobs, and whether `verify` runs whole, or the checks that run no test with the tests that the change owes.
 //!
-//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. `members=` names a member only where it owes a check of the test kind: one whose checks are lints alone owes no more than the checks that run no test, which every run gives. A plan of the base that names a member or a crate that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check of the test kind, with every crate's tests, runs `verify` whole, so that the list of known findings is judged. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run and judges no entry of the list of known findings. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. `members=` names a member only where it owes a check of the test kind: one whose checks are lints alone owes no more than the checks that run no test, which every run gives. A plan of the base that names a member or a crate that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check of the test kind, with every crate's tests, runs `verify` whole, so that an entry of the list of known findings that covers less than it says is found. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run: it takes out the findings that the list of known findings names, and refuses an entry that the change adds with no trailer, but does not say which entry covers less than it says. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -41,7 +41,13 @@ impl Job {
 }
 
 /// The names of the files whose change makes the advisories due, wherever they stand.
-const DEPENDENCIES: [&str; 4] = ["Cargo.toml", "Cargo.lock", "deny.toml", "pnpm-lock.yaml"];
+const DEPENDENCIES: [&str; 5] = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "deny.toml",
+    "pnpm-lock.yaml",
+    "uv.lock",
+];
 
 /// What `verify` runs.
 #[derive(PartialEq, Eq)]
@@ -265,7 +271,7 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     })
 }
 
-/// Returns what `verify` runs for the tests of the members `owed` and of `crates`: whole where they are every member that owes a check of the test kind (`tested`), with every crate's tests, so that the list of known findings is judged.
+/// Returns what `verify` runs for the tests of the members `owed` and of `crates`: whole where they are every member that owes a check of the test kind (`tested`), with every crate's tests, so that an entry of the list of known findings that covers less than it says is found.
 fn owing(owed: BTreeSet<String>, crates: Crates, tested: &BTreeSet<String>) -> Scope {
     if owed.is_superset(tested) && crates == Crates::Every {
         Scope::Whole

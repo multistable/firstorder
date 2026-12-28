@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The file `people.toml`: the organisation's people, each with their role (of a person), in the order of the round robin.
 
+use std::collections::BTreeSet;
 use std::fmt::{self, Display, Formatter};
 use std::str::FromStr;
 
@@ -10,20 +11,18 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::access::Role;
 use crate::board::name;
+use crate::policy::PolicyFile;
 use crate::sample::Sample;
-use crate::{Code, Refusal};
+use crate::{Code, Location, Problem, Refusal};
 
-/// A person's email address, by which the policy names them: something, one `@` and something, with no white space, and its case as it is written. It asks no dot of the place, so that `ada@localhost` is one.
+/// A person's email address: a name, one `@` and a place, with no white space and no control character. The case of its letters is kept as it is written. The place needs no dot, so that `ada@localhost` is one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
-#[schemars(
-    description = "A person's email address, by which the policy names them.",
-    transform = Email::not_empty
-)]
+#[schemars(transform = Email::not_empty)]
 pub struct Email(#[schemars(length(min = 1))] String);
 
 impl Email {
-    /// Gives the address's schema its least length, 1, which a schema of the address as it is read takes from `String` without, since it is read through `try_from`. The schema says no more of the rule.
+    /// Gives the address's schema its least length, 1, which a schema of the address as it is read takes from `String` without, since it is read through `try_from`. The schema says the rest of the rule in its description alone.
     fn not_empty(schema: &mut Schema) {
         schema.insert("minLength".to_owned(), 1.into());
     }
@@ -38,6 +37,12 @@ impl Email {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Returns the address with its capitals `A` to `Z` in lower case, by which two addresses are one person's. No other character is folded: Unicode's lower case makes a `k` of the Kelvin sign, and so one address of two, which may be two people's.
+    #[must_use]
+    pub fn folded(&self) -> String {
+        self.0.to_ascii_lowercase()
+    }
 }
 
 impl TryFrom<String> for Email {
@@ -48,10 +53,10 @@ impl TryFrom<String> for Email {
         let parted = text.split_once('@').is_some_and(|(name, place)| {
             !name.is_empty() && !place.is_empty() && !place.contains('@')
         });
-        if !parted || text.contains(char::is_whitespace) {
+        if !parted || text.contains(|mark: char| mark.is_whitespace() || mark.is_control()) {
             return Err(Refusal::new(
                 Code::BadRef,
-                "A person's email address is a name, one `@` and a place, with no white space, as `name@example.com`.",
+                "A person's email address is a name, one `@` and a place, with no white space and no control character, as `name@example.com`.",
             ));
         }
         Ok(Self(text))
@@ -83,6 +88,32 @@ name!(
 pub struct People {
     /// The people, as `[[person]]` lists them: the round robin gives cards to the engineers among them in this order.
     pub person: Vec<Person>,
+}
+
+impl People {
+    /// Returns the people, each of whom is listed once.
+    ///
+    /// # Errors
+    ///
+    /// The problem of the first entry whose address an earlier entry has, as [`Email::folded`] writes both, at the pointer of its `email`; no other such entry is said beside it.
+    pub(crate) fn each_once(self) -> Result<Self, Problem> {
+        let mut listed = BTreeSet::new();
+        let again = self
+            .person
+            .iter()
+            .enumerate()
+            .find(|(_, person)| !listed.insert(person.email.folded()));
+        if let Some((index, Person { email, .. })) = again {
+            return Err(Problem::new(
+                PolicyFile::People.name(),
+                Location::value(&["person", &index.to_string(), "email"]),
+                &format!(
+                    "An earlier entry has the email address `{email}`, in this case of its letters or another, and the policy lists a person once."
+                ),
+            ));
+        }
+        Ok(self)
+    }
 }
 
 /// What a file is told that still holds the table `[working]`, whose place is in `settings.toml`.

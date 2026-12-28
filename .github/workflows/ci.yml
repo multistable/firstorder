@@ -235,10 +235,12 @@ jobs:
           key: postgres-archive-${{ runner.os }}-${{ hashFiles('crates/utils/postgres-server/src/builds.rs') }}
       - name: The build of Postgres that the tests start
         run: cargo run --locked --quiet --package firstorder-postgres-server --example build
-      # A run that owes everything runs `verify` whole, once, as a person does, so
-      # that the list of known findings is judged whole; another runs every check
-      # that runs no test, and then the tests of each member that it owes, of the
-      # crates that it owes alone, which judge no entry of that list.
+      # A run that owes everything runs `verify` whole, once, as a person does, and so
+      # says which entry of the list of known findings covers less than it says. Another
+      # runs every check that runs no test, and then the tests of each member that it
+      # owes, of the crates that it owes alone: each takes out the findings that the list
+      # names, and refuses an entry that the change adds with no trailer, but does not
+      # say which entry covers less than it says.
       - name: Every check, or those that run no test and the tests that the run owes
         env:
           WHOLE: ${{ needs.plan.outputs.whole }}
@@ -332,8 +334,8 @@ jobs:
           target/release/firstorder describe
 
   # The advisories need the network and change with no commit here: on `main`,
-  # each night, and when a change touches a `Cargo.toml`, `Cargo.lock`, the policy or
-  # one of pnpm's locks.
+  # each night, and when a change touches a `Cargo.toml`, `Cargo.lock`, the policy, or
+  # a lock of pnpm's or of uv's.
   advisories:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' advisories ') }}
@@ -352,15 +354,35 @@ jobs:
       # pnpm asks the registry about every package that a lock names, those of
       # development too, and needs nothing installed but the Node that the folder's
       # manifest asks for. It exits 1 for an advisory of any severity, and where the
-      # registry gives no answer. Each lock is read, whatever the one before it held.
+      # registry gives no answer. Each lock that git lists is read, whatever the one
+      # before it held, and a tree with none is refused, since nothing would be read.
       - name: Advisories about the packages of pnpm's locks
         if: ${{ !cancelled() }}
         run: |
           export PATH="$PWD/target/tools/bin:$PATH"
+          locks=$(git ls-files ':(glob)**/pnpm-lock.yaml')
+          [ -n "$locks" ] || { echo "::error title=advisories::git lists no pnpm-lock.yaml, so no advisory was read"; exit 1; }
           status=0
-          for folder in .perch typescript/firstorder ui; do
-            echo "$folder/pnpm-lock.yaml"
-            pnpm --dir "$folder" audit --audit-level info || status=1
+          for lock in $locks; do
+            echo "$lock"
+            pnpm --dir "$(dirname "$lock")" audit --audit-level info || status=1
+          done
+          exit "$status"
+      # uv asks OSV, at api.osv.dev, about every package that a lock names, whatever its
+      # group, its system or its Python, and reads the lock as it stands: that it is up
+      # to date is the check `python/install`'s to say. It fails for an advisory of any
+      # severity, and where OSV gives no answer. A package that the index calls
+      # deprecated, archived or quarantined is printed and does not fail the step: uv
+      # has no flag for it.
+      - name: Advisories about the packages of uv's locks
+        if: ${{ !cancelled() }}
+        run: |
+          locks=$(git ls-files ':(glob)**/uv.lock')
+          [ -n "$locks" ] || { echo "::error title=advisories::git lists no uv.lock, so no advisory was read"; exit 1; }
+          status=0
+          for lock in $locks; do
+            echo "$lock"
+            target/tools/bin/uv audit --directory "$(dirname "$lock")" --frozen || status=1
           done
           exit "$status"
 
