@@ -364,12 +364,12 @@ fn a_create_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
     );
 }
 
-/// A title that opens with `--` is read as a flag, so `card create` refuses it before any call, and what it says of itself names the way to give one: by an edit of the card made with another title.
+/// A title that opens with `--` is read as a flag, so `card create` refuses it before any call, and its refusal and what it says of itself name the way to give one: by an edit of the card made with another title.
 ///
 /// Scenario: `card create` is given the one word `--force is ignored`, and then `card edit ABC-1` the same word after `--title`, by a program whose server keeps each call that it is given; and `card create` is described.
 ///
 /// Expected behavior:
-/// - the create is refused `usage`, exit 2, as a flag that it does not take, and calls nothing;
+/// - the create is refused `usage`, exit 2, as a flag that it does not take, with a fix that, whole, names its flags and then `card edit --title`, and calls nothing;
 /// - the edit sends the title whole, by the one call;
 /// - what `describe` says of `card create` holds that such a title is refused, and `card edit --title`.
 #[test]
@@ -397,6 +397,10 @@ fn a_title_that_opens_with_two_dashes_is_given_by_an_edit() {
         "{created}"
     );
     assert_eq!(created["error"]["details"]["flag"], "--force");
+    assert_eq!(
+        created["fix"],
+        "Give `card create` no flag but `--body`, `--board` or `--key`; give a title that opens with `--` by `card edit --title`, once the card is created with another."
+    );
     assert_eq!(before, 0);
     assert_eq!(edited, 0);
     let calls = server.calls();

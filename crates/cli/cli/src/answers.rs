@@ -259,7 +259,7 @@ pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
     )
 }
 
-/// Returns the refusal of the words after `words`, of the line `line`, that `form` does not take, as `unread` says why, as [`misread`] gives it of a command: `given` says what the form takes, as a command's `given` does. The fix of a flag that the form does not take names each flag of the form, and `--help` after them where it is among the closest, and there alone. A listing's words are refused by it too.
+/// Returns the refusal of the words after `words`, of the line `line`, that `form` does not take, as `unread` says why, as [`misread`] gives it of a command: `given` says what the form takes, as a command's `given` does. The fix of a flag that the form does not take names each flag of the form, and `--help` after them where it is among the closest, and there alone, and then says how a word by place that opens with `--` is given, where the form says it. A listing's words are refused by it too.
 pub(crate) fn unread_by<R>(
     line: &str,
     words: &str,
@@ -295,10 +295,9 @@ pub(crate) fn unread_by<R>(
                     format!("Give `{words}` no flag but {} or {last}", others.join(", "))
                 }
             };
-            if form.places.take_a_path() {
-                format!("{only}; give a path that opens with `--` as `./--…`.")
-            } else {
-                format!("{only}.")
+            match form.places.dashed() {
+                Some(dashed) => format!("{only}; {dashed}."),
+                None => format!("{only}."),
             }
         }
         Unread::Joined { flag, alone: false } => {
