@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The first token's file where its unit ends otherwise than kept, held here since no caller can show it: the program cannot be handed a store whose unit's end the test chooses.
 
-mod lossy;
-
 use std::fs;
 use std::net::SocketAddr;
 use std::slice;
@@ -18,9 +16,9 @@ use wire::access::Role;
 use wire::policy::{self, People};
 use wire::{Code, Credentials, Sample};
 
-use self::lossy::{Ends, Lossy};
 use super::given;
 use crate::database::local;
+use crate::lossy::{Ends, Lossy};
 use crate::refused::parts;
 use crate::serve::COMMAND;
 use crate::tables;

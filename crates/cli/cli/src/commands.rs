@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, BufRead};
 
+use client::quoted;
 use serde_json::{Map, Value, json};
 use wire::landing::PullRef;
 use wire::{Effect, Level, NextAction, Param, Saying};
@@ -11,7 +12,6 @@ use wire::{Effect, Level, NextAction, Param, Saying};
 use crate::answers::{Answer, PROGRAM, Program, misread, search};
 use crate::org::{create::ORG_CREATE, list::ORG_LIST, migrate::MIGRATE};
 use crate::serving::up::UP;
-use crate::shell::quoted;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, doctor, policy, read, serve};
 

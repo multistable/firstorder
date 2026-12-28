@@ -27,6 +27,10 @@ mod handed;
 #[cfg(test)]
 #[path = "../tests/shared/logged.rs"]
 mod logged;
+/// The board's store with a unit's end that the test chooses, which the tests of the first token and of `up`'s credential both hand their step: one file, which both reach here.
+#[cfg(test)]
+#[path = "../tests/shared/lossy.rs"]
+mod lossy;
 /// A refusal's parts, read apart, as the program's own tests read them: one file, which each of them reaches here.
 #[cfg(test)]
 #[path = "../tests/shared/refused.rs"]
@@ -59,16 +63,16 @@ fn main() -> std::io::Result<ExitCode> {
         server: &server,
         folder: std::env::current_dir().unwrap_or_default(),
         users: ["USER", "LOGNAME"].map(std::env::var_os),
+        credentials: card::place(
+            std::env::var_os("XDG_CONFIG_HOME"),
+            std::env::var_os("HOME"),
+        ),
     };
-    let credentials = card::place(
-        std::env::var_os("XDG_CONFIG_HOME"),
-        std::env::var_os("HOME"),
-    );
     let called = client::Http::new(
         client::found(
             std::env::var_os(client::URL_VARIABLE),
             std::env::var_os(client::TOKEN_VARIABLE),
-            || card::filed(credentials.as_deref()),
+            || card::filed(machine.credentials.as_deref()),
         ),
         client::CALL,
     );
