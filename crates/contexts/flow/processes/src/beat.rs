@@ -47,9 +47,9 @@ pub fn rest_until(failed: Failed, at: Time) -> Time {
 pub enum Beat {
     /// Another engine's lease stands: this engine stands by, and did nothing more.
     StandsBy,
-    /// The engine holds `lease`, and worked in each organisation that had a portion of the beat, in turn, as `worked` says.
+    /// The engine held `lease`, and worked in each organisation that had a portion of the beat, in turn, as `worked` says.
     Held {
-        /// The lease that the engine holds, renewed or claimed by the beat, as its last renewal left it.
+        /// The lease that the beat held, renewed or claimed by it, as its last renewal left it: the engine's still, but where `unrenewed` says that it is gone, or the last of `worked` that it is another's.
         lease: Lease,
         /// Each organisation whose portion began, in order, with what the engine did there, or the failure that ended its portion: the engine's parts there were not given, or the follow or the read of its cards due failed. A follow, an advance or the keeping of a failure that finds the lease superseded ends the beat, so that no organisation follows it.
         worked: Vec<(OrganisationId, Result<Worked, Failure>)>,

@@ -5,7 +5,7 @@ use landing_application::Failed;
 use wire::Refusal;
 use wire::board::CardId;
 
-/// Why a use case of the flow did not do what it was asked: each case of a store's failure carries it as it is.
+/// Why a use case of the flow did not do what it was asked: each case of a store's failure carries it as it is, but a busy head of the log, which is a case of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// The board's store failed: beginning or finishing the unit, reading its time, the feed or every organisation's head, or keeping the platform's actor.
