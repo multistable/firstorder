@@ -352,15 +352,18 @@ jobs:
       # pnpm asks the registry about every package that a lock names, those of
       # development too, and needs nothing installed but the Node that the folder's
       # manifest asks for. It exits 1 for an advisory of any severity, and where the
-      # registry gives no answer. Each lock is read, whatever the one before it held.
+      # registry gives no answer. Each lock that git lists is read, whatever the one
+      # before it held, and a tree with none is refused, since nothing would be read.
       - name: Advisories about the packages of pnpm's locks
         if: ${{ !cancelled() }}
         run: |
           export PATH="$PWD/target/tools/bin:$PATH"
+          locks=$(git ls-files ':(glob)**/pnpm-lock.yaml')
+          [ -n "$locks" ] || { echo "::error title=advisories::git lists no pnpm-lock.yaml, so no advisory was read"; exit 1; }
           status=0
-          for folder in .perch typescript/firstorder ui; do
-            echo "$folder/pnpm-lock.yaml"
-            pnpm --dir "$folder" audit --audit-level info || status=1
+          for lock in $locks; do
+            echo "$lock"
+            pnpm --dir "$(dirname "$lock")" audit --audit-level info || status=1
           done
           exit "$status"
 
