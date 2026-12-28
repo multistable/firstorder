@@ -1,51 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // This product's own, beside kinegraph's tools (ORIGIN.md). The second set of additions: a block of
-// mono text, a lock and a control of two (DS-KIT-009 to 011), which the boards draw, and the parts
-// that board 19 sets aside: the trace's boundaries, its pinned checklist, its follow and its
-// scrubber.
-import { esc, idsHeld, prose, SEP } from "./html.ts";
-import { CHECKS, FOLLOW, mark } from "./marks.ts";
-
-/**
- * Returns the foot of a step opened in place, its facts in turn: its address; its timing, when it
- * began and how long; its tokens and its cost (DS-TRACE-001). At a desk one line, its facts apart
- * by the kit's separator; on a phone each fact a line of its own, the separators hidden, so that no
- * line ends or opens with one.
- */
-export function eventFoot(facts: readonly string[]): string {
-  return `<span class="k-mono-s k-event-foot">${facts.map((fact) => `<span>${idsHeld(fact)}</span>`).join(`<span class="k-event-sep">${SEP}</span>`)}</span>`;
-}
-
-/** Returns where a turn, or a session, begins or ends on the one timeline (DS-TRACE-002). */
-export function boundary(words: string, session = false): string {
-  return `<div class="k-boundary${session ? " k-boundary--session" : ""}"><span class="k-caption" style="color:var(--ink)">${prose(words)}</span></div>`;
-}
-
-/** An entry of the checklist, and its state. */
-export type Check = readonly [keyof typeof CHECKS, string];
-
-/** Returns the pinned checklist: done of total, what it is doing now, then each entry (DS-TRACE-005). */
-export function checklist(now: string, entries: readonly Check[]): string {
-  const done = entries.filter(([state]) => state === "done").length;
-  const each = entries
-    .map(
-      ([state, words]) =>
-        `<div class="k-check${state === "done" ? " k-check--done" : ""}">${mark(CHECKS[state].glyph, CHECKS[state].tone, "small")}<span class="k-text-s"${state === "doing" ? ' style="font-weight:700"' : ""}>${esc(words)}</span></div>`,
-    )
-    .join("");
-  return `<div class="k-checklist"><div class="row" style="justify-content:space-between;gap:var(--space-8)"><span class="k-caption" style="color:var(--ink)">checklist${SEP}${esc(`${done} of ${entries.length}`)}</span><span class="k-mono-s">now: ${esc(now)}</span></div>${each}</div>`;
-}
-
-/**
- * Returns the follow control, which is the trace's keep control (DS-TRACE-006, DS-COND-004): at the
- * tail, or let go where the reader scrolled, with the way back. Its marks are ink: blue is a turn's.
- */
-export function follow(following: boolean, at = "", behind = 0): string {
-  const look = following ? FOLLOW.following : FOLLOW["let go"];
-  return following
-    ? `<span class="k-follow">${mark(look.glyph, look.tone, "small")}<span class="k-text-s">following, at its tail</span></span>`
-    : `<span class="k-follow">${mark(look.glyph, look.tone, "small")}<span class="k-text-s">let go at ${esc(at)}${SEP}${behind} new since</span><button class="k-button k-button--small">Back to live</button></span>`;
-}
+// mono text, a lock and a control of two (DS-KIT-009 to 011), which the boards draw, and the
+// scrubber of a piece's past (DS-TRACE-007), which board 19 sets aside.
+import { esc, idsHeld } from "./html.ts";
+import { mark } from "./marks.ts";
 
 /** A turn's place on the scrubber, from 0 to 100, and whether a session begins there. */
 export interface TurnAt {

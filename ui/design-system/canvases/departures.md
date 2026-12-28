@@ -45,9 +45,6 @@ DS-SHAPE-001 takes each space from the 8 px unit, in steps of 4 to 64 px, and ea
 Board 19 sets the parts below aside for the first release, as it does `.k-item--leads`. Their classes stay in the sheet, each in a form that its design rule leaves out, and no board draws one but `.k-force`.
 
 - `.k-force`: a banner on a dark fill (`banner-fill`), where DS-ATTN-002 asks a quiet line under the bar. Boards 11 and 16 draw it.
-- `.k-event-foot` and `.k-event-sep`: a foot under a step opened in place, where DS-TRACE-001 asks that detail open "with no foot".
-- `.k-boundary`: a line across the trace, 1 px at a turn and 2 px at a session (`.k-boundary--session`), where DS-TRACE-002 asks "no line where a turn or a session begins or ends".
-- `.k-checklist`: a box edged in 2 px (`line-regular`) that stays in view (`position: sticky`), where DS-TRACE-005 asks that the checklist stand folded under the piece's head.
 - `.k-outcomes-head`: a caption over the list of what closed, where DS-TRACK-005 says that the list has none.
 - `.k-outcome-taught`: a second line under a close, what the piece taught, where DS-TRACK-005, by its letter, asks that a piece's close be one line.
 

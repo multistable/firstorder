@@ -207,7 +207,7 @@ export const EVENTS = {
   ask: { glyph: "diamond", tone: "person" },
 } as const satisfies Record<string, { glyph: Glyph; tone: Tone }>;
 
-/** An entry of the pinned checklist (DS-TRACE-005). */
+/** An entry of the checklist (DS-TRACE-005). */
 export const CHECKS = {
   pending: { glyph: "pending", tone: "settled" },
   doing: { glyph: "doing", tone: "running" },

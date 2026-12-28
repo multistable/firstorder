@@ -92,11 +92,6 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-event--failed": "a call that failed: the bare X, and the word",
   "k-event-fold": "the calls under a note",
   "k-event-open": "a call opened in place: its terminal and its difference, no foot",
-  "k-event-foot":
-    "its foot, three facts: its address; when it began and how long; its tokens and cost; on a phone a fact to a line",
-  "k-event-sep": "the separator between two facts of the foot, at a desk alone",
-  "k-boundary": "where a turn begins or ends on the timeline",
-  "k-boundary--session": "where a session begins",
   "k-terminal": "a command's output: its last lines on a plate",
   "k-terminal-head": "its command and exit code",
   "k-terminal-line": "a line of output, which wraps",
@@ -108,11 +103,9 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-diff-line--removed": "a line removed: a dashed edge and a minus",
   "k-files": "the files changed so far",
   "k-file": "one file and its lines added and removed",
-  "k-checklist": "the agent's checklist, pinned, with what it is doing now",
   "k-check":
     "one entry of the agent's checklist, open under the piece's head: a tick done, the working mark in hand, else plain",
   "k-check--done": "an entry done",
-  "k-follow": "follow: at the tail, or let go with the way back to live",
   "k-scrubber": "a piece's past, replayed, marked at its turns",
   "k-scrubber-track": "the scrubber's line",
   "k-scrubber-turn": "a turn's mark on it",
