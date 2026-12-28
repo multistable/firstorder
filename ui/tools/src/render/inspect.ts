@@ -45,7 +45,8 @@ export const PATTERNS: Patterns = {
 export const MEND = {
   board:
     "mend the board's source in `ui/tools/src/draw/`, or the kit, and run `pnpm --dir ui run draw`",
-  plant: "mend the check in `ui/tools/src/render/inspect.ts`, or the plant",
+  plant:
+    "mend the check, in `ui/tools/src/render/inspect.ts` or, for what a board asks for, in `ui/tools/render.ts`, or the plant",
   height:
     "run `pnpm --dir ui run render`, then `pnpm --dir ui run draw`, and commit what they write",
 } as const;
