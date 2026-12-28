@@ -323,7 +323,7 @@ because = "so that what an operator reads of the program can be searched, and wh
 fix = "Write a log line with a macro of `tracing`, which the host's logger writes; set up no other logger, and print nothing."
 held = ["crates/hosts/firstorder/src/logging.rs", "Cargo.toml", "clippy.toml"]
 case = "crates/hosts/firstorder/tests/firstorder/logged/mod.rs::a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone"
-unseen = "A second logger, or a writer that a crate hands a logger of its own, which review holds. A print beside the logger is OUT-001's, whose lints refuse it."
+unseen = "A second logger, or a writer that a crate hands a logger of its own, which review holds. A print beside the logger is OUT-001's, whose lints refuse it. And the words of a panic that comes before the logger stands, as while the value of `FIRSTORDER_LOG` is read, which the language itself then prints on standard error; from then on a panic's log line holds its place and none of its words."
 
 [LOG-002]
 rule = "What a log line's reader can search for is a field: an id, a count or a code is given as one, as `card = %card`, and never formatted into the message; and the organisation's key is the field `org`, under no other name."
