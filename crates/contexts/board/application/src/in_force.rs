@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use access_application::{Email, admins, roles};
+use board_domain::policy::address;
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
 use board_ports::{Busy, Failure, Store};
 use wire::access::Role as PersonRole;
@@ -149,10 +150,10 @@ fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagN
         .collect()
 }
 
-/// Returns the effects of `tag` that the board judges, and its hold as written, its people by their actors: a person without one is left out, and a route whose lead has none is no route.
+/// Returns the effects of `tag` that the board judges, and its hold as written, its people by their actors: a person without one is left out, and a route whose lead has none is no route. An actor is found here by a person's address alone, so a setter or an accepting actor whose name is no address, as an extension's is, is left out too, and names nobody. An address that no person of the policy has is a problem of the policy, by law 18.
 fn one(tag: &Tag, actors: &BTreeMap<Email, ActorId>) -> Declared {
     let actor = |name: &policy::ActorName| -> Option<ActorId> {
-        let email: policy::Email = name.as_str().parse().ok()?;
+        let email = address(name)?;
         actors.get(&Email::read(&email)).copied()
     };
     Declared {
