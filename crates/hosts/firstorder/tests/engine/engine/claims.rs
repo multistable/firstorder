@@ -6,18 +6,13 @@ mod walk;
 
 use board_ports::Store as _;
 use flow_application::{
-    Attempts as _, ClaimedAttempt, Claiming, GoneAttempt, Judged, LeaseNumber, Offering,
-    Pools as _, Returning, Runner, Store as _, claim, offer, return_attempt, stop,
+    Attempts as _, ClaimedAttempt, Claiming, GoneAttempt, Judged, LeaseNumber, Pools as _,
+    Returning, Runner, Store as _, claim, return_attempt, stop,
 };
-use wire::Sample;
-use wire::access::Kind;
-use wire::flow::{AttemptRef, Loss, ReturnedLoss, WorkOrder};
+use wire::flow::{AttemptRef, Loss, ReturnedLoss};
 
 use super::pools::{made, pool, registered, runner};
-use super::{Both, card};
-
-/// The pool that every order here is for, with the runner `one`.
-const POOL: &str = "main";
+use super::{Both, POOL, card, offered, order};
 
 /// Lapses every claim.
 const LAPSE: &str = "UPDATE attempts SET lapsed_at = heard_at WHERE runner IS NOT NULL";
@@ -35,28 +30,6 @@ const HEARD: &str = "DO $$ BEGIN
     );
 END $$";
 
-/// Returns the work order of the attempt `a` of the turn 1 of the card `n`, a build for the pool `main`.
-fn order(both: &Both, n: u32, a: u32) -> WorkOrder {
-    let mut order = WorkOrder::samples().swap_remove(0);
-    order.org = both.organisation.clone();
-    order.card = card(n);
-    order.kind = Kind::Build.into();
-    order.pool = POOL.parse().unwrap();
-    for _ in 1..a {
-        order.attempt = order.attempt.next();
-    }
-    order
-}
-
-/// Returns the attempt that `order` names.
-fn named(order: &WorkOrder) -> AttemptRef {
-    AttemptRef {
-        card: order.card,
-        turn: order.turn,
-        attempt: order.attempt,
-    }
-}
-
 /// Makes the program's database, with the pool `main` of `slots` slots of a build and its active runner `one`, and a lease of the engine's, and returns them.
 async fn begun(slots: u16) -> (Both, LeaseNumber) {
     let both = Both::create().await;
@@ -64,21 +37,6 @@ async fn begun(slots: u16) -> (Both, LeaseNumber) {
     made(&both, &pool(POOL, slots)).await.unwrap();
     assert!(registered(&both, &both.pools(), 1, POOL, "one").await);
     (both, lease)
-}
-
-/// Offers `order`'s attempt in a unit at `seconds`, as the engine is to, keeps the unit where it is offered, and returns whether it was.
-async fn offered(both: &Both, seconds: u32, lease: LeaseNumber, order: &WorkOrder) -> bool {
-    let (board, attempts) = (both.board(seconds), both.attempts());
-    let unit = both.locked(seconds, &[order.card]).await;
-    let (unit, _) = attempts.lock_attempts(unit, order.card).await.unwrap();
-    let unit = both.flow().fence(unit, lease).await.unwrap();
-    match offer(&board, &attempts, unit, order).await.unwrap() {
-        Offering::Offered(unit) => {
-            board.finish(unit).await.unwrap();
-            true
-        }
-        Offering::Stands => false,
-    }
 }
 
 /// Stops the one attempt of the card `n` in a unit at `seconds`, as the engine is to, and keeps the unit.
@@ -170,7 +128,7 @@ async fn heard(both: &Both) -> String {
 fn handed(judged: &Judged) -> [Vec<AttemptRef>; 2] {
     [&judged.claimed, &judged.again].map(|all| {
         let each = all.iter().map(|handed| {
-            assert_eq!(named(&handed.order.read().unwrap()), handed.attempt);
+            assert_eq!(handed.order.read().unwrap().attempt_ref(), handed.attempt);
             handed.attempt
         });
         each.collect()
@@ -197,11 +155,11 @@ const fn gone(attempt: AttemptRef, how: Loss) -> GoneAttempt {
 async fn a_runner_that_is_not_active_claims_and_returns_nothing() {
     let (mut both, lease) = begun(1).await;
     let [first, second] = [1, 2].map(|n| order(&both, n, 1));
-    assert!(offered(&both, 2, lease, &first).await);
-    assert!(offered(&both, 3, lease, &second).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 3, lease, &second).await);
     let judged = claims(&both, 4, "one", Some(&[])).await.unwrap();
     assert!(registered(&both, &both.pools(), 5, POOL, "two").await);
-    let names = [named(&first)];
+    let names = [first.attempt_ref()];
 
     let before = held(&both).await;
     let mut ones = vec![claims(&both, 6, "one", Some(&names)).await.err()];
@@ -237,9 +195,9 @@ async fn a_runner_that_is_not_active_claims_and_returns_nothing() {
 async fn a_claim_that_never_reached_its_pool_is_handed_again_until_a_call_names_it() {
     let (both, lease) = begun(2).await;
     let [first, second] = [1, 2].map(|n| order(&both, n, 1));
-    assert!(offered(&both, 2, lease, &first).await);
-    assert!(offered(&both, 3, lease, &second).await);
-    let (one, two) = (named(&first), named(&second));
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 3, lease, &second).await);
+    let (one, two) = (first.attempt_ref(), second.attempt_ref());
 
     let mut answered = Vec::new();
     for (seconds, names) in [
@@ -280,8 +238,8 @@ async fn a_claim_that_never_reached_its_pool_is_handed_again_until_a_call_names_
 async fn a_runner_is_heard_at_each_claim_and_a_claim_where_it_is_handed_listed_or_returned() {
     let (both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
-    assert!(offered(&both, 2, lease, &first).await);
-    let one = named(&first);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    let one = first.attempt_ref();
     let newer = Runner {
         version: "1.2.4".parse().unwrap(),
         build: "b".parse().unwrap(),
@@ -326,26 +284,26 @@ async fn a_runner_is_heard_at_each_claim_and_a_claim_where_it_is_handed_listed_o
 async fn a_turns_next_attempt_waits_until_the_row_of_the_one_before_is_dropped() {
     let (both, lease) = begun(1).await;
     let [first, next, other] = [(1, 1), (1, 2), (2, 1)].map(|(n, a)| order(&both, n, a));
-    assert!(offered(&both, 2, lease, &first).await);
-    assert!(offered(&both, 3, lease, &other).await);
-    let names = [named(&first)];
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 3, lease, &other).await);
+    let names = [first.attempt_ref()];
 
-    let mut offers = vec![offered(&both, 4, lease, &next).await];
+    let mut offers = vec![offered(&both, &both.attempts(), 4, lease, &next).await];
     let judged = claims(&both, 5, "one", Some(&[])).await.unwrap();
-    offers.push(offered(&both, 6, lease, &next).await);
+    offers.push(offered(&both, &both.attempts(), 6, lease, &next).await);
     let mut taken = vec![claims(&both, 7, "one", Some(&names)).await.unwrap()];
-    offers.push(offered(&both, 8, lease, &next).await);
+    offers.push(offered(&both, &both.attempts(), 8, lease, &next).await);
     stopped(&both, 9, lease, 1).await;
-    offers.push(offered(&both, 10, lease, &next).await);
+    offers.push(offered(&both, &both.attempts(), 10, lease, &next).await);
     taken.push(claims(&both, 11, "one", Some(&names)).await.unwrap());
     both.empty.kept(LAPSE).await.unwrap();
-    offers.push(offered(&both, 12, lease, &next).await);
+    offers.push(offered(&both, &both.attempts(), 12, lease, &next).await);
     taken.push(claims(&both, 13, "one", Some(&names)).await.unwrap());
     returns(&both, 14, "one", names[0]).await.unwrap();
-    offers.push(offered(&both, 15, lease, &next).await);
+    offers.push(offered(&both, &both.attempts(), 15, lease, &next).await);
     taken.push(claims(&both, 16, "one", Some(&[])).await.unwrap());
     both.empty.kept(DROP).await.unwrap();
-    let at_last = offered(&both, 17, lease, &next).await;
+    let at_last = offered(&both, &both.attempts(), 17, lease, &next).await;
     let last = claims(&both, 18, "one", Some(&[])).await.unwrap();
     both.remove().await;
 
@@ -355,7 +313,7 @@ async fn a_turns_next_attempt_waits_until_the_row_of_the_one_before_is_dropped()
         assert_eq!(handed(judged), [vec![], vec![]]);
     }
     assert!(at_last, "the turn's next attempt was refused");
-    assert_eq!(handed(&last), [vec![named(&other)], vec![]]);
+    assert_eq!(handed(&last), [vec![other.attempt_ref()], vec![]]);
 }
 
 /// A return keeps the attempt as one that reached its pool, so that a claim right after it is handed nothing again; and a return of an attempt that the pool has not claimed changes nothing.
@@ -370,8 +328,8 @@ async fn a_turns_next_attempt_waits_until_the_row_of_the_one_before_is_dropped()
 async fn a_claim_right_after_a_return_is_handed_nothing_again() {
     let (both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
-    assert!(offered(&both, 2, lease, &first).await);
-    let one = named(&first);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    let one = first.attempt_ref();
 
     let mut returned = vec![returns(&both, 3, "one", one).await];
     let judged = claims(&both, 4, "one", Some(&[])).await.unwrap();

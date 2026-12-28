@@ -5,6 +5,7 @@ mod advance;
 mod attempts;
 mod claims;
 mod locks;
+mod offers;
 mod organisations;
 mod pools;
 mod stalled;
@@ -27,6 +28,7 @@ use flow_infrastructure::{
 };
 use flow_processes::{Beat, Worked};
 use landing_application::testing::Scripted;
+use offers::{POOL, offered, order};
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::access::OrganisationId;

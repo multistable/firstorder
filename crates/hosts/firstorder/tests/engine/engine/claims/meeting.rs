@@ -11,7 +11,7 @@ use wire::board::ActorId;
 use wire::flow::Loss;
 
 use super::{
-    Both, LAPSE, POOL, begun, claims, gone, handed, named, offered, order, returns, runner, stopped,
+    Both, LAPSE, POOL, begun, claims, gone, handed, offered, order, returns, runner, stopped,
 };
 use crate::engine::card;
 
@@ -46,8 +46,8 @@ async fn open(both: &Both, seconds: u32) -> (pg::Transaction, Judged) {
 async fn of_two_claims_of_a_pool_at_once_the_second_waits_and_passes_no_slot() {
     let (both, lease) = begun(1).await;
     let [first, second] = [1, 2].map(|n| order(&both, n, 1));
-    assert!(offered(&both, 2, lease, &first).await);
-    assert!(offered(&both, 3, lease, &second).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 3, lease, &second).await);
 
     let (unit, one) = open(&both, 4).await;
     let (two, ()) = TestDatabase::both(claims(&both, 5, "one", Some(&[])), async {
@@ -57,8 +57,8 @@ async fn of_two_claims_of_a_pool_at_once_the_second_waits_and_passes_no_slot() {
     .await;
     both.remove().await;
 
-    assert_eq!(handed(&one), [vec![named(&first)], vec![]]);
-    assert_eq!(handed(&two.unwrap()), [vec![], vec![named(&first)]]);
+    assert_eq!(handed(&one), [vec![first.attempt_ref()], vec![]]);
+    assert_eq!(handed(&two.unwrap()), [vec![], vec![first.attempt_ref()]]);
 }
 
 /// A pause waits for a claim that is at work, and while it stands no call is handed anything, a claim whose answer was lost among it, and is told all the same what is to go and what is gone; once the organisation is resumed, both are handed.
@@ -74,13 +74,13 @@ async fn a_pause_waits_for_a_claim_and_then_hands_out_nothing_until_it_is_resume
     let (both, lease) = begun(4).await;
     let [first, second, third, fourth] = [1, 2, 3, 4].map(|n| order(&both, n, 1));
     for order in [&first, &second, &third] {
-        assert!(offered(&both, 2, lease, order).await);
+        assert!(offered(&both, &both.attempts(), 2, lease, order).await);
     }
     claims(&both, 3, "one", Some(&[])).await.unwrap();
-    let names = [named(&second), named(&third)];
+    let names = [second.attempt_ref(), third.attempt_ref()];
     claims(&both, 4, "one", Some(&names)).await.unwrap();
     stopped(&both, 5, lease, 2).await;
-    assert!(offered(&both, 6, lease, &fourth).await);
+    assert!(offered(&both, &both.attempts(), 6, lease, &fourth).await);
 
     let (unit, _) = open(&both, 7).await;
     let (board, pools) = (both.board(8), both.pools());
@@ -107,11 +107,14 @@ async fn a_pause_waits_for_a_claim_and_then_hands_out_nothing_until_it_is_resume
     both.remove().await;
 
     assert_eq!(handed(&under_it), [vec![], vec![]]);
-    assert_eq!(handed(&after), [vec![named(&fourth)], vec![named(&first)]]);
+    assert_eq!(
+        handed(&after),
+        [vec![fourth.attempt_ref()], vec![first.attempt_ref()]]
+    );
     for judged in [under_it, after] {
-        assert_eq!(judged.stopped, [named(&second)]);
+        assert_eq!(judged.stopped, [second.attempt_ref()]);
         assert_eq!(judged.lapsed, []);
-        assert_eq!(judged.gone, [gone(named(&third), Loss::Vanished)]);
+        assert_eq!(judged.gone, [gone(third.attempt_ref(), Loss::Vanished)]);
     }
 }
 
@@ -126,7 +129,7 @@ async fn a_pause_waits_for_a_claim_and_then_hands_out_nothing_until_it_is_resume
 async fn a_stop_and_a_claim_of_one_offer_at_once_end_one_way_or_the_other() {
     let (both, lease) = begun(1).await;
     let (first, attempts) = (order(&both, 1, 1), both.attempts());
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     let board = both.board(3);
 
     let unit = both.locked(3, &[card(1)]).await;
@@ -138,14 +141,14 @@ async fn a_stop_and_a_claim_of_one_offer_at_once_end_one_way_or_the_other() {
         AfterStop::Leaving(_, _) => panic!("a pool claimed the offer"),
     };
     board.finish(unit).await.unwrap();
-    assert!(offered(&both, 5, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 5, lease, &first).await);
     let (unit, claimed) = open(&both, 6).await;
     let ((), ()) = TestDatabase::both(stopped(&both, 7, lease, 1), async {
         waiting(&both).await;
         both.board(6).finish(unit).await.unwrap();
     })
     .await;
-    let names = [named(&first)];
+    let names = [first.attempt_ref()];
     let told = claims(&both, 8, "one", Some(&names)).await.unwrap();
     both.remove().await;
 
@@ -171,10 +174,10 @@ async fn a_stop_and_a_claim_of_one_offer_at_once_end_one_way_or_the_other() {
 async fn a_claim_that_lapses_while_its_return_goes_unanswered_is_never_handed_again() {
     let (both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
-    let names = [named(&first)];
+    let names = [first.attempt_ref()];
     let mut told = Vec::new();
     for taken in [false, true] {
-        assert!(offered(&both, 2, lease, &first).await);
+        assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
         claims(&both, 3, "one", Some(&[])).await.unwrap();
         if taken {
             returns(&both, 4, "one", names[0]).await.unwrap();

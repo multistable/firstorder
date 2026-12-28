@@ -4,16 +4,14 @@
 use std::sync::Mutex;
 
 use board_ports::Store as _;
-use flow_application::{
-    AfterStop, Attempt, Attempts, KeptAttempt, LeaseNumber, Offering, Store as _, offer, stop,
-};
+use flow_application::{AfterStop, Attempt, Attempts, KeptAttempt, LeaseNumber, Store as _, stop};
 use flow_infrastructure::PostgresAttempts;
 use flow_ports::Failure;
+use wire::Time;
 use wire::board::CardId;
-use wire::flow::{AttemptNumber, TurnNumber, WorkOrder};
-use wire::{Sample, Time};
+use wire::flow::{TurnNumber, WorkOrder};
 
-use super::{Both, at, card};
+use super::{Both, at, card, offered, order};
 
 /// The unit that the board's store and the attempts' share.
 type Unit = <PostgresAttempts as Attempts>::Unit;
@@ -67,38 +65,11 @@ impl Attempts for Noted {
     }
 }
 
-/// Returns the work order of the attempt `attempt` of the card 1's first turn, in the organisation of `both`.
-fn order(both: &Both, attempt: AttemptNumber) -> WorkOrder {
-    let mut order = WorkOrder::samples().swap_remove(0);
-    order.org = both.organisation.clone();
-    order.attempt = attempt;
-    order
-}
-
 /// Begins a unit at `seconds`, as the engine begins one that writes an attempt of the card 1: it locks the card, then its attempts, which it returns, and is fenced for `lease`.
 async fn ready(both: &Both, seconds: u32, lease: LeaseNumber) -> (Unit, Vec<KeptAttempt>) {
     let unit = both.locked(seconds, &[card(1)]).await;
     let (unit, kept) = both.attempts().lock_attempts(unit, card(1)).await.unwrap();
     (both.flow().fence(unit, lease).await.unwrap(), kept)
-}
-
-/// Offers `order`'s attempt by the store `attempts`, in a unit at `seconds`, keeps the unit where it is offered, and returns whether it was.
-async fn offered(
-    both: &Both,
-    attempts: &impl Attempts<Unit = Unit>,
-    seconds: u32,
-    lease: LeaseNumber,
-    order: &WorkOrder,
-) -> bool {
-    let board = both.board(seconds);
-    let (unit, _) = ready(both, seconds, lease).await;
-    match offer(&board, attempts, unit, order).await.unwrap() {
-        Offering::Offered(unit) => {
-            board.finish(unit).await.unwrap();
-            true
-        }
-        Offering::Stands => false,
-    }
 }
 
 /// Stops the one attempt of the card 1 in a unit at `seconds`, keeps the unit, and returns since when it is leaving, or none where it was withdrawn (of an offer), with the card's attempts after it.
@@ -138,8 +109,8 @@ async fn an_attempt_is_offered_at_its_units_time_once_the_one_before_is_there_no
         real: both.attempts(),
         times: Mutex::default(),
     };
-    let first = order(&both, AttemptNumber::FIRST);
-    let next = order(&both, AttemptNumber::FIRST.next());
+    let first = order(&both, 1, 1);
+    let next = order(&both, 1, 2);
 
     let mut answered = vec![offered(&both, &noted, 2, lease, &first).await];
     answered.push(offered(&both, &noted, 3, lease, &next).await);
@@ -169,7 +140,7 @@ async fn an_attempt_is_offered_at_its_units_time_once_the_one_before_is_there_no
 async fn a_stop_asks_a_claimed_attempt_to_go_since_the_first_stops_time() {
     let both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
-    let first = order(&both, AttemptNumber::FIRST);
+    let first = order(&both, 1, 1);
     let mut answered = Vec::new();
     for claimed in [
         "UPDATE attempts SET runner = 'one', heard_at = offered_at",
