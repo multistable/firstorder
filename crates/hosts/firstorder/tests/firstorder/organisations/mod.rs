@@ -2,6 +2,8 @@
 //! `migrate`, `org create` and `org list`, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, and what it writes of an organisation, which is all kept or none.
 
 mod first_admin;
+mod first_token;
+mod policies;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -20,6 +22,7 @@ use wire::board::{ActorId, Via};
 use wire::log::{Entry, Event};
 use wire::policy::{self, default_policy};
 
+use self::first_token::{SERVER, file, keeps_no_token};
 use crate::running::{ended, program};
 use crate::schema::admitted;
 use crate::serve::organisation::{served_from, unowned};
@@ -130,7 +133,8 @@ fn acme() -> OrganisationId {
 /// - the first run exits 0, and made `beta` and `acme`; the second made `gamma`, and says that `acme` and `beta` were kept;
 /// - the callers' role may read a token, and the platform's may not;
 /// - `org list` lists the three by their ids, none removed;
-/// - `acme`'s log holds the two lines of the first run alone.
+/// - `acme`'s log holds the two lines of the first run alone;
+/// - the database keeps no token, of any of the three.
 #[tokio::test]
 async fn migrate_brings_the_tables_and_makes_each_organisation_once() {
     let test = empty().await;
@@ -161,6 +165,7 @@ async fn migrate_brings_the_tables_and_makes_each_organisation_once() {
         .await;
     let listed = listed(&test);
     let lines = log(&test, &acme()).await;
+    let no_token = keeps_no_token(&test).await;
     test.remove().await.unwrap();
 
     assert_eq!(
@@ -180,6 +185,7 @@ async fn migrate_brings_the_tables_and_makes_each_organisation_once() {
     let ids = ["acme", "beta", "gamma"].map(|id| (id.to_owned(), false));
     assert_eq!(listed, ids);
     assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(no_token, "a token was kept that no line asked for");
 }
 
 /// `org create` writes all of an organisation: its first admin with the grant of that role, its policy, the two first lines of its log, which name no card, and the engine's place before them; and a second making of the id is refused and writes nothing.
@@ -270,20 +276,25 @@ async fn org_create_writes_all_of_an_organisation_once() {
 
 /// An id that holds a policy and no organisation is refused by either command that makes one, which writes nothing there, so that the policy kept there stays the one in force; and `migrate` is refused at that id, with those before it in its file made and those after it not.
 ///
-/// Scenario: `serve` runs on an empty database with a policy that names no owner, which it keeps under the id `local` while it makes no organisation, and is stopped; `org create local` is run, and then `migrate` with `beta`, `local` and `gamma` in its file, in that order.
+/// Scenario: `serve` runs on an empty database with a policy that names no owner, which it keeps under the id `local` while it makes no organisation, and is stopped; `org create local` is run with a first token to a new file, and then `migrate` with `beta`, `local` and `gamma` in its file, in that order.
 ///
 /// Expected behavior:
 /// - each is refused `already_exists`, exit 4, saying that the id already holds a policy, with the id in its details and `serve` in its fix;
 /// - the policy in force is still the one that was served, the number 1;
-/// - `org list` lists `beta` alone, not removed.
+/// - `org list` lists `beta` alone, not removed;
+/// - no file is left, and the database keeps no token.
 #[tokio::test]
 async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_policy() {
     let test = empty().await;
     let policy = unowned("held by a policy");
     let served = served_from(&test, &policy);
 
+    let path = file("held");
+    let token = path.to_str().unwrap();
     let words = ["org", "create", LOCAL, "--admin", "grace@example.com"];
-    let created = answered(&test, &words, ORG_CREATE);
+    let giving = ["--first-token", token, "--server", SERVER];
+    let created = answered(&test, &[words.as_slice(), &giving].concat(), ORG_CREATE);
+    let left = path.exists();
     let migrated = migrate(
         &test,
         "held",
@@ -296,6 +307,7 @@ async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_
     let board = PostgresStore::new(local(&test));
     let (_, kept) = board.policy(board.begin().await.unwrap()).await.unwrap();
     let listed = listed(&test);
+    let no_token = keeps_no_token(&test).await;
     test.remove().await.unwrap();
 
     assert_eq!(served, (200, Some(0)));
@@ -320,6 +332,8 @@ async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_
     let kept = kept.map(|kept| (kept.number.get().get(), kept.files));
     assert_eq!(kept, Some((1, BTreeMap::from(files))));
     assert_eq!(listed, [("beta".to_owned(), false)]);
+    assert!(!left, "a file is left");
+    assert!(no_token, "a token was kept");
 }
 
 /// `org list` lists a hundred organisations at most, and names the last of them only where the database keeps one more.
