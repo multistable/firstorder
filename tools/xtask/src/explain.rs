@@ -12,6 +12,7 @@ use crate::members;
 use crate::registry::design::{self, INDEX};
 use crate::registry::judged::{self, Scope};
 use crate::registry::{self, Entry};
+use crate::tool::malformed;
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
 const TOOLS: [(&str, &str); 22] = [
@@ -114,8 +115,7 @@ pub(crate) fn run(
     let rules = match registry::rules() {
         Ok(rules) => rules,
         Err(error) => {
-            let why = format!("`tools/xtask/rules.toml` is not of its form: {error}");
-            let failure = Failure::new("xtask", &why, "correct the file");
+            let failure = malformed(registry::FILE, &error, "correct the file");
             return writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED);
         }
     };
