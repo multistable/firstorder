@@ -2,11 +2,10 @@
 //! How a test that fails is said, by the real runner with the repository's own settings.
 
 use std::fs;
-use std::path::Path;
 
 use toml::Table;
 
-use crate::tree::Tree;
+use crate::tree::{ROOT, Tree};
 
 /// A library whose tests each go wrong in their own way, but for one.
 const TESTS: &str = "//! A planted library.
@@ -34,8 +33,7 @@ fn it_waits() {
 /// - the compiler's error is a finding at its line.
 #[test]
 fn a_test_that_fails_or_waits_is_a_finding() {
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let read = |path: &str| fs::read_to_string(here.join(path)).unwrap();
+    let read = |path: &str| fs::read_to_string(format!("{ROOT}/{path}")).unwrap();
     let members: Table = toml::from_str(&read("members.toml")).unwrap();
     let keys = members["member"]["crates"]["check"]["test"].as_table();
     let keys = keys
@@ -99,8 +97,8 @@ fn a_test_that_fails_or_waits_is_a_finding() {
 /// - that of its check `test` takes every test but those of the two, so that none is run by neither.
 #[test]
 fn each_test_of_the_tool_is_run_by_one_member() {
-    let members = concat!(env!("CARGO_MANIFEST_DIR"), "/../../members.toml");
-    let members: Table = toml::from_str(&fs::read_to_string(members).unwrap()).unwrap();
+    let members = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
+    let members: Table = toml::from_str(&members).unwrap();
     let filter = |member: &str, check: &str| {
         let run = members["member"][member]["check"][check]["run"].as_str();
         let (_, after) = run.unwrap().split_once(" -E ").unwrap();

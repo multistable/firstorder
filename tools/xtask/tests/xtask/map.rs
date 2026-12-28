@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The map of this repository, held to a workspace of the test's own: which imports it allows, and which it refuses.
 
-use std::fs;
-use std::path::Path;
-
 use crate::tree::{Said, Tree};
 
 mod tests_may_import;
@@ -175,9 +172,7 @@ fn workspace_with(
     more: &str,
 ) -> Tree {
     let tree = Tree::new(name, "");
-    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let map = fs::read_to_string(here.join("../../crates/map.toml")).unwrap();
-    tree.write("crates/map.toml", &map);
+    tree.takes("crates/map.toml", "crates/map.toml");
     let folders: Vec<String> = crates.iter().map(|(at, _)| format!("\"{at}\"")).collect();
     let members = folders.join(", ");
     let root = format!("[workspace]\nresolver = \"3\"\nmembers = [{members}]\n{more}");
