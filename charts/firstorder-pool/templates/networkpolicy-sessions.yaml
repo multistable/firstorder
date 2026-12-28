@@ -10,6 +10,11 @@ metadata:
   namespace: {{ include "firstorder-pool.sessions.namespace" . | quote }}
   labels:
     {{- include "firstorder-pool.labels" $sessions | nindent 4 }}
+  annotations:
+    # Helm leaves this policy where it is, so that no pod here loses it before the namespace's own
+    # removal takes it. So its name must not change: helm would leave the old one in force beside a
+    # new one, and network policies add up.
+    helm.sh/resource-policy: keep
 spec:
   podSelector: {}
   # No rule of `ingress`: nothing reaches a session's pod, not even another session's.

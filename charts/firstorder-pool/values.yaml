@@ -39,7 +39,8 @@ runner:
 
 # The namespace in which the pool's sessions are to run, which the chart makes.
 sessions:
-  # Its name: not that of the release's own namespace, and no other pool's of the cluster.
+  # Its name: not that of the release's own namespace, and no other pool's of the cluster. An upgrade
+  # under another name removes the old namespace, with every session there.
   namespace: firstorder-sessions
   # What it holds at once, at the most. `jobs` counts every Job that is there, one that ended among
   # them; `pods` counts the pods that have not ended; `cpu` and `memory` are each the most that those
