@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check (of a permission) as access's use cases ask it: the check's one caller outside access's domain, which writes the one log line of a refused check, and hands up a refusal of its own.
+//! The check (of a permission) as access's use cases ask it: the check's one caller outside access's domain in what the program runs, which writes the one log line of a refused check, and hands up a refusal of its own.
 //!
 //! A context above asks it of whoever sends a command by [`permitted`], on the grants that the command's unit reads.
 

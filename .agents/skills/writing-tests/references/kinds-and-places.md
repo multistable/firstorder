@@ -49,7 +49,7 @@ Held by review.
 
 Exemplar: `a_closed_output_ends_the_program_quietly` runs the program with an output whose reader is closed already.
 
-Five kinds of test stand in a host's tests and run no program of ours. The first is a use case, or an order, that holds over the stores of several contexts. A test of an `application` may take its own context's store alone, as `tests_may_import` of [`crates/map.toml`](../../../../crates/map.toml) says, and a host may name them all. Such tests stand in a test program of their own, `tests/<their name>/`, one of the two exceptions to one program a crate, so that the runner's allowance for a started program names the program's own tests alone; its root says so in its first line, and so does their context's hub.
+Six kinds of test stand in a host's tests and run no program of ours. The first is a use case, or an order, that holds over the stores of several contexts. A test of an `application` may take its own context's store alone, as `tests_may_import` of [`crates/map.toml`](../../../../crates/map.toml) says, and a host may name them all. Such tests stand in a test program of their own, `tests/<their name>/`, one of the two exceptions to one program a crate, so that the runner's allowance for a started program names the program's own tests alone; its root says so in its first line, and so does their context's hub.
 
 Exemplar: [`engine.rs`](../../../../crates/hosts/firstorder/tests/engine/engine.rs) holds the engine's use cases, which run over the board's store and the flow's.
 
@@ -60,6 +60,8 @@ The third is of what a context's router mounts, which a host alone may make over
 The fourth is of a stand-in of a lower row, held to the context whose rules it repeats, since a host alone may import both: [`attempts/mod.rs`](../../../../crates/hosts/firstorder/tests/firstorder/attempts/mod.rs) holds the program that stands in for ours in a runner's tests to flow's table of an attempt.
 
 The fifth starts a real Postgres on the machine. Such tests have a test program of their own too, [`tests/postgres/`](../../../../crates/hosts/firstorder/tests/postgres/main.rs), the other exception, since they run what somebody else compiled, and so only where they are asked for: whatever runs one, it fails where `FIRSTORDER_TEST_POSTGRES_SERVER` is not `yes`.
+
+The sixth is of one context's table held to another context's rule, since a context's domain reaches no other's and a host alone may import both: [`asked/mod.rs`](../../../../crates/hosts/firstorder/tests/firstorder/asked/mod.rs) holds access's check of a permission to the board's table of what each command asks, which it reads by its path.
 
 Held by review.
 
