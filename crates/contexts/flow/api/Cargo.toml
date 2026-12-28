@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-api"
-description = "The flow's endpoints over HTTP: the four calls that a pool's runner makes. Today the crate is empty."
+description = "The flow's endpoints over HTTP: the four calls that a pool's runner makes. No program serves them yet."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,14 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+# The endpoints, as a router that a program mounts.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+flow-application.workspace = true
+# The calls, read from JSON, and their answers, written as it.
+serde = { version = "1.0.228", default-features = false, features = ["std"] }
+serde_json.workspace = true
+# A call's work runs in a task of its own, which ends with its caller.
+tokio = { workspace = true, features = ["rt"] }
+wire.workspace = true

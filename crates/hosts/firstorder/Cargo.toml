@@ -83,6 +83,8 @@ board-infrastructure = { workspace = true, features = ["testing"] }
 # the client's stand-in server, with the command line's stand-ins for the program's parts.
 cli = { workspace = true, features = ["testing"] }
 client = { workspace = true, features = ["testing"] }
+# The endpoints of a pool's runner, over the program's own stores: tests alone mount them yet.
+flow-api.workspace = true
 # The program that stands in for this one in a runner's tests is held to flow's own table of
 # an attempt.
 flow-domain.workspace = true

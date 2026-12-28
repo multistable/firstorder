@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`.
+//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, and the calls made over HTTP are in `served`.
 
+mod served;
 mod waiting;
 
 use std::num::NonZeroU32;
