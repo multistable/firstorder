@@ -9,7 +9,7 @@ Holds the focus ring, and every act by keyboard. Origin: kinegraph's leaf of the
 
 ### DS-KEYS-001 Focus is an ink ring
 
-Focus is a 3 px ring in `ring` at a 2 px offset, in both themes; never amber alone.
+Focus is a 3 px ring in `ring` at a 2 px offset, in both themes; on a dark plate it takes the plate's ink; never amber alone.
 **Why:** WCAG 2.4.7, and 3 : 1 against every surface it meets.
 **Held by:** the test "every mark that a person needs holds 3 : 1 in both themes" in `ui/tools/tests/contrast.test.ts`; that every control shows it, a reader, until the accessibility test `focus-ring`, of every control in both themes.
 

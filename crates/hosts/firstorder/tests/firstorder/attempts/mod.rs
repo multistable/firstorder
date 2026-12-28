@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The program that stands in for this one in a runner's tests, held to flow's table of an attempt: both are told the same of one attempt, and what a pool's calls are answered is compared.
 //!
-//! The stand-in has no move for an attempt that started. So six of the table's columns are played: a claim, of an offered attempt alone, by the call that hands it out; a stop; a lapse; a return, crashed; and a call that names every attempt that the pool holds and not this one, where no call listed it before and where one did. The column of a start and the row of a started attempt are not played.
+//! The stand-in has no move for an attempt that started. So six of the table's columns are played: a claim, of an offered attempt alone, by the call that hands it out, which one that could not read its pool never does; a stop; a lapse; a return, crashed; and a call that names every attempt that the pool holds and not this one, where no call listed it before and where one did. The column of a start and the row of a started attempt are not played.
 
 use flow_domain::{Afterwards, Attempt, Listing, Phase};
 use runner::PoolCalls;
 use runner::suite::{attempt, claim};
 use runner::testing::ProgramOfAPool;
 use wire::Sample;
-use wire::flow::{ClaimAnswer, ClaimCall, Claims, Loss, ReturnCall, ReturnedLoss};
+use wire::flow::{ClaimAnswer, ClaimCall, Claims, ReturnCall, ReturnedLoss};
 
 /// What the two are told of the attempt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,7 +99,7 @@ impl Flow {
         false
     }
 
-    /// Takes `told`, and returns what its answer asks, where it is a call: an attempt that is offered is claimed by the call and handed out, and one that is leaving, or that is gone and named still, is to be removed.
+    /// Takes `told`, and returns what its answer asks, where it is a call: an attempt that is offered is claimed by the call and handed out, unless the call could not read the pool, and one that is leaving, or that is gone and named still, is to be removed.
     fn told(&mut self, told: Told) -> Option<Asks> {
         let Some(is) = self.is else {
             return match told {
@@ -119,7 +119,7 @@ impl Flow {
                 return None;
             }
             Told::Return => {
-                self.becomes(is.returned(Loss::Crashed));
+                self.becomes(is.returned(ReturnedLoss::Crashed));
                 return None;
             }
             Told::Named => self.listing = Listing::Listed,
@@ -131,13 +131,15 @@ impl Flow {
             Told::NotRead => {}
         }
         Some(match (self.is, self.phase) {
-            (Some(Attempt::Offered), _) => {
+            (Some(Attempt::Offered), _) if told != Told::NotRead => {
                 self.becomes(Attempt::Offered.claimed());
                 Asks::Start
             }
             (Some(Attempt::Leaving), Phase::Going) => Asks::RemoveLapsed,
             (Some(Attempt::Leaving), Phase::Stopping) => Asks::RemoveStopped,
-            (Some(Attempt::Claimed | Attempt::Started) | None, _) => Asks::Nothing,
+            (Some(Attempt::Offered | Attempt::Claimed | Attempt::Started) | None, _) => {
+                Asks::Nothing
+            }
         })
     }
 }
@@ -182,19 +184,19 @@ const ROWS: [(Row, &[Told]); 7] = {
     use Attempt::{Claimed, Leaving, Offered};
     use Listing::{Listed, Unlisted};
     use Phase::{Going, Stopping};
-    use Told::{Lapse, Named, NotRead, Stop};
+    use Told::{Lapse, Named, NotNamed, Stop};
     [
         ((Offered, Unlisted, Going), &[]),
-        ((Claimed, Unlisted, Going), &[NotRead]),
-        ((Claimed, Listed, Going), &[NotRead, Named]),
-        ((Leaving, Unlisted, Going), &[NotRead, Lapse]),
-        ((Leaving, Listed, Going), &[NotRead, Named, Lapse]),
-        ((Leaving, Unlisted, Stopping), &[NotRead, Stop]),
-        ((Leaving, Listed, Stopping), &[NotRead, Named, Stop]),
+        ((Claimed, Unlisted, Going), &[NotNamed]),
+        ((Claimed, Listed, Going), &[NotNamed, Named]),
+        ((Leaving, Unlisted, Going), &[NotNamed, Lapse]),
+        ((Leaving, Listed, Going), &[NotNamed, Named, Lapse]),
+        ((Leaving, Unlisted, Stopping), &[NotNamed, Stop]),
+        ((Leaving, Listed, Stopping), &[NotNamed, Named, Stop]),
     ]
 };
 
-/// What an attempt in each row is told: the table's columns that are played, a claim among them by any call on an offered attempt, and a call that could not read the pool, from which nothing is judged.
+/// What an attempt in each row is told: the table's columns that are played, a claim among them by the call that does not name an offered attempt, and a call that could not read the pool, from which nothing is judged and to which nothing is handed.
 const COLUMNS: [Told; 5] = [
     Told::Stop,
     Told::Lapse,
@@ -273,8 +275,8 @@ fn a_runners_testing_program_follows_flows_table_of_an_attempt() {
 ///
 /// Expected behavior:
 /// - it differs at a stop and at a lapse in each row but those of a stopping turn, where both leave the attempt as it is;
-/// - it differs at a call that does not name the attempt in each row but the offered one, where either call claims it;
-/// - it differs at a call that could not read the pool in the row of a claimed attempt that no call listed, and in no other, since a call that names an attempt changes nothing else;
+/// - it differs at a call that does not name the attempt in every row, the offered one among them, since a call that could not read the pool claims nothing;
+/// - it differs at a call that could not read the pool in the rows of an offered attempt, which a call that names it claims, and of a claimed one that no call listed, and in no other, since a call that names an attempt changes nothing else;
 /// - it differs at a return in every row, since a return ends an attempt that was claimed and changes nothing of one still offered, and a stop does neither.
 #[test]
 fn a_planted_stand_in_that_hears_amiss_differs_in_every_row_and_column() {
@@ -302,6 +304,8 @@ fn a_planted_stand_in_that_hears_amiss_differs_in_every_row_and_column() {
         [
             ((Offered, Unlisted, Going), Stop),
             ((Offered, Unlisted, Going), Lapse),
+            ((Offered, Unlisted, Going), NotNamed),
+            ((Offered, Unlisted, Going), NotRead),
             ((Offered, Unlisted, Going), Return),
             ((Claimed, Unlisted, Going), Stop),
             ((Claimed, Unlisted, Going), Lapse),
