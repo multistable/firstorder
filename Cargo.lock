@@ -1389,6 +1389,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-flow-api"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "firstorder-flow-application"
 version = "0.1.0-alpha.1"
 dependencies = [
