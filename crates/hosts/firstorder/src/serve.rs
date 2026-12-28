@@ -242,9 +242,9 @@ fn stores(
     }
 }
 
-/// Runs the engine's loop, which `engine` makes, beside `server`, until the server ends, `cut` does, or the loop does, and says to `saying` each line that the loop sends. It hands `engine` what ends once the loop is told to stop, which is once the server ended or was cut, and where the loop sends what the program says. The loop then ends after its beat in flight and the give-back of its lease, which it waits for `bound` at most, together; what still runs then is cut, and nothing tells it. It returns once it has said every line that the loop sent: a stand-by that the last beat told is said too.
+/// Runs the engine's loop, which `engine` makes, beside `server`, until the server ends, `cut` does, or the loop does, and says to `saying` each line that the loop sends. It hands `engine` what ends once the loop is told to stop, which is once the server ended or the wait for it was cut (a request that is still being answered then goes on until the program ends), and where the loop sends what the program says. The loop then ends after its beat in flight and the give-back of its lease, which it waits for `bound` at most, together; what still runs then is cut, and nothing tells it. It returns once it has said every line that the loop sent: a stand-by that the last beat told is said too.
 ///
-/// A loop that ends before it is told to stop, by a panic or otherwise, ends this at once, whatever requests the server is answering, so that no program goes on answering with no engine behind it; and where the server ended, or was cut, at that same moment, the loop's end is the answer.
+/// A loop that ends before it is told to stop, by a panic or otherwise, ends this at once, whatever requests the server is answering, so that no program goes on answering with no engine behind it; and where the server ended, or the wait for it was cut, at that same moment, the loop's end is the answer.
 ///
 /// # Errors
 ///
