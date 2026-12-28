@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The command table of the page: who may send each command, for every sort of caller.
+//! The command table of the page: who may send each command, for every sort of caller; and in `asked`, what each command asks of them.
+
+#[cfg(test)]
+mod asked;
 
 use std::num::NonZeroU32;
 
@@ -257,6 +260,14 @@ fn mark_command(name: &str) -> Option<Command> {
     })
 }
 
+/// Returns the command of the row `name`.
+fn command_for(name: &str) -> Command {
+    card_command(name)
+        .or_else(|| word_command(name))
+        .or_else(|| mark_command(name))
+        .unwrap()
+}
+
 /// Returns an ask of id `n` to everyone on the card, offering yes and no.
 pub(crate) fn ask(n: u128) -> Command {
     ask_to(n, Addressee::Everyone)
@@ -383,10 +394,7 @@ pub(crate) fn given_for(name: &str) -> Given {
 fn the_command_table_gives_each_command_to_its_callers() {
     assert_eq!(TABLE.len(), 27);
     for (name, expected) in TABLE {
-        let command = card_command(name)
-            .or_else(|| word_command(name))
-            .or_else(|| mark_command(name))
-            .unwrap();
+        let command = command_for(name);
         let card = card_for(name);
         let given = given_for(name);
 
