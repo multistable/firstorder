@@ -29,7 +29,7 @@ const ON_ITS_BOARD: &[Permission] = &[Permission::CardCreate, Permission::BoardR
 
 /// Returns whether `asker` may do `permission` on `resource`: a permit, or the refusal of the first of the four steps that refuses.
 ///
-/// 1. Organisation: the caller and the resource are of one organisation, and the resource is not hidden from the caller. What has no board is seen by every caller of its organisation; a board, where a grant of the caller gives something there, at that board or at the organisation, so by an admin and by a guest whom a connector admitted at a desk of that board; a card, where a grant or a relation that counts gives the caller `card.read` on it. A turn sees its own card and its card's board. Anything else is refused as an unknown resource is, but a turn's command to another card of its own board, which is refused as not its own.
+/// 1. Organisation: the caller and the resource are of one organisation, and the resource is not hidden from the caller. What has no board is seen by every caller of its organisation; a board, where a grant of the caller gives something there, at that board or at the organisation, so by an admin and by a guest whom a connector admitted at a desk of that board; a card, where a grant or a relation that counts gives the caller `card.read` on it, or such a relation the very permission that is asked, so that whom an ask is put to answers it and reads nothing. A turn sees its own card and its card's board. Anything else is refused as an unknown resource is, but a turn's command to another card of its own board, which is refused as not its own.
 /// 2. Ceiling: the credential holds the permission. A person's, at a page, a connector or their own token, holds all; a laptop's, none that is personal or of the configuration, but the organisation's first pool; a turn's, what its kind declares while its attempt is live, and none once it has ended; an extension's, what it declares; the platform's, none, since what it does is the program's own.
 /// 3. Personal: where the permission is personal, the act is a person's own: theirs, at a page, a connector or their own token; or a turn's that cites a person's words, for an acceptance, a waiver or a withdrawal alone.
 /// 4. Given: a grant, at the organisation or at the resource's board, of a role that holds the permission there; or a relation to the card that gives it, which counts while its person reads the card's board through a grant, or is a guest there; or, for a turn, its kind: on its own card, and on its card's board a create and the board's search, and `card.tag` where the kind declares a create too. A turn that cites a person's words is given what that person is given.
@@ -51,7 +51,8 @@ pub fn check(
     if asker.organisation != resource.organisation {
         return Err(refused(Step::Organisation, Missing::Resource, Vec::new()));
     }
-    sees(asker, resource).map_err(|missing| refused(Step::Organisation, missing, Vec::new()))?;
+    sees(asker, permission, resource)
+        .map_err(|missing| refused(Step::Organisation, missing, Vec::new()))?;
     if ended(&asker.caller) {
         return Err(refused(Step::Ceiling, Missing::NotLive, Vec::new()));
     }
@@ -210,8 +211,8 @@ fn by_kind(
     allows.then_some(Allowed::Kind)
 }
 
-/// Returns whether `asker` may see `resource` at all, the second half of the first step: nothing where it may, else what is missing.
-fn sees(asker: &CallerGrants, resource: &Resource) -> Result<(), Missing> {
+/// Returns whether `asker` may see `resource` at all, or where it is a card is given the `permission` that it asks by a relation, the second half of the first step: nothing where it may, else what is missing.
+fn sees(asker: &CallerGrants, permission: Permission, resource: &Resource) -> Result<(), Missing> {
     let actor = *asker.caller.actor();
     let sees = match &asker.caller {
         Caller::Turn(Turn {
@@ -250,6 +251,7 @@ fn sees(asker: &CallerGrants, resource: &Resource) -> Result<(), Missing> {
                 .any(|grant| !granted(grant, actor, resource).is_empty()),
             Target::Card(_) => {
                 given(actor, &asker.grants, Permission::CardRead, resource).is_some()
+                    || by_relation(actor, &asker.grants, permission, resource).is_some()
             }
         },
     };
@@ -311,9 +313,19 @@ fn given(
     let by_grant = grants
         .iter()
         .find(|grant| granted(grant, person, resource).contains(&permission));
-    if let Some(grant) = by_grant {
-        return Some(Allowed::Grant(grant.clone()));
+    match by_grant {
+        Some(grant) => Some(Allowed::Grant(grant.clone())),
+        None => by_relation(person, grants, permission, resource),
     }
+}
+
+/// Returns the first relation of `person`, who holds `grants`, that counts and gives `permission` on `resource`; none where none does.
+fn by_relation(
+    person: ActorId,
+    grants: &[Grant],
+    permission: Permission,
+    resource: &Resource,
+) -> Option<Allowed> {
     let counts = resource.of_board().is_some_and(|board| {
         grants.iter().any(|grant| {
             let there = granted(grant, person, &board);

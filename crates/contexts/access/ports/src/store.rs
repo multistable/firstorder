@@ -184,6 +184,33 @@ pub trait Store: Send + Sync {
     fn live_grants(&self) -> impl Future<Output = Result<Vec<GrantGiven>, Failure>> + Send;
 }
 
+/// What a check (of a permission) needs of access's store: a member's grants, read in a `Unit` of the board's store. Every [`Store`] is one, and whoever only checks names this alone.
+pub trait Grants<Unit>: Send + Sync {
+    /// Returns whether the grants are `organisation`'s, as [`Store::is_of`] says.
+    fn is_of(&self, organisation: &OrganisationId) -> bool;
+
+    /// Returns the grants of `member` that are not revoked, as [`Store::grants`] says, and fails as it does.
+    fn grants(
+        &self,
+        unit: Unit,
+        member: ActorId,
+    ) -> impl Future<Output = Result<(Unit, Vec<GrantGiven>), Failure>> + Send;
+}
+
+impl<S: Store> Grants<S::Unit> for S {
+    fn is_of(&self, organisation: &OrganisationId) -> bool {
+        Store::is_of(self, organisation)
+    }
+
+    fn grants(
+        &self,
+        unit: S::Unit,
+        member: ActorId,
+    ) -> impl Future<Output = Result<(S::Unit, Vec<GrantGiven>), Failure>> + Send {
+        Store::grants(self, unit, member)
+    }
+}
+
 /// What a store keeps of a token, as [`Store::token`] reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Found {
