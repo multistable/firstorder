@@ -88,9 +88,9 @@ fn listed(test: &TestDatabase) -> Vec<(String, bool)> {
         .collect()
 }
 
-/// Returns the lines of the log of `acme` on `test`, in their order.
-async fn log(test: &TestDatabase) -> Vec<Entry> {
-    let store = PostgresStore::new(bound(test.database().clone(), &acme()));
+/// Returns the first ten lines of the log of the organisation `id` on `test`, in their order.
+pub(crate) async fn log(test: &TestDatabase, id: &OrganisationId) -> Vec<Entry> {
+    let store = PostgresStore::new(bound(test.database().clone(), id));
     let feed = store
         .follow(None, NonZeroU16::new(10).unwrap())
         .await
@@ -152,7 +152,7 @@ async fn migrate_brings_the_tables_and_makes_each_organisation_once() {
         )
         .await;
     let listed = listed(&test);
-    let lines = log(&test).await;
+    let lines = log(&test, &acme()).await;
     test.remove().await.unwrap();
 
     assert_eq!(
@@ -189,7 +189,7 @@ async fn org_create_writes_all_of_an_organisation_once() {
     let (migrated, _) = migrate(&test, "none", &[]);
 
     let (exit, made) = answered(&test, &ACME, ORG_CREATE);
-    let lines = log(&test).await;
+    let lines = log(&test, &acme()).await;
     let admin: ActorId = serde_json::from_value(made["result"]["admin"].clone()).unwrap();
     let organisation = bound(test.database().clone(), &acme());
     let access = access_infrastructure::PostgresStore::new(organisation.clone());
@@ -211,7 +211,7 @@ async fn org_create_writes_all_of_an_organisation_once() {
         )
         .await;
     let (again_exit, again) = answered(&test, &ACME, ORG_CREATE);
-    let after = log(&test).await;
+    let after = log(&test, &acme()).await;
     test.remove().await.unwrap();
 
     assert_eq!((migrated, exit), (Some(0), Some(0)), "{made}");
@@ -260,14 +260,14 @@ async fn org_create_writes_all_of_an_organisation_once() {
     assert_eq!(after, lines);
 }
 
-/// An id that holds a policy and no organisation is refused by either command that makes one, which writes nothing, so that the policy kept there stays the one in force.
+/// An id that holds a policy and no organisation is refused by either command that makes one, which writes nothing there, so that the policy kept there stays the one in force; and `migrate` is refused at that id, with those before it in its file made and those after it not.
 ///
-/// Scenario: `serve` runs on an empty database with a policy that names no owner, which it keeps under the id `local` while it makes no organisation, and is stopped; `org create local` is run, and then `migrate` with `local` in its file.
+/// Scenario: `serve` runs on an empty database with a policy that names no owner, which it keeps under the id `local` while it makes no organisation, and is stopped; `org create local` is run, and then `migrate` with `beta`, `local` and `gamma` in its file, in that order.
 ///
 /// Expected behavior:
 /// - each is refused `already_exists`, exit 4, saying that the id already holds a policy, with the id in its details and `serve` in its fix;
 /// - the policy in force is still the one that was served, the number 1;
-/// - `org list` lists nothing.
+/// - `org list` lists `beta` alone, not removed.
 #[tokio::test]
 async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_policy() {
     let test = empty().await;
@@ -276,7 +276,15 @@ async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_
 
     let words = ["org", "create", LOCAL, "--admin", "grace@example.com"];
     let created = answered(&test, &words, ORG_CREATE);
-    let migrated = migrate(&test, "held", &[(LOCAL, "grace@example.com")]);
+    let migrated = migrate(
+        &test,
+        "held",
+        &[
+            ("beta", "ada@example.com"),
+            (LOCAL, "grace@example.com"),
+            ("gamma", "ada@example.com"),
+        ],
+    );
     let board = PostgresStore::new(local(&test));
     let (_, kept) = board.policy(board.begin().await.unwrap()).await.unwrap();
     let listed = listed(&test);
@@ -303,7 +311,7 @@ async fn an_id_that_holds_a_policy_and_no_organisation_is_refused_and_keeps_its_
     });
     let kept = kept.map(|kept| (kept.number.get().get(), kept.files));
     assert_eq!(kept, Some((1, BTreeMap::from(files))));
-    assert!(listed.is_empty(), "{listed:?}");
+    assert_eq!(listed, [("beta".to_owned(), false)]);
 }
 
 /// `org list` lists a hundred organisations at most, and names the last of them only where the database keeps one more.
@@ -364,7 +372,7 @@ async fn an_organisation_whose_last_row_fails_keeps_nothing() {
         .await
         .unwrap();
     let (exit, made) = answered(&test, &ACME, ORG_CREATE);
-    let lines = log(&test).await;
+    let lines = log(&test, &acme()).await;
     test.remove().await.unwrap();
 
     assert_eq!(migrated, Some(0));
@@ -375,13 +383,15 @@ async fn an_organisation_whose_last_row_fails_keeps_nothing() {
     assert_eq!(numbers, [1, 2]);
 }
 
-/// The id of an organisation that was removed is never given again, by either command that makes one, and `org list` says that it was removed.
+/// The id of an organisation that was removed is never given again, by either command that makes one, and `org list` says that it was removed; `migrate` is refused at that id, with those before it in its file made and those after it not, and makes the rest once it is run again without it.
 ///
-/// Scenario: `migrate` makes `acme`, which is then marked removed by hand; `org create acme` is run, and then `migrate` with `acme` in its file.
+/// Scenario: `migrate` makes `acme`, which is then marked removed by hand; `org create acme` is run, and then `migrate` with `beta`, `acme` and `gamma` in its file, in that order; last, `migrate` is run with `beta` and `gamma` alone.
 ///
 /// Expected behavior:
-/// - each is refused `already_exists`, exit 4, saying that the id is never given again;
-/// - `org list` lists `acme` as removed, and its log holds the two lines of its making alone.
+/// - `org create`, and `migrate` with `acme` in its file, are each refused `already_exists`, exit 4, saying that the id is never given again;
+/// - after the refused `migrate`, `org list` lists `acme` as removed, and `beta`, and not `gamma`;
+/// - the last `migrate` exits 0, and says that `beta` was kept and that it made `gamma`;
+/// - `acme`'s log holds the two lines of its making alone.
 #[tokio::test]
 async fn a_removed_organisations_id_is_never_given_again() {
     let test = empty().await;
@@ -391,9 +401,15 @@ async fn a_removed_organisations_id_is_never_given_again() {
         .unwrap();
 
     let created = answered(&test, &ACME, ORG_CREATE);
-    let migrated = migrate(&test, "removed", &[("acme", "grace@example.com")]);
+    let [beta, gamma] = ["beta", "gamma"].map(|id| (id, "ada@example.com"));
+    let migrated = migrate(
+        &test,
+        "removed",
+        &[beta, ("acme", "grace@example.com"), gamma],
+    );
     let listed = listed(&test);
-    let lines = log(&test).await;
+    let (rest_exit, rest) = migrate(&test, "removed", &[beta, gamma]);
+    let lines = log(&test, &acme()).await;
     test.remove().await.unwrap();
 
     assert_eq!(made, Some(0));
@@ -407,7 +423,13 @@ async fn a_removed_organisations_id_is_never_given_again() {
             )
         );
     }
-    assert_eq!(listed, [("acme".to_owned(), true)]);
+    let kept = [("acme", true), ("beta", false)].map(|(id, removed)| (id.to_owned(), removed));
+    assert_eq!(listed, kept);
+    assert_eq!(
+        (rest_exit, &rest["result"]),
+        (Some(0), &json!({"made": ["gamma"], "kept": ["beta"]})),
+        "{rest}"
+    );
     assert_eq!(lines.len(), 2, "{lines:?}");
 }
 
