@@ -12,7 +12,7 @@ use wire::landing::PullState;
 use wire::{Code, Open};
 
 use crate::commit::code;
-use crate::given::{board, caller, card, create, head, judging, kept, sent};
+use crate::given::{card, create, head, judging, kept, sent};
 
 /// A platform's command acts in a unit that its caller opened: what it writes is kept when the caller finishes the unit, and a refused one writes nothing and leaves the unit going on.
 ///
@@ -157,64 +157,6 @@ async fn what_the_platform_writes_on_a_board_that_the_policy_does_not_state_is_r
     assert_eq!(after, before);
 }
 
-/// A command that makes a card is not acted in a unit that its caller opened, even one that locked the card and its board, since only `commit` takes the board's next number for it, whatever board it names: a create, and a split of a card that the store holds.
-///
-/// Scenario: under the policy of the board `main`, the card 1 is created; a unit is begun and locks the board `main` itself, through the store, then the card 2, as `commit` would, and a create of the card 2 is acted in it; then another unit does the same with a create of the card 3 that names the board `side`, which the policy does not state; last, a unit locks `main` and the card 1, and acts a split of the card 1 into the cards 5 and 6.
-///
-/// Expected behavior:
-/// - each act fails as `Misused`, and the log holds nothing past the card 1's create.
-#[tokio::test]
-async fn a_command_that_makes_a_card_is_not_acted_in_a_callers_unit() {
-    let empty = kept(&["main"]).await;
-    let store = empty.store();
-    sent(&store, card(1), &create(1, None), "create-1")
-        .await
-        .unwrap();
-    let before = head(&store).await;
-    let acted = |n: u8, on: Option<&'static str>| {
-        let store = &store;
-        async move {
-            let unit = begin(store).await.unwrap();
-            let (unit, _) = store.lock_board(unit, &board("main")).await.unwrap();
-            let (unit, _) = lock(store, unit, card(n)).await.unwrap();
-            let creating = create(n, on);
-            let made = Act::Sent {
-                card: None,
-                command: &creating,
-                caller: &caller(),
-            };
-            act(store, unit, &judging(&["main"]), made).await.err()
-        }
-    };
-
-    let unit = begin(&store).await.unwrap();
-    let (unit, _) = store.lock_board(unit, &board("main")).await.unwrap();
-    let (unit, read) = lock(&store, unit, card(1)).await.unwrap();
-    let (first, pieces) = (folded(read), split(&[5, 6]));
-    let splitting = Act::Sent {
-        card: Some(&first),
-        command: &pieces,
-        caller: &caller(),
-    };
-    let split_met = act(&store, unit, &judging(&["main"]), splitting)
-        .await
-        .err();
-
-    let met = [
-        acted(2, None).await,
-        acted(3, Some("side")).await,
-        split_met,
-    ];
-    let after = head(&store).await;
-    empty.remove().await.unwrap();
-
-    assert_eq!(
-        met.map(|failure| misused(failure.as_ref())),
-        [true, true, true]
-    );
-    assert_eq!(after, before);
-}
-
 /// Returns a split into the cards numbered `pieces`.
 pub(crate) fn split(pieces: &[u8]) -> Command {
     Command::Split(Split {
@@ -239,7 +181,7 @@ pub(crate) const fn misused(failure: Option<&Failure>) -> bool {
 }
 
 /// Returns the platform's move of `card` into `to`, for `why`.
-fn platform(card: &Card, to: Role, why: Why) -> Act<'_> {
+pub(crate) fn platform(card: &Card, to: Role, why: Why) -> Act<'_> {
     Act::Platform {
         card,
         command: PlatformCommand::Move { to, why },

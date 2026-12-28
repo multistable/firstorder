@@ -269,8 +269,13 @@ pub(crate) fn unheld(what: &str, error: &io::Error) -> Failure {
     Failure::new("xtask", &why, &fix)
 }
 
-/// Returns the failure of a run that cannot read the file or the folder `path`, from the root, as the machine's `error` says.
+/// Returns the failure of a run that cannot read the file or the folder `path`, from the root, as the machine's `error` says. Each check takes it where a read failed, so that one fault has one sentence and one fix: the file may be right, so nobody is told to correct it. A file that was read for its text and is no UTF-8 text is wrong itself: it is said here too, in a sentence of its own, and there the fix is to correct the file. Two faults are the check's own to word: a file that is not there, where the check has a better fix for it, and one that is text and is not of its form. What the run cannot make or write in its own folder is [`unheld`]'s.
 pub(crate) fn unreadable(path: &str, error: &io::Error) -> Failure {
+    // It is what a read of text answers for bytes that are none, and no error of the machine's.
+    if error.kind() == io::ErrorKind::InvalidData {
+        let why = format!("`{path}` is no UTF-8 text");
+        return Failure::new("xtask", &why, "correct the file");
+    }
     let why = format!("`{path}` cannot be read: {error}");
     Failure::new("xtask", &why, "see that it can be read")
 }
