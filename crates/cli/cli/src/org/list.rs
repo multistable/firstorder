@@ -4,9 +4,10 @@
 use wire::access::{OrganisationId, Organisations};
 use wire::{Effect, Envelope, Level};
 
-use super::operate::{ID, answered};
+use super::operate::ID;
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
+use crate::database::answered;
 use crate::words::{Flag, Form, Given, Places};
 
 /// The organisations that a database keeps.
@@ -38,9 +39,9 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Organisations> {
     };
     answered(
         &ORG_LIST,
-        program,
+        program.database,
         given,
-        |operate, database| operate.list(database, after.as_ref()),
+        |database| program.operate.list(database, after.as_ref()),
         |listed| {
             let more = |last: &OrganisationId| {
                 ORG_LIST.again(&given.clone().with("--after", last.as_str()))

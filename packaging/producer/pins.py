@@ -25,10 +25,22 @@ def pinned_tools() -> list[Row]:
     return [{key: str(value) for key, value in row.items()} for row in rows]
 
 
+def given(rows: list[Row], name: str, field: str) -> set[str]:
+    """What the rows of the tool `name` give as `field`. Refused where one of
+    them gives nothing, whatever the others give."""
+    found = {row.get(field, "") for row in rows if row["name"] == name}
+    if "" in found:
+        refuse(
+            f"a row of `{name}` in `{TOOLS.relative_to(ROOT)}` gives no `{field}`, "
+            "and each row of a tool gives its own"
+        )
+    return found
+
+
 def pin(rows: list[Row], name: str) -> str:
-    """The one version that `rows` pin the tool `name` at. Refused where they
-    name it at none, or at more than one."""
-    versions = sorted({row["version"] for row in rows if row["name"] == name})
+    """The one version that `rows` pin the tool `name` at. Refused where a row
+    of it gives none, and where they name it at none, or at more than one."""
+    versions = sorted(given(rows, name, "version"))
     if len(versions) != 1:
         held = " and ".join(versions) or "no version"
         refuse(
@@ -41,10 +53,10 @@ def pin(rows: list[Row], name: str) -> str:
 def pinned_program(rows: list[Row], name: str, folder: Path) -> Path:
     """The program of the pinned tool `name` in `folder`, where the door
     installs it. Refused unless its bytes are those that a row of `name`
-    gives, read here before its use."""
+    gives, read here before its use, and where a row gives none."""
     version = pin(rows, name)
     program = folder / name
-    sums = {row["program_sha256"] for row in rows if row["name"] == name}
+    sums = given(rows, name, "program_sha256")
     held = hashlib.sha256(program.read_bytes()).hexdigest() if program.is_file() else None
     if held not in sums:
         refuse(

@@ -3,7 +3,8 @@
 
 use sqlx::PgConnection;
 
-use super::{Gap, Names};
+use super::Gap;
+use super::tables::{Names, tables};
 
 /// Each index of a table that has the column `$1`, unique or not, that holds that column, or an expression, which may be over it, by an operator class that is not Postgres's own, by its table's name, of the oids `$3` beside the names `$4`, or as the search path writes it where those lack it, its own, and the operator class, as Postgres describes it: each once. A column that an index only includes has no operator class, and counts for nothing. 16384 is the first oid that a server gives once `initdb` has made it.
 const COMPARED: &str = tables!(

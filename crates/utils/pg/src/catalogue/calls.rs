@@ -3,7 +3,8 @@
 
 use sqlx::PgConnection;
 
-use super::{Gap, Names};
+use super::Gap;
+use super::tables::{Names, tables};
 
 /// Each policy of a table, one with the column `$1` or without it, permissive or restrictive, that calls more than [`Gap::Calls`] says that it may, by its table's name, of the oids `$3` beside the names `$4`, or as the search path writes it where those lack it, its own, and what it calls: each function of Postgres's own that it may not call, once, as Postgres describes it, and, once for each policy, the first node that it may not hold and that names no function, by the word that Postgres stores for its kind.
 ///

@@ -7,8 +7,7 @@ use wire::Envelope;
 use wire::board::{CardId, Replayed, drifted};
 
 use crate::commands::DOCTOR_REPLAY;
-use crate::database::{Addresses, database};
-use crate::describe::describe;
+use crate::database::{Addresses, answered};
 use crate::refused::Refused;
 use crate::words::Given;
 
@@ -31,20 +30,12 @@ pub(crate) fn answer(
     named: &dyn Addresses,
     given: &Given<'_>,
 ) -> Envelope<Replayed> {
-    let command = DOCTOR_REPLAY.line();
-    let address = given.value("--database");
-    let replayed = database(address, named).and_then(|database| doctor.replay(&database));
-    let args = DOCTOR_REPLAY.args(given);
-    let (replayed, cards) = match replayed {
-        Ok(found) => found,
-        Err(refused) => {
-            let again = DOCTOR_REPLAY.again(given);
-            return refused.envelope(&DOCTOR_REPLAY, args, Some(again));
+    let replay = |database: &str| {
+        let (replayed, cards) = doctor.replay(database)?;
+        match drifted(replayed, &cards) {
+            None => Ok(replayed),
+            Some(refusal) => Err(Refused::of(refusal, DRIFTED)),
         }
     };
-    let answered = match drifted(replayed, &cards) {
-        None => Envelope::answered(&command, replayed, Vec::new()),
-        Some(refusal) => Envelope::refused(&command, refusal, DRIFTED, vec![describe()]),
-    };
-    answered.with_args(args)
+    answered(&DOCTOR_REPLAY, named, given, replay, |_| Vec::new())
 }
