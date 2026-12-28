@@ -19,17 +19,17 @@ pub struct PostgresCell {
 }
 
 impl PostgresCell {
-    /// Returns the cell's side of the store on `database`, which is bound to no organisation. It is built from such a database alone: a bound one is refused as it is built. Of these two, the first compiles, and the second, whose database is bound, is refused:
+    /// Returns the cell's side of the store on `database`, which is bound to no organisation. It is built from such a database alone: a bound one is refused as it is built. Of these two, the first compiles, since it gives the database that is bound to none, and the second, which gives the bound one, is refused:
     ///
     /// ```
-    /// fn built(database: pg::Database) -> firstorder_board_infrastructure::PostgresCell {
+    /// fn built(bound: pg::Bound, database: pg::Database) -> firstorder_board_infrastructure::PostgresCell {
     ///     firstorder_board_infrastructure::PostgresCell::new(database)
     /// }
     /// ```
     ///
     /// ```compile_fail,E0308
-    /// fn built(database: pg::Bound) -> firstorder_board_infrastructure::PostgresCell {
-    ///     firstorder_board_infrastructure::PostgresCell::new(database)
+    /// fn built(bound: pg::Bound, database: pg::Database) -> firstorder_board_infrastructure::PostgresCell {
+    ///     firstorder_board_infrastructure::PostgresCell::new(bound)
     /// }
     /// ```
     #[must_use]
