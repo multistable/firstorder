@@ -285,11 +285,11 @@ fn a_user_whose_name_no_address_can_hold_is_refused() {
 
 /// A credentials file that `up` cannot use is refused before the database is opened, by what is wrong with it, and nothing that it holds is said.
 ///
-/// Scenario: `up` is run on a database that no server answers: with no `HOME`; with a file that its group may read; with a file that holds a marked word and is no credentials file; and with a folder in the file's place.
+/// Scenario: `up` is run on a database that no server answers: with no `HOME`; with a file that its group may read; with a file that holds a marked word and is no credentials file; with a folder in the file's place; and with a file in the place of the file's folder.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, with one next step: to set `HOME`, to let the owner alone read and write the file, and, for the last two, to move it away;
-/// - the details of the last three give the file's path;
+/// - each is refused `usage`, exit 2, with one next step: to set `HOME`; to let the owner alone read and write the file; for the next two, to move it away; and, for the last, whose path cannot be reached, to make its folder one that this user may read and write in;
+/// - the details of all but the first give the file's path;
 /// - no answer holds the token or the marked word.
 #[test]
 fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
@@ -316,6 +316,10 @@ fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
     fs::create_dir(&file).unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
     let unread = run(true);
+    let within = file.parent().unwrap();
+    fs::remove_dir_all(within).unwrap();
+    fs::write(within, "").unwrap();
+    let unreached = run(true);
 
     let at = json!({ "path": shown });
     let chmod = format!("Let its owner alone read and write it, as `chmod 600 {shown}`.");
@@ -323,7 +327,12 @@ fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
         (homeless, Value::Null, "Set `HOME` to your own folder."),
         (open, at.clone(), &chmod),
         (other, at.clone(), "Move it away, and run `up` again."),
-        (unread, at, "Move it away, and run `up` again."),
+        (unread, at.clone(), "Move it away, and run `up` again."),
+        (
+            unreached,
+            at,
+            "Make its folder one that this user may read and write in, and run `up` again.",
+        ),
     ] {
         assert!(admitted(SCHEMA, &answer), "{answer}");
         assert_eq!((exit, &answer["error"]["code"]), (Some(2), &json!("usage")));

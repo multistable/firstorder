@@ -25,6 +25,10 @@ use crate::refusals::unstored;
 #[cfg(test)]
 mod tests;
 
+/// The fix where the credentials file's folder is what keeps `up` from it.
+const FOLDER: &str =
+    "Make its folder one that this user may read and write in, and run `up` again.";
+
 /// The credentials file, which no other `up` reads or writes while this stands, since its folder is locked.
 pub(super) struct Locked<'a> {
     /// Its place.
@@ -75,7 +79,7 @@ pub(super) fn placed(place: Option<&Path>) -> Result<&Path, Box<Refused>> {
 ///
 /// # Errors
 ///
-/// `usage` where others than its owner may read or write it, and where it cannot be read or is no credentials file.
+/// `usage` where others than its owner may read or write it, and where it cannot be reached or read, or is no credentials file.
 fn read(path: &Path) -> Result<Vec<Credentials>, Box<Refused>> {
     let shown = path.display().to_string();
     let away = "Move it away, and run `up` again.".to_owned();
@@ -85,6 +89,10 @@ fn read(path: &Path) -> Result<Vec<Credentials>, Box<Refused>> {
             "others than its owner may read or write it.".to_owned(),
             format!("Let its owner alone read and write it, as `chmod 600 {shown}`."),
         ),
+        // Nothing can be moved from a path that cannot be reached: its folder is what is amiss.
+        Filed::Unread { path: _, why } if path.symlink_metadata().is_err() => {
+            (why, FOLDER.to_owned())
+        }
         Filed::Unread { path: _, why } => (why, away),
         Filed::Read {
             path: _,
@@ -234,7 +242,7 @@ fn unwritten(path: &Path, error: &io::Error) -> Box<Refused> {
     let shown = path.display().to_string();
     Refused::usage(
         &format!("The credentials file at `{shown}` cannot be written: {error}."),
-        "Make its folder one that this user may read and write in, and run `up` again.",
+        FOLDER,
     )
     .told([("path", Value::from(shown))])
 }
