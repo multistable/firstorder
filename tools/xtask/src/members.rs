@@ -145,6 +145,20 @@ pub(crate) fn all(root: &Path) -> Result<Vec<(String, Member)>, Failure> {
     read(root).map(|read| read.member)
 }
 
+/// Returns the member of `all` that is named `one`, alone, or why it is refused: no member has the name.
+pub(crate) fn only(
+    mut all: Vec<(String, Member)>,
+    one: &str,
+) -> Result<Vec<(String, Member)>, String> {
+    let names: Vec<String> = all.iter().map(|(name, _)| format!("`{name}`")).collect();
+    all.retain(|(name, _)| name == one);
+    if all.is_empty() {
+        let names = names.join(", ");
+        return Err(format!("`{one}` is no member: the members are {names}"));
+    }
+    Ok(all)
+}
+
 /// Returns the repository's checks, as a group named [`REPOSITORY`], or none where the file lists none.
 pub(crate) fn repository(root: &Path) -> Result<Option<(String, Member)>, Failure> {
     let Members { repository, .. } = read(root)?;

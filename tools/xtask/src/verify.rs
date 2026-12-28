@@ -51,12 +51,16 @@ struct Ended {
 
 /// Runs the checks that are asked for, writes what they found, and returns the exit: 2 for any tool that failed, else 1 for any finding, else 0.
 pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
-    let (mut members, chosen, root) = match read(asked) {
-        Ok(Ok(read)) => read,
-        Ok(Err(refused)) => {
-            return writeln!(err, "xtask: {}", sentence(&refused)).map(|()| UNJUDGED);
-        }
-        Err(failure) => return writeln!(err, "{}", failure.print(asked.form)).map(|()| UNJUDGED),
+    // Each error here is the line that the run ends with.
+    let read = members::root().map_err(refused).and_then(|root| {
+        let members = chosen(&root, asked)?;
+        let crates = asked.crates.as_deref();
+        let crates = crates.map(|names| Chosen::of(&root, names, &members));
+        Ok((members, crates.transpose().map_err(refused)?, root))
+    });
+    let (mut members, chosen, root) = match read {
+        Ok(read) => read,
+        Err(line) => return writeln!(err, "{line}").map(|()| UNJUDGED),
     };
     let unasked = unasked(&mut members, asked);
     for left_out in &unasked {
@@ -66,7 +70,7 @@ pub(crate) fn run(asked: &Verify, out: &mut impl Write, err: &mut impl Write) ->
     members.retain(|(_, of)| !owed(of, asked, chosen.as_ref()).is_empty());
     if members.is_empty() {
         let why = "nothing was checked: `members.toml` lists no check of what was asked for, or `--fast` or a variable that is not `yes` leaves it out";
-        return writeln!(err, "xtask: {}", sentence(why)).map(|()| UNJUDGED);
+        return writeln!(err, "{}", refused(why)).map(|()| UNJUDGED);
     }
     let names: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
     let path = match tool::end_with_this().and_then(|()| pins::path(&root, &names)) {
@@ -179,46 +183,24 @@ fn noted(ended: Vec<Ended>, err: &mut impl Write) -> io::Result<(Vec<Finding>, V
     Ok((findings, failures))
 }
 
-/// What a run is made of: the groups of checks that it was asked for, the crates whose tests it was given, where it was, and the repository's root.
-type Read = (Vec<(String, Member)>, Option<Chosen>, PathBuf);
-
-/// Returns what the run that `asked` asks for is made of, or why its words name nothing here; or the failure of a `members.toml` that cannot be read or is not of its form.
-fn read(asked: &Verify) -> Result<Result<Read, String>, Failure> {
-    let root = match members::root() {
-        Ok(root) => root,
-        Err(why) => return Ok(Err(why)),
-    };
-    let members = match chosen(&root, asked)? {
-        Ok(members) => members,
-        Err(why) => return Ok(Err(why)),
-    };
-    let crates = asked.crates.as_deref();
-    let crates = crates.map(|names| Chosen::of(&root, names, &members));
-    Ok(crates.transpose().map(|crates| (members, crates, root)))
+/// Returns the line of a run whose words ask for nothing here, as `why` says.
+fn refused(why: impl AsRef<str>) -> String {
+    format!("xtask: {}", sentence(why.as_ref()))
 }
 
-/// Returns the groups of checks that `asked` names: one member's; the repository's; or every member's and the repository's. Where it names a member that is none, it returns why it is refused.
-fn chosen(root: &Path, asked: &Verify) -> Result<Result<Vec<(String, Member)>, String>, Failure> {
+/// Returns the groups of checks that `asked` names: one member's; the repository's; or every member's and the repository's. Where it cannot, it returns the line that the run ends with: that the name is no member's, or the failure of a `members.toml` that cannot be read or is not of its form.
+fn chosen(root: &Path, asked: &Verify) -> Result<Vec<(String, Member)>, String> {
+    let failed = |failure: Failure| failure.print(asked.form);
     let mut members = if asked.repository {
         Vec::new()
     } else {
-        members::all(root)?
+        members::all(root).map_err(failed)?
     };
-    let Some(one) = asked.member.as_deref() else {
-        members.extend(members::repository(root)?);
-        return Ok(Ok(members));
-    };
-    let names: Vec<String> = members
-        .iter()
-        .map(|(name, _)| format!("`{name}`"))
-        .collect();
-    members.retain(|(name, _)| name == one);
-    Ok(if members.is_empty() {
-        let names = names.join(", ");
-        Err(format!("`{one}` is no member: the members are {names}"))
-    } else {
-        Ok(members)
-    })
+    if let Some(one) = asked.member.as_deref() {
+        return members::only(members, one).map_err(refused);
+    }
+    members.extend(members::repository(root).map_err(failed)?);
+    Ok(members)
 }
 
 /// Writes every finding as a JSON line, again at each run, so that what a rule catches can be counted.
