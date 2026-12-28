@@ -332,7 +332,8 @@ jobs:
           target/release/firstorder describe
 
   # The advisories need the network and change with no commit here: on `main`,
-  # each night, and when a change touches a manifest or the policy.
+  # each night, and when a change touches a `Cargo.toml`, `Cargo.lock` or the policy.
+  # A change to one of pnpm's locks alone is read once it is on `main`.
   advisories:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' advisories ') }}
@@ -348,6 +349,20 @@ jobs:
         run: cargo xtask doctor --install
       - name: Advisories about the dependencies
         run: target/tools/bin/cargo-deny --locked check advisories
+      # pnpm asks the registry about every package that a lock names, those of
+      # development too, and needs nothing installed but the Node that the folder's
+      # manifest asks for. It exits 1 for an advisory of any severity, and where the
+      # registry gives no answer. Each lock is read, whatever the one before it held.
+      - name: Advisories about the packages of pnpm's locks
+        if: ${{ !cancelled() }}
+        run: |
+          export PATH="$PWD/target/tools/bin:$PATH"
+          status=0
+          for folder in .perch typescript/firstorder ui; do
+            echo "$folder/pnpm-lock.yaml"
+            pnpm --dir "$folder" audit || status=1
+          done
+          exit "$status"
 
   # The rules that GitHub applies to `main`, held to `.github/rules.toml`: each
   # night and by hand.
