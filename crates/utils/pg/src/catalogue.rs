@@ -314,13 +314,13 @@ pub enum Gap {
 ///
 /// The check does not name all that may show a transaction a row of another key. Postgres's catalogue holds each of these, and the check does not read it so far, so that each is a gap still to close:
 /// - a table that `outside` names, from which a keyed table inherits (`INHERITS`): Postgres holds a read of the first to its own policies alone, and answers the second's rows with it;
-/// - an expression that Postgres runs of itself, where it calls what a policy may not, as `set_config` of the key's setting: a column's default or its generated expression, a table's `CHECK`, a domain's constraint, an index's expression or its predicate, and an expression that a table is partitioned by, each of which the owner of the table or of the domain can write. Postgres runs each as a row is written, or as a value is made one of the domain's;
+/// - an expression that Postgres runs of itself, where it calls what a policy may not, as `set_config` of the key's setting: a column's default or its generated expression, a domain's default, which stands for a column that has none of its own, a table's `CHECK`, a domain's constraint, an index's expression or its predicate, and an expression that a table is partitioned by, each of which the owner of the table or of the domain can write. Postgres runs each as a row is written, or as a value is made one of the domain's;
 /// - an operator class that is not Postgres's own, by which an index holds another column than the key's, or by which a table is partitioned: the class's functions run as a row is written, and as one is found;
-/// - a view that runs with its caller's rights and whose query calls `set_config` so: who reads it is bound to the other key for the rest of the transaction;
+/// - a view or a function that runs with its caller's rights and sets the key where the catalogue holds it: in the view's query, in the function's own `SET` clause, or in a body that Postgres keeps as a tree (`BEGIN ATOMIC`). A `SET` clause binds what the function reads to the other key while it runs, and either of the others may bind the rest of the transaction;
 /// - an object of another schema that takes the name of one of Postgres's, where the caller's search path puts that schema first: the check reads the policies under a path of Postgres's catalogue alone, and the rest under the caller's.
 ///
 /// And these are out of its reach:
-/// - a function that runs with its caller's rights and calls `set_config` so: Postgres keeps its body as a text of the function's own language, which the check does not judge;
+/// - a function that runs with its caller's rights and sets the key in a body that Postgres keeps as a text of the function's own language, which the check does not judge;
 /// - a setting of the key that a connection opens with, as one that the database or its role was given (`ALTER DATABASE … SET`), under which a transaction that binds itself to no key is bound to that one: the server's own file and the connection's options may give it too, so that only the connection can say it;
 /// - a function of Postgres's own that a superuser has marked `LEAKPROOF`, or has replaced: the check takes Postgres's word for what is its own and for how it is marked.
 ///
