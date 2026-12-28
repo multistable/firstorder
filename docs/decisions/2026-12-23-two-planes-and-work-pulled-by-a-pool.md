@@ -4,8 +4,8 @@ Status: accepted
 
 ## Context
 
-- **One process today.** `serve` answers the board's endpoints and runs the engine's loop beside them, in one process with one database: [`crates/hosts/firstorder/src/serve.rs`](../../crates/hosts/firstorder/src/serve.rs).
-- **Nothing starts a turn yet.** Flow's engine decides when a card's turn begins, and its situation reads whether a slot is free (`slot_free`, in [`crates/contexts/flow/application/src/advance.rs`](../../crates/contexts/flow/application/src/advance.rs)). No code starts a turn's process anywhere.
+- **One process.** On the day of this record, `serve` answered the board's endpoints and ran the engine's loop beside them, in one process with one database; [`crates/hosts/firstorder/src/serve.rs`](../../crates/hosts/firstorder/src/serve.rs) says what `serve` runs.
+- **Nothing started a turn.** On the day of this record, flow's engine decided when a card's turn began, its situation read whether a slot was free (`slot_free`), and no code started a turn's process anywhere. Flow's page says when a turn begins, and when a card stops waiting to start: [`docs/spec/flow.md`](../spec/flow.md).
 - **What a team will not hand over.** The record of work is what a tracker has always held: briefs, comments, checks, who did what and when. The checkouts of code, the transcripts of agents and the credentials of a model are what a team keeps apart from that record: in its own account, or in one that an operator runs for that team alone.
 - **Where a turn runs is a team's own account, or one that an operator runs for it:** [`2026-12-23-three-shapes-differ-only-in-who-runs-each-plane.md`](2026-12-23-three-shapes-differ-only-in-who-runs-each-plane.md). A turn needs a cluster, a network that reaches the forge and the model, and credentials there. A program that started turns itself would need rights in every such cluster, and a way into every such network.
 

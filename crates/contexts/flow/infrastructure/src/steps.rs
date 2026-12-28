@@ -13,7 +13,7 @@ pub(crate) const ATTEMPTS: u16 = 740;
 /// The lock of the organisation's row. It has no key: the unit's organisation names it.
 pub(crate) const ORGANISATION: u16 = 760;
 
-/// The fleet's lock, taken by a claim, a renewal and a fence. It has no key.
+/// The fleet's lock, taken by a claim, a renewal, a give-back and a fence. It has no key.
 pub(crate) const FLEET: u16 = 800;
 
 /// The fence: the check that the lease is the caller's, which `fence` passes right after the fleet's lock, and which every other call of a unit needs, but `make_place`, `lock_attempts` and the pools' side's. It has no key.

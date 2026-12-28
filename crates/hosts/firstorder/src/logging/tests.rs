@@ -154,10 +154,10 @@ const CARD: &str = "00000000-0000-0000-0000-000000000001";
 
 /// The engine's log line names a failure by its event and its code, and an organisation and a card each by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
 ///
-/// Scenario: the engine's loop tells that its beat met the board's store lost, that an organisation's portion met it lost, that the advance of a card there met the flow's store busy, whose keeping found the lease another's, and that it stands by.
+/// Scenario: the engine's loop tells that its beat met the board's store lost, that an organisation's portion met it lost, that the advance of a card there met the flow's store busy, whose keeping found the lease another's, that its lease was not given back since the flow's store was lost, and that it stands by.
 ///
 /// Expected behavior:
-/// - the first three are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code; `engine.portion` that `failed` with the organisation's id, as `org`, and the code; and `engine.advance` that `failed` with both ids and the code;
+/// - the first four are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code; `engine.portion` that `failed` with the organisation's id, as `org`, and the code; `engine.advance` that `failed` with both ids and the code; and `engine.give_back` that `failed` with the code;
 /// - standing by writes no log line, and answers the saying that the engine stands by.
 #[test]
 fn the_engines_line_names_the_failures_code_alone() {
@@ -173,18 +173,20 @@ fn the_engines_line_names_the_failures_code_alone() {
             card,
             why: busy(Ok(Failing::Superseded)),
         },
+        Told::NotGivenBack(flow_application::Failure::Flow(flow_ports::Failure::Lost)),
         Told::StandsBy,
     ];
 
     let (answered, lines) = written(&told);
 
-    assert_eq!(answered, [None, None, None, Some(Saying::StandingBy)]);
+    assert_eq!(answered, [None, None, None, None, Some(Saying::StandingBy)]);
     assert_eq!(
         lines,
         [
             engine("engine.beat", None, None, "board_lost"),
             engine("engine.portion", Some(ORG), None, "board_lost"),
             engine("engine.advance", Some(ORG), Some(card), "flow_busy"),
+            engine("engine.give_back", None, None, "flow_lost"),
         ]
     );
 }

@@ -346,6 +346,11 @@ impl<S: flow_ports::Cell> flow_ports::Cell for Stalled<S> {
         self.stall.through("renew", self.store.renew(number)).await
     }
 
+    async fn give_back(&self, number: LeaseNumber) -> Result<(), Flow> {
+        let acting = self.store.give_back(number);
+        self.stall.through("give_back", acting).await
+    }
+
     async fn places(&self) -> Result<Vec<(OrganisationId, Seq)>, Flow> {
         self.stall.through("places", self.store.places()).await
     }
