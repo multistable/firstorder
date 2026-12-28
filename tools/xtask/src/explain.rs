@@ -41,11 +41,11 @@ const TOOLS: [(&str, &str); 22] = [
     ),
     (
         "tflint/",
-        "https://github.com/terraform-linters/tflint-ruleset-terraform/blob/v0.17.0/docs/rules/{rule}.md, which shows an example; `tools/xtask/tflint.hcl` says which rules hold",
+        "https://github.com/terraform-linters/tflint-ruleset-terraform/blob/main/docs/rules/{rule}.md, which shows an example; `tools/xtask/tflint.hcl` says which rules hold",
     ),
     (
         "tflint",
-        "https://github.com/terraform-linters/tflint/blob/v0.66.0/docs/user-guide/config.md: tflint could not read the module or its settings, and the message names what, and where",
+        "https://github.com/terraform-linters/tflint/blob/master/docs/user-guide/config.md: tflint could not read the module or its settings, and the message names what, and where",
     ),
     (
         "oxlint/",
