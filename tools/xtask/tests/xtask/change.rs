@@ -135,6 +135,24 @@ fn a_weakened_test_is_a_finding_until_a_commit_says_why() {
     assert_eq!(found(), (Some(0), Vec::new()));
 }
 
+/// Tests that cannot be copied to be compared are a failure of the folder that would hold the copy, and not of the tool that would read it.
+///
+/// Scenario: on a branch, a file stands in the place of `target/xtask`, and the tests are compared.
+///
+/// Expected behavior:
+/// - the run exits 2, with no finding, and says in one line that `target/xtask` cannot hold the copy, with the machine's words, and to make it a folder that can be written to.
+#[test]
+fn tests_that_cannot_be_copied_are_the_folders_failure() {
+    let tree = branch("weakened-uncopied", &[("src/a.rs", TESTS)]);
+    tree.write("target/xtask", "");
+
+    let said = tree.xtask("tests");
+
+    let failed = "tool `xtask` failed: `target/xtask` cannot hold a copy of the files that hold tests: File exists (os error 17). — fix: Make `target/xtask` a folder that can be written to.\n";
+    assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+    assert_eq!(said.err, failed);
+}
+
 /// An assertion is counted from the code, an attribute that can skip a test or let it pass owes the trailer, and so does a planted fault that is taken away.
 ///
 /// Scenario: on a branch, an assertion becomes a comment; then text in a string; then the file stands as it was, under a `cfg` on its test, with `#[should_panic]` added to it, and then under a `cfg` on its module; under an inner `cfg` at the head of the file, in two forms; and a planted fault is deleted.

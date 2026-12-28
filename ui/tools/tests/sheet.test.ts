@@ -7,29 +7,24 @@ import { readFileSync } from "node:fs";
 import { format } from "prettier";
 import { expect, test } from "vitest";
 
+import { SHEET } from "../src/boards.ts";
+import { CANVAS, DESIGN } from "../src/files.ts";
 import { firstorderCss, licenceFile, parts, type Sources, tokensCss } from "../src/sheet.ts";
-import { joinedKit } from "../src/files.ts";
+import { committed, committedKit, committedTable, ROOT } from "./helpers/repository.ts";
 import { small, styled, tableOf, TYPE } from "./helpers/small.ts";
 
-const DESIGN = new URL("../../design-system/", import.meta.url);
-const TABLE = tableOf(readFileSync(new URL("foundations/tokens.json", DESIGN), "utf8"));
+const TABLE = committedTable();
 const DURATIONS = TABLE.plain.find(({ name }) => name === "duration")?.designTokens ?? [];
-const KIT = joinedKit(
-  readFileSync(new URL("components/kit.css", DESIGN), "utf8"),
-  readFileSync(new URL("components/additions.css", DESIGN), "utf8"),
-);
-const SIGNED_OFF = readFileSync(
-  new URL("canvases/additions/ds/firstorder/firstorder.css", DESIGN),
-  "utf8",
-);
+const KIT = committedKit();
+const SIGNED_OFF = committed(`${CANVAS}/${SHEET}`);
 
 /** Returns the sources of the committed design system, with the kit given. */
 function sources(kit: string): Sources {
   return {
     table: TABLE,
     kit,
-    font: (file) => readFileSync(new URL(file, DESIGN)),
-    licence: (family) => readFileSync(new URL(`fonts/${licenceFile(family)}`, DESIGN), "utf8"),
+    font: (file) => readFileSync(new URL(`${DESIGN}/${file}`, ROOT)),
+    licence: (family) => committed(`${DESIGN}/fonts/${licenceFile(family)}`),
   };
 }
 

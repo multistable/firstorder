@@ -15,7 +15,7 @@ const TAKEN: &str = "tools/xtask/tests/xtask/modules/module";
 /// The module's folder in a test's repository.
 const MODULE: &str = "terraform/greeter";
 
-/// A Terraform provider that the planted modules require beside Terraform's own, which no check installs: the checks that would install it pass the module over.
+/// A Terraform provider that the planted modules require beside Terraform's own, which no check installs: the checks that would install it pass the module over, but where its lock pins it.
 const NULL: &str = "terraform {\n  required_providers {\n    null = {\n      source  = \"hashicorp/null\"\n      version = \"BOUND\"\n    }\n  }\n}\n\nresource \"null_resource\" \"held\" {}\n";
 
 /// A lock of the provider of [`NULL`], with a version and, in the place of `HASHES`, its hashes or none. The hashes are a test's own, of no package.
@@ -303,6 +303,38 @@ fn a_provider_that_its_lock_does_not_pin_is_refused() {
         found[0].contains("with no lower bound, as `>= <version>`, but as `3.2.3`"),
         "{found:?}"
     );
+}
+
+/// A module that requires a Terraform provider beside Terraform's own is refused by `terraform init` though its lock pins it, since the checks can install none, and the finding says where that is explained.
+///
+/// Scenario: the module requires a Terraform provider with a lower bound and uses it, and its lock pins it by a version and its hashes; the check `rules` runs, and then `validate`.
+///
+/// Expected behavior:
+/// - `rules` exits 0, with no finding;
+/// - `validate` exits 1, and each of its findings is `terraform/init`'s, whose fix sends the reader to TF-001.
+#[test]
+fn a_provider_that_no_check_can_install_is_refused_by_the_initialising() {
+    let tree = moduled("modules-uninstalled", |tree| {
+        let main = format!("{MODULE}/main.tf");
+        let requires = NULL.replace("BOUND", ">= 3.0");
+        tree.write(&main, &format!("{}\n{requires}", tree.read(&main)));
+        let hashes = "    \"h1:0000000000000000000000000000000000000000000=\",\n";
+        let lock = LOCK.replace("HASHES", hashes);
+        tree.write(&format!("{MODULE}/.terraform.lock.hcl"), &lock);
+    });
+
+    let rules = tree.xtask("modules rules");
+    let validate = tree.xtask("modules validate");
+
+    assert_eq!((rules.exit, rules.out.as_str()), (Some(0), ""));
+    assert_eq!(validate.exit, Some(1), "{}", validate.err);
+    let fix = " — fix: Mend the module as Terraform says, and where it cannot install a Terraform provider, as `cargo xtask explain TF-001` says.";
+    for line in validate.out.lines() {
+        assert!(
+            line.starts_with("[terraform/init] ") && line.ends_with(fix),
+            "{line}"
+        );
+    }
 }
 
 /// A module whose Terraform providers cannot be listed is refused once: by TF-001, with Terraform's words, where Terraform can read the module, which is then neither validated nor tested; and by `terraform init` alone where it cannot.

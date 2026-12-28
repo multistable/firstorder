@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// This product's own, beside kinegraph's tools (ORIGIN.md). The marks that the boards draw: the
-// kit's shapes, as `ui/packages/kit/src/state/mark.tsx` draws them, the role of a piece and its tags
+// This product's own, beside kinegraph's tools (ORIGIN.md). The marks that the boards draw: eleven
+// of the kit's shapes, written here again as `ui/packages/kit/src/state/mark.tsx` draws them, which
+// `tests/draw/marks.test.ts` holds, the hourglass by the name `silence`; the role of a piece and its tags
 // (DS-STATE-002), the nine stations, which are circles, so that no station's mark is any
 // state's (DS-LIST-003), the steps of a track, and an act sending, each of its own (DS-STATE-001).
 

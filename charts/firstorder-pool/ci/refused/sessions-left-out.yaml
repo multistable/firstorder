@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# Nothing said of the sessions' namespace.
+# Helm says: at '': missing property 'sessions'
+sessions: null

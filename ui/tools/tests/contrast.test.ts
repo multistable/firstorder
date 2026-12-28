@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // The contrast of the committed pairs in both themes, its measure, and how the pairs are read.
-import { readFileSync } from "node:fs";
-
 import { expect, test } from "vitest";
 
 import {
@@ -14,12 +12,12 @@ import {
   ratio,
   TEXT_BAR,
 } from "../src/contrast.ts";
+import { CONTRAST_FILE } from "../src/files.ts";
 import { resolve, type Theme, THEMES } from "../src/table.ts";
-import { tableOf } from "./helpers/small.ts";
+import { committed, committedTable } from "./helpers/repository.ts";
 
-const FOUNDATIONS = new URL("../../design-system/foundations/", import.meta.url);
-const TABLE = tableOf(readFileSync(new URL("tokens.json", FOUNDATIONS), "utf8"));
-const READ = pairs(readFileSync(new URL("contrast.json", FOUNDATIONS), "utf8"), TABLE);
+const TABLE = committedTable();
+const READ = pairs(committed(CONTRAST_FILE), TABLE);
 const LISTED = READ.kind === "taken" ? READ.pairs : [];
 
 /** Returns the pairs below their bar, each with its theme. */
