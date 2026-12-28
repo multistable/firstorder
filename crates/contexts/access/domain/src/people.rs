@@ -27,7 +27,7 @@ impl Email {
     }
 }
 
-/// Returns the addresses of the owners of `people`, in the order that `people.toml` lists them: the first is the one whom the first token is given to. Empty where the policy names no owner.
+/// Returns the addresses of the owners of `people`, in the order that `people.toml` lists them. A first token can be kept for the first of them, and no command asks for that: `org create` has one kept for the first admin of the organisation that it makes, and `up` for the person who runs it. Empty where the policy names no owner.
 #[must_use]
 pub fn owners(people: &People) -> Vec<Email> {
     people
