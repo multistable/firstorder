@@ -292,6 +292,30 @@ sha256 = "22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e"
 program = "tflint"
 program_sha256 = "8f33a3e34dd83cd4bf43646f2e8492d4d5bb8941036a9ae517b611e56004e70d"
 
+# Of 25 August 2026, as the files of its archive say. A browser that opens no window, to
+# draw a page and measure it. It reads the files beside it, so its folder is installed whole.
+[[tool]]
+name = "chrome-headless-shell"
+member = "ui"
+version = "153.0.8010.12"
+machine = "macos-aarch64"
+url = "https://cdn.playwright.dev/builds/cft/153.0.8010.12/mac-arm64/chrome-headless-shell-mac-arm64.zip"
+sha256 = "89d80a6d26ccd0ccfd51e22d9e1297283862af2b0cd91dce07459b35ca0059f2"
+program = "chrome-headless-shell-mac-arm64/chrome-headless-shell"
+program_sha256 = "a0bfe7b4da4787b66058477d696cd1d09065d25f06a548947722b9af77ee8282"
+tree = "fd815543c0005c3cf88f268ed84c79a0677bc5d8da585d6a24819ef310370eb0"
+
+[[tool]]
+name = "chrome-headless-shell"
+member = "ui"
+version = "153.0.8010.12"
+machine = "linux-x86_64"
+url = "https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip"
+sha256 = "a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d"
+program = "chrome-headless-shell-linux64/chrome-headless-shell"
+program_sha256 = "ded93a9c9a53a1ae040f08124badcca95c938e9d5015ff340c3b5538c41bf39e"
+tree = "c89079f8ce3586efc0b31da730c2a691a2e6ea29c284b5646e66764c7abd9a3c"
+
 # Of 5 November 2026, as its configuration says. Postgres 17, for the tests of the store,
 # from AWS's copy of Docker's official image, since Docker Hub limits the pulls of CI's
 # machines that are not signed in.
