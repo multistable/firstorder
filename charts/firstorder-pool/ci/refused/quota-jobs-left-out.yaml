@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# No number of Jobs, which would hold their number to nothing.
+# Helm says: at '/sessions/quota': missing property 'jobs'
+sessions:
+  quota:
+    jobs: null

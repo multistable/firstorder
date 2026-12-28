@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# What a session's pod reaches, and that nothing reaches it. The policy selects every pod of the
+# sessions' namespace, by no label, so that a pod is under it whatever its labels say. It names both
+# ways, so that a pod reaches nothing that the policy does not name.
+{{- $sessions := dict "root" . "part" "sessions" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "firstorder-pool.name" $sessions }}
+  namespace: {{ include "firstorder-pool.sessions.namespace" . | quote }}
+  labels:
+    {{- include "firstorder-pool.labels" $sessions | nindent 4 }}
+  annotations:
+    # Helm leaves this policy where it is, so that no pod here loses it before the namespace's own
+    # removal takes it. So its name must not change: helm would leave the old one in force beside a
+    # new one, and network policies add up.
+    helm.sh/resource-policy: keep
+spec:
+  podSelector: {}
+  # No rule of `ingress`: nothing reaches a session's pod, not even another session's.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # The cluster's resolver of names.
+    - to:
+        {{- include "firstorder-pool.network.peer" .Values.network.resolver | nindent 8 }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # What a session calls outside, over HTTPS. The schema refuses a range that holds the node's
+    # metadata address, 169.254.169.254.
+    - to:
+        {{- include "firstorder-pool.network.ranges" .Values.sessions.outside | nindent 8 }}
+      ports:
+        - port: 443
+          protocol: TCP
+    # The one address at which EKS Pod Identity hands a pod the cloud role of its own service
+    # account. It is no value, since it has one answer. It is not the node's metadata address, which
+    # hands out the node's role, and which no rule here names.
+    - to:
+        - ipBlock:
+            cidr: 169.254.170.23/32
+      ports:
+        - port: 80
+          protocol: TCP
