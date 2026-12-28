@@ -19,8 +19,7 @@ fn repository(name: &str, branch: &str, members: &str) -> Tree {
         "tools/hooks/session",
         "tools/xtask/door.toml",
     ] {
-        let here = format!("{}/../../{file}", env!("CARGO_MANIFEST_DIR"));
-        tree.write(file, &std::fs::read_to_string(here).unwrap());
+        tree.takes(file, file);
         tree.run(&format!("chmod +x {file}"));
     }
     tree.write("Cargo.lock", "");

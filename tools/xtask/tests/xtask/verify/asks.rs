@@ -2,11 +2,10 @@
 //! A check that asks for a variable: it runs only where the caller has set it to `yes`, and any other run says so.
 
 use std::fs;
-use std::path::Path;
 
 use toml::Table;
 
-use crate::tree::{Said, Tree};
+use crate::tree::{ROOT, Said, Tree};
 
 /// The variable that the checks here ask for.
 const VARIABLE: &str = "FIRSTORDER_TEST_ASKED";
@@ -126,7 +125,7 @@ fn a_run_of_nothing_but_a_check_that_asks_is_refused() {
 /// - unset, the run exits 0 and finds nothing;
 /// - set, it finds that the entry covers less than it says (`KNOWN-001`).
 #[test]
-fn a_run_that_leaves_a_check_out_judges_no_known_finding() {
+fn a_run_that_leaves_a_check_out_says_of_no_known_finding_that_it_covers_less() {
     let tree = asking("asks-known");
     tree.run("git init --quiet");
     tree.write(
@@ -158,8 +157,7 @@ fn a_run_that_leaves_a_check_out_judges_no_known_finding() {
 /// - every check that asks runs.
 #[test]
 fn the_tests_of_a_real_postgres_are_asked_for_by_the_tools_own_value() {
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let read = |path: &str| fs::read_to_string(here.join(path)).unwrap();
+    let read = |path: &str| fs::read_to_string(format!("{ROOT}/{path}")).unwrap();
     let place = read("crates/hosts/firstorder/tests/postgres/place.rs");
     let constant = |name: &str| {
         let (_, after) = place

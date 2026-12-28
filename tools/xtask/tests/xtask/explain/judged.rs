@@ -9,7 +9,7 @@ use serde::Deserialize;
 use toml::{Table, Value};
 
 use crate::guides::guides;
-use crate::tree::Tree;
+use crate::tree::{ROOT, Tree};
 
 /// The rule file of TEST-028, from the root.
 const FILE: &str = ".perch/rules/TEST-028.yaml";
@@ -153,7 +153,7 @@ fn faults(id: &str, entry: &Value, read: impl Fn(&str) -> Option<String>) -> Vec
 /// - none has a fault: its `cases.toml` reads, each case's file is there and holds the function that it names, none is listed twice, each says where it is from and why it is labelled so, each lies under a scope's `where`, and states the page that its scope shows the model, at a commit, where it shows one, which is there, and no page where it shows none; and each scope has a case that should be reported and one that holds.
 #[test]
 fn each_judged_rule_has_cases_of_both_labels_for_each_scope() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = Path::new(ROOT);
     let judged: Vec<(String, Value)> = list()
         .into_iter()
         .filter(|(_, entry)| entry.get("judged").is_some())
@@ -335,11 +335,11 @@ pub(super) fn below(root: &Path, folder: &str) -> Vec<String> {
 /// - the first four hold ONE-001 still, and none of the others does.
 #[test]
 fn no_tool_holds_a_judged_rule_still() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = Path::new(ROOT);
     let folders = ["tools/xtask/rules", "tools/xtask/planted"];
     let files: Vec<String> = folders
         .iter()
-        .flat_map(|folder| below(&root, folder))
+        .flat_map(|folder| below(root, folder))
         .collect();
     let judged = list()
         .into_iter()
@@ -363,7 +363,7 @@ fn no_tool_holds_a_judged_rule_still() {
 }
 
 /// What `explain` says that no judged rule sees, with the floor of every judged rule.
-const COMMON: &str = "Of any judged rule, a break to which the model gives a probability of 0.70 or less is not reported, so that a file of which nothing is said is not shown to keep the rule. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so.";
+pub(super) const COMMON: &str = "Of any judged rule, a break to which the model gives a probability of 0.70 or less is not reported, so that a file of which nothing is said is not shown to keep the rule. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so.";
 
 /// `explain` says of a judged rule what a model is asked it of, and where its cases are, in place of a fault that it refuses; and, after what it does not see itself, what no judged rule sees.
 ///
