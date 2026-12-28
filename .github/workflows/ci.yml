@@ -19,8 +19,8 @@
 # where every job that the run owes succeeded. There is no path filter: a run
 # always reports `ci-ok`. No job holds a secret, and none runs on
 # `pull_request_target`. It reads the repository, and publishes nothing.
-# `verify` restores the build of the dependencies and the pinned tools that a
-# run of `main` kept, the image of the tests' Postgres and the archive of the
+# `verify` restores the build of the dependencies and the pinned tools, but for the
+# browser, that a run of `main` kept, the image of the tests' Postgres and the archive of the
 # Postgres that a person's machine runs, and only a run of `main` keeps any:
 # what a pull request builds, pulls or fetches is never restored by `main`, nor
 # by any other workflow.
@@ -156,8 +156,8 @@ jobs:
           fetch-depth: 0
       - name: Install the toolchain that rust-toolchain.toml names
         run: rustup toolchain install
-      # The registry's downloads and `target`, with the pinned tools in it, as a run of
-      # `main` kept them. The key is the toolchain and clippy's settings, then the lock
+      # The registry's downloads and `target`, with the pinned tools but the browser in it,
+      # as a run of `main` kept them. The key is the toolchain and clippy's settings, then the lock
       # file, the workspace's manifest, cargo's settings and the tools' pins. A pull
       # request whose key `main` has not kept takes the newest build of the same
       # toolchain and clippy's settings, and cargo builds
@@ -165,7 +165,7 @@ jobs:
       # what it keeps holds no older build. Every file of the checkout is newer than a
       # restored build, so cargo builds every crate of the workspace again, and only
       # the dependencies are taken as they were. `doctor` checks each restored tool
-      # against its pin before it is used.
+      # against its pin before it is used, and fetches the browser, which is never kept.
       - name: Restore the build that main kept
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -270,10 +270,18 @@ jobs:
           done
           exit "$status"
       # What the checks wrote under `target` is no build: the findings and the logs,
-      # the tests' folders, nextest's own and the documentation.
-      - name: Clear what the checks wrote, before the build is kept
+      # the tests' folders, nextest's own and the documentation. The browser's folder is
+      # not kept either: the browser's terms are its maker's, and the record of the decision
+      # to draw in it (`docs/decisions/`) says that the door gives no copy of it to anyone.
+      # So each run fetches it from its maker, by `doctor`. The folder is found by the link
+      # that `doctor` made, and a link that leads nowhere fails the step, so that a browser
+      # which moved is never kept unseen.
+      - name: Clear what the checks wrote, and the browser, before the build is kept
         if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
-        run: rm -rf target/xtask target/tmp target/nextest target/doc
+        run: |
+          rm -rf target/xtask target/tmp target/nextest target/doc
+          browser=$(realpath --canonicalize-existing target/tools/bin/chrome-headless-shell)
+          rm -r "$(dirname "$browser")"
       # Under the key that the restore computed, before the checks ran, and of the same
       # folders: a key or a folder written twice could drift, and `main` would then keep
       # what no run restores, with every check green.
