@@ -97,18 +97,21 @@ jobs:
             echo "::error::$1"
             exit 1
           }
-          printf '%s\n' "$VERSION" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha|beta|rc)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || refuse "The merge's version \`$VERSION\` is not an alpha's, a beta's or a release candidate's version and a count, as 0.1.0-alpha.1.17, and the image is pushed under no other."
+          [[ $VERSION =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha|beta|rc)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || refuse "The merge's version \`$VERSION\` is not an alpha's, a beta's or a release candidate's version and a count, as 0.1.0-alpha.1.17, and the image is pushed under no other."
           (cd image && sha256sum --check --strict SHA256SUMS)
           diff <(cd image && ls -1 | grep -vx SHA256SUMS | LC_ALL=C sort) <(sed 's/^[0-9a-f]*  //' image/SHA256SUMS | LC_ALL=C sort)
           archive=(image/*-image.oci.tar)
           index=(image/*-image-index.json)
           [ "${#archive[@]}" = 1 ] && [ "${#index[@]}" = 1 ] || refuse "The image's files are not one archive and one index."
           name="ghcr.io/${GITHUB_REPOSITORY,,}"
-          digest="sha256:$(sha256sum "${index[0]}" | cut -d' ' -f1)"
+          sum=$(sha256sum "${index[0]}" | cut -d' ' -f1)
+          [[ $sum =~ ^[0-9a-f]{64}$ ]] || refuse "The sum of the image's index is \`$sum\`, which is no SHA-256, and nothing is pushed."
+          digest="sha256:$sum"
           auth="$HOME/.docker/config.json"
           printf '%s' "$TOKEN" | skopeo login --authfile "$auth" ghcr.io --username "$ACTOR" --password-stdin
           if skopeo inspect --raw --authfile "$auth" "docker://$name:$VERSION" > held.json 2> held.err; then
-            [ "sha256:$(sha256sum held.json | cut -d' ' -f1)" = "$digest" ] || refuse "The registry holds $name:$VERSION already, as the image sha256:$(sha256sum held.json | cut -d' ' -f1), and this run's image is $digest. A merge's version names one image, so the tag is not moved, and nothing is pushed."
+            held=$(sha256sum held.json | cut -d' ' -f1)
+            [ "sha256:$held" = "$digest" ] || refuse "The registry holds $name:$VERSION already, as the image sha256:$held, and this run's image is $digest. A merge's version names one image, so the tag is not moved, and nothing is pushed."
           elif ! grep -Eqi 'manifest unknown|name unknown' held.err; then
             cat held.err >&2
             refuse "The registry did not say whether it holds $name:$VERSION, and nothing is pushed under a tag that may name another image."
