@@ -19,6 +19,7 @@ async fn a_command_judged_by_a_policy_that_another_followed_writes_nothing_and_i
     let empty = kept(&["main"]).await;
     let store = empty.store();
     let unit = store.begin().await.unwrap();
+    let unit = store.lock_policy(unit).await.unwrap();
     let (unit, later) = store
         .keep_policy(unit, &files(&["main", "side"]))
         .await
@@ -79,6 +80,7 @@ async fn a_command_sent_again_under_a_key_that_holds_its_receipt_is_answered_by_
     )
     .await;
     let unit = store.begin().await.unwrap();
+    let unit = store.lock_policy(unit).await.unwrap();
     let (unit, _) = store
         .keep_policy(unit, &files(&["main", "side"]))
         .await
