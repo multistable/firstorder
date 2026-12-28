@@ -21,7 +21,7 @@ use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
 use crate::reports::{self, Report, Told};
-use crate::tool::{Scratch, inside, unheld};
+use crate::tool::{Scratch, inside, unheld, unreadable};
 
 pub(crate) use rendered::write;
 
@@ -144,20 +144,14 @@ fn listed(root: &Path, folder: &str) -> Result<Vec<String>, Failure> {
     let entries = match fs::read_dir(root.join(folder)) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(unread(folder, &error)),
+        Err(error) => return Err(unreadable(folder, &error)),
     };
     entries
         .map(|entry| {
-            let entry = entry.map_err(|error| unread(folder, &error))?;
+            let entry = entry.map_err(|error| unreadable(folder, &error))?;
             Ok(entry.file_name().to_string_lossy().into_owned())
         })
         .collect()
-}
-
-/// Returns the failure of a folder that cannot be read.
-fn unread(folder: &str, error: &std::io::Error) -> Failure {
-    let what = format!("`{folder}` cannot be read: {error}");
-    Failure::new("xtask", &what, "see that it can be read")
 }
 
 impl Chart {

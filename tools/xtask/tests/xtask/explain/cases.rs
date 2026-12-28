@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 use super::judged::{Case, Cases, below, list};
+use crate::tree::ROOT;
 
 /// Returns the functions that a Rust file opens, each by the name that a unit gives it: one at the first column by its own, as `run`, and one in an `impl` that opens there after the type, as `Answer::of`. It reads lines, and not Rust: a type whose parameters hold a space is not read by its name.
 fn functions(text: &str) -> BTreeSet<String> {
@@ -82,10 +83,10 @@ fn faults(
 /// - none has a fault, so a case file that no entry lists, a function named without its type or with another, and a page at a commit that is none of `main`'s would each fail here.
 #[test]
 fn the_cases_of_each_judged_rule_are_the_tree_s() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = Path::new(ROOT);
     let read = |path: &str| fs::read_to_string(root.join(path)).ok();
     let git = |words: &[&str]| {
-        let ended = Command::new("git").args(words).current_dir(&root).output();
+        let ended = Command::new("git").args(words).current_dir(root).output();
         ended.unwrap().status.success()
     };
     let holds = |commit: &str, page: &str| {
@@ -100,7 +101,7 @@ fn the_cases_of_each_judged_rule_are_the_tree_s() {
         let folder = format!("tools/semantic/{id}");
         let cases = read(&format!("{folder}/cases.toml")).unwrap();
         let cases: Cases = toml::from_str(&cases).unwrap();
-        let files = below(&root, &folder);
+        let files = below(root, &folder);
         let found = faults(&folder, &cases.case, &files, read, holds);
         assert_eq!(found, Vec::<String>::new(), "{id}");
     }

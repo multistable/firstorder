@@ -32,7 +32,7 @@ flow-application.workspace = true
 flow-infrastructure.workspace = true
 flow-ports.workspace = true
 flow-processes.workspace = true
-# The random bytes of the first token, of each id that the program draws for an actor or a
+# The random bytes of a first token, of each id that the program draws for an actor or a
 # grant, and of a card command's key.
 getrandom = { version = "0.4.3", default-features = false }
 # Landing's use cases, which `dev read` asks the forge through, and which `serve` hands the engine.
@@ -48,7 +48,7 @@ serde_json.workspace = true
 # The runtime that `serve` runs on: its threads, its sockets, the signals that stop it, and
 # the bound of a stop.
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal", "sync", "time"] }
-# The credentials file that `serve` writes the first token to, and that the card commands read.
+# The credentials file that `serve` and `up` write a token to, and that the card commands read.
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "serde"] }
 # The program's log lines, and its one logger, which writes each as JSON to standard error.
 tracing.workspace = true
