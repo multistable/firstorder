@@ -144,7 +144,7 @@
     },
     {
       "heading": "needs you: an item, a flood, what is in force",
-      "classes": ["k-items", "k-item", "k-item--leads", "k-item-body", "k-item-acts", "k-force"]
+      "classes": ["k-items", "k-item", "k-item-body", "k-item-acts", "k-force"]
     },
     {
       "heading": "range: a value against where it should be; a trend with its wanted range",

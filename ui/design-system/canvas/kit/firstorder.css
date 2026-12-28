@@ -401,7 +401,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -478,7 +477,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -838,7 +836,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .k-items { display: flex; flex-direction: column; gap: var(--space-8); }
 .k-item { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto; align-items: start; gap: var(--space-12);
   padding: var(--space-12) var(--space-16); background: var(--surface); border: var(--line-regular) solid var(--frame); border-radius: var(--radius-control); }
-.k-item--leads { border-left: var(--line-closing) solid var(--item-person-edge); }
 .k-item-body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .k-item-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); }
 [data-size='phone'] .k-item { grid-template-columns: var(--mark) minmax(0, 1fr); }

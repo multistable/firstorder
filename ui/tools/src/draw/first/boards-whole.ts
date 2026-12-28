@@ -98,7 +98,7 @@ export const SET_ASIDE: readonly (readonly [string, string, string])[] = [
     'what closed: its caption "newest first", the press "and N more", what a piece taught',
     "17-what-closed",
   ],
-  ["k-item--leads", "an ask past its wait, its edge in amber, leading", "04-needs-you"],
+  ["k-item--leads", "an ask past its wait, a thick edge at its left, leading", "04-needs-you"],
   ["k-keep--out", "the keep control out of reach, hatched", "16-objects-and-reach"],
   [
     "k-force",

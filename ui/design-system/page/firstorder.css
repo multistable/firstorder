@@ -109,7 +109,6 @@
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -186,7 +185,6 @@
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -1275,9 +1273,6 @@
   background: var(--surface);
   border: var(--line-regular) solid var(--frame);
   border-radius: var(--radius-control);
-}
-.k-item--leads {
-  border-left: var(--line-closing) solid var(--item-person-edge);
 }
 .k-item-body {
   display: flex;

@@ -53,7 +53,6 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-row-end": "its age, at the first line's end, never cut and never wrapped",
   "k-items": "the list of Needs you",
   "k-item": "an item that needs you",
-  "k-item--leads": "one that waits past its wanted wait, or a flood",
   "k-item-body": "what is asked, why, and its wait",
   "k-item-acts": "one press for each answer",
   "k-force": "what is in force for everyone",
