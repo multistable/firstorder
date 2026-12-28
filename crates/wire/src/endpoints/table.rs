@@ -83,7 +83,7 @@ pub enum Method {
 /// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. No endpoint is judged by it yet: access's page says what judges who may act until then.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
-    /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone.
+    /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
     Permission(Permission),
     /// No permission: a connector alone sends it, for the person whom it reached, or the platform.
     Connector,

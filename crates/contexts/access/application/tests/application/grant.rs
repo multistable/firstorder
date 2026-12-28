@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A grant given and a grant revoked: who may do either and where, the row that is kept, and the line that is returned.
+//! A grant given and a grant revoked: who may do either and where, the row that is kept, and the line that is returned; and who holds `admin` at the organisation.
 
 use std::slice;
 
 use access_ports::FoundGrant;
 use access_ports::suite::Stores;
 use firstorder_access_application::{
-    DefaultRole, Failure, Missing, NotGiven, NotRevoked, Place, Refused, Step, give, revoke,
+    DefaultRole, Failure, Missing, NotGiven, NotRevoked, Place, Refused, Step, admins, give, revoke,
 };
 use wire::access::{At, Caller, GrantId, GrantRevoked, Permission, Role};
 
@@ -55,6 +55,36 @@ async fn a_grant_given_is_kept_and_its_line_returned() {
         line(14, NOBODY, "member", At::Organisation),
     ];
     assert_eq!(met, owed.map(|line| (line.clone(), FoundGrant::Live(line))));
+}
+
+/// Whoever holds `admin` at the organisation is one of its admins, once, in the order in which each was first given it, and nobody else is: not by another role there, nor by `admin` at one board, nor by a grant that was revoked.
+///
+/// Scenario: beside the grants of the five, of which the administrator's is the first, these are kept by hand, one after another: `admin` at the organisation to the member who holds none, as the grant 9, and to `factory`'s engineer, as 8; `admin` at `factory` to its maintainer, as 7; and `admin` at the organisation to the administrator again, as 6. The admins are asked; then the grant 9 is revoked, and they are asked again.
+///
+/// Expected behavior:
+/// - they are the administrator, the member who held none and the engineer, in that order;
+/// - then the administrator and the engineer.
+#[tokio::test]
+async fn whoever_holds_admin_at_the_organisation_is_an_admin_once() {
+    let empty = people().await;
+    for given in [
+        line(9, NOBODY, "admin", At::Organisation),
+        line(8, ENGINEER, "admin", At::Organisation),
+        line(7, MAINTAINER, "admin", at("factory")),
+        line(6, ADMIN, "admin", At::Organisation),
+    ] {
+        by_hand(&empty, slice::from_ref(&given)).await;
+    }
+    let store = empty.store_of(&ours());
+
+    let before = admins(&store).await;
+    let revoked = took(&empty, &person(ADMIN), 9, &Place::Organisation).await;
+    let after = admins(&store).await;
+    empty.remove().await.unwrap();
+
+    assert!(revoked.is_ok(), "{revoked:?}");
+    assert_eq!(before, Ok([ADMIN, NOBODY, ENGINEER].map(actor).to_vec()));
+    assert_eq!(after, Ok([ADMIN, ENGINEER].map(actor).to_vec()));
 }
 
 /// A grant that its giver may not give is refused by the check, and nothing is kept: a maintainer gives at no other board and not at the organisation, no role is given that holds what its giver lacks at the place, and an organisation's role is given at no board, by an administrator either.

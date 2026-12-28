@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The answer of `ci-ok`: the run is green only where the plan succeeded and every job that it owes succeeded. A job that was skipped, cancelled, ran out of time or is missing is no success, and a job that it did not owe may only be skipped or succeed.
+//! The answer of `ci-ok`: the run is green only where the plan succeeded and every job that it owes succeeded. A job that was skipped, cancelled, ran out of time or is missing is no success, and a job that it did not owe may only be skipped or succeed. A list of owed jobs that lacks the one that every run owes is a plan that was lost, and is never green.
 
 use serde::Deserialize;
 
@@ -10,6 +10,9 @@ const RULE: &str = "CI-001";
 
 /// The jobs that answer for themselves, and that no plan names.
 const PLAN: &str = "plan";
+
+/// The job that every run owes, so a list without it is no plan.
+const VERIFY: &str = "verify";
 
 /// The job that this answers for, which is still running as it reads the list.
 const OWN: &str = "ci-ok";
@@ -30,7 +33,7 @@ struct Job {
     conclusion: Option<String>,
 }
 
-/// Returns a finding for each job that keeps the run from green, given the jobs it is `due`, the run's `listed` jobs, and the workflow's text, for the lines.
+/// Returns a finding for each job that keeps the run from green, given the jobs it is `due`, the run's `listed` jobs, and the workflow's text, for the lines. A list `due` that does not name `verify` is no plan but one that was lost on its way: that is the one finding, at the job `plan`, and no job is judged by such a list.
 pub(crate) fn judge(due: &str, listed: &str, workflow: &str) -> Result<Vec<Finding>, String> {
     let Listed { jobs } = serde_json::from_str(listed)
         .map_err(|error| format!("the list of jobs cannot be read: {error}"))?;
@@ -39,6 +42,16 @@ pub(crate) fn judge(due: &str, listed: &str, workflow: &str) -> Result<Vec<Findi
         .split_whitespace()
         .chain([PLAN])
         .collect();
+    if !due.contains(&VERIFY) {
+        let what = format!(
+            "The list of the jobs that the run owes does not name `{VERIFY}`, which every run owes: the plan was lost on its way from the job `{PLAN}`, so nothing says what this run had to pass."
+        );
+        return Ok(vec![Finding {
+            fix: "Run every job of the workflow again, and not the failed ones alone: the log of the job `plan` shows the plan that it gave."
+                .to_owned(),
+            ..finding(PLAN, workflow, &what)
+        }]);
+    }
     let mut found = Vec::new();
     for name in &due {
         let ended = jobs
@@ -131,6 +144,30 @@ mod tests {
             assert_eq!(found.len(), 1, "{program:?}");
             assert_eq!((found[0].line, found[0].rule.as_str()), (4, "CI-001"));
             assert!(found[0].message.contains(word), "{}", found[0].message);
+        }
+    }
+
+    /// A list of owed jobs that does not name `verify` is a plan that was lost, and never a run that owed less.
+    ///
+    /// Scenario: the list is empty, then holds its key alone, then names `program` alone; `verify` succeeded beside `program`, and then both were skipped, as they are where the plan came through empty.
+    ///
+    /// Expected behavior:
+    /// - no run is green: each has one finding, at the line of `plan`, that says that the plan was lost, and none that says that a job failed.
+    #[test]
+    fn a_list_without_verify_is_a_plan_that_was_lost() {
+        let ran = listed(Some(r#""success""#));
+        let skipped = r#"{"jobs": [{"name": "plan", "conclusion": "success"}, {"name": "verify", "conclusion": "skipped"}, {"name": "program", "conclusion": "skipped"}]}"#;
+        for due in ["", "due=", "due=program"] {
+            for jobs in [ran.as_str(), skipped] {
+                let found = judge(due, jobs, WORKFLOW).unwrap();
+                assert_eq!(found.len(), 1, "{due:?}");
+                assert_eq!((found[0].line, found[0].rule.as_str()), (2, "CI-001"));
+                assert!(
+                    found[0].message.contains("the plan was lost on its way"),
+                    "{}",
+                    found[0].message
+                );
+            }
         }
     }
 }

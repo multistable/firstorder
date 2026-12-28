@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The calls that the loop makes of its engine, as the stand-in keeps them.
+
+use std::num::NonZeroU16;
+
+use flow_application::LeaseNumber;
+use wire::board::CardId;
+
+/// A call that the loop made of the engine, with what it gave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Call {
+    /// `hold`, for the lease numbered as given, or none.
+    Hold(Option<LeaseNumber>),
+    /// `renew`, for the lease.
+    Renew(LeaseNumber),
+    /// `organisations_with_work`.
+    Working,
+    /// `follow`, for the lease, at most the lines given.
+    Follow(LeaseNumber, NonZeroU16),
+    /// `due`, at most the cards given.
+    Due(NonZeroU16),
+    /// `advance` of the card, for the lease.
+    Advance(LeaseNumber, CardId),
+    /// `keep_failure` of the card, for the lease.
+    Keep(LeaseNumber, CardId),
+}
+
+impl Call {
+    /// Returns whether the call is a `hold`.
+    pub(crate) const fn is_hold(self) -> bool {
+        match self {
+            Self::Hold(_) => true,
+            Self::Renew(_)
+            | Self::Working
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _)
+            | Self::Keep(_, _) => false,
+        }
+    }
+
+    /// Returns whether the call is a `follow`.
+    pub(crate) const fn is_follow(self) -> bool {
+        match self {
+            Self::Follow(_, _) => true,
+            Self::Hold(_)
+            | Self::Renew(_)
+            | Self::Working
+            | Self::Due(_)
+            | Self::Advance(_, _)
+            | Self::Keep(_, _) => false,
+        }
+    }
+
+    /// Returns whether the call is an `advance`.
+    pub(crate) const fn is_advance(self) -> bool {
+        match self {
+            Self::Advance(_, _) => true,
+            Self::Hold(_)
+            | Self::Renew(_)
+            | Self::Working
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Keep(_, _) => false,
+        }
+    }
+
+    /// Returns whether the call is a `keep_failure`.
+    pub(crate) const fn is_keep(self) -> bool {
+        match self {
+            Self::Keep(_, _) => true,
+            Self::Hold(_)
+            | Self::Renew(_)
+            | Self::Working
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _) => false,
+        }
+    }
+}
