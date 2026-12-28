@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The supervisor of an attempt on a machine, which is the built program under another name: what it ends whatever the attempt's program does, what the launcher believes of the files that it leaves, and that its name is no command.
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Error, Read as _, Write as _};
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{OpenOptionsExt as _, symlink};
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
 use std::time::Duration;
 
 use nix::fcntl::{FcntlArg, OFlag, fcntl};
+use nix::sys::signal::{Signal, killpg};
 use nix::sys::stat::Mode;
-use nix::unistd::mkfifo;
+use nix::unistd::{Pid, mkfifo};
 use runner::suite::{PoolUnderTest as _, attempt, claim};
 use runner::{Ending, Launcher as _, MachineLauncher, Process, Program, Standing, Waits};
 use wire::flow::ReturnedLoss;
@@ -58,6 +61,73 @@ fn a_program_that_replaces_its_output_does_not_outlive_its_removal() {
     assert_eq!(removal, Ok(()));
     // The supervisor holds the first output still as it exits, a moment after its last sign.
     pool.gone(attempt(1));
+}
+
+/// A program that keeps the words full does not hold its supervisor once it ended.
+///
+/// Scenario: the programs of four attempts each leave a process that writes to the attempt's words without an end, and exit with 0; the test waits for ten seconds at most until nothing of the four runs, which takes far less on a machine at work.
+///
+/// Expected behavior:
+/// - nothing of the four runs within that time;
+/// - each program is said to have exited with 0.
+#[test]
+fn a_program_that_fills_the_words_does_not_hold_its_supervisor() {
+    let four = [1, 2, 3, 4].map(attempt);
+    let pool = OnThisMachine::staying("fills");
+    let launcher = pool.starting(Program {
+        path: "/bin/sh".into(),
+        arguments: vec![
+            "-c".into(),
+            "echo $$ >leader; cat /dev/zero >../words & sleep 0.2; exit 0".into(),
+        ],
+        environment: vec![("PATH".into(), "/usr/bin:/bin".into())],
+    });
+    for attempt in four {
+        launcher.start(&claim(attempt)).unwrap();
+    }
+    let outputs = four.map(|attempt| File::open(pool.folder(attempt).join("out")).unwrap());
+    let (tell, told) = mpsc::channel();
+    thread::spawn(move || {
+        for out in outputs {
+            out.lock_shared().unwrap();
+        }
+        let _ = tell.send(());
+    });
+
+    let gone = told.recv_timeout(Duration::from_secs(10));
+
+    if gone.is_err() {
+        for attempt in four {
+            free(&pool.folder(attempt));
+        }
+        let _ = told.recv_timeout(Duration::from_secs(10));
+    }
+    assert_eq!(gone, Ok(()), "the four end in time");
+    for attempt in four {
+        let process = launcher.process(attempt);
+        assert_eq!(process, Ok(Some(Process::Ended(Ending::Exited(0)))));
+    }
+}
+
+/// Frees the supervisor of the attempt whose folder is `folder` from words that are full, so that a test which finds it held leaves nothing running.
+fn free(folder: &Path) {
+    let words = OpenOptions::new()
+        .read(true)
+        .custom_flags(OFlag::O_NONBLOCK.bits())
+        .open(folder.join("words"));
+    let leader = fs::read_to_string(folder.join("work/leader")).unwrap();
+    // The number is the group's own while a supervisor that is held did not collect its leader; one that was not held has ended it.
+    if File::open(folder.join("out")).unwrap().try_lock().is_err() {
+        let _ = killpg(
+            Pid::from_raw(leader.trim().parse().unwrap()),
+            Signal::SIGKILL,
+        );
+    }
+    let mut some = vec![0; 1 << 17];
+    while words
+        .as_ref()
+        .is_ok_and(|mut words| words.read(&mut some).is_ok_and(|read| read > 0))
+    {}
 }
 
 /// An attempt whose words are gone is one that began, and is not started again.

@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use nix::errno::Errno;
+use nix::fcntl::{FcntlArg, OFlag, fcntl};
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
 use nix::sys::signal::{SigSet, Signal, killpg};
 use nix::unistd::{Pid, chdir, fchdir, setsid};
@@ -156,7 +157,8 @@ fn see_out(started: Started) {
             await_end(group);
         }
         over.store(true, Ordering::Release);
-        // What reads the words sees at the next line, whatever that says, that it is over: so it signals nothing once the program is collected.
+        // What reads the words sees at the next line, whatever that says, that it is over: so it signals nothing once the program is collected. This write is to wake it, and waits for nothing: where something of the group keeps the words full, there is a line to read already, and a write that waited could wait for ever, since nobody reads once that line is read.
+        let _ = fcntl(&words, FcntlArg::F_SETFL(OFlag::O_NONBLOCK));
         let _ = (&words).write_all(b"\n");
     });
     end(group);
