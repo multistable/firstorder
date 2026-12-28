@@ -153,7 +153,7 @@ pub fn found(
 /// Returns the server of `url`, the value of [`URL_VARIABLE`], called with `token`, that of [`TOKEN_VARIABLE`]; a token that only the credentials file holds never goes with that address, and no call goes with none, so a `url` with no `token` is refused.
 fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
     let fix = format!(
-        "Set `{TOKEN_VARIABLE}` to a token of the server's, on one line, as the one that `up` writes to the credentials file."
+        "Set `{TOKEN_VARIABLE}` to a token of the server's, on one line, as the one that `up` writes to the credentials file of whoever runs it, or the one that was written to a file for an organisation's first admin as the organisation was made."
     );
     let token = match token.filter(|token| !token.is_empty()) {
         Some(token) => token.into_string().map_err(|_| {
@@ -169,7 +169,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
                 "`{URL_VARIABLE}` is set and `{TOKEN_VARIABLE}` is not, and no call goes without a token."
             ),
             &format!(
-                "Set `{TOKEN_VARIABLE}` to a token of the server's, or unset `{URL_VARIABLE}`, and both are read from the credentials file, which `up` writes."
+                "Set `{TOKEN_VARIABLE}` to a token of the server's, as the one that was written to a file for an organisation's first admin as the organisation was made, or unset `{URL_VARIABLE}`, and both are read from the credentials file, which `up` writes for whoever runs it."
             ),
         )),
     };
