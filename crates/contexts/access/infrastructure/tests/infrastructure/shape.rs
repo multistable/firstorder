@@ -15,7 +15,7 @@ use sqlx::AssertSqlSafe;
 use crate::apart::id;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 10] = [
+const GRANTED: [(&str, &str, &str); 12] = [
     // `actor`, as the first token keeps its person's actor.
     (TestDatabase::ROLES.callers, "actors", "INSERT"),
     // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
@@ -38,6 +38,10 @@ const GRANTED: [(&str, &str, &str); 10] = [
     (TestDatabase::ROLES.platform, "actors", "INSERT"),
     // `platform`, which reads it back; and `actors`, as the platform reads the policy in force.
     (TestDatabase::ROLES.platform, "actors", "SELECT"),
+    // `live_grants`, as the platform reads who holds `admin` at the organisation.
+    (TestDatabase::ROLES.platform, "grants", "SELECT"),
+    // `live_grants`, which reads whether a grant is revoked.
+    (TestDatabase::ROLES.platform, "revocations", "SELECT"),
 ];
 
 /// The store runs as the database role that a test makes it as, and as the callers' where the test names none.
