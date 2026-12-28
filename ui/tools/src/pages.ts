@@ -9,9 +9,9 @@
 // a reader changes the source and not the page.
 import { relative } from "node:path/posix";
 
-import { CssSyntaxError, parse, type Rule } from "postcss";
-import selectorParser from "postcss-selector-parser";
+import { CssSyntaxError, parse } from "postcss";
 
+import { classesOf } from "./boards.ts";
 import { measure, type Pair } from "./contrast.ts";
 import type { Leaf } from "./leaves.ts";
 import { parts } from "./sheet.ts";
@@ -132,20 +132,6 @@ export function tokensPage(table: Table, pairs: readonly Pair[]): string {
   ].join("\n\n");
 }
 
-/**
- * Returns the class names that a rule's selector names, as the selector parser reads them: whole
- * and unescaped. A selector that it cannot read throws the CSS parser's error, at the rule's line.
- */
-function classesOf(rule: Rule): string[] {
-  const names: string[] = [];
-  selectorParser((selectors) => {
-    selectors.walkClasses((node) => {
-      names.push(node.value);
-    });
-  }).processSync(rule);
-  return names;
-}
-
 /** A kit's headings, each with its classes; or the line of its file not read, and why. */
 export type KitHeadings =
   | { readonly kind: "taken"; readonly headings: [string, string[]][] }
@@ -176,7 +162,7 @@ export function kitHeadings(kit: string, file: string): KitHeadings {
         found.push([node.text.replaceAll(/\s*\n\s*/gu, " "), []]);
       }
       if (node.type === "rule") {
-        for (const name of classesOf(node)) {
+        for (const { name } of classesOf(node)) {
           if ((name.startsWith("k-") || name.startsWith("is-")) && !named.has(name)) {
             named.add(name);
             found.at(-1)?.[1].push(name);

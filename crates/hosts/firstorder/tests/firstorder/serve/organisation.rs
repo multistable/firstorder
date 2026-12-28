@@ -12,7 +12,8 @@ use pg::TestDatabase;
 use wire::board::ActorId;
 use wire::policy;
 
-use super::{LOOPBACK, VARIABLE, asked, fresh, local, on, serve, started, stopped};
+use super::{LOCAL, LOOPBACK, VARIABLE, asked, fresh, local, on, serve, started, stopped};
+use crate::organisations::log;
 use crate::policy::folder;
 
 /// Returns the actor's id numbered `n`, which no run draws.
@@ -66,14 +67,15 @@ pub(crate) fn served_from(test: &TestDatabase, policy: &Path) -> (u16, Option<i3
     (ready, exit)
 }
 
-/// `serve` started twice on one database makes the organisation that it makes as it starts once: the first start makes it, with the policy's owner named first in it, and the second finds it kept, and serves.
+/// `serve` started twice on one database makes the organisation that it makes as it starts once: the first start makes it, with the policy's owner named first in it, and the second finds it kept, and serves. Neither writes a line of its log, or gives its first owner a grant.
 ///
-/// Scenario: the program serves a made-up policy whose owner is `grace@example.com` on an empty test database, and is stopped once ready; access's act is then asked to make the organisation `local`; the program serves again, and the act is asked again.
+/// Scenario: the program serves a made-up policy whose owner is `grace@example.com` on an empty test database, and is stopped once ready; access's act is then asked to make the organisation `local`; the program serves again, and the act is asked again; last, the log of `local` and the grants of Grace's actor are read.
 ///
 /// Expected behavior:
 /// - both runs are ready and exit 0;
 /// - after each, the act finds `local` kept, and writes nothing;
-/// - access keeps an actor for Grace's address that the act did not give.
+/// - access keeps an actor for Grace's address that the act did not give, and no grant of that actor's;
+/// - the log of `local` holds no line.
 #[tokio::test]
 async fn serve_started_twice_makes_the_one_organisation_once() {
     let test = fresh().await;
@@ -85,12 +87,17 @@ async fn serve_started_twice_makes_the_one_organisation_once() {
     let store = access_infrastructure::PostgresStore::new(local(&test));
     let grace = Email::read(&policy::Email::from_str("grace@example.com").unwrap());
     let actors = store.actors(slice::from_ref(&grace)).await.unwrap();
+    let kept = actors[&grace];
+    let unit = local(&test).begin().await.unwrap();
+    let (_, grants) = store.grants(unit, kept).await.unwrap();
+    let lines = log(&test, &LOCAL.parse().unwrap()).await;
     test.remove().await.unwrap();
 
     assert_eq!([first, second], [(200, Some(0)); 2]);
     assert_eq!([after_first, after_second], [Made::Kept; 2]);
-    let kept = actors.get(&grace).copied();
-    assert!(kept.is_some_and(|kept| kept != actor(99)), "{actors:?}");
+    assert_ne!(kept, actor(99));
+    assert!(grants.is_empty(), "{grants:?}");
+    assert!(lines.is_empty(), "{lines:?}");
 }
 
 /// `serve` on a policy that names no owner makes no organisation, since one is made with the person named first in it, and serves.
