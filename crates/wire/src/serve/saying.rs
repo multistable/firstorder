@@ -14,7 +14,7 @@ use crate::policy::Email;
 pub enum Saying {
     /// It listens at `address` and serves there, from this line until it answers.
     Listening {
-        /// The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`, or none, as `up` is.
+        /// The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`; and, of `up`, which is given none, the port that the credentials file holds for its database, or one that the system chose where the file holds none or that one cannot be had.
         address: String,
         /// The organisation that `up` made, or found there with this person as its admin. Absent from `serve`'s line, which names none.
         #[serde(skip_serializing_if = "Option::is_none")]
