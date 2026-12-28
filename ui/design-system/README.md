@@ -36,14 +36,15 @@ What firstorder's screens are drawn to: kinegraph's design system at bf926c90, a
 - `words/`: the leaf of what a screen says.
 - `page/`: the page's stylesheet, `firstorder.css`, the canvas's but with the faces by their files of `fonts/`, and `parts.json`, the kit's classes by heading; `pnpm --dir ui run gen` writes both.
 - `canvas/kit/`: the canvas's design tokens and stylesheet, which `pnpm --dir ui run gen` writes. `firstorder.css` is written from five sources, `tokens.json`, `components/kit.css`, `components/additions.css`, the faces in `fonts/` and their licences; it is the one stylesheet that a board links, and stands alone.
-- `canvases/`: `drawing.md`, the leaf of how a board is drawn; `departures.md`, where kinegraph's kit departs from the design rules; and `canvases/additions/`, the boards of the additions, which `pnpm --dir ui run draw` writes, and the signed-off sheet that they link, `ds/firstorder/firstorder.css`, which no program writes.
+- `canvases/`: `drawing.md`, the leaf of how a board is drawn; `departures.md`, where kinegraph's kit departs from the design rules; and `canvases/additions/`, the boards of the additions, which `pnpm --dir ui run draw` writes, and the signed-off sheet that they link, `ds/firstorder/firstorder.css`, which no program writes: whoever changes the sheet copies it there by hand, before it is signed off.
 - `design-rules.md`: every design rule by its ID, written from the leaves.
 
 ## How a change is made
 
 1. Change a source: `tokens.json`, `contrast.json`, `kit.css`, `additions.css`, a leaf, or a board's source under `ui/tools/src/draw/`.
-2. Run `pnpm --dir ui run gen`, then `pnpm --dir ui run draw`; commit what they write. A board's height is read from `ui/tools/src/draw/heights.json`: where a change moves one, it is measured again in a browser, and `draw` runs again.
-3. Where the sheet changes, have it signed off, then copy `canvas/kit/firstorder.css` over `canvases/additions/ds/firstorder/firstorder.css` by hand, in the change that the sign-off is of: no program writes that copy, and a test refuses a sheet that is not the signed-off one.
+2. Run `pnpm --dir ui run gen`, then `pnpm --dir ui run draw`; commit what they write. A board's height is read from `ui/tools/src/draw/heights.json`: where a change of a board's source moves one, it is measured again in a browser, and `draw` runs again.
+3. Where `gen` wrote the sheet again, the boards still link the old one, since no program writes theirs. So, in the same change, copy `canvas/kit/firstorder.css` over `canvases/additions/ds/firstorder/firstorder.css` by hand; then measure again in a browser each board whose height the new sheet moves, and write it in `heights.json`; then run `draw` again.
 4. Run `cargo xtask verify --member ui`: the generated files, the boards, the tests of `ui/tools/`, the types, and the rules of ast-grep.
+5. Where the sheet changed, the maintainer then signs the change off, from the boards as they are now drawn, and only then does it land. A test refuses a generated sheet that was not copied. A reader holds the rest, and nothing else does: that the copy was signed off, and that the boards were measured after it.
 
 A leaf opens with a line `---`, then `covers:` and a line `  - <path>` for each path of the code that it covers, or `covers: []`, then a line `---`. Each design rule is `### DS-<AREA>-NNN <title>`, the design rule, a `**Why:**` line and a `**Held by:**` line, which names a test as `the test "<title>" in` and its file, a rule of ast-grep as ``the lint `<word>` ``, or says "a reader"; every `###` heading of a leaf is a design rule's. A design rule's heading and its `**Held by:**` line hold no `](`. A leaf holds 80 lines.
