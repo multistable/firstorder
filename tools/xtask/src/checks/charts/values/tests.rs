@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The objects of a schema that take keys they do not name; and the chart's schema, held to the program's published contract where it restates one of its patterns.
+//! The objects of a schema that take keys they do not name; each chart's schema, held to the program's published contracts where it restates one of their patterns; and, in `shared`, what both charts have, held to be one text.
 
 use serde_json::{Value, json};
 
 use super::{Opening, opened};
+
+mod shared;
 
 /// Returns the pointer of each open object, in order.
 fn pointers(open: Vec<(String, Opening)>) -> Vec<String> {
@@ -314,26 +316,60 @@ fn a_definition_is_judged_on_its_own_where_a_reference_that_is_not_followed_may_
     );
 }
 
-/// The chart takes an organisation's id by the pattern that the program publishes for it, since `migrate` makes each organisation that the chart lists.
+/// Each chart takes an organisation's id by the pattern that the program publishes for it: `migrate` makes each organisation that the chart `firstorder` lists, and the chart `firstorder-pool` names the one whose pool it is.
 ///
-/// Scenario: the published contract of an organisation's id, and the chart's schema of values, which the firstorder chart holds; each read as the repository keeps it.
+/// Scenario: the published contract of an organisation's id, and the schema of values of each of the two charts; each read as the repository keeps it.
 ///
 /// Expected behavior:
-/// - each states a pattern, and the two are the same, character for character.
+/// - the contract states a pattern, and each chart's is the same, character for character.
 #[test]
 fn the_chart_takes_an_organisation_s_id_by_its_published_pattern() {
     let contract: Value = serde_json::from_str(include_str!(
         "../../../../../../contracts/organisation-id.json"
     ))
     .unwrap();
-    let schema: Value = serde_json::from_str(include_str!(
+    let cell: Value = serde_json::from_str(include_str!(
         "../../../../../../charts/firstorder/values.schema.json"
+    ))
+    .unwrap();
+    let pool: Value = serde_json::from_str(include_str!(
+        "../../../../../../charts/firstorder-pool/values.schema.json"
     ))
     .unwrap();
 
     let published = contract.pointer("/pattern").and_then(Value::as_str);
-    let taken = schema
+    let listed = cell
         .pointer("/definitions/organisation/properties/id/pattern")
+        .and_then(Value::as_str);
+    let named = pool
+        .pointer("/properties/organisation/pattern")
+        .and_then(Value::as_str);
+
+    assert!(published.is_some(), "the contract states no pattern");
+    assert_eq!(listed, published, "firstorder");
+    assert_eq!(named, published, "firstorder-pool");
+}
+
+/// The pool's chart takes the pool's id by the pattern that the program publishes for it in a work order, since each order that the pool's runner takes names that pool.
+///
+/// Scenario: the published contract of a work order, whose definition `Id` is the shape of its `pool`, and the schema of values of the chart `firstorder-pool`; each read as the repository keeps it.
+///
+/// Expected behavior:
+/// - the definition states a pattern, and the chart's is the same, character for character.
+#[test]
+fn the_pool_s_chart_takes_a_pool_s_id_by_its_published_pattern() {
+    let contract: Value =
+        serde_json::from_str(include_str!("../../../../../../contracts/work-order.json")).unwrap();
+    let schema: Value = serde_json::from_str(include_str!(
+        "../../../../../../charts/firstorder-pool/values.schema.json"
+    ))
+    .unwrap();
+
+    let published = contract
+        .pointer("/$defs/Id/pattern")
+        .and_then(Value::as_str);
+    let taken = schema
+        .pointer("/properties/pool/pattern")
         .and_then(Value::as_str);
 
     assert!(published.is_some(), "the contract states no pattern");
