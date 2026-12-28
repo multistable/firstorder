@@ -28,7 +28,7 @@ fn planned(name: &str, file: &str, base: Option<&str>) -> String {
     planned_by(name, |tree| tree.write(file, "b\n"), base)
 }
 
-/// A pull request owes the tests of the members that it changes, and of those that read what it changes of what they publish; the tests of a member that holds crates are those of the crates that it reaches, and a path of no member owes no member's tests. A manifest, a lock or the policy of the dependencies owes the advisories too, wherever it stands.
+/// A pull request owes the tests of the members that it changes, and of those that read what it changes of what they publish; the tests of a member that holds crates are those of the crates that it reaches, and a path of no member owes no member's tests. A file named as Cargo's manifest, its lock, the policy or pnpm's lock owes the advisories too, wherever it stands.
 ///
 /// Scenario: a pull request changes a file of `docs`; one a file of what `docs` publishes; others a file of `crates` named as the manifest, the lock or the policy of the dependencies; others pnpm's lock in `.perch`, in `typescript/firstorder` and in `ui`, folders of no member here; one a file of `notes`; one a file of `style`, whose checks run no test; one a file of `docsx`, a folder that only begins as `docs` does; one a file at the root; one a file of the crate `k`; one a file of `lib` that no crate holds; one moves a file from `crates` to `docs`.
 ///
