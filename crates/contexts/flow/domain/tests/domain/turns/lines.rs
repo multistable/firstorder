@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 39, the table of a turn's lines: which line (of the log) each thing that happens to a card's turn writes, what the line carries, and that a run which folds it is as what happened left it.
+//! Law 42, the table of a turn's lines: which line (of the log) each thing that happens to a card's turn writes, what the line carries, and that a run which folds it is as what happened left it.
 
 use firstorder_flow_domain::{
     Afterwards, Attempt, Begin, Ended, GoneLine, Phase, Running, StopLine, Turn, claim_line,
