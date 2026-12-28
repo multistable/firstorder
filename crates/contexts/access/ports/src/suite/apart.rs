@@ -90,12 +90,13 @@ async fn asked_of_each<S: Store, B: Future<Output = S::Unit>>(
 
 /// An organisation's grants are not found under another's, and its revocations revoke none of another's: one grant's id, to one actor's id, is a grant of its own in each organisation.
 ///
-/// Scenario: the actor 1 is a member of `acme` and of `beta`; in `acme`, the grant 1 of `engineer` to that member is kept; `beta`'s store reads the grant 1 and the member's grants, then keeps a grant 1 of its own, of `viewer`; `acme`'s grant 1 is revoked; each store reads its grant 1 and its member's grants.
+/// Scenario: the actor 1 is a member of `acme` and of `beta`; in `acme`, the grant 1 of `engineer` to that member is kept; `beta`'s store reads the grant 1 and the member's grants, then keeps a grant 1 of its own, of `viewer`; `acme`'s grant 1 is revoked; each store reads its grant 1 and its member's grants; and beside each of the three readings, every live grant of that store's organisation is read outside any unit.
 ///
 /// Expected behavior:
 /// - `beta` keeps no grant 1 at first, and its member has none;
 /// - `acme`'s grant 1 is then revoked, and its member has none;
-/// - `beta`'s is live, of `viewer`, and its member's one grant.
+/// - `beta`'s is live, of `viewer`, and its member's one grant;
+/// - every live grant is, each time, that member's.
 ///
 /// # Panics
 ///
@@ -111,6 +112,7 @@ pub async fn an_organisations_grants_are_not_found_under_another<S: Stores>(stor
     given(stores, 0, slice::from_ref(&engineer), member).await;
 
     let before = grants_in(stores, &beta).await;
+    let all_before = sure(theirs.live_grants().await, "live_grants");
     let unit = stores.begin_in(beta.clone(), at(1, 0)).await;
     let unit = sure(theirs.lock_grants(unit).await, "lock_grants");
     let unit = granted(&theirs, unit, slice::from_ref(&viewer), member).await;
@@ -121,7 +123,11 @@ pub async fn an_organisations_grants_are_not_found_under_another<S: Stores>(stor
     stores.finish(unit).await;
     let in_acme = grants_in(stores, &acme).await;
     let in_beta = grants_in(stores, &beta).await;
+    let all_in_acme = sure(ours.live_grants().await, "live_grants");
+    let all_in_beta = sure(theirs.live_grants().await, "live_grants");
 
+    assert_eq!([&all_before, &all_in_acme], [&before.1, &in_acme.1]);
+    assert_eq!(all_in_beta, in_beta.1);
     assert_eq!(before, (FoundGrant::NotKept, vec![]));
     assert_eq!(in_acme, (FoundGrant::Revoked(engineer), vec![]));
     assert_eq!(in_beta, (FoundGrant::Live(viewer.clone()), vec![viewer]));

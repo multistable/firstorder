@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve` says, whose contract keeps a case that it does not know.
+//! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve` or `up` says, whose contract keeps a case that it does not know.
 
 use firstorder_wire::board::Role;
 use firstorder_wire::{Code, Sample, Saying, generated};
@@ -19,6 +19,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/policy-check.json", &["Envelope"]),
     ("contracts/receipt.json", &["Receipt"]),
     ("contracts/serve.json", &["Envelope"]),
+    ("contracts/up.json", &["Envelope"]),
     ("contracts/card-view.json", &["Envelope"]),
     ("contracts/committed.json", &["Envelope"]),
     ("contracts/doctor-replay.json", &["Envelope"]),
@@ -80,7 +81,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 4 such sets of its own, a command's effect among them, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 20, a grant's place written as a word among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, a committed command's answer, `doctor --replay`, `migrate`, `org create` and `org list` none, the card view's answer 15, `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; an organisation's settings 2: their manager, and the source of a default; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; and the API none, which refers to each shape in the contract that publishes it.
+/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 4 such sets of its own, a command's effect among them, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 20, a grant's place written as a word among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, `up`, a committed command's answer, `doctor --replay`, `migrate`, `org create` and `org list` none, the card view's answer 15, `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; an organisation's settings 2: their manager, and the source of a default; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; and the API none, which refers to each shape in the contract that publishes it.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -137,6 +138,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/receipt.json", 0),
             ("contracts/serve.json", 0),
             ("contracts/serve-sayings.json", 1),
+            ("contracts/up.json", 0),
             ("contracts/card-view.json", 15),
             ("contracts/committed.json", 0),
             ("contracts/doctor-replay.json", 0),
@@ -241,24 +243,35 @@ fn a_roles_name_is_its_written_word_and_reads_back() {
     assert_eq!(refused.code(), Code::Usage);
 }
 
-/// A line that `serve` says is sorted by what it says, and its contract keeps a case that it does not know.
+/// A line that `serve` or `up` says is sorted by what it says, and its contract keeps a case that it does not know.
 ///
-/// Scenario: the sample line is written; the contract is then given it, a line of a case that no program says yet, and a line that says nothing under `said`.
+/// Scenario: the sample lines of `serve` and of `up` that each listens are written; the contract is then given them, a line of a case that no program says yet, and a line that says nothing under `said`.
 ///
 /// Expected behavior:
-/// - the sample is written `{"said":"listening","address":"127.0.0.1:54321"}`, which the contract admits, and its fields are those of the definition named for its case;
+/// - `serve`'s is written `{"said":"listening","address":"127.0.0.1:54321"}`, and `up`'s with the organisation `local` and the person `ada@localhost` after them, and the contract admits both;
+/// - the definition named for the case asks for the address alone, so that `serve`'s line is whole;
 /// - the contract admits the line of a case that it does not know, and refuses the line that says nothing under `said`.
 #[test]
 fn a_line_that_serve_says_is_sorted_by_what_it_says() {
     let root = schema(SERVE_SAYINGS);
 
-    let written = serde_json::to_value(&Saying::samples()[0]).unwrap();
+    let lines = serde_json::to_value(&Saying::samples()[..2]).unwrap();
 
     assert_eq!(
-        written,
-        json!({"said": "listening", "address": "127.0.0.1:54321"})
+        lines,
+        json!([
+            {"said": "listening", "address": "127.0.0.1:54321"},
+            {
+                "said": "listening",
+                "address": "127.0.0.1:54321",
+                "organisation": "local",
+                "person": "ada@localhost",
+            },
+        ])
     );
-    assert!(admits(&root, &written));
+    for line in lines.as_array().unwrap() {
+        assert!(admits(&root, line), "{line}");
+    }
     assert!(admits(
         &definition(&root, "Saying.listening"),
         &json!({"address": "127.0.0.1:54321"})

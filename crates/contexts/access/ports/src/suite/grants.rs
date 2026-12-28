@@ -88,6 +88,34 @@ pub async fn a_grant_is_kept_and_read_until_it_is_revoked<S: Stores>(stores: &S)
     assert_eq!(other, [theirs]);
 }
 
+/// The live grants are every member's that are kept and not revoked, each as it was given, in the order that they were given in, then of their ids.
+///
+/// Scenario: Grace and Ada are members; a unit at 0 s keeps the grant 3, `engineer` at the board `factory`, to Grace; a unit at 1 s keeps the grants 2, `admin` at the organisation, to Ada, and 1, `viewer` at the board `ops`, to Grace; the live grants are read; a unit at 2 s revokes the grant 1; they are read again.
+///
+/// Expected behavior:
+/// - they are first 3, 1 and 2, each as it was given, then 3 and 2.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn the_live_grants_are_every_members_that_are_not_revoked<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let (grace, ada) = (actor(1), actor(2));
+    members(stores, &organisation(ORGANISATION), &[grace, ada]).await;
+    let first = at_board(3, grace, "engineer");
+    let admin = organisation_wide(2, ada, "admin");
+    let viewer = at_the_board("ops", 1, grace, "viewer");
+    given(stores, 0, slice::from_ref(&first), ada).await;
+    given(stores, 1, &[admin.clone(), viewer.clone()], ada).await;
+
+    let before = sure(store.live_grants().await, "live_grants");
+    revoked(stores, 2, 1, ada).await;
+    let after = sure(store.live_grants().await, "live_grants");
+
+    assert_eq!(before, [first.clone(), viewer, admin.clone()]);
+    assert_eq!(after, [first, admin]);
+}
+
 /// A revoked grant is kept, and read by its id as revoked, as it was given; it is revoked once, and a grant that is not kept is not revoked, before or after.
 ///
 /// Scenario: Grace and Ada are members, and the grant 1 to Grace is kept at 0 s; the grants 1 and 2 are read; a unit at 1 s revokes the grant 1; a unit at 2 s revokes it again; another revokes the grant 2, which no unit kept; the grant 1 is read; the grant 2 is then kept to Grace at 3 s, and read.

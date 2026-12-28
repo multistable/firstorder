@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's port, of one organisation: its actors, its tokens and its grants, written in a unit of the board's store, where the grants are read too, and a token read by its hash, and actors by their addresses, outside one; the organisation and its members, made in a unit bound to none; and what the store is given to make an organisation.
+//! The store's port, of one organisation: its actors, its tokens and its grants, written in a unit of the board's store, where the grants are read too, and a token read by its hash, actors by their addresses, and every member's live grants, outside one; the organisation and its members, made in a unit bound to none; and what the store is given to make an organisation.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -20,7 +20,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, but [`Store::organisation`]'s, is [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], before anything else is asked of the unit, and writes nothing.
 ///
-/// [`Store::token`] and [`Store::actors`], which need no unit, each take a connection of their own, in the store's organisation.
+/// [`Store::token`], [`Store::actors`] and [`Store::live_grants`], which need no unit, each take a connection of their own, in the store's organisation.
 pub trait Store: Send + Sync {
     /// A unit of the store: the board's store's own, or one that its caller began bound to no organisation, in which the organisation is made. Dropped before it is finished, it writes nothing.
     type Unit: Send;
@@ -175,6 +175,13 @@ pub trait Store: Send + Sync {
         &self,
         addresses: &[Email],
     ) -> impl Future<Output = Result<BTreeMap<Email, ActorId>, Failure>> + Send;
+
+    /// Returns every member's grants that are not revoked, outside any unit, in the store's organisation, each as its line gave it, in the order of [`Store::grants`]. It reads only what a unit kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where a row does not read, whichever member's it is; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn live_grants(&self) -> impl Future<Output = Result<Vec<GrantGiven>, Failure>> + Send;
 }
 
 /// What a store keeps of a token, as [`Store::token`] reads it.

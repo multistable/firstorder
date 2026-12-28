@@ -53,6 +53,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 | A test names no file system, network, process or environment, but for those of a host and of an `infrastructure` crate; those of `utils/pg` reach the server that `verify` starts, through its own helper, or a stand-in of its own | TEST-002 |
 | A test reads no clock and never sleeps | `disallowed_methods` |
 | A test runs for less than 4 seconds | TEST-027 |
+| A test whose claim sets how much it does may have a longer limit, by its name and with the reason | review |
 | A test is seen to fail before it is trusted | review |
 
 [`planted-faults.md`](references/planted-faults.md):

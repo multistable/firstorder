@@ -432,6 +432,13 @@ impl Store for PostgresStore {
         }
         Ok(kept)
     }
+
+    async fn live_grants(&self) -> Result<Vec<GrantGiven>, Failure> {
+        let mut reading = self.database.begin().await.map_err(read)?;
+        let live = grants::live(&mut reading, self.database.key().as_str()).await?;
+        reading.finish().await.map_err(read)?;
+        Ok(live)
+    }
 }
 
 /// An actor's row, as the store reads it: a person, who has an address, or the platform, which has none.

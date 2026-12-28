@@ -28,6 +28,37 @@ impl<'a> DatabaseRoles<'a> {
     }
 }
 
+/// Makes the role that the transaction's setting `firstorder.made` names, where the server holds none: one that may not log in, and that is given no password and no right. A maker that comes second waits for the first's transaction to end, and then finds the role a duplicate, which is no fault.
+const MADE: &str = "DO $$ DECLARE
+    made text := current_setting('firstorder.made');
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = made) THEN
+        EXECUTE format('CREATE ROLE %I NOLOGIN', made);
+    END IF;
+EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+END $$";
+
+/// Makes each of the two roles of `roles` that the server of `database` does not hold, the callers' first, both in one transaction, so that a run of migrations can be told them: each may not log in, and has no password and no right, but what the migrations then grant it. A role that the server holds already is left as it is, with its rights, and asks no right of the role that `database` logs in as. Two makers at once both end well, since the second waits for the first's transaction, as long as its connection waits for a lock.
+///
+/// # Errors
+///
+/// [`Failure::Reported`] with Postgres's code `42501` where a role is missing and the role that `database` logs in as may make none; [`Failure::Busy`] where another maker held a role past the connection's wait; and the [`Failure`] of Postgres otherwise. Neither role is made then, but that a connection lost as the transaction is being kept, [`Failure::Lost`], leaves it unknown whether the two were.
+pub async fn made_roles(database: &Database, roles: DatabaseRoles<'_>) -> Result<(), Failure> {
+    let mut transaction = database.begin().await?;
+    for (_, name) in roles.told() {
+        sqlx::query("SELECT set_config('firstorder.made', $1, true)")
+            .bind(name)
+            .execute(transaction.connection())
+            .await
+            .map_err(|error| Failure::of(&error))?;
+        sqlx::raw_sql(MADE)
+            .execute(transaction.connection())
+            .await
+            .map_err(|error| Failure::of(&error))?;
+    }
+    transaction.finish().await
+}
+
 /// The table of a manifest under which a crate declares the keys that its migrations are told.
 const DECLARED: &str = "[package.metadata.migrations]";
 
@@ -127,7 +158,7 @@ impl From<Unmigrated> for Reading {
     }
 }
 
-/// Runs each of `migrations` that `database` has not run, in one transaction, and keeps them together with their history, in the table `history`. The transaction is told the roles of `told`, each a key of the caller's and a role's name, as the setting `firstorder.` and the key, for itself alone, so that a migration reads a name with Postgres's `current_setting` and writes its policies and its grants for that role with `format('%I', …)`. No migration makes a role: the roles, the database and the right to connect to it are the administrator's.
+/// Runs each of `migrations` that `database` has not run, in one transaction, and keeps them together with their history, in the table `history`. The transaction is told the roles of `told`, each a key of the caller's and a role's name, as the setting `firstorder.` and the key, for itself alone, so that a migration reads a name with Postgres's `current_setting` and writes its policies and its grants for that role with `format('%I', …)`. No migration makes a role: the roles, the database and the right to connect to it are the administrator's, or [`made_roles`] makes the two roles first.
 ///
 /// Two runs at once take turns: each first takes a lock of the transaction's own, named by `history`, which it holds until the transaction ends, whether it ends well or not. The second then finds the first's history, and runs nothing again.
 ///

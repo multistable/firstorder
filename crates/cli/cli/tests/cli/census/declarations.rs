@@ -4,19 +4,19 @@
 use std::cell::Cell;
 
 use client::{Call, Filed, Response, Stop, Transport, found};
-use firstorder_cli::{COMMANDS, Command, DevRead, Program, Refused, Serve, Serving};
+use firstorder_cli::{COMMANDS, Command, DevRead, Program, Refused, Serve, Serving, Start};
 use serde_json::{Value, json};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
-use wire::{Code, Effect, Saying, Served};
+use wire::{Code, Effect, Saying, Served, Up};
 
 use firstorder_cli::testing::{answered_json, program, shell_words};
 
 use super::command_of;
 
-/// The parts of the program that reach outside its own, the forge that `dev read` asks and the server, whose engine acts on the forge, standing in for both: each notes that a command reached it, and refuses it with `bug`.
+/// The parts of the program that reach outside its own, the forge that `dev read` asks and the server, of `serve` and of `up`, whose engine acts on the forge, standing in for each: each notes that a command reached it, and refuses it with `bug`.
 #[derive(Default)]
 struct Outside {
-    /// Whether a command has reached either part.
+    /// Whether a command has reached any of them.
     reached: Cell<bool>,
 }
 
@@ -48,6 +48,12 @@ impl Serve for Outside {
     }
 }
 
+impl Start for Outside {
+    fn up(&self, _: &str, _: &mut dyn FnMut(&Saying) -> bool) -> Result<Up, Box<Refused>> {
+        Err(self.reached())
+    }
+}
+
 /// The server as the program finds it where nothing names one, no variable set and no credentials file: each call is refused `not_signed_in`, with the client's own fix.
 struct Unnamed;
 
@@ -63,6 +69,7 @@ fn answered(line: &str, outside: &Outside) -> Value {
         transport: &Unnamed,
         dev_read: outside,
         serve: outside,
+        up: outside,
         ..program()
     };
     let words = shell_words(line).unwrap();
