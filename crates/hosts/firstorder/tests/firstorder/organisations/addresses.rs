@@ -7,7 +7,7 @@ use wire::policy::Email;
 /// The schema of the chart's values, as the repository holds it.
 const CHART: &str = include_str!("../../../../../../charts/firstorder/values.schema.json");
 
-/// The chart, the policy and the command line take the same texts for a first admin's address, so that none of them takes one that another refuses.
+/// The chart, the policy and the command line answer alike of each text of one list, whether it is a person's email address.
 ///
 /// Scenario: a list of texts, each with whether it is an address, is asked of what the chart's schema says of an organisation's `admin`, of the type by which a policy's address is read, and of `org create acme --admin`: five addresses, one in capitals, one with no dot in its place, one with a dot and a plus in its name and one with a letter outside ASCII among them; and texts with no `@`, with two, with nothing before it, with nothing after it, with nothing on either side, with a space before, inside and after, with a tab, with a line's end, and the empty text.
 ///
