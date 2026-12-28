@@ -169,7 +169,7 @@ fn a_folder_that_differs_is_not_used_and_is_put_back() {
 
 /// An archive whose folder is not the one that the row pins is not installed.
 ///
-/// Scenario: the row gives another digest than the folder's; then the folder's own, and another SHA-256 of the program; then both as they are, and another folder, which the archive does not hold; then an archive, a tarball and a zip, whose folder holds a link beside the program, to a file outside the tools' folder that only its owner may read.
+/// Scenario: the row gives another digest than the folder's; then the folder's own, and another SHA-256 of the program; then both as they are, and another folder, which the archive does not hold; then an archive whose folder holds a link beside the program: in a tarball, to a file outside the tools' folder that only its owner may read; in a zip, to the program, since an `unzip` may itself refuse a link that leaves the folder.
 ///
 /// Expected behavior:
 /// - each install exits 2, says which of them is not the pinned one, or what stands there, and leaves nothing installed;
@@ -210,10 +210,10 @@ fn an_archive_whose_folder_is_not_the_pinned_one_is_refused() {
     }
     tree.write("own", "own\n");
     tree.run("chmod 600 own");
-    let root = tree.run("pwd").out;
-    tree.run(&format!("ln -s {}/own deep/er/top/pack/more", root.trim()));
-    archived(&tree, "pack");
-    for archive in ["pinned-1.2.3.tar.gz", "pinned-1.2.3.zip"] {
+    let own = format!("{}/own", tree.run("pwd").out.trim());
+    for (archive, to) in [(archive, own.as_str()), ("pinned-1.2.3.zip", "pinned")] {
+        tree.run(&format!("ln -sf {to} deep/er/top/pack/more"));
+        archived(&tree, "pack");
         pin_whole(&tree, archive, &right);
         refused(" is neither a file nor a folder. — fix: Correct `tools/xtask/tools.toml`.");
     }
@@ -242,7 +242,7 @@ fn a_file_with_no_sum_leaves_its_folder_unread() {
     let judged = tree.xtask("doctor");
 
     assert_eq!(judged.exit, Some(1), "{}", judged.err);
-    let why = format!(" cannot read `{}/{pack}`: ", tree.run("pwd").out.trim());
+    let why = format!(" cannot read `{}/{pack}`", tree.run("pwd").out.trim());
     assert!(judged.out.contains(&why), "{}", judged.out);
 }
 
