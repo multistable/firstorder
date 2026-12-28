@@ -38,9 +38,6 @@ DS-SHAPE-001 takes each space from the 8 px unit, in steps of 4 to 64 px, and ea
 - `.k-meter--person .k-meter-value`: an amber fill edged in 1 px (`line-hair`), where DS-COLOUR-005 asks 2 px. The mark is 4 px wide, and two edges of 2 px would leave no amber between them.
 - `.k-item--leads`: its left edge is `item-person-edge`, near black in both themes, where DS-SHAPE-001 says amber. The part is set aside for the first release, and no board draws it.
 - `[data-size='phone'] .k-row`: 6 px of padding above and below (`calc(var(--space-4) * 1.5)`), where DS-SHAPE-001 asks a step of 4, 8, 12 or more. A phone's row is 64 px high, and 8 px above and below would take a row of two lines past it. The 6 px is what a row that grew by a line keeps above its first line and below its last.
-- `.k-tile-live-part`: two lines of state, the wait with its amber diamond, then the turn's lamp and its live line, where DS-AGENT-001 asks one line of state, and DS-STATE-003 the diamond "and not the lamp", then the agent's note. No board draws it.
-- `.k-comment--summary`: a fill of `surface`, an edge of 2 px (`line-regular`) and padding, where DS-COMMENT-002 asks that a planner's summary stand "on no panel". No board draws it.
-- `.k-preview-list` and `.k-preview-working`: in an act's preview, a list of what it would close, and a piece of that list whose turn runs, where DS-KIT-006, by its letter, asks one sentence, a box for a reason where one is taken, the act and Cancel. No board draws either.
 
 Board 19 sets the parts below aside for the first release, as it does `.k-item--leads`. Their classes stay in the sheet, each in a form that its design rule leaves out, and no board draws one but `.k-force`.
 

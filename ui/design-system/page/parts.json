@@ -125,7 +125,6 @@
         "k-tile",
         "k-tile-key",
         "k-tile-live",
-        "k-tile-live-part",
         "k-tile-foot",
         "k-tile--quiet",
         "k-tile--out",
@@ -232,12 +231,11 @@
       ]
     },
     {
-      "heading": "comment: who, when, its words, held for whom; a planner's summary marked as one",
+      "heading": "comment: who, when, its words, held for whom",
       "classes": [
         "k-comment",
         "k-comment-head",
         "k-comment-reaches",
-        "k-comment--summary",
         "k-comment--held",
         "k-comment-acts",
         "k-comment-box"
@@ -247,9 +245,7 @@
       "heading": "over the page: an act previewed, the overlay or a phone's sheet, an entry of a list, an open chooser",
       "classes": [
         "k-preview",
-        "k-preview-list",
         "k-preview-acts",
-        "k-preview-working",
         "k-sheet",
         "k-sheet-head",
         "k-sheet-grip",

@@ -1075,8 +1075,7 @@
   min-width: 0;
 }
 /* what a piece is doing is cut at two lines by design, since an agent's note has no length: its whole text stays in its
-   title and on the piece's own page, and `data-cut` declares the cut, so that a render tells it from a fault; under a
-   person's wait, the turn's live line has the second line alone */
+   title and on the piece's own page, and `data-cut` declares the cut, so that a render tells it from a fault */
 .k-tile-live [data-cut] {
   display: -webkit-box;
   min-width: 0;
@@ -1086,17 +1085,6 @@
 }
 .k-tile-live [data-cut="1"] {
   -webkit-line-clamp: 1;
-}
-/* a wait on a person beside a running turn: the amber diamond and the wait, then the turn's lamp and its live line */
-.k-tile-live:has(.k-tile-live-part) {
-  flex-wrap: wrap;
-  row-gap: var(--space-4);
-}
-.k-tile-live > .k-tile-live-part {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
 }
 .k-tile-foot {
   display: flex;
@@ -1906,7 +1894,7 @@ h3,
   border-radius: var(--radius-control);
 }
 
-/* comment: who, when, its words, held for whom; a planner's summary marked as one */
+/* comment: who, when, its words, held for whom */
 .k-comment {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1923,12 +1911,6 @@ h3,
 }
 .k-comment-reaches {
   color: var(--ink-muted);
-}
-.k-comment--summary {
-  padding: var(--space-8) var(--space-12);
-  background: var(--surface);
-  border: var(--line-regular) solid var(--frame);
-  border-radius: var(--radius-control);
 }
 .k-comment--held {
   padding: var(--space-8) var(--space-12);
@@ -1959,24 +1941,10 @@ h3,
   border: var(--line-regular) dashed var(--ink);
   border-radius: var(--radius-control);
 }
-.k-preview-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  margin: 0;
-  padding-left: var(--space-16);
-}
 .k-preview-acts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-}
-.k-preview-working {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  margin-left: calc(-1 * var(--space-16));
-  list-style: none;
 }
 .k-sheet {
   display: flex;

@@ -780,13 +780,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .k-tile-key { color: var(--ink-muted); }
 .k-tile-live { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 /* what a piece is doing is cut at two lines by design, since an agent's note has no length: its whole text stays in its
-   title and on the piece's own page, and `data-cut` declares the cut, so that a render tells it from a fault; under a
-   person's wait, the turn's live line has the second line alone */
+   title and on the piece's own page, and `data-cut` declares the cut, so that a render tells it from a fault */
 .k-tile-live [data-cut] { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .k-tile-live [data-cut='1'] { -webkit-line-clamp: 1; }
-/* a wait on a person beside a running turn: the amber diamond and the wait, then the turn's lamp and its live line */
-.k-tile-live:has(.k-tile-live-part) { flex-wrap: wrap; row-gap: var(--space-4); }
-.k-tile-live > .k-tile-live-part { display: inline-flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .k-tile-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-8); }
 .k-tile--quiet { color: var(--ink-muted); }
 .k-tile--out { border-style: dashed; color: var(--ink-muted); }
@@ -1006,13 +1002,11 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-scrubber-head { position: absolute; top: 0; left: var(--at); width: var(--target-min); height: var(--target-min); padding: 0;
   margin-left: calc(-1 * var(--target-min) / 2); background: var(--surface); border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); }
 
-/* comment: who, when, its words, held for whom; a planner's summary marked as one */
+/* comment: who, when, its words, held for whom */
 .k-comment { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-8);
   padding: var(--space-8) 0; border-bottom: var(--line-hair) solid var(--rule); }
 .k-comment-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
 .k-comment-reaches { color: var(--ink-muted); }
-.k-comment--summary { padding: var(--space-8) var(--space-12); background: var(--surface); border: var(--line-regular) solid var(--frame);
-  border-radius: var(--radius-control); }
 .k-comment--held { padding: var(--space-8) var(--space-12); background: var(--ground); border: var(--line-regular) dashed var(--frame);
   border-radius: var(--radius-control); }
 .k-comment-acts { display: flex; flex-wrap: wrap; gap: var(--space-8); }
@@ -1021,9 +1015,7 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 /* over the page: an act previewed, the overlay or a phone's sheet, an entry of a list, an open chooser */
 .k-preview { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12) var(--space-16); background: var(--surface);
   border: var(--line-regular) dashed var(--ink); border-radius: var(--radius-control); }
-.k-preview-list { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding-left: var(--space-16); }
 .k-preview-acts { display: flex; flex-wrap: wrap; gap: var(--space-8); }
-.k-preview-working { display: flex; align-items: center; gap: var(--space-8); margin-left: calc(-1 * var(--space-16)); list-style: none; }
 .k-sheet { display: flex; flex-direction: column; gap: var(--space-12); width: var(--sheet-width); max-width: 100%; padding: var(--space-16);
   background: var(--panel-fill); border: var(--line-regular) solid var(--ink); border-radius: var(--radius-panel); }
 .k-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }

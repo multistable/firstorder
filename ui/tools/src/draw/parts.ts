@@ -1,25 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// This product's own, beside kinegraph's tools (ORIGIN.md). The markup of each addition to the kit,
-// as `components/additions.css` styles it, from the data that a board gives: a piece's tile, who
-// works it, an item that needs you and what is in force, and a meter. `parts-record.ts` holds the
-// stations, a pull request's track, and an act that is sending.
+// This product's own, beside kinegraph's tools (ORIGIN.md). The markup of additions to the kit, as
+// `components/additions.css` styles them, from the data that a board gives: a meter, an item that
+// needs you and what is in force; and a piece, as a board's data says it. `parts-record.ts` holds
+// the stations, a pull request's track, and an act that is sending.
 import { esc, idsHeld, prose, SEP } from "./html.ts";
-import { GLYPHS, mark, REACH, ROLES, type Role, TAGS, type Tag, type Tone } from "./marks.ts";
+import { GLYPHS, mark, ROLES, type Role, type Tag } from "./marks.ts";
 
 /** Who works a piece: the engineer's initials, and the kind of the agent that works it for them. */
 export interface Who {
   readonly person: string;
   readonly agent?: "build" | "investigate" | "plan" | "review";
-}
-
-/** Returns who works a piece: the engineer, and beneath them the agent's mark (DS-AGENT-003). */
-export function who({ person, agent }: Who): string {
-  const engineer = `<span class="k-who-person k-mono-s" title="the engineer">${esc(person)}</span>`;
-  if (agent === undefined) {
-    return `<span class="k-who">${engineer}</span>`;
-  }
-  const letter = agent.charAt(0).toUpperCase();
-  return `<span class="k-who">${engineer}<span class="k-who-line"></span><span class="k-who-agent k-mono-s" title="a ${agent} agent">${letter}</span></span>`;
 }
 
 /** A piece, as a tile or a row draws it. */
@@ -42,95 +32,9 @@ export interface Piece {
   readonly alsoPerson?: string;
 }
 
-/**
- * Returns the mark of a piece: its tag's where one holds it, else its role's, lit blue while a turn
- * runs; a piece that waits on a person inside another role carries the amber diamond beside it
- * (DS-STATE-003), which `doing` draws.
- */
-export function pieceMark(piece: Piece): string {
-  if (piece.tag !== undefined) {
-    const tag = TAGS[piece.tag];
-    return mark(tag.glyph, tag.tone);
-  }
-  const role = ROLES[piece.role];
-  const tone: Tone = piece.live !== undefined && role.tone !== "person" ? "running" : role.tone;
-  return mark(role.glyph, tone);
-}
-
-/**
- * Returns the words of a piece's state: its wait, and its role where the column does not say it.
- * Amber marks and never moves: a piece that waits on a person inside another role keeps its role,
- * and says what it waits on in its own words (DS-STATE-003).
- */
-function stateWords(piece: Piece, inColumn: boolean): string {
-  const wait = piece.alsoPerson ?? piece.wait;
-  const words = inColumn ? [wait] : [piece.role, wait];
-  const tag = piece.tag === undefined ? [] : [piece.tag];
-  return [...tag, ...words].filter((one) => one !== undefined).join(" · ");
-}
-
 /** Whether a piece waits on a person: its role is a person's, or it waits on one inside another. */
 export function needsPerson(piece: Piece): boolean {
   return piece.alsoPerson !== undefined || ROLES[piece.role].tone === "person";
-}
-
-/** Returns the foot of a tile: its clock and checklist, then who. */
-function foot(piece: Piece): string {
-  const done =
-    piece.checklist === undefined ? [] : [`${piece.checklist[0]} of ${piece.checklist[1]}`];
-  const clock = piece.clock === undefined ? [] : [piece.clock];
-  const said = [...clock, ...done].join(" · ");
-  const out = piece.out === undefined ? "" : " k-out";
-  return `<div class="k-tile-foot"><span class="k-mono-s${out}">${esc(said)}</span>${who(piece.who)}</div>`;
-}
-
-/**
- * Returns what a piece is doing, as one line: its wait, then a running turn's live line; out of
- * reach, the line last read. In its column the role is the column's word, and the line says its
- * wait alone; anywhere else it says both (DS-AGENT-004).
- */
-function doing(piece: Piece, inColumn: boolean): string {
-  if (piece.out !== undefined) {
-    const words = `out of reach · ${piece.out}`;
-    return `${mark(REACH["out of reach"].glyph, REACH["out of reach"].tone)}<span class="k-text-s"${cut(words, 2)}>${esc(words)}</span>`;
-  }
-  if (piece.alsoPerson !== undefined) {
-    const said = stateWords(piece, inColumn);
-    const wait = `${mark("diamond", "person")}<span class="k-text-s k-tile-person" style="font-weight:700"${cut(said, 1)}>${prose(said)}</span>`;
-    // under a wait, the turn's live line has the second line alone
-    const turn =
-      piece.live === undefined
-        ? ""
-        : `${pieceMark(piece)}<span class="k-mono-s"${cut(piece.live, 1)}>${idsHeld(piece.live)}</span>`;
-    return `<span class="k-tile-live-part">${wait}</span>${turn === "" ? "" : `<span class="k-tile-live-part">${turn}</span>`}`;
-  }
-  const words = [stateWords(piece, inColumn), piece.live ?? ""]
-    .filter((one) => one !== "")
-    .join(" · ");
-  if (needsPerson(piece)) {
-    return `${pieceMark(piece)}<span class="k-text-s k-tile-person" style="font-weight:700"${cut(words, 2)}>${prose(words)}</span>`;
-  }
-  const face = piece.live === undefined ? "k-text-s" : "k-mono-s";
-  return `${pieceMark(piece)}<span class="${face}"${cut(words, 2)}>${prose(words)}</span>`;
-}
-
-/**
- * Returns the attributes that declare a tile's live line cut by design (DS-AGENT-001): cut at
- * `lines`, its whole text kept in its title for a pointer and a reader, as the piece's own page
- * keeps it. A render tells a cut so declared from one that is a fault.
- */
-function cut(words: string, lines: 1 | 2): string {
-  return ` data-cut="${lines}" title="${esc(words)}"`;
-}
-
-/**
- * Returns a piece's tile: its key, its title, and three properties, what it is doing, its clock
- * and checklist, and who (DS-AGENT-001).
- */
-export function tile(piece: Piece, inColumn = true): string {
-  const quiet = piece.role === "done" || piece.role === "dropped" ? " k-tile--quiet" : "";
-  const out = piece.out === undefined ? "" : " k-tile--out";
-  return `<article class="k-tile${quiet}${out}"><span class="k-mono-key k-tile-key">${idsHeld(piece.key)}</span><p class="k-text-m">${esc(piece.title)}</p><div class="k-tile-live">${doing(piece, inColumn)}</div>${foot(piece)}</article>`;
 }
 
 /** Returns a meter: a value against the band where it should be (DS-RANGE-001). */
