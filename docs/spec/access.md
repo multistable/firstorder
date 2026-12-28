@@ -60,7 +60,7 @@ Owns:
 - **caller**: who sends a command, as access knows them, one sort at a time: a person with their role (of a person), on a surface; a person's laptop, which acts as them; a turn of a kind of session, for one card, and whether its attempt is still live; an extension; a connector, acting for a person whom it identified; or the platform. The door that the act comes through, its via, follows from the caller.
 - **surface**: where a person sends a command from, of the program's own two: the page or the command line.
 
-Reads from below: no context's word, since access is the lowest context; and from [`pg`'s hub](../../crates/utils/pg/AGENTS.md), database role, with its three: the migrations', the callers' and the platform's, in its owner's sense, and here always said with its qualifier, since a role alone is a person's; and from [the charts' hub](../../charts/AGENTS.md), cell, in its owner's sense.
+Reads from below: no context's word, since access is the lowest context; and from [`pg`'s hub](../../crates/utils/pg/AGENTS.md), database role, with its three: the migrations', the callers' and the platform's, in its owner's sense, and here always said with its qualifier, since a role alone is a person's; from [the charts' hub](../../charts/AGENTS.md), cell, in its owner's sense; and from [wire's hub](../../crates/wire/AGENTS.md), credentials (file), in its owner's sense, and never a credential that a caller shows.
 
 Translates at: where an outside identity is read: the one that a sign-in gives, or the one that a connector found, becomes an actor; and in its migrations, where a role of Postgres is a database role.
 
