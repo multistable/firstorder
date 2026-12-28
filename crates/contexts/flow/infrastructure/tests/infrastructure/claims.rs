@@ -94,12 +94,13 @@ async fn claiming(empty: &Empty) -> Transaction {
     pools.lock_claims(unit, &main).await.unwrap().0
 }
 
-/// A claim's row keeps the runner (of a pool) that claimed it, whichever is handed it again, and when it was last heard of, each time that it is handed or listed; and a runner that is heard keeps its row, with what it says of itself then and when it was heard, and is made active by none of it.
+/// A claim's row keeps the runner (of a pool) that claimed it, whichever is handed it again, and when it was last heard of, each time that it is handed or listed, and what is claimed or listed of one turn changes no row of another turn of the card; and a runner that is heard keeps its row, with what it says of itself then and when it was heard, and is made active by none of it.
 ///
-/// Scenario: the pool `main` is kept with the runner `one` as its active one at 1 s, and the attempt of the card 1 is offered to it. The attempt is claimed through `one` at 2 s, handed again through `two` at 3 s, and listed at 4 s and 5 µs; in the last unit the pool is kept with no active runner, and `one` is heard, of the build `b`. The attempt's row is read by hand after each, and the runner's and the pool's after the last.
+/// Scenario: the pool `main` is kept with the runner `one` as its active one at 1 s, and the attempts of the turns 1 and 2 of the card 1 are offered to it. The turn 2's is claimed through `two` at 1 s and 5 µs. The turn 1's is then claimed through `one` at 2 s, handed again through `two` at 3 s, and listed at 4 s and 5 µs; in the last unit the pool is kept with no active runner, and `one` is heard, of the build `b`. The two attempts' rows are read by hand after each unit that claims or lists, and the runner's and the pool's after the last.
 ///
 /// Expected behavior:
-/// - the row names `one` each time, with the time of each unit, and is listed after the last alone;
+/// - the turn 1's row names no runner until it is claimed, then `one` each time, with the time of each unit, and is listed after the last alone;
+/// - the turn 2's row names `two`, with the time of its claim, and is not listed, after each unit;
 /// - the runner's row says `b` and the last time, and the pool has no active runner.
 #[tokio::test]
 async fn a_claims_row_says_who_claimed_it_and_when_it_was_last_heard_of() {
@@ -112,21 +113,32 @@ async fn a_claims_row_says_who_claimed_it_and_when_it_was_last_heard_of() {
     empty.finish(unit.unwrap()).await;
     let mut order = WorkOrder::samples().swap_remove(0);
     (order.org, order.pool) = ("acme".parse().unwrap(), pool.id.clone());
-    (order.card, order.turn, order.attempt) = (card(1), TurnNumber::FIRST, AttemptNumber::FIRST);
-    empty.make_offer(&order, at(1, 0)).await;
-    let claims = "SELECT concat_ws(' ', runner, to_char(heard_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US'), listed)
-        FROM attempts";
+    let one_turn = first(1);
+    let next_turn = AttemptRef {
+        turn: one_turn.turn.next(),
+        ..one_turn
+    };
+    for offered in [one_turn, next_turn] {
+        (order.card, order.turn, order.attempt) = (offered.card, offered.turn, offered.attempt);
+        empty.make_offer(&order, at(1, 0)).await;
+    }
+    let claims = "SELECT concat_ws(' ', turn, runner, to_char(heard_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US'), listed)
+        FROM attempts ORDER BY turn";
 
     let mut read = Vec::new();
-    for (id, seconds) in [("one", 2), ("two", 3)] {
+    for (attempt, id, time) in [
+        (next_turn, "two", at(1, 5)),
+        (one_turn, "one", at(2, 0)),
+        (one_turn, "two", at(3, 0)),
+    ] {
         let (unit, by) = (claiming(&empty).await, runner(id, "a").id);
-        let claim = pools.keep_claim(unit, &pool.id, first(1), &by, at(seconds, 0));
+        let claim = pools.keep_claim(unit, &pool.id, attempt, &by, time);
         empty.finish(claim.await.unwrap().0).await;
         read.extend(texts(&empty, claims).await);
     }
     let unit = claiming(&empty).await;
     let listed = pools
-        .keep_listed(unit, &pool.id, &[first(1)], at(4, 5))
+        .keep_listed(unit, &pool.id, &[one_turn], at(4, 5))
         .await;
     let unit = pools.keep_none_active(listed.unwrap(), &pool.id).await;
     let again = runner("one", "b");
@@ -144,9 +156,14 @@ async fn a_claims_row_says_who_claimed_it_and_when_it_was_last_heard_of() {
     assert_eq!(
         read,
         [
-            "one 10:00:02.000000 f",
-            "one 10:00:03.000000 f",
-            "one 10:00:04.000005 t",
+            "1 f",
+            "2 two 10:00:01.000005 f",
+            "1 one 10:00:02.000000 f",
+            "2 two 10:00:01.000005 f",
+            "1 one 10:00:03.000000 f",
+            "2 two 10:00:01.000005 f",
+            "1 one 10:00:04.000005 t",
+            "2 two 10:00:01.000005 f",
         ]
     );
     assert_eq!(runners, ["one 1.2.3 b 10:00:04.000005 t"]);
