@@ -11,7 +11,7 @@ import { type DefaultTreeAdapterMap, parse } from "parse5";
 import { classList, elements, nodeText, SHEET } from "../../src/boards.ts";
 import { DECIDED, PEOPLE, PIECES, type PlanKey, PLANS } from "../../src/draw/content.ts";
 import { seconds } from "../../src/draw/parts-record.ts";
-import { closedCounts, RECORD, recordLength } from "../../src/draw/record.ts";
+import { doneCount, RECORD, recordLength } from "../../src/draw/record.ts";
 import { ADDITIONS_FILE, boards, CANVAS, GENERATED, KIT_FILE } from "../../src/files.ts";
 import { record as objectOf } from "../../src/json.ts";
 import { committed, holding, ROOT, run, taking } from "./repository.ts";
@@ -381,7 +381,7 @@ export function landings(source: string): Landing[] {
       return {
         whose: brief ? "a Brief" : "the project",
         count: Number(plain(press).replace(" landed", "")),
-        held: brief ? plans.map(({ done }) => done) : [closedCounts().done],
+        held: brief ? plans.map(({ done }) => done) : [doneCount()],
       };
     });
   return [...beside, ...presses];

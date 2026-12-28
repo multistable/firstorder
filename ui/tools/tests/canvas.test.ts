@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, expect, test } from "vitest";
 import { PEOPLE, PIECES, type PlanKey, PLANS } from "../src/draw/content.ts";
 import { facts } from "../src/draw/first/said.ts";
-import { closedCounts, RECORD, recordLength } from "../src/draw/record.ts";
+import { doneCount, RECORD, recordLength } from "../src/draw/record.ts";
 import { GLYPHS, SETS } from "../src/draw/marks.ts";
 import {
   COMMITTED,
@@ -253,7 +253,7 @@ test("each check of Orchard's list catches the fault planted for it", () => {
   ]);
   expect(miscounted(small(counted(PLANS.signIn.done, whole)))).toEqual([]);
   // a count of what landed told another way: the quiet link, a plan's head and its row, and a plan's Brief
-  const { done } = closedCounts();
+  const done = doneCount();
   expect(
     miscounted(small(countsLanded(done + 1, PLANS.signIn.done - 1, PLANS.billing.done + 1))),
   ).toEqual([
