@@ -24,7 +24,7 @@ Owns:
 - **failure (of the store)**: why the store did not do what it was asked, as one of four cases: busy, lost, misused and corrupt, none of them a race.
 - **unit**: what the store writes in, which its caller begins and finishes: what is written in one is kept, or lost, whole.
 - **bearer (of a token)**: the actor whose live token a request shows, with the token's type. A request that shows no token, a text that is no token of ours, or a token that the store does not keep has no bearer, and nor has one whose token is of another organisation than its address names, or has ended, each of which is told apart. `Bearer`, `NoBearer`.
-- **first token**: the token that `serve --first-token` keeps for the first owner that the policy lists, where none of the owners that it lists holds one that has not ended, or that `up` keeps for the admin who runs it, as law 33 says, or that `org create --first-token` keeps for the first admin of the organisation that it makes, as law 34 says: an install's way in before anyone has signed in.
+- **first token**: the token that `serve --first-token` keeps for the first owner that the policy lists, where none of the owners that it lists holds one that has not ended, or that `up` keeps for the admin who runs it, as law 33 says, or that `org create --first-token` keeps for the first admin of the organisation that it makes, as law 34 says: an organisation's way in before anyone has signed in to it.
 - **kind (of session)**: what a session may read and do: building is one kind, and investigating another.
 - **scope**: what a piece of work may reach: the repositories to clone, and the paths that it may change.
 - **read class**: how restricted a piece of data is, which decides who may read it.
