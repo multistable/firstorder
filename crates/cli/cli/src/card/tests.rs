@@ -11,7 +11,7 @@ use super::{Made, Sending};
 use crate::answers::{Answer, Program};
 use crate::commands::{COMMANDS, Command};
 use crate::testing::{program, words};
-use crate::words::{Flag, Form, Given, Need, Place, Places, Takes, Values, reading};
+use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, reading};
 
 /// A command to one card that no list of the program holds: `card planted`, which takes a card, `--text` with a card's words, `--private` alone, `--to` with its value, `--expect` and `--key`.
 const PLANTED: Command = Command {
@@ -26,12 +26,8 @@ const PLANTED: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag::required("--text").withheld(),
-            Flag {
-                name: "--private",
-                takes: Takes::Nothing,
-                need: Need::Optional,
-            },
+            Flag::valued("--text").withheld().required(),
+            Flag::alone("--private"),
             Flag::valued("--to"),
             Flag::valued("--expect"),
             Flag::valued("--key"),
@@ -312,7 +308,7 @@ fn each_card_command_withholds_any_text_that_may_be_a_cards_words() {
     const OPEN: Form = Form {
         places: Places::These(&[Place::any("text")]),
         flags: &[
-            Flag::required("--text"),
+            Flag::valued("--text").required(),
             Flag::valued("--body").withheld(),
             Flag::valued("--key"),
         ],

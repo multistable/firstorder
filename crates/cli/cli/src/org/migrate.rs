@@ -33,8 +33,8 @@ pub const MIGRATE: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::required("--callers-role"),
-            Flag::required("--platform-role"),
+            Flag::valued("--callers-role").required(),
+            Flag::valued("--platform-role").required(),
             Flag::valued("--organisations"),
             Flag::valued("--database").withheld(),
         ],

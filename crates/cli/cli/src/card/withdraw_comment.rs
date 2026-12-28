@@ -8,7 +8,7 @@ use wire::{Effect, Envelope, Level};
 use crate::answers::{Answer, Program, misread};
 use crate::card::{EXPECTED, Made, Sending, comment_of, naming_a_comment};
 use crate::commands::Command;
-use crate::words::{Flag, Form, Given, Need, Place, Places, Unread};
+use crate::words::{Flag, Form, Given, Place, Places, Unread};
 
 /// A comment on a card taken back, on the server. It writes and destroys nothing: the log keeps the comment, and the card shows it still, its words with it, as withdrawn. No command makes a withdrawn comment stand again.
 pub(crate) const CARD_WITHDRAW_COMMENT: Command = Command {
@@ -23,10 +23,7 @@ pub(crate) const CARD_WITHDRAW_COMMENT: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag {
-                need: Need::Required,
-                ..naming_a_comment("--comment")
-            },
+            naming_a_comment("--comment").required(),
             EXPECTED,
             Flag::valued("--key"),
         ],

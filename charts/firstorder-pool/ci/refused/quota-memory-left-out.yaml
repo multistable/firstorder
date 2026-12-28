@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# No size of memory, so that a pod that names no limit of its own would be let in.
+# Helm says: at '/sessions/quota': missing property 'memory'
+sessions:
+  quota:
+    memory: null
