@@ -9,11 +9,10 @@ use flow_application::{
     Advanced, Asking, Failing, Failure, Following, InOrganisation, Landing, LeaseNumber, Look,
     Reading,
 };
-use tokio::time;
 use wire::access::OrganisationId;
 use wire::board::{CardId, LinkAdded};
 
-use super::{BUSY, Call, Part, Script, Step};
+use super::{BUSY, Call, Part, Script, Step, after};
 
 /// The stand-in in one organisation.
 pub(crate) struct Within {
@@ -31,16 +30,17 @@ impl InOrganisation for Within {
     ) -> impl Future<Output = Result<Following, Failure>> + Send {
         self.script
             .called(Some(&self.organisation), Call::Follow(lease, limit));
-        if self.script.fails(Step::Follow) {
-            return ready(Err(BUSY));
-        }
-        if self.script.superseding_in.as_ref() == Some(&self.organisation) {
-            return ready(Ok(Following::Superseded));
-        }
-        ready(Ok(Following::Followed {
-            lines: 0,
-            more: false,
-        }))
+        let answer = if self.script.fails(Step::Follow) {
+            Err(BUSY)
+        } else if self.script.superseding_in.as_ref() == Some(&self.organisation) {
+            Ok(Following::Superseded)
+        } else {
+            Ok(Following::Followed {
+                lines: 0,
+                more: false,
+            })
+        };
+        after(self.script.following, answer)
     }
 
     fn due(&self, limit: NonZeroU16) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send {
@@ -90,14 +90,8 @@ impl InOrganisation for Within {
             .unwrap()
             .push((card, reading.clone()));
         self.script.panics(Part::Advance, card);
-        let answer = self.script.advanced(card);
         let takes = self.script.taking.get(&card).copied();
-        async move {
-            if let Some(takes) = takes {
-                time::advance(takes).await;
-            }
-            answer
-        }
+        after(takes, self.script.advanced(card))
     }
 
     fn keep_failure(

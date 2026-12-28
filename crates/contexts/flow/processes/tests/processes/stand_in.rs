@@ -9,6 +9,7 @@ use std::time::Duration;
 use flow_application::testing::Scripted;
 pub(crate) use flow_application::testing::pull;
 use flow_application::{Advanced, Engine, Failing, Failure, Lease, LeaseNumber, Reading};
+use tokio::time;
 use wire::access::OrganisationId;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
@@ -66,6 +67,10 @@ struct Script {
     giving_back: Result<(), Failure>,
     /// How long the advance of a card takes, by the runtime's paused clock; a card not here takes no time.
     taking: BTreeMap<CardId, Duration>,
+    /// How long each asking for the lease takes, a `hold` or a `renew`, by that clock, or none where it takes no time.
+    asking: Option<Duration>,
+    /// How long each `follow` takes, by that clock, or none where it takes no time.
+    following: Option<Duration>,
     /// The organisations that have work, each with the cards that its `due` answers, as many as it is asked for at most.
     due: BTreeMap<OrganisationId, Vec<CardId>>,
     /// The organisation in which the engine's use cases are not given, if one is.
@@ -106,6 +111,8 @@ impl StandIn {
             renewing: None,
             giving_back: Ok(()),
             taking: BTreeMap::new(),
+            asking: None,
+            following: None,
             due: BTreeMap::from([(acme(), due.to_vec())]),
             shut: None,
             failing: failing.map(|card| (card, Failure::NoSuchCard(card))),
@@ -179,6 +186,16 @@ impl StandIn {
         self.scripted(|script| {
             script.taking.insert(card, Duration::from_secs(seconds));
         })
+    }
+
+    /// Returns the stand-in whose every hold and every renewal of a lease takes `seconds`, by which it moves the runtime's paused clock.
+    pub(crate) fn asking_takes(self, seconds: u64) -> Self {
+        self.scripted(|script| script.asking = Some(Duration::from_secs(seconds)))
+    }
+
+    /// Returns the stand-in whose every follow takes `seconds`, by which it moves the runtime's paused clock.
+    pub(crate) fn following_takes(self, seconds: u64) -> Self {
+        self.scripted(|script| script.following = Some(Duration::from_secs(seconds)))
     }
 
     /// Returns the stand-in that answers `kept` where it is to keep a card's failure.
@@ -290,6 +307,21 @@ impl Script {
             .push((organisation.cloned(), call));
     }
 
+    /// Begins a beat, and returns what its hold answers.
+    fn held(&self) -> Result<Option<Lease>, Failure> {
+        *self.failing_now.lock().unwrap() = self.fails.lock().unwrap().pop_front().flatten();
+        if self.fails(Step::Hold) {
+            return Err(BUSY);
+        }
+        let mut holds = self.holds.lock().unwrap();
+        let answer = if holds.len() > 1 {
+            holds.pop_front()
+        } else {
+            holds.front().copied()
+        };
+        Ok(answer.flatten())
+    }
+
     /// Returns whether `step` fails in the beat in flight.
     fn fails(&self, step: Step) -> bool {
         *self.failing_now.lock().unwrap() == Some(step)
@@ -313,6 +345,14 @@ impl Script {
     }
 }
 
+/// Returns `answer` once `takes` has gone, by which it moves the runtime's paused clock, or at once where it is none.
+async fn after<T>(takes: Option<Duration>, answer: T) -> T {
+    if let Some(takes) = takes {
+        time::advance(takes).await;
+    }
+    answer
+}
+
 /// The failure that a scripted call answers: the flow's store busy.
 pub(crate) const BUSY: Failure = Failure::Flow(flow_ports::Failure::Busy);
 
@@ -323,19 +363,8 @@ impl Engine for StandIn {
         &self,
         mine: Option<LeaseNumber>,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
-        let script = &self.script;
-        script.called(None, Call::Hold(mine));
-        *script.failing_now.lock().unwrap() = script.fails.lock().unwrap().pop_front().flatten();
-        if script.fails(Step::Hold) {
-            return ready(Err(BUSY));
-        }
-        let mut holds = script.holds.lock().unwrap();
-        let answer = if holds.len() > 1 {
-            holds.pop_front()
-        } else {
-            holds.front().copied()
-        };
-        ready(Ok(answer.flatten()))
+        self.script.called(None, Call::Hold(mine));
+        after(self.script.asking, self.script.held())
     }
 
     fn renew(
@@ -344,7 +373,8 @@ impl Engine for StandIn {
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
         self.script.called(None, Call::Renew(lease));
         let renewed = self.script.renewing.clone();
-        ready(renewed.unwrap_or_else(|| Ok(Some(values::lease(lease.get().get())))))
+        let answer = renewed.unwrap_or_else(|| Ok(Some(values::lease(lease.get().get()))));
+        after(self.script.asking, answer)
     }
 
     fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send {
