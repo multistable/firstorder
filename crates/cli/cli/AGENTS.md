@@ -18,7 +18,7 @@ The crate `cli/`, the package `firstorder-cli`, of the row `cli`, whose [hub](..
 <!-- end generated map -->
 - [`commands.rs`](src/commands.rs): `COMMANDS`, the list of commands.
 - [`answers.rs`](src/answers.rs): `Program`, `run` and `takes`; [`listing.rs`](src/answers/listing.rs), the listings.
-- [`words.rs`](src/words.rs): the one reader of the words after a command's own. [`shell.rs`](src/shell.rs): a next action's word, quoted for a shell.
+- [`words.rs`](src/words.rs): the one reader of the words after a command's own.
 - [`database.rs`](src/database.rs): `Addresses`. [`refused.rs`](src/refused.rs): `Refused`. [`testing.rs`](src/testing.rs): the stand-ins.
 - Each leaf, with its part: [`describe.rs`](src/describe.rs), [`search.rs`](src/answers/search.rs), [`cases.rs`](src/cases.rs), [`read.rs`](src/read.rs), [`doctor.rs`](src/doctor.rs), [`policy.rs`](src/policy.rs), [`serve.rs`](src/serve.rs), [`up.rs`](src/serving/up.rs), [`card.rs`](src/card.rs), the card commands', and [`org/`](src/org/operate.rs), the commands of organisations'.
 - [`census.rs`](tests/cli/census.rs): the census.
