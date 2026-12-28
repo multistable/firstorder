@@ -73,6 +73,8 @@ pub enum Code {
     NewerCard,
     /// The address to listen on is held by another program.
     AddressTaken,
+    /// The database that the program runs itself, where none is named, is not up; `details` says why under `reason`: `root`, `no_build`, `bad_archive`, `folder`, `socket_folder`, `another_major`, `in_use`, `not_run`, `ended` or `stopped`.
+    DatabaseDown,
     /// A write would make an object whose id another object holds already.
     AlreadyExists,
     /// The making of an organisation was sent with a first token, and its answer was lost: the organisation may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, so the same line again is refused for that file: list the organisations first, to see whether it was made.
@@ -194,6 +196,7 @@ impl Code {
         Self::KeyReused,
         Self::NewerCard,
         Self::AddressTaken,
+        Self::DatabaseDown,
         Self::AlreadyExists,
         Self::AnswerLost,
         Self::NotSignedIn,
@@ -271,6 +274,7 @@ impl Code {
             | Self::KeyReused
             | Self::NewerCard
             | Self::AddressTaken
+            | Self::DatabaseDown
             | Self::PieceIdReused
             | Self::CriterionNumberReused
             | Self::PieceAlreadyCut

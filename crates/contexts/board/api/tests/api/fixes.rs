@@ -26,6 +26,7 @@ const UNMET: &[Code] = &[
     Code::PersonAcceptance,
     Code::TooLong,
     Code::AddressTaken,
+    Code::DatabaseDown,
     Code::NotACase,
     Code::UnknownRule,
     Code::BadPolicy,

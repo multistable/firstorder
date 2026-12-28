@@ -49,7 +49,7 @@ impl Serve for Outside {
 }
 
 impl Start for Outside {
-    fn up(&self, _: &str, _: &mut dyn FnMut(&Saying) -> bool) -> Result<Up, Box<Refused>> {
+    fn up(&self, _: Option<&str>, _: &mut dyn FnMut(&Saying) -> bool) -> Result<Up, Box<Refused>> {
         Err(self.reached())
     }
 }

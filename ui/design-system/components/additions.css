@@ -6,9 +6,8 @@
    markup, never a size written here; a number alone is a count or a ratio. Laid out by hand, and
    copied byte for byte. This head, to the first empty line, stays here. */
 
-/* tile: a piece, in a column or a row; at a desk never narrower than its least width, the width it is drawn at, whatever
-   the track it stands in (DS-AGENT-001); on a phone it is its column's width, the screen's */
-.k-tile { display: flex; flex-direction: column; gap: var(--space-8); width: var(--tile-width); min-width: var(--tile-width); max-width: 100%; padding: var(--space-12);
+/* tile: a piece on the board, as wide as its column; at a desk never narrower than its least width (DS-AGENT-001) */
+.k-tile { display: flex; flex-direction: column; gap: var(--space-8); min-width: var(--tile-width); padding: var(--space-12);
   background: var(--tile-fill); color: var(--ink); border: var(--line-regular) solid var(--tile-edge); border-radius: var(--radius-control); }
 [data-size='phone'] .k-tile { min-width: 0; }
 .k-tile-key { color: var(--ink-muted); }
@@ -36,11 +35,11 @@
 .k-row .k-who { flex-direction: row; }
 .k-row .k-who-line { width: var(--space-4); height: var(--line-hair); }
 
-/* columns: a project's pieces as a board */
-.k-columns { display: flex; align-items: flex-start; gap: var(--space-12); min-width: 0; overflow-x: auto; }
-/* a column is never narrower than a tile's (DS-AGENT-001); on a desk's board one that holds nothing is a narrow strip
-   (`k-lanes-head--empty`) */
-.k-column { flex: none; display: flex; flex-direction: column; gap: var(--space-8); width: var(--column-width); min-width: var(--column-width); max-width: 100%;
+/* columns: a project's pieces as a board of four, which share its width; wider or longer than its screen, it scrolls with
+   the page, never in a box of its own (DS-LIST-001) */
+.k-columns { display: grid; grid-template-columns: repeat(4, minmax(var(--column-width), 1fr)); align-items: start; gap: var(--space-12); min-width: 0; }
+/* a column is never narrower than a tile's (DS-AGENT-001) */
+.k-column { display: flex; flex-direction: column; gap: var(--space-8); min-width: var(--column-width);
   padding: 0 var(--space-8) var(--space-8); background: var(--column-fill); border-radius: var(--radius-panel); }
 .k-column-head { position: sticky; top: 0; display: flex; align-items: baseline; gap: var(--space-8); min-height: var(--row-regular);
   padding: var(--space-8) 0; background: var(--column-fill); }
@@ -48,7 +47,7 @@
 .k-lane-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .k-pager { display: flex; align-items: center; gap: var(--space-8); }
 .k-pager > button { min-width: var(--target-min); }
-[data-size='phone'] .k-column { width: 100%; min-width: 0; }
+[data-size='phone'] .k-column { min-width: 0; }
 /* a project's board on a desk: a lane is one row across the columns, its head once, as wide as the board */
 /* a board is no box that scrolls: wider or longer than its screen, it scrolls with the page, so that its column heads stay
    in view at the screen's top and a lane's name at its left (DS-LIST-001) */
@@ -105,15 +104,16 @@
 [data-size='phone'] .k-table--groups tr.k-group-member > :first-child { padding-left: 0; }
 [data-size='phone'] .k-table--groups .k-cell-said { display: inline; }
 .k-group-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--target-min); height: var(--target-min);
-  padding: 0; color: var(--ink); background: transparent; border: var(--line-hair) solid var(--frame); border-radius: var(--radius-control); }
-.k-row { display: grid; grid-template-columns: var(--space-64) var(--mark) minmax(0, 1fr) minmax(0, 1fr) auto var(--space-48);
-  align-items: center; gap: var(--space-12); min-height: var(--row-regular); padding: 0 var(--space-8); border-bottom: var(--line-hair) solid var(--rule);
+  padding: 0; color: var(--ink); background: transparent; border: 0; border-radius: var(--radius-control); }
+.k-row { display: grid; grid-template-columns: minmax(var(--space-64), max-content) var(--mark) minmax(0, 1fr) minmax(0, 1fr)
+    auto var(--space-48);
+  align-items: center; gap: var(--space-12); min-height: var(--row-regular); padding: var(--space-4) var(--space-8); border-bottom: var(--line-hair) solid var(--rule);
   font-variant-numeric: tabular-nums; }
 /* the clock's column is one width in every row of a list, so that its figures line up (DS-LIST-004) */
-.k-row-clock { width: var(--clock-width); }
-.k-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* a clock out of reach keeps its hatch beneath it, inside the row */
-.k-row > .k-row-clock { overflow: visible; }
+.k-row-clock { width: var(--clock-width); white-space: nowrap; }
+.k-row > * { min-width: 0; }
+/* a desk's row cuts its state alone, at one line, the cut declared (DS-LIST-002) */
+.k-row > [data-cut] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-row-first, .k-row-second { display: none; }
 /* its two lines stand together, at the middle of the row: the first as high as its chips, then the second, a hair apart,
    the same space above the first as below the second, and more than between them (DS-LIST-002) */
@@ -122,14 +122,15 @@
 [data-size='phone'] .k-row-wide { display: none; }
 /* on a phone a row is two lines, a regular row high (DS-LIST-002): its key and title, then its state, each cut at one line
    where it must be, the cut declared; the clock and the checklist end the second line, never cut and never wrapped */
-[data-size='phone'] .k-row-first { display: block; grid-column: 2; grid-row: 1; }
+[data-size='phone'] .k-row-first { display: flex; align-items: baseline; gap: var(--space-8); grid-column: 2; grid-row: 1; }
+.k-row-first > [data-cut] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-size='phone'] .k-row-second { display: flex; align-items: baseline; grid-column: 2 / -1; grid-row: 2; overflow: visible; }
 /* its state is whole: it wraps, and the row grows by a line, never cut (DS-LIST-002) */
 [data-size='phone'] .k-row-second { white-space: normal; }
 /* so that a row grown by its state keeps the same space above its first line as below its last */
 [data-size='phone'] .k-row { box-sizing: border-box; padding-top: calc(var(--space-4) * 1.5); padding-bottom: calc(var(--space-4) * 1.5); }
 .k-row-second > [data-cut] { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.k-row-end { flex: none; white-space: nowrap; }
+.k-row-end { flex: none; margin-left: auto; white-space: nowrap; }
 
 /* needs you: an item, a flood, what is in force */
 .k-items { display: flex; flex-direction: column; gap: var(--space-8); }
@@ -193,11 +194,17 @@
 .k-force .k-link { color: inherit; text-decoration-color: currentColor; }
 [data-size='phone'] .k-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target-min); min-height: var(--target-min); white-space: nowrap; }
 [data-size='phone'] p .k-link { display: inline; min-width: 0; min-height: 0; white-space: normal; }
+/* on a phone a press that holds a mark alone is a target of 44 by 44 px too (DS-KIT-008), and takes no more room in its line
+   than its mark: the target reaches past the mark on every side, over the room round it */
+[data-size='phone'] .k-link:has(> .k-mark--small:only-child) { position: relative; margin: calc((var(--mark-small) - var(--target-min)) / 2); }
+/* a press that unfolds is a button drawn as a link: the browser's own look for a button is taken off (DS-KIT-008) */
+button.k-link { padding: 0; background: none; border: 0; }
 
 /* a run of facts breaks between its facts, and the separator at a break is not drawn: each fact carries the separator
-   before it, and the run is set back by a separator's width inside a box that clips, so that the separator that opens
-   each line falls outside it; a fact wider than its line wraps under its own first word */
-[data-facts] { display: block; overflow: hidden; }
+   before it, and the run is set back by a separator's width inside a box that clips at its start edge alone, so that the
+   separator that opens each line is not drawn, and a link's focus ring is; a fact wider than its line wraps under its own
+   first word */
+[data-facts] { display: block; min-width: 0; clip-path: inset(calc(-1 * var(--space-8)) calc(-1 * var(--space-8)) calc(-1 * var(--space-8)) calc(-1 * var(--space-4))); }
 [data-facts] > span { display: flex; flex-wrap: wrap; align-items: baseline; margin-left: calc(-1 * var(--space-12)); }
 [data-facts] > span > span { display: flex; align-items: baseline; min-width: 0; }
 [data-facts] > span > span > span:last-child { min-width: 0; text-wrap-style: balance; }
@@ -238,16 +245,20 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-trace { display: flex; flex-direction: column; min-width: 0; }
 .k-event { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto; align-items: center; gap: var(--space-8);
   min-height: var(--row-dense); padding: 0 var(--space-8); border-bottom: var(--line-hair) solid var(--rule); }
-.k-event > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-size='phone'] .k-event > * { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
-.k-event--note { grid-template-columns: var(--target-min) var(--mark) minmax(0, 1fr) auto; min-height: var(--row-regular); border-bottom-color: var(--frame); }
+.k-event > * { min-width: 0; overflow-wrap: anywhere; }
+/* a thought is cut at its line, the cut declared (DS-TRACE-001) */
+.k-event > [data-cut] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-event--note { grid-template-columns: calc(var(--target-min) + var(--space-8) + var(--mark)) minmax(0, 1fr) auto; min-height: var(--row-regular); border-bottom-color: var(--frame); }
+[data-size='phone'] .k-event--note { grid-template-columns: var(--mark) minmax(0, 1fr) auto; }
 .k-event--thinking { color: var(--ink-muted); }
 .k-event-status { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--ink-muted); }
 .k-event--failed .k-event-status { color: var(--ink); }
 .k-event--running .k-event-status { color: var(--ink); }
 .k-event-fold { display: flex; flex-direction: column; padding-left: var(--space-32); }
+[data-size='phone'] .k-event-fold:has(> .k-event) { padding-left: 0; }
 .k-event-open { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-8) var(--space-8) var(--space-12) var(--space-32);
   border-bottom: var(--line-hair) solid var(--rule); }
+[data-size='phone'] .k-event-open { padding-left: var(--space-8); }
 /* its foot: at a desk one line, its facts apart by the separator; on a phone a fact to a line, the separators hidden */
 .k-event-foot { display: block; }
 [data-size='phone'] .k-event-foot { display: flex; flex-direction: column; }
@@ -260,6 +271,9 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-terminal-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); color: var(--terminal-muted); }
 .k-terminal-line { white-space: pre-wrap; overflow-wrap: anywhere; }
 .k-terminal .k-terminal-more { align-self: flex-start; color: var(--terminal-ink); background: var(--terminal-fill); border-color: var(--terminal-muted); }
+/* on a dark plate the focus ring takes the plate's ink, since `ring` is the plate's own colour in light (DS-KEYS-001) */
+.k-terminal :focus-visible, .k-terminal .is-focus { outline-color: var(--terminal-ink); }
+.k-force :focus-visible, .k-force .is-focus { outline-color: var(--banner-ink); }
 .k-diff { display: flex; flex-direction: column; min-width: 0; border: var(--line-hair) solid var(--rule); border-radius: var(--radius-control); }
 .k-diff-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); padding: var(--space-4) var(--space-8);
   background: var(--ground); border-bottom: var(--line-hair) solid var(--rule); }
@@ -305,7 +319,7 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
   background: var(--panel-fill); border: var(--line-regular) solid var(--ink); border-radius: var(--radius-panel); }
 .k-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
 .k-sheet-grip { display: none; align-self: center; width: var(--space-48); height: var(--space-4); background: var(--frame); border-radius: var(--radius-plate); }
-[data-size='phone'] .k-sheet { border-bottom: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
+[data-size='phone'] .k-sheet { width: 100%; border-bottom: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
 [data-size='phone'] .k-sheet-grip { display: block; }
 .k-entries { display: flex; flex-direction: column; min-width: 0; }
 .k-entry { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto; align-items: center; gap: var(--space-8);
@@ -322,7 +336,7 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-chooser-option[aria-selected='true'] > span { font-weight: 700; }
 
 /* a control of two: its pressed side filled in ink, with a tick; the other open */
-.k-two { display: inline-flex; align-self: flex-start; border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); overflow: hidden; }
+.k-two { display: inline-flex; align-self: flex-start; min-width: 0; border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); }
 .k-two-side { display: inline-flex; align-items: center; gap: var(--space-4); min-width: var(--target-min); height: var(--control-small);
   padding: 0 var(--space-12); font-family: var(--font-text); font-weight: 700; color: var(--ink); background: var(--surface); border: 0; cursor: pointer; }
 .k-two-side + .k-two-side { border-left: var(--line-regular) solid var(--ink); }
@@ -353,6 +367,7 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 /* on a plan's page, what the piece taught: one line beneath its line, set in under its words */
 .k-outcome-taught { display: flex; align-items: baseline; gap: var(--space-8); margin: 0; padding: 0 0 var(--space-8) calc(var(--target-min) + var(--space-8) + var(--mark) + var(--space-8)); color: var(--ink-muted); }
 [data-size='phone'] .k-outcome-line { grid-template-columns: var(--target-min) auto minmax(0, 1fr); }
+[data-size='phone'] .k-outcome-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-size='phone'] .k-outcome-meta { grid-column: 3; justify-content: flex-start; }
 [data-size='phone'] .k-outcome-when { width: auto; text-align: left; }.k-track-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); grid-column: 2 / -1; }
 [data-size='phone'] .k-track-ask { grid-column: 1 / -1; }

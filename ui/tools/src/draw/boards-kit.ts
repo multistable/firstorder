@@ -100,7 +100,7 @@ function specimens(width: number): string {
     ),
     named(
       phone ? "a tile, 358 wide" : "a tile, 272 wide",
-      tileNow(PIECES.atWork, PLANS.signIn.name, VIEWER, true),
+      `<div style="width: var(--tile-width); max-width: 100%">${tileNow(PIECES.atWork, PLANS.signIn.name, VIEWER)}</div>`,
     ),
     named(
       phone
@@ -144,7 +144,7 @@ const RULES: readonly (readonly [string, string, string, string])[] = [
     "rewritten",
     "DS-KIT-004",
     "Readouts are dark plates in both themes: a run's status, its elapsed time, its firings.",
-    "A piece's and a plan's head figures are dark plates.",
+    "A figure on a plate of its own is dark in both themes; no page of the first release draws one.",
   ],
   [
     "rewritten",

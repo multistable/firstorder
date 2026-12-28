@@ -202,6 +202,20 @@ async fn an_id_that_cannot_be_made_is_refused() {
     assert!(lines.is_empty(), "{lines:?}");
 }
 
+/// The tests of the built program never run `up` with no database named, which would fetch a build of Postgres and run it on the machine of whoever runs them.
+///
+/// Scenario: a test starts `up` with no `--database` and `FIRSTORDER_DATABASE` empty, in a folder of no repository and with no home, so that the program would refuse it if it were started.
+///
+/// Expected behavior:
+/// - the helper that starts the program panics before it does, and says why.
+#[test]
+#[should_panic(expected = "`up` with no database named fetches a build of Postgres and runs it")]
+fn up_with_no_database_named_is_never_started_here() {
+    let folder = Folder::new("unnamed");
+
+    ended(folder.up("ada").env_remove("HOME").env(VARIABLE, ""));
+}
+
 /// Outside a git repository `up` refuses before it opens the database, so that it makes nothing there.
 ///
 /// Scenario: `ada` runs `up` on a database that no server answers, in a folder that holds no `.git` and has none above it.

@@ -258,7 +258,7 @@ export function formsBoard(): Board {
     body: [
       section(
         "a short form: its title, its fields, its act and Cancel; a field's help line; 1440 and 390, light and dark",
-        "DS-KIT-004",
+        "DS-SHAPE-004",
         shortForms(),
       ),
       section(
