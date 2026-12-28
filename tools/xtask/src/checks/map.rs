@@ -4,12 +4,14 @@
 //! The frame is from <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Error, ErrorKind};
 use std::path::Path;
 
 use serde::Deserialize;
 
 use crate::checks::workspace::{self, Crate, Part};
 use crate::finding::{Failure, Finding, sentence};
+use crate::tool::unreadable;
 
 /// The map's file, from the root.
 const FILE: &str = "crates/map.toml";
@@ -97,9 +99,13 @@ enum Place<'a> {
 
 /// Returns each fault of the workspace against the map.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
-    let unread = |error: std::io::Error| {
-        let what = format!("`{FILE}` cannot be read: {error}");
-        Failure::new("xtask", &what, "put the map back")
+    let unread = |error: Error| {
+        if error.kind() == ErrorKind::NotFound {
+            let what = format!("`{FILE}` cannot be read: {error}");
+            Failure::new("xtask", &what, "put the map back")
+        } else {
+            unreadable(FILE, &error)
+        }
     };
     let text = std::fs::read_to_string(root.join(FILE)).map_err(unread)?;
     let wrong = |what: &str| {

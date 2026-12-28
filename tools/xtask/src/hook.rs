@@ -12,7 +12,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::finding::Form;
+use crate::finding::{Failure, Form};
 use crate::tool::{self, Ran};
 use crate::{doctor, members};
 
@@ -167,11 +167,12 @@ fn stopped() -> Option<Value> {
     Some(told("Stop", &text))
 }
 
-/// Returns the files and the folders that judge a change, as [`DOOR`] lists them from the root.
-pub(crate) fn held(root: &Path) -> Result<Vec<String>, String> {
+/// Returns the files and the folders that judge a change, as [`DOOR`] lists them from the root. Where that file does not parse, the failure's fix is `mend`.
+pub(crate) fn held(root: &Path, mend: &str) -> Result<Vec<String>, Failure> {
     let text =
-        std::fs::read_to_string(root.join(DOOR)).map_err(|error| format!("`{DOOR}`: {error}"))?;
-    let door = toml::from_str::<Door>(&text).map_err(|error| format!("`{DOOR}`: {error}"))?;
+        std::fs::read_to_string(root.join(DOOR)).map_err(|error| tool::unreadable(DOOR, &error))?;
+    let door = toml::from_str::<Door>(&text)
+        .map_err(|error| Failure::new("xtask", &format!("`{DOOR}`: {error}"), mend))?;
     Ok(door.held)
 }
 
@@ -192,11 +193,12 @@ fn edited(given: &Given) -> Option<String> {
             ));
         }
     };
-    let held = match held(&root) {
+    let held = match held(&root, "ask a person to mend it") {
         Ok(held) => held,
-        Err(why) => {
+        Err(failure) => {
             return Some(format!(
-                "The guard cannot read {why}. Ask a person to mend it."
+                "The guard cannot tell which files judge a change: {}",
+                failure.print(Form::Text)
             ));
         }
     };
