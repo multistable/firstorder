@@ -177,14 +177,19 @@ impl Both {
 
     /// Writes `lines`, each on a card that the board holds, in a unit at `seconds`.
     async fn written(&self, seconds: u32, lines: &[Line]) {
+        let unit = self.writing(seconds, lines).await;
+        self.board(seconds).finish(unit).await.unwrap();
+    }
+
+    /// Writes `lines` as [`Both::written`] does, and returns the unit, which holds the head of the organisation's log until it is finished.
+    async fn writing(&self, seconds: u32, lines: &[Line]) -> Transaction {
         let board = self.board(seconds);
         let mut cards: Vec<CardId> = lines.iter().filter_map(|line| line.card).collect();
         cards.sort_unstable();
         cards.dedup();
         let unit = self.locked(seconds, &cards).await;
         let (unit, _) = board.now(unit).await.unwrap();
-        let (unit, _) = board.append(unit, lines).await.unwrap();
-        board.finish(unit).await.unwrap();
+        board.append(unit, lines).await.unwrap().0
     }
 
     /// Begins a unit at `seconds` that locks `cards`, given in the order of their ids, and returns it: it holds their locks until it is finished.

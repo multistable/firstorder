@@ -263,15 +263,12 @@ async fn a_held_head_of_one_organisations_log_holds_up_no_others_cards_within_a_
     }
     both.written(6, &[accepted(card(2))]).await;
 
-    let board = both.board(9);
-    let unit = both.locked(9, &[card(3)]).await;
-    let (unit, _) = board.now(unit).await.unwrap();
     let note = Event::NoteAdded(NoteAdded {
         text: "Seen.".to_owned(),
     });
-    let (held, _) = board.append(unit, &[line(card(3), note)]).await.unwrap();
+    let held = both.writing(9, &[line(card(3), note)]).await;
     let first = both.beaten(10).await;
-    board.finish(held).await.unwrap();
+    both.board(9).finish(held).await.unwrap();
     let due = (both.due(10).await, both.due(20).await);
     let second = both.beaten(60).await;
     both.remove().await;
