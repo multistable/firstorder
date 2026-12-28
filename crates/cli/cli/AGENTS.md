@@ -36,8 +36,8 @@ Owns:
 - **`doctor --replay`**: the command that replays the board's log, writing nothing.
 - **commands of organisations**: `migrate`, `org create` and `org list`, each as its sentence says.
 - **`DevRead`, `Serve`, `Start`, `Addresses`, `DoctorReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
-- **`policy check`**: the command that reads the policy in one folder, as its sentence and `policy::held` say whole.
-- **`serve`**: the command that serves the API on one database, under the policy in one folder, as its sentence says whole.
+- **`policy check`**: the command that reads a folder's policy, as its sentence and `policy::held` say whole.
+- **`serve`**: the command that serves the API, as its sentence says whole.
 - **`up`**: the command that brings the program up on one machine, serves it and leaves its admin a token.
 - **card commands**: the group `card`, each one call of the client, naming a card by its id or key. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else `serve.rs`'s `LISTEN`. In this row address to listen on is this one; utils owns **address (of a database)**.
@@ -47,9 +47,9 @@ Owns:
 - **program (as the commands are handed it)**: the one value, `Program`, that the host makes once and `run` answers every command with. Program alone means `firstorder` itself.
 - **refused (by a part)**: what a part of the host answers when it cannot do what a command asks: `Refused`, a refusal and its fix. The client's **stop (of a call)** is its sense.
 - **census**: a test that holds each entry of one list to what every entry owes: here each of `COMMANDS`, to its callers.
-- **flag**: a word opening with `--`, taken once, anywhere after the command's words, with a value or alone: `Flag`. **either (of a form)**: two flags of which a line gives one: `Either`. **withheld (of a value)**: never said back: `Values::Withheld`.
+- **flag**: a word opening with `--`, taken once, anywhere after the command's words, with a value or alone: `Flag`. **either (of a form)**: two flags of which a line gives one: `Either`. **together (of a pair)**: both or neither: `Flag::together_with`. **withheld (of a value)**: never said back: `Values::Withheld`.
 - **choice (declared)**: the closed set that a word by place or a flag's value is held to, listed by the type that owns it, else in the leaf, held to the type by a test: `Choice`. **written (of a word)**: how a word must be written, as `owner/name#number`: `Written`.
-- **details (of a usage refusal)**: its facts by key: `places`, the count of words by place; `flag`, the flag that is wrong, by its name alone, or missing; `flags`, an either given both or neither; `closest`, the commands or flags nearest what was given; `group`, the group given for a command; `argument`, the place, by what it names, or the flag whose value is wrong; `valid`, the choice's values; `written`, how the value is written.
+- **details (of a usage refusal)**: its facts by key: `places`, the count of words by place; `flag`, the flag that is wrong, by its name alone, or missing; `flags`, an either or a pair given wrong; `closest`, the commands or flags nearest what was given; `group`, the group given for a command; `argument`, the place, by what it names, or the flag whose value is wrong; `valid`, the choice's values; `written`, how the value is written.
 - **effect (of a command)**: what it does to what it reaches: `wire::Effect`. In this row effect alone means this one; board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
 - **level (of a command)**: who meets it first, 0 to 3: `wire::Level`. In this row level alone means this one; flow owns **level (of a budget)**.
 - **group (of commands)**: the commands whose words open with one word and then one that is no flag, read from `COMMANDS`. Board owns **group (of tags)**.
@@ -61,5 +61,5 @@ Reads from below: from `wire`, envelope, refusal, code, next action, description
 ## Commands
 
 ```sh
-cargo test --package firstorder-cli  # the crate's tests, the census among them
+cargo test --package firstorder-cli  # the crate's tests
 ```

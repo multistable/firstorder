@@ -87,6 +87,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::BudgetOverCeiling, "budget_over_ceiling", "invalid"),
     (Code::PieceAlreadyCut, "piece_already_cut", "conflict"),
     (Code::AlreadyExists, "already_exists", "conflict"),
+    (Code::AnswerLost, "answer_lost", "conflict"),
     (Code::ManagedElsewhere, "managed_elsewhere", "forbidden"),
     (Code::Invalid, "invalid", "invalid"),
     (Code::Busy, "busy", "transient"),

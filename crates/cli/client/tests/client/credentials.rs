@@ -84,7 +84,7 @@ fn the_address_and_the_token_come_from_one_place() {
     assert_eq!(
         address.fix.as_deref(),
         Some(
-            "Set `FIRSTORDER_TOKEN` to a token of the server's, or unset `FIRSTORDER_URL`, and both are read from the credentials file, which `up` writes."
+            "Set `FIRSTORDER_TOKEN` to a token of the server's, as the one that was written to a file for an organisation's first admin as the organisation was made, or unset `FIRSTORDER_URL`, and both are read from the credentials file, which `up` writes for whoever runs it."
         )
     );
 
@@ -266,7 +266,7 @@ fn a_token_that_names_no_organisation_is_refused_before_any_call() {
     let places = [
         (
             sentence("`FIRSTORDER_TOKEN`"),
-            "Set `FIRSTORDER_TOKEN` to a token of the server's, on one line, as the one that `up` writes to the credentials file."
+            "Set `FIRSTORDER_TOKEN` to a token of the server's, on one line, as the one that `up` writes to the credentials file of whoever runs it, or the one that was written to a file for an organisation's first admin as the organisation was made."
                 .to_owned(),
         ),
         (

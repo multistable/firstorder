@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `migrate`, `org create` and `org list` are answered with: the part that the host fills, an organisation as each is asked to make it, and how the words of the three are written.
 
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
 use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
 use wire::policy::Email;
 
@@ -14,6 +17,40 @@ pub struct Asked {
     pub id: OrganisationId,
     /// The email address of its first admin.
     pub admin: Email,
+}
+
+/// What `org create` keeps with the organisation that it makes, or not at all, where its line asks for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeptWith {
+    /// The policy that follows the default: the text of each of its files, under the file's name, as `policy check` passes them, from the folder of `--policy`.
+    pub policy: Option<BTreeMap<String, String>>,
+    /// The first token of its first admin.
+    pub first_token: Option<FirstToken>,
+}
+
+/// Where a first token goes that `org create` is asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FirstToken {
+    /// The new file that it is written to, from `--first-token`, readable by the user that it belongs to alone.
+    pub file: PathBuf,
+    /// The address of the server that it calls, from `--server`, written to the file beside it: `http://<host>:<port>`, with no `/` after it.
+    pub server: String,
+}
+
+/// Why `org create` did not answer an organisation that it made, from a closed set.
+#[derive(Debug)]
+pub enum Uncreated {
+    /// It made none: why, with what to do about it.
+    Refused(Box<Refused>),
+    /// The database went as the organisation was being kept, and the file that holds its first token is left, so that the same line is refused for that file: the refusal `answer_lost`. Whether it was made, `org list` says, which the command then offers first.
+    Unknown(Box<Refused>),
+}
+
+impl From<Box<Refused>> for Uncreated {
+    /// Returns `refused` as why none was made.
+    fn from(refused: Box<Refused>) -> Self {
+        Self::Refused(refused)
+    }
 }
 
 /// The two database roles that `migrate` grants what each may do with the tables, by their names.
@@ -39,12 +76,17 @@ pub trait Operate {
         asked: &[Asked],
     ) -> Result<Migrated, Box<Refused>>;
 
-    /// Makes the organisation `asked`, whole, and answers it with its first admin.
+    /// Makes the organisation `asked`, whole, with what `with` says, and answers it with its first admin. A first token goes to its file alone.
     ///
     /// # Errors
     ///
-    /// Why it did not, with what to do about it: `already_exists` where the database keeps the id already, that of an organisation removed among them, or keeps a policy under it and no organisation.
-    fn create(&self, database: &str, asked: &Asked) -> Result<OrgCreated, Box<Refused>>;
+    /// Why it did not, with what to do about it: `already_exists` where the database keeps the id already, that of an organisation removed among them, or keeps a policy under it and no organisation; and [`Uncreated::Unknown`], of `answer_lost`, where it is not known whether it did and the file of a first token is left.
+    fn create(
+        &self,
+        database: &str,
+        asked: &Asked,
+        with: &KeptWith,
+    ) -> Result<OrgCreated, Uncreated>;
 
     /// Answers the organisations that the database keeps whose ids come after `after`, or from the first where it is absent, and writes nothing.
     ///
@@ -68,4 +110,10 @@ pub(super) const ID: Written = Written {
 pub(super) const ADDRESS: Written = Written {
     as_written: "name@example.com",
     reads: |word| word.parse::<Email>().is_ok(),
+};
+
+/// A server's address, as a word of a line, which the client reads as it reads the address that it calls.
+pub(super) const SERVER: Written = Written {
+    as_written: "http://<host>:<port>",
+    reads: |word| client::address(word).is_some(),
 };

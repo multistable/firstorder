@@ -106,10 +106,10 @@ const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its ca
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
 
 /// The fix of `not_signed_in`.
-const NOT_SIGNED_IN: &str = "Call with a live token of ours: on this machine's own server the one that `up` writes to the credentials file of whoever runs it, with the server's address; of any other server it is a person's to give: ask whoever runs the server for a token.";
+const NOT_SIGNED_IN: &str = "Call with a live token of ours: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
 
 /// The fix of `token_ended`.
-const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server the one that `up`, run again, writes in place of its own that ended; of any other server it is a person's to give: ask whoever runs the server for a token.";
+const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.";
 
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
@@ -146,6 +146,12 @@ const NO_CARD: (&str, &str) = (
 const BAD_REF: (&str, &str) = (
     "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a channel that the board has, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
     "Read the card by its id or by its key, as its card view gives both.",
+);
+
+/// The fixes of `bad_request`: where a command is sent, and where a card is read.
+const BAD_REQUEST: (&str, &str) = (
+    "Send the command again as the refusal's sentence says, under a new key.",
+    "Name the card by its id or by its key.",
 );
 
 /// The fixes of `busy`: where a command is sent, and where a card or an organisation's settings are read.
@@ -188,11 +194,7 @@ pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
         Code::NotOnCard => NOT_ON_CARD,
         Code::EmptyWords => EMPTY_WORDS,
         Code::BadRef => by_method(method, BAD_REF.0, BAD_REF.1),
-        Code::BadRequest => by_method(
-            method,
-            "Send the command again as the refusal's sentence says, under a new key.",
-            "Name the card by its id or by its key.",
-        ),
+        Code::BadRequest => by_method(method, BAD_REQUEST.0, BAD_REQUEST.1),
         Code::BadKey => BAD_KEY,
         Code::Busy => by_method(method, BUSY.0, BUSY.1),
         Code::Bug => REPORT,
@@ -236,6 +238,7 @@ pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
         | Code::BudgetOverCeiling
         | Code::PieceAlreadyCut
         | Code::AlreadyExists
+        | Code::AnswerLost
         | Code::ManagedElsewhere
         | Code::Invalid
         | Code::Usage => NO_ENDPOINT,
