@@ -228,7 +228,7 @@ impl ProgramOfAPool {
         }
     }
 
-    /// Acts on `call`, and returns the answer. A call that lists attempts tells of each claim whether its pool holds it; one that lists none tells nothing of any. An attempt that a call names, and that the program no longer has, is answered as stopped, so that its pool removes it before it starts the next of its turn.
+    /// Acts on `call`, and returns the answer. A call that lists attempts tells of each claim whether its pool holds it; one that lists none tells nothing of any, and is handed nothing. An attempt that a call names, and that the program no longer has, is answered as stopped, so that its pool removes it before it starts the next of its turn.
     fn act(&self, call: &ClaimCall) -> ClaimAnswer {
         if !self.is_active(&call.runner) {
             return ClaimAnswer::NotActive(NotActive::default());
@@ -242,7 +242,8 @@ impl ProgramOfAPool {
             let attempt = claim.attempt_ref();
             let held = call.attempts.as_ref().map(|held| held.contains(&attempt));
             *at = match (*at, held) {
-                (Place::Offered, None | Some(_)) | (Place::Unlisted, Some(false)) => {
+                (Place::Offered, None) => Place::Offered,
+                (Place::Offered, Some(_)) | (Place::Unlisted, Some(false)) => {
                     answer.claims.push(claim.clone());
                     Place::Unlisted
                 }

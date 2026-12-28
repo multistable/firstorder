@@ -54,7 +54,7 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-group": "a table's group",
   "k-group-head": "its head, which stays in view",
   "k-group-head--sub": "a sub-group's head",
-  "k-group-fold": "folds and opens the group",
+  "k-group-fold": "the chevron that folds and opens a line",
   "k-group-figures": "its count, oldest age and progress, a line of their own on a phone",
   "k-group-row":
     "a group's head as a row of a table: its fill and edge, its fold, its figures in the table's columns",

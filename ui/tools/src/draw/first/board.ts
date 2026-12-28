@@ -10,7 +10,7 @@ import { ageOf, facts, FOUR, type Four, HELD, QUIET, saidOf } from "./said.ts";
  * its whole text in its title; none where it only waits), and its foot, its plan's name and its age.
  * At a desk a tile is as wide as its column, which shares the board's width.
  */
-export function tileNow(piece: Piece, plan: string, viewer: string, phone: boolean): string {
+export function tileNow(piece: Piece, plan: string, viewer: string): string {
   const said = saidOf(piece, viewer, true);
   const text = said.words.join(HELD);
   const face = said.live ? "k-mono-s" : "k-text-s";
@@ -21,8 +21,7 @@ export function tileNow(piece: Piece, plan: string, viewer: string, phone: boole
       : `<div class="k-tile-live">${said.mark}<span class="${face}${said.mine ? " k-tone-person" : ""}" data-cut="2" title="${esc(text)}">${words}</span></div>`;
   const planSaid =
     plan === "" ? "<span></span>" : `<span class="k-text-s" ${QUIET}>${esc(plan)}</span>`;
-  const wide = phone ? "" : ' style="width: auto"';
-  return `<article class="k-tile"${wide}><span class="k-mono-key k-tile-key">${idsHeld(piece.key)}</span><p class="k-text-m">${esc(piece.title)}</p>${line}<div class="k-tile-foot">${planSaid}<span class="k-mono-s">${esc(ageOf(piece))}</span></div></article>`;
+  return `<article class="k-tile"><span class="k-mono-key k-tile-key">${idsHeld(piece.key)}</span><p class="k-text-m">${esc(piece.title)}</p>${line}<div class="k-tile-foot">${planSaid}<span class="k-mono-s">${esc(ageOf(piece))}</span></div></article>`;
 }
 
 /** Returns a column's plain head: its name and its count; at zero its name alone. */
@@ -30,10 +29,14 @@ export function headNow(name: string, count: number): string {
   return `<header class="k-column-head"><h3 class="k-caption">${esc(name)}</h3>${count === 0 ? "" : `<span class="k-mono-s">${count}</span>`}</header>`;
 }
 
-/** Returns a press as quiet link text, in a line of its own ("18 landed", "and 4 more"). */
-export function quietLink(words: string, address: string, expanded?: boolean): string {
-  const open = expanded === undefined ? "" : ` aria-expanded="${expanded}"`;
-  return `<p class="k-text-m"><a class="k-link" href="#${esc(address)}"${open}>${esc(words)}</a></p>`;
+/** Returns a quiet link in a line of its own ("18 landed"): no paragraph's, so that a phone gives it a target's size (DS-KIT-008). */
+export function quietLink(words: string, address: string): string {
+  return `<div class="k-text-m"><a class="k-link" href="#${esc(address)}">${esc(words)}</a></div>`;
+}
+
+/** Returns a press that unfolds what it names where it stands ("and 4 more"), shut: a button drawn as a quiet link, in a line of its own as one is (DS-KIT-008). */
+export function quietPress(words: string): string {
+  return `<div class="k-text-m"><button class="k-link k-text-m" type="button" aria-expanded="false">${esc(words)}</button></div>`;
 }
 
 /** A column of the board: its name, its pieces in it with each one's plan's name, and how many it holds. */
@@ -46,10 +49,10 @@ export interface ColumnNow {
 export const HANDFUL = 5;
 
 /** Returns what a column holds under its head: a handful of tiles, then "and N more". */
-function columnBody(one: ColumnNow, viewer: string, phone: boolean): string {
+function columnBody(one: ColumnNow, viewer: string): string {
   const shown = one.pieces.slice(0, HANDFUL);
   const left = one.pieces.length - shown.length;
-  return `${shown.map(([piece, plan]) => tileNow(piece, plan, viewer, phone)).join("")}${left <= 0 ? "" : quietLink(`and ${left} more`, "more", false)}`;
+  return `${shown.map(([piece, plan]) => tileNow(piece, plan, viewer)).join("")}${left <= 0 ? "" : quietPress(`and ${left} more`)}`;
 }
 
 /**
@@ -79,15 +82,15 @@ export function boardNow(
 ): string {
   if (phone) {
     const shown = columns.find(({ column }) => column === at) ?? { column: at, pieces: [] };
-    return `${columnLine(columns, at)}<section class="k-column" id="work-${at}">${columnBody(shown, viewer, true)}</section>`;
+    return `${columnLine(columns, at)}<section class="k-column" id="work-${at}">${columnBody(shown, viewer)}</section>`;
   }
   const drawn = columns
     .map(
       (one) =>
-        `<section class="k-column" id="work-${one.column}" style="width: auto">${headNow(FOUR[one.column], one.pieces.length)}${columnBody(one, viewer, false)}</section>`,
+        `<section class="k-column" id="work-${one.column}">${headNow(FOUR[one.column], one.pieces.length)}${columnBody(one, viewer)}</section>`,
     )
     .join("");
-  return `<div class="k-columns" style="display: grid; grid-template-columns: repeat(${columns.length}, minmax(var(--column-width), 1fr)); overflow: visible">${drawn}</div>`;
+  return `<div class="k-columns">${drawn}</div>`;
 }
 
 /** Returns a person's mark: their initials, in the kit's person mark, with no agent beneath. */
@@ -108,9 +111,7 @@ export function rowNow(piece: Piece, viewer: string): string {
   const words = said.mine ? `<b>${esc(text)}</b>` : esc(text);
   const key = idsHeld(piece.key);
   const age = esc(ageOf(piece));
-  const cut =
-    "flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap";
-  const first = `<span class="k-row-first k-text-m"><span style="display: flex; align-items: baseline; gap: var(--space-8)"><span data-cut="1" title="${esc(`${piece.key} · ${piece.title}`)}" style="${cut}"><span class="k-mono-key">${key}</span>\u00A0· ${esc(piece.title)}</span><span class="k-mono-s k-row-end" style="margin-left: auto">${age}</span></span></span>`;
+  const first = `<span class="k-row-first k-text-m"><span data-cut="1" title="${esc(`${piece.key} · ${piece.title}`)}"><span class="k-mono-key">${key}</span>\u00A0· ${esc(piece.title)}</span><span class="k-mono-s k-row-end">${age}</span></span>`;
   const second = `<span class="k-row-second k-text-s"><span class="k-text-s${tone}">${words}</span></span>`;
   const shape = said.mark === "" ? '<span aria-hidden="true"></span>' : said.mark;
   return `<li class="k-row"><span class="k-mono-key k-row-wide">${key}</span>${shape}<span class="k-text-m k-row-wide"><a class="k-link" href="#piece">${esc(piece.title)}</a></span><span class="k-text-s k-row-wide${tone}" data-cut="1" title="${esc(text)}" style="text-align: left">${words}</span><span class="k-mono-s k-row-wide k-row-clock">${age}</span>${personMark(piece.who.person)}${first}${second}</li>`;
