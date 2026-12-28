@@ -39,6 +39,7 @@ pub async fn a_unit_dropped_or_failed_writes_nothing<S: Stores>(stores: &S) {
     let main = board("main");
     let files = policy(&["main"]);
     let unit = sure(store.begin().await, "begin");
+    let unit = sure(store.lock_policy(unit).await, "lock_policy");
     drop(sure(store.keep_policy(unit, &files).await, "keep_policy"));
     let unit = sure(store.begin().await, "begin");
     assert_eq!(sure(store.policy(unit).await, "policy").1, None);

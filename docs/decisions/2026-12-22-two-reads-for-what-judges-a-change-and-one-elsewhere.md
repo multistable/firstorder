@@ -1,6 +1,6 @@
 # A change owes two reads where it changes what judges a change, and one elsewhere
 
-Status: accepted
+Status: narrowed by 2026-12-27-a-scripts-change-is-read-by-its-script.md
 
 ## Context
 
