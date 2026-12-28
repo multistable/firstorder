@@ -150,14 +150,7 @@ pub(crate) fn run_with(
     );
     let all = format!("$ {command}\n{stdout}\n{stderr}\n{end}\n");
     let kept = fs::create_dir_all(root.join(LOGS)).and_then(|()| fs::write(root.join(&log), all));
-    kept.map_err(|error| {
-        let fix = format!("make `{LOGS}` a folder that can be written to");
-        Failure::new(
-            "xtask",
-            &format!("`{log}` cannot be written: {error}"),
-            &fix,
-        )
-    })?;
+    kept.map_err(|error| unheld(&format!("the log `{log}`"), &error))?;
     let [stdout, stderr] = [stdout, stderr].map(|text| masked(text, hidden));
     let Some(status) = status else {
         // Cargo prints its report as JSON, and what a person reads beside it.
@@ -269,6 +262,13 @@ impl Drop for Scratch {
     }
 }
 
+/// Returns the failure of a run that cannot make or write `what`, or take its lock, in the folder `target/xtask`, as the machine's `error` says.
+pub(crate) fn unheld(what: &str, error: &io::Error) -> Failure {
+    let why = format!("`{LOGS}` cannot hold {what}: {error}");
+    let fix = format!("make `{LOGS}` a folder that can be written to");
+    Failure::new("xtask", &why, &fix)
+}
+
 /// Runs git at `at` with `words`, in the C locale, as the tool runs git everywhere, and returns what it printed, or what it said where it failed.
 pub(crate) fn git(at: &Path, words: &[&str]) -> Result<Vec<u8>, String> {
     let mut git = Command::new("git");
@@ -369,14 +369,7 @@ fn ended(
     limit: Option<u64>,
     (program, log): (&str, &str),
 ) -> Result<Option<ExitStatus>, Failure> {
-    let unkept = |error: io::Error| {
-        let fix = format!("make `{LOGS}` a folder that can be written to");
-        Failure::new(
-            "xtask",
-            &format!("`{log}` cannot be written: {error}"),
-            &fix,
-        )
-    };
+    let unkept = |error: io::Error| unheld(&format!("the log `{log}`"), &error);
     let kept = |stream: &PathBuf| {
         let made = stream.parent().map_or(Ok(()), fs::create_dir_all);
         made.and_then(|()| File::create(stream)).map_err(unkept)

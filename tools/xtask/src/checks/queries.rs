@@ -15,7 +15,7 @@ use std::process::Command;
 
 use crate::checks::workspace::{self, Crate};
 use crate::finding::{Failure, Finding};
-use crate::tool::{Scratch, inside};
+use crate::tool::{Scratch, inside, unheld};
 
 use server::{CORRECTED, Server};
 
@@ -59,14 +59,8 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         return Ok(Vec::new());
     }
     let server = Server::read()?;
-    let scratch = Scratch::new(root, RULE).map_err(|error| {
-        let what = format!("a folder for the descriptions cannot be made: {error}");
-        Failure::new(
-            "xtask",
-            &what,
-            "make `target/xtask` a folder that can be written to",
-        )
-    })?;
+    let scratch = Scratch::new(root, RULE)
+        .map_err(|error| unheld("a folder for the descriptions", &error))?;
     let mut findings = Vec::new();
     for (number, one) in (0_u32..).zip(holding) {
         let written = scratch.path().join(&one.name);
@@ -90,8 +84,8 @@ fn described(
     (one, database): (&Crate, &str),
     written: &Path,
 ) -> Result<(), Failure> {
-    let made = fs::create_dir_all(written);
-    made.map_err(|error| unwritten(written, &error))?;
+    let folder = format!("a folder for the descriptions of `{}`", one.name);
+    fs::create_dir_all(written).map_err(|error| unheld(&folder, &error))?;
     let told = told(one)?;
     let sql = format!("CREATE DATABASE {database}");
     let what = format!("make the database `{database}`");
@@ -280,14 +274,4 @@ fn described_in(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>, Failure> {
         }
     }
     Ok(all)
-}
-
-/// Returns the failure of a folder that cannot be made.
-fn unwritten(folder: &Path, error: &std::io::Error) -> Failure {
-    let what = format!("`{}` cannot be made: {error}", folder.display());
-    Failure::new(
-        "xtask",
-        &what,
-        "make `target/xtask` a folder that can be written to",
-    )
 }
