@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use cli::Refused;
-use client::Filed;
+use client::{Filed, Reach};
 use wire::Credentials;
 use wire::board::CommandKey;
 
@@ -24,7 +24,7 @@ pub(crate) fn place(config: Option<OsString>, home: Option<OsString>) -> Option<
     Some(folder.join("firstorder").join("credentials.toml"))
 }
 
-/// Returns the credentials file at `path`, as the program finds it: missing, open to others than its owner and so not read, not read, or read.
+/// Returns the credentials file at `path`, as the program finds it: missing, open to others than its owner and so not read, not read, with whether anything can be reached there, or read.
 pub(crate) fn filed(path: Option<&Path>) -> Filed {
     let Some(path) = path else {
         return Filed::Missing(None);
@@ -34,8 +34,13 @@ pub(crate) fn filed(path: Option<&Path>) -> Filed {
         Ok(metadata) => metadata.permissions().mode(),
         Err(error) if error.kind() == ErrorKind::NotFound => return Filed::Missing(Some(shown)),
         Err(error) => {
+            // A link that cannot be followed stands there all the same, and may be moved away.
+            let reach = match fs::symlink_metadata(path) {
+                Ok(_) => Reach::Reached,
+                Err(_) => Reach::Barred,
+            };
             return Filed::Unread {
-                path: shown,
+                path: reach(shown),
                 why: format!("{error}."),
             };
         }
@@ -54,7 +59,10 @@ pub(crate) fn filed(path: Option<&Path>) -> Filed {
             path: shown,
             credentials,
         },
-        Err(why) => Filed::Unread { path: shown, why },
+        Err(why) => Filed::Unread {
+            path: Reach::Reached(shown),
+            why,
+        },
     }
 }
 

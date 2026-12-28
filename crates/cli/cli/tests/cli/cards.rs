@@ -7,7 +7,7 @@ mod sent;
 mod words;
 
 use client::testing::{Answering, response};
-use client::{Filed, Stop, found};
+use client::{Filed, Reach, Stop, found};
 use firstorder_cli::{COMMANDS, Command, Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
@@ -318,7 +318,7 @@ fn a_fix_that_writes_the_credentials_file_quotes_a_line_that_the_program_takes()
         found(None, None, || Filed::Missing(None)),
         found(None, None, || Filed::Missing(Some(path.to_owned()))),
         found(None, None, || Filed::Unread {
-            path: path.to_owned(),
+            path: Reach::Reached(path.to_owned()),
             why: "it is a folder.".to_owned(),
         }),
     ];
