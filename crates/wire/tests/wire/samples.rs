@@ -19,7 +19,7 @@ use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
 use firstorder_wire::policy::{self, Checked};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Param,
-    Problems, Raised, Refusal, Sample, Saying, Scalar, Served, generated,
+    Problems, Raised, Refusal, Sample, Saying, Scalar, Served, Up, generated,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -254,6 +254,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(vec![served()], vec![usage()]),
         ),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
+        plain::<Up>("contracts/up.json"),
         plain::<CardView>("contracts/card-view.json"),
         plain::<Committed>("contracts/committed.json"),
         (

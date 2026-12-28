@@ -138,7 +138,7 @@ pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
 }
 
 /// Keeps a laptop's token of the organisation `org`, to which `bound` is bound, for the person of `address`, made at the time of the unit that `bound` begins; returns its text, as a request shows it.
-async fn kept_token(bound: &Bound, org: &str, address: &str) -> String {
+pub(crate) async fn kept_token(bound: &Bound, org: &str, address: &str) -> String {
     let organisation: OrganisationId = org.parse().unwrap();
     let store = access_infrastructure::PostgresStore::new(bound.clone());
     let address = Email::read(&policy::Email::from_str(address).unwrap());

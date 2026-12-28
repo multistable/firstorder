@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A grant given and a grant revoked: each judged on the grants that its caller holds, read under the grants' lock, before anything is written, then its row, and the line of the log that access owes for it, returned and never appended.
+//! A grant given and a grant revoked: each judged on the grants that its caller holds, read under the grants' lock, before anything is written, then its row, and the line of the log that access owes for it, returned and never appended. And who holds `admin` at the organisation, read outside any unit.
 
 use std::collections::BTreeSet;
 
@@ -151,6 +151,33 @@ pub async fn revoke<S: Store>(
     };
     let unit = store.revoke_grant(unit, id, permit.actor()).await?;
     Ok(Ok((unit, GrantRevoked { grant: id })))
+}
+
+/// Returns who holds `admin` at the organisation by a grant that is not revoked, each once, in the order in which each was first given such a grant, and of those given at one time, by their grants' ids. It reads the grants outside any unit, and takes no lock. No other grant is read here, not `admin` at one board either: whoever asks judges by one role (of a person) on every board, and what a default role gives at one board has no place in it.
+///
+/// # Errors
+///
+/// The store's failure: [`Failure::Corrupt`] where any grant of the organisation does not read.
+pub async fn admins<S: Store>(store: &S) -> Result<Vec<ActorId>, Failure> {
+    let live = store.live_grants().await?;
+    let mut listed = BTreeSet::new();
+    Ok(live
+        .iter()
+        .filter_map(admin)
+        .filter(|admin| listed.insert(*admin))
+        .collect())
+}
+
+/// Returns the member whom `given` gives `admin` at the organisation, where it is that grant.
+fn admin(given: &GrantGiven) -> Option<ActorId> {
+    match (&given.to, &given.at) {
+        (Open::Known(To::Member(member)), Open::Known(At::Organisation))
+            if DefaultRole::read(&given.role) == Some(DefaultRole::Admin) =>
+        {
+            Some(*member)
+        }
+        (Open::Known(_) | Open::Unknown(_), Open::Known(_) | Open::Unknown(_)) => None,
+    }
 }
 
 /// Locks the grants in `unit`, and returns `caller`, of `organisation`, as the check is handed them, with the grants that are theirs as the lock leaves them.

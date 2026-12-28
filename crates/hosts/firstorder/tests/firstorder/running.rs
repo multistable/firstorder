@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-/// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the folders where it looks for its credentials file, and the proxies that the client is built to take none of.
-pub(crate) const READ: [&str; 9] = [
+/// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the folders where it looks for its credentials file, the user's name, which `up` reads, and the proxies that the client is built to take none of.
+pub(crate) const READ: [&str; 11] = [
     cli::LOG_VARIABLE,
     cli::DATABASE_VARIABLE,
     cli::FORGE_TOKEN_VARIABLE,
@@ -18,6 +18,8 @@ pub(crate) const READ: [&str; 9] = [
     client::TOKEN_VARIABLE,
     "HOME",
     "XDG_CONFIG_HOME",
+    "USER",
+    "LOGNAME",
     "NO_PROXY",
     "no_proxy",
 ];

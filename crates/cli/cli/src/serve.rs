@@ -35,7 +35,7 @@ pub struct Serving {
     pub first_token: Option<PathBuf>,
 }
 
-/// How the program serves, which the host fills and hands to [`run`](crate::run), as it hands its judgements.
+/// The part that the program hands `serve`, which the host fills: how the program serves. The host hands it to [`run`](crate::run), as it hands its judgements.
 pub trait Serve {
     /// Serves as `serving` says until a signal stops it, and answers the address that it listened on and the number of the policy that it took. Before it answers, it hands each line that it says to `saying`, which writes it on a line of its own and answers whether it went out. The first, once it can serve, says that it listens, and where; where that line did not go out, it ends at once, before it serves, with a refusal that nobody reads, since the one that handed it `saying` knows why. After it, each time its engine begins to stand by, a line says so; where that line did not go out, it goes on serving.
     ///

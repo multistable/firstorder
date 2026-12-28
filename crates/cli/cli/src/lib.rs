@@ -21,6 +21,10 @@ mod policy;
 mod read;
 mod refused;
 mod serve;
+/// The commands that serve, beside `serve`: `up`, whose leaf's file stands in `src/serving/`.
+mod serving {
+    pub(crate) mod up;
+}
 mod shell;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -40,3 +44,4 @@ pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
 pub use serve::{Serve, Serving};
+pub use serving::up::{Start, UP};

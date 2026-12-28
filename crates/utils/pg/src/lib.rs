@@ -25,7 +25,8 @@ pub use database::Database;
 pub use failure::{Failure, Reading};
 pub use key::{Key, NoKey};
 pub use migrations::{
-    DatabaseRoles, Fit, Misfit, TOLD, Unfit, Unmigrated, fits, migrate, told_declared, told_read,
+    DatabaseRoles, Fit, Misfit, TOLD, Unfit, Unmigrated, fits, made_roles, migrate, told_declared,
+    told_read,
 };
 pub use store_database::{DatabaseRole, StoreDatabase};
 pub use test_database::{NotMade, TestDatabase, Unmade};
