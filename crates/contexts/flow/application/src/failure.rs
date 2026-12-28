@@ -10,6 +10,8 @@ use wire::board::CardId;
 pub enum Failure {
     /// The board's store failed: beginning or finishing the unit, reading its time, the feed or every organisation's head, or keeping the platform's actor.
     Board(board_application::Failure),
+    /// The board's store was busy as the advance of a card came to write its lines: another unit held the head of the organisation's log for longer than the lock is waited for. The card's own lock was given, and every other card of the organisation whose advance writes a line would wait for the same head.
+    HeadBusy,
     /// The flow's store failed.
     Flow(flow_ports::Failure),
     /// The flow's store holds a due time for a card that the board does not hold.
@@ -34,6 +36,7 @@ impl Failure {
                 board_application::Failure::Misused(_) => "board_misused",
                 board_application::Failure::Corrupt(_) => "board_corrupt",
             },
+            Self::HeadBusy => "board_head_busy",
             Self::Flow(failure) => match failure {
                 flow_ports::Failure::Busy => "flow_busy",
                 flow_ports::Failure::Lost => "flow_lost",

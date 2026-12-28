@@ -149,7 +149,8 @@ async fn made(
     .map_err(|failure| match failure {
         Failure::Board(failure) => unstored(failure, address, doing, command),
         Failure::Flow(failure) => unflowed(failure, address, doing, command),
-        Failure::NoSuchCard(_)
+        Failure::HeadBusy
+        | Failure::NoSuchCard(_)
         | Failure::Refused(_)
         | Failure::NoActor
         | Failure::Panicked => Refused::bug(&format!(

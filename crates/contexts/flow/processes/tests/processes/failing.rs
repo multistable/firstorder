@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What keeping a card's failure answers, in a beat and to the loop's caller: since when the card has failed, a lease that is another's, and a failure of its own; a step that panics, which is such a failure; and that a card passed over is no failure to keep.
+//! What keeping a card's failure answers, in a beat and to the loop's caller: since when the card has failed, a lease that is another's, and a failure of its own; a step that panics, which is such a failure; that a card passed over is no failure to keep; and a busy head of an organisation's log, which passes over the rest of that organisation's cards.
 
 use std::future::ready;
 
@@ -91,28 +91,98 @@ async fn a_failure_that_is_not_kept_stops_no_other_card() {
     assert!(!calls.contains(&kept(card(3))), "{calls:?}");
 }
 
-/// A card passed over is no failure: the engine keeps none of it, goes on with the next card, and the loop tells nobody.
+/// A card passed over is no failure: the engine keeps none of it and goes on with the next card, and the loop tells it each time, as passed over.
 ///
-/// Scenario: an engine holding lease 1 beats once, with cards 1, 2 and 3 due; the advance of card 2 passes it over.
+/// Scenario: an engine holding lease 1 loops for two beats, with cards 1, 2 and 3 due in each; the advance of card 2 passes it over.
 ///
 /// Expected behavior:
-/// - the engine advances the three cards, in order, and is asked to keep no failure;
-/// - the loop tells nothing.
+/// - in each beat the engine advances the three cards, in order, and is asked to keep no failure;
+/// - the loop tells that card 2 of `acme` was passed over, twice, once a beat, and nothing more.
 #[tokio::test]
-async fn a_card_passed_over_keeps_no_failure_and_is_told_to_nobody() {
+async fn a_card_passed_over_keeps_no_failure_and_is_told_each_time() {
     let due = [card(1), card(2), card(3)];
     let engine = StandIn::new(&[Some(lease(1))], &due, None).passing_over(card(2));
+    let mut ticks = Ticking::only(2);
+    let stop = ticks.stop();
     let mut told = Vec::new();
 
-    run(&engine, &mut Ticking::always(), ready(()), |said| {
-        told.push(said);
-    })
-    .await;
+    run(&engine, &mut ticks, stop, |said| told.push(said)).await;
 
     let number = lease(1).number;
     let advances = due.map(|card| Call::Advance(number, card));
-    assert_eq!(engine.calls()[4..], advances);
-    assert_eq!(told, []);
+    let calls = engine.calls();
+    assert_eq!(calls.len(), 14, "{calls:?}");
+    assert_eq!(calls[4..7], advances);
+    assert_eq!(calls[11..], advances);
+    let passed = Told::PassedOver {
+        organisation: acme(),
+        card: card(2),
+    };
+    assert_eq!(told, [passed.clone(), passed]);
+}
+
+/// An advance that finds the head of its organisation's log busy is a failure of its own card, and the rest of that organisation's cards are passed over in the beat, with no look, no advance and no failure kept; the other organisations' portions go on. Any other failure passes over none.
+///
+/// Scenario: an engine holding lease 1 beats once, with cards 1, 2, 3 and 4 due in `acme` and card 5 in `beta`; the advance of card 2 finds the head busy. Another such engine's advance of card 2 finds the flow's store busy instead.
+///
+/// Expected behavior:
+/// - the first engine advances card 1, keeps the failure of card 2, passes over cards 3 and 4, for which it makes no call, and advances card 5;
+/// - the second advances cards 3 and 4 after it keeps the failure of card 2, and then card 5;
+/// - the code of a busy head is `board_head_busy`.
+#[tokio::test]
+async fn a_busy_head_passes_over_the_rest_of_its_organisations_cards_and_no_other_failure_does() {
+    let number = lease(1).number;
+    let advance = |n| Call::Advance(number, card(n));
+    let kept = Call::Keep(number, card(2));
+    let cases = [
+        (
+            Failure::HeadBusy,
+            Advanced::PassedOver,
+            vec![advance(1), advance(2), kept, advance(5)],
+        ),
+        (
+            BUSY,
+            Advanced::Retired,
+            vec![
+                advance(1),
+                advance(2),
+                kept,
+                advance(3),
+                advance(4),
+                advance(5),
+            ],
+        ),
+    ];
+
+    for (failure, rest, calls) in cases {
+        let engine = StandIn::among([
+            (acme(), vec![card(1), card(2), card(3), card(4)]),
+            (organisation("beta"), vec![card(5)]),
+        ])
+        .failing_with(card(2), failure.clone());
+
+        let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+
+        let answered: Vec<_> = each(beaten)
+            .into_iter()
+            .map(|(organisation, did)| (organisation, did.unwrap().advanced))
+            .collect();
+        let first = vec![
+            (card(1), Ok(Advanced::Retired)),
+            (card(2), Err(not_advanced(failure))),
+            (card(3), Ok(rest.clone())),
+            (card(4), Ok(rest)),
+        ];
+        let second = vec![(card(5), Ok(Advanced::Retired))];
+        assert_eq!(answered, [(acme(), first), (organisation("beta"), second)]);
+        let made: Vec<Call> = engine
+            .calls()
+            .into_iter()
+            .filter(|call| call.is_advance() || *call == kept)
+            .collect();
+        assert_eq!(made, calls);
+    }
+    assert_eq!(Failure::HeadBusy.code(), "board_head_busy");
 }
 
 /// A step that panics is a failure of its card alone, `panicked`, whichever part of the step panics: it is kept as any other, and the next card is advanced; and what the reading before an advance that panics found of the forge stands.
