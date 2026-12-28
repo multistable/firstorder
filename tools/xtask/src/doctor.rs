@@ -240,8 +240,8 @@ fn put(root: &Path, tool: &Tool) -> Result<(), Failure> {
         own.join("link"),
     );
     let is_kept = || {
-        let program = kept.join(&tool.program);
-        program.is_file() && pins::sum(&program).is_ok_and(|sum| sum == tool.program_sha256)
+        let is_there = kept.join(&tool.program).is_file();
+        is_there && tool.unlike(&kept).is_ok_and(|unlike| unlike.is_none())
     };
     let unwritten = |error| unwritable(name, &error);
     let steps = || {
@@ -280,15 +280,10 @@ fn unwritable(name: &str, error: &io::Error) -> Failure {
     )
 }
 
-/// Fetches a tool's archive, and takes its program out into `files` where its bytes are the pinned ones.
+/// Fetches a tool's archive, and takes its program out into `files`, or the program's folder where the row gives its digest, where their bytes are the pinned ones.
 fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
     let Tool {
-        name,
-        url,
-        sha256,
-        program,
-        program_sha256,
-        ..
+        name, url, sha256, ..
     } = tool;
     let again = format!("see that `{url}` can be read, and {INSTALL} again");
     let mut curl = Command::new("curl");
@@ -310,60 +305,95 @@ fn fetch(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
         "--output",
     ]);
     said(name, curl.arg(archive).arg(url), &again)?;
-    let sum = |file: &Path| {
-        pins::sum(file).map_err(|why| Failure::new(name, &why, "install what prints a SHA-256"))
-    };
-    let sum_of = sum(archive)?;
+    let unsummed = |why: String| Failure::new(name, &why, "install what prints a SHA-256");
+    let sum_of = pins::sum(archive).map_err(unsummed)?;
     if sum_of != *sha256 {
         let what = format!("the SHA-256 of `{url}` is {sum_of}, and `{FILE}` pins {sha256}");
         let fix = "use nothing from that address before you know what changed there";
         return Err(Failure::new(name, &what, fix));
     }
-    // The program alone is taken out, as `tools.toml` says, to the path that `program` names in
-    // `files`: no other entry of the archive is written, whatever path the archive gives it.
+    // Nothing is taken out but what `tools.toml` says, to its own path in `files`: no other entry
+    // of the archive is written, whatever path the archive gives it.
+    match tool.whole() {
+        Some((folder, _)) => whole(tool, archive, files, folder)?,
+        None => alone(tool, archive, files)?,
+    }
+    let unlike = tool.unlike(files).map_err(unsummed)?;
+    unlike.map_or(Ok(()), |what| Err(unpinned(name, &what)))
+}
+
+/// Returns the failure of the tool `name`, whose archive is the pinned one and does not hold what the row says.
+fn unpinned(name: &str, what: &str) -> Failure {
+    Failure::new(name, what, &format!("correct `{FILE}`"))
+}
+
+/// Takes the folder `folder` out of a tool's archive into `files`, with every file in it.
+fn whole(tool: &Tool, archive: &Path, files: &Path, folder: &str) -> Result<(), Failure> {
+    unpack(tool, archive, Taken::Folder(folder, files))?;
+    pins::settle(&files.join(folder)).map_err(|why| unpinned(&tool.name, &why))
+}
+
+/// Takes the program of a tool's archive out into `files`, and nothing else.
+fn alone(tool: &Tool, archive: &Path, files: &Path) -> Result<(), Failure> {
+    let Tool { name, program, .. } = tool;
     let placed = files.join(program);
     let unwritten = |error| unwritable(name, &error);
     let made = placed.parent().map_or(Ok(()), fs::create_dir_all);
     let out = made
         .and_then(|()| File::create(&placed))
         .map_err(unwritten)?;
-    let unpacker = unpack(tool, archive, out)?;
+    let unpacker = unpack(tool, archive, Taken::Program(out))?;
     // An unpacker that ran and gave nothing (as `tar` gives of a link) was asked for what the
     // archive, the pinned one, does not hold.
     let gave = fs::metadata(&placed).map_err(unwritten)?.len();
-    let what = if gave == 0 {
-        format!("its archive holds no `{program}` that `{unpacker}` can take out")
-    } else if sum(&placed)? != *program_sha256 {
-        format!("the `{program}` of its archive is not the one that `program_sha256` pins")
-    } else {
-        let runs = fs::Permissions::from_mode(0o755);
-        return fs::set_permissions(&placed, runs).map_err(unwritten);
-    };
-    Err(Failure::new(name, &what, &format!("correct `{FILE}`")))
+    if gave == 0 {
+        let what = format!("its archive holds no `{program}` that `{unpacker}` can take out");
+        return Err(unpinned(name, &what));
+    }
+    fs::set_permissions(&placed, fs::Permissions::from_mode(0o755)).map_err(unwritten)
 }
 
-/// Writes the program of a tool's archive to `out`, and returns the name of the unpacker that read it: `unzip` for an address that ends in `.zip`, and `tar` for any other.
-fn unpack(tool: &Tool, archive: &Path, out: File) -> Result<&'static str, Failure> {
+/// What an unpacker takes out of a tool's archive.
+enum Taken<'a> {
+    /// The bytes of its program, into this file.
+    Program(File),
+    /// The folder of this name, whole, into this other one.
+    Folder(&'a str, &'a Path),
+}
+
+/// Takes `taken` out of a tool's archive, and returns the name of the unpacker that read it: `unzip` for an address that ends in `.zip`, and `tar` for any other.
+fn unpack(tool: &Tool, archive: &Path, taken: Taken<'_>) -> Result<&'static str, Failure> {
     let Tool {
         name, url, program, ..
     } = tool;
     let zipped = Path::new(url)
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
+    let unpacker = if zipped { "unzip" } else { "tar" };
+    let mut unpacking = Command::new(unpacker);
     // `unzip` takes no `--` after its archive: the table's reader refuses a program that it could
     // read as an option or a pattern.
-    let (unpacker, words) = if zipped {
-        ("unzip", ["-p"].as_slice())
-    } else {
-        ("tar", ["-xzOf"].as_slice())
+    let entry = match taken {
+        Taken::Program(out) => {
+            let words = if zipped { "-p" } else { "-xzOf" };
+            unpacking.arg(words).arg(archive);
+            unpacking.args((!zipped).then_some("--")).arg(program);
+            unpacking.stdout(out);
+            program
+        }
+        Taken::Folder(folder, files) if zipped => {
+            let within = format!("{folder}/*");
+            unpacking.arg("-q").arg(archive).arg(within);
+            unpacking.arg("-d").arg(files);
+            folder
+        }
+        Taken::Folder(folder, files) => {
+            unpacking.arg("-xzf").arg(archive).arg("-C").arg(files);
+            unpacking.arg("--").arg(folder);
+            folder
+        }
     };
-    let mut taken = Command::new(unpacker);
-    taken.args(words).arg(archive);
-    if !zipped {
-        taken.arg("--");
-    }
-    taken.arg(program).stdout(out);
-    let started = taken.output().map_err(|error| {
+    let started = unpacking.output().map_err(|error| {
         let what = format!("`{unpacker}` did not start: {error}");
         let fix = format!("install `{unpacker}`, and {INSTALL} again");
         Failure::new(name, &what, &fix)
@@ -375,11 +405,11 @@ fn unpack(tool: &Tool, archive: &Path, out: File) -> Result<&'static str, Failur
     let why = String::from_utf8_lossy(&started.stderr);
     let last = why.lines().last().unwrap_or_default();
     let what = format!(
-        "`{unpacker}` ended with {}, taking `{program}` out of its archive: {last}",
+        "`{unpacker}` ended with {}, taking `{entry}` out of its archive: {last}",
         started.status
     );
     let fix = format!(
-        "see that its archive holds `{program}`, as `{FILE}` names it, and mend what `{unpacker}` says; then {INSTALL} again"
+        "see that its archive holds `{entry}`, as `{FILE}` names it, and mend what `{unpacker}` says; then {INSTALL} again"
     );
     Err(Failure::new(name, &what, &fix))
 }
