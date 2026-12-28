@@ -123,7 +123,7 @@ export function followNow(behind: number): string {
 
 /** Returns a side of the switch, ticked where it is the one shown. */
 function side(said: string, on: boolean): string {
-  return `<button class="k-two-side" type="button" aria-pressed="${on}">${on ? mark("tick", "settled", "small") : ""}${said}</button>`;
+  return `<button class="k-two-side k-text-s" type="button" aria-pressed="${on}">${on ? mark("tick", "settled", "small") : ""}${said}</button>`;
 }
 
 /** Returns the switch of a piece's stream: Activity or Trace, the shown one ticked. */
