@@ -5,9 +5,10 @@
 // plants each time.
 import { expect, test } from "vitest";
 
+import { measured } from "../../src/draw/heights.ts";
 import { copies, type Copy, missed, PLANTED_BOARD } from "../../src/render/planted.ts";
 import { CANVAS } from "../../src/files.ts";
-import { committed } from "../helpers/repository.ts";
+import { committed, ROOT } from "../helpers/repository.ts";
 
 /** A copy of a board with one plant and one declared cut. */
 const COPY = {
@@ -70,10 +71,11 @@ test("a declared cut that is reported is a fault", () => {
  * its phone's frames.
  *
  * Expected behavior:
- * - there are three copies, with 31 plants, one and three, and each "a planted …" that a finding of
- *   one must name stands in it;
+ * - there are four copies, with 31 plants, one, three and one, and each "a planted …" that a finding
+ *   of one must name stands in it;
  * - the second is the board, drawn 900 px high;
  * - the third is waited for until it has asked by a fetch, a web socket and a window;
+ * - the last must be found to need 8100 px, where its layer ends, drawn at the board's own height;
  * - with no phone's frame there is no copy.
  */
 test("the committed board takes every plant", () => {
@@ -81,8 +83,8 @@ test("the committed board takes every plant", () => {
 
   const made = copies(board);
 
-  expect(made?.map(({ faults }) => faults.length)).toEqual([31, 1, 3]);
-  expect(made?.map((copy) => unplanted(copy))).toEqual([[], [], []]);
+  expect(made?.map(({ faults }) => faults.length)).toEqual([31, 1, 3, 1]);
+  expect(made?.map((copy) => unplanted(copy))).toEqual([[], [], [], []]);
   expect(made?.[1]?.text).toBe(board.replace(/(?<=width:1600px;height:)\d+/u, "900"));
   expect(made?.map(({ asks }) => asks)).toEqual([
     [],
@@ -91,6 +93,13 @@ test("the committed board takes every plant", () => {
       "http://127.0.0.1:2/a-planted-fetch",
       "ws://127.0.0.1:2/a-planted-socket",
       "http://127.0.0.1:2/a-planted-window",
+    ],
+    [],
+  ]);
+  expect(made?.[3]?.faults).toEqual([
+    [
+      "cut off at the foot: the board needs 8100 px",
+      `is drawn ${String(measured(ROOT)[PLANTED_BOARD])} px high`,
     ],
   ]);
   expect(copies(board.replaceAll('data-size="phone"', ""))).toBeUndefined();

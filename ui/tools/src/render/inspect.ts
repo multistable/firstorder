@@ -3,10 +3,10 @@
 // that a browser has laid out: a part past the board's right edge or past its own frame's content
 // edge (inside its padding), cut off sideways or taller than the box that clips it (its scroll
 // height against its height) where the kit does not declare the cut (`data-cut`, its whole text in
-// `title`), text in the mono face that joins letters (DS-TYPE-003), cut off at the board's foot, two
-// parts that overlap, a face that did not load, a tile, or a column that holds one, narrower than
-// its least width at a desk (DS-AGENT-001), an empty column's strip that is narrower than its token,
-// or that a word of its name is wider than, and a board's strips whose counts do not stand on one
+// `title`), text in the mono face that joins letters (DS-TYPE-003), cut off at the board's foot, a
+// layer laid over the page among what is cut, two parts that overlap, a face that did not load, a
+// tile, or a column that holds one, narrower than its least width at a desk (DS-AGENT-001), an empty
+// column's strip that is narrower than its token, or that a word of its name is wider than, and a board's strips whose counts do not stand on one
 // line (DS-AGENT-001), a figure and its unit on two lines ("22 h 20 min", by the kit's own
 // `FIGURE`), an id on two lines, a key, a number or a handle ("OR-129", "#96", by the kit's own
 // `KEY`), a name with its hyphens in a mono face that carries ids ("quarry-api", by `NAME`), or any
@@ -20,7 +20,7 @@
 // right edge by design: what passes it is not read as past the edge (DS-LIST-001).
 import { FIGURE, KEY, NAME } from "../draw/html.ts";
 
-/** What the page finds of a board: its faults, its drawn height, and the height its content needs. */
+/** What the page finds of a board: its faults, its drawn height, and the height its content needs, down to its lowest part. */
 export interface Inspected {
   readonly found: string[];
   readonly drawn: number;
@@ -83,6 +83,9 @@ export function inspect(patterns: Patterns): Inspected {
   // a length that the browser computed, as a number of px
   const unit = "px";
   const px = (length: string): number => Number(length.replace(unit, ""));
+  // how far under the board's top its lowest part ends: what is positioned, as an open menu, raises no height of the
+  // sheet's, and the board clips it
+  let lowest = 0;
   for (const element of root.querySelectorAll("*")) {
     if (element.closest("svg") !== null && element.tagName.toLowerCase() !== "svg") {
       continue;
@@ -102,6 +105,9 @@ export function inspect(patterns: Patterns): Inspected {
       found.push(
         `past the right edge by ${Math.round(box.right - rootBox.right)} px: ${name(element)}`,
       );
+    }
+    if (!cut) {
+      lowest = Math.max(lowest, box.bottom - rootBox.top);
     }
     const frame = element.parentElement?.closest<HTMLElement>(".cell[data-theme]");
     if (!cut && frame !== null && frame !== undefined) {
@@ -438,7 +444,7 @@ export function inspect(patterns: Patterns): Inspected {
     found.push(`fonts not loaded: ${[...new Set(faces)].join(", ")}`);
   }
   const drawn = Math.round(rootBox.height);
-  const needed = Math.ceil(sheet.getBoundingClientRect().height);
+  const needed = Math.ceil(Math.max(sheet.getBoundingClientRect().height, lowest));
   if (needed > drawn) {
     found.push(`cut off at the foot: the board needs ${needed} px and is drawn ${drawn} px high`);
   }

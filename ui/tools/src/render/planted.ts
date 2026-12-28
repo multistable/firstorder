@@ -5,8 +5,8 @@
 // the kit declares (`data-cut`, with the whole text in `title`), which the render must let pass. The
 // first copy holds every plant that is a part, in its first phone's frame or its first desk's; the
 // second is the board as it is, drawn lower than its content; the third is the board as it is, with
-// a script that asks. A plant is caught only by a finding that opens with its own check's words and
-// names it.
+// a script that asks; the last is the board as it is, with a layer laid past its foot. A plant is
+// caught only by a finding that opens with its own check's words and names it.
 
 /** The parts planted in a phone's frame, one after another. */
 const PHONE = [
@@ -65,6 +65,9 @@ const DESK = [
 
 /** How high the second copy is drawn, in px: lower than its content. */
 const LOW = 900;
+
+/** Where the layer of the last copy ends, in px from the board's top: lower than the 8000 that a board may be. */
+const LAYER = 8100;
 
 /** What the third copy asks for, by a fetch, a web socket and a window: a port of this machine that nothing answers at. */
 const ASKS = {
@@ -128,12 +131,13 @@ const FAULTS: readonly Plant[] = [
   ["fonts not loaded:", "a planted face"],
 ];
 
-/** Returns the copies of a board, or nothing where it has no phone's frame, no desk's or no height. */
+/** Returns the copies of a board, or nothing where it has no phone's frame, no desk's, no height or no sheet. */
 export function copies(html: string): readonly Copy[] | undefined {
   const phone = /data-size="phone" style="width:390px">/u;
   const desk = /data-theme="light" style="width:1440px">/u;
   const height = /(?<=style="width:1600px;height:)\d+(?=px;)/u;
-  if (![phone, desk, height].every((place) => place.test(html))) {
+  const sheet = /<div class="sheet">/u;
+  if (![phone, desk, height, sheet].every((place) => place.test(html))) {
     return undefined;
   }
   return [
@@ -159,6 +163,22 @@ export function copies(html: string): readonly Copy[] | undefined {
       faults: Object.values(ASKS).map((address) => ["asks for what is no file:", address] as const),
       passes: [],
       asks: Object.values(ASKS),
+    },
+    {
+      file: "layer.dc.html",
+      text: html.replace(
+        sheet,
+        (start) =>
+          `${start}<div class="k-text-s" style="position:absolute;left:0;top:${LAYER - 100}px;width:200px;height:100px">an open layer, past the board's foot</div>`,
+      ),
+      faults: [
+        [
+          `cut off at the foot: the board needs ${LAYER} px`,
+          `is drawn ${height.exec(html)?.[0] ?? ""} px high`,
+        ],
+      ],
+      passes: [],
+      asks: [],
     },
   ];
 }
