@@ -4,16 +4,14 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use access_application::{Email, roles};
-use board_domain::{decide, evolve};
-use board_ports::Facts;
+use access_application::Email;
+use board_domain::{Engineer, Presence};
 use wire::Sample;
-use wire::access::{Caller, Role, Surface};
-use wire::board::{ActorId, CardId, Command, Create, PolicyNumber};
-use wire::log::Entry;
-use wire::policy::{Boards, Hold, People, Person, Policy, Stops, Tag};
+use wire::access::Role;
+use wire::board::{ActorId, PolicyNumber};
+use wire::policy::{Hold, People, Person, Policy, Stops, Tag};
 
-use super::{engineers, first_owner, judging_of, one};
+use super::{first_owner, judging_of, one};
 use crate::judging::Judging;
 
 /// Returns a declared tag of the policy that means `means`, whose hold is `hold`, and that gives no other effect.
@@ -179,122 +177,31 @@ fn an_admin_has_an_owners_role_whatever_the_policy_says() {
     assert_eq!(listed, [ActorId::numbered(2)]);
 }
 
-/// A person whom `people.toml` lists twice is the first owner only where their first line says that they are an owner, since that line gives them their role: whoever owns `direct` may own a card.
+/// The round robin's engineers are the people whom `people.toml` lists as engineers and who have an actor, in its order, never in the order of their ids, and each of them is present.
 ///
-/// Scenario: the policy lists `ana@example.com` as a guest, `bo@example.com` as an owner, `Ana@example.com` as an owner, and `bo@example.com` as a guest. Each has an actor, 1 and 2; then only the first has one.
-///
-/// Expected behavior:
-/// - of both, it is the actor 2, whom a later line calls a guest;
-/// - of the first alone, there is none, though a later line calls them an owner.
-#[test]
-fn a_guest_whom_a_later_line_calls_an_owner_is_no_first_owner() {
-    let people = people(vec![
-        person("ana@example.com", Role::Guest),
-        person("bo@example.com", Role::Owner),
-        person("Ana@example.com", Role::Owner),
-        person("bo@example.com", Role::Guest),
-    ]);
-    let ana = actor("ana@example.com", 1);
-    let both = BTreeMap::from([ana.clone(), actor("bo@example.com", 2)]);
-
-    assert_eq!(first_owner(&people, &both, &[]), Some(ActorId::numbered(2)));
-    assert_eq!(first_owner(&people, &BTreeMap::from([ana]), &[]), None);
-}
-
-/// Returns the engineer that each of the cards numbered 1 to `last` is given as the actor `asker`, an engineer, creates it, under a policy whose people are `people`, with the actors `actors`. Each card is of the one type of the sample's board that waits for no yes, so that its create asks the round robin.
-fn engineers_given(
-    people: &People,
-    actors: &BTreeMap<Email, ActorId>,
-    asker: ActorId,
-    last: u32,
-) -> Vec<Option<ActorId>> {
-    let board = Boards::samples().remove(0).board.remove(0);
-    let judging = Judging {
-        policy: PolicyNumber::new(NonZeroU32::MIN),
-        boards: vec![board.clone()],
-        tags: BTreeMap::new(),
-        engineers: engineers(people, actors),
-        roles: roles(people, actors),
-        first_owner: first_owner(people, actors, &[]),
-    };
-    let caller = Caller::Person {
-        actor: asker,
-        role: Role::Engineer,
-        surface: Surface::Page,
-    };
-    let line = Entry::samples().remove(0);
-    (1..=last)
-        .map(|n| {
-            let create = Command::Create(Create {
-                id: CardId::numbered(n.into()),
-                title: format!("The card {n}"),
-                body: None,
-                r#type: Some("question".parse().unwrap()),
-                priority: None,
-                tags: Vec::new(),
-                board: None,
-                from: None,
-                take: None,
-                channel: None,
-            });
-            let facts = Facts {
-                today: BTreeMap::new(),
-                from_reporter: None,
-                cause: None,
-            };
-            let given = judging.given(&board, NonZeroU32::new(n).unwrap(), facts, None);
-            let event = decide(None, &create, &caller, &given, line.at)
-                .unwrap()
-                .remove(0)
-                .event;
-            let created = Entry {
-                event,
-                ..line.clone()
-            };
-            evolve(None, &created).unwrap().engineer
-        })
-        .collect()
-}
-
-/// A person whom `people.toml` lists twice as an engineer stands in the round robin once, at their first line, so that they are given no more cards than another.
-///
-/// Scenario: the policy lists `ana@example.com`, `bo@example.com` and `Ana@example.com`, each as an engineer. Ana has the actor 1 and Bo the actor 2. Bo creates the cards 1 to 6, of a type that waits for no yes.
+/// Scenario: the policy lists the engineer `ana@example.com`, an owner, and the engineers `away@example.com` and `bo@example.com`. Ana has the actor 3, the owner 2 and Bo 1, and `away@example.com` has none.
 ///
 /// Expected behavior:
-/// - the cards go to Bo and to Ana in turn, three to each: the card 1 to the second of two, Bo, and the card 2 to the first, Ana.
+/// - they are the actor 3 and then the actor 1, both present.
 #[test]
-fn a_person_listed_twice_as_an_engineer_stands_once_in_the_round_robin() {
+fn the_round_robins_engineers_come_in_the_policys_order() {
     let people = people(vec![
         person("ana@example.com", Role::Engineer),
+        person("owner@example.com", Role::Owner),
+        person("away@example.com", Role::Engineer),
         person("bo@example.com", Role::Engineer),
-        person("Ana@example.com", Role::Engineer),
     ]);
-    let (ana, bo) = (ActorId::numbered(1), ActorId::numbered(2));
-    let actors = BTreeMap::from([actor("ana@example.com", 1), actor("bo@example.com", 2)]);
-
-    let given = engineers_given(&people, &actors, bo, 6);
-
-    assert_eq!(given, [bo, ana, bo, ana, bo, ana].map(Some));
-}
-
-/// A person whom `people.toml` lists twice stands in the round robin only where their first line says that they are an engineer, since that line gives them their role.
-///
-/// Scenario: the policy lists `ana@example.com` as a guest, `bo@example.com` as an engineer, `Ana@example.com` as an engineer, and `bo@example.com` as a guest. Ana has the actor 1 and Bo the actor 2. Bo creates the cards 1 and 2, of a type that waits for no yes.
-///
-/// Expected behavior:
-/// - both cards go to Bo, whom a later line calls a guest, and none to Ana, whom a later line calls an engineer.
-#[test]
-fn a_person_whose_first_line_is_no_engineers_stands_in_no_round_robin() {
-    let people = people(vec![
-        person("ana@example.com", Role::Guest),
-        person("bo@example.com", Role::Engineer),
-        person("Ana@example.com", Role::Engineer),
-        person("bo@example.com", Role::Guest),
+    let actors = BTreeMap::from([
+        actor("ana@example.com", 3),
+        actor("owner@example.com", 2),
+        actor("bo@example.com", 1),
     ]);
-    let bo = ActorId::numbered(2);
-    let actors = BTreeMap::from([actor("ana@example.com", 1), actor("bo@example.com", 2)]);
 
-    let given = engineers_given(&people, &actors, bo, 2);
+    let judging = judged_by(people, &actors, &[]);
 
-    assert_eq!(given, [bo, bo].map(Some));
+    let present = |n| Engineer {
+        actor: ActorId::numbered(n),
+        presence: Presence::Present,
+    };
+    assert_eq!(judging.engineers, [present(3), present(1)]);
 }

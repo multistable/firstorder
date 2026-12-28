@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the organisations: their ids, as the table's domain takes them, are the ids that an organisation's type takes, each a key of a database; and a member's row is reached in its organisation's transactions alone; and the organisations are read across all of them, by their ids.
+//! What only Postgres shows of the organisations: their ids, as the table's domain takes them, are the ids that an organisation's type takes, each a key of a database; a member's row, and an organisation's own, is reached in its organisation's transactions alone; and the organisations are read across all of them, by their ids.
 
 use access_ports::suite::{Stores, actor, email};
 use access_ports::{Organisation, Store};
@@ -133,6 +133,79 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
     assert_eq!(acme, [("acme".to_owned(), grace.as_uuid())]);
     assert_eq!(beta, [("beta".to_owned(), ada.as_uuid())]);
     assert_eq!(none, []);
+    assert_eq!(TestDatabase::code(&Postgres::of(&kept)), "42501");
+}
+
+/// An organisation's row is read, by each of access's two database roles that the row rule binds, in its own transactions alone: a transaction bound to another organisation, or to none, reads none of it, and one bound to another writes none.
+///
+/// Scenario: `acme` and `beta` are made, and `beta` is marked removed; the platform's database role, which is granted nothing of the organisations, is granted their reading and their keeping by hand, as no migration grants them; the callers' database role, and then the platform's, reads every organisation by hand, and whether each was removed, in a transaction bound to `acme`, in one bound to `beta`, in one bound to `gamma`, which nobody made, and in one bound to none; and the platform's keeps a row of `beta` in a transaction bound to `acme`.
+///
+/// Expected behavior:
+/// - bound to `acme`, each reads `acme` alone, which stands; bound to `beta`, `beta` alone, which was removed;
+/// - bound to `gamma` or to none, each reads no row;
+/// - the keeping is refused by the row rule, with the code of a right not held, `42501`, and not as an id that is there already.
+#[tokio::test]
+async fn an_organisations_row_is_read_in_its_own_transactions_alone() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    made(&empty, "acme", "grace@example.com", 1).await;
+    made(&empty, "beta", "ada@example.com", 2).await;
+    let marked = empty.mark_removed(&"beta".parse().unwrap()).await.unwrap();
+    let mut granting = empty.database().begin().await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "GRANT SELECT, INSERT ON organisations TO {}",
+        TestDatabase::ROLES.platform
+    )))
+    .execute(granting.connection())
+    .await
+    .unwrap();
+    granting.finish().await.unwrap();
+
+    let mut rows = Vec::new();
+    for role in [DatabaseRole::Callers, DatabaseRole::Platform] {
+        let database = empty.as_role(role);
+        for key in [Some("acme"), Some("beta"), Some("gamma"), None] {
+            let mut reading = match key {
+                Some(key) => bound(database.clone(), &key.parse().unwrap()).begin().await,
+                None => database.begin().await,
+            }
+            .unwrap();
+            let read: Vec<(String, bool)> = sqlx::query_as(
+                "SELECT id::text, removed IS NOT NULL FROM organisations ORDER BY id",
+            )
+            .fetch_all(reading.connection())
+            .await
+            .unwrap();
+            rows.push((role, key, read));
+        }
+    }
+    let platform = empty.as_role(DatabaseRole::Platform);
+    let mut in_acme = bound(platform, &"acme".parse().unwrap())
+        .begin()
+        .await
+        .unwrap();
+    let kept = sqlx::query("INSERT INTO organisations (id, made) VALUES ('beta', now())")
+        .execute(in_acme.connection())
+        .await
+        .unwrap_err();
+    drop(in_acme);
+    empty.remove().await.unwrap();
+
+    assert!(marked, "`beta` was marked removed");
+    let acme = || vec![("acme".to_owned(), false)];
+    let beta = || vec![("beta".to_owned(), true)];
+    assert_eq!(
+        rows,
+        [
+            (DatabaseRole::Callers, Some("acme"), acme()),
+            (DatabaseRole::Callers, Some("beta"), beta()),
+            (DatabaseRole::Callers, Some("gamma"), vec![]),
+            (DatabaseRole::Callers, None, vec![]),
+            (DatabaseRole::Platform, Some("acme"), acme()),
+            (DatabaseRole::Platform, Some("beta"), beta()),
+            (DatabaseRole::Platform, Some("gamma"), vec![]),
+            (DatabaseRole::Platform, None, vec![]),
+        ]
+    );
     assert_eq!(TestDatabase::code(&Postgres::of(&kept)), "42501");
 }
 
