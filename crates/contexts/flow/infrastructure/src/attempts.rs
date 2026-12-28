@@ -5,17 +5,20 @@ use std::num::NonZeroU32;
 
 use flow_domain::{Attempt, KeptAttempt};
 use flow_ports::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS};
-use pg::{Bound, Transaction};
+use pg::{Bound, Failure as Postgres, Transaction};
 use wire::Time;
 use wire::board::CardId;
 use wire::flow::{AttemptNumber, AttemptRef, TurnNumber, WorkOrder};
 
 use crate::columns::{time, written};
-use crate::failures::of;
+use crate::failures::{of, read};
 use crate::steps::{ATTEMPTS, fenced};
 
 /// How often `lock_attempts` reads a card's attempts at most. It answers once two reads in a row name the same, so the third is the last that may.
 const READS: u8 = 3;
+
+/// The code by which Postgres says that it ended a transaction to break a deadlock.
+const DEADLOCK_DETECTED: &str = "40P01";
 
 /// The flow's store of the attempts of an organisation's turns on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to. Every statement names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows.
 pub struct PostgresAttempts {
@@ -73,7 +76,7 @@ impl Attempts for PostgresAttempts {
             )
             .fetch_all(unit.connection())
             .await
-            .map_err(|error| of(&error))?;
+            .map_err(|error| tied(&error))?;
             // The attempts are read in a statement after the lock's, so that a unit that waited
             // for the lock reads the attempts that the unit before it kept. One that it offered
             // is not locked yet, so the unit locks and reads again.
@@ -196,6 +199,25 @@ impl Attempts for PostgresAttempts {
         }
         Ok(unit)
     }
+}
+
+/// Reads the driver's `error` of the statement that locks a card's attempts as the store's: a deadlock is [`Failure::Busy`], and every other failure is read as anywhere.
+fn tied(error: &sqlx::Error) -> Failure {
+    let failure = Postgres::of(error);
+    // A unit that locks again holds the rows of its first lock, and so takes the rows out of
+    // their order by turn: it can wait for a unit that waits for it. Postgres ends either of the
+    // two, the one that is at its first lock too, and a new unit may succeed. No other statement
+    // locks out of order, so a deadlock anywhere else means that a unit broke the order, and is
+    // read as anywhere.
+    if let Postgres::Reported {
+        code: Some(code),
+        words: _,
+    } = &failure
+        && code == DEADLOCK_DETECTED
+    {
+        return Failure::Busy;
+    }
+    read(failure)
 }
 
 /// Reads the attempts of `card` that the organisation `org` keeps, by their turn, and locks none.

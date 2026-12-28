@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine is designed to offer an attempt and to stop one; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, and how often a lock reads them at most.
+//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine is designed to offer an attempt and to stop one; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, how often a lock reads them at most, and what it answers where two locks wait for each other.
 
-use flow_domain::Attempt;
+use flow_domain::{Attempt, KeptAttempt};
 use flow_ports::suite::{self, Stores, at, card};
 use flow_ports::{Attempts, Cell, Failure, Store};
 use pg::{Failure as Postgres, TestDatabase, Transaction};
@@ -300,15 +300,103 @@ async fn a_lock_whose_attempts_change_at_each_read_is_busy_after_the_third() {
                 }
             })
             .await;
-        answered.push(locked.map(|(_, kept)| {
-            let numbers = kept.iter().map(|kept| kept.attempt);
-            let numbers = numbers.map(|one| (one.turn.get().get(), one.attempt.get().get()));
-            numbers.collect::<Vec<_>>()
-        }));
+        answered.push(locked.map(|(_, kept)| numbers(&kept)));
     }
     empty.remove().await.unwrap();
 
     assert_eq!(answered, [Ok(vec![(1, 3), (2, 3)]), Err(Failure::Busy)]);
+}
+
+/// Two units that lock one card's attempts, the one again while the other holds what it lacks, wait for each other: one of the two is busy, and the other goes on.
+///
+/// Scenario: the attempts 1 of a card's turns 1 and 2 are made by hand, and a transaction of the test's own holds each. The first unit is asked to lock them, and waits for the turn 1's; that one is replaced by the attempt 2, and kept, so the first unit waits for the turn 2's. The second unit is asked to lock them: it takes the turn 1's attempt 2 and waits for the turn 2's behind the first. The turn 2's is let go, so the first unit takes it, finds the turn 1's attempt 2 and goes back for it, which the second holds. Postgres looks for a deadlock once a wait has lasted 500 ms, and either unit waits for a lock for longer than a test runs, so that no wait that ran out is taken for the tie.
+///
+/// Expected behavior:
+/// - one of the two units answers the turn 1's attempt 2 and the turn 2's attempt 1;
+/// - the other is `Busy`, whichever of the two Postgres ends.
+#[tokio::test]
+async fn of_two_locks_of_a_cards_attempts_that_wait_for_each_other_one_is_busy() {
+    let empty = Empty::create().await.unwrap();
+    let mut setting = empty.superuser().begin().await.unwrap();
+    sqlx::raw_sql(
+        "DO $$ BEGIN
+            EXECUTE format('ALTER DATABASE %I SET deadlock_timeout = ''500ms''', current_database());
+        END $$",
+    )
+    .execute(setting.connection())
+    .await
+    .unwrap();
+    setting.finish().await.unwrap();
+    let mut making = empty.database().begin().await.unwrap();
+    for turn in [1, 2] {
+        made(&mut making, card(1), turn, 1).await;
+    }
+    making.finish().await.unwrap();
+    let attempts = empty.attempts();
+    let (first, second) = (patient(&empty).await, patient(&empty).await);
+    let (mut one, _) = holding(&empty, card(1), 1).await;
+    let (two, _) = holding(&empty, card(1), 2).await;
+
+    let meeting = Box::pin(async {
+        waiting_are(&empty, 1).await;
+        made(&mut one, card(1), 1, 2).await;
+        one.finish().await.unwrap();
+        waiting_are(&empty, 1).await;
+        let locking = attempts.lock_attempts(second, card(1));
+        let letting_go = async {
+            waiting_are(&empty, 2).await;
+            two.finish().await.unwrap();
+        };
+        empty.both(locking, letting_go).await.0
+    });
+    let (first, second) = empty
+        .both(attempts.lock_attempts(first, card(1)), meeting)
+        .await;
+    let mut answered = [first, second].map(|locked| locked.map(|(_, kept)| numbers(&kept)));
+    empty.remove().await.unwrap();
+
+    answered.sort_by_key(Result::is_err);
+    assert_eq!(answered, [Ok(vec![(1, 2), (2, 1)]), Err(Failure::Busy)]);
+}
+
+/// Begins a unit of the store's that waits for a lock for longer than the tests' runner gives a test.
+async fn patient(empty: &Empty) -> Transaction {
+    let mut unit = empty.begin(at(0, 0)).await;
+    sqlx::query("SET LOCAL lock_timeout = '60s'")
+        .execute(unit.connection())
+        .await
+        .unwrap();
+    unit
+}
+
+/// Returns once `count` sessions of the database wait for a lock that another holds, as the server's own table of locks says: so a session whose lock was let go is counted no more, though it has not run since. It asks 400 times at most, with a pause of 5 ms between two.
+async fn waiting_are(empty: &Empty, count: i64) {
+    for _ in 0..400 {
+        let mut asking = empty.database().begin().await.unwrap();
+        let are: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity
+            WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0",
+        )
+        .fetch_one(asking.connection())
+        .await
+        .unwrap();
+        if are == count {
+            return;
+        }
+        sqlx::query("SELECT pg_sleep(0.005)")
+            .execute(asking.connection())
+            .await
+            .unwrap();
+    }
+    panic!("No {count} sessions of the database came to wait for a lock.");
+}
+
+/// Returns the numbers of the turn and of the attempt of each of `kept`, in order.
+fn numbers(kept: &[KeptAttempt]) -> Vec<(u32, u32)> {
+    let named = kept.iter().map(|kept| kept.attempt);
+    named
+        .map(|one| (one.turn.get().get(), one.attempt.get().get()))
+        .collect()
 }
 
 /// Begins a transaction of the test's own, as the migrations' database role, that holds the attempt of the turn `turn` of `card` locked, and returns it with the attempt's number.

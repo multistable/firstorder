@@ -28,7 +28,7 @@ pub trait Attempts: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after the lock of the attempts of a card of a greater id, or after any lock or time that comes after the attempts'; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] where a third read still names other attempts than the one before it; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] after the lock of the attempts of a card of a greater id, or after any lock or time that comes after the attempts'; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] where a third read still names other attempts than the one before it, and for one of two units of which one locks again and each waits for the other; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn lock_attempts(
         &self,
         unit: Self::Unit,
