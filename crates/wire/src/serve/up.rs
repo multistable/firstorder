@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What `up` answers once a signal stops it.
+
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::Sample;
+use crate::access::OrganisationId;
+use crate::policy::Email;
+
+/// What `up` answers once a signal stops it: what it said as it began to serve.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Up {
+    /// The address that it listened on, as a host and a port: the loopback's, on the port that the system chose.
+    pub listened: String,
+    /// The organisation that it made, or found made by the same person.
+    pub organisation: OrganisationId,
+    /// The organisation's admin whom it served: the user who ran it, by their address.
+    pub person: Email,
+}
+
+impl Sample for Up {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            listened: "127.0.0.1:54321".to_owned(),
+            organisation: OrganisationId::named("local"),
+            person: Email::named("ada@localhost"),
+        }]
+    }
+}
