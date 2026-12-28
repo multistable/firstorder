@@ -47,7 +47,7 @@ const READY: &str = "/readyz";
 pub(crate) struct Settings {
     /// What every connection to the database is set to: a lock waited for, and a transaction left idle, at most, so that a server that froze in mid-transaction holds nobody up for long.
     pub(crate) timeouts: Timeouts,
-    /// How long a stop waits, at most, for the requests that the server is answering, whatever a client holds open; it then ends them. It waits as long again, at most, for the engine's beat in flight and the give-back of its lease, together, and the program answers.
+    /// How long a stop waits, at most, for the requests that the server is answering, whatever a client holds open; a request that is still being answered then goes on until the program ends. From then, or from when the requests are answered, where that comes first, it waits as long again, at most, for the engine's beat in flight and the give-back of its lease, together, and the program answers.
     pub(crate) stop: Duration,
 }
 
@@ -163,7 +163,7 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds, and runs the engine's loop beside, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it then ends the engine's loop as [`beside`] says, which it waits for as long again at most, and ends. Where the loop ends before that, it ends at once, with the loop.
+/// Serves what `ready` holds, and runs the engine's loop beside, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
 ///
 /// It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
 ///
@@ -319,7 +319,7 @@ async fn looped(
     .await;
 }
 
-/// Ends once `bound` has passed after `begun` says that a stop began, so that the requests still answered then end with the server; never where no stop began.
+/// Ends once `bound` has passed after `begun` says that a stop began, so that the stop waits no longer for the requests that are still being answered then, which go on until the program ends; never where no stop began.
 async fn cut(begun: oneshot::Receiver<()>, bound: Duration) {
     if begun.await.is_ok() {
         tokio::time::sleep(bound).await;
