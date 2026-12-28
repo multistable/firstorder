@@ -23,6 +23,7 @@ pub use apart::{
     a_link_removed_in_one_organisation_stays_in_the_other,
     a_lock_that_does_not_wait_finds_its_organisations_card_alone,
     a_unit_of_another_organisation_is_misused, an_organisations_lines_wait_for_its_own_head_alone,
+    an_organisations_policy_and_objects_wait_for_its_own_lock_alone,
     each_organisations_policy_facts_and_revisions_are_its_own,
     one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbers,
 };
@@ -68,7 +69,12 @@ pub use numbers::{
     a_number_past_its_bound_is_corrupt_and_writes_nothing,
     lines_are_numbered_on_from_the_head_and_each_cards_from_its_revision,
 };
-pub use policies::policies_are_numbered_from_one_and_a_board_is_kept_once;
+pub use policies::{
+    a_policy_and_an_object_are_read_at_one_moment,
+    a_second_unit_that_locks_the_policy_waits_and_keeps_its_own_after_the_firsts,
+    an_object_is_read_as_the_last_unit_kept_it_with_the_last_policy,
+    policies_are_numbered_from_one_and_a_board_is_kept_once,
+};
 pub use rebuild::{
     a_replay_folds_every_card_that_the_log_holds_and_finds_one_whose_row_is_gone,
     the_log_holds_what_append_returned_and_rebuilds_each_card,

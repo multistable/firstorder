@@ -4,9 +4,9 @@
 use board_ports::ArrivalNumber;
 use wire::board::{ActorId, BoardId, CardId, CommandKey};
 
-/// Keeping a policy, which comes before every lock. It has no key.
+/// The lock of the organisation's policy, the first of the locks, under which a unit keeps a policy and what is kept of its objects. It has no key.
 pub(crate) const POLICY: u16 = 0;
-/// A command's key, the first of the locks: a step with no key, which only the first key of a unit takes, then the step of the key itself, its key as [`key`] writes it.
+/// A command's key, which comes after the policy's lock and before the locks below: a step with no key, which only the first key of a unit takes, then the step of the key itself, its key as [`key`] writes it.
 pub(crate) const KEY: u16 = 50;
 /// A board's lock, its key the board's id.
 pub(crate) const BOARD: u16 = 100;
@@ -22,6 +22,11 @@ pub(crate) const TAKEN: u16 = 960;
 pub(crate) const HEAD: u16 = 1000;
 /// Keeping the receipt of the unit's key, which comes after every lock. It has no key.
 pub(crate) const RECEIPT: u16 = 1100;
+
+/// Returns the name of the lock of the policy of the organisation `org`: the organisation's id and the word `policy`, which no name of a command's key is, since an actor's id stands there in one. The lock of the unit's own that Postgres keeps is named by its hash.
+pub(crate) fn policy(org: &str) -> String {
+    format!("{org} policy")
+}
 
 /// Returns the key of `board`'s lock: its id.
 pub(crate) fn board(board: &BoardId) -> &[u8] {
