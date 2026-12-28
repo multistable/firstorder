@@ -117,10 +117,10 @@ fn a_chart_that_cannot_be_opened_is_never_passed_over() {
 
 /// A file of a chart that cannot be read is a failure that names it, and is never told as one that is not there or that says nothing.
 ///
-/// Scenario: over a chart that every check takes, with its rendered copies, `charts values` runs while nobody may open the chart's schema, and then a file of values that the chart must refuse; and `charts rendered` runs while nobody may open a rendered copy. Then the schema and the copy are gone, and each check runs again.
+/// Scenario: over a chart that every check takes, with its rendered copies, `charts values` runs while nobody may open the chart's schema, and then a file of values that the chart must refuse; and `charts rendered` and `charts manifests` each run while nobody may open a rendered copy. Then the schema and the copy are gone, and `charts values` and `charts rendered` run again.
 ///
 /// Expected behavior:
-/// - each of the first three exits 2, with no finding, and says in one line that the file cannot be read, and to see that it can be;
+/// - each of the first four exits 2, with no finding, and says in one line that the file cannot be read, and to see that it can be;
 /// - each of the last two exits 1: the first with a finding at the schema, that the chart has none, and the second with one at the copy, that the chart keeps none.
 #[test]
 fn a_file_of_a_chart_that_cannot_be_read_is_never_told_as_gone() {
@@ -130,6 +130,7 @@ fn a_file_of_a_chart_that_cannot_be_read_is_never_told_as_gone() {
         (schema, "charts values"),
         ("ci/refused/empty.yaml", "charts values"),
         (copy, "charts rendered"),
+        (copy, "charts manifests"),
     ];
     let runs = runs.map(|(file, line)| (format!("{CHART}/{file}"), line));
 
