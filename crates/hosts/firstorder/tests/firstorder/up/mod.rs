@@ -313,6 +313,61 @@ async fn an_organisation_of_another_person_is_refused() {
     }
 }
 
+/// Only a live grant of the role `admin`, at the organisation, makes a person the admin whom `up` goes on for: a revoked one does not, nor another role there, nor `admin` at one board.
+///
+/// Scenario: `ada` runs `up` on an empty database, which makes her the admin; her grant is revoked by hand, and she runs it again; she is then given `member` at the organisation, and runs it; and then `admin` at the board `main`, and runs it, each grant beside those before.
+///
+/// Expected behavior:
+/// - each run after the first is refused `already_exists`, exit 4, as by a person who is not the organisation's admin;
+/// - she then holds the last two grants alone.
+#[tokio::test]
+async fn only_a_live_grant_of_admin_at_the_organisation_counts() {
+    let test = empty().await;
+    let repository = Folder::repository("grants");
+
+    brought_up(&test, &repository, "ada");
+    let mut runs = Vec::new();
+    for (case, planted) in [
+        (
+            "revoked",
+            "INSERT INTO revocations (org, id, revoked_by, at)
+                SELECT org, id, given_by, since FROM grants",
+        ),
+        (
+            "another role",
+            "INSERT INTO grants (org, id, member, role, board, given_by, since)
+                SELECT org, gen_random_uuid(), member, 'member', NULL, given_by, since
+                FROM grants WHERE role = 'admin'",
+        ),
+        (
+            "at a board",
+            "INSERT INTO grants (org, id, member, role, board, given_by, since)
+                SELECT org, gen_random_uuid(), member, 'admin', 'main', given_by, since
+                FROM grants WHERE role = 'admin'",
+        ),
+    ] {
+        test.kept(planted).await.unwrap();
+        runs.push((case, refused(&test, &repository, "ada")));
+    }
+    let (grants, _) = kept(&test, "ada@localhost").await;
+    test.remove().await.unwrap();
+
+    for (case, (exit, answer)) in runs {
+        assert_eq!(
+            (exit, &answer["error"]["code"], &answer["error"]["message"]),
+            (
+                Some(4),
+                &json!("already_exists"),
+                &json!(
+                    "The organisation `local` is there already, and `ada@localhost` is not its admin."
+                )
+            ),
+            "{case}"
+        );
+    }
+    assert_eq!(grants.len(), 2, "{grants:?}");
+}
+
 /// An organisation that was removed, and an id that holds a policy and no organisation, are refused, and nothing is made there.
 ///
 /// Scenario: `ada` runs `up` on an empty database, the organisation is marked removed by hand, and `ada` runs it again; and on another database, `serve` takes a policy that names no owner, and then `ada` runs `up`.
@@ -361,23 +416,25 @@ async fn an_id_that_cannot_be_made_is_refused() {
     assert!(lines.is_empty(), "{lines:?}");
 }
 
-/// Outside a git repository `up` refuses before it opens the database, and makes nothing there.
+/// Outside a git repository `up` refuses before it opens the database, so that it makes nothing there.
 ///
-/// Scenario: `ada` runs `up` on an empty database, in a folder that holds no `.git` and has none above it.
+/// Scenario: `ada` runs `up` on a database that no server answers, in a folder that holds no `.git` and has none above it.
 ///
 /// Expected behavior:
-/// - it is refused `usage`, exit 2, with the folder in its details, and a fix that says to run it in the repository;
-/// - the database holds no table.
-#[tokio::test]
-async fn outside_a_repository_nothing_is_made() {
-    let test = empty().await;
+/// - it is refused `usage`, exit 2, and not `away`, as the opening of that database would be;
+/// - the folder is in its details, and its fix says to run it in the repository.
+#[test]
+fn outside_a_repository_nothing_is_made() {
     let folder = Folder::new("outside");
 
-    let (exit, answer) = refused(&test, &folder, "ada");
-    let tables = test.tables().await.unwrap();
-    test.remove().await.unwrap();
+    let (exit, answer) = ended(folder.up("ada").env(VARIABLE, NOWHERE));
 
-    assert_eq!((exit, &answer["error"]["code"]), (Some(2), &json!("usage")));
+    assert!(admitted(SCHEMA, &answer), "{answer}");
+    assert_eq!(
+        (exit, &answer["error"]["code"]),
+        (Some(2), &json!("usage")),
+        "{answer}"
+    );
     let below = folder.0.join("below");
     assert_eq!(
         answer["error"]["details"],
@@ -387,7 +444,26 @@ async fn outside_a_repository_nothing_is_made() {
         answer["fix"],
         "Run `up` in a folder of the repository to work on."
     );
-    assert!(tables.is_empty(), "{tables:?}");
+}
+
+/// A worktree of a repository counts as one, though its `.git` is a file and no folder.
+///
+/// Scenario: `ada` runs `up` on a database that no server answers, in a folder below one whose `.git` is a file.
+///
+/// Expected behavior:
+/// - it goes on to the database, which is `away`, exit 7.
+#[test]
+fn a_worktree_counts_as_a_repository() {
+    let folder = Folder::new("worktree");
+    fs::write(folder.0.join(".git"), "gitdir: elsewhere\n").unwrap();
+
+    let (exit, answer) = ended(folder.up("ada").env(VARIABLE, NOWHERE));
+
+    assert_eq!(
+        (exit, &answer["error"]["code"]),
+        (Some(7), &json!("away")),
+        "{answer}"
+    );
 }
 
 /// The person is the user's name, as `USER` gives it, else as `LOGNAME` does, and a user whose name no address can hold is refused before the database is opened.
