@@ -5,7 +5,7 @@ Status: accepted
 ## Context
 
 - **The forge is a port already.** Landing reads pull requests through its port `Forge`, in [`crates/contexts/landing/ports/src/forge.rs`](../../crates/contexts/landing/ports/src/forge.rs), which says what landing asks, in landing's own words. GitHub's client is named by landing's `infrastructure` alone: its line in [`deny.toml`](../../deny.toml).
-- **Each driver has its own line.** A driver is named only by the crates that its line in `deny.toml` lists, and a line that lists none refuses its driver everywhere: [`2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md`](2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md). The lines for Kubernetes and for an object store list no crate yet.
+- **Each driver has its own line.** A driver is named only by the crates that its line in `deny.toml` lists, and a line that lists none refuses its driver everywhere: [`2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md`](2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md). On the day of this record, the lines for Kubernetes and for an object store listed no crate; [`deny.toml`](../../deny.toml) says which crates each line lists.
 - **What earns a port** is the pattern's to say: [`ports-as-one-value.md`](../../.agents/patterns/ports-as-one-value.md).
 - **What the program will need from a cloud:** a store for objects, tables in that store, keys that sign and seal, a workload's identity, and somewhere for turns to run.
 

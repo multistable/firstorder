@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the clauses are given: organisations, ids, numbers and instants, the cell's side that claims and renews, the units that fence and read, the pools and the pause that a unit keeps and reads, and the work orders and the attempts of a card's turns.
+//! What the clauses are given: organisations, ids, numbers and instants, the cell's side that claims, renews and gives back, the units that fence and read, the pools and the pause that a unit keeps and reads, and the work orders and the attempts of a card's turns.
 
 use std::fmt::Debug;
 use std::num::{NonZeroU32, NonZeroU64};
@@ -105,6 +105,11 @@ pub(super) async fn engine<S: Stores>(stores: &S, at: Time) -> LeaseNumber {
 /// Renews the lease numbered `number` by the cell's side, at `at`, and returns what `renew` answered.
 pub(super) async fn renewed<S: Stores>(stores: &S, at: Time, number: LeaseNumber) -> Option<Time> {
     sure(stores.cell(at).renew(number).await, "renew")
+}
+
+/// Gives back the lease numbered `number` by the cell's side, at `at`.
+pub(super) async fn given_back<S: Stores>(stores: &S, at: Time, number: LeaseNumber) {
+    sure(stores.cell(at).give_back(number).await, "give_back");
 }
 
 /// Begins a unit of the suite's organisation whose time is `at`, and fences it for the lease numbered `number`.

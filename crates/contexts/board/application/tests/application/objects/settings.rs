@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An organisation's settings as an object, as a door reads them from the store: what the policy kept last holds of them, each value that it leaves out, and the etag.
+//! An organisation's settings as an object, as a door reads them from the store: what the policy kept last holds of them, each value that it leaves out, what the store keeps of them beside it, and the etag.
 
 use std::collections::BTreeSet;
 
 use board_infrastructure::testing::Empty;
+use board_ports::{KeptObject, Store};
 use firstorder_board_application::{keep_policy_files, settings};
 use serde_json::{Value, json};
 use wire::Refusal;
+use wire::object::{Generation, SettingsSpec};
 
 use crate::given::{files, kept};
 
@@ -56,7 +58,7 @@ async fn an_organisation_that_wrote_nothing_reads_the_programs_settings() {
 ///
 /// Expected behavior:
 /// - the spec is empty, then the two that were written, then the one, and each time the defaults are the others;
-/// - each time the generation is 1, since no write of the settings is taken;
+/// - each time the generation is 1, since a policy's files raise none;
 /// - the three etags are three.
 #[tokio::test]
 async fn the_settings_are_those_of_the_policy_kept_last() {
@@ -110,6 +112,53 @@ async fn the_settings_are_those_of_the_policy_kept_last() {
         .map(|object| object["etag"].as_str().unwrap())
         .collect();
     assert_eq!(etags.len(), 3, "{etags:?}");
+}
+
+/// The settings' generation and their manager are what the store keeps of them beside the policy, and their etag covers both.
+///
+/// Scenario: a store keeps a policy with no `settings.toml`, and a unit keeps the settings at generation 3, managed by the Terraform workspace `infra`; the settings of the organisation `acme` are read; then the files of another policy, with no `settings.toml` either, are kept as a program's start keeps them, and the settings are read again.
+///
+/// Expected behavior:
+/// - the object is at generation 3, its status observed 3, its manager is that workspace, its spec is empty, and its etag is the digest of its canonical text, as `shasum` works it out;
+/// - the second read gives the same.
+#[tokio::test]
+async fn the_settings_generation_and_manager_are_those_kept_beside_the_policy() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let object = KeptObject {
+        generation: Generation::try_from(3).unwrap(),
+        manager: serde_json::from_value(json!({"manager": "terraform", "id": "infra"})).unwrap(),
+    };
+    let unit = store.lock_policy(store.begin().await.unwrap()).await;
+    let unit = store
+        .keep_object(
+            unit.unwrap(),
+            SettingsSpec::COLLECTION,
+            &SettingsSpec::id(),
+            &object,
+        )
+        .await
+        .unwrap();
+    store.finish(unit).await.unwrap();
+
+    let first = read(&empty).await.unwrap();
+    let later = keep_policy_files(&store, &files(&["main", "side"])).await;
+    let second = read(&empty).await.unwrap();
+    empty.remove().await.unwrap();
+
+    let said = ["etag", "generation", "managed_by", "spec", "status"].map(|field| &first[field]);
+    assert_eq!(
+        said,
+        [
+            &json!("a07d405aa92f8e964542a50a65c21621a586a09e88a514e3d82acf797e513e4a"),
+            &json!(3),
+            &json!({"manager": "terraform", "id": "infra"}),
+            &json!({}),
+            &json!({"observed": 3, "conditions": []}),
+        ]
+    );
+    assert_eq!(later.map(|number| number.get().get()), Ok(2));
+    assert_eq!(second, first);
 }
 
 /// Settings of a store that keeps no policy, or one that does not read, are a bug that says so, and never the program's own.

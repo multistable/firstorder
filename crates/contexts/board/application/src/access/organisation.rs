@@ -63,6 +63,7 @@ where
         Made::Kept => return Ok(MadeWhole::Kept),
         Made::Removed => return Ok(MadeWhole::Removed),
     };
+    let unit = board.lock_policy(unit).await?;
     let (unit, kept) = board.policy(unit).await?;
     if kept.is_some() {
         return Ok(MadeWhole::PolicyKept);

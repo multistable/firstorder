@@ -6,12 +6,13 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Mutex, PoisonError};
 
 use crate::{
-    Chained, Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking, Read, Replay, Store,
-    Wanted,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
+    PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
+use wire::object::Id;
 
 /// A store, `S`, with one call twisted.
 pub struct Twisted<S: Store> {
@@ -181,6 +182,10 @@ impl<S: Store> Store for Twisted<S> {
             .await
     }
 
+    async fn lock_policy(&self, unit: S::Unit) -> Result<S::Unit, Failure> {
+        self.store.lock_policy(unit).await
+    }
+
     async fn keep_policy(
         &self,
         unit: S::Unit,
@@ -206,10 +211,30 @@ impl<S: Store> Store for Twisted<S> {
         };
         if let Some(files) = keeping {
             let other = self.store.begin().await?;
+            let other = self.store.lock_policy(other).await?;
             let (other, _) = self.store.keep_policy(other, &files).await?;
             self.store.finish(other).await?;
         }
         Ok((unit, kept))
+    }
+
+    async fn policy_and_object(
+        &self,
+        unit: S::Unit,
+        collection: &str,
+        id: &Id,
+    ) -> Result<(S::Unit, Option<PolicyAndObject>), Failure> {
+        self.store.policy_and_object(unit, collection, id).await
+    }
+
+    async fn keep_object(
+        &self,
+        unit: S::Unit,
+        collection: &str,
+        id: &Id,
+        object: &KeptObject,
+    ) -> Result<S::Unit, Failure> {
+        self.store.keep_object(unit, collection, id, object).await
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {
