@@ -39,13 +39,11 @@ DS-SHAPE-001 takes each space from the 8 px unit, in steps of 4 to 64 px, and ea
 - `.k-item--leads`: its left edge is `item-person-edge`, near black in both themes, where DS-SHAPE-001 says amber. The part is set aside for the first release, and no board draws it.
 - `[data-size='phone'] .k-row`: 6 px of padding above and below (`calc(var(--space-4) * 1.5)`), where DS-SHAPE-001 asks a step of 4, 8, 12 or more. A phone's row is 64 px high, and 8 px above and below would take a row of two lines past it. The 6 px is what a row that grew by a line keeps above its first line and below its last.
 - `.k-tile-live-part`: two lines of state, the wait with its amber diamond, then the turn's lamp and its live line, where DS-AGENT-001 asks one line of state, and DS-STATE-003 the diamond "and not the lamp", then the agent's note. No board draws it.
-- `.k-row-second > [data-cut]`: a phone row's state cut at one line, where DS-LIST-002 asks that it wrap and is "never cut". The sheet's comments say both, and no board draws the cut.
 - `.k-comment--summary`: a fill of `surface`, an edge of 2 px (`line-regular`) and padding, where DS-COMMENT-002 asks that a planner's summary stand "on no panel". No board draws it.
 - `.k-preview-list` and `.k-preview-working`: in an act's preview, a list of what it would close, and a piece of that list whose turn runs, where DS-KIT-006, by its letter, asks one sentence, a box for a reason where one is taken, the act and Cancel. No board draws either.
 
 Board 19 sets the parts below aside for the first release, as it does `.k-item--leads`. Their classes stay in the sheet, each in a form that its design rule leaves out, and no board draws one but `.k-force`.
 
-- `.k-group-head` and `.k-group-row`: a group's head that stays in view (`position: sticky`) and holds a fold, and a sub-group's head (`.k-group-head--sub`), where DS-LIST-002 says that a head "neither folds nor stays in view" and that a table has no sub-group.
 - `.k-force`: a banner on a dark fill (`banner-fill`), where DS-ATTN-002 asks a quiet line under the bar. Boards 11 and 16 draw it.
 - `.k-event-foot` and `.k-event-sep`: a foot under a step opened in place, where DS-TRACE-001 asks that detail open "with no foot".
 - `.k-boundary`: a line across the trace, 1 px at a turn and 2 px at a session (`.k-boundary--session`), where DS-TRACE-002 asks "no line where a turn or a session begins or ends".

@@ -141,17 +141,8 @@
       "classes": ["k-columns", "k-column", "k-column-head"]
     },
     {
-      "heading": "group head: a table's group, which stays in view and folds",
+      "heading": "a line of a list: the chevron that folds it, and a piece's row in a table",
       "classes": [
-        "k-group",
-        "k-group-head",
-        "k-group-head--sub",
-        "k-group-figures",
-        "k-group-row",
-        "k-group-row-name",
-        "k-group-member",
-        "k-cell-said",
-        "k-table--groups",
         "k-group-fold",
         "k-row-clock",
         "k-row-first",

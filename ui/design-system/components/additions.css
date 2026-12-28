@@ -45,39 +45,7 @@
   padding: var(--space-8) 0; background: var(--column-fill); }
 [data-size='phone'] .k-column { min-width: 0; }
 
-/* group head: a table's group, which stays in view and folds */
-.k-group { display: flex; flex-direction: column; min-width: 0; }
-.k-group-head { position: sticky; top: 0; display: flex; align-items: center; gap: var(--space-12); min-height: var(--row-regular);
-  padding: 0 var(--space-8); background: var(--group-head-fill); border-bottom: var(--line-regular) solid var(--group-head-edge); }
-.k-group-head--sub { padding-left: var(--space-32); }
-.k-group-figures { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
-[data-size='phone'] .k-group-head { flex-wrap: wrap; row-gap: 0; padding-top: var(--space-4); padding-bottom: var(--space-4); }
-[data-size='phone'] .k-group-figures { flex-basis: 100%; flex-wrap: wrap; padding-left: calc(var(--target-min) + var(--space-12)); }
-/* the group head as a row of one table whose columns line up (DS-LIST-002, DS-LIST-004): the group
-   head's fill and edge, its fold, its figures in the table's own columns, its rows set in beneath */
-.k-table tr.k-group-row > * { position: sticky; top: 0; height: var(--row-regular); background: var(--group-head-fill);
-  border-bottom: var(--line-regular) solid var(--group-head-edge); }
-.k-group-row-name { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
-.k-table tr.k-group-member > :first-child { padding-left: var(--space-32); }
-.k-cell-said { display: none; }
-/* a figure is a value: the mono face, its figures of one width, at both sizes (DS-TYPE-002), by `k-mono-s` in its cell */
-.k-table--groups td.k-num { font-variant-numeric: tabular-nums; }
-[data-size='phone'] .k-table--groups thead { display: none; }
-[data-size='phone'] .k-table--groups tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4);
-  padding: var(--space-4) var(--space-8); border-bottom: var(--line-hair) solid var(--rule); }
-[data-size='phone'] .k-table--groups tr.k-group-row { background: var(--group-head-fill); border-bottom: var(--line-regular) solid var(--group-head-edge); }
-[data-size='phone'] .k-table--groups tr > * { position: static; height: auto; padding: 0; border-bottom: 0; text-align: left; }
-[data-size='phone'] .k-table--groups tr > :first-child { flex-basis: 100%; }
-/* under a name its figures stand two to a line, the same two in every head and row: the pieces and the oldest, then
-   the working and the spent (DS-LIST-002); a break as wide as the row stands after the second, the rest after it */
-[data-size='phone'] .k-table--groups tr::after { content: ''; flex-basis: 100%; }
-[data-size='phone'] .k-table--groups tr > :nth-child(n+4) { order: 1; }
-/* on a phone a head's figures stand under its name, past its fold; a group's rows are set in */
-[data-size='phone'] .k-table--groups tr.k-group-row { padding-left: calc(var(--target-min) + var(--space-12) + var(--space-8)); }
-[data-size='phone'] .k-table--groups tr.k-group-row > :first-child { margin-left: calc(-1 * (var(--target-min) + var(--space-12))); }
-[data-size='phone'] .k-table--groups tr.k-group-member { padding-left: calc(var(--space-32) + var(--space-8)); }
-[data-size='phone'] .k-table--groups tr.k-group-member > :first-child { padding-left: 0; }
-[data-size='phone'] .k-table--groups .k-cell-said { display: inline; }
+/* a line of a list: the chevron that folds it, and a piece's row in a table */
 .k-group-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--target-min); height: var(--target-min);
   padding: 0; color: var(--ink); background: transparent; border: 0; border-radius: var(--radius-control); }
 .k-row { display: grid; grid-template-columns: minmax(var(--space-64), max-content) var(--mark) minmax(0, 1fr) minmax(0, 1fr)
@@ -95,8 +63,8 @@
 [data-size='phone'] .k-row { grid-template-columns: var(--mark) minmax(0, 1fr) auto; grid-template-rows: var(--avatar) auto;
   row-gap: var(--space-4); align-content: center; }
 [data-size='phone'] .k-row-wide { display: none; }
-/* on a phone a row is two lines, a regular row high (DS-LIST-002): its key and title, then its state, each cut at one line
-   where it must be, the cut declared; the clock and the checklist end the second line, never cut and never wrapped */
+/* on a phone a row is two lines, a regular row high (DS-LIST-002): its key and title, cut at one line where they must be,
+   the cut declared, with its age at the line's end, never cut and never wrapped; then its state */
 [data-size='phone'] .k-row-first { display: flex; align-items: baseline; gap: var(--space-8); grid-column: 2; grid-row: 1; }
 .k-row-first > [data-cut] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-size='phone'] .k-row-second { display: flex; align-items: baseline; grid-column: 2 / -1; grid-row: 2; overflow: visible; }
@@ -104,7 +72,6 @@
 [data-size='phone'] .k-row-second { white-space: normal; }
 /* so that a row grown by its state keeps the same space above its first line as below its last */
 [data-size='phone'] .k-row { box-sizing: border-box; padding-top: calc(var(--space-4) * 1.5); padding-bottom: calc(var(--space-4) * 1.5); }
-.k-row-second > [data-cut] { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-row-end { flex: none; margin-left: auto; white-space: nowrap; }
 
 /* needs you: an item, a flood, what is in force */
@@ -373,8 +340,6 @@ ul.k-items { margin: 0; padding: 0; list-style: none; }
 /* out of reach, the hatch is drawn on a box, never line by line through an inline run (DS-COND-001) */
 span.k-out { display: inline-block; }
 span.k-inline.k-out { display: inline-flex; }
-/* at the end of a phone's row a clock's hatch hangs beneath its line, inside the row's own space below its second line */
-.k-row-end > span.k-out { padding-bottom: var(--space-4); margin-bottom: calc(-1 * var(--space-4)); }
 /* an ask's answer that takes a value, pressed: in its answers' place one field, then the filled act and Cancel */
 .k-ask-value { display: flex; flex-direction: column; gap: var(--space-8); width: var(--tile-width); max-width: 100%; }
 [data-size='phone'] .k-ask-value { width: 100%; }

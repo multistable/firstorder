@@ -1,20 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // This product's own, beside kinegraph's tools (ORIGIN.md). The markup of each addition to the kit,
-// as `components/additions.css` styles it, from the data that a board gives: a piece's tile and
-// its row, who works it, a group's head, an item that needs you and what is in force, and a meter.
-// `parts-record.ts` holds the stations, a pull request's track, and an act that is sending.
+// as `components/additions.css` styles it, from the data that a board gives: a piece's tile, who
+// works it, an item that needs you and what is in force, and a meter. `parts-record.ts` holds the
+// stations, a pull request's track, and an act that is sending.
 import { esc, idsHeld, prose, SEP } from "./html.ts";
-import {
-  type Glyph,
-  GLYPHS,
-  mark,
-  REACH,
-  ROLES,
-  type Role,
-  TAGS,
-  type Tag,
-  type Tone,
-} from "./marks.ts";
+import { GLYPHS, mark, REACH, ROLES, type Role, TAGS, type Tag, type Tone } from "./marks.ts";
 
 /** Who works a piece: the engineer's initials, and the kind of the agent that works it for them. */
 export interface Who {
@@ -55,16 +45,16 @@ export interface Piece {
 /**
  * Returns the mark of a piece: its tag's where one holds it, else its role's, lit blue while a turn
  * runs; a piece that waits on a person inside another role carries the amber diamond beside it
- * (DS-STATE-003), which `doing` and `row` draw.
+ * (DS-STATE-003), which `doing` draws.
  */
-export function pieceMark(piece: Piece, size: "" | "small" = ""): string {
+export function pieceMark(piece: Piece): string {
   if (piece.tag !== undefined) {
     const tag = TAGS[piece.tag];
-    return mark(tag.glyph, tag.tone, size);
+    return mark(tag.glyph, tag.tone);
   }
   const role = ROLES[piece.role];
   const tone: Tone = piece.live !== undefined && role.tone !== "person" ? "running" : role.tone;
-  return mark(role.glyph, tone, size);
+  return mark(role.glyph, tone);
 }
 
 /**
@@ -143,56 +133,6 @@ export function tile(piece: Piece, inColumn = true): string {
   return `<article class="k-tile${quiet}${out}"><span class="k-mono-key k-tile-key">${idsHeld(piece.key)}</span><p class="k-text-m">${esc(piece.title)}</p><div class="k-tile-live">${doing(piece, inColumn)}</div>${foot(piece)}</article>`;
 }
 
-/** Returns a text with no-break spaces for its spaces, so that no line breaks inside it. */
-function unbroken(said: string): string {
-  return said.replaceAll(" ", "\u00A0");
-}
-
-/**
- * Returns a piece's row in a table. On a phone it is two lines, 64 high (DS-LIST-002): its key and
- * title, then its state, each cut at one line where it must be, the cut declared and the whole text
- * in its title; the clock and the checklist end the second line, never cut and never wrapped.
- */
-export function row(piece: Piece): string {
-  const words = [stateWords(piece, false), piece.out === undefined ? "" : "out of reach"]
-    .filter((one) => one !== "")
-    .join(" · ");
-  const done =
-    piece.checklist === undefined
-      ? []
-      : [unbroken(`${piece.checklist[0]} of ${piece.checklist[1]}`)];
-  const live = piece.live === undefined ? "" : ` · ${piece.live}`;
-  const marks = piece.alsoPerson === undefined ? pieceMark(piece) : mark("diamond", "person");
-  // a piece that waits on a person while its turn runs: its role in ink, its wait in amber, then the turn's lamp and live line (DS-STATE-003)
-  const both =
-    piece.alsoPerson === undefined || piece.live === undefined
-      ? undefined
-      : `${esc(piece.role)}${SEP}<span class="k-tile-person" style="font-weight:700">${prose(stateWords(piece, true))}</span>${SEP}<span class="k-inline" style="display:inline-flex">${pieceMark(piece, "small")}<span>${esc(piece.live)}</span></span>`;
-  // a desk row's state is one line, cut by design where it is longer, as a tile's live line is: the cut declared, its whole text in its title
-  const said =
-    both === undefined
-      ? words + live
-      : [piece.role, stateWords(piece, true), piece.live ?? ""].join(" · ");
-  const declared = ` data-cut="1" title="${esc(said)}"`;
-  const state =
-    both === undefined
-      ? `<span class="k-text-s k-row-wide"${declared}>${prose(words + live)}</span>`
-      : `<span class="k-text-s k-row-wide k-inline"${declared}>${both}</span>`;
-  const clock =
-    piece.clock === undefined
-      ? ""
-      : `<span class="k-mono-s${piece.out === undefined ? "" : " k-out"}">${esc(unbroken(piece.clock))}</span>`;
-  // on a phone the first line is the key and the title, cut at one line where it must be
-  const named = `${piece.key} · ${piece.title}`;
-  const first = `<span class="k-row-first k-text-m" data-cut="1" title="${esc(named)}"><span class="k-mono-key">${idsHeld(piece.key)}</span>${SEP}${esc(piece.title)}</span>`;
-  // the second carries the state as the desk's row does, the wait in amber with the lamp, cut at one line where it must be;
-  // then the clock, hatched where out of reach, and the checklist, which are never cut
-  const end = [clock, ...done.map((one) => esc(one))].filter((one) => one !== "");
-  const ends = end.length === 0 ? "" : `<span class="k-row-end">${SEP}${end.join(SEP)}</span>`;
-  const second = `<span class="k-row-second k-text-s"><span class="k-text-s"${declared}>${both ?? prose(words + live)}</span>${ends}</span>`;
-  return `<div class="k-row"><span class="k-mono-key k-row-wide">${idsHeld(piece.key)}</span>${marks}<span class="k-text-m k-row-wide" data-cut="1" title="${esc(piece.title)}">${esc(piece.title)}</span>${state}<span class="k-mono-s k-row-wide k-row-clock"><span${piece.out === undefined ? "" : ' class="k-out"'}>${esc(piece.clock ?? "")}</span></span>${who(piece.who)}${first}${second}</div>`;
-}
-
 /** Returns a meter: a value against the band where it should be (DS-RANGE-001). */
 export function meter(at: number, from: number, to: number, person = false): string {
   const out = at > to || at < from ? " k-meter--out" : "";
@@ -204,79 +144,6 @@ export function meter(at: number, from: number, to: number, person = false): str
 /** Returns a measure: its meter and its figures beside it, in mono. */
 export function measure(meterHtml: string, figures: string): string {
   return `<span class="k-measure">${meterHtml}<span class="k-mono-s">${esc(figures)}</span></span>`;
-}
-
-/** Returns a group of a table: its head, open or folded, and its rows where it is open. */
-export function group(
-  name: string,
-  said: string,
-  rows: readonly Piece[],
-  options: { readonly folded?: boolean; readonly sub?: boolean; readonly progress?: string } = {},
-): string {
-  const sub = options.sub === true ? " k-group-head--sub" : "";
-  const glyph: Glyph = options.folded === true ? "chevron-shut" : "chevron";
-  const progress = options.progress ?? "";
-  const body = options.folded === true ? "" : rows.map((one) => row(one)).join("");
-  return `<section class="k-group"><header class="k-group-head${sub}"><button class="k-group-fold" aria-expanded="${options.folded !== true}">${mark(glyph, "settled", "small")}</button><h3 class="k-caption" style="color:var(--ink)">${esc(name)}</h3><span class="k-group-figures"><span class="k-mono-s">${esc(said)}</span>${progress}</span></header>${body}</section>`;
-}
-
-/** A group of a table whose columns line up: its head's name and figures, folded or open, and its rows. */
-export interface TableGroup {
-  readonly name: string;
-  /** One figure for each column after the first, as [value, its word on a phone]. */
-  readonly figures: readonly (readonly [string, string])[];
-  readonly folded?: boolean;
-  readonly rows: readonly {
-    readonly name: string;
-    readonly figures: readonly (readonly [string, string])[];
-  }[];
-}
-
-/**
- * Returns a figure's cell in a grouped table: its value in the mono face, as every value is
- * (DS-TYPE-002), and the column's word, which only a phone shows (its heads are not shown there),
- * in the same face, as a group head's figures are. On a phone a row's figures stand two to a line,
- * the separator between the two of a line (DS-LIST-002). `at` is the figure's place in its row and
- * `all` the row's figures, so that it maps over them: a page that draws its own grouped table takes
- * its cells from here, and writes no second copy of the phone's form.
- */
-export function figureCell(
-  [value, word]: readonly [string, string],
-  at: number,
-  all: readonly unknown[],
-): string {
-  // on a phone, in the system's order, two to a line (the kit breaks before the third): "13 pieces · oldest 2 d", then
-  // "7 working · $412 spent"; the separator stands between the two of a line, held to the first by a no-break space
-  // (DS-TYPE-005), so that no line ends or opens with one (DS-LIST-002)
-  const before = word === "oldest" ? "oldest " : "";
-  const after = `${word === "oldest" ? "" : ` ${word}`}${at % 2 === 0 && at < all.length - 1 ? "\u00A0·\u00A0" : ""}`;
-  return `<td class="k-num"><span class="k-mono-s">${before === "" ? "" : `<span class="k-cell-said">${esc(before)}</span>`}${esc(value)}${after === "" ? "" : `<span class="k-cell-said">${esc(after)}</span>`}</span></td>`;
-}
-
-/**
- * Returns one table whose columns line up, its groups' heads rows of it (DS-LIST-002, DS-LIST-004):
- * each head has the group head's fill and edge, its fold, and its figures in the table's own columns;
- * its rows are set in beneath it, as a sub-group's head is.
- */
-export function groupTable(columns: readonly string[], groups: readonly TableGroup[]): string {
-  const heads = `<thead><tr>${columns.map((heading, at) => `<th scope="col"${at === 0 ? "" : ' class="k-num"'}>${esc(heading)}</th>`).join("")}</tr></thead>`;
-  const body = groups
-    .map((one) => {
-      const glyph: Glyph = one.folded === true ? "chevron-shut" : "chevron";
-      const head = `<tr class="k-group-row"><th scope="row"><span class="k-group-row-name"><button class="k-group-fold" aria-expanded="${one.folded !== true}">${mark(glyph, "settled", "small")}</button><span class="k-caption" style="color:var(--ink)">${esc(one.name)}</span></span></th>${one.figures.map(figureCell).join("")}</tr>`;
-      const rows =
-        one.folded === true
-          ? ""
-          : one.rows
-              .map(
-                (member) =>
-                  `<tr class="k-group-member"><td class="k-text-s">${esc(member.name)}</td>${member.figures.map(figureCell).join("")}</tr>`,
-              )
-              .join("");
-      return `<tbody>${head}${rows}</tbody>`;
-    })
-    .join("");
-  return `<table class="k-table k-table--regular k-table--groups">${heads}${body}</table>`;
 }
 
 /** An item that needs you: what is asked, the recommendation, its wait, and its answers. */
