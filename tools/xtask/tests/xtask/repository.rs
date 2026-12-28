@@ -84,7 +84,7 @@ fn the_repository_checks_run_once() {
 /// - the whole run says that the entry covers less than it says (`KNOWN-001`);
 /// - `--repository` says nothing of it.
 #[test]
-fn a_run_of_the_repository_alone_leaves_the_known_findings_unjudged() {
+fn a_run_of_the_repository_alone_says_of_no_known_finding_that_it_covers_less() {
     let tree = Tree::new("repository-known", MEMBERS);
     tree.run("git init --quiet");
     tree.write("found", "#!/bin/sh\ncat \"$1\"\nexit 1\n");

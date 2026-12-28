@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::{Case, EDIT, READ, api, assert_each_is_refused, object, place, said, said_over};
+use crate::tree::ROOT;
 
 /// Where the repository's own document states the edit of a card.
 const EDITED: &str = "/paths/~1v1~1orgs~1{org}~1cards~1{card}~1edit/post";
@@ -42,7 +43,7 @@ fn plant(document: &mut Value, at: &str, index: usize, parameter: Value) {
 
 /// Returns the repository's own document of endpoints, and each other contract by its path.
 fn published() -> (Value, Vec<(String, String)>) {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts");
+    let folder = Path::new(ROOT).join("contracts");
     let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap();
     let names = fs::read_dir(&folder).unwrap();
     let names = names.map(|entry| entry.unwrap().file_name().into_string().unwrap());

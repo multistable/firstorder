@@ -27,7 +27,7 @@ const SCANNER: &str = "betterleaks";
 /// The scanner's settings, from the root.
 const SETTINGS: &str = "tools/xtask/betterleaks.toml";
 
-/// The letters of a token: each digit and each letter but `L` and `l`, so that no token is passed over by chance. The filter that the pinned scanner's own settings run over the findings of every rule, `(?i)^true|false|null$`, passes over a token that holds `false` or ends in `null`, in any case. The pattern is the scanner's own: read it again where its pin moves.
+/// The letters of a token: each digit and each letter but `L` and `l`, so that no token is passed over by chance. The pinned scanner's own settings run one filter over the findings of every rule, and its first pattern, `(?i)^true|false|null$`, passes over a token that holds `false` or ends in `null`, in any case. No token of this form meets the filter's other patterns, nor, without an `l`, its two fixed texts. The filter is the scanner's own: read it again, whole, where its pin moves.
 const LETTERS: &[u8; 60] = b"0123456789ABCDEFGHIJKMNOPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 /// What stands first in each copy.
@@ -53,8 +53,9 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let read = |_, file: &str| {
         // Git holds where a link points, and not what is there.
         let path = root.join(file);
-        let held = path.symlink_metadata()?.is_file();
-        held.then(|| fs::read(path)).transpose()
+        let held = path.symlink_metadata().map(|held| held.is_file());
+        held.and_then(|held| held.then(|| fs::read(path)).transpose())
+            .map_err(|error| tool::unreadable(file, &error))
     };
     let found = judged(root, &files, &files, read)?;
     Ok(unnamed.into_iter().chain(found).collect())
@@ -87,9 +88,7 @@ pub(crate) fn pushed(
         .unzip();
     let read = |place: usize, _: &str| {
         let blob = blobs.get(place).copied().unwrap_or_default();
-        let said = git(&["cat-file", "blob", blob])
-            .map_err(|failure| io::Error::other(failure.print(crate::finding::Form::Text)));
-        said.map(Some)
+        git(&["cat-file", "blob", blob]).map(Some)
     };
     let mut found = judged(root, &files, &[], read)?;
     // The fix says to take the secret out of every commit, so each finding names the commits that hold its file so.
@@ -101,11 +100,7 @@ pub(crate) fn pushed(
             .filter(|(_, file)| **file == finding.path)
         {
             // Of the versions of the file, only those that hold this secret name their commits.
-            let alone = |_: usize, _: &str| {
-                let said = git(&["cat-file", "blob", blob]);
-                said.map(Some)
-                    .map_err(|failure| io::Error::other(failure.print(crate::finding::Form::Text)))
-            };
+            let alone = |_: usize, _: &str| git(&["cat-file", "blob", blob]).map(Some);
             let again = judged(root, std::slice::from_ref(&finding.path), &[], alone)?;
             if !again
                 .iter()
@@ -153,23 +148,13 @@ fn judged(
     root: &Path,
     files: &[String],
     originals: &[String],
-    read: impl Fn(usize, &str) -> io::Result<Option<Vec<u8>>>,
+    read: impl Fn(usize, &str) -> Result<Option<Vec<u8>>, Failure>,
 ) -> Result<Vec<Finding>, Failure> {
-    let uncopied = |error: io::Error| {
-        let fix = "make each file one that can be read, and `target/xtask` a folder that can be written to";
-        Failure::new(
-            "xtask",
-            &format!("the files cannot be copied: {error}"),
-            fix,
-        )
-    };
     tool::end_with_this()?;
     // It holds no list of what to pass over.
-    let scratch = Scratch::new(root, "secrets").map_err(uncopied)?;
+    let scratch = Scratch::new(root, "secrets").map_err(|error| uncopied(&error))?;
     let own = scratch.own.clone();
-    let said = copy(root, &own, files, read)
-        .map_err(uncopied)
-        .and_then(|()| scan(root, &own, originals));
+    let said = copy(root, &own, files, read).and_then(|()| scan(root, &own, originals));
     drop(scratch);
     let fix = registry::fix("SECRET-001")?;
     let mut seen = [false; FORMS.len()];
@@ -199,25 +184,29 @@ fn judged(
     }
     if let Some(((form, _), _)) = FORMS.iter().zip(seen).find(|(_, seen)| !seen) {
         let fix = format!("see what `{SETTINGS}` and the version of `{SCANNER}` pass over");
-        // Its exit tells a scan that found nothing at all, 0, from one that missed this form.
         let what = format!(
-            "it did not find the token that was planted for it in a file such as `{form}`, so it cannot be trusted. It ended with {ended}"
+            "it did not find the token that was planted for it in a file such as `{form}`, so it cannot be trusted. It ended with {ended}; 1 says that it found a secret or broke off, and 0 that it did neither"
         );
         return Err(Failure::new(SCANNER, &what, &fix));
     }
     Ok(secrets.into_values().collect())
 }
 
-/// Copies each of `files` to `own`, and then a token in each of the forms: each is named by its place in that list.
+/// Returns the failure of a copy that cannot be made, or of the folder that would hold it, as the machine's `error` says.
+fn uncopied(error: &io::Error) -> Failure {
+    tool::unheld("a copy of the files that are scanned", error)
+}
+
+/// Copies each of `files` to `own`, and then a token in each of the forms: each is named by its place in that list. A file that cannot be read is one failure, which `read` words, and a copy that cannot be written another.
 fn copy(
     root: &Path,
     own: &str,
     files: &[String],
-    read: impl Fn(usize, &str) -> io::Result<Option<Vec<u8>>>,
-) -> io::Result<()> {
+    read: impl Fn(usize, &str) -> Result<Option<Vec<u8>>, Failure>,
+) -> Result<(), Failure> {
     let put = |place: usize, bytes: &[u8]| {
         let copied = root.join(own).join(format!("{place}.txt"));
-        fs::write(copied, [FIRST, bytes].concat())
+        fs::write(copied, [FIRST, bytes].concat()).map_err(|error| uncopied(&error))
     };
     for (place, file) in files.iter().enumerate() {
         if let Some(bytes) = read(place, file)? {
@@ -225,7 +214,8 @@ fn copy(
         }
     }
     for (place, (_, opening)) in (files.len()..).zip(FORMS) {
-        put(place, &[opening, b"\n", token()?.as_bytes()].concat())?;
+        let token = token().map_err(|error| tool::unreadable("/dev/urandom", &error))?;
+        put(place, &[opening, b"\n", token.as_bytes()].concat())?;
     }
     Ok(())
 }
@@ -257,9 +247,12 @@ fn scan(root: &Path, own: &str, files: &[String]) -> Result<(Vec<Value>, ExitSta
         .output()
         .map_err(|error| fails(&format!("it did not start: {error}")))?;
     let report = serde_json::from_slice(&ended.stdout).map(|report| (report, ended.status));
+    // What it wrote to standard error is left out: nothing shows that it never quotes a file.
     report.map_err(|_| {
-        let why = String::from_utf8_lossy(&ended.stderr).into_owned();
-        fails(&format!("it ended with {}: {why}", ended.status))
+        fails(&format!(
+            "it ended with {}, and printed no report that can be read",
+            ended.status
+        ))
     })
 }
 

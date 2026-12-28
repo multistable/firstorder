@@ -531,7 +531,7 @@ fix = "Revoke the secret first, since it may have been read, and then take it ou
 held = ["tools/xtask/src/checks/secrets.rs", "tools/xtask/betterleaks.toml"]
 case = "tools/xtask/tests/xtask/secrets.rs::a_secret_is_found_and_a_blind_scan_is_not_trusted"
 shown = ["betterleaks/"]
-unseen = "In `verify`, a secret that one commit adds and a later one takes out, since `verify` reads the files as they stand in the tree: `cargo xtask secrets --pushed`, which the hook runs before a push, reads each commit, and names the one that holds it; and one in an archive that the scanner cannot open, such as an encrypted one, or there in a file that it passes over. And, in either, a secret that opens with `true`, holds `false` or ends in `null`, in any case, which the scanner's own filter passes over."
+unseen = "In `verify`, a secret that one commit adds and a later one takes out, since `verify` reads the files as they stand in the tree: `cargo xtask secrets --pushed`, which the hook runs before a push, reads each commit, and names the one that holds it; and one in an archive that the scanner cannot open, such as an encrypted one, or there in a file that it passes over. And, in `verify` and in `--pushed` alike, a secret that opens with `true`, holds `false` or ends in `null`, in any case, which the scanner's own filter passes over."
 
 [STRUCT-007]
 rule = "A file's name is UTF-8 text."

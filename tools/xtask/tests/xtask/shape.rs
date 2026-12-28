@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tree's shape: how full a folder is, and whose lints a crate takes.
 
-use crate::tree::Tree;
+use crate::tree::{ROOT, Tree};
 
 /// The shape is read from the files that git lists and that are there, committed or not, and from the crates of the workspace.
 ///
@@ -173,8 +173,7 @@ fn a_comment_in_yaml_that_turns_a_rule_off_names_it_and_says_why() {
 /// - `xtask shape` is a check of `[repository]`, and of no member.
 #[test]
 fn the_shape_is_owed_by_every_change() {
-    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(here.join("../../members.toml")).unwrap();
+    let text = std::fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
     let listed: toml::Table = toml::from_str(&text).unwrap();
     let runs = |checks: &toml::Value| {
         let checks = checks.as_table().into_iter().flatten();
