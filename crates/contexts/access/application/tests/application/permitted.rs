@@ -71,11 +71,11 @@ async fn judged(
 
 /// The policy's list implies a grant at the organisation, of the default role of each listed person's role there, and a guest's for whoever it does not list, whatever they are granted; and a person's own grants add to it.
 ///
-/// Scenario: nobody holds a grant but the tests' five members, theirs. The member who holds none asks to edit, to read and to comment on a card at `factory` that another reported, where the policy lists them as an owner, an engineer, a reporter, a guest and not at all; then `factory`'s engineer, whom the policy does not list, asks to edit it, and to create on the board `ops`, where they hold nothing.
+/// Scenario: nobody holds a grant but the tests' five members, theirs. The member who holds none asks to edit, to read, to comment on and to sign off a card at `factory` that another reported, where the policy lists them as an owner, an engineer, a reporter, a guest and not at all; then `factory`'s engineer, whom the policy does not list, asks to edit it, and to create on the board `ops`, where they hold nothing.
 ///
 /// Expected behavior:
-/// - an owner and an engineer may do all three, and a reporter may read and comment, and not edit;
-/// - a guest, and whoever is not listed, may do none, since the card is hidden from them;
+/// - an owner may do all four, since `admin` alone holds the sign-off by a role, an engineer all but that one, and a reporter may read and comment alone;
+/// - a guest, and whoever is not listed, may do none of them, since the card is hidden from them;
 /// - the engineer by a grant may edit, and may create on `ops`, as a guest may.
 #[tokio::test]
 async fn the_policys_list_implies_a_grant_that_a_persons_own_add_to() {
@@ -99,6 +99,7 @@ async fn the_policys_list_implies_a_grant_that_a_persons_own_add_to() {
             Permission::CardEdit,
             Permission::CardRead,
             Permission::CardComment,
+            Permission::CardSignoff,
         ] {
             let answer = judged(
                 &empty,
@@ -124,11 +125,11 @@ async fn the_policys_list_implies_a_grant_that_a_persons_own_add_to() {
     assert_eq!(
         met,
         [
-            [true, true, true],
-            [true, true, true],
-            [false, true, true],
-            [false, false, false],
-            [false, false, false],
+            [true, true, true, true],
+            [true, true, true, false],
+            [false, true, true, false],
+            [false, false, false, false],
+            [false, false, false, false],
         ]
     );
     assert_eq!((edits, creates), (Ok(Ok(())), Ok(Ok(()))));
