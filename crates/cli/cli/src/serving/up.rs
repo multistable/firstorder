@@ -7,7 +7,7 @@ use wire::{Effect, Envelope, Level, Saying, Up};
 
 use crate::answers::{Answer, Program};
 use crate::commands::Command;
-use crate::database::database;
+use crate::database::answered;
 use crate::refused::Refused;
 use crate::words::{Flag, Form, Given, Places};
 
@@ -49,10 +49,6 @@ fn answer(
     given: &Given<'_>,
     saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Envelope<Up> {
-    let args = UP.args(given);
-    let named = database(given.value("--database"), program.database);
-    match named.and_then(|database| program.up.up(&database, saying)) {
-        Ok(up) => Envelope::answered(&UP.line(), up, Vec::new()).with_args(args),
-        Err(refused) => refused.envelope(&UP, args, Some(UP.again(given))),
-    }
+    let up = |database: &str| program.up.up(database, saying);
+    answered(&UP, program.database, given, up, |_| Vec::new())
 }
