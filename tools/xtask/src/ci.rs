@@ -99,12 +99,9 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
             between: (base, head),
         } => Ok((owed::of(root, base, head)?.print(), 0)),
         Ci::Rules { live } => {
-            let fails =
-                |why: String| Failure::new("xtask", &why, "see that the rules were read whole");
             let named = read(root, rules::FILE)?;
             let live = read(Path::new(""), live)?;
-            let found = rules::judge(&named, &live, &registry::fix(rules::RULE)?).map_err(fails)?;
-            printed(&found)
+            printed(&rules::judge(&named, &live, &registry::fix(rules::RULE)?)?)
         }
         Ci::Verdict { due, jobs } => {
             let fails = |why: String| {
