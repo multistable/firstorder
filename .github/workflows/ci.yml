@@ -275,9 +275,10 @@ jobs:
       # to draw in it (`docs/decisions/`) says that the door gives no copy of it to anyone.
       # So each run fetches it from its maker, by `doctor`. The folder is found by the link
       # that `doctor` made, and a link that leads nowhere fails the step, so that a browser
-      # which moved is never kept unseen.
+      # which moved is never kept unseen. It runs on a pull request too, which keeps nothing,
+      # so that a change that moves a pin, and the key with it, runs it before `main` does.
       - name: Clear what the checks wrote, and the browser, before the build is kept
-        if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
         run: |
           rm -rf target/xtask target/tmp target/nextest target/doc
           browser=$(realpath --canonicalize-existing target/tools/bin/chrome-headless-shell)
