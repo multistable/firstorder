@@ -3,7 +3,8 @@
 
 use sqlx::PgConnection;
 
-use super::{Gap, Names};
+use super::Gap;
+use super::tables::{Names, tables};
 
 /// Each policy of a table, one with the column `$1` or without it, permissive or restrictive, that depends on more than [`Gap::Depends`] says that it may, by its table's name, of the oids `$3` beside the names `$4`, or as the search path writes it where those lack it, its own, and what it depends on, as Postgres describes it: each object once.
 ///

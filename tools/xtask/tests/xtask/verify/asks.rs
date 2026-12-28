@@ -118,7 +118,7 @@ fn a_run_of_nothing_but_a_check_that_asks_is_refused() {
     assert!(alone.err.starts_with(&refused), "{}", alone.err);
 }
 
-/// A run that leaves a check out is no whole run, so it judges no entry of the list of known findings, which only that check may meet.
+/// A run that leaves a check out is no whole run, so it does not say that an entry of the list of known findings covers less than it says, since only that check may meet what the entry names.
 ///
 /// Scenario: the list, as `main` holds it, names one finding that no check makes; the members are checked with the variable unset, and with it set.
 ///
