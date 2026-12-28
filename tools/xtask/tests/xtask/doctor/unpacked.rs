@@ -5,7 +5,7 @@ use super::{pin, pinned, says, sum};
 use crate::tree::Tree;
 
 /// Returns what `find` lists of the tools' folder: its files and its links.
-fn installed(tree: &Tree) -> Vec<String> {
+pub(super) fn installed(tree: &Tree) -> Vec<String> {
     let listed = tree.run("find target/tools -type f -o -type l").out;
     let mut listed: Vec<String> = listed.lines().map(str::to_owned).collect();
     listed.sort();
