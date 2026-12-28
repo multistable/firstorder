@@ -35,12 +35,13 @@ impl Held {
 fn files(folder: &Path) -> Result<Vec<PathBuf>, String> {
     let unread =
         |at: &Path, error: &io::Error| format!("`{}` cannot be read: {error}", at.display());
-    // `read_dir` follows a link, and would list files that stand elsewhere.
-    let itself = fs::symlink_metadata(folder).map_err(|error| unread(folder, &error))?;
+    // `read_dir` follows a link, and would list files that stand elsewhere; and so does a path that ends in `/`, so the folder is named by its parts alone.
+    let folder: PathBuf = folder.components().collect();
+    let itself = fs::symlink_metadata(&folder).map_err(|error| unread(&folder, &error))?;
     if !itself.is_dir() {
         return Err(format!("`{}` is no folder", folder.display()));
     }
-    let (mut folders, mut files, mut others) = (vec![folder.to_owned()], vec![], vec![]);
+    let (mut folders, mut files, mut others) = (vec![folder], vec![], vec![]);
     while let Some(at) = folders.pop() {
         let unlisted = |error: io::Error| unread(&at, &error);
         for entry in fs::read_dir(&at).map_err(unlisted)? {
