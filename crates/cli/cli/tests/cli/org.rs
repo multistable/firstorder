@@ -137,7 +137,7 @@ fn a_file_of_organisations_that_does_not_read_is_refused_with_each_problem() {
     assert_eq!(pointers, ["/1/id", "/2/admin", "/3", "/4/id"], "{said}");
     assert_eq!(
         problems[1]["message"],
-        "A person's email address is a name, one `@` and a place, with no white space, as `name@example.com`."
+        "A person's email address is a name, one `@` and a place, with no white space and no control character, as `name@example.com`."
     );
     assert_eq!(asked, [""; 0]);
 }

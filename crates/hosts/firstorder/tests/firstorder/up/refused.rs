@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `up` refuses, and what it does not: an organisation that is there and is not this person's, a folder in no repository, a user whose name no address can hold, and a credentials file that it cannot use or write.
+//! What `up` refuses, and what it does not: an organisation that is there and is not this person's, a folder in no repository, a user whose name no address can hold, a token that no header may hold, and a credentials file that it cannot use or write.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -253,13 +253,13 @@ fn a_worktree_counts_as_a_repository() {
     );
 }
 
-/// The person is the user's name, as `USER` gives it, else as `LOGNAME` does, and a user whose name no address can hold is refused before the database is opened.
+/// The person is the user's name, as `USER` gives it, else as `LOGNAME` does, held to the rule of an address and to no other, and a user whose name no address can hold is refused before the database is opened.
 ///
-/// Scenario: `up` is run on a database that no server answers, with `USER` and `LOGNAME` not set; with `USER` holding a space; with `USER` holding an `@`; and with `USER` empty and `LOGNAME` a name.
+/// Scenario: `up` is run on a database that no server answers, with `USER` and `LOGNAME` not set; with `USER` holding a space; with `USER` holding an `@`; with `USER` holding a control character; with `USER` empty and `LOGNAME` a name; and with `USER` a name that holds a letter outside ASCII, a dot and a plus.
 ///
 /// Expected behavior:
-/// - the first three are refused `usage`, exit 2, with a fix that says to set `USER`;
-/// - the last is not: it goes on to the database, which is `away`, exit 7.
+/// - the first four are refused `usage`, exit 2, with a fix that says to set `USER`;
+/// - the last two are not: each goes on to the database, which is `away`, exit 7.
 #[test]
 fn a_user_whose_name_no_address_can_hold_is_refused() {
     let folder = Folder::repository("nameless");
@@ -267,7 +267,9 @@ fn a_user_whose_name_no_address_can_hold_is_refused() {
         (None, None, 2, "usage"),
         (Some("ada lovelace"), None, 2, "usage"),
         (Some("ada@home"), None, 2, "usage"),
+        (Some("ada\u{7}"), None, 2, "usage"),
         (Some(""), Some("ada"), 7, "away"),
+        (Some("zo\u{eb}.l+cards"), None, 7, "away"),
     ];
 
     for (user, login, status, code) in runs {
@@ -290,6 +292,34 @@ fn a_user_whose_name_no_address_can_hold_is_refused() {
             assert_eq!(answer["fix"], "Set `USER` to a name of letters and digits.");
         }
     }
+}
+
+/// A token of the forge that no header may hold is refused as `up` starts, before the database is opened, so that no forge is asked by it.
+///
+/// Scenario: `ada` runs `up` on a database that no server answers, with `FIRSTORDER_FORGE_TOKEN` set to a made-up token followed by a line feed, as a file of one line gives it.
+///
+/// Expected behavior:
+/// - it is refused `usage`, exit 2, and not `away`, as the opening of that database would be;
+/// - its message names `FIRSTORDER_FORGE_TOKEN`, and holds nothing of the token.
+#[test]
+fn a_token_that_no_header_may_hold_is_refused_as_up_starts() {
+    let folder = Folder::repository("refused token");
+    let mut command = folder.up("ada");
+    command
+        .env(VARIABLE, NOWHERE)
+        .env(cli::FORGE_TOKEN_VARIABLE, "made-up-token-0000\n");
+
+    let (exit, answer) = ended(&mut command);
+
+    assert!(admitted(SCHEMA, &answer), "{answer}");
+    assert_eq!(
+        (exit, &answer["error"]["code"]),
+        (Some(2), &json!("usage")),
+        "{answer}"
+    );
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.contains("FIRSTORDER_FORGE_TOKEN"), "{message}");
+    assert!(!message.contains("made-up"), "{message}");
 }
 
 /// A credentials file that `up` cannot use is refused before the database is opened, by what is wrong with it, and nothing that it holds is said.

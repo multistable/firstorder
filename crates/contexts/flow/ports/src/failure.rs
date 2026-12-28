@@ -8,7 +8,7 @@
 pub enum Failure {
     /// A lock or a connection was not given in time. The caller may try again, in a new unit, where it may pass.
     Busy,
-    /// The connection was lost, and with it the unit, which wrote nothing where it was lost before the unit finished; lost while a call finished a unit of its own, it leaves it unknown whether that unit was kept, and [`Cell::claim`](crate::Cell::claim) and [`Cell::renew`](crate::Cell::renew) say what may then stand. The caller may try again, in a new unit.
+    /// The connection was lost, and with it the unit, which wrote nothing where it was lost before the unit finished; lost while a call finished a unit of its own, it leaves it unknown whether that unit was kept, and [`Cell::claim`](crate::Cell::claim), [`Cell::renew`](crate::Cell::renew) and [`Cell::give_back`](crate::Cell::give_back) say what may then stand. The caller may try again, in a new unit.
     Lost,
     /// The lease is another engine's: one claimed a lease after this engine's ran out. The caller drops the unit, which wrote nothing, and acts no more until it claims a lease again.
     Superseded,

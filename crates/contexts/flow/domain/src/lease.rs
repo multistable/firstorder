@@ -37,6 +37,6 @@ impl LeaseNumber {
 pub struct Lease {
     /// Its number.
     pub number: LeaseNumber,
-    /// When it runs out, unless its engine renews it before then.
+    /// When it runs out, unless its engine renews it or gives it back before then.
     pub until: Time,
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine holds its lease: one call renews the engine's own where it still stands, or claims one where the last ran out; and one renews it alone, for a beat that runs long.
+//! The engine holds its lease: one call renews the engine's own where it still stands, or claims one where the last ran out; one renews it alone, for a beat that runs long; and one gives it back, for an engine that stops.
 
 use flow_domain::{Lease, LeaseNumber};
 use flow_ports::Cell;
@@ -35,4 +35,13 @@ pub async fn hold_lease<F: Cell>(
 pub async fn renew_lease<F: Cell>(flow: &F, number: LeaseNumber) -> Result<Option<Lease>, Failure> {
     let renewed = flow.renew(number).await.map_err(Failure::Flow)?;
     Ok(renewed.map(|until| Lease { number, until }))
+}
+
+/// Gives back the engine's lease numbered `number`, by the cell's side of the flow's store, in a unit of its own bound to no organisation, so that another engine claims one without waiting for its end: an engine that stops gives its lease back so, and acts no more by it. It changes nothing where the lease ran out by the unit's time, or where another engine claimed a later one.
+///
+/// # Errors
+///
+/// [`Failure::Flow`] where the flow's store fails to give it back. The lease then stands until it runs out; where the connection went while the unit finished, it is unknown whether it was given back, as [`Cell::give_back`] says.
+pub async fn give_back_lease<F: Cell>(flow: &F, number: LeaseNumber) -> Result<(), Failure> {
+    flow.give_back(number).await.map_err(Failure::Flow)
 }

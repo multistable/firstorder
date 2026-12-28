@@ -11,6 +11,10 @@ required-version = ">=0.13.6"
 # first days.
 exclude-newer = "14 days"
 
+# `uv audit` asks for a project or a workspace, and this is a workspace's root with no member.
+[tool.uv.workspace]
+members = []
+
 # A tool is locked once a check runs it, at one version, so that a new lock moves no tool that
 # judges a change.
 [dependency-groups]
