@@ -267,7 +267,7 @@ function initialed(named: string): string {
   return initials === undefined ? named : `by ${initials}`;
 }
 
-/** Returns how each close is told: "OR-121 landed 20 Dec 14:30" from a line of what closed or a closed tile, "OR-118 dropped" from a plan's closed entry. */
+/** Returns how each close is told: "OR-121 landed 20 Dec 14:30" from a line of what closed, "OR-118 dropped" from a plan's closed entry. */
 export function told(source: string): string[] {
   const lines = all(source)
     .filter((element) => has(element, "k-outcome-line"))
@@ -296,21 +296,6 @@ export function told(source: string): string[] {
               .join(" "),
           ];
     });
-  const tiles = all(source)
-    .filter((element) => has(element, "k-tile--quiet"))
-    .flatMap((tile) => {
-      const key = elements(tile).find((child) => has(child, "k-tile-key"));
-      // the foot's clock, before its checklist: "landed 20 Dec 14:30"
-      const foot = elements(tile).find((child) => has(child, "k-tile-foot"));
-      const clock =
-        foot === undefined
-          ? undefined
-          : elements(foot).find((child) => child !== foot && child.tagName === "span");
-      const said = (clock === undefined ? "" : plain(clock)).split(" · ")[0]?.trim() ?? "";
-      return key === undefined || !/^(landed|answered|dropped) /u.test(said)
-        ? []
-        : [`${plain(key)} ${said}`];
-    });
   const entries = all(source)
     .filter((element) => has(element, "k-entry"))
     .flatMap((entry) => {
@@ -322,7 +307,7 @@ export function told(source: string): string[] {
         ? []
         : [`${key} ${state === "closed" ? "dropped" : "landed"}`];
     });
-  return [...lines, ...tiles, ...entries];
+  return [...lines, ...entries];
 }
 
 /** Returns each close that a board tells and Orchard's record does not hold as told (`RECORD`): another time, person or kind. */

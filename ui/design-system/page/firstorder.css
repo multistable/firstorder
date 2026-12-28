@@ -1092,16 +1092,6 @@
   align-items: flex-end;
   gap: var(--space-8);
 }
-.k-tile--quiet {
-  color: var(--ink-muted);
-}
-.k-tile--out {
-  border-style: dashed;
-  color: var(--ink-muted);
-}
-.k-tile-person {
-  color: var(--lamp-person-text);
-}
 
 /* who: the engineer, with the agent's mark beneath */
 .k-who {
@@ -1687,17 +1677,10 @@ h3,
 .k-event--thinking {
   color: var(--ink-muted);
 }
-.k-event-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--ink-muted);
-}
-.k-event--failed .k-event-status {
-  color: var(--ink);
-}
-.k-event--running .k-event-status {
-  color: var(--ink);
+/* a call that failed and the live line are told by their mark and their words, in the ink of any other line (DS-TRACE-001) */
+.k-event--failed,
+.k-event--running {
+  color: inherit;
 }
 .k-event-fold {
   display: flex;
@@ -1957,12 +1940,6 @@ h3,
   border: var(--line-regular) solid var(--ink);
   border-radius: var(--radius-panel);
 }
-.k-sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
 .k-sheet-grip {
   display: none;
   align-self: center;
@@ -2002,9 +1979,6 @@ h3,
   font-weight: 700;
   text-decoration: underline;
   text-decoration-thickness: var(--line-regular);
-}
-.k-entry-was {
-  color: var(--ink-muted);
 }
 .k-entry--selected {
   background: var(--ground);

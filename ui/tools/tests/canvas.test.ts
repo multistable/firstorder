@@ -75,9 +75,9 @@ function others(row: string, line: string, entry: string): string {
   return `<div class="k-row"><span class="k-mono-key">OR-142</span><span class="k-text-m">${row}</span></div><p><b>landed</b> · <span class="k-mono-key">OR-124</span> · ${line} · Faster sign-in</p><div class="k-entry"><span class="k-text-s"><span class="k-mono-key">session-index</span> ${entry} · <span class="k-mono">OR-124</span></span><span class="k-entry-kind">landed</span></div>`;
 }
 
-/** Returns the closes of a small board, told as given: a tile's clock, a line's person and an entry's kind. */
-function closes(clock: string, by: string, state: string): string {
-  return `<article class="k-tile k-tile--quiet"><span class="k-tile-key">OR-121</span><div class="k-tile-foot"><span>${clock} · 5 of 5</span></div></article><div class="k-outcome-line"><b>dropped</b><span class="k-mono-key">OR-117</span><span class="k-track-who">${by}</span><span class="k-outcome-when">23 Dec 11:20</span></div><div class="k-entry"><span class="k-text-s">remember-me A remember-me box · OR-118</span><span class="k-entry-kind">${state}</span></div>`;
+/** Returns the closes of a small board, told as given: a line's time and its person, and an entry's kind. */
+function closes(when: string, by: string, state: string): string {
+  return `<div class="k-outcome-line"><b>dropped</b><span class="k-mono-key">OR-117</span><span class="k-track-who">${by}</span><span class="k-outcome-when">${when}</span></div><div class="k-entry"><span class="k-text-s">remember-me A remember-me box · OR-118</span><span class="k-entry-kind">${state}</span></div>`;
 }
 
 /** Returns a line of what closed as a project's Delivered draws it, OR-117's: how it closed, and by whom. */
@@ -229,16 +229,15 @@ test("each check of Orchard's list catches the fault planted for it", () => {
       small(others(PIECES.atWork.title, PIECES.sessionIndex.title, PIECES.sessionIndex.title)),
     ),
   ).toEqual([]);
-  // a close told another way than the record holds it: another time on a tile, another person on a line, another kind on a plan's entry
-  expect(untrue(small(closes("landed 16:40", "by AM", "landed")))).toEqual([
+  // a close told another way than the record holds it: another person on a line and another kind on a plan's entry, then another time on a line
+  expect(untrue(small(closes("23 Dec 11:20", "by AM", "landed")))).toEqual([
     "OR-117 dropped 23 Dec 11:20 by AM",
-    "OR-121 landed 16:40",
     "OR-118 landed",
   ]);
-  expect(untrue(small(closes("landed 20 Dec 15:00", "by RK", "closed")))).toEqual([
-    "OR-121 landed 20 Dec 15:00",
+  expect(untrue(small(closes("23 Dec 16:40", "by RK", "closed")))).toEqual([
+    "OR-117 dropped 23 Dec 16:40 by RK",
   ]);
-  expect(untrue(small(closes("landed 20 Dec 14:30", "by RK", "closed")))).toEqual([]);
+  expect(untrue(small(closes("23 Dec 11:20", "by RK", "closed")))).toEqual([]);
   // the first release's line: who closed it by name, and a line with no bold word told as landed
   expect(untrue(small(delivered("<b>dropped</b>", PEOPLE.AM)))).toEqual([
     "OR-117 dropped 23 Dec 11:20 by AM",
@@ -285,8 +284,8 @@ test("each check of Orchard's list catches the fault planted for it", () => {
  * - every station marked slowest has the oldest piece of its row (DS-LIST-003);
  * - every piece a board names is held in Orchard's one list, open, closed or a decision's, with no
  *   key let off by name; every place that names a piece with its title, tile, row, item, line,
- *   preview or entry, has its title there; and every close told, on a line of what closed, a closed
- *   tile or a plan's entry, is the record's, at its time, by its person, of its kind; and every
+ *   preview or entry, has its title there; and every close told, on a line of what closed or a
+ *   plan's entry, is the record's, at its time, by its person, of its kind; and every
  *   count of what closed, what landed, a plan's progress and a record's lines with its "and N more",
  *   is the one worked out from its plans' counts, and each "N landed" that a board draws is among
  *   those read: a part of DS-BOARD-005, whose whole, that everything a board says is invented, a
