@@ -271,9 +271,10 @@ async fn a_stop_while_the_tables_are_made_ends_its_postgres() {
 
 /// The program's own Postgres that holds another user's organisation is refused with its data folder, and no word of a database to name.
 ///
-/// Scenario: `ada` runs `up` with no database named and stops it once it serves; and then `grace` runs it on the same data.
+/// Scenario: `ada` runs `up` with no database named and stops it once it serves; and then `grace` runs it on the same data, and the test waits for her Postgres to end before it reads her answer.
 ///
 /// Expected behavior:
+/// - the second's Postgres ends;
 /// - the second is refused `already_exists`, with a fix that says to move the data folder of this repository away, or to set `USER` as it was.
 #[tokio::test]
 async fn data_that_holds_anothers_organisation_is_named_in_the_fix() {
@@ -288,7 +289,8 @@ async fn data_that_holds_anothers_organisation_is_named_in_the_fix() {
     first.stop.send(()).unwrap();
     first.look.send(()).unwrap();
     first.answer.await.unwrap().ok().unwrap();
-    let second = begun(&place, "grace", &test);
+    let mut second = begun(&place, "grace", &test);
+    second.ending.recv().await.unwrap();
     second.look.send(()).unwrap();
     let refused = second.answer.await.unwrap().err().unwrap();
     test.remove().await.unwrap();
