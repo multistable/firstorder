@@ -56,20 +56,67 @@ fn undescribed(schema: &Value) -> Value {
     }
 }
 
-/// Returns, by its name, each part of a chart that another may hold a copy of: each helper that `templates` define, from its name to its last `end`, with the chart's `prefix` taken off its name and off each name that it includes, so that the comment above it is no part of it; and, with no description, each definition of `schema` and the schema of the value `image`.
+/// Returns each helper that `template` defines in the one form that is read, `{{- define "<prefix>.<name>" -}}` to `{{- end -}}`: its name, its text to its last `end` in that form, and what follows that `end`, up to the next helper.
+fn helpers<'a>(prefix: &str, template: &'a str) -> Vec<(&'a str, &'a str, &'a str)> {
+    let opens = format!("{{{{- define \"{prefix}.");
+    let read = template.split(&opens).skip(1).map(|helper| {
+        let (name, text) = helper.split_once('"').unwrap_or((helper, ""));
+        let (body, after) = text.rsplit_once("{{- end -}}").unwrap_or(("", text));
+        (name, body, after)
+    });
+    read.collect()
+}
+
+/// Returns what follows the comments that `text` opens with, and the space around them.
+fn past_comments(text: &str) -> &str {
+    let text = text.trim_start();
+    let opened = text
+        .strip_prefix("{{- /*")
+        .or_else(|| text.strip_prefix("{{/*"));
+    let closed = opened.and_then(|comment| comment.split_once("*/"));
+    let after = closed.and_then(|(_, after)| {
+        after
+            .strip_prefix(" -}}")
+            .or_else(|| after.strip_prefix("}}"))
+    });
+    after.map_or(text, past_comments)
+}
+
+/// Returns a sentence for each way in which `templates` hold a helper that [`parts`] would not read whole: more `define` actions, of any spacing, than helpers in the one form; and a text that is no comment after the last `end` of a helper, as where the helper closes in another form.
+fn unread(prefix: &str, templates: &[&str]) -> Vec<String> {
+    let mut found = Vec::new();
+    for template in templates {
+        let actions = template.split("{{").skip(1);
+        let defined = actions
+            .filter(|action| {
+                let action = action.strip_prefix('-').unwrap_or(action);
+                action.trim_start().starts_with("define")
+            })
+            .count();
+        let read = helpers(prefix, template);
+        if defined != read.len() {
+            found.push(format!(
+                "{defined} helpers are defined, and {} of them open as `{{{{- define \"{prefix}.<name>\"`",
+                read.len()
+            ));
+        }
+        let open = read
+            .into_iter()
+            .filter(|(_, _, after)| !past_comments(after).is_empty());
+        found.extend(open.map(|(name, ..)| {
+            format!("helper `{name}` has more than a comment after its last `{{{{- end -}}}}`")
+        }));
+    }
+    found
+}
+
+/// Returns, by its name, each part of a chart that another may hold a copy of: each helper that `templates` define, as [`helpers`] reads it, with the chart's `prefix` taken off each name that it includes, so that the comment above it is no part of it; and, with no description, each definition of `schema` and the schema of the value `image`.
 fn parts(prefix: &str, templates: &[&str], schema: &Value) -> BTreeMap<String, Value> {
     let prefixed = format!("\"{prefix}.");
     let mut found = BTreeMap::new();
     for template in templates {
-        for helper in template.split("{{- define ").skip(1) {
-            let helper = helper.replace(&prefixed, "\"");
-            let whole = helper
-                .rsplit_once("{{- end -}}")
-                .map_or(helper.as_str(), |(whole, _)| whole);
-            let (name, body) = whole
-                .trim_start_matches('"')
-                .split_once('"')
-                .unwrap_or((whole, ""));
+        for (name, body, _) in helpers(prefix, template) {
+            let body = body.replace(&prefixed, "\"");
             found.insert(format!("helper `{name}`"), Value::from(body));
         }
     }
@@ -115,6 +162,7 @@ fn unlike(
 /// Scenario: the helpers that the templates of the charts `firstorder` and `firstorder-pool` define, each with its chart's prefix taken off, and the schemas of their values, each read as the repository keeps it; what both have is found by its name.
 ///
 /// Expected behavior:
+/// - each helper of both charts is read whole;
 /// - both charts have the eight helpers, the ten definitions and the value `image` that they share today;
 /// - nothing that both have differs, whether or not it is one of those.
 #[test]
@@ -134,6 +182,16 @@ fn what_both_charts_have_is_one_text() {
         &SHARED,
     );
 
+    assert_eq!(
+        unread("firstorder", &CELL),
+        Vec::<String>::new(),
+        "in `charts/firstorder/`"
+    );
+    assert_eq!(
+        unread("firstorder-pool", &POOL),
+        Vec::<String>::new(),
+        "in `charts/firstorder-pool/`"
+    );
     assert_eq!(found, Vec::<String>::new());
 }
 
@@ -266,5 +324,60 @@ fn a_part_that_differs_or_that_one_chart_lost_is_found_by_its_name() {
     assert_eq!(whole, Vec::<String>::new());
     for ((at, from, to, expected), found) in faults.into_iter().zip(found) {
         assert_eq!(found, [expected], "text {at}: `{from}` to `{to}`");
+    }
+}
+
+/// A helper that would not be read whole is refused, and a comment after a helper is not.
+///
+/// Scenario: the helpers of a small chart, some with a comment above them and one with an inner `end` in the form that closes a helper; then with a comment more after the last, in either form of one. Then one fault at a time: a helper that opens with other spacing, with no `-`, on a new line, or under another prefix; one that closes in another form after an inner `end` in the first form; one that closes so with no `end` before it; and a text after a helper, before the next one and after the last.
+///
+/// Expected behavior:
+/// - with no fault, and with either comment more, nothing is refused;
+/// - each fault is refused alone: a helper that opens otherwise by how many are defined and how many are read, and any other by the name of its helper.
+#[test]
+fn a_helper_that_would_not_be_read_whole_is_refused() {
+    let commented = [
+        format!("{FIRST}\n{{{{/* The last. */}}}}\n"),
+        format!("{FIRST}\n{{{{- /* The last. */ -}}}}\n"),
+    ];
+    let opened =
+        "4 helpers are defined, and 3 of them open as `{{- define \"a.<name>\"`".to_owned();
+    let closed = |name: &str| {
+        format!("helper `{name}` has more than a comment after its last `{{{{- end -}}}}`")
+    };
+    let last = "own: true\n{{- end -}}";
+    // What is changed, from what, to what; and what is then refused.
+    let faults = [
+        ("{{- define \"a.name\"", "{{ define \"a.name\"", &opened),
+        ("{{- define \"a.name\"", "{{define \"a.name\"", &opened),
+        ("{{- define \"a.name\"", "{{-  define \"a.name\"", &opened),
+        ("{{- define \"a.name\"", "{{- define  \"a.name\"", &opened),
+        ("{{- define \"a.name\"", "{{-\ndefine \"a.name\"", &opened),
+        ("{{- define \"a.name\"", "{{- define \"c.name\"", &opened),
+        (
+            "{{- end -}}\n{{- end -}}",
+            "{{- end -}}\n{{- end }}",
+            &closed("name"),
+        ),
+        (last, "own: true\n{{- end }}", &closed("own")),
+        (
+            "{{- define \"a.pod\"",
+            "more: 1\n{{- define \"a.pod\"",
+            &closed("labels"),
+        ),
+        (last, "own: true\n{{- end -}}\nmore: 1", &closed("own")),
+    ];
+
+    let whole = unread("a", &[FIRST]);
+    let more = commented.each_ref().map(|text| unread("a", &[text]));
+    let found = faults.map(|(from, to, _)| {
+        assert_eq!(FIRST.matches(from).count(), 1, "`{from}`");
+        unread("a", &[&FIRST.replace(from, to)])
+    });
+
+    assert_eq!(whole, Vec::<String>::new());
+    assert_eq!(more, [Vec::<String>::new(), Vec::new()]);
+    for ((from, to, expected), found) in faults.into_iter().zip(found) {
+        assert_eq!(found, [expected.as_str()], "`{from}` to `{to}`");
     }
 }
