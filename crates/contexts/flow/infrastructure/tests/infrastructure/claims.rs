@@ -9,7 +9,7 @@ use pg::{Failure as Postgres, TestDatabase, Transaction};
 use wire::Sample;
 use wire::flow::{AttemptNumber, AttemptRef, TurnNumber, WorkOrder};
 
-use crate::empty::{DatabaseRole, Empty, ours};
+use crate::empty::{DatabaseRole, Empty, ours, texts};
 
 /// The offers (of an attempt) that wait for a pool are found by their kind, those that were offered first before the rest, and each that is claimed is held from then on.
 ///
@@ -327,13 +327,4 @@ async fn locking(unit: &mut Transaction, n: u8) -> Result<(), Postgres> {
         .await
         .map(drop)
         .map_err(|error| Postgres::of(&error))
-}
-
-/// Returns what `statement`, the test's own, reads: one text a row, as the migrations' database role, which no row rule binds.
-async fn texts(empty: &Empty, statement: &'static str) -> Vec<String> {
-    let mut reading = empty.database().begin().await.unwrap();
-    sqlx::query_scalar(statement)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap()
 }

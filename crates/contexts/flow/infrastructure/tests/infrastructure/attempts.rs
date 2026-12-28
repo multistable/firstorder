@@ -8,7 +8,7 @@ use pg::{Failure as Postgres, TestDatabase, Transaction};
 use wire::board::CardId;
 use wire::flow::WorkOrder;
 
-use crate::empty::{DatabaseRole, Empty};
+use crate::empty::{DatabaseRole, Empty, texts};
 
 /// A turn has one attempt at a time: a next one is kept only once the one before is removed; and a unit dropped keeps and removes none.
 ///
@@ -408,13 +408,4 @@ async fn made(unit: &mut Transaction, card: CardId, turn: i64, attempt: i64) {
             .await
             .unwrap();
     }
-}
-
-/// Returns what `statement`, the test's own, reads: one text a row, as the migrations' database role, which no row rule binds.
-async fn texts(empty: &Empty, statement: &'static str) -> Vec<String> {
-    let mut reading = empty.database().begin().await.unwrap();
-    sqlx::query_scalar(statement)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap()
 }

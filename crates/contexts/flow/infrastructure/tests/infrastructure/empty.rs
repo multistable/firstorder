@@ -153,6 +153,15 @@ pub(crate) fn ours(database: &Database) -> Bound {
     bound(database, &ORGANISATION.parse().unwrap())
 }
 
+/// Returns what `statement`, the test's own, reads: one text a row, as the migrations' database role, which no row rule binds.
+pub(crate) async fn texts(empty: &Empty, statement: &'static str) -> Vec<String> {
+    let mut reading = empty.database().begin().await.unwrap();
+    sqlx::query_scalar(statement)
+        .fetch_all(reading.connection())
+        .await
+        .unwrap()
+}
+
 impl Stores for Empty {
     type Store = PostgresStore;
     type Cell = PostgresCell;
