@@ -1751,11 +1751,16 @@
 }
 
 /* a run of facts breaks between its facts, and the separator at a break is not drawn: each fact carries the separator
-   before it, and the run is set back by a separator's width inside a box that clips, so that the separator that opens
-   each line falls outside it; a fact wider than its line wraps under its own first word */
+   before it, and the run is set back by a separator's width inside a box that clips at its start edge alone, so that the
+   separator that opens each line is not drawn, and a link's focus ring is; a fact wider than its line wraps under its own
+   first word */
 [data-facts] {
   display: block;
-  overflow: hidden;
+  min-width: 0;
+  clip-path: inset(
+    calc(-1 * var(--space-8)) calc(-1 * var(--space-8)) calc(-1 * var(--space-8))
+      calc(-1 * var(--space-4))
+  );
 }
 [data-facts] > span {
   display: flex;
@@ -2262,7 +2267,6 @@ h3,
   align-self: flex-start;
   border: var(--line-regular) solid var(--ink);
   border-radius: var(--radius-control);
-  overflow: hidden;
 }
 .k-two-side {
   display: inline-flex;

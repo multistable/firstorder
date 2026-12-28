@@ -198,9 +198,10 @@
 [data-size='phone'] .k-link:has(> .k-mark--small:only-child) { position: relative; margin: calc((var(--mark-small) - var(--target-min)) / 2); }
 
 /* a run of facts breaks between its facts, and the separator at a break is not drawn: each fact carries the separator
-   before it, and the run is set back by a separator's width inside a box that clips, so that the separator that opens
-   each line falls outside it; a fact wider than its line wraps under its own first word */
-[data-facts] { display: block; overflow: hidden; }
+   before it, and the run is set back by a separator's width inside a box that clips at its start edge alone, so that the
+   separator that opens each line is not drawn, and a link's focus ring is; a fact wider than its line wraps under its own
+   first word */
+[data-facts] { display: block; min-width: 0; clip-path: inset(calc(-1 * var(--space-8)) calc(-1 * var(--space-8)) calc(-1 * var(--space-8)) calc(-1 * var(--space-4))); }
 [data-facts] > span { display: flex; flex-wrap: wrap; align-items: baseline; margin-left: calc(-1 * var(--space-12)); }
 [data-facts] > span > span { display: flex; align-items: baseline; min-width: 0; }
 [data-facts] > span > span > span:last-child { min-width: 0; text-wrap-style: balance; }
@@ -325,7 +326,7 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-chooser-option[aria-selected='true'] > span { font-weight: 700; }
 
 /* a control of two: its pressed side filled in ink, with a tick; the other open */
-.k-two { display: inline-flex; align-self: flex-start; border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); overflow: hidden; }
+.k-two { display: inline-flex; align-self: flex-start; border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); }
 .k-two-side { display: inline-flex; align-items: center; gap: var(--space-4); min-width: var(--target-min); height: var(--control-small);
   padding: 0 var(--space-12); font-family: var(--font-text); font-weight: 700; color: var(--ink); background: var(--surface); border: 0; cursor: pointer; }
 .k-two-side + .k-two-side { border-left: var(--line-regular) solid var(--ink); }
