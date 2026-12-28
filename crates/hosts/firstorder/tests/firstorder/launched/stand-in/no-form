@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A file that may be run and whose form no machine knows, since it opens with no `#!` that
+# names what reads it. The tests, `launched/mod.rs`, have a launcher start it, which it is to
+# refuse. A shell that read it as a script would write the file that its first argument names.
+echo "A shell read this file as a script." >"$1"
