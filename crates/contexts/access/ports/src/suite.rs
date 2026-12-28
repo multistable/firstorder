@@ -32,6 +32,7 @@ pub use grants::{
     a_grant_to_whom_or_at_a_place_not_known_is_corrupt, a_grants_lock_not_given_in_time_is_busy,
     a_revoked_grant_is_kept_and_read_as_revoked, an_actor_who_is_no_member_has_no_grants,
     of_two_units_that_lock_the_grants_at_once_the_second_waits,
+    the_live_grants_are_every_members_that_are_not_revoked,
 };
 pub use organisations::{
     a_removed_organisation_is_never_made_again,

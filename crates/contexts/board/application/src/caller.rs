@@ -45,7 +45,7 @@ fn refused(why: NoBearer) -> Box<Refusal> {
     })
 }
 
-/// Returns the caller that `bearer` is under `judging`: a laptop's token is the person whose machine it is, with the role that the policy in force gives their address, and a guest's where it lists them not.
+/// Returns the caller that `bearer` is under `judging`: a laptop's token is the person whose machine it is, with the role that `judging` gives them, and a guest's where it gives them none.
 #[must_use]
 pub fn caller(bearer: Bearer, judging: &Judging) -> Caller {
     match bearer.r#type {
