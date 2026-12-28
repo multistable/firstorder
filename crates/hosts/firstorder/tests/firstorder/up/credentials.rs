@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 use wire::board::ActorId;
 use wire::{Credentials, CredentialsFile, policy};
 
-use super::{Folder, SCHEMA, brought_up, empty, refused};
+use super::refused::refused;
+use super::{Folder, SCHEMA, brought_up, empty};
 use crate::calls::{kept_token, made_up, settings_of};
 use crate::running::ended;
 use crate::schema::admitted;

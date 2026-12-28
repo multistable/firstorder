@@ -16,7 +16,7 @@ pub enum Saying {
     Listening {
         /// The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`, or none, as `up` is.
         address: String,
-        /// The organisation that `up` made, or found made by the same person. Absent from `serve`'s line, which names none.
+        /// The organisation that `up` made, or found there with this person as its admin. Absent from `serve`'s line, which names none.
         #[serde(skip_serializing_if = "Option::is_none")]
         organisation: Option<OrganisationId>,
         /// That organisation's admin whom `up` serves: the user who ran it, by their address. Absent where the organisation is.

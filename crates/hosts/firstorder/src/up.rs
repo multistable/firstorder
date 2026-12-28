@@ -61,10 +61,7 @@ impl Start for Machine<'_> {
             let database = Database::open(&address, settings.timeouts)
                 .await
                 .map_err(|failure| unopened(&failure, &address, command))?;
-            pg::made_roles(&database, ROLES)
-                .await
-                .map_err(|failure| unmade(failure, ROLES, &address, command))?;
-            tables::migrated(&database, ROLES, &address, command).await?;
+            prepared(&database, ROLES, &address, command).await?;
             administered(&database, &asked, &address, command).await?;
             let (socket, listened) = reachable(&database, &asked, file, &address, command).await?;
             let listened = listened.to_string();
@@ -128,6 +125,23 @@ fn person(users: &[Option<OsString>; 2]) -> Result<policy::Email, Box<Refused>> 
         })
 }
 
+/// Makes on `database`, which `address` names, for `command`, the two roles `roles` where its server lacks them, and then the program's tables, whose migrations grant to both and so come after.
+///
+/// # Errors
+///
+/// What [`unmade`] says where a role was not made, and no table is made then; and what [`tables::migrated`] refuses.
+async fn prepared(
+    database: &Database,
+    roles: DatabaseRoles<'_>,
+    address: &Address,
+    command: &str,
+) -> Result<(), Box<Refused>> {
+    pg::made_roles(database, roles)
+        .await
+        .map_err(|failure| unmade(failure, roles, address, command))?;
+    tables::migrated(database, roles, address, command).await
+}
+
 /// Makes the organisation `asked` on `database`, which `address` names, for `command`, where it is not there, with the default policy; and where it is there, reads that the person whom `asked` names is its admin, and changes nothing of it, its policy among them.
 ///
 /// # Errors
@@ -147,8 +161,7 @@ async fn administered(
                 return Ok(());
             }
             let why = format!("{KEPT}, and `{}` is not its admin", asked.admin);
-            let fix =
-                "Run `up` as the user who made the organisation, or name a new, empty database.";
+            let fix = "Name a new, empty database, and run `up` again; or, where another user's `up` made the organisation, run it as that user.";
             return Err(taken(&asked.id, &why, fix, address).told([
                 ("database", Value::from(address.to_string())),
                 ("organisation", Value::from(asked.id.as_str())),

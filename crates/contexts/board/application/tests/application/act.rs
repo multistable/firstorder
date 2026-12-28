@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a context above does in a unit that it opened: it locks a card, acts on it with no key, acts again on the card as the first act left it, and finishes.
+//! What a context above does in a unit that it opened: it locks a card, acts on it with no key, acts again on the card as the first act left it, and finishes. What it writes of a card's turn is in `turns`.
 
-use firstorder_board_application::{Act, Card, Failure, Read, Store, act, begin, finish, lock};
-use wire::board::{ActorId, Command, Piece, PlatformCommand, Role, Split, Why};
+mod turns;
+
+use firstorder_board_application::{
+    Act, Card, Failure, Read, Store, TurnLine, act, begin, finish, lock,
+};
+use wire::board::{ActorId, Command, LinkId, Piece, PlatformCommand, Role, Split, Why};
+use wire::flow::{AttemptNumber, AttemptStarted, TurnNumber};
+use wire::landing::PullState;
 use wire::{Code, Open};
 
 use crate::commit::code;
@@ -100,6 +106,55 @@ async fn a_second_act_on_a_card_is_decided_on_the_card_as_the_first_left_it() {
         after.map(|seq| seq.get().get()),
         before.map(|seq| seq.get().get() + 1)
     );
+}
+
+/// What the platform writes of a card is refused where the policy that judges it does not state the card's board, as a command is, and nothing of it is written: a line of the card's turn, and what was found of its pulls.
+///
+/// Scenario: a person creates the card 1 on the board `main`; a unit locks the card, and acts on it, judged by a policy that states the board `side` alone, that an attempt of its turn was heard to run, and then that a pull of it is open; the unit finishes.
+///
+/// Expected behavior:
+/// - each is refused `bug`, and the unit goes on;
+/// - the log's head does not move.
+#[tokio::test]
+async fn what_the_platform_writes_on_a_board_that_the_policy_does_not_state_is_refused_bug() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let before = head(&store).await;
+    let judging = judging(&["side"]);
+
+    let mut unit = begin(&store).await.unwrap();
+    let read;
+    (unit, read) = lock(&store, unit, card(1)).await.unwrap();
+    let locked = folded(read);
+    let mut refused = Vec::new();
+    for given in [
+        Act::Turn {
+            card: &locked,
+            lines: &[TurnLine::Heard(AttemptStarted {
+                turn: TurnNumber::FIRST,
+                attempt: AttemptNumber::FIRST,
+            })],
+            actor: ActorId::numbered(0xf001),
+        },
+        Act::Found {
+            card: &locked,
+            found: &[(LinkId::numbered(0xa_0001), PullState::Open)],
+            actor: ActorId::numbered(0xf001),
+        },
+    ] {
+        let answer;
+        (unit, answer) = act(&store, unit, &judging, given).await.unwrap();
+        refused.push(code(&answer));
+    }
+    finish(&store, unit).await.unwrap();
+    let after = head(&store).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(refused, [Some(Code::Bug), Some(Code::Bug)]);
+    assert_eq!(after, before);
 }
 
 /// A command that makes a card is not acted in a unit that its caller opened, even one that locked the card and its board, since only `commit` takes the board's next number for it, whatever board it names: a create, and a split of a card that the store holds.

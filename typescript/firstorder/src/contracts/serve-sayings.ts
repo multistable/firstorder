@@ -25,7 +25,7 @@ export interface SayingListening {
    */
   address: string;
   /**
-   * The organisation that `up` made, or found made by the same person. Absent from `serve`'s line, which names none.
+   * The organisation that `up` made, or found there with this person as its admin. Absent from `serve`'s line, which names none.
    */
   organisation?: OrganisationId;
   /**

@@ -321,7 +321,7 @@ pub(crate) fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box
     })
 }
 
-/// Answers that the program runs: always 200, once it serves. The socket is bound before the database opens, so a request that comes while the program starts waits, whole, until it serves, and gets no answer where the start fails.
+/// Answers that the program runs: always 200, once it serves. `serve` binds its socket before the database opens, so a request that comes while the program starts waits, whole, until it serves, and gets no answer where the start fails; `up` binds its own last, once the database is ready, so nothing listens there while it makes that.
 async fn healthz() -> StatusCode {
     StatusCode::OK
 }

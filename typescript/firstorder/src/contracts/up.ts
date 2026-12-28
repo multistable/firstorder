@@ -48,7 +48,7 @@ export interface Up {
    */
   listened: string;
   /**
-   * The organisation that it made, or found made by the same person.
+   * The organisation that it made, or found there with this person as its admin.
    */
   organisation: OrganisationId;
   /**

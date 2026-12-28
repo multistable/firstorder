@@ -42,7 +42,7 @@ END $$";
 ///
 /// # Errors
 ///
-/// [`Failure::Reported`] with Postgres's code `42501` where a role is missing and the role that `database` logs in as may make none; [`Failure::Busy`] where another maker held a role past the connection's wait; and the [`Failure`] of Postgres otherwise. Neither role is made then.
+/// [`Failure::Reported`] with Postgres's code `42501` where a role is missing and the role that `database` logs in as may make none; [`Failure::Busy`] where another maker held a role past the connection's wait; and the [`Failure`] of Postgres otherwise. Neither role is made then, but that a connection lost as the transaction is being kept, [`Failure::Lost`], leaves it unknown whether the two were.
 pub async fn made_roles(database: &Database, roles: DatabaseRoles<'_>) -> Result<(), Failure> {
     let mut transaction = database.begin().await?;
     for (_, name) in roles.told() {

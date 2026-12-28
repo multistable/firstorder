@@ -29,7 +29,7 @@ pub const UP: Command = Command {
     run: |program, given, _, say| Answer::of(&answer(program, given, say)),
 };
 
-/// How the program comes up on one machine, which the host fills and hands to [`run`](crate::run), as it hands what serves.
+/// The part that the program hands `up`, which the host fills: how the program comes up on one machine. The host hands it to [`run`](crate::run), as it hands what serves.
 pub trait Start {
     /// Makes on the database whose address is `database`, which the program's reader read, each thing that it lacks: the program's two database roles, its tables, and one organisation, with the default policy and the person who runs the program as its first admin; leaves that person a live token, with the server's address, in their credentials file, and no part of it in a line or a refusal; then serves on the loopback until a signal stops it, and answers where it listened, the organisation and that person. It hands each line that it says before to `saying`, as [`Serve::serve`](crate::Serve::serve) does: the first, once it can serve, says those three, and where that line did not go out it ends at once.
     ///

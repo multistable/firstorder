@@ -42,7 +42,7 @@
         },
         "organisation": {
           "$ref": "#/$defs/OrganisationId",
-          "description": "The organisation that `up` made, or found made by the same person. Absent from `serve`'s line, which names none."
+          "description": "The organisation that `up` made, or found there with this person as its admin. Absent from `serve`'s line, which names none."
         },
         "person": {
           "$ref": "#/$defs/Email",

@@ -3,6 +3,9 @@
 
 mod credentials;
 
+#[cfg(test)]
+mod refused;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -19,11 +22,10 @@ use wire::policy::{self, default_policy};
 
 use crate::organisations::log;
 use crate::policy::folder;
-use crate::running::{Running, ended, program};
+use crate::running::{Running, program};
 use crate::schema::admitted;
-use crate::serve::organisation::{served_from, unowned};
+use crate::serve::organisation::served_from;
 use crate::serve::{LOCAL, SAYINGS, VARIABLE, asked, local, stopped};
-use crate::unreached::NOWHERE;
 
 /// The schema of `up`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../../contracts/up.json");
@@ -96,21 +98,6 @@ fn brought_up(test: &TestDatabase, folder: &Folder, user: &str) -> (Value, u16, 
     assert_eq!(exit, Some(0), "{answer}");
     assert!(admitted(SCHEMA, &answer), "{answer}");
     (said, ready, answer)
-}
-
-/// Runs `up` in `folder` by `user` on `test`, which refuses it, and returns its status and its one line, which its contract admits.
-fn refused(test: &TestDatabase, folder: &Folder, user: &str) -> (Option<i32>, Value) {
-    let mut command = folder.up(user);
-    test.hand_to(&mut command, VARIABLE);
-    let mut running = Running::reading(&mut command);
-    let line = running.line().expect("the program says a line in time");
-    let answer: Value = serde_json::from_str(&line).unwrap();
-    assert!(admitted(SCHEMA, &answer), "{line}");
-    let output = running.output();
-    let printed = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(printed.lines().count(), 1, "{printed}");
-    assert!(output.stderr.is_empty(), "{output:?}");
-    (output.status.code(), answer)
 }
 
 /// Returns each grant of the person at `address` in the organisation `local` of `test`, none where access keeps no such person; and the number and the files of its policy.
@@ -277,171 +264,4 @@ async fn a_policy_that_changed_is_left_in_force() {
         (name.to_owned(), taken)
     });
     assert_eq!(policy, Some((2, files.into())));
-}
-
-/// An organisation that is there already, whose admin is not the person who runs `up`, is refused before anything is served: one that another person made, and one that `serve` made, which gives nobody a grant, though it names this person first.
-///
-/// Scenario: `ada` runs `up` on an empty database, and then `grace` does; and on another database, `serve` takes a policy whose owner is `ada@localhost`, and then `ada` runs `up`.
-///
-/// Expected behavior:
-/// - each is refused `already_exists`, exit 4, with one line, whose details give the database, the organisation and the person;
-/// - its message says that the person is not the organisation's admin, and its fix to run it as the one who made it, or to name a new database.
-#[tokio::test]
-async fn an_organisation_of_another_person_is_refused() {
-    let repository = Folder::repository("another");
-    let (theirs, served) = (empty().await, empty().await);
-    let owned = folder("up served", "OPS", "ada@localhost");
-    let people = fs::read_to_string(owned.join("people.toml")).unwrap();
-    let people = people.replace("grace@example.com", "ada@localhost");
-    fs::write(owned.join("people.toml"), people).unwrap();
-
-    brought_up(&theirs, &repository, "ada");
-    let by_another = refused(&theirs, &repository, "grace");
-    served_from(&served, &owned);
-    let by_serve = refused(&served, &repository, "ada");
-    let names = [theirs.name().to_owned(), served.name().to_owned()];
-    theirs.remove().await.unwrap();
-    served.remove().await.unwrap();
-
-    let runs = [(by_another, "grace@localhost"), (by_serve, "ada@localhost")];
-    for (((exit, answer), person), name) in runs.into_iter().zip(names) {
-        let error = &answer["error"];
-        assert_eq!(
-            (exit, &error["code"]),
-            (Some(4), &json!("already_exists")),
-            "{answer}"
-        );
-        assert_eq!(
-            error["message"],
-            json!(format!(
-                "The organisation `local` is there already, and `{person}` is not its admin."
-            ))
-        );
-        let database = error["details"]["database"].as_str().unwrap();
-        assert!(database.ends_with(&format!("/{name}")), "{database}");
-        assert_eq!(
-            error["details"],
-            json!({"database": database, "organisation": "local", "person": person})
-        );
-        assert_eq!(
-            answer["fix"],
-            "Run `up` as the user who made the organisation, or name a new, empty database."
-        );
-    }
-}
-
-/// An organisation that was removed, and an id that holds a policy and no organisation, are refused, and nothing is made there.
-///
-/// Scenario: `ada` runs `up` on an empty database, the organisation is marked removed by hand, and `ada` runs it again; and on another database, `serve` takes a policy that names no owner, and then `ada` runs `up`.
-///
-/// Expected behavior:
-/// - each is refused `already_exists`, exit 4, the first saying that the id is never given again, and the second that it holds a policy;
-/// - the fix of each is to name a new, empty database, and only the second's names `serve`;
-/// - the second's log holds no line.
-#[tokio::test]
-async fn an_id_that_cannot_be_made_is_refused() {
-    let repository = Folder::repository("removed");
-    let (removed, held) = (empty().await, empty().await);
-
-    brought_up(&removed, &repository, "ada");
-    removed
-        .kept("UPDATE organisations SET removed = made WHERE id = 'local'")
-        .await
-        .unwrap();
-    let was_removed = refused(&removed, &repository, "ada");
-    served_from(&held, &unowned("up held"));
-    let holds_a_policy = refused(&held, &repository, "ada");
-    let lines = log(&held, &LOCAL.parse().unwrap()).await;
-    removed.remove().await.unwrap();
-    held.remove().await.unwrap();
-
-    for ((exit, answer), said, names_serve) in [
-        (
-            was_removed,
-            "The organisation `local` was removed, and its id is never given again.",
-            false,
-        ),
-        (
-            holds_a_policy,
-            "The organisation `local` is not made: its id already holds a policy.",
-            true,
-        ),
-    ] {
-        assert_eq!(
-            (exit, &answer["error"]["code"], &answer["error"]["message"]),
-            (Some(4), &json!("already_exists"), &json!(said))
-        );
-        let fix = answer["fix"].as_str().unwrap();
-        assert!(fix.starts_with("Name a new, empty database"), "{fix}");
-        assert_eq!(fix.contains("`serve`"), names_serve, "{fix}");
-    }
-    assert!(lines.is_empty(), "{lines:?}");
-}
-
-/// Outside a git repository `up` refuses before it opens the database, and makes nothing there.
-///
-/// Scenario: `ada` runs `up` on an empty database, in a folder that holds no `.git` and has none above it.
-///
-/// Expected behavior:
-/// - it is refused `usage`, exit 2, with the folder in its details, and a fix that says to run it in the repository;
-/// - the database holds no table.
-#[tokio::test]
-async fn outside_a_repository_nothing_is_made() {
-    let test = empty().await;
-    let folder = Folder::new("outside");
-
-    let (exit, answer) = refused(&test, &folder, "ada");
-    let tables = test.tables().await.unwrap();
-    test.remove().await.unwrap();
-
-    assert_eq!((exit, &answer["error"]["code"]), (Some(2), &json!("usage")));
-    let below = folder.0.join("below");
-    assert_eq!(
-        answer["error"]["details"],
-        json!({ "folder": below.to_str().unwrap() })
-    );
-    assert_eq!(
-        answer["fix"],
-        "Run `up` in a folder of the repository to work on."
-    );
-    assert!(tables.is_empty(), "{tables:?}");
-}
-
-/// The person is the user's name, as `USER` gives it, else as `LOGNAME` does, and a user whose name no address can hold is refused before the database is opened.
-///
-/// Scenario: `up` is run on a database that no server answers, with `USER` and `LOGNAME` not set; with `USER` holding a space; with `USER` holding an `@`; and with `USER` empty and `LOGNAME` a name.
-///
-/// Expected behavior:
-/// - the first three are refused `usage`, exit 2, with a fix that says to set `USER`;
-/// - the last is not: it goes on to the database, which is `away`, exit 7.
-#[test]
-fn a_user_whose_name_no_address_can_hold_is_refused() {
-    let folder = Folder::repository("nameless");
-    let runs = [
-        (None, None, 2, "usage"),
-        (Some("ada lovelace"), None, 2, "usage"),
-        (Some("ada@home"), None, 2, "usage"),
-        (Some(""), Some("ada"), 7, "away"),
-    ];
-
-    for (user, login, status, code) in runs {
-        let mut command = folder.up("ada");
-        command.env_remove("USER").env(VARIABLE, NOWHERE);
-        for (variable, name) in [("USER", user), ("LOGNAME", login)] {
-            if let Some(name) = name {
-                command.env(variable, name);
-            }
-        }
-        let (exit, answer) = ended(&mut command);
-
-        assert!(admitted(SCHEMA, &answer), "{answer}");
-        assert_eq!(
-            (exit, &answer["error"]["code"]),
-            (Some(status), &json!(code)),
-            "{user:?} {login:?}"
-        );
-        if code == "usage" {
-            assert_eq!(answer["fix"], "Set `USER` to a name of letters and digits.");
-        }
-    }
 }

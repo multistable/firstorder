@@ -64,7 +64,7 @@
         },
         "organisation": {
           "$ref": "#/$defs/OrganisationId",
-          "description": "The organisation that it made, or found made by the same person."
+          "description": "The organisation that it made, or found there with this person as its admin."
         },
         "person": {
           "$ref": "#/$defs/Email",

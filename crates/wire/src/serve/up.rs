@@ -13,7 +13,7 @@ use crate::policy::Email;
 pub struct Up {
     /// The address that it listened on, as a host and a port: the loopback's, on the port that the system chose.
     pub listened: String,
-    /// The organisation that it made, or found made by the same person.
+    /// The organisation that it made, or found there with this person as its admin.
     pub organisation: OrganisationId,
     /// The organisation's admin whom it served: the user who ran it, by their address.
     pub person: Email,
