@@ -96,7 +96,7 @@ export function workingNow(note: string, entries: readonly Entry[], open: boolea
   const fold = open
     ? chevron("Fold its steps", "steps", true)
     : chevron(`Show its ${entries.length} steps`, "steps");
-  const line = `<p class="row" style="column-gap: var(--space-8); row-gap: 0; margin: 0"><span class="k-inline k-text-m">${WORKING()}Working · ${esc(note)}</span><span class="row" style="gap: var(--space-4); flex-wrap: nowrap">${count}${fold}</span></p>`;
+  const line = `<div class="row" style="column-gap: var(--space-8); row-gap: 0"><span class="k-inline k-text-m">${WORKING()}Working · ${esc(note)}</span><span class="row" style="gap: var(--space-4); flex-wrap: nowrap">${count}${fold}</span></div>`;
   if (!open) {
     return line;
   }

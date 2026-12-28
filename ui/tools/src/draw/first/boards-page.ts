@@ -117,7 +117,7 @@ function plannerWork(phone: boolean): string {
 /** Returns Faster sign-in's stream today: its days, what landed and was decided, its comments, the planner's summary, the live line. */
 function signInStream(worked: string | null): string {
   return [
-    `<p style="margin: 0"><a class="k-link k-text-s" href="#earlier">earlier</a></p>`,
+    `<div><a class="k-link k-text-s" href="#earlier">earlier</a></div>`,
     `<div class="k-trace">`,
     dayNow("18 Dec"),
     planLineNow(`Revision 3 · accepted by ${esc(PEOPLE.AM)}`, "10:00", true),

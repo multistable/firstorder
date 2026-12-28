@@ -193,6 +193,9 @@
 .k-force .k-link { color: inherit; text-decoration-color: currentColor; }
 [data-size='phone'] .k-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target-min); min-height: var(--target-min); white-space: nowrap; }
 [data-size='phone'] p .k-link { display: inline; min-width: 0; min-height: 0; white-space: normal; }
+/* on a phone a press that holds a mark alone is a target of 44 by 44 px too (DS-KIT-008), and takes no more room in its line
+   than its mark: the target reaches past the mark on every side, over the room round it */
+[data-size='phone'] .k-link:has(> .k-mark--small:only-child) { position: relative; margin: calc((var(--mark-small) - var(--target-min)) / 2); }
 
 /* a run of facts breaks between its facts, and the separator at a break is not drawn: each fact carries the separator
    before it, and the run is set back by a separator's width inside a box that clips, so that the separator that opens

@@ -30,10 +30,10 @@ export function headNow(name: string, count: number): string {
   return `<header class="k-column-head"><h3 class="k-caption">${esc(name)}</h3>${count === 0 ? "" : `<span class="k-mono-s">${count}</span>`}</header>`;
 }
 
-/** Returns a press as quiet link text, in a line of its own ("18 landed", "and 4 more"). */
+/** Returns a press as quiet link text, in a line of its own ("18 landed", "and 4 more"): no paragraph's, so that a phone gives it a target's size (DS-KIT-008). */
 export function quietLink(words: string, address: string, expanded?: boolean): string {
   const open = expanded === undefined ? "" : ` aria-expanded="${expanded}"`;
-  return `<p class="k-text-m"><a class="k-link" href="#${esc(address)}"${open}>${esc(words)}</a></p>`;
+  return `<div class="k-text-m"><a class="k-link" href="#${esc(address)}"${open}>${esc(words)}</a></div>`;
 }
 
 /** A column of the board: its name, its pieces in it with each one's plan's name, and how many it holds. */
