@@ -7,7 +7,7 @@ mod pause;
 use wire::flow::{RunnerBuild, RunnerId, RunnerVersion};
 use wire::object::Id;
 
-pub use claim::{LAPSES_AFTER_MINUTES, Listing, lapses_at};
+pub use claim::{ClaimedAttempt, LAPSES_AFTER_MINUTES, Listing, lapses_at};
 pub use pause::Pause;
 
 /// How many turns of each kind of session a pool runs at once: its slots.
@@ -61,7 +61,7 @@ impl KeptPool {
     }
 }
 
-/// A runner (of a pool), as it says itself when it registers.
+/// A runner (of a pool), as it says itself in each of its calls.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Runner {
     /// The id that it gives itself.

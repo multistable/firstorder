@@ -28,7 +28,8 @@ pub use lease::{LEASE_SECONDS, Lease, LeaseNumber, RENEW_SECONDS};
 pub use loss::{AfterLoss, counts, judge_loss};
 pub use news::{GATHERS_AT_MOST_SECONDS, GATHERS_FOR_SECONDS, News, Wake, news};
 pub use pool::{
-    KeptPool, LAPSES_AFTER_MINUTES, Listing, Pause, Pool, Proof, Runner, Slots, lapses_at,
+    ClaimedAttempt, KeptPool, LAPSES_AFTER_MINUTES, Listing, Pause, Pool, Proof, Runner, Slots,
+    lapses_at,
 };
 pub use run::{Follow, Follows, Owed, Run, fold};
 pub use session::Session;
