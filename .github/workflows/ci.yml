@@ -248,6 +248,11 @@ jobs:
           # Asks for the tests that start the build above, which no machine runs unasked.
           FIRSTORDER_TEST_POSTGRES_SERVER: "yes"
         run: |
+          # Any other word is a plan that was lost on its way, by which the run would check less and pass.
+          case "$WHOLE" in
+            yes | no) ;;
+            *) echo "::error title=verify::\`whole\` came from the plan as \`$WHOLE\`, and it is \`yes\` or \`no\`: the plan was lost on its way, so nothing is checked"; exit 1 ;;
+          esac
           # The store's kill test kills the program twenty times, and a hundred on `main`.
           if [ "$REF" = refs/heads/main ]; then
             export FIRSTORDER_KILLS=100
