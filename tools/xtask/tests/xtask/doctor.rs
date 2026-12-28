@@ -246,7 +246,7 @@ fn an_empty_version_is_of_no_address() {
         let said = tree.xtask(line);
 
         assert_eq!(said.exit, Some(2), "{line}: {}", said.err);
-        let why = "pinned-1.2.3.tar.gz` is not of the version ";
+        let why = "pinned-1.2.3.tar.gz` is not of the version.";
         assert!(said.err.contains(why), "{}", said.err);
     }
 }
