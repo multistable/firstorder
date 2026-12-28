@@ -6,7 +6,7 @@ How a command enters the program, and what holds every command. Open this before
 
 **Every command is an entry of one list, as data, and the program runs and offers a command only from that list,** so that what the program says of a command is what it runs. `describe` says what the program is, or one command whole, and a refusal offers `describe` last, after the line run again where `offered` says that may mend it, or after `card show` of the card where a card command's refusal sends its caller to it, but for a policy's problems, which offer `policy check` of its folder alone, as step 4 says; what a line that is refused before any command runs offers ahead of `describe`, and where its fix points, `cargo xtask explain CLI-001` says.
 
-The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs). An entry is a `Command`, which is the whole of what the program knows of the command: what a caller reads of it, and its leaf, the code that answers from what the command's form read, kept in a file of its own. A card command's entry stands first in its leaf's file, and the list names it, so that a new one adds one line to the list's file; the entry of each other command stands beside the list.
+The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs). An entry is a `Command`, which is the whole of what the program knows of the command: what a caller reads of it, and its leaf, the code that answers from what the command's form read, kept in a file of its own. A card command's entry stands first in its leaf's file, as those of `migrate`, `org create`, `org list` and `up` do, and the list names it, so that a new one adds one line to the list's file; the entry of each other command stands beside the list.
 
 | Field | What it is |
 |---|---|
@@ -19,7 +19,7 @@ The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates
 | `examples` | one to three lines that run it, each the words after the program's name |
 | `given` | what it takes after its words, as the fix of a line that its form does not take says it: `and one folder`; it names each word by place, each flag that a line must give and each flag of its either |
 | `form` | what it takes after its words, as the one reader of words reads them: its words by place, and the closed list of its flags, each once, with a value or alone, in any order, `Flag::required` where a line must give it; its `either`, two flags of which a line gives one; a word by place or a value may be held to a declared choice, or to the way that it is written; the program takes a line that the form takes, and no other |
-| `run` | its leaf's answer, given the program's parts, what the form read of the words after its own, `Given`, the program's input and what writes a line that a command says before its answer, which `serve` alone uses |
+| `run` | its leaf's answer, given the program's parts, what the form read of the words after its own, `Given`, the program's input and what writes a line that a command says before its answer, which a command that serves alone uses |
 
 - **A line is found in the list before it is run,** so that no command runs that the list lacks.
 - **What the program says of a command, it reads from the command's entry:** the next action of a refusal is made of the entry's `words` and its `says`, and neither is typed a second time.

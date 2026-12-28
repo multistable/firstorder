@@ -19,6 +19,7 @@ use crate::org::operate::Operate;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::serve::Serve;
+use crate::serving::up::Start;
 use crate::words::{Form, Unread, asks_help, reading};
 
 mod listing;
@@ -46,6 +47,8 @@ pub struct Program<'a> {
     pub database: &'a dyn Addresses,
     /// What serves.
     pub serve: &'a dyn Serve,
+    /// What `up` brings up and serves.
+    pub up: &'a dyn Start,
     /// What `dev read` asks for the pulls that it names.
     pub dev_read: &'a dyn DevRead,
     /// What `doctor --replay` replays the board's log with.
