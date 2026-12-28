@@ -236,7 +236,7 @@ pub(crate) async fn write(
 ) -> Result<LineDigest, Failure> {
     let digest = digest(line, prev).map_err(|_| {
         Failure::Misused(
-            "`append` wrote a line that has no canonical text, and so no digest: a number of its payload is a fraction or past 2^53 − 1 from 0, or its payload nests too deep.",
+            "`append` wrote a line that has no canonical text, and so no digest: a number of it is further from 0 than 2^53 − 1, or its payload is not JSON, nests deeper than 127 levels, writes a name twice in one object, holds half a surrogate pair, or holds a number that is a fraction or is written with a point, with an exponent or as `-0`.",
         )
     })?;
     sqlx::query!(

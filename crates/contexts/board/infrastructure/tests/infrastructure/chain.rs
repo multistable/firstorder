@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log's chain on Postgres: the store held to each clause of its port's suite on it, each on a fresh database of the board's shape, the clause of two organisations as either database role; and what only Postgres shows, which bytes a line's digests and its salt may be, and that the salts of a store that `serve` builds are drawn anew for each line.
+//! The log's chain on Postgres: the store held to each clause of its port's suite on it, each on a fresh database of the board's shape, the clause of two organisations as either database role; the sentence that refuses a line with no canonical text; and what only Postgres shows, which bytes a line's digests and its salt may be, and that the salts of a store that `serve` builds are drawn anew for each line.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 use board_domain::chain::Whole;
-use board_ports::suite::{Stores, board, card, created_on};
-use board_ports::{Chained, Store, suite};
+use board_ports::suite::{Stores, board, card, created, created_on};
+use board_ports::{Chained, Failure, Store, suite};
 use firstorder_board_infrastructure::PostgresStore;
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty, keep_main};
 use jiff::Timestamp;
 use pg::TestDatabase;
-use wire::Time;
-use wire::board::Seq;
+use serde_json::json;
+use wire::board::{LinkAdded, LinkId, LinkKind, Seq};
+use wire::log::Event;
+use wire::{Open, Time};
 
 use crate::lines::noted;
 
@@ -131,6 +133,37 @@ async fn a_line_with_no_canonical_text_is_misused_and_nothing_is_kept() {
     let empty = Empty::create().await.unwrap();
     suite::a_line_with_no_canonical_text_is_misused_and_nothing_is_kept(&empty).await;
     empty.remove().await.unwrap();
+}
+
+/// The refusal of a line that has no canonical text names each reason that a line has none, so that who wrote it finds its own among them.
+///
+/// Scenario: a card is created and noted, and a unit appends a line that links it to a target of a form that this program does not know, whose locator holds the fraction 0.5.
+///
+/// Expected behavior:
+/// - the append is `Misused`, and its sentence names a number of the line too far from 0, and of its payload: that it is not JSON, nests too deep, writes a name twice in one object, holds half a surrogate pair, or holds a number that is a fraction or is written in another way than a whole number is.
+#[tokio::test]
+async fn the_refusal_of_a_line_with_no_canonical_text_names_each_reason() {
+    let empty = Empty::create().await.unwrap();
+    let store = noted_store(empty.store()).await;
+    let mut linking = created(card(1), &board("main"), 1);
+    linking.event = Event::LinkAdded(LinkAdded {
+        link: LinkId::numbered(1),
+        kind: LinkKind::try_from("related".to_owned()).unwrap(),
+        target: Open::Unknown(json!({ "form": "place", "locator": { "at": 0.5 } })),
+    });
+
+    let unit = store.begin().await.unwrap();
+    let (unit, _) = store.lock(unit, card(1)).await.unwrap();
+    let (unit, _) = store.now(unit).await.unwrap();
+    let refused = store.append(unit, &[linking]).await.err();
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        refused,
+        Some(Failure::Misused(
+            "`append` wrote a line that has no canonical text, and so no digest: a number of it is further from 0 than 2^53 − 1, or its payload is not JSON, nests deeper than 127 levels, writes a name twice in one object, holds half a surrogate pair, or holds a number that is a fraction or is written with a point, with an exponent or as `-0`."
+        ))
+    );
 }
 
 /// The database holds a line's digests to 32 bytes and its salt to 16, and an absent digest of the line before to an organisation's first line alone; a salt of sixteen zero bytes, as a blanked one is, is a value like any other.
