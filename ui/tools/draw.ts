@@ -223,12 +223,12 @@ function sourceOf(path: string): string {
   return text;
 }
 
-/** Returns a board's height, by its file, or stops the program where none was measured. */
+/** Returns a board's height, by its file, or stops the program where it has none, with the steps that give it one. */
 function heightOf(file: string, heights: Readonly<Record<string, unknown>>): number {
   const height = heights[file];
   if (typeof height !== "number") {
     throw new TypeError(
-      `no height for ${file}: measure it in a browser, and write it in \`ui/tools/src/draw/heights.json\``,
+      `no height for ${file}: write 8000 for it in \`ui/tools/src/draw/heights.json\`, then run \`draw\`, \`render\` and \`draw\`, each as \`pnpm --dir ui run <name>\``,
     );
   }
   return height;
