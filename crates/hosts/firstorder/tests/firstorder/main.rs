@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The built program, run as a caller runs it; in `cards::http`, the client's transport against a listener of the test's own; in `attempts`, the program that stands in for this one in a runner's tests, held to flow's table of an attempt; and in `asked`, access's check of a permission, held to the board's table of what each command asks.
+//! The built program, run as a caller runs it; in `cards::http`, the client's transport against a listener of the test's own; in `attempts`, the program that stands in for this one in a runner's tests, held to flow's table of an attempt; and in `asked`, access's check of a permission, held to the board's table of what each command asks. In `launched`, the launcher for a machine, over processes of the tests' own, which this program supervises.
 
 #[cfg(test)]
 mod asked;
@@ -20,6 +20,8 @@ mod endpoints;
 mod first_token;
 #[cfg(test)]
 mod killed;
+#[cfg(test)]
+mod launched;
 #[cfg(test)]
 mod logged;
 #[cfg(test)]

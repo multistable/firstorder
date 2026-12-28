@@ -253,11 +253,11 @@ fn an_empty_version_is_of_no_address() {
 
 /// A row's version is refused where its address holds only another version, of which it is a part.
 ///
-/// Scenario: the address stays at 1.2.3 and the row's version is each of four parts of it, beside a digit, or beside a dot and a digit; then the version stays at 1.2.3, and the address is of 11.2.3, of 1.2.31, of 4.1.2.3 and of 1.2.3.4; then the address holds 1.2.3 in 1.2.31, and whole after it.
+/// Scenario: the address stays at 1.2.3 and the row's version is each of four parts of it, beside a digit, or beside a dot and a digit; then the version stays at 1.2.3, and the address is of 11.2.3, of 1.2.31, of 4.1.2.3 and of 1.2.3.4; then the address holds 1.2.3 in 1.2.31, and whole after it; then whole, and in 1.2.31 after it.
 ///
 /// Expected behavior:
-/// - for each but the last, `verify` and `doctor` exit 2, and name the address and the version;
-/// - for the last, the row passes, and `doctor` says only that the tool is not installed.
+/// - for each but the last two, `verify` and `doctor` exit 2, and name the address and the version;
+/// - for the last two, the row passes, and `doctor` says only that the tool is not installed.
 #[test]
 fn a_part_of_a_version_is_not_the_version() {
     let tree = pinned("pinned-part");
@@ -276,17 +276,19 @@ fn a_part_of_a_version_is_not_the_version() {
             assert!(said.err.contains(&why), "{}", said.err);
         }
     }
-    let whole = row.replace("pinned-1.2.3.tar.gz", "1.2.31/pinned-1.2.3.tar.gz");
-    tree.write("tools/xtask/tools.toml", &whole);
+    for address in ["1.2.31/pinned-1.2.3.tar.gz", "1.2.3/pinned-1.2.31.tar.gz"] {
+        let whole = row.replace("pinned-1.2.3.tar.gz", address);
+        tree.write("tools/xtask/tools.toml", &whole);
 
-    let passed = tree.xtask("doctor");
+        let passed = tree.xtask("doctor");
 
-    assert_eq!(passed.exit, Some(1), "{}", passed.err);
-    assert!(
-        passed.out.contains("does not hold `pinned` 1.2.3"),
-        "{}",
-        passed.out
-    );
+        assert_eq!(passed.exit, Some(1), "{address}: {}", passed.err);
+        assert!(
+            passed.out.contains("does not hold `pinned` 1.2.3"),
+            "{address}: {}",
+            passed.out
+        );
+    }
 }
 
 /// The rows of one tool share one version.
