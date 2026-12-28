@@ -3,10 +3,13 @@
 //!
 //! From <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 
+use std::fs::Metadata;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use crate::finding::{Failure, Finding};
 use crate::registry;
+use crate::tool::unreadable;
 
 /// What git lists.
 pub(crate) struct Listed {
@@ -52,4 +55,14 @@ pub(crate) fn files(root: &Path, pathspecs: &[&str]) -> Result<Listed, Failure> 
     }
     files.sort();
     Ok(Listed { files, unnamed })
+}
+
+/// Returns what stands at `at`, which the failure names as `path`, with a link followed; or none where nothing does: a name that is not there, one whose folder is now a file, and a link to nothing. Where the machine cannot say, as of a name in a folder that nobody may open, it cannot be read.
+pub(crate) fn there(at: &Path, path: &str) -> Result<Option<Metadata>, Failure> {
+    let gone = [ErrorKind::NotFound, ErrorKind::NotADirectory];
+    match at.metadata() {
+        Ok(there) => Ok(Some(there)),
+        Err(error) if gone.contains(&error.kind()) => Ok(None),
+        Err(error) => Err(unreadable(path, &error)),
+    }
 }

@@ -8,6 +8,7 @@ use std::path::Path;
 
 use super::markdown::{self, Block};
 use super::{HUB, Tree, folder_of, hub_of, malformed};
+use crate::checks::tree::there;
 use crate::finding::Failure;
 use crate::tool::unreadable;
 
@@ -69,9 +70,13 @@ impl Lines {
             .flatten();
         for folder in crates.filter_map(toml::Value::as_str).map(str::to_owned) {
             for source in ["src/lib.rs", "src/main.rs"] {
-                let Ok(text) = std::fs::read_to_string(root.join(&folder).join(source)) else {
+                let source = format!("{folder}/{source}");
+                let at = root.join(&source);
+                if there(&at, &source)?.is_none() {
                     continue;
-                };
+                }
+                let text =
+                    std::fs::read_to_string(at).map_err(|error| unreadable(&source, &error))?;
                 let paragraph: Vec<&str> = text
                     .lines()
                     .skip_while(|line| !line.starts_with("//!"))
