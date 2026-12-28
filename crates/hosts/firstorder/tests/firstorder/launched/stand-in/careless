@@ -6,7 +6,8 @@
 #   goes   it ends at once
 #   stays  it stays for a minute
 #   deaf   it stays for a minute, and holds the words open, and reads none
-#   swaps  once the program began, it puts a queue in the place of the output, and ends
+#   queue  once the program began, it puts a queue in the place of the output, and ends
+#   file   as `queue`, with another plain file
 cd "$1/work" || exit
 shift
 : >../began
@@ -15,10 +16,10 @@ shift
 case $THEN in
     goes) exit ;;
     deaf) exec 4<>../words ;;
-    swaps)
+    queue | file)
         until [ -e begun ]; do sleep 0.01; done
         rm ../out
-        mkfifo ../out
+        if [ "$THEN" = queue ]; then mkfifo ../out; else : >../out; fi
         exit
         ;;
 esac

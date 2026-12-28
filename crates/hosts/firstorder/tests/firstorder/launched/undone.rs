@@ -163,9 +163,26 @@ fn a_supervisor_that_goes_and_started_nothing_fails_the_start() {
 /// - the program runs then, and the pool holds the attempt, as lost, crashed: its folder shows nothing that runs, nor how it ended.
 #[test]
 fn a_start_over_a_queue_in_the_outputs_place_is_answered_and_does_not_fail() {
-    let pool = OnThisMachine::staying("queue");
+    assert_held_over("queue");
+}
+
+/// A start whose attempt put another plain file in its output's place does not say that it failed while the program runs: that nobody holds that file says nothing of the output.
+///
+/// Scenario: as over a queue, with a plain file that nobody holds in the place of the output.
+///
+/// Expected behavior:
+/// - the start succeeds;
+/// - the program runs then, and the pool holds the attempt, as lost, crashed.
+#[test]
+fn a_start_over_another_file_in_the_outputs_place_does_not_fail() {
+    assert_held_over("file");
+}
+
+/// Holds that a start whose supervisor puts `other`, a `queue` or a `file`, in the place of the output, and then ends without an answer, is answered in time and does not fail, while the attempt's program runs, and that the attempt is held then, as lost.
+fn assert_held_over(other: &str) {
+    let pool = OnThisMachine::staying(other);
     let (mut program, mut numbers) = pool.lone(attempt(1));
-    program.environment.push(("THEN".into(), "swaps".into()));
+    program.environment.push(("THEN".into(), other.into()));
     let supervisor = Path::new(STAND_INS).join("careless");
     let waits = Waits {
         start: NEVER,
