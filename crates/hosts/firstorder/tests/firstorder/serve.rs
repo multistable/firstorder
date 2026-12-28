@@ -156,11 +156,21 @@ pub(crate) fn halted(
     running: Running,
     signal: &str,
 ) -> (Option<i32>, Value, Vec<Value>, Vec<String>) {
+    signalled(&running, signal);
+    heard_out(running)
+}
+
+/// Sends `signal` to the program that `running` runs, by its id, and waits for nothing that the program does of it.
+pub(crate) fn signalled(running: &Running, signal: &str) {
     let sent = Command::new("kill")
         .args([format!("-{signal}"), running.id().to_string()])
         .status()
         .unwrap();
     assert!(sent.success());
+}
+
+/// Waits for the program that `running` runs to end, and returns what [`halted`] does of it.
+pub(crate) fn heard_out(running: Running) -> (Option<i32>, Value, Vec<Value>, Vec<String>) {
     let read = running.heard();
     let output = running.output();
     let printed = String::from_utf8_lossy(&output.stdout);
