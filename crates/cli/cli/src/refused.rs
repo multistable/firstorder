@@ -59,7 +59,7 @@ impl Refused {
         })
     }
 
-    /// Returns the envelope of `command`, which ran with `args` and was refused by a part with this refusal and its fix: with `again`, the line run again, offered first where running it again may mend the refusal, and then `describe`. It is the one way that a command answers what a part refused, but two, which offer what they send their caller to by [`offering`](Self::offering): a card command whose refusal sends its caller to the card, and `org create` where it is not known whether it made the organisation, which offers `org list`.
+    /// Returns the envelope of `command`, which ran with `args` and was refused by a part with this refusal and its fix: with `again`, the line run again, offered first where running it again may mend the refusal, and then `describe`. It is the one way that a command answers what a part refused, but two, which offer what they send their caller to by [`offering`](Self::offering): a card command whose refusal sends its caller to the card, and `org create` where it is refused `answer_lost`, which offers `org list`.
     pub(crate) fn envelope<R>(
         self: Box<Self>,
         command: &Command,

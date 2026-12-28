@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `org create` takes beside an id and an admin: the first token's file with its server's address, which go together, and the policy's folder; and what it answers where it is not known whether it made the organisation. The making itself, and a folder that is read, are held by the built program's tests, in `crates/hosts/firstorder/`, which may read the disk.
+//! What `org create` takes beside an id and an admin: the first token's file with its server's address, which go together, and the policy's folder; and what it answers where it is refused `answer_lost`. The making itself, and a folder that is read, are held by the built program's tests, in `crates/hosts/firstorder/`, which may read the disk.
 
 use std::cell::RefCell;
 
@@ -212,7 +212,7 @@ fn a_folder_that_holds_no_policy_is_refused_before_anything_is_made() {
     assert_eq!(with, []);
 }
 
-/// Where it is not known whether the organisation was made, the first line offered is the one that says it, on the database that the line named, and never the same line again.
+/// Where the line asks for a first token and it is not known whether the organisation was made, the first line offered is the one that says it, on the database that the line named, and never the same line again.
 ///
 /// Scenario: `org create acme` is run with a first token, where the part answers that it does not know; once with the database that the environment names, and once with `--database` too.
 ///
