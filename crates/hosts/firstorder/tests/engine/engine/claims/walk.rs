@@ -104,15 +104,18 @@ impl Walk {
     }
 }
 
-/// A runner claims an offered attempt, lets its claim lapse, returns it and claims the next, in every order, a claim whose answer is lost among them, and two attempts of the turn are never at work at once; and whatever came before, the turn's attempt is at work within three more calls.
+/// The four things that happen in each order: a claim, a claim whose answer is lost, a lapse and a return.
+const FOUR: [Happens; 4] = [
+    Happens::Claims,
+    Happens::ClaimsInVain,
+    Happens::Lapses,
+    Happens::Returns,
+];
+
+/// Plays each of the six orders of [`FOUR`] that the one at `first` begins, and returns how many it played and each fault that it found: a time at which two Jobs stood, and an order after which the turn's attempt was not at work within three more claims, or another was.
 ///
-/// Scenario: for each of the 24 orders of a claim, a claim whose answer is lost, a lapse and a return, the first attempt of a turn is offered to a pool of 2 slots, and the four happen in that order; the runner then claims until the turn's attempt is at work, three times at most. Each time that an attempt is gone, its row is dropped and the turn's next is offered.
-///
-/// Expected behavior:
-/// - after each thing that happens, at most one Job stands;
-/// - after the last claim, the Job of the turn's attempt stands, and no other.
-#[tokio::test]
-async fn two_attempts_of_a_turn_are_never_at_work_whatever_the_order_of_a_pools_calls() {
+/// In each order the first attempt of a turn is offered to a pool of 2 slots, and the four happen; the runner then claims until the turn's attempt is at work, three times at most. Each time that an attempt is gone, its row is dropped and the turn's next is offered. The 24 orders are parted by what begins them, so that each test does a quarter of their work.
+async fn walked(first: usize) -> (usize, Vec<String>) {
     let (both, lease) = begun(2).await;
     let mut walk = Walk {
         both,
@@ -121,18 +124,15 @@ async fn two_attempts_of_a_turn_are_never_at_work_whatever_the_order_of_a_pools_
         jobs: BTreeSet::new(),
         seconds: 1,
     };
-    let four = [
-        Happens::Claims,
-        Happens::ClaimsInVain,
-        Happens::Lapses,
-        Happens::Returns,
-    ];
+    let mut rest = FOUR.to_vec();
+    let first = rest.remove(first);
+    let played = orders(&[first], &rest);
     let mut faults = Vec::new();
-    for all in orders(&[], &four) {
+    for all in &played {
         walk.both.empty.kept("DELETE FROM attempts").await.unwrap();
         (walk.a, walk.jobs) = (0, BTreeSet::new());
         walk.goes_on().await;
-        for happens in &all {
+        for happens in all {
             walk.play(*happens).await;
             if walk.jobs.len() > 1 {
                 faults.push(format!("{all:?}: {:?} after {happens:?}", walk.jobs));
@@ -151,6 +151,57 @@ async fn two_attempts_of_a_turn_are_never_at_work_whatever_the_order_of_a_pools_
         }
     }
     walk.both.remove().await;
+    (played.len(), faults)
+}
 
-    assert_eq!(faults, Vec::<String>::new());
+/// Two attempts of a turn are never at work at once, in whatever order its pool's calls and a lapse come, where a runner's claim begins the order; and the turn's attempt is at work within three more claims.
+///
+/// Scenario: of the 24 orders of a claim, a claim whose answer is lost, a lapse and a return, the six that begin with the claim, of an attempt that is offered, are played, as [`walked`] says.
+///
+/// Expected behavior:
+/// - six orders are played; after each thing that happens at most one Job stands, and after the last claim the Job of the turn's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_turn_are_never_at_work_in_an_order_that_a_claim_begins() {
+    let walked = walked(0).await;
+
+    assert_eq!(walked, (6, vec![]));
+}
+
+/// Two attempts of a turn are never at work at once, in whatever order its pool's calls and a lapse come, where a claim whose answer is lost begins the order; and the turn's attempt is at work within three more claims.
+///
+/// Scenario: of the 24 orders of a claim, a claim whose answer is lost, a lapse and a return, the six that begin with the claim whose answer is lost are played, as [`walked`] says.
+///
+/// Expected behavior:
+/// - six orders are played; after each thing that happens at most one Job stands, and after the last claim the Job of the turn's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_turn_are_never_at_work_in_an_order_that_a_lost_answer_begins() {
+    let walked = walked(1).await;
+
+    assert_eq!(walked, (6, vec![]));
+}
+
+/// Two attempts of a turn are never at work at once, in whatever order its pool's calls and a lapse come, where a lapse begins the order; and the turn's attempt is at work within three more claims.
+///
+/// Scenario: of the 24 orders of a claim, a claim whose answer is lost, a lapse and a return, the six that begin with the lapse, which finds no claim yet, are played, as [`walked`] says.
+///
+/// Expected behavior:
+/// - six orders are played; after each thing that happens at most one Job stands, and after the last claim the Job of the turn's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_turn_are_never_at_work_in_an_order_that_a_lapse_begins() {
+    let walked = walked(2).await;
+
+    assert_eq!(walked, (6, vec![]));
+}
+
+/// Two attempts of a turn are never at work at once, in whatever order its pool's calls and a lapse come, where a return begins the order; and the turn's attempt is at work within three more claims.
+///
+/// Scenario: of the 24 orders of a claim, a claim whose answer is lost, a lapse and a return, the six that begin with the return, which finds no Job yet, are played, as [`walked`] says.
+///
+/// Expected behavior:
+/// - six orders are played; after each thing that happens at most one Job stands, and after the last claim the Job of the turn's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_turn_are_never_at_work_in_an_order_that_a_return_begins() {
+    let walked = walked(3).await;
+
+    assert_eq!(walked, (6, vec![]));
 }
