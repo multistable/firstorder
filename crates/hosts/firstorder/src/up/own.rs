@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The Postgres that `up` runs itself where no database is named: the folders that it keeps for each repository, and what a person does where it is not up.
+//! The Postgres that `up` runs itself where no database is named: the folders that it keeps for each repository, the signals that stop a run on it, and what a person does where it is not up.
 
 use std::ffi::{OsStr, OsString};
+use std::future::Future;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
@@ -9,7 +10,10 @@ use cli::Refused;
 use postgres_server::{Folders, NotStarted, NotUnpacked, Server, cache_folder};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
+use tokio::signal::unix::SignalKind;
 use wire::Code;
+
+use crate::serve::taken;
 
 /// The program's name, as its folders carry it.
 const PROGRAM: &str = "firstorder";
@@ -42,6 +46,22 @@ pub(crate) type Starts<'a> = &'a dyn Fn(&Folders) -> Result<Box<dyn Postgres>, N
 /// Why it did not start, as [`Server::start`] says.
 pub(crate) fn start(folders: &Folders) -> Result<Box<dyn Postgres>, NotStarted> {
     Ok(Box::new(Server::start(folders)?))
+}
+
+/// Takes from now on the three signals that stop a run on the program's own Postgres, the two of [`crate::serve::signals`] and a hangup, and returns what ends once any of them comes. A terminal that is closed, or a session on another machine that drops, sends a hangup to the program and not to that Postgres, which leads a process group of its own and would run on; it stops the run even where it was ignored as the program started, as `nohup` sets it, since the program does not read that.
+///
+/// # Errors
+///
+/// `bug` where a signal cannot be taken.
+pub(super) fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Refused>> {
+    let stop = crate::serve::signals()?;
+    let mut hangup = taken(SignalKind::hangup())?;
+    Ok(async move {
+        tokio::select! {
+            () = stop => {},
+            _ = hangup.recv() => {},
+        }
+    })
 }
 
 /// The variables of the environment that name a person's folders, each where it is set.

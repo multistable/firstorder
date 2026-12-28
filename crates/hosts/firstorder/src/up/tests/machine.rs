@@ -9,9 +9,10 @@ use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc as threads};
 
-use cli::Refused;
+use cli::{Refused, Start as _};
 use flow_application::{LeaseNumber, hold_lease};
 use flow_infrastructure::PostgresCell;
+use nix::sys::signal::{Signal, raise};
 use pg::TestDatabase;
 use postgres_server::{Folders, NotStarted, TestFolders};
 use serde_json::json;
@@ -110,8 +111,31 @@ struct Run {
     answer: tokio::task::JoinHandle<Result<Up, Box<Refused>>>,
 }
 
-/// Runs `up` at `place` by `user`, with no database named, on a stand-in at `test`.
+/// Runs `up` at `place` by `user`, with no database named, on a stand-in at `test`, until the test stops it by the run's own `stop`.
 fn begun(place: &Arc<Place>, user: &'static str, test: &TestDatabase) -> Run {
+    begun_by(place, user, test, |machine, stopped, saying| {
+        let stops = || {
+            Ok(async {
+                let _ = stopped.await;
+            })
+        };
+        machine.brought_up(None, stops, saying)
+    })
+}
+
+/// Does as [`begun`], where `brought` brings the machine up with no database named: it is handed what ends once the run's `stop` is sent, and what takes each line.
+fn begun_by(
+    place: &Arc<Place>,
+    user: &'static str,
+    test: &TestDatabase,
+    brought: impl FnOnce(
+        &Machine<'_>,
+        oneshot::Receiver<()>,
+        &mut dyn FnMut(&Saying) -> bool,
+    ) -> Result<Up, Box<Refused>>
+    + Send
+    + 'static,
+) -> Run {
     let place = Arc::clone(place);
     let address = address(test);
     let (say, said) = mpsc::unbounded_channel();
@@ -127,11 +151,6 @@ fn begun(place: &Arc<Place>, user: &'static str, test: &TestDatabase) -> Run {
                 looked: looked.take().unwrap(),
             }))
         };
-        let stops = || {
-            Ok(async {
-                let _ = stopped.await;
-            })
-        };
         let mut saying = |line: &Saying| {
             if let Saying::Listening { address, whom: _ } = line {
                 say.send(address.clone()).unwrap();
@@ -139,7 +158,7 @@ fn begun(place: &Arc<Place>, user: &'static str, test: &TestDatabase) -> Run {
             true
         };
         place.machine(user, &starts, |machine| {
-            machine.brought_up(None, stops, &mut saying)
+            brought(&machine, stopped, &mut saying)
         })
     });
     Run {
@@ -188,6 +207,36 @@ async fn its_own_postgres_ends_after_all_that_uses_it() {
     assert!(served && free, "listened: {served}, free: {free}");
     let second = lease.map(|lease| lease.number.get().get());
     assert_eq!(second, Some(LeaseNumber::FIRST.get().get() + 1));
+    assert!(!answered);
+    assert_eq!(up.ok().unwrap().listened, said);
+}
+
+/// A hangup, which a terminal sends as it is closed, stops `up` on a Postgres of its own, and ends that Postgres before `up` answers.
+///
+/// Scenario: `ada` runs `up` with no database named, in the test's own process and by the signals that the program takes; once it says that it listens, the process is sent a hangup; and as its Postgres is about to end, the test looks: at the address that it listened on, and for an answer.
+///
+/// Expected behavior:
+/// - nothing listens as its Postgres is about to end;
+/// - it has not answered then, and answers where it listened once its Postgres has ended.
+#[tokio::test]
+async fn a_hangup_stops_it_and_ends_its_postgres() {
+    let test = empty().await;
+    let place = Arc::new(Place::new("hangup"));
+
+    let mut run = begun_by(&place, "ada", &test, |machine, _, saying| {
+        machine.up(None, saying)
+    });
+    let said = run.said.recv().await.unwrap();
+    let listened: SocketAddr = said.parse().unwrap();
+    raise(Signal::SIGHUP).unwrap();
+    run.ending.recv().await.unwrap();
+    let free = TcpListener::bind(listened).is_ok();
+    let answered = run.answer.is_finished();
+    run.look.send(()).unwrap();
+    let up = run.answer.await.unwrap();
+    test.remove().await.unwrap();
+
+    assert!(free);
     assert!(!answered);
     assert_eq!(up.ok().unwrap().listened, said);
 }

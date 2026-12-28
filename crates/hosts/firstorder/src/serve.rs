@@ -23,7 +23,7 @@ use landing_application::Landing;
 use pg::{Database, DatabaseRoles, Timeouts};
 use serde_json::Value;
 use tokio::net::TcpListener;
-use tokio::signal::unix::{SignalKind, signal};
+use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::{mpsc, oneshot};
 use wire::access::OrganisationId;
 use wire::{Code, Saying, Served};
@@ -333,9 +333,6 @@ async fn cut(begun: oneshot::Receiver<()>, bound: Duration) {
 ///
 /// `bug` where a signal cannot be taken.
 pub(crate) fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box<Refused>> {
-    let taken = |kind| {
-        signal(kind).map_err(|error| Refused::bug(&format!("A signal cannot be taken: {error}.")))
-    };
     let (mut interrupt, mut terminate) = (
         taken(SignalKind::interrupt())?,
         taken(SignalKind::terminate())?,
@@ -346,6 +343,15 @@ pub(crate) fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box
             _ = terminate.recv() => {},
         }
     })
+}
+
+/// Takes the signal `kind` from now on, so that it ends the program no longer, and returns what tells each one that comes.
+///
+/// # Errors
+///
+/// `bug` where it cannot be taken.
+pub(crate) fn taken(kind: SignalKind) -> Result<Signal, Box<Refused>> {
+    signal(kind).map_err(|error| Refused::bug(&format!("A signal cannot be taken: {error}.")))
 }
 
 /// Answers that the program runs: always 200, once it serves. `serve` binds its socket before the database opens, so a request that comes while the program starts waits, whole, until it serves, and gets no answer where the start fails; `up` binds its own last, once the database is ready, so nothing listens there while it makes that.

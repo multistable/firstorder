@@ -94,7 +94,8 @@ postgres-server = { package = "firstorder-postgres-server", path = "../../utils/
 # every feature is off.
 jsonschema = { version = "0.64.1", default-features = false }
 # What the tests of the launcher for a machine ask of the machine by no program: `fs`, a
-# named pipe; and `signal`, the signals that a runner blocks. Both with no `unsafe`.
+# named pipe; and `signal`, the signals that a runner blocks, and the hangup that a test of
+# `up` sends its own process. Both with no `unsafe`.
 nix = { version = "0.32.0", default-features = false, features = ["fs", "signal"] }
 # The tests read back the credentials file that `serve` writes.
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }

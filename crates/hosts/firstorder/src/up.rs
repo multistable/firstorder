@@ -54,7 +54,12 @@ impl Start for Machine<'_> {
         database: Option<&str>,
         saying: &mut dyn FnMut(&Saying) -> bool,
     ) -> Result<Up, Box<Refused>> {
-        self.brought_up(database, signals, saying)
+        // On a database that is named the program starts no child, so a hangup may end it as the system does.
+        if database.is_some() {
+            self.brought_up(database, signals, saying)
+        } else {
+            self.brought_up(None, own::signals, saying)
+        }
     }
 }
 
