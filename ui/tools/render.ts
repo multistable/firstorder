@@ -2,11 +2,13 @@
 // This product's own, beside kinegraph's tools (ORIGIN.md). Renders every board of the canvas
 // `additions` in the browser that the repository pins, measures its height, and looks for what is
 // wrong with how it is laid out, as `src/render/inspect.ts` says it. Every run proves the checks too:
-// it plants the faults of `src/render/planted.ts` in two copies of a board, and each must be found.
+// it plants the faults of `src/render/planted.ts` in copies of a board, and each must be found.
 //
 // The browser is the one that `cargo xtask doctor --install` puts under `target/tools/bin/`; where it
 // is not there, the program says so and stops. It opens files alone and fetches nothing: the boards
-// load the sheet beside them, the sheet carries its faces inside it, and any other request is refused.
+// load the sheet beside them, and the sheet carries its faces inside it. A request for anything that
+// is no file is refused in every page, a window that a board opens among them, and so is each web
+// socket that a page opens; what a board asked for so is a finding.
 //
 // Run from the repository's root:
 //
@@ -21,7 +23,7 @@ import { cpSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } fr
 import { argv, exit } from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 
 import { heightFor, HEIGHTS_FILE, measured, moved } from "./src/draw/heights.ts";
 import { BOARD_WIDTH } from "./src/draw/html.ts";
@@ -39,6 +41,8 @@ const BROWSER = "target/tools/bin/chrome-headless-shell";
 const SLICE = 1600;
 /** How many of a board's faults are said; `findings.json` holds them all. */
 const SAID = 12;
+/** How long the addresses planted in a board are waited for, in milliseconds; then they are not caught. */
+const PATIENCE = 5000;
 
 /** Starts the pinned browser, or stops the program where it is not installed. */
 async function started(): Promise<Browser> {
@@ -53,13 +57,35 @@ async function started(): Promise<Browser> {
   return browser;
 }
 
-/** Opens a board in a page of its own width, its faces loaded, and nothing fetched. */
-async function open(browser: Browser, board: URL): Promise<Page> {
+/**
+ * Starts a context whose pages are given files alone, a window that a page opens among them: any
+ * other request is refused, a web socket is closed before it reaches anything, and no service worker
+ * starts. Each address refused is told. A socket of a worker's own is neither closed nor told.
+ */
+async function confined(
+  browser: Browser,
+  tell: (address: string) => void,
+): Promise<BrowserContext> {
   const viewport = { width: BOARD_WIDTH, height: 900 };
-  const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
-  await page.route(/^(?!file:)/u, async (route) => {
-    await route.abort();
+  const context = await browser.newContext({
+    viewport,
+    deviceScaleFactor: 1,
+    serviceWorkers: "block",
   });
+  await context.route(/^(?!file:)/u, async (route) => {
+    await route.abort();
+    tell(route.request().url());
+  });
+  await context.routeWebSocket(/^wss?:/u, async (socket) => {
+    await socket.close();
+    tell(socket.url());
+  });
+  return context;
+}
+
+/** Opens a board in a page of its own width, its faces loaded. */
+async function open(context: BrowserContext, board: URL): Promise<Page> {
+  const page = await context.newPage();
   await page.goto(board.href);
   await page.evaluate(async () => {
     // a face that does not load is told by its status, which the page's own look reads
@@ -86,15 +112,41 @@ async function pictured(page: Page, name: string, shown: number): Promise<void> 
   }
 }
 
-/** Returns what the page finds of a board, once its picture is taken where it has a name. */
-async function inspected(browser: Browser, board: URL, name?: string): Promise<Inspected> {
-  const page = await open(browser, board);
+/** What a board is opened for: the name of its picture, where one is taken, and the addresses planted in it. */
+interface Look {
+  readonly name?: string;
+  readonly asks?: readonly string[];
+}
+
+/**
+ * Returns what is found of a board: each address that it asked for and that is no file, then what
+ * the page finds. Its picture is taken where it has a name. The addresses planted in it are waited
+ * for, since a page may ask after it has loaded.
+ */
+async function inspected(
+  browser: Browser,
+  board: URL,
+  { name, asks = [] }: Look,
+): Promise<Inspected> {
+  const asked: string[] = [];
+  const heard = Promise.withResolvers<void>();
+  const context = await confined(browser, (address) => {
+    asked.push(address);
+    if (asks.every((one) => asked.includes(one))) {
+      heard.resolve();
+    }
+  });
+  const page = await open(context, board);
   const seen = await page.evaluate(inspect, PATTERNS);
   if (name !== undefined) {
     await pictured(page, name, Math.min(seen.needed, seen.drawn));
   }
-  await page.close();
-  return seen;
+  if (asks.length > 0) {
+    await Promise.race([heard.promise, page.waitForTimeout(PATIENCE)]);
+  }
+  await context.close();
+  const refused = asked.map((address) => `asks for what is no file: ${address}`);
+  return { ...seen, found: [...refused, ...seen.found] };
 }
 
 /** Returns a finding for each plant that the render does not find, in copies written beside a copy of the sheet. */
@@ -110,7 +162,7 @@ async function unproved(browser: Browser): Promise<string[]> {
     planted.map(async (copy) => {
       const board = new URL(copy.file, folder);
       writeFileSync(board, copy.text);
-      const { found } = await inspected(browser, board);
+      const { found } = await inspected(browser, board, { asks: copy.asks });
       return missed(copy, found);
     }),
   );
@@ -152,7 +204,7 @@ async function main(words: readonly string[]): Promise<number> {
       const file = path.slice(CANVAS.length + 1);
       const name = file.replace(/\.dc\.html$/u, "");
       // oxlint-disable-next-line eslint/no-await-in-loop -- one board at a time, so that the browser holds one tall page
-      const { found, needed } = await inspected(browser, new URL(path, ROOT), name);
+      const { found, needed } = await inspected(browser, new URL(path, ROOT), { name });
       heights[file] = heightFor(needed);
       if (found.length > 0) {
         faults[file] = found;

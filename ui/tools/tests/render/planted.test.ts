@@ -15,13 +15,14 @@ const COPY = {
   text: "",
   faults: [["cut off at its foot", "a planted part"]],
   passes: ["a declared cut"],
+  asks: [],
 } as const;
 const UNCAUGHT = 'a plant is not caught: "cut off at its foot", of "a planted part"';
 
-/** Returns each "a planted …" that a finding of a copy must name and that the copy does not hold. */
+/** Returns each "a planted …", or "a-planted-…" of an address, that a finding of a copy must name and that the copy does not hold. */
 function unplanted({ text, faults }: Copy): string[] {
   return faults
-    .flatMap(([, names]) => /a planted .+/u.exec(names) ?? [])
+    .flatMap(([, names]) => /a[ -]planted.+/u.exec(names) ?? [])
     .filter((name) => !text.includes(name));
 }
 
@@ -69,9 +70,10 @@ test("a declared cut that is reported is a fault", () => {
  * its phone's frames.
  *
  * Expected behavior:
- * - there are two copies, with 31 plants and one, and each "a planted …" that a finding of the
- *   first must name stands in it;
+ * - there are three copies, with 31 plants, one and three, and each "a planted …" that a finding of
+ *   one must name stands in it;
  * - the second is the board, drawn 900 px high;
+ * - the third is waited for until it has asked by a fetch, a web socket and a window;
  * - with no phone's frame there is no copy.
  */
 test("the committed board takes every plant", () => {
@@ -79,8 +81,17 @@ test("the committed board takes every plant", () => {
 
   const made = copies(board);
 
-  expect(made?.map(({ faults }) => faults.length)).toEqual([31, 1]);
-  expect(made?.map((copy) => unplanted(copy))).toEqual([[], []]);
+  expect(made?.map(({ faults }) => faults.length)).toEqual([31, 1, 3]);
+  expect(made?.map((copy) => unplanted(copy))).toEqual([[], [], []]);
   expect(made?.[1]?.text).toBe(board.replace(/(?<=width:1600px;height:)\d+/u, "900"));
+  expect(made?.map(({ asks }) => asks)).toEqual([
+    [],
+    [],
+    [
+      "http://127.0.0.1:2/a-planted-fetch",
+      "ws://127.0.0.1:2/a-planted-socket",
+      "http://127.0.0.1:2/a-planted-window",
+    ],
+  ]);
   expect(copies(board.replaceAll('data-size="phone"', ""))).toBeUndefined();
 });

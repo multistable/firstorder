@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // This product's own, beside kinegraph's tools (ORIGIN.md). The faults that the render plants in
-// two copies of a board, so that each of its checks is seen to fail: one fault for each kind that
-// `inspect.ts` looks for, and one cut that the kit declares (`data-cut`, with the whole text in
-// `title`), which the render must let pass. The first copy holds every plant that is a part, in its
-// first phone's frame or its first desk's; the second is the board as it is, drawn lower than its
-// content. A plant is caught only by a finding that opens with its own check's words and names it.
+// copies of a board, so that each of its checks is seen to fail: one fault for each kind that
+// `inspect.ts` looks for, one for each way that a page may ask for what is no file, and one cut that
+// the kit declares (`data-cut`, with the whole text in `title`), which the render must let pass. The
+// first copy holds every plant that is a part, in its first phone's frame or its first desk's; the
+// second is the board as it is, drawn lower than its content; the third is the board as it is, with
+// a script that asks. A plant is caught only by a finding that opens with its own check's words and
+// names it.
 
 /** The parts planted in a phone's frame, one after another. */
 const PHONE = [
@@ -64,15 +66,25 @@ const DESK = [
 /** How high the second copy is drawn, in px: lower than its content. */
 const LOW = 900;
 
+/** What the third copy asks for, by a fetch, a web socket and a window: a port of this machine that nothing answers at. */
+const ASKS = {
+  fetch: "http://127.0.0.1:2/a-planted-fetch",
+  socket: "ws://127.0.0.1:2/a-planted-socket",
+  window: "http://127.0.0.1:2/a-planted-window",
+} as const;
+/** The script by which it asks. */
+const ASKING = `<script>fetch("${ASKS.fetch}").catch(() => undefined);new WebSocket("${ASKS.socket}");window.open("${ASKS.window}")</script>`;
+
 /** A fault planted: the words that open its check's finding, and the words that name the plant. */
 export type Plant = readonly [opens: string, names: string];
 
-/** A copy of a board, with what the render must find in it and what it must let pass. */
+/** A copy of a board, with what the render must find in it, what it must let pass, and the addresses that it asks for. */
 export interface Copy {
   readonly file: string;
   readonly text: string;
   readonly faults: readonly Plant[];
   readonly passes: readonly string[];
+  readonly asks: readonly string[];
 }
 
 /** The board that the plants are put in, a phone's frame and a desk's in it. */
@@ -116,7 +128,7 @@ const FAULTS: readonly Plant[] = [
   ["fonts not loaded:", "a planted face"],
 ];
 
-/** Returns the two copies of a board, or nothing where it has no phone's frame, no desk's or no height. */
+/** Returns the copies of a board, or nothing where it has no phone's frame, no desk's or no height. */
 export function copies(html: string): readonly Copy[] | undefined {
   const phone = /data-size="phone" style="width:390px">/u;
   const desk = /data-theme="light" style="width:1440px">/u;
@@ -132,12 +144,21 @@ export function copies(html: string): readonly Copy[] | undefined {
         .replace(desk, (frame) => `${frame}${DESK.join("")}`),
       faults: FAULTS,
       passes: ["a planted cut, declared"],
+      asks: [],
     },
     {
       file: "low.dc.html",
       text: html.replace(height, String(LOW)),
       faults: [["cut off at the foot: the board needs", `is drawn ${LOW} px high`]],
       passes: [],
+      asks: [],
+    },
+    {
+      file: "asks.dc.html",
+      text: html.replace("</body>", (end) => `${ASKING}${end}`),
+      faults: Object.values(ASKS).map((address) => ["asks for what is no file:", address] as const),
+      passes: [],
+      asks: Object.values(ASKS),
     },
   ];
 }
