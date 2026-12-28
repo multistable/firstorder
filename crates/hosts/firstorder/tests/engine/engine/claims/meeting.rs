@@ -63,7 +63,7 @@ async fn of_two_claims_of_a_pool_at_once_the_second_waits_and_passes_no_slot() {
 
 /// A pause waits for a claim that is at work, and while it stands no call is handed anything, a claim whose answer was lost among it, and is told all the same what is to go and what is gone; once the organisation is resumed, both are handed.
 ///
-/// Scenario: three attempts are offered to a pool of 4 slots, and a claim takes them; a call names the second and the third. The second's turn is stopped, and a fourth attempt is offered. A call that names the second and says nothing of the third stays open while the organisation is paused, and once the pause waits, is dropped. The same call is made again, while the pause stands, and after it is resumed.
+/// Scenario: three attempts are offered to a pool of 4 slots, and a claim takes them; a call names the second and the third. The second's turn is stopped, and a fourth attempt is offered. A call that says that the pool holds none stays open while the organisation is paused, and once the pause waits, is dropped. A call that names the second and not the third is made while the pause stands, and again after it is resumed.
 ///
 /// Expected behavior:
 /// - the pause waits for the open call, and stands once it is dropped;
