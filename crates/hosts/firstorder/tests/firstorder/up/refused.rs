@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use pg::TestDatabase;
 use serde_json::{Value, json};
 
-use super::credentials::written;
+use super::credentials::{ONE_TOKEN, written};
 use super::{Folder, SCHEMA, brought_up, empty, kept};
 use crate::calls::made_up;
 use crate::organisations::log;
@@ -40,11 +40,12 @@ fn refused(test: &TestDatabase, folder: &Folder, user: &str) -> (Option<i32>, Va
     (output.status.code(), answer)
 }
 
-/// An organisation that is there already, whose admin is not the person who runs `up`, is refused before anything is served: one that another person made, and one that `serve` made, which gives nobody a grant, though it names this person first.
+/// An organisation that is there already, whose admin is not the person who runs `up`, is refused before anything is served, and that person is given no token: one that another person made, and one that `serve` made, which gives nobody a grant, though it names this person first.
 ///
-/// Scenario: `ada` runs `up` on an empty database, and then `grace` does; and on another database, `serve` takes a policy whose owner is `ada@localhost`, and then `ada` runs `up`.
+/// Scenario: `ada` runs `up` on an empty database, and then `grace` does, with the same credentials file; and on another database, `serve` takes a policy whose owner is `ada@localhost`, and then `ada` runs `up`.
 ///
 /// Expected behavior:
+/// - the credentials file is as ada's first run left it, after `grace`'s run and after ada's second; the first database keeps one token, and the second none;
 /// - each is refused `already_exists`, exit 4, with one line, whose details give the database, the organisation and the person;
 /// - its message says that the person is not the organisation's admin, and its fix to name a new database, or, where another user's `up` made the organisation, to run it as that user.
 #[tokio::test]
@@ -56,14 +57,22 @@ async fn an_organisation_of_another_person_is_refused() {
     let people = people.replace("grace@example.com", "ada@localhost");
     fs::write(owned.join("people.toml"), people).unwrap();
 
+    let file = || fs::read_to_string(repository.credentials()).unwrap();
     brought_up(&theirs, &repository, "ada");
+    let before = file();
     let by_another = refused(&theirs, &repository, "grace");
+    let after_another = file();
     served_from(&served, &owned);
     let by_serve = refused(&served, &repository, "ada");
+    let after_serve = file();
+    let tokens = [theirs.kept(ONE_TOKEN).await, served.kept(NO_TOKEN).await];
     let names = [theirs.name().to_owned(), served.name().to_owned()];
     theirs.remove().await.unwrap();
     served.remove().await.unwrap();
 
+    assert!(after_another == before, "grace's run wrote the file");
+    assert!(after_serve == before, "ada's second run wrote the file");
+    assert_eq!(tokens, [Ok(()), Ok(())]);
     let runs = [(by_another, "grace@localhost"), (by_serve, "ada@localhost")];
     for (((exit, answer), person), name) in runs.into_iter().zip(names) {
         let error = &answer["error"];
