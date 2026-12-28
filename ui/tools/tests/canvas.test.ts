@@ -4,18 +4,18 @@
 // (DS-WORDS-001), an agent's mark stands beside its engineer's initials (DS-AGENT-003), a tile
 // holds four children at most (DS-AGENT-001), each set of marks differs member by member
 // (DS-STATE-001), each frame says its zone once (DS-TYPE-005), and the station marked slowest is
-// the one whose oldest piece has waited longest (DS-LIST-003), and every piece a board names is held
-// once in Orchard's list, each tile with its title there: a part of DS-BOARD-005, since what a board
-// says is then read in one list, and a reader holds that it is invented. Each check is shown first to
-// catch a fault planted in a small board. The committed canvas is what `draw.ts` writes, and that
-// program, run in a small repository of the test's own, refuses a word that it does not take, says
-// each file of the canvas that is stale, leaves the signed-off sheet as it stands, and stops where a
-// board has no height, or a height no board.
+// the one whose oldest piece has waited longest (DS-LIST-003), and each piece, close and count that a
+// board names is the one that Orchard's list holds, each tile with its title there: a part of
+// DS-BOARD-005, since a reader holds that everything a board says is invented. Each check is shown
+// first to catch a fault planted in a small board. The committed canvas is what `draw.ts` writes,
+// and that program, run in a small repository of the test's own, refuses a word that it does not
+// take, says each file of the canvas that is stale, leaves the signed-off sheet as it stands, and
+// stops where a board has no height, or a height no board.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { PEOPLE, PIECES, type PlanKey, PLANS } from "../src/draw/content.ts";
 import { facts } from "../src/draw/first/said.ts";
 import { closedCounts, RECORD, recordLength } from "../src/draw/record.ts";
@@ -43,9 +43,19 @@ import {
   untrue,
   zones,
 } from "./helpers/canvas.ts";
-import { ROOT, run } from "./helpers/repository.ts";
+import { FIRST_START, ROOT, run } from "./helpers/repository.ts";
 
 const USAGE = "give nothing, which writes the canvas, or `--check`";
+
+/** A small repository in which the program has written the canvas, and how it ended there. */
+let written: { readonly root: string; readonly ran: ReturnType<typeof run> };
+
+// The program writes that canvas once, before a test is timed: no test pays for the first start, and
+// none starts the program twice.
+beforeAll(() => {
+  const root = smallCanvas();
+  written = { root, ran: run(root, PROGRAM) };
+}, FIRST_START);
 
 /** A frame's line that says its zone. */
 const ZONE = '<p class="k-caption">times in Europe/Lisbon</p>';
@@ -277,7 +287,7 @@ test("each check of Orchard's list catches the fault planted for it", () => {
  *   tile or a plan's entry, is the record's, at its time, by its person, of its kind; and every
  *   count of what closed, the quiet line's, what landed, a plan's progress and a record's lines with
  *   its "and N more", is the one worked out from its plans' counts, and each "N landed" that a board
- *   draws is among those read: a part of DS-BOARD-005, whose whole, that what the list says is
+ *   draws is among those read: a part of DS-BOARD-005, whose whole, that everything a board says is
  *   invented, a reader holds;
  * - each set of marks, the roles with the tags, the stations, the steps and the acts, has a
  *   glyph of its own for each member (DS-STATE-001).
@@ -329,24 +339,25 @@ test("the committed canvas is what its sources draw", () => {
  * A word that the program does not take is refused, and nothing is written or removed.
  *
  * Scenario: in a small repository whose canvas holds one board that no source draws, the program
- * runs with a word that it does not take, `--chekc`, then with `--check` and a word after it.
+ * runs with a word that it does not take, `--chekc`; and, in another, with `--check` and a word
+ * after it.
  *
  * Expected behavior:
  * - each run exits 1, says what the program takes, and prints nothing;
  * - the board is still there, and no other file of the canvas is.
  */
-test("a word that the drawing program does not take is refused, and nothing is written", () => {
-  const root = smallCanvas();
+test.each([[["--chekc"]], [["--check", "x"]]])(
+  "a word that the drawing program does not take is refused, and nothing is written",
+  (words) => {
+    const root = smallCanvas();
 
-  const ran = [["--chekc"], ["--check", "x"]].map((words) => run(root, PROGRAM, ...words));
+    const [status, lines, said] = run(root, PROGRAM, ...words);
 
-  expect(ran.map(([status, lines, said]) => [status, lines, said.includes(USAGE)])).toEqual([
-    [1, [], true],
-    [1, [], true],
-  ]);
-  expect(readFileSync(join(root, LEFT), "utf8")).toBe("left over");
-  expect(existsSync(join(root, inCanvas("canvas.json")))).toBe(false);
-});
+    expect([words, status, lines, said.includes(USAGE)]).toEqual([words, 1, [], true]);
+    expect(readFileSync(join(root, LEFT), "utf8")).toBe("left over");
+    expect(existsSync(join(root, inCanvas("canvas.json")))).toBe(false);
+  },
+);
 
 /**
  * A stale file of the canvas is a finding, whose mend is the command that runs from the
@@ -384,18 +395,19 @@ test("a stale file of the canvas is a finding, whose mend runs from the reposito
 /**
  * The program writes the canvas, and never the signed-off sheet that its boards link.
  *
- * Scenario: in a small repository whose generated sheet is not the signed-off one, the program runs,
- * then its check.
+ * Scenario: in a small repository whose generated sheet is not the signed-off one, the program has
+ * run.
  *
  * Expected behavior:
- * - it exits 0, writes `canvas.json`, removes the board that no source draws, and names the
+ * - it exited 0, wrote `canvas.json`, removed the board that no source draws, and named the
  *   signed-off sheet nowhere;
- * - the signed-off sheet stands as it stood, and the check says that nothing is stale.
+ * - the signed-off sheet stands as it stood.
  */
 test("the drawing program leaves the signed-off sheet as it stands", () => {
-  const root = smallCanvas();
-
-  const [status, lines] = run(root, PROGRAM);
+  const {
+    root,
+    ran: [status, lines],
+  } = written;
 
   expect(status).toBe(0);
   expect(lines).toEqual(
@@ -403,7 +415,21 @@ test("the drawing program leaves the signed-off sheet as it stands", () => {
   );
   expect(lines.filter((line) => line.includes(SIGNED_OFF))).toEqual([]);
   expect(readFileSync(join(root, SIGNED_OFF), "utf8")).toBe("signed off");
-  expect(run(root, PROGRAM, "--check").slice(0, 2)).toEqual([0, ["draw: 0 stale"]]);
+});
+
+/**
+ * What the program wrote is what its check asks for, whatever the signed-off sheet says.
+ *
+ * Scenario: in a small repository whose canvas the program has written, and whose generated sheet is
+ * not the signed-off one, the check runs.
+ *
+ * Expected behavior:
+ * - it exits 0, and says that nothing is stale.
+ */
+test("the canvas that the drawing program wrote is not stale", () => {
+  const [status, lines] = run(written.root, PROGRAM, "--check");
+
+  expect([status, lines]).toEqual([0, ["draw: 0 stale"]]);
 });
 
 /**

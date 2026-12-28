@@ -22,7 +22,7 @@ import {
   TABLE_FILE as TABLE,
 } from "../src/files.ts";
 import { LEAF_FOLDERS } from "../src/leaves.ts";
-import { holding, rooted, run, taking } from "./helpers/repository.ts";
+import { FIRST_START, holding, rooted, run, taking } from "./helpers/repository.ts";
 
 /** The program, by its path from `ui/tools/`. */
 const PROGRAM = "generate.ts";
@@ -61,9 +61,6 @@ function repository(source: unknown, files: Readonly<Record<string, string>> = {
   }
   return root;
 }
-
-/** How long the first start of the program may take, in milliseconds: it reads every package from the disk. */
-const FIRST_START = 30_000;
 
 // The program is started once before a test is timed, so that no test pays for the first start.
 beforeAll(() => {

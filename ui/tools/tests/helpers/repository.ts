@@ -76,6 +76,9 @@ export function taking(root: string, program: string): void {
   symlinkSync(join(TOOLS, "node_modules"), join(root, "ui/tools/node_modules"));
 }
 
+/** How long the first start of a program may take, in milliseconds, before a test is timed: it reads every package from the disk. */
+export const FIRST_START = 30_000;
+
 /**
  * Runs a program of a small repository with the words given, in `ui/tools/`, where pnpm runs the
  * tools' programs: how it exits, its lines, and what it says on its error stream.
