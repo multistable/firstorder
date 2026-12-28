@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The tools that the checks run and that no lock file holds: what `tools.toml` says of each, and where the checkout's own copy is; and the images whose containers a run starts, each by the digest of its index.
+//! The tools that the checks run and that no lock file holds: what `tools.toml` says of each, and where the checkout's own copy is; and the images whose containers `verify` starts, each by the digest of its index.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -38,7 +38,7 @@ struct Tools {
     image: Vec<Image>,
 }
 
-/// An image whose container a run starts. One row serves every machine: the digest is of its index, which names an image for each.
+/// An image whose container `verify` starts. One row serves every machine: the digest is of its index, which names an image for each.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Image {
