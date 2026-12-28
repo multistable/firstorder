@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The statements of the grants, which the store runs in a unit that it has seen is its organisation's: the grants' lock, a member's grants and one grant by its id, read, and a grant kept and revoked, each a row added and none changed.
+//! The statements of the grants, which the store runs in a unit that it has seen is its organisation's: the grants' lock, a member's grants and one grant by its id, read, and a grant kept and revoked, each a row added and none changed; and every member's grants, which it reads outside any unit.
 
 use access_ports::{Failure, FoundGrant};
 use pg::Transaction;
@@ -54,6 +54,28 @@ pub(crate) async fn live_of(
         member.as_uuid()
     )
     .fetch_all(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    rows.into_iter().map(given).collect()
+}
+
+/// Returns every member's grants in the organisation `key` that are not revoked, in the order of [`live_of`], as `reading` reads them.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where a row does not read; and the failure of the statement.
+pub(crate) async fn live(reading: &mut Transaction, key: &str) -> Result<Vec<GrantGiven>, Failure> {
+    let rows = sqlx::query_as!(
+        Row,
+        "SELECT id, member, role, board FROM grants
+        WHERE org = $1::text AND NOT EXISTS (
+            SELECT FROM revocations
+            WHERE revocations.org = $1::text AND revocations.id = grants.id
+        )
+        ORDER BY since, id",
+        key
+    )
+    .fetch_all(reading.connection())
     .await
     .map_err(|error| of(&error))?;
     rows.into_iter().map(given).collect()

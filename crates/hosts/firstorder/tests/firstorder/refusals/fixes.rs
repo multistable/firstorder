@@ -217,7 +217,7 @@ fn unlisted_owner() -> Vec<Met> {
         "POST",
         format!("/v1/orgs/local/cards/{CARD}/set-owner"),
         json!({ "owner": "00000000-0000-4000-8000-0000000000d1" }).to_string(),
-        "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, never a `guest`, and send the command again under a new key.",
+        "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.",
     )]
 }
 

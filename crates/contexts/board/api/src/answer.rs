@@ -121,7 +121,7 @@ const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that
 const NOT_AN_ENGINEER: &str = "Name an engineer of the policy in force: cite words that one wrote, or assign the card to one, and send the command again under a new key.";
 
 /// The fix of `not_an_owner`.
-const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, never a `guest`, and send the command again under a new key.";
+const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";
 
 /// The fix of `not_on_card`.
 const NOT_ON_CARD: &str = "Cite a comment that stands on the card, by an id that its card view lists under `comments`, and send the command again under a new key.";
