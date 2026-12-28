@@ -14,7 +14,8 @@ workspace = true
 
 [dependencies]
 flow-application.workspace = true
-# The ticks of the runtime's interval, which the loop waits on between two beats.
+# The ticks of the runtime's interval, which the loop waits on between two beats, and its
+# clock, by which a beat that runs long knows when to renew its lease.
 tokio = { workspace = true, features = ["time"] }
 wire.workspace = true
 

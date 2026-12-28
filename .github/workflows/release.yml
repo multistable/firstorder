@@ -312,7 +312,8 @@ jobs:
             refuse "The run carries no signature, and an upload needs the maintainer's: start it again with -f signature=<the signature>, made as packaging/README.md says."
           fi
           printf '%s' "$SIGNATURE" | base64 --decode > signed/signature 2> /dev/null || refuse "\`signature\` is not base64 on one line, which is how packaging/README.md gives it."
-          printf 'firstorder release v1\nrepository %s\ncommit %s\nsha256sums %s\n' "${GITHUB_REPOSITORY,,}" "$COMMIT" "$(sha256sum files/SHA256SUMS | cut -d' ' -f1)" > signed/text
+          sums=$(sha256sum files/SHA256SUMS | cut -d' ' -f1)
+          printf 'firstorder release v1\nrepository %s\ncommit %s\nsha256sums %s\n' "${GITHUB_REPOSITORY,,}" "$COMMIT" "$sums" > signed/text
           found=$(ssh-keygen -Y find-principals -s signed/signature -f signed/signers) || refuse "The signature is by no key of the signers' file of main. Nothing is uploaded."
           mapfile -t principals <<< "$found"
           for principal in "${principals[@]}"; do
@@ -338,7 +339,7 @@ jobs:
           flags = signature[at:]
           sys.exit(0 if kind.startswith(b"sk-") and len(flags) == 5 and flags[0] & 0x01 else 1)
           ' signed/signature || refuse "The signature by $principal does not say that a person touched the key. Nothing is uploaded."
-              echo "The upload of $COMMIT is signed by $principal, over the sums $(sha256sum files/SHA256SUMS | cut -d' ' -f1)."
+              echo "The upload of $COMMIT is signed by $principal, over the sums $sums."
               exit 0
             fi
           done
