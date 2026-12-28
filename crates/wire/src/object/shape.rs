@@ -75,6 +75,12 @@ pub struct Generation(#[schemars(range(min = 1, max = 9_007_199_254_740_991_u64)
 impl Generation {
     /// The generation of an object that has just been made.
     pub const FIRST: Self = Self(NonZeroU64::MIN);
+
+    /// Returns the number.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU64 {
+        self.0
+    }
 }
 
 impl TryFrom<u64> for Generation {

@@ -448,6 +448,7 @@ async fn line(
 /// The store's failure, as `keep_policy` and the calls beside it give it.
 pub async fn keep_main<S: Store>(store: &S) -> Result<(), Failure> {
     let unit = store.begin().await?;
+    let unit = store.lock_policy(unit).await?;
     let (unit, _) = store.keep_policy(unit, &default_policy()).await?;
     store.finish(unit).await
 }

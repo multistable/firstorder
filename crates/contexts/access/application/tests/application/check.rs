@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one log line of a refused check, as the giving and the revoking of a grant ask it.
+//! The one log line of a refused check, as the giving and the revoking of a grant, and a command, ask it.
+
+use std::collections::BTreeMap;
 
 use firstorder_access_application::{NotGiven, NotRevoked, Place};
 use serde_json::{Value, json};
+use wire::access::{Permission, Role};
 
-use crate::given::actor;
+use crate::given::{actor, ours};
 use crate::logged::Logged;
 use crate::people::{
-    ADMIN, ENGINEER, EVERY_BOARDS, MAINTAINER, board, gave, new, people, person, took,
+    ADMIN, ENGINEER, EVERY_BOARDS, MAINTAINER, NOBODY, board, gave, new, people, person, took,
 };
+use crate::permitted::{asker, judged, reported_by};
 
 /// Returns the one log line of a check that refused the person numbered `n` at `step` for `permission`.
 fn decision(n: u8, permission: &str, step: &str) -> Value {
@@ -75,4 +79,34 @@ async fn a_refused_check_writes_one_decision_line_and_none_in_the_log() {
     }
     assert_eq!(none, Err(NotRevoked::NotKept));
     assert_eq!(all, refusals, "an allowed check writes no line");
+}
+
+/// A command that asks several permissions which its caller is not given is refused once, by the first, and writes one log line.
+///
+/// Scenario: while the log lines of access's crates are kept, at every level, a person whom the policy lists as a reporter asks to edit and to close a card, neither of which they are given.
+///
+/// Expected behavior:
+/// - they are refused `card.edit`, the first;
+/// - one line is written, of that refusal, and none of `card.close`.
+#[tokio::test]
+async fn a_command_refused_two_permissions_writes_one_decision_line() {
+    let empty = people().await;
+    let (acme, reporter) = (ours(), person(NOBODY));
+    let listed = BTreeMap::from([(actor(NOBODY), Role::Reporter)]);
+    let logged = Logged::begin();
+
+    let answer = judged(
+        &empty,
+        &asker(&acme, &reporter, &listed),
+        &[Permission::CardEdit, Permission::CardClose],
+        &reported_by(ADMIN),
+    )
+    .await;
+    let lines = logged.lines();
+    drop(logged);
+    empty.remove().await.unwrap();
+
+    let refused = answer.unwrap().unwrap_err();
+    assert_eq!(refused.permission, Permission::CardEdit);
+    assert_eq!(lines, [decision(NOBODY, "card.edit", "given")]);
 }

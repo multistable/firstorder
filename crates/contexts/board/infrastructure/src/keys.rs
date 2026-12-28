@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A command's key: its lock, the first of a unit's, and the receipt that a unit keeps under it, after all of its lines.
+//! A command's key: its lock, which comes before a unit's boards' and cards', and the receipt that a unit keeps under it, after all of its lines.
 
 use board_ports::{Failure, KeptReceipt};
 use pg::Transaction;
@@ -10,6 +10,22 @@ use wire::board::{ActorId, CardId, Command, CommandKey, Receipt};
 use crate::failures::{of, read};
 use crate::lines::time;
 use crate::steps::{self, KEY, RECEIPT, TIME};
+
+/// Takes the lock of the unit's own that is named by the hash of `name`, which Postgres holds until the unit ends, and which needs no row and no right on a table. The policy's lock is taken by it too.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] where the lock was not given in time; [`Failure::Lost`] as anywhere.
+pub(crate) async fn lock(unit: &mut Transaction, name: &str) -> Result<(), Failure> {
+    sqlx::query!(
+        "SELECT FROM pg_advisory_xact_lock(hashtextextended($1, 0))",
+        name
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(())
+}
 
 /// Locks `actor`'s `key` in the organisation `org`, as the port's `receipt` says, by a lock of the unit's own named by the hash of the three, and returns what an earlier unit of the organisation kept under it. Two triples of one hash take turns as one key would, and neither reads the other's row.
 ///
@@ -31,13 +47,7 @@ pub(crate) async fn receipt(
             )
         })?;
     let actor = actor.as_uuid();
-    sqlx::query!(
-        "SELECT FROM pg_advisory_xact_lock(hashtextextended($1, 0))",
-        step
-    )
-    .execute(unit.connection())
-    .await
-    .map_err(|error| of(&error))?;
+    lock(&mut unit, &step).await?;
     // The row is read in a statement after the lock's, so that a unit that waited for the
     // lock reads what the unit before it kept.
     let kept = sqlx::query!(

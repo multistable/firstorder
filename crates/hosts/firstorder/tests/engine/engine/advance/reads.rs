@@ -3,11 +3,14 @@
 
 mod steps;
 
+use std::time::Duration;
+
 use board_ports::{Line, Store as _};
-use flow_application::{Look, Reading, look};
+use flow_application::{Failure, Look, Reading, look};
 use flow_processes::{Rotation, beat};
 use landing_application::testing::{Scripted, found, pull};
 use landing_application::{Asking, Landing};
+use pg::Timeouts;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
 use wire::flow::{PullClosed, PullMerged};
@@ -15,7 +18,7 @@ use wire::landing::{Commit, ForgeFailure, PullFound, PullState};
 use wire::log::Event;
 
 use super::super::{Both, at, line};
-use super::engine_line;
+use super::{accepted, engine_line};
 
 /// The commit that a merged pull's merge made.
 const MERGE: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
@@ -137,6 +140,41 @@ async fn a_reading_writes_what_each_link_is_owed_and_the_card_is_due_at_the_floo
     assert_eq!(both.due(910).await, []);
     assert_eq!(both.due(911).await, [made]);
     both.remove().await;
+}
+
+/// A head of the organisation's log that is busy as the advance comes to write a reading's lines is answered as a busy head, as one that is busy at the platform's move is, and the lines are written by a later advance.
+///
+/// Scenario: a lock is waited for 200 ms. Two cards that the program holds are created at 5 s, and the first is linked at 6 s to pull 1, which the forge holds open; the engine reads it at 7 s. Another unit accepts the second card at 9 s, and stays open while the engine advances the first at 10 s with that reading. The unit ends, and the engine advances the first card again at 11 s.
+///
+/// Expected behavior:
+/// - the first advance fails as the head is busy, and the card's log holds no pull line;
+/// - the second writes `pull.opened` of link 1.
+#[tokio::test]
+async fn a_head_busy_as_a_readings_lines_are_written_is_answered_as_a_busy_head() {
+    let mut both = Both::create_with(Timeouts {
+        lock: Duration::from_millis(200),
+        idle: Duration::from_secs(10),
+    })
+    .await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let [made, other] = both.created(5, 2).await[..] else {
+        panic!("two cards")
+    };
+    both.written(6, &[linked(made, 1)]).await;
+    let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
+    let read = Reading::Read(both.reading(7, made, &forge).await);
+
+    let held = both.writing(9, &[accepted(other)]).await;
+    let busy = both.advance(10, lease, made, &read).await;
+    both.board(9).finish(held).await.unwrap();
+    let before = both.pull_lines(made).await;
+    both.advance(11, lease, made, &read).await.unwrap();
+    let after = both.pull_lines(made).await;
+    both.remove().await;
+
+    assert_eq!(busy, Err(Failure::HeadBusy));
+    assert_eq!(before, []);
+    assert_eq!(after, [(link(1), PullState::Open)]);
 }
 
 /// The unit judges by what it folds: a link removed since the look gets no line, and one that the reading did not reach keeps the card due at once.
