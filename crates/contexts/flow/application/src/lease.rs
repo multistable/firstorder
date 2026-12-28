@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine holds its lease: one call renews the engine's own where it still stands, or claims one where the last ran out.
+//! The engine holds its lease: one call renews the engine's own where it still stands, or claims one where the last ran out; and one renews it alone, for a beat that runs long.
 
 use flow_domain::{Lease, LeaseNumber};
 use flow_ports::Cell;
@@ -17,11 +17,22 @@ pub async fn hold_lease<F: Cell>(
     flow: &F,
     mine: Option<LeaseNumber>,
 ) -> Result<Option<Lease>, Failure> {
-    if let Some(number) = mine {
-        let renewed = flow.renew(number).await.map_err(Failure::Flow)?;
-        if let Some(until) = renewed {
-            return Ok(Some(Lease { number, until }));
-        }
+    if let Some(number) = mine
+        && let Some(lease) = renew_lease(flow, number).await?
+    {
+        return Ok(Some(lease));
     }
     flow.claim().await.map_err(Failure::Flow)
+}
+
+/// Renews the engine's lease numbered `number`, by the cell's side of the flow's store, in a unit of its own bound to no organisation, and claims none where it no longer stands: a beat that runs long renews by it, since what it took up it took up for the lease that it has.
+///
+/// Answers the lease as renewed, or none where it ran out by the renewal's time, or where another engine claimed a later one.
+///
+/// # Errors
+///
+/// [`Failure::Flow`] where the flow's store fails to renew. The engine holds no more by that answer than it did before the call. Where the connection went while the unit finished, it is unknown whether the renewal was kept, as [`Cell::renew`] says.
+pub async fn renew_lease<F: Cell>(flow: &F, number: LeaseNumber) -> Result<Option<Lease>, Failure> {
+    let renewed = flow.renew(number).await.map_err(Failure::Flow)?;
+    Ok(renewed.map(|until| Lease { number, until }))
 }

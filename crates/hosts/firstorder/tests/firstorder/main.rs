@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The built program, run as a caller runs it; in `cards::http`, the client's transport against a listener of the test's own; and in `attempts`, the program that stands in for this one in a runner's tests, held to flow's table of an attempt.
+//! The built program, run as a caller runs it; in `cards::http`, the client's transport against a listener of the test's own; in `attempts`, the program that stands in for this one in a runner's tests, held to flow's table of an attempt; and in `asked`, access's check of a permission, held to the board's table of what each command asks.
 
+#[cfg(test)]
+mod asked;
 #[cfg(test)]
 mod attempts;
 #[cfg(test)]
@@ -48,6 +50,8 @@ mod shaped;
 #[cfg(test)]
 #[path = "../shared/unreached.rs"]
 mod unreached;
+#[cfg(test)]
+mod up;
 
 use std::process::Output;
 
@@ -107,7 +111,7 @@ fn describe_says_what_the_program_is() {
 ///
 /// Expected behavior:
 /// - each exits 0 with one line, which the committed schema of a listing admits;
-/// - the first lists `describe`, `search`, the group `policy`, `serve` and the group `card`, each of level 0, and only then the group `dev`, of level 3;
+/// - the first lists `describe`, `search`, the group `policy`, `serve`, `up` and the group `card`, each of level 0, and only then the group `dev`, of level 3;
 /// - the group's lists `card create`, with its sentence.
 #[test]
 fn the_program_with_no_word_lists_its_groups() {
@@ -120,7 +124,7 @@ fn the_program_with_no_word_lists_its_groups() {
     let entries = answer["result"]["listed"].as_array().unwrap();
     let first: Vec<(&Value, &Value)> = entries
         .iter()
-        .take(6)
+        .take(7)
         .map(|entry| (&entry["words"], &entry["level"]))
         .collect();
     assert_eq!(
@@ -130,6 +134,7 @@ fn the_program_with_no_word_lists_its_groups() {
             (&json!("search"), &json!(0)),
             (&json!("policy"), &json!(0)),
             (&json!("serve"), &json!(0)),
+            (&json!("up"), &json!(0)),
             (&json!("card"), &json!(0)),
             (&json!("dev"), &json!(3)),
         ]

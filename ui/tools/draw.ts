@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// This product's own, beside kinegraph's tools (ORIGIN.md). Writes the canvas `additions`: its
-// boards, its `canvas.json` and its copy of the canvas's stylesheet, from
-// `ui/tools/src/draw/` and the generated sheet. Each board's post-it headed "Addition to the
-// system" names the parts of `additions.css` that the board draws, from `ADDED` below; a part that
-// has no entry there stops the program. A board's height is the one that `render.ts` measured,
-// in `src/draw/heights.json`.
+// This product's own, beside kinegraph's tools (ORIGIN.md). Writes the canvas `additions`, its
+// boards and its `canvas.json`, from `ui/tools/src/draw/`, and never the stylesheet that the boards
+// link, which is the signed-off one: a person moves it, with a sign-off. Each board's post-it
+// headed "Addition to the system" names the parts of `additions.css` that the board draws, from
+// `ADDED` below; a part that has no entry there stops the program. A board's height is the one that a
+// browser measured, in `src/draw/heights.json`; a board that has none there, and a height there of no
+// board, stop the program.
 //
 // Run from the repository's root:
 //
@@ -18,16 +19,14 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { argv, exit } from "node:process";
 
+import { addedParts } from "./src/boards.ts";
 import { allBoards } from "./src/draw/boards.ts";
 import { additions, BOARD_WIDTH, page } from "./src/draw/html.ts";
+import { ADDITIONS_FILE, CANVAS, KIT_FILE, textOf } from "./src/files.ts";
 import { finding } from "./src/findings.ts";
 import { record } from "./src/json.ts";
 
 const ROOT = new URL("../../", import.meta.url);
-const CANVAS = "ui/design-system/canvases/additions/";
-const SHEET = "ui/design-system/canvas/kit/firstorder.css";
-const KIT = "ui/design-system/components/kit.css";
-const ADDITIONS = "ui/design-system/components/additions.css";
 const HEIGHTS = new URL("src/draw/heights.json", import.meta.url);
 /** The command that writes the canvas again, from the repository's root. */
 const COMMAND = "pnpm --dir ui run draw";
@@ -208,13 +207,7 @@ const ADDED: Readonly<Record<string, string>> = {
     "a pull request that names the piece: its engineer is asked whether it is the piece's",
 };
 
-/** Returns the classes named in a sheet's selectors. */
-function classesOf(css: string): Set<string> {
-  const rules = css.replaceAll(/\/\*[\s\S]*?\*\//gu, "").replaceAll(/\{[^}]*\}/gu, "{}");
-  return new Set([...rules.matchAll(/\.(k-[a-z0-9-]+)/gu)].map(([, name]) => name ?? ""));
-}
-
-/** Returns the classes of the additions that a board's body names, in the order of `ADDED`. */
+/** Returns the parts of the additions that a board's body names, in the order of `additions.css`. */
 function addedIn(body: string, added: ReadonlySet<string>): string[] {
   const named = new Set(
     [...body.matchAll(/class="([^"]*)"/gu)].flatMap(([, list]) => (list ?? "").split(/\s+/u)),
@@ -222,14 +215,29 @@ function addedIn(body: string, added: ReadonlySet<string>): string[] {
   return [...added].filter((name) => named.has(name));
 }
 
-/** Returns the text of a file, by its path from the root. */
-function textOf(path: string): string {
-  return readFileSync(new URL(path, ROOT), "utf8");
+/** Returns the text of a file, by its path from the root, or stops the program where it does not exist. */
+function sourceOf(path: string): string {
+  const text = textOf(ROOT, path);
+  if (text === undefined) {
+    throw new Error(`\`${path}\` does not exist`);
+  }
+  return text;
 }
 
-/** Returns the height that the render measured for each board, by its file; none where it measured none. */
+/** Returns the height that a browser measured for each board, by its file; none where it measured none. */
 function measured(): Readonly<Record<string, unknown>> {
   return existsSync(HEIGHTS) ? (record(JSON.parse(readFileSync(HEIGHTS, "utf8"))) ?? {}) : {};
+}
+
+/** Returns a board's height, by its file, or stops the program where none was measured. */
+function heightOf(file: string, heights: Readonly<Record<string, unknown>>): number {
+  const height = heights[file];
+  if (typeof height !== "number") {
+    throw new TypeError(
+      `no height for ${file}: measure it in a browser, and write it in \`ui/tools/src/draw/heights.json\``,
+    );
+  }
+  return height;
 }
 
 /** Says a line of what the program did. */
@@ -240,16 +248,23 @@ function say(line: string): void {
 
 /** Returns each file of the canvas, by its path from the root, and its text. */
 function files(): Map<string, string> {
-  const kit = classesOf(textOf(KIT));
-  const added = new Set([...classesOf(textOf(ADDITIONS))].filter((name) => !kit.has(name)));
+  const added = addedParts(sourceOf(ADDITIONS_FILE), sourceOf(KIT_FILE));
   const unsaid = [...added].filter((name) => ADDED[name] === undefined);
   if (unsaid.length > 0) {
     throw new Error(`no post-it entry for ${unsaid.join(", ")}`);
   }
+  const boards = allBoards();
   const heights = measured();
+  const undrawn = Object.keys(heights).filter(
+    (file) => !boards.some((board) => board.file === file),
+  );
+  if (undrawn.length > 0) {
+    throw new Error(
+      `no source draws ${undrawn.join(", ")}, whose height \`ui/tools/src/draw/heights.json\` gives: take it out`,
+    );
+  }
   const written = new Map<string, string>();
   const placed: Record<string, unknown> = {};
-  const boards = allBoards();
   let x = 0;
   let y = 220;
   let tallest = 0;
@@ -257,10 +272,9 @@ function files(): Map<string, string> {
     const parts = addedIn(board.body, added);
     const postIt =
       parts.length === 0 ? "" : additions(parts.map((name) => [name, ADDED[name] ?? ""]));
-    const kept = heights[board.file];
-    const height = typeof kept === "number" ? kept : 4000;
+    const height = heightOf(board.file, heights);
     written.set(
-      `${CANVAS}${board.file}`,
+      `${CANVAS}/${board.file}`,
       page({ ...board, body: `${postIt}${board.body}` }, height),
     );
     placed[board.file] = { x, y, w: BOARD_WIDTH, h: height, title: board.title };
@@ -280,8 +294,7 @@ function files(): Map<string, string> {
     pages: [],
     boards: placed,
   };
-  written.set(`${CANVAS}canvas.json`, `${JSON.stringify(canvas, null, 2)}\n`);
-  written.set(`${CANVAS}ds/firstorder/firstorder.css`, textOf(SHEET));
+  written.set(`${CANVAS}/canvas.json`, `${JSON.stringify(canvas, null, 2)}\n`);
   return written;
 }
 
@@ -294,15 +307,14 @@ function main(words: readonly string[]): number {
   const stale: string[] = [];
   const written = files();
   for (const [path, text] of written) {
-    const where = new URL(path, ROOT);
-    const held = existsSync(where) ? readFileSync(where, "utf8") : undefined;
-    if (held === text) {
+    if (textOf(ROOT, path) === text) {
       continue;
     }
     if (check) {
       stale.push(path);
       continue;
     }
+    const where = new URL(path, ROOT);
     mkdirSync(new URL(".", where), { recursive: true });
     writeFileSync(where, text);
     say(`wrote ${path}`);
@@ -310,7 +322,7 @@ function main(words: readonly string[]): number {
   const boards = new URL(CANVAS, ROOT);
   const left = readdirSync(boards)
     .filter((file) => file.endsWith(".dc.html"))
-    .map((file) => `${CANVAS}${file}`)
+    .map((file) => `${CANVAS}/${file}`)
     .filter((path) => !written.has(path));
   for (const path of left) {
     if (check) {

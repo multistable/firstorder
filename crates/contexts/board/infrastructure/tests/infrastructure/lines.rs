@@ -12,7 +12,7 @@ use wire::board::NoteAdded;
 use wire::log::Event;
 
 /// Returns the event that adds a note to a card.
-fn noted() -> Event {
+pub(crate) fn noted() -> Event {
     Event::NoteAdded(NoteAdded {
         text: "noted".to_owned(),
     })

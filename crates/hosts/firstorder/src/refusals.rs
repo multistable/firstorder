@@ -4,7 +4,7 @@
 use board_application::{Busy, Failure, access_failed};
 use board_infrastructure::NotMigrated;
 use cli::Refused;
-use pg::Address;
+use pg::{Address, DatabaseRoles, Reading};
 use serde_json::Value;
 use wire::Code;
 
@@ -108,6 +108,37 @@ pub(crate) fn unkept(
     command: &str,
 ) -> Box<Refused> {
     unstored(access_failed(failure), address, doing, command)
+}
+
+/// Reads why the two database roles `roles` were not made for `command` on the server of the database at `address`: one is missing and the role that the address names may make none, by Postgres's code for a right that is not held, `usage`, with the two, since the server's administrator can make them; and any other failure as [`unstored`] reads the board's store's of the same case.
+pub(crate) fn unmade(
+    failure: pg::Failure,
+    roles: DatabaseRoles<'_>,
+    address: &Address,
+    command: &str,
+) -> Box<Refused> {
+    let names = roles.told().map(|(_, name)| name);
+    if matches!(&failure, pg::Failure::Reported { code: Some(code), words: _ } if code == "42501") {
+        let refused = Refused::usage(
+            &format!(
+                "The server of the database at `{address}` lacks one of the program's two database roles, and the role that the address names may make none."
+            ),
+            &format!(
+                "Have the server's administrator make whichever of the two roles that the details name is missing, then run `{command}` again."
+            ),
+        );
+        return refused.told([
+            ("database", Value::from(address.to_string())),
+            ("roles", Value::from(names.to_vec())),
+        ]);
+    }
+    let read = match Reading::from(failure) {
+        Reading::Busy => Failure::Busy(Busy::NotGiven),
+        Reading::Lost => Failure::Lost,
+        Reading::Misused(sentence) => Failure::Misused(sentence),
+        Reading::Corrupt(sentence) => Failure::Corrupt(sentence),
+    };
+    unstored(read, address, "The two roles' making", command)
 }
 
 /// Reads why the flow's store did not do what `doing` names, its migrations, as [`unstored`] reads the board's store's failure of the same case: a lock or a connection not given in time, `busy`; the connection lost, `away`; anything else, a `bug`, with what the store says of it.

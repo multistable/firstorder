@@ -22,4 +22,6 @@ mod refused;
 #[cfg(test)]
 mod serve;
 #[cfg(test)]
+mod up;
+#[cfg(test)]
 mod words;

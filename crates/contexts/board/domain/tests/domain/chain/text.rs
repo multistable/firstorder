@@ -144,7 +144,7 @@ fn a_text_is_written_with_the_escapes_of_the_standard_alone() {
 
 /// A payload that has no canonical text is refused, and never rounded, cut or guessed at.
 ///
-/// Scenario: payloads that are not JSON; that hold a number with a point or an exponent, the zero `-0`, or a number one further from 0 than 2^53 − 1, or past what 64 bits hold; that write a name twice in one object, at the top, deeper down or once as an escape; and one nested 128 deep. Beside them, payloads that are next to those and have a text: the numbers at the bound, one name in two objects, a member that is null, and one nested 127 deep.
+/// Scenario: payloads that are not JSON; that hold half a surrogate pair; that hold a number with a point or an exponent, the zero `-0`, or a number one further from 0 than 2^53 − 1, or past what 64 bits hold; that write a name twice in one object, at the top, deeper down or once as an escape; and one nested 128 deep. Beside them, payloads that are next to those and have a text: the numbers at the bound, one name in two objects, a member that is null, and one nested 127 deep.
 ///
 /// Expected behavior:
 /// - each of the first has no canonical text;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, and those of a turn's attempt in `attempts`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
+//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, and a turn's lines written and read back in `turns`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
 mod attempts;
@@ -7,6 +7,7 @@ mod locks;
 mod organisations;
 mod pools;
 mod stalled;
+mod turns;
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -17,11 +18,12 @@ use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::{Empty, bound_to};
 use board_ports::{Line, Store as _};
 use flow_application::{
-    Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
+    Engine as _, Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
 };
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore,
 };
+use landing_application::testing::Scripted;
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::access::OrganisationId;
@@ -296,6 +298,29 @@ async fn an_engine_whose_lease_ran_out_and_was_claimed_has_none() {
     assert!(other.number > first.number, "{other:?} after {first:?}");
     assert_eq!(held, None);
     both.remove().await;
+}
+
+/// The renewal that a beat asks for renews the engine's lease while it stands, and claims none once it ran out, though no other engine has one.
+///
+/// Scenario: an engine claims a lease at 0 s; it renews it at 30 s, and again at 80 s, after its renewed end; an engine with no lease holds at 80 s.
+///
+/// Expected behavior:
+/// - at 30 s, the lease lasts until 75 s;
+/// - at 80 s, the renewal answers none, and the other engine claims a lease, so that the renewal claimed none.
+#[tokio::test]
+async fn a_renewal_alone_claims_no_lease_once_the_last_ran_out() {
+    let both = Both::create().await;
+    let forge = Scripted::default();
+    let number = both.hold(0, None).await.unwrap().number;
+
+    let renewed = both.engine(30, &forge).renew(number).await;
+    let late = both.engine(80, &forge).renew(number).await;
+    let claimed = both.hold(80, None).await;
+    both.remove().await;
+
+    assert_eq!(renewed, Ok(Some(lasting(number, 30))));
+    assert_eq!(late, Ok(None));
+    assert!(claimed.unwrap().number > number, "{claimed:?}");
 }
 
 /// Each line followed makes its card due at the time of the unit that follows it, and the place moves past it, so that the next call follows none of it again.

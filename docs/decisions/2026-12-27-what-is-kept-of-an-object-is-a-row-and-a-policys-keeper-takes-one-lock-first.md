@@ -13,7 +13,7 @@ Status: accepted
 - **One lock for each organisation.** Whoever keeps a policy, or anything of an object, takes it before any other lock of its order, and then reads the last policy. A policy or a row kept without it is refused. Whoever only reads takes no lock.
 - **One statement reads both,** the last policy and what is kept of an object, so that they are of one moment.
 
-The rule's home is law 58 of the board's page, [`docs/spec/board.md`](../spec/board.md).
+The rule's home is law 59 of the board's page, [`docs/spec/board.md`](../spec/board.md).
 
 ## Alternatives
 

@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What access's check would answer each command, beside what the board answers it today. The table is a file of the board's tests, read here by its path: board's own test holds what each command asks and the board's answer, and this one the check's, since a context's domain reaches no other's and the program reaches both. No command calls the check yet.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use access_domain::check::{
+    At, Board, CallerGrants, Card, Cited, Denied, Grant, Missing, Resource, Target, check,
+};
+use access_domain::{DefaultRole, Relation, declares};
+use serde_json::json;
+use wire::access::{Caller, Connector, Kind, Permission, Role, Surface, Turn};
+use wire::board::{ActorId, BoardId, CardId};
+
+/// The table, from this crate's folder.
+const TABLE: &str = "../../contexts/board/domain/tests/domain/table/asked.txt";
+
+/// The callers of the table, each with the actor that they are, or act as: a laptop its person.
+const CALLERS: [(&str, u128); 11] = [
+    ("engineer", 1),
+    ("owner", 2),
+    ("reporter", 3),
+    ("guest", 4),
+    ("engineers_laptop", 1),
+    ("reporters_laptop", 3),
+    ("build", 5),
+    ("investigation", 5),
+    ("extension", 6),
+    ("platform", 7),
+    ("connector", 8),
+];
+
+/// The acts for which a turn is judged as the person whose words it cites.
+const CITED: [Permission; 3] = [
+    Permission::CardAccept,
+    Permission::CardWaive,
+    Permission::CardWithdraw,
+];
+
+/// Returns the actor of the caller `name`.
+fn actor(name: &str) -> ActorId {
+    let known = CALLERS.iter().find(|(caller, _)| *caller == name);
+    let (_, n) = known.unwrap_or_else(|| panic!("the table names a caller {name:?}, who is none"));
+    ActorId::numbered(*n)
+}
+
+/// Returns the caller `name`. The check reads no role of a person's, so each is a guest's here.
+fn caller(name: &str) -> Caller {
+    let (actor, role) = (actor(name), Role::Guest);
+    let turn = |kind| {
+        Caller::Turn(Turn {
+            actor,
+            kind,
+            card: CardId::numbered(100),
+            live: true,
+        })
+    };
+    match name {
+        "engineers_laptop" | "reporters_laptop" => Caller::Laptop { actor, role },
+        "build" => turn(Kind::Build),
+        "investigation" => turn(Kind::Investigate),
+        "extension" => Caller::Extension { actor },
+        "platform" => Caller::Platform { actor },
+        "connector" => Caller::Connector {
+            connector: Connector::Linear,
+            actor,
+            role,
+        },
+        _ => Caller::Person {
+            actor,
+            role,
+            surface: Surface::Page,
+        },
+    }
+}
+
+/// Returns whether `caller` is a session's turn.
+fn is_turn(caller: &Caller) -> bool {
+    match caller {
+        Caller::Turn(_) => true,
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Extension { actor: _ }
+        | Caller::Platform { actor: _ } => false,
+    }
+}
+
+/// Returns the one grant of the caller `name`, a laptop's being its person's: the role of their name at the card's board, but `admin` at the organisation for the owner, an engineer's role for the connector's person and a reporter's for the extension; and none for a turn and the platform.
+fn grants(name: &str) -> Vec<Grant> {
+    let at_board = |role| {
+        vec![Grant {
+            role,
+            at: At::Board(board()),
+        }]
+    };
+    match name {
+        "engineer" | "engineers_laptop" | "connector" => at_board(DefaultRole::Engineer),
+        "reporter" | "reporters_laptop" | "extension" => at_board(DefaultRole::Reporter),
+        "guest" => at_board(DefaultRole::Guest),
+        "owner" => vec![Grant {
+            role: DefaultRole::Admin,
+            at: At::Organisation,
+        }],
+        _ => Vec::new(),
+    }
+}
+
+/// Returns what the caller `name` declares: a turn, what its kind does; the extension, a create and a comment, which are what the board's table of commands gives one; and nobody else anything.
+fn declared(name: &str) -> BTreeSet<Permission> {
+    match name {
+        "build" => declares(Kind::Build),
+        "investigation" => declares(Kind::Investigate),
+        "extension" => BTreeSet::from([Permission::CardCreate, Permission::CardComment]),
+        _ => BTreeSet::new(),
+    }
+}
+
+/// Returns the board of every case.
+fn board() -> BoardId {
+    "main".parse().unwrap()
+}
+
+/// A case of the table, as it opens: its name, what access is told of its card, and whose words its command cites.
+struct Case<'a> {
+    /// Its name.
+    name: &'a str,
+    /// What the permission is asked on.
+    resource: Resource,
+    /// Whom the command cites, by their name, or `nobody`.
+    cited: &'a str,
+}
+
+impl<'a> Case<'a> {
+    /// Reads the line that opens a case, `[<name>] on=… owner=… addressed=… cited=…`.
+    fn read(line: &'a str) -> Self {
+        let (name, facts) = line.split_once("] ").unwrap();
+        let fact = |named: &str| {
+            facts
+                .split(' ')
+                .find_map(|fact| fact.strip_prefix(named))
+                .unwrap_or_else(|| panic!("the case {name:?} says no {named:?}"))
+        };
+        let on = Board {
+            id: board(),
+            open: true,
+        };
+        let mut relations = vec![(actor("reporter"), Relation::Reporter)];
+        match fact("owner=") {
+            "nobody" => {}
+            owner => relations.push((actor(owner), Relation::Owner)),
+        }
+        match fact("addressed=") {
+            "nobody" => {}
+            "everyone" => {
+                relations.extend(CALLERS.map(|(_, n)| (ActorId::numbered(n), Relation::Addressee)));
+            }
+            names => relations.extend(
+                names
+                    .split(',')
+                    .map(|name| (actor(name), Relation::Addressee)),
+            ),
+        }
+        let target = match fact("on=") {
+            "board" => Target::Board(on),
+            _ => Target::Card(Card {
+                board: on,
+                id: CardId::numbered(100),
+                relations,
+            }),
+        };
+        Self {
+            name: name.trim_start_matches('['),
+            resource: Resource {
+                organisation: "acme".parse().unwrap(),
+                target,
+            },
+            cited: fact("cited="),
+        }
+    }
+
+    /// Returns what the check answers the caller `name` who asks every one of `permissions` on the case's resource: `ok`, or the code of the first refusal.
+    fn answers(&self, name: &str, permissions: &str) -> &'static str {
+        for text in permissions.split('+') {
+            let permission: Permission = serde_json::from_value(json!(text)).unwrap_or_else(|_| {
+                panic!("the case {:?} asks {text:?}, no permission", self.name)
+            });
+            let caller = caller(name);
+            let turn = is_turn(&caller);
+            let words = turn && self.cited != "nobody" && CITED.contains(&permission);
+            let asker = CallerGrants {
+                board: turn.then(board),
+                caller,
+                organisation: self.resource.organisation.clone(),
+                grants: grants(name),
+                declared: declared(name),
+                cited: words.then(|| Cited {
+                    actor: actor(self.cited),
+                    grants: grants(self.cited),
+                }),
+            };
+            if let Err(denied) = check(&asker, permission, &self.resource) {
+                return code(&asker, &denied);
+            }
+        }
+        "ok"
+    }
+}
+
+/// Returns the code that a refusal of the check is to have: `person_only` where the reason is that the act is a person's own, which the personal step says, and a ceiling that withholds a personal permission from a laptop, or from a turn that cites nobody for it; and else `not_permitted`.
+fn code(asker: &CallerGrants, denied: &Denied) -> &'static str {
+    let agent = match asker.caller {
+        Caller::Laptop { actor: _, role: _ } => true,
+        Caller::Turn(_) => asker.cited.is_none(),
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        }
+        | Caller::Extension { actor: _ }
+        | Caller::Platform { actor: _ } => false,
+    };
+    let withheld = denied.missing == Missing::Ceiling && denied.permission.personal() && agent;
+    if denied.missing == Missing::OwnAct || withheld {
+        "person_only"
+    } else {
+        "not_permitted"
+    }
+}
+
+/// Returns how the board's answer today and the check's differ, as the table says it.
+fn differ(today: &str, answer: &str) -> &'static str {
+    match (today, answer) {
+        ("ok", "ok") => "-",
+        ("ok", _) => "the check refuses, the board allows",
+        (_, "ok") => "the check allows, the board refuses",
+        (today, answer) if today == answer => "-",
+        _ => "another code",
+    }
+}
+
+/// The check answers every command, from every sort of caller, as the board's table of what each command asks says, so that where it and the board part is known before any command is judged by it.
+///
+/// Scenario: the table is read by its path. Each of its lines names callers, what they are asked, and the board's answer today, under a case that says who the card's owner is, to whom its ask is put and whose words are cited; each caller asks the check for each permission of it, with the grants that the table's head states.
+///
+/// Expected behavior:
+/// - each line has five columns, and its fourth is the check's answer, `ok` or the code that its refusal is to have: `-` where no permission is asked, since a connector's door makes no check, and `refused` where what is asked cannot be said;
+/// - its fifth says how the board's answer and the check's differ.
+#[test]
+fn the_check_answers_every_command_as_the_golden_file_says() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(TABLE);
+    let table = std::fs::read_to_string(&path).unwrap_or_else(|why| {
+        panic!("board's table of what each command asks is not at {TABLE}, by which this test reads it: {why}")
+    });
+    let mut case = None;
+    let mut answered = 0;
+    for line in table
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        if line.starts_with('[') {
+            case = Some(Case::read(line));
+            continue;
+        }
+        let case = case.as_ref().unwrap();
+        let columns: Vec<&str> = line.split(" | ").collect();
+        let [callers, asked, today, answer, how] = columns[..] else {
+            panic!(
+                "a line of the case {:?} has no answer of the check: {line}",
+                case.name
+            );
+        };
+        for name in callers.split(' ') {
+            let expected = match asked {
+                "a connector alone" => ("-", "a door of its own"),
+                "unknown" => ("refused", differ(today, "refused")),
+                permissions => {
+                    let answer = case.answers(name, permissions);
+                    (answer, differ(today, answer))
+                }
+            };
+            assert_eq!((answer, how), expected, "{}: {name}", case.name);
+            answered += 1;
+        }
+    }
+    assert_eq!(answered, 131 * CALLERS.len());
+}

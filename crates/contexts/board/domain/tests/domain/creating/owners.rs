@@ -203,7 +203,7 @@ fn a_channel_that_owns_its_cards_owns_one_whose_reporter_may() {
 /// Scenario: `direct` has no owner. A guest creates the bug, and then the reporter does.
 ///
 /// Expected behavior:
-/// - the guest's create is refused `bug`, by a sentence that says why no one owns the card and what gives the channel an owner, with `serve` started again;
+/// - the guest's create is refused `bug`, by a sentence that says why no one owns the card and what gives the channel an owner;
 /// - the reporter's writes the card, which they own.
 #[test]
 fn a_card_with_no_one_to_own_it_is_a_bug() {
@@ -216,7 +216,7 @@ fn a_card_with_no_one_to_own_it_is_a_bug() {
     assert_eq!(code_of(&refusal), Code::Bug);
     assert_eq!(
         refusal.to_string(),
-        "No one can own the card: its reporter does not, and the channel `direct` of the board `fo` has no owner. List in `people.toml` a person of the role `owner` who has an actor, start `serve` again, and create the card again."
+        "No one can own the card: its reporter does not, and the channel `direct` of the board `fo` has no owner. It has one once a person whom the policy lists with the role `owner` has an actor, or a member holds `admin` at the organisation: create the card again then."
     );
     assert_eq!(made, [json!(["direct", reporter(), reporter()])]);
 }

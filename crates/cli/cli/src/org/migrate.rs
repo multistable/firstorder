@@ -11,9 +11,10 @@ use serde_json::Value;
 use wire::access::{Migrated, OrganisationId};
 use wire::{Code, Effect, Envelope, Level, Location, Problem, Problems, capital};
 
-use super::operate::{Asked, Granted, address, answered};
+use super::operate::{Asked, Granted};
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
+use crate::database::answered;
 use crate::refused::Refused;
 use crate::words::{Flag, Form, Given, Places, Unread};
 
@@ -68,11 +69,12 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Migrated> {
         Ok(asked) => asked,
         Err(refused) => return refused.envelope(&MIGRATE, MIGRATE.args(given), None),
     };
+    let granted = Granted { callers, platform };
     answered(
         &MIGRATE,
-        program,
+        program.database,
         given,
-        |operate, database| operate.migrate(database, Granted { callers, platform }, &asked),
+        |database| program.operate.migrate(database, granted, &asked),
         |_| Vec::new(),
     )
 }
@@ -132,11 +134,8 @@ fn organisation(at: &str, entry: Value) -> Result<Asked, Problem> {
     let id = id.parse().map_err(|refusal: wire::Refusal| {
         Problem::at(Location::value(&[at, "id"]), &refusal.to_string())
     })?;
-    let admin = address(&admin).ok_or_else(|| {
-        Problem::at(
-            Location::value(&[at, "admin"]),
-            "This is no email address, as `name@example.com`.",
-        )
+    let admin = admin.parse().map_err(|refusal: wire::Refusal| {
+        Problem::at(Location::value(&[at, "admin"]), &refusal.to_string())
     })?;
     Ok(Asked { id, admin })
 }

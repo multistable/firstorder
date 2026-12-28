@@ -4,60 +4,61 @@
 // (DS-WORDS-001), an agent's mark stands beside its engineer's initials (DS-AGENT-003), a tile
 // holds four children at most (DS-AGENT-001), each set of marks differs member by member
 // (DS-STATE-001), each frame says its zone once (DS-TYPE-005), and the station marked slowest is
-// the one whose oldest piece has waited longest (DS-LIST-003), and every piece a board names is held
-// once in Orchard's list, each tile with its title there (DS-BOARD-005). Each check is shown first to
-// catch a fault planted in a small board. The committed canvas is what `draw.ts` writes, and that
-// program, run in a small repository of the test's own, refuses a word that it does not take and
-// says each file of the canvas that is stale.
+// the one whose oldest piece has waited longest (DS-LIST-003), and each piece, close and count that a
+// board names is the one that Orchard's list holds, each tile with its title there: a part of
+// DS-BOARD-005, since a reader holds that everything a board says is invented. Each check is shown
+// first to catch a fault planted in a small board. The committed canvas is what `draw.ts` writes,
+// and that program, run in a small repository of the test's own, refuses a word that it does not
+// take, says each file of the canvas that is stale, leaves the signed-off sheet as it stands, and
+// stops where a board has no height, or a height no board.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { PEOPLE, PIECES, type PlanKey, PLANS } from "../src/draw/content.ts";
 import { facts } from "../src/draw/first/said.ts";
 import { closedCounts, RECORD, recordLength } from "../src/draw/record.ts";
 import { GLYPHS, SETS } from "../src/draw/marks.ts";
 import {
   COMMITTED,
+  LEFT,
+  PROGRAM,
+  SIGNED_OFF,
   alike,
   alone,
   crowded,
+  drawnAt,
   frames,
+  inCanvas,
   landings,
   miscounted,
   mistitled,
   slowest,
   small,
+  smallCanvas,
   strangers,
   told,
   unsaid,
   untrue,
   zones,
 } from "./helpers/canvas.ts";
-import { holding, ROOT, run, taking } from "./helpers/repository.ts";
+import { FIRST_START, ROOT, run } from "./helpers/repository.ts";
 
-const CANVAS = "ui/design-system/canvases/additions";
-/** A board that no source draws, which the program removes where it writes. */
-const LEFT = `${CANVAS}/99-left-over.dc.html`;
-/** The program, by its path from `ui/tools/`. */
-const PROGRAM = "draw.ts";
 const USAGE = "give nothing, which writes the canvas, or `--check`";
+
+/** A small repository in which the program has written the canvas, and how it ended there. */
+let written: { readonly root: string; readonly ran: ReturnType<typeof run> };
+
+// The program writes that canvas once, before a test is timed: no test pays for the first start, and
+// none starts the program twice.
+beforeAll(() => {
+  const root = smallCanvas();
+  written = { root, ran: run(root, PROGRAM) };
+}, FIRST_START);
 
 /** A frame's line that says its zone. */
 const ZONE = '<p class="k-caption">times in Europe/Lisbon</p>';
-
-/** Returns the root of a small repository: the program and its code, a kit, its additions, the sheet, and a canvas of one board that no source draws. */
-function smallCanvas(): string {
-  const root = holding({
-    "ui/design-system/components/kit.css": ".k-a { gap: 0; }\n",
-    "ui/design-system/components/additions.css": ".k-tile { gap: 0; }\n",
-    "ui/design-system/canvas/kit/firstorder.css": ".k-a { gap: 0; }\n",
-    [LEFT]: "left over",
-  });
-  taking(root, PROGRAM);
-  return root;
-}
 
 /** Returns a station of a small board: its oldest piece's age, and its mark. */
 function station(age: string, mark: string): string {
@@ -285,8 +286,9 @@ test("each check of Orchard's list catches the fault planted for it", () => {
  *   preview or entry, has its title there; and every close told, on a line of what closed, a closed
  *   tile or a plan's entry, is the record's, at its time, by its person, of its kind; and every
  *   count of what closed, the quiet line's, what landed, a plan's progress and a record's lines with
- *   its "and N more", is the one worked out from its plans' counts (DS-BOARD-005), and each "N
- *   landed" that a board draws is among those read;
+ *   its "and N more", is the one worked out from its plans' counts, and each "N landed" that a board
+ *   draws is among those read: a part of DS-BOARD-005, whose whole, that everything a board says is
+ *   invented, a reader holds;
  * - each set of marks, the roles with the tags, the stations, the steps and the acts, has a
  *   glyph of its own for each member (DS-STATE-001).
  */
@@ -337,24 +339,25 @@ test("the committed canvas is what its sources draw", () => {
  * A word that the program does not take is refused, and nothing is written or removed.
  *
  * Scenario: in a small repository whose canvas holds one board that no source draws, the program
- * runs with a word that it does not take, `--chekc`, then with `--check` and a word after it.
+ * runs with a word that it does not take, `--chekc`; and, in another, with `--check` and a word
+ * after it.
  *
  * Expected behavior:
  * - each run exits 1, says what the program takes, and prints nothing;
  * - the board is still there, and no other file of the canvas is.
  */
-test("a word that the drawing program does not take is refused, and nothing is written", () => {
-  const root = smallCanvas();
+test.each([[["--chekc"]], [["--check", "x"]]])(
+  "a word that the drawing program does not take is refused, and nothing is written",
+  (words) => {
+    const root = smallCanvas();
 
-  const ran = [["--chekc"], ["--check", "x"]].map((words) => run(root, PROGRAM, ...words));
+    const [status, lines, said] = run(root, PROGRAM, ...words);
 
-  expect(ran.map(([status, lines, said]) => [status, lines, said.includes(USAGE)])).toEqual([
-    [1, [], true],
-    [1, [], true],
-  ]);
-  expect(readFileSync(join(root, LEFT), "utf8")).toBe("left over");
-  expect(existsSync(join(root, CANVAS, "canvas.json"))).toBe(false);
-});
+    expect([words, status, lines, said.includes(USAGE)]).toEqual([words, 1, [], true]);
+    expect(readFileSync(join(root, LEFT), "utf8")).toBe("left over");
+    expect(existsSync(join(root, inCanvas("canvas.json")))).toBe(false);
+  },
+);
 
 /**
  * A stale file of the canvas is a finding, whose mend is the command that runs from the
@@ -364,8 +367,8 @@ test("a word that the drawing program does not take is refused, and nothing is w
  * the files that the sources write, the check runs.
  *
  * Expected behavior:
- * - it exits 1, with a finding `stale` at the first line of `canvas.json`, of the sheet's copy and
- *   of the board that no source draws, among the others;
+ * - it exits 1, with a finding `stale` at the first line of `canvas.json`, of a board and of the
+ *   board that no source draws, among the others, and none at the signed-off sheet;
  * - each finding's help names `pnpm --dir ui run draw`, and the last line counts them;
  * - nothing is written or removed.
  */
@@ -378,12 +381,86 @@ test("a stale file of the canvas is a finding, whose mend runs from the reposito
   expect([status, lines.at(-1)]).toEqual([1, `draw: ${found.length} stale`]);
   expect(found.map((line) => line.split("::")[1])).toEqual(
     expect.arrayContaining(
-      [`${CANVAS}/canvas.json`, `${CANVAS}/ds/firstorder/firstorder.css`, LEFT].map(
+      [inCanvas("canvas.json"), inCanvas("02-columns.dc.html"), LEFT].map(
         (path) => `error file=${path},line=1,endLine=1,title=stale`,
       ),
     ),
   );
+  expect(found.filter((line) => line.includes(SIGNED_OFF))).toEqual([]);
   expect(found.filter((line) => !line.includes("help: run `pnpm --dir ui run draw`"))).toEqual([]);
   expect(readFileSync(join(root, LEFT), "utf8")).toBe("left over");
-  expect(existsSync(join(root, CANVAS, "canvas.json"))).toBe(false);
+  expect(existsSync(join(root, inCanvas("canvas.json")))).toBe(false);
+});
+
+/**
+ * The program writes the canvas, and never the signed-off sheet that its boards link.
+ *
+ * Scenario: in a small repository whose generated sheet is not the signed-off one, the program has
+ * run.
+ *
+ * Expected behavior:
+ * - it exited 0, wrote `canvas.json`, removed the board that no source draws, and named the
+ *   signed-off sheet nowhere;
+ * - the signed-off sheet stands as it stood.
+ */
+test("the drawing program leaves the signed-off sheet as it stands", () => {
+  const {
+    root,
+    ran: [status, lines],
+  } = written;
+
+  expect(status).toBe(0);
+  expect(lines).toEqual(
+    expect.arrayContaining([`wrote ${inCanvas("canvas.json")}`, `removed ${LEFT}`]),
+  );
+  expect(lines.filter((line) => line.includes(SIGNED_OFF))).toEqual([]);
+  expect(readFileSync(join(root, SIGNED_OFF), "utf8")).toBe("signed off");
+});
+
+/**
+ * What the program wrote is what its check asks for, whatever the signed-off sheet says.
+ *
+ * Scenario: in a small repository whose canvas the program has written, and whose generated sheet is
+ * not the signed-off one, the check runs.
+ *
+ * Expected behavior:
+ * - it exits 0, and says that nothing is stale.
+ */
+test("the canvas that the drawing program wrote is not stale", () => {
+  const [status, lines] = run(written.root, PROGRAM, "--check");
+
+  expect([status, lines]).toEqual([0, ["draw: 0 stale"]]);
+});
+
+/**
+ * A board whose height was never measured is drawn at no height of the program's own.
+ *
+ * Scenario: in a small repository whose heights leave out one board's, the program runs.
+ *
+ * Expected behavior:
+ * - it exits 1, writes nothing, and says which board has no height, and where one is written.
+ */
+test("a board with no measured height stops the drawing program", () => {
+  const [status, lines, said] = drawnAt({ "02-columns.dc.html": undefined });
+
+  expect([status, lines]).toEqual([1, []]);
+  expect(said).toContain(
+    "no height for 02-columns.dc.html: measure it in a browser, and write it in `ui/tools/src/draw/heights.json`",
+  );
+});
+
+/**
+ * A height that outlived its board, or that names it wrongly, is not passed over.
+ *
+ * Scenario: in a small repository whose heights hold one of a board that no source draws, the
+ * program runs.
+ *
+ * Expected behavior:
+ * - it exits 1, writes nothing, and says which height is of no board.
+ */
+test("a height of no board stops the drawing program", () => {
+  const [status, lines, said] = drawnAt({ "99-left-over.dc.html": 900 });
+
+  expect([status, lines]).toEqual([1, []]);
+  expect(said).toContain("no source draws 99-left-over.dc.html, whose height");
 });

@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // This product's own, beside kinegraph's tools (ORIGIN.md). What the tests of the canvas
 // `additions` read a board with: its frames, its words, and each rule that a reader held, as a
-// list of what breaks it. `canvas.test.ts` holds the tests.
+// list of what breaks it; and the small repository in which they run the program that writes it.
+// `canvas.test.ts` holds the tests.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { type DefaultTreeAdapterMap, parse } from "parse5";
 
-import { classList, elements, nodeText } from "../../src/boards.ts";
+import { classList, elements, nodeText, SHEET } from "../../src/boards.ts";
 import { DECIDED, PEOPLE, PIECES, type PlanKey, PLANS } from "../../src/draw/content.ts";
 import { seconds } from "../../src/draw/parts-record.ts";
 import { closedCounts, RECORD, recordLength } from "../../src/draw/record.ts";
-import { boards } from "../../src/files.ts";
-import { ROOT } from "./repository.ts";
+import { ADDITIONS_FILE, boards, CANVAS, GENERATED, KIT_FILE } from "../../src/files.ts";
+import { record as objectOf } from "../../src/json.ts";
+import { committed, holding, ROOT, run, taking } from "./repository.ts";
 
 type Element = DefaultTreeAdapterMap["element"];
 
@@ -26,7 +31,49 @@ const NEVER = [
 ];
 
 /** The committed boards of the canvas `additions`. */
-export const COMMITTED = boards(ROOT).filter(({ path }) => path.includes("/canvases/additions/"));
+export const COMMITTED = boards(ROOT).filter(({ path }) => path.startsWith(`${CANVAS}/`));
+
+/** The program that writes the canvas, by its path from `ui/tools/`. */
+export const PROGRAM = "draw.ts";
+/** A board that no source draws, which the program removes where it writes. */
+export const LEFT = inCanvas("99-left-over.dc.html");
+/** The signed-off sheet, which the boards link. */
+export const SIGNED_OFF = inCanvas(SHEET);
+
+/** Returns the path, from a repository's root, of a file of the canvas. */
+export function inCanvas(file: string): string {
+  return `${CANVAS}/${file}`;
+}
+
+/** Returns the root of a small repository: the program and its code, a kit, its additions, a generated sheet that is not the signed-off one, and a canvas of one board that no source draws. */
+export function smallCanvas(): string {
+  const root = holding({
+    [KIT_FILE]: ".k-a { gap: 0; }\n",
+    [ADDITIONS_FILE]: ".k-tile { gap: 0; }\n",
+    [GENERATED.sheet]: ".k-a { gap: 0; }\n",
+    [SIGNED_OFF]: "signed off",
+    [LEFT]: "left over",
+  });
+  taking(root, PROGRAM);
+  return root;
+}
+
+/** The height of each board, by its path from the root. */
+const HEIGHTS = "ui/tools/src/draw/heights.json";
+
+/**
+ * Runs the drawing program in a small repository whose heights are the committed ones, changed as
+ * given, where nothing given for a board takes its height out: how it exits, its lines, and what it
+ * says on its error stream.
+ */
+export function drawnAt(
+  heights: Readonly<Record<string, number | undefined>>,
+): [number | null, string[], string] {
+  const root = smallCanvas();
+  const measured = objectOf(JSON.parse(committed(HEIGHTS))) ?? {};
+  writeFileSync(join(root, HEIGHTS), JSON.stringify({ ...measured, ...heights }));
+  return run(root, PROGRAM);
+}
 
 /** Returns whether an element has a class. */
 function has(element: Element, name: string): boolean {

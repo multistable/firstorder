@@ -29,7 +29,7 @@ const ARCHIVES: [&str; 11] = [
 /// Expected behavior:
 /// - the clean one exits 0;
 /// - the second names each file but the ignored one, at its line, and no finding says the token;
-/// - the last exits 2, since the scan did not find what was planted for it.
+/// - the last exits 2, since the scan did not find what was planted for it, and says that the scanner ended as one that found nothing does.
 #[test]
 fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -82,6 +82,71 @@ fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
     assert_eq!((blind.exit, blind.out.as_str()), (Some(2), ""));
     let why = "It did not find the token that was planted for it";
     assert!(blind.err.contains(why), "{}", blind.err);
+    let ended = "It ended with exit status: 0. ";
+    assert!(blind.err.contains(ended), "{}", blind.err);
+}
+
+/// A scan that reads no file of one form is a failed tool, though it finds what was planted in every other.
+///
+/// Scenario: a repository whose files are clean, and the scanner's settings pass over one path: the copy that is planted last, by its place after the files.
+///
+/// Expected behavior:
+/// - the scan exits 2, with no finding, and says in one line which form it did not find the token in, how the scanner ended, and what to do.
+#[test]
+fn a_scan_that_reads_no_file_of_one_form_is_not_trusted() {
+    let tree = Tree::new("one-form", "");
+    for file in ["tools/xtask/tools.toml", "tools/xtask/betterleaks.toml"] {
+        tree.takes(file, file);
+    }
+    tree.tools();
+    tree.write(".gitignore", "/target/\n");
+    tree.run("git init --quiet");
+    let files = tree.run("git ls-files --others --exclude-standard").out;
+    // The forms are ten.
+    let last = files.lines().count() + 9;
+    let settings = tree.read("tools/xtask/betterleaks.toml");
+    let passes = format!("'''matchesAny(attributes[\"path\"], [`/{last}\\.txt$`])'''");
+    let partly = settings.replace("'''false'''", &passes);
+    assert_ne!(partly, settings);
+    tree.write("tools/xtask/betterleaks.toml", &partly);
+
+    let said = tree.xtask("secrets");
+
+    let failed = "tool `betterleaks` failed: It did not find the token that was planted for it in a file such as `a.zip`, so it cannot be trusted. It ended with exit status: 1. — fix: See what `tools/xtask/betterleaks.toml` and the version of `betterleaks` pass over.\n";
+    assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+    assert_eq!(said.err, failed);
+}
+
+/// No token that is planted is one that the scanner passes over by chance.
+///
+/// Scenario: a scanner stands in for the real one, and names each file that holds a planted token, but one whose token holds an `l`, in either case: the letter that both `false` and `null` hold, and the scanner's own filter passes over a token that holds the one or ends in the other.
+///
+/// Expected behavior:
+/// - the scan finds every token that it planted, and exits 0.
+#[test]
+fn a_planted_token_is_never_one_that_the_scanner_passes_over() {
+    let tree = Tree::new("by-chance", "");
+    // The stand-in says how a token opens, so it is not scanned itself.
+    tree.write(".gitignore", "/target/\n/betterleaks\n");
+    tree.run("git init --quiet");
+    let scanner = "#!/bin/sh
+export LC_ALL=C
+printf '['
+comma=
+for file in target/xtask/secrets-*/*.txt; do
+  if grep -aq 'ghp_' \"$file\" && ! grep -aiq 'ghp_[0-9a-z]*l' \"$file\"; then
+    printf '%s{\"File\": \"%s\"}' \"$comma\" \"$file\"
+    comma=,
+  fi
+done
+echo ']'
+";
+    tree.write("betterleaks", scanner);
+    tree.run("chmod +x betterleaks");
+
+    let said = tree.xtask("secrets");
+
+    assert_eq!(said.exit, Some(0), "{}", said.err);
 }
 
 /// The copies that are scanned are closed to others, and go where the scan ends early.
@@ -180,7 +245,7 @@ fn a_name_that_is_no_text_is_a_finding() {
     tree.says_explained(&said.out, opening, "STRUCT-007");
 }
 
-/// Returns a new token of GitHub's form.
+/// Returns a new token of GitHub's form, with no `l`, so that it can spell neither `false` nor `null`, for which the scanner's own filter would pass it over.
 pub(crate) fn token() -> String {
     use std::io::Read as _;
     let mut bytes = [0_u8; 36];
@@ -189,7 +254,8 @@ pub(crate) fn token() -> String {
         .read_exact(&mut bytes)
         .unwrap();
     let letters = bytes.map(|byte| char::from_digit(u32::from(byte % 36), 36).unwrap());
-    format!("ghp_{}", letters.iter().collect::<String>())
+    let letters = letters.iter().collect::<String>().replace('l', "0");
+    format!("ghp_{letters}")
 }
 
 /// A secret that a commit adds and a later one takes out is found in what is pushed.
