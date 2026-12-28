@@ -21,7 +21,7 @@ use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
 use crate::reports::{self, Report, Told};
-use crate::tool::{Scratch, inside};
+use crate::tool::{Scratch, inside, unheld};
 
 pub(crate) use rendered::write;
 
@@ -203,14 +203,8 @@ impl Values {
 impl Helm {
     /// Returns helm, with folders of its own, to run with `path`.
     fn new(root: &Path, path: OsString) -> Result<Self, Failure> {
-        let own = Scratch::new(root, "helm").map_err(|error| {
-            let what = format!("a folder of its own cannot be made under `target/xtask`: {error}");
-            Failure::new(
-                "helm",
-                &what,
-                "make `target/xtask` a folder that can be written to",
-            )
-        })?;
+        let own =
+            Scratch::new(root, "helm").map_err(|error| unheld("helm's own folder", &error))?;
         Ok(Self { own, path })
     }
 

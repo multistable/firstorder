@@ -45,7 +45,8 @@ const GRANTED: [(&str, &str, &str); 22] = [
     (TestDatabase::ROLES.callers, "pools", "INSERT"),
     // `lock_pool`, which reads it.
     (TestDatabase::ROLES.callers, "pools", "SELECT"),
-    // `keep_active`, which moves it; and `lock_pool`'s lock, which asks it.
+    // `keep_active` and `keep_none_active`, which move it; and `lock_pool`'s lock, which
+    // asks it.
     (TestDatabase::ROLES.callers, "pools.active", "UPDATE"),
     // `keep_active`, which makes a runner's row as it first registers.
     (TestDatabase::ROLES.callers, "runners", "INSERT"),

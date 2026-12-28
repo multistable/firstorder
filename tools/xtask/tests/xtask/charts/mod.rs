@@ -3,19 +3,11 @@
 //!
 //! `chart/` is a chart that every check takes: a `ConfigMap` of a greeting, with a schema that closes each object, a second file of values, and values that it must refuse.
 
-use std::fs;
-use std::path::Path;
-
-use serde_json::Value;
-
-use crate::tree::Tree;
+use crate::tree::{Tree, placed};
 
 mod escapes;
 mod runs;
 mod secrets;
-
-/// The repository's root.
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 /// The files of the repository that the member's checks read beside the charts: ast-grep's settings with the patterns that they name, the rules of ours that read what a chart gives and what it renders, and the folder of the kept schemas.
 const READ: [&str; 6] = [
@@ -27,6 +19,9 @@ const READ: [&str; 6] = [
     "tools/xtask/kubernetes",
 ];
 
+/// The chart that every check takes, from this repository's root.
+const TAKEN: &str = "tools/xtask/tests/xtask/charts/chart";
+
 /// The chart's folder in a test's repository.
 const CHART: &str = "charts/greeter";
 
@@ -35,11 +30,9 @@ const VERSIONS: &str = "v1.33.0, v1.36.0, v1.37.0";
 
 /// Returns a repository of the test `name`, a checkout of git, with the repository's own members, and the files that their checks read, and with no chart.
 pub(crate) fn bare(name: &str) -> Tree {
-    let members = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
-    let tree = Tree::new(name, &members);
-    tree.run("git init --quiet");
+    let tree = Tree::opened(name);
     for path in READ {
-        copied(&tree, Path::new(ROOT), path, path);
+        tree.takes(path, path);
     }
     tree.write("charts/AGENTS.md", "The charts.\n");
     tree
@@ -48,69 +41,16 @@ pub(crate) fn bare(name: &str) -> Tree {
 /// Returns a repository of the test `name` that holds the chart that every check takes, with the rendered copies of what it renders, written by `cargo xtask charts rendered --write` once `plant` has changed it.
 fn charted(name: &str, plant: impl FnOnce(&Tree)) -> Tree {
     let tree = bare(name);
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/xtask/charts");
-    copied(&tree, &here, "chart", CHART);
+    tree.takes(TAKEN, CHART);
     plant(&tree);
     let wrote = tree.xtask("charts rendered --write");
     assert_eq!(wrote.exit, Some(0), "{}{}", wrote.out, wrote.err);
     tree
 }
 
-/// Copies the file or the folder `from` of `root` into the repository, at `to`.
-fn copied(tree: &Tree, root: &Path, from: &str, to: &str) {
-    let path = root.join(from);
-    if path.is_file() {
-        tree.write(to, &fs::read_to_string(path).unwrap());
-        return;
-    }
-    for entry in fs::read_dir(path).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        copied(
-            tree,
-            root,
-            &format!("{from}/{name}"),
-            &format!("{to}/{name}"),
-        );
-    }
-}
-
-/// Returns each finding of a run of the member's checks, as `<rule> <path>:<line>: <message>`, in order, once no tool has failed.
+/// Returns each finding of a run of the member's checks, as [`Tree::found`] gives them.
 fn found(tree: &Tree) -> Vec<String> {
-    found_with(tree, &[])
-}
-
-/// Returns what [`found`] does, of a run with the variables `with` too.
-fn found_with(tree: &Tree, with: &[(&str, &str)]) -> Vec<String> {
-    let line = format!(
-        "{} verify --member charts --format json",
-        env!("CARGO_BIN_EXE_xtask")
-    );
-    let said = tree.run_with(&line, with);
-    assert!(
-        said.err.contains(" and no failed tool in 5 commands"),
-        "{}",
-        said.err
-    );
-    let found = said.out.lines().map(|line| {
-        let one: Value = serde_json::from_str(line).unwrap();
-        let [rule, path, message] =
-            ["rule", "path", "message"].map(|key| one[key].as_str().unwrap().to_owned());
-        format!("{rule} {path}:{}: {message}", one["line"])
-    });
-    let mut found: Vec<String> = found.collect();
-    found.sort();
-    found
-}
-
-/// Returns the rule and the place of each finding, as `<rule> <path>:<line>`.
-fn placed(found: &[String]) -> Vec<&str> {
-    found
-        .iter()
-        .map(|line| {
-            line.split_once(": ")
-                .map_or(line.as_str(), |(place, _)| place)
-        })
-        .collect()
+    tree.found("charts", &[])
 }
 
 /// Returns the line, from 1, of the first line of the rendered copy `name` that opens with `opening`, past its indent.
@@ -134,8 +74,7 @@ fn the_member_passes_with_no_chart_and_with_one_that_every_check_takes() {
     let none = bare("charts-none");
     let empty = none.xtask("verify --member charts");
     let tree = bare("charts-one");
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/xtask/charts");
-    copied(&tree, &here, "chart", CHART);
+    tree.takes(TAKEN, CHART);
 
     let wrote = tree.xtask("charts rendered --write");
     let found = found(&tree);

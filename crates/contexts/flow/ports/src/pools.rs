@@ -58,6 +58,17 @@ pub trait Pools: Send + Sync {
         at: Time,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
+    /// Keeps the pool `id` with no active runner (of a pool), whichever was before, as a pool that was just made. What the store keeps of each runner (of a pool) that registered with it stays as it was.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked that pool, or where the store keeps no such pool; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_none_active(
+        &self,
+        unit: Self::Unit,
+        id: &Id,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
     /// Locks the organisation's row until the unit ends, made where there is none, and returns the pause that stands. None where the organisation is not paused.
     ///
     /// # Errors
