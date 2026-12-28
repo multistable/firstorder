@@ -117,10 +117,10 @@ fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
 
 /// A text that is no email address is refused where the policy writes it, as a person's own and as a tag's lead; and an address whose place has no dot is one.
 ///
-/// Scenario: Ada's address, on the people file's 8th line, and the lead of a tag's route, on the tags file's 6th, are both written with no `@`; with two; with nothing before it; with nothing after it; with a space in the name; with a no-break space after the place; and as nothing; and then both as `ada@localhost`.
+/// Scenario: Ada's address, on the people file's 8th line, and the lead of a tag's route, on the tags file's 6th, are both written with no `@`; with two; with nothing before it; with nothing after it; with a space in the name; with a no-break space after the place; with a NUL in the name; with the delete character before it; and as nothing; and then both as `ada@localhost`.
 ///
 /// Expected behavior:
-/// - each of the seven is refused with two problems, where each value opens: line 8, column 9 of the people file, and line 6, column 18 of the tags file;
+/// - each of the nine is refused with two problems, where each value opens: line 8, column 9 of the people file, and line 6, column 18 of the tags file;
 /// - each problem says what an email address is, and does not say the text again;
 /// - the last reads, with Ada's address as it is written.
 #[test]
@@ -130,7 +130,7 @@ fn a_text_that_is_no_address_is_refused_where_the_policy_writes_it() {
         let tags = TAGS.replace("ada@example.com", address);
         files(&[("people.toml", &people), ("tags.toml", &tags)], &[])
     };
-    let message = "A person's email address is a name, one `@` and a place, with no white space, as `name@example.com`.";
+    let message = "A person's email address is a name, one `@` and a place, with no white space and no control character, as `name@example.com`.";
 
     for text in [
         "ada",
@@ -139,6 +139,8 @@ fn a_text_that_is_no_address_is_refused_where_the_policy_writes_it() {
         "ada@",
         "ada lovelace@example.com",
         "ada@example.com\u{a0}",
+        "ad\\u0000a@example.com",
+        "\\u007fada@example.com",
         "",
     ] {
         let files = written(text);
@@ -282,19 +284,69 @@ fn a_byte_order_mark_is_no_column() {
     );
 }
 
-/// The reading judges nothing across the entries of a file: whether two boards or two people are one is their owner's to say.
+/// A person whom an earlier entry lists, by the same address in any case of its letters `A` to `Z`, is refused at the later entry, since the policy gives a person one role.
 ///
-/// Scenario: a second board takes the first's id and prefix; a fourth person takes the second's email address and login on GitHub, written in capitals.
+/// Scenario: Ada is listed again in a fourth entry, by her address as it was; then with capitals in its name; then with capitals in its place, with Ada a third time and Grace a second after it, while the tags file has a key that no tag has.
 ///
 /// Expected behavior:
-/// - the policy reads, with both boards and all four people as written.
+/// - each of the first two is refused with one problem, at the pointer of the fourth entry's `email`, which says that address as the entry writes it;
+/// - the third with that problem, of the first entry that lists a person again, and then the tags file's, and with none of the two entries after it.
 #[test]
-fn the_reading_judges_nothing_across_entries() {
+fn a_person_listed_twice_is_refused_at_the_later_entry() {
+    let again = |address: &str| {
+        format!("[[person]]\nemail = \"{address}\"\nname = \"Again\"\nrole = \"guest\"\n")
+    };
+    let problem = |address: &str| {
+        json!({
+            "file": "people.toml",
+            "location": "value",
+            "pointer": "/person/3/email",
+            "message": format!("An earlier entry has the email address `{address}`, in this case of its letters or another, and the policy lists a person once."),
+        })
+    };
+
+    for address in ["ada@example.com", "ADA@example.com"] {
+        let people = format!("{PEOPLE}\n{}", again(address));
+        let files = files(&[("people.toml", &people)], &[]);
+        assert!(Policy::read(&files).is_err(), "{address} is read twice");
+        let (_, problems) = refused(&files);
+        assert_eq!(problems, json!([problem(address)]));
+    }
+    let people = [
+        PEOPLE,
+        &again("ada@Example.COM"),
+        &again("ada@example.com"),
+        &again("grace@example.com"),
+    ]
+    .join("\n");
+    let tags = "[tag.t]\nmeans = \"m\"\ngrop = \"g\"\n";
+    let (_, problems) = refused(&files(
+        &[("people.toml", &people), ("tags.toml", tags)],
+        &[],
+    ));
+    assert_eq!(
+        (&problems[0], &problems[1]["file"], &problems[2]),
+        (
+            &problem("ada@Example.COM"),
+            &json!("tags.toml"),
+            &Value::Null
+        )
+    );
+}
+
+/// Of two entries of a file, the reading judges a person's address alone: whether two boards are one, or two people have one login, is their owner's to say; and two addresses that differ in the case of a letter outside ASCII are two.
+///
+/// Scenario: a second board takes the first's id and prefix; a fourth person takes the second's login on GitHub, written in capitals, under an address that opens with an `É`; and a fifth's address opens with an `é` in its place.
+///
+/// Expected behavior:
+/// - the policy reads, with both boards and all five people as written.
+#[test]
+fn of_two_entries_the_reading_judges_a_persons_address_alone() {
     let boards = format!(
         "{BOARDS}\n[[board]]\nid = \"main\"\nprefix = \"FO\"\nreopen_within_days = 1\ncolumns = []\ntypes = {{}}\n"
     );
     let people = format!(
-        "{PEOPLE}\n[[person]]\nemail = \"ADA@example.com\"\nname = \"Ada again\"\nrole = \"engineer\"\ngithub = \"ADA-L\"\n"
+        "{PEOPLE}\n[[person]]\nemail = \"\u{c9}da@example.com\"\nname = \"\u{c9}da\"\nrole = \"engineer\"\ngithub = \"ADA-L\"\n\n[[person]]\nemail = \"\u{e9}da@example.com\"\nname = \"\u{e9}da\"\nrole = \"guest\"\n"
     );
 
     let read = Policy::read(&files(
@@ -327,7 +379,8 @@ fn the_reading_judges_nothing_across_entries() {
             ("grace@example.com", None),
             ("ada@example.com", Some("ada-l")),
             ("alan@example.com", None),
-            ("ADA@example.com", Some("ADA-L")),
+            ("\u{c9}da@example.com", Some("ADA-L")),
+            ("\u{e9}da@example.com", None),
         ]
     );
 }
