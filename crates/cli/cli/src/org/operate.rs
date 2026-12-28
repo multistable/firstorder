@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `migrate`, `org create` and `org list` are answered with: the part that the host fills, an organisation as each is asked to make it, and how the words of the three are written.
 
-use serde::Serialize;
 use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
 use wire::policy::Email;
-use wire::{Envelope, NextAction};
 
-use crate::answers::Program;
-use crate::commands::Command;
-use crate::database::database;
 use crate::refused::Refused;
-use crate::words::{Given, Written};
+use crate::words::Written;
 
 /// An organisation to make: its id, and the address of its first admin.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,23 +76,4 @@ pub(super) fn address(text: &str) -> Option<Email> {
     let whole = !name.is_empty() && !place.is_empty() && !place.contains('@');
     let read = whole && !text.contains(char::is_whitespace);
     read.then(|| text.parse().ok()).flatten()
-}
-
-/// Returns the answer of `command`, one of the three, to a line that gave `given`: what `done` answers on the database that the line or the variable names, or the refusal that says why not, with the line to run again; after an answer, `next` says what can be run next. A line whose address is wrong is refused before `done` is called.
-pub(super) fn answered<R: Serialize>(
-    command: &Command,
-    program: &Program<'_>,
-    given: &Given<'_>,
-    done: impl FnOnce(&dyn Operate, &str) -> Result<R, Box<Refused>>,
-    next: impl FnOnce(&R) -> Vec<NextAction>,
-) -> Envelope<R> {
-    let args = command.args(given);
-    let named = database(given.value("--database"), program.database);
-    match named.and_then(|database| done(program.operate, &database)) {
-        Ok(result) => {
-            let next = next(&result);
-            Envelope::answered(&command.line(), result, next).with_args(args)
-        }
-        Err(refused) => refused.envelope(command, args, Some(command.again(given))),
-    }
 }

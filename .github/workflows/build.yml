@@ -69,11 +69,17 @@ jobs:
         run: |
           python3 --version
           python3 -I packaging/package.py version
+          # Each value is read on a line of its own before any is written: a read that fails inside an argument of `echo` would not stop the step. uv's is held to a version's form, whole, as `release.yml` holds it.
+          linux=$(python3 -I packaging/package.py image-matrix)
+          others=$(python3 -I packaging/package.py matrix --others)
+          python=$(python3 -I packaging/package.py runtime python)
+          uv=$(python3 -I packaging/package.py pin uv)
+          [[ $uv =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tools/xtask/tools.toml pins no version of uv: \`$uv\`." >&2; exit 1; }
           {
-            echo "linux=$(python3 -I packaging/package.py image-matrix)"
-            echo "others=$(python3 -I packaging/package.py matrix --others)"
-            echo "python=$(python3 -I packaging/package.py runtime python)"
-            echo "uv=$(python3 -I packaging/package.py pin uv)"
+            echo "linux=$linux"
+            echo "others=$others"
+            echo "python=$python"
+            echo "uv=$uv"
           } >> "$GITHUB_OUTPUT"
           python3 -I packaging/package.py files
       # A case that fails prints a line that starts with `FAIL`.
@@ -255,8 +261,10 @@ jobs:
       - id: pins
         name: Read the pins of buildx and BuildKit from packaging/release.toml
         run: |
-          echo "buildx=$(python3 -I packaging/package.py image-pin buildx)" >> "$GITHUB_OUTPUT"
-          echo "buildkit=$(python3 -I packaging/package.py image-pin buildkit)" >> "$GITHUB_OUTPUT"
+          buildx=$(python3 -I packaging/package.py image-pin buildx)
+          buildkit=$(python3 -I packaging/package.py image-pin buildkit)
+          echo "buildx=$buildx" >> "$GITHUB_OUTPUT"
+          echo "buildkit=$buildkit" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           version: v${{ steps.pins.outputs.buildx }}

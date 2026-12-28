@@ -110,9 +110,9 @@ jobs:
       - name: Read the version of uv that the tool pins
         id: uv
         run: |
-          # Read as `build.yml` reads it. A tool pins one version, as PIN-001 holds; a value that is no version passes nothing on.
+          # Read and held as `build.yml` reads and holds it. A tool pins one version, as PIN-001 holds; the whole value is held to a version's form, so one that is no version, or is more than one line, passes nothing on.
           version=$(python3 -I packaging/package.py pin uv)
-          printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "tools/xtask/tools.toml pins no version of uv: \`$version\`." >&2; exit 1; }
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tools/xtask/tools.toml pins no version of uv: \`$version\`." >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -124,7 +124,7 @@ jobs:
         run: |
           # Read and refused as uv's is, above.
           version=$(python3 -I packaging/package.py pin node)
-          printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "tools/xtask/tools.toml pins no version of node: \`$version\`." >&2; exit 1; }
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tools/xtask/tools.toml pins no version of node: \`$version\`." >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -153,7 +153,7 @@ jobs:
             echo "::error::No \`commit\` was given. Give, in its 40 characters, the commit of main whose pre-release dev-<commit> stands: -f commit=<commit>."
             exit 1
           fi
-          printf '%s\n' "$COMMIT" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::\`commit\` is \`$COMMIT\`, and a commit is named by its 40 characters: give the commit of main whose pre-release dev-<commit> stands."; exit 1; }
+          [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || { echo "::error::\`commit\` is \`$COMMIT\`, and a commit is named by its 40 characters: give the commit of main whose pre-release dev-<commit> stands."; exit 1; }
           if [ "$PUBLISH" != nothing ] && [ "$REF" != refs/heads/main ]; then
             echo "::error::An upload is started from main alone, and this run is of $REF. Start it again with --ref main, or with publish=nothing, which tries the upload and makes none."
             exit 1

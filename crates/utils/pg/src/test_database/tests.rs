@@ -121,19 +121,10 @@ async fn a_test_database_whose_settings_are_refused_is_dropped() {
     drop(transaction);
     asking.remove().await.unwrap();
 
-    let code = match failure {
-        NotMade::Failed(Failure::Reported { code, words: _ }) => code,
-        NotMade::Unset
-        | NotMade::Unreadable
-        | NotMade::Failed(
-            Failure::Busy
-            | Failure::Lost
-            | Failure::OutOfOrder
-            | Failure::BoundAgain
-            | Failure::Unbelieved { words: _ }
-            | Failure::Unique { constraint: _ },
-        ) => None,
+    let code = match &failure {
+        NotMade::Failed(failure) => TestDatabase::code(failure),
+        NotMade::Unset | NotMade::Unreadable => format!("{failure:?}"),
     };
-    assert_eq!(code.as_deref(), Some("22023"));
+    assert_eq!(code, "22023");
     assert_eq!(left, 0);
 }
