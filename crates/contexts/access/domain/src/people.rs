@@ -38,16 +38,17 @@ pub fn owners(people: &People) -> Vec<Email> {
         .collect()
 }
 
-/// Returns the role (of a person) that `people` gives each actor of `actors`, which holds the actor of each address that has one: the role of the first line of `people.toml` that lists the address, in any case. A person that the policy lists and that has no actor yet holds no role here, since no token is theirs.
+/// Returns the role (of a person) that `people` gives each actor of `actors`, which holds the actor of each address that has one: the role that `people.toml` gives the person at the address, in any case. A person that the policy lists and that has no actor yet holds no role here, since no token is theirs.
 #[must_use]
 pub fn roles(people: &People, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<ActorId, Role> {
-    let mut roles = BTreeMap::new();
-    for person in &people.person {
-        if let Some(actor) = actors.get(&Email::read(&person.email)) {
-            roles.entry(*actor).or_insert(person.role);
-        }
-    }
-    roles
+    people
+        .person
+        .iter()
+        .filter_map(|person| {
+            let actor = actors.get(&Email::read(&person.email))?;
+            Some((*actor, person.role))
+        })
+        .collect()
 }
 
 /// Returns the role (of a person) of `actor` among `roles`, as [`roles`] gives them: a guest's where the policy does not list them.

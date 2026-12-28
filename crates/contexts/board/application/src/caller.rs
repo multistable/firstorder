@@ -22,7 +22,7 @@ pub fn token_at(org: &str, shown: Option<&str>) -> Result<Token, Box<Refusal>> {
 ///
 /// # Errors
 ///
-/// `not_signed_in` where the store does not keep the token; `token_ended` where it has ended, by the database's clock; `no_organisation` where it is a token of another organisation than the store's; `busy` or `bug` where access's store failed.
+/// `not_signed_in` where the store does not keep the token, or its organisation was removed, whether the token is live or has ended; `token_ended` where any other has ended, by the database's clock; `no_organisation` where it is a token of another organisation than the store's; `busy` or `bug` where access's store failed.
 pub async fn bearer<A: access_application::Store>(
     access: &A,
     token: &Token,

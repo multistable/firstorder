@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the tokens: read by their hash and the database's clock, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept, and one unit after another.
+//! The clauses of the tokens: read by their hash and the database's clock, and not kept once their organisation was removed, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept, and one unit after another.
 
 use std::slice;
 
 use access_domain::TokenType;
 
 use crate::suite::Stores;
-use crate::suite::given::{actor, asked, at, case, email, far_ahead, kept, long_ago, sure, token};
+use crate::suite::given::{
+    ORGANISATION, OTHER, actor, asked, at, case, email, far_ahead, kept, long_ago, organisation,
+    sure, token,
+};
 use crate::{Found, Store};
 
 /// Returns how many seconds a laptop's token lasts.
@@ -47,6 +50,48 @@ pub async fn a_token_is_read_as_not_kept_ended_or_live_by_the_databases_clock<S:
         }
     );
     assert_eq!(none, Found::NotKept);
+}
+
+/// Returns what `store` finds of the tokens 1, 2 and 3, each read by its hash.
+async fn found<S: Store>(store: &S) -> [Found; 3] {
+    [
+        sure(store.token(&token(1).hash()).await, "token"),
+        sure(store.token(&token(2).hash()).await, "token"),
+        sure(store.token(&token(3).hash()).await, "token"),
+    ]
+}
+
+/// A token of an organisation that was removed is not kept, whether it was live or had ended, as one that no unit kept is not; and the removal of another organisation changes nothing.
+///
+/// Scenario: in `acme`, an owner's token 1 is kept in a unit of 1 January 2001, and the token 2 in one of 1 January 2999; the organisations `acme` and `beta` are kept; `beta` is marked removed, and the tokens 1, 2 and 3 of `acme` are read by their hashes; then `acme` is marked removed, and the three are read again.
+///
+/// Expected behavior:
+/// - with `beta` removed, the token 1 has ended, the token 2 is live, the owner's, and the token 3 is not kept;
+/// - with `acme` removed, none of the three is kept.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_removed_organisations_tokens_are_not_kept<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let (ours, other) = (organisation(ORGANISATION), organisation(OTHER));
+    let first = kept(stores, long_ago(), "grace@example.com", 1, 1).await;
+    let second = kept(stores, far_ahead(), "grace@example.com", 2, 2).await;
+    stores.members_in(&ours, &[actor(1)]).await;
+    stores.members_in(&other, &[]).await;
+
+    stores.removed(&other).await;
+    let standing = found(&store).await;
+    stores.removed(&ours).await;
+    let removed = found(&store).await;
+
+    assert!(first && second, "each token was kept");
+    let live = Found::Live {
+        actor: actor(1),
+        r#type: TokenType::Laptop,
+    };
+    assert_eq!(standing, [Found::Ended, live, Found::NotKept]);
+    assert_eq!(removed, [Found::NotKept; 3]);
 }
 
 /// A token is live, by a unit's time, until its type has lasted from when it was made, and only for its own actor's address.
