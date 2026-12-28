@@ -246,7 +246,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     assert_eq!(held, EVERYTHING);
 }
 
-/// A change that owes the tests of every member that owes a check of the test kind, and of every crate, runs `verify` whole, though it changes nothing of `style`, whose checks run no test, so that the list of known findings is judged; one that owes every member and not every crate does not.
+/// A change that owes the tests of every member that owes a check of the test kind, and of every crate, runs `verify` whole, though it changes nothing of `style`, whose checks run no test, so that an entry of the list of known findings that covers less than it says is found; one that owes every member and not every crate does not.
 ///
 /// Scenario: a pull request changes a file of `crates`, one of what `docs` publishes, one of `book`, and one of each crate of `lib`; another the same, with one crate of `lib` alone.
 ///
