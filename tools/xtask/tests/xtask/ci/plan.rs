@@ -28,14 +28,14 @@ fn planned(name: &str, file: &str, base: Option<&str>) -> String {
     planned_by(name, |tree| tree.write(file, "b\n"), base)
 }
 
-/// A pull request owes the tests of the members that it changes, and of those that read what it changes of what they publish; the tests of a member that holds crates are those of the crates that it reaches, and a path of no member owes no member's tests. A file named as Cargo's manifest, its lock, the policy or pnpm's lock owes the advisories too, wherever it stands.
+/// A pull request owes the tests of the members that it changes, and of those that read what it changes of what they publish; the tests of a member that holds crates are those of the crates that it reaches, and a path of no member owes no member's tests. A file named as Cargo's manifest, its lock, the policy, pnpm's lock or uv's owes the advisories too, wherever it stands.
 ///
-/// Scenario: a pull request changes a file of `docs`; one a file of what `docs` publishes; others a file of `crates` named as the manifest, the lock or the policy of the dependencies; others pnpm's lock in `.perch`, in `typescript/firstorder` and in `ui`, folders of no member here; one a file of `notes`; one a file of `style`, whose checks run no test; one a file of `docsx`, a folder that only begins as `docs` does; one a file at the root; one a file of the crate `k`; one a file of `lib` that no crate holds; one moves a file from `crates` to `docs`.
+/// Scenario: a pull request changes a file of `docs`; one a file of what `docs` publishes; others a file of `crates` named as the manifest, the lock or the policy of the dependencies; others pnpm's lock in `.perch`, in `typescript/firstorder` and in `ui`, and uv's in `python`, folders of no member here; one a file of `notes`; one a file of `style`, whose checks run no test; one a file of `docsx`, a folder that only begins as `docs` does; one a file at the root; one a file of the crate `k`; one a file of `lib` that no crate holds; one moves a file from `crates` to `docs`.
 ///
 /// Expected behavior:
 /// - the first owes the tests of `docs` alone, and the second those of `site` too, which reads `docs`, and not of `book`, which reads `site`;
 /// - each of `Cargo.toml`, `Cargo.lock` and `deny.toml` owes the advisories too, of `crates` alone;
-/// - each of pnpm's locks owes the advisories too, and no member's tests;
+/// - each of pnpm's locks, and uv's, owes the advisories too, and no member's tests;
 /// - `notes`, which owes no check, `style`, which owes no test, and `docsx` and the root's file, which are of no member, owe no member's tests: the checks that run no test alone, and so `members=` names none of them;
 /// - `k`'s file owes `lib` with the crate `k` alone, and `lib`'s other file owes no test, since `lib` holds crates and that file is of none;
 /// - the move owes both the place it left and the place it went to.
@@ -61,6 +61,7 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
         ("ci-perch", ".perch/pnpm-lock.yaml"),
         ("ci-typescript", "typescript/firstorder/pnpm-lock.yaml"),
         ("ci-ui", "ui/pnpm-lock.yaml"),
+        ("ci-uv", "python/uv.lock"),
     ] {
         assert_eq!(
             planned(name, file, None),
@@ -246,7 +247,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     assert_eq!(held, EVERYTHING);
 }
 
-/// A change that owes the tests of every member that owes a check of the test kind, and of every crate, runs `verify` whole, though it changes nothing of `style`, whose checks run no test, so that the list of known findings is judged; one that owes every member and not every crate does not.
+/// A change that owes the tests of every member that owes a check of the test kind, and of every crate, runs `verify` whole, though it changes nothing of `style`, whose checks run no test, so that an entry of the list of known findings that covers less than it says is found; one that owes every member and not every crate does not.
 ///
 /// Scenario: a pull request changes a file of `crates`, one of what `docs` publishes, one of `book`, and one of each crate of `lib`; another the same, with one crate of `lib` alone.
 ///
@@ -281,7 +282,7 @@ fn a_change_to_every_member_and_every_crate_runs_whole() {
 ///
 /// Expected behavior:
 /// - the first three owe everything, and the last two the rules of `main` too;
-/// - the others exit 2 and say why, the last naming the file.
+/// - the others exit 2 and say why, the last in one line that names the file and says to mend it.
 #[test]
 fn every_other_run_owes_everything() {
     let tree = repository("ci-events");
@@ -331,6 +332,6 @@ fn every_other_run_owes_everything() {
     let said = tree.xtask(&format!(
         "ci plan --event pull_request --between {head} {to}"
     ));
-    assert_eq!(said.exit, Some(2));
-    assert!(said.err.contains("`tools/xtask/door.toml`"), "{}", said.err);
+    let line = "tool `xtask` failed: `tools/xtask/door.toml`: No such file or directory (os error 2). — fix: Mend it.\n";
+    assert_eq!(said.whole(), (Some(2), String::new(), line.to_owned()));
 }

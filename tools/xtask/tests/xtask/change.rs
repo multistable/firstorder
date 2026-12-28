@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::tree::Tree;
+use crate::tree::{Tree, unread};
 
 mod endpoints;
 mod grown;
@@ -85,10 +85,7 @@ fn branch(name: &str, files: &[(&str, &str)]) -> Tree {
 
 /// Commits all that is there, with `message`.
 fn commit(tree: &Tree, message: &str) {
-    tree.write("target/message", message);
-    tree.run("git add --all -- :!target");
-    let said = tree.run("git commit --quiet --allow-empty --file target/message");
-    assert_eq!(said.exit, Some(0), "{}", said.err);
+    tree.commit(message);
 }
 
 /// A test that a change removes, skips its assertions or loosens is a finding until a commit says why, and one that only moves is none.
@@ -361,6 +358,23 @@ fn a_shape_changed_on_purpose_says_so() {
         [silent, other, bare, meant],
         [Some(1), Some(1), Some(1), Some(0)]
     );
+}
+
+/// A contract that a change adds and that cannot be read is a failure, and is never passed over as one that says nothing.
+///
+/// Scenario: a change adds a contract to a repository that publishes one, and the schemas are compared while nobody may open the new one.
+///
+/// Expected behavior:
+/// - the run exits 2, with no finding, and says in one line that the contract cannot be read.
+#[test]
+fn a_new_contract_that_cannot_be_read_is_a_failure() {
+    let tree = branch("new-unread", &[("contracts/a.json", SCHEMA)]);
+    let new = "contracts/b.json";
+    tree.write(new, SCHEMA);
+
+    let said = tree.closed(new, || tree.xtask("schemas"));
+
+    assert_eq!(said.whole(), unread(new));
 }
 
 /// A change that cannot be compared with where it started is judged by nothing.

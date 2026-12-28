@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use crate::checks::change::Change;
 use crate::finding::{Failure, Finding};
+use crate::tool::unreadable;
 
 /// The list's file, from the root.
 const FILE: &str = "known.toml";
@@ -54,7 +55,7 @@ pub(crate) fn settle(root: &Path, findings: &mut Vec<Finding>, run: Run) -> Resu
     let text = match std::fs::read_to_string(root.join(FILE)) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(unread(&error.to_string())),
+        Err(error) => return Err(unreadable(FILE, &error)),
     };
     let entries = read(&text)?;
     if entries.is_empty() {
@@ -110,17 +111,12 @@ pub(crate) fn settle(root: &Path, findings: &mut Vec<Finding>, run: Run) -> Resu
     Ok(())
 }
 
-/// Returns the entries that `text` lists.
+/// Returns the entries that `text` lists, or the failure of a list that is not of its form.
 fn read(text: &str) -> Result<Vec<Entry>, Failure> {
-    let known: Known = toml::from_str(text).map_err(|error| unread(&error.to_string()))?;
+    let known: Known = toml::from_str(text).map_err(|error| {
+        let what = format!("`{FILE}` is not of its form: {error}");
+        let fix = "correct the file, whose comments say its form";
+        Failure::new("xtask", &what, fix)
+    })?;
     Ok(known.known)
-}
-
-/// Returns the failure of a list that cannot be read.
-fn unread(why: &str) -> Failure {
-    Failure::new(
-        "xtask",
-        &format!("`{FILE}` cannot be read: {why}"),
-        "correct the file, whose comments say its form",
-    )
 }
