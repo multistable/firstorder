@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Law 21: what the program learns of an attempt moves it as the table of an attempt says, and two attempts of one turn never run at once, whatever the order of claims, lapses, returns, calls and stops.
 
+mod claims;
 mod pools;
 
 use std::collections::BTreeSet;
@@ -10,7 +11,7 @@ use firstorder_flow_domain::{
 };
 use proptest::prelude::*;
 use wire::access::Kind;
-use wire::flow::{Ending, Loss};
+use wire::flow::{Ending, Loss, ReturnedLoss};
 use wire::log::Event;
 
 use crate::fixtures::{ended, folded, lost, started, stopping};
@@ -31,7 +32,7 @@ fn columns((attempt, phase): (Attempt, Phase)) -> [Afterwards; 7] {
         attempt.started(),
         attempt.stopped(),
         attempt.lapsed(),
-        attempt.returned(Loss::Crashed),
+        attempt.returned(ReturnedLoss::Crashed),
         attempt.not_named(Listing::Unlisted, phase),
         attempt.not_named(Listing::Listed, phase),
     ]
@@ -44,7 +45,7 @@ fn columns((attempt, phase): (Attempt, Phase)) -> [Afterwards; 7] {
 /// Expected behavior:
 /// - an attempt still offered is claimed, started or withdrawn (of an offer), and nothing else changes it;
 /// - a claimed attempt is started, asked to leave by a stop or a lapse, gone as returned, handed out again where never listed, and gone, vanished, where listed;
-/// - a started attempt is moved as a claimed one is, but stays started when it is heard to run again;
+/// - a started attempt is moved as a claimed one is, but stays started when it is heard to run again, and is gone, vanished, where a call does not name it, whether or not one listed it;
 /// - a leaving attempt stays leaving, but for a return, which makes it gone as returned, and a call that does not name it, which makes it gone, lapsed, while its turn goes on, and ends its turn, stopped, while it is stopping.
 #[test]
 fn each_attempt_meets_what_the_program_learns_of_it_as_its_table_says() {
@@ -74,7 +75,7 @@ fn each_attempt_meets_what_the_program_learns_of_it_as_its_table_says() {
             is(Attempt::Leaving),
             is(Attempt::Leaving),
             Afterwards::Gone(Loss::Crashed),
-            Afterwards::HandedAgain,
+            Afterwards::Gone(Loss::Vanished),
             Afterwards::Gone(Loss::Vanished),
         ],
         [
@@ -119,7 +120,7 @@ enum Happens {
     /// The program stops the turn.
     Stops,
     /// The pod of the attempt that runs ends as `how` says, and its runner (of a pool) removes its Job and returns it.
-    Dies(Loss),
+    Dies(ReturnedLoss),
     /// The Job of the attempt that runs goes, with no word.
     Vanishes,
 }
@@ -133,10 +134,10 @@ fn happens() -> impl Strategy<Value = Happens> {
         Just(Happens::Lapses),
         Just(Happens::Stops),
         prop_oneof![
-            Just(Loss::NeverStarted),
-            Just(Loss::Crashed),
-            Just(Loss::Preempted),
-            Just(Loss::Unreachable),
+            Just(ReturnedLoss::NeverStarted),
+            Just(ReturnedLoss::Crashed),
+            Just(ReturnedLoss::Preempted),
+            Just(ReturnedLoss::Unreachable),
         ]
         .prop_map(Happens::Dies),
         Just(Happens::Vanishes),
