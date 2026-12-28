@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind and the time of their offer, a claim is kept with whether it was listed, two organisations' are apart, a call out of the unit's order is misused, and units that share the organisation's row wait for none but a unit that takes it alone.
+//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind and the time of their offer, a claim is kept with whether it was listed, two organisations' are apart, a call out of the unit's order is misused, and units that share the organisation's row, where it stands, wait for none but a unit that takes it alone.
 
 use flow_domain::{Attempt, ClaimedAttempt, KeptAttempt, Listing, Slots};
 use wire::access::{Kind, OrganisationId};
@@ -281,7 +281,7 @@ pub async fn a_call_of_the_claims_out_of_order_is_misused<S: Stores>(stores: &S)
     assert_eq!(cases, [Some("Misused"); 19], "{met:?}");
 }
 
-/// Units that share the organisation's row, made where there is none, wait for none of each other, and read the pause that stands; and one that takes it alone waits for them, and they for it.
+/// Where the organisation's row stands, as it does once the organisation has a pool, units that share it wait for none of each other, and read the pause that stands; where two units make it at once, the second waits for the first; and one that takes it alone waits for those that share it, and they for it.
 ///
 /// Scenario: a unit shares the row of an organisation that has none, and is kept. Two units share it at once, and a third asks for it alone; once the third waits, the two are kept, and the third keeps a pause; a fourth unit asks to share the row, and once it waits, the third is kept.
 ///

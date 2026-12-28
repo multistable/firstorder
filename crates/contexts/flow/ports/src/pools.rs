@@ -80,7 +80,7 @@ pub trait Pools: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Pause>), Failure>> + Send;
 
-    /// Keeps the organisation's pause as it stands until the unit ends, and returns it, beside every other unit that does the same: it locks the organisation's row, made where there is none, shared, so that [`Pools::lock_organisation`] of another unit waits, and another call of this one does not. None where the organisation is not paused.
+    /// Keeps the organisation's pause as it stands until the unit ends, and returns it, beside every other unit that does the same: it locks the organisation's row, made where there is none, shared, so that [`Pools::lock_organisation`] of another unit waits. Where the row stands, another call of this one does not wait; where two units make it at once, the second waits for the first. An organisation that has a pool has the row, since [`Pools::keep_pool`] makes it. None where the organisation is not paused.
     ///
     /// # Errors
     ///

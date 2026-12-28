@@ -64,7 +64,7 @@ async fn a_call_of_the_claims_out_of_order_is_misused() {
     empty.remove().await.unwrap();
 }
 
-/// Units that share the organisation's row wait for none of each other, and one that takes it alone waits for them, and they for it.
+/// Units that share the organisation's row, where it stands, wait for none of each other, and one that takes it alone waits for them, and they for it.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
 ///
