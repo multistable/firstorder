@@ -1,39 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `up` leaves in the credentials file of the user who runs it: a live token of its database, with its address, first in the file; when it keeps another, and when none; the port that it asks for again; and the files that it refuses. No line that it writes, on either stream, holds a token.
+//! What `up` leaves in the credentials file of the user who runs it: a live token of its database, with its address, first in the file; when it keeps another, and when none; and the port that it asks for again. No line that it writes, on either stream, holds a token.
 
 use std::fs;
 use std::net::{SocketAddr, TcpListener};
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
 
 use access_application::{Store as _, Token};
 use access_domain::Email;
 use access_ports::Found;
 use cli::LOG_VARIABLE;
 use pg::TestDatabase;
-use serde_json::{Value, json};
+use serde_json::json;
 use wire::board::ActorId;
 use wire::{Credentials, CredentialsFile, policy};
 
-use super::refused::refused;
-use super::{Folder, SCHEMA, brought_up, empty};
+use super::{Folder, brought_up, empty};
 use crate::calls::{kept_token, made_up, settings_of};
-use crate::running::ended;
-use crate::schema::admitted;
 use crate::serve::{LOCAL, VARIABLE, local, signalled, started};
-use crate::unreached::NOWHERE;
 
 /// The statement that fails unless the database keeps one token.
 pub(super) const ONE_TOKEN: &str = "DO $$ BEGIN
     IF (SELECT count(*) FROM tokens) <> 1 THEN
         RAISE EXCEPTION 'the database keeps another number of tokens than one';
-    END IF;
-END $$";
-
-/// The statement that fails unless the database keeps no token.
-const NO_TOKEN: &str = "DO $$ BEGIN
-    IF EXISTS (SELECT FROM tokens) THEN
-        RAISE EXCEPTION 'the database keeps a token';
     END IF;
 END $$";
 
@@ -43,7 +31,7 @@ fn held(folder: &Folder) -> CredentialsFile {
 }
 
 /// Writes `text` as the credentials file of `folder`'s user, with the permissions of `mode`.
-fn written(folder: &Folder, text: &str, mode: u32) {
+pub(super) fn written(folder: &Folder, text: &str, mode: u32) {
     let file = folder.credentials();
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(&file, text).unwrap();
@@ -287,92 +275,4 @@ async fn a_file_that_is_gone_is_given_another_token() {
         "the token is another"
     );
     assert_eq!(kept, [true, true]);
-}
-
-/// A credentials file that `up` cannot use is refused before the database is opened, by what is wrong with it, and nothing that it holds is said.
-///
-/// Scenario: `up` is run on a database that no server answers: with no `HOME`; with a file that its group may read; with a file that holds a marked word and is no credentials file; and with a folder in the file's place.
-///
-/// Expected behavior:
-/// - each is refused `usage`, exit 2, with one next step: to set `HOME`, to let the owner alone read and write the file, and, for the last two, to move it away;
-/// - the details of the last three give the file's path;
-/// - no answer holds the token or the marked word.
-#[test]
-fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
-    let folder = Folder::repository("unusable");
-    let file = folder.credentials();
-    let shown = file.display().to_string();
-    let run = |home: bool| {
-        let mut command = folder.up("ada");
-        command.env(VARIABLE, NOWHERE);
-        if !home {
-            command.env_remove("HOME");
-        }
-        ended(&mut command)
-    };
-    let token = made_up(LOCAL);
-
-    let homeless = run(false);
-    let credentials = format!("url = \"http://127.0.0.1:1\"\ntoken = \"{token}\"\n");
-    written(&folder, &credentials, 0o640);
-    let open = run(true);
-    written(&folder, "url = \"Tapirwords\n", 0o600);
-    let other = run(true);
-    fs::remove_file(&file).unwrap();
-    fs::create_dir(&file).unwrap();
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
-    let unread = run(true);
-
-    let at = json!({ "path": shown });
-    let chmod = format!("Let its owner alone read and write it, as `chmod 600 {shown}`.");
-    for ((exit, answer), details, fix) in [
-        (homeless, Value::Null, "Set `HOME` to your own folder."),
-        (open, at.clone(), &chmod),
-        (other, at.clone(), "Move it away, and run `up` again."),
-        (unread, at, "Move it away, and run `up` again."),
-    ] {
-        assert!(admitted(SCHEMA, &answer), "{answer}");
-        assert_eq!((exit, &answer["error"]["code"]), (Some(2), &json!("usage")));
-        assert_eq!(answer["error"]["details"], details, "{answer}");
-        assert_eq!(answer["fix"], fix);
-        let said = answer.to_string();
-        assert!(!said.contains(&token) && !said.contains("Tapirwords"));
-    }
-}
-
-/// A credentials file that cannot be written is refused, stays as it was, and no token is kept.
-///
-/// Scenario: `ada`'s credentials file holds a made-up server's credentials, and a folder stands where the next file is written before it takes the file's name; she runs `up` on an empty database.
-///
-/// Expected behavior:
-/// - it is refused `usage`, exit 2, with the file's path, and a fix that says to make its folder one that she may write in;
-/// - the file is as it was, and the answer holds nothing of its token;
-/// - the database keeps no token.
-#[tokio::test]
-async fn a_file_that_cannot_be_written_is_refused_and_no_token_is_kept() {
-    let test = empty().await;
-    let folder = Folder::repository("unwritten");
-    let token = made_up("acme");
-    let before = format!("url = \"http://127.0.0.1:1\"\ntoken = \"{token}\"\n");
-    written(&folder, &before, 0o600);
-    let file = folder.credentials();
-    fs::create_dir(Path::new(&file).with_extension("toml.part")).unwrap();
-
-    let (exit, answer) = refused(&test, &folder, "ada");
-    let left = fs::read_to_string(&file).unwrap();
-    let none = test.kept(NO_TOKEN).await;
-    test.remove().await.unwrap();
-
-    assert_eq!((exit, &answer["error"]["code"]), (Some(2), &json!("usage")));
-    assert_eq!(
-        answer["error"]["details"],
-        json!({ "path": file.display().to_string() })
-    );
-    assert_eq!(
-        answer["fix"],
-        "Make its folder one that this user may read and write in, and run `up` again."
-    );
-    assert!(!answer.to_string().contains("fo_laptop_"));
-    assert!(left == before, "the file is as it was");
-    assert_eq!(none, Ok(()));
 }
