@@ -27,7 +27,7 @@ import { heightFor, HEIGHTS_FILE, measured, moved } from "./src/draw/heights.ts"
 import { BOARD_WIDTH } from "./src/draw/html.ts";
 import { boards, CANVAS, textOf } from "./src/files.ts";
 import { finding } from "./src/findings.ts";
-import { inspect, type Inspected, PATTERNS } from "./src/render/inspect.ts";
+import { inspect, type Inspected, MEND, mendOf, PATTERNS } from "./src/render/inspect.ts";
 import { copies, missed, PLANTED_BOARD } from "./src/render/planted.ts";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -39,15 +39,6 @@ const BROWSER = "target/tools/bin/chrome-headless-shell";
 const SLICE = 1600;
 /** How many of a board's faults are said; `findings.json` holds them all. */
 const SAID = 12;
-
-/** What mends a board's fault, a plant that is not found, and a stale height. */
-const MEND = {
-  board:
-    "mend the board's source in `ui/tools/src/draw/`, or the kit, and run `pnpm --dir ui run draw`",
-  plant: "mend the check in `ui/tools/src/render/inspect.ts`, or the plant",
-  height:
-    "run `pnpm --dir ui run render`, then `pnpm --dir ui run draw`, and commit what they write",
-} as const;
 
 /** Says a line of what the program did. */
 function say(line: string): void {
@@ -173,7 +164,7 @@ async function main(words: readonly string[]): Promise<number> {
         faults[file] = found;
       }
       wrong.push(
-        ...found.slice(0, SAID).map((says) => finding(path, "render", says, MEND.board)),
+        ...found.slice(0, SAID).map((says) => finding(path, "render", says, mendOf(says))),
         ...(found.length > SAID
           ? [finding(path, "render", `… ${found.length - SAID} more`, MEND.board)]
           : []),

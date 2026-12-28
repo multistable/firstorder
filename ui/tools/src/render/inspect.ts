@@ -41,6 +41,23 @@ export const PATTERNS: Patterns = {
   names: NAME.source,
 };
 
+/** What mends a board's fault, a plant that is not found, and a height that is not the one measured. */
+export const MEND = {
+  board:
+    "mend the board's source in `ui/tools/src/draw/`, or the kit, and run `pnpm --dir ui run draw`",
+  plant: "mend the check in `ui/tools/src/render/inspect.ts`, or the plant",
+  height:
+    "run `pnpm --dir ui run render`, then `pnpm --dir ui run draw`, and commit what they write",
+} as const;
+
+/**
+ * Returns what mends a finding of a board, by its opening words: a board that is cut off at the foot
+ * is only drawn at a height that it has outgrown, and nothing is wrong in its source.
+ */
+export function mendOf(says: string): string {
+  return says.startsWith("cut off at the foot") ? MEND.height : MEND.board;
+}
+
 /**
  * Runs in the page: finds what is wrong with the board, and measures it; `patterns` are the kit's
  * `FIGURE`, `KEY` and `NAME`.

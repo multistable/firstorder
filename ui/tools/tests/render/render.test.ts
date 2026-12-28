@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // This product's own, beside kinegraph's tests (ORIGIN.md). The render as a program, in a small
 // repository with no browser: what it takes, and what it says where the browser is not installed;
-// and how a measured height is held against the file's. What it finds of a board only a browser
-// shows, and the command itself proves that by its plants.
+// how a measured height is held against the file's; and what mends a finding. What it finds of a
+// board only a browser shows, and the command itself proves that by its plants.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { beforeAll, expect, test } from "vitest";
 
 import { heightFor, moved } from "../../src/draw/heights.ts";
+import { mendOf } from "../../src/render/inspect.ts";
 import { FIRST_START, holding, run, taking } from "../helpers/repository.ts";
 
 /** The program, by its path from `ui/tools/`. */
@@ -84,6 +85,33 @@ test("a stale height is said with both numbers", () => {
     "b.dc.html: the file says 1500 px, and the browser 1510 px",
     "c.dc.html: the file says no height, and the browser 1520 px",
     "d.dc.html: the file says 1500 px, and the browser no height",
+  ]);
+});
+
+/**
+ * A board that only grew is mended by its height, and any other fault in its source.
+ *
+ * Scenario: the mend is asked of a board that is cut off at the foot, of a part cut off at its own
+ * foot, whose words are nearly the same, and of a part past the board's right edge.
+ *
+ * Expected behavior:
+ * - the first is told to run `render`, then `draw`;
+ * - each of the others is told to mend the board's source, or the kit, and to run `draw`.
+ */
+test("a board that only grew is told to run the render and the drawing program", () => {
+  const source =
+    "mend the board's source in `ui/tools/src/draw/`, or the kit, and run `pnpm --dir ui run draw`";
+
+  const mends = [
+    "cut off at the foot: the board needs 1510 px and is drawn 1500 px high",
+    'cut off at its foot by 9 px: div "a part"',
+    'past the right edge by 9 px: div "a part"',
+  ].map((says) => mendOf(says));
+
+  expect(mends).toEqual([
+    "run `pnpm --dir ui run render`, then `pnpm --dir ui run draw`, and commit what they write",
+    source,
+    source,
   ]);
 });
 
