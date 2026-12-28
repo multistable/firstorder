@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; a command's key waits for its own organisation's units alone, and an organisation's lines for its own head alone; the lock that waits for no other unit finds its own organisation's card alone; and, in `reads`, what a unit reads of its own organisation alone.
+//! The clauses of organisations kept apart: a store keeps and reads its own organisation's log, head, policies with their objects, boards, cards, links and keys alone, in units bound to it alone; one card's id and one command's key may name something in each of two organisations; a command's key waits for its own organisation's units alone, and an organisation's lines for its own head alone; the lock that waits for no other unit finds its own organisation's card alone; in `reads`, what a unit reads of its own organisation alone; and, in `policies`, the lock under which it keeps its policy.
 
+mod policies;
 mod reads;
 
 use std::num::{NonZeroU16, NonZeroU32};
 use std::slice;
+use std::str::FromStr;
 
 use wire::board::{BoardId, CommandKey, Target};
+use wire::object::Id;
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -15,8 +18,9 @@ use crate::suite::given::{
 };
 use crate::suite::receipts::{actor, kept, key, sent, under};
 use crate::suite::waits::answered;
-use crate::{Failure, Fed, NOT_ITS_ORGANISATIONS, Read, Replay, Store, Wanted};
+use crate::{Failure, Fed, KeptObject, NOT_ITS_ORGANISATIONS, Read, Replay, Store, Wanted};
 
+pub use policies::an_organisations_policy_and_objects_wait_for_its_own_lock_alone;
 pub use reads::each_organisations_policy_facts_and_revisions_are_its_own;
 
 /// One card's id lives in two organisations, each with its own head, its own numbers of lines, cards and policies, and its own links.
@@ -212,7 +216,7 @@ pub async fn a_commands_key_waits_for_its_own_organisations_units_alone<S: Store
 
 /// A unit of another organisation's store, or of a database bound to none, is `Misused` by the store, at every call that takes a unit, and writes nothing.
 ///
-/// Scenario: on one database, the store's organisation and `beta` each keep a policy of the board `main`. For each call of the store that takes a unit, two units are handed to `beta`'s store: one that the store's own began and brought, through its own calls, to the step at which the call takes a unit (its card locked before `lines`; its time read before `facts`; its board and its card locked and its time read before `append`; its key locked and its time read before `keep_receipt`), so that the one thing wrong with it is whose it is; and one begun on the database bound to no organisation, which no store brings to a step, so that `lines`, `facts`, `append` and `keep_receipt` could refuse it for its order as well. Then each follows its log.
+/// Scenario: on one database, the store's organisation and `beta` each keep a policy of the board `main`. For each call of the store that takes a unit, two units are handed to `beta`'s store: one that the store's own began and brought, through its own calls, to the step at which the call takes a unit (its card locked before `lines`; its time read before `facts`; its board and its card locked and its time read before `append`; its key locked and its time read before `keep_receipt`; its policy locked before `keep_policy` and `keep_object`), so that the one thing wrong with it is whose it is; and one begun on the database bound to no organisation, which no store brings to a step, so that `lines`, `facts`, `append`, `keep_receipt`, `keep_policy` and `keep_object` could refuse it for its order as well. Then each follows its log.
 ///
 /// Expected behavior:
 /// - every call, with either unit, is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
@@ -228,6 +232,8 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
     kept_policy(&theirs, &policy(&["main"])).await;
     let [(command, receipt), _] = sent();
     let same = key("other");
+    let settings = sure(Id::from_str("settings"), "an object's id");
+    let object = KeptObject::UNWRITTEN;
     let made = created(card(1), &main, 1);
     let nothing = Wanted {
         capped: None,
@@ -237,7 +243,7 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
 
     let mut refused = Vec::new();
     for bound in [true, false] {
-        for call in 0_u8..12 {
+        for call in 0_u8..15 {
             let unit = if bound {
                 brought(&ours, call, &main, &same).await
             } else {
@@ -258,6 +264,15 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
                     .err(),
                 9 => theirs.keep_policy(unit, &policy(&["main"])).await.err(),
                 10 => theirs.lock_if_free(unit, card(1)).await.err(),
+                11 => theirs.lock_policy(unit).await.err(),
+                12 => theirs
+                    .policy_and_object(unit, "settings", &settings)
+                    .await
+                    .err(),
+                13 => theirs
+                    .keep_object(unit, "settings", &settings, &object)
+                    .await
+                    .err(),
                 _ => theirs.policy(unit).await.err(),
             };
             refused.push(failure);
@@ -266,13 +281,16 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
     let logs = (logged(&ours).await, logged(&theirs).await);
 
     let not_its = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(refused, vec![not_its; 24]);
+    assert_eq!(refused, vec![not_its; 30]);
     assert_eq!(logs, ((Vec::new(), None), (Vec::new(), None)));
 }
 
-/// Returns a unit that `store` began and brought, through its own calls, to the step at which [`a_unit_of_another_organisation_is_misused`]'s call numbered `call` takes a unit: the card 1 locked for `lines` (4); the time read for `facts` (6); `board` and the card 1 locked and the time read for `append` (7); the actor 9's `key` locked and the time read for `keep_receipt` (8); and none taken for any other.
+/// Returns a unit that `store` began and brought, through its own calls, to the step at which [`a_unit_of_another_organisation_is_misused`]'s call numbered `call` takes a unit: the card 1 locked for `lines` (4); the time read for `facts` (6); `board` and the card 1 locked and the time read for `append` (7); the actor 9's `key` locked and the time read for `keep_receipt` (8); the policy locked for `keep_policy` (9) and `keep_object` (13); and none taken for any other.
 async fn brought<S: Store>(store: &S, call: u8, board: &BoardId, key: &CommandKey) -> S::Unit {
     let mut unit = sure(store.begin().await, "begin");
+    if matches!(call, 9 | 13) {
+        unit = sure(store.lock_policy(unit).await, "lock_policy");
+    }
     if call == 7 {
         unit = sure(store.lock_board(unit, board).await, "lock_board").0;
     }

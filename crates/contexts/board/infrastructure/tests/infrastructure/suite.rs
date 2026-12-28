@@ -173,19 +173,6 @@ async fn a_boards_next_number_moves_by_the_cards_that_a_unit_creates() {
     empty.remove().await.unwrap();
 }
 
-/// Policies are numbered from 1 with no gap, `policy` gives the last, a board is kept once, and of two units that keep a policy at once the later meets `Raced`.
-///
-/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
-///
-/// Expected behavior:
-/// - each outcome that the clause's doc lists.
-#[tokio::test]
-async fn policies_are_numbered_from_one_and_a_board_is_kept_once() {
-    let empty = Empty::create().await.unwrap();
-    suite::policies_are_numbered_from_one_and_a_board_is_kept_once(&empty).await;
-    empty.remove().await.unwrap();
-}
-
 /// A `seq`, a revision or a board's next number that a unit would take past its bound is `Corrupt`, and the unit writes nothing.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.

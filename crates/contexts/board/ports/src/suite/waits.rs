@@ -7,7 +7,7 @@ use crate::suite::Stores;
 use crate::suite::given::{
     board, card, created, kept_policy, note, policy, revision, sure, written,
 };
-use crate::{Failure, Store};
+use crate::{Busy, Failure, Store};
 
 pub(super) use if_free::answered;
 pub use if_free::{
@@ -130,5 +130,5 @@ pub async fn a_wait_for_a_lock_past_its_time_is_busy<S: Stores>(stores: &S) {
     let busy = store.lock(waiting, card(1)).await.err();
 
     drop(holding);
-    assert_eq!(busy, Some(Failure::Busy));
+    assert_eq!(busy, Some(Failure::Busy(Busy::NotGiven)));
 }

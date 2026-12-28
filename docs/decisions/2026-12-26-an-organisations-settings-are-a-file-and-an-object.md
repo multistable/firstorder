@@ -15,7 +15,7 @@ The settings leave `people.toml` for a file of their own, `settings.toml`, and a
 - There are four, each of which may be left out: `name`, `working_days`, `zone` and `unseen_ask_after_hours`. The program's own value of each is a value of its type, in one place, and `default_policy` holds no `settings.toml`: values written there would read as the organisation's.
 - The hours' meaning changes: they are those after which an ask that nobody was shown passes to its card's engineer. The key says so by its name.
 - The two tables have no reader at the old place. A `people.toml` that holds one is refused.
-- The `spec` is read from the policy kept last. No object is kept beside the policy yet, so the settings are at generation 1 and no manager is given.
+- The `spec` is read from the policy kept last. Their generation and their manager are what the store keeps of them beside that policy, as law 59 of the board's page says.
 - The etag is worked out at each read, from the object's collection, id, generation, manager and spec, and kept nowhere, so that it never says another state than the one kept.
 - The endpoint declares the permission `settings.read`. It is not asked yet, as no endpoint's is: whoever shows a live token of the organisation reads four values, none of them a secret.
 - This changes what the record `2026-12-20-a-wait-on-a-person-is-a-fact-and-no-timer.md` says stays in `people.toml`: `unseen_after_hours` and the table `[working]`. The rest of that record stands: no ladder reminds a person, and an ask that passes on is one that nobody was shown, and not one that a person leaves unanswered.

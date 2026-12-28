@@ -18,7 +18,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use board_application::Failure;
+use board_application::{Busy, Failure};
 use cli::Serving;
 use landing_application::Landing;
 use landing_infrastructure::GitHub;
@@ -328,12 +328,38 @@ fn a_failure_of_the_database_reads_as_its_case() {
     let opened = [pg::Failure::Busy, pg::Failure::Lost]
         .map(|failure| unopened(&failure, &address, "serve").refusal.code());
     let stored = doings.map(|doing| {
-        [Failure::Busy, Failure::Lost]
+        [Failure::Busy(Busy::NotGiven), Failure::Lost]
             .map(|failure| unstored(failure, &address, doing, "serve").refusal.code())
     });
 
     assert_eq!(opened, [Code::Away, Code::Away]);
     assert_eq!(stored, [[Code::Busy, Code::Away], [Code::Busy, Code::Away]]);
+}
+
+/// A policy's number that another writer kept first is `busy`, and is said as what happened: no wait and no lock, which a reader would look for in vain.
+///
+/// Scenario: the board's store fails the policy's keeping since another writer kept a policy of its number first.
+///
+/// Expected behavior:
+/// - the refusal is `busy`, and says that nothing was kept, since another writer kept a policy first under the number that this one was to take;
+/// - its fix says to run `serve` again, which then reads that policy.
+#[test]
+fn a_policys_number_that_another_writer_kept_first_is_busy_and_said_so() {
+    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
+    let taken = Failure::Busy(Busy::NumberTaken);
+
+    let refused = unstored(taken, &address, "The policy's keeping", "serve");
+
+    let (code, message, fix, _) = parts(&refused);
+    assert_eq!(code, Code::Busy);
+    assert_eq!(
+        message,
+        "The policy's keeping on the database at `db.example/served` kept nothing: another writer kept a policy first, under the number that this one was to take."
+    );
+    assert_eq!(
+        fix,
+        "Run `serve` again: it then reads the policy that the other writer kept."
+    );
 }
 
 /// A server told to listen on port 0 says, and answers, the port that the system chose, not the one that it was given.

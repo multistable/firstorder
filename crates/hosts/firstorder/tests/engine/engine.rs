@@ -83,6 +83,7 @@ impl Both {
     async fn keep(&self, files: &BTreeMap<String, String>) -> PolicyNumber {
         let board = BoardStore::new(self.bound());
         let unit = board.begin().await.unwrap();
+        let unit = board.lock_policy(unit).await.unwrap();
         let (unit, number) = board.keep_policy(unit, files).await.unwrap();
         board.finish(unit).await.unwrap();
         number
