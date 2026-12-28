@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine is designed to offer an attempt and to stop one; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, how often a lock reads them at most, and what it answers where two locks wait for each other.
 
+use std::time::Duration;
+
+use firstorder_flow_infrastructure::migrate;
 use flow_domain::{Attempt, KeptAttempt};
 use flow_ports::suite::{self, Stores, at, card};
 use flow_ports::{Attempts, Cell, Failure, Store};
-use pg::{Failure as Postgres, TestDatabase, Transaction};
+use pg::{Failure as Postgres, TestDatabase, Timeouts, Transaction};
 use wire::board::CardId;
 use wire::flow::WorkOrder;
 
@@ -316,7 +319,15 @@ async fn a_lock_whose_attempts_change_at_each_read_is_busy_after_the_third() {
 /// - the other is `Busy`, whichever of the two Postgres ends.
 #[tokio::test]
 async fn of_two_locks_of_a_cards_attempts_that_wait_for_each_other_one_is_busy() {
-    let empty = Empty::create().await.unwrap();
+    let empty = Empty::unshaped(Timeouts {
+        lock: Duration::from_mins(1),
+        idle: TestDatabase::TIMEOUTS.idle,
+    })
+    .await
+    .unwrap();
+    migrate(empty.database(), TestDatabase::ROLES)
+        .await
+        .unwrap();
     let mut setting = empty.superuser().begin().await.unwrap();
     sqlx::raw_sql(
         "DO $$ BEGIN
@@ -333,7 +344,7 @@ async fn of_two_locks_of_a_cards_attempts_that_wait_for_each_other_one_is_busy()
     }
     making.finish().await.unwrap();
     let attempts = empty.attempts();
-    let (first, second) = (patient(&empty).await, patient(&empty).await);
+    let (first, second) = (empty.begin(at(0, 0)).await, empty.begin(at(0, 0)).await);
     let (mut one, _) = holding(&empty, card(1), 1).await;
     let (two, _) = holding(&empty, card(1), 2).await;
 
@@ -357,16 +368,6 @@ async fn of_two_locks_of_a_cards_attempts_that_wait_for_each_other_one_is_busy()
 
     answered.sort_by_key(Result::is_err);
     assert_eq!(answered, [Ok(vec![(1, 2), (2, 1)]), Err(Failure::Busy)]);
-}
-
-/// Begins a unit of the store's that waits for a lock for longer than the tests' runner gives a test.
-async fn patient(empty: &Empty) -> Transaction {
-    let mut unit = empty.begin(at(0, 0)).await;
-    sqlx::query("SET LOCAL lock_timeout = '60s'")
-        .execute(unit.connection())
-        .await
-        .unwrap();
-    unit
 }
 
 /// Returns once `count` sessions of the database wait for a lock that another holds, as the server's own table of locks says: so a session whose lock was let go is counted no more, though it has not run since. It asks 400 times at most, with a pause of 5 ms between two.
