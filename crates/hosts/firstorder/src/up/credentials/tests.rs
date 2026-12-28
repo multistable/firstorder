@@ -254,13 +254,10 @@ async fn asked(name: &str, ends: Ends) -> Asked {
 
 /// Returns whether `found` is a live token of the type `laptop`.
 fn live(found: Found) -> bool {
-    matches!(
-        found,
-        Found::Live {
-            actor: _,
-            r#type: TokenType::Laptop
-        }
-    )
+    match found {
+        Found::Live { actor: _, r#type } => r#type == TokenType::Laptop,
+        Found::Ended | Found::NotKept => false,
+    }
 }
 
 /// A token whose keeping failed stays in the credentials file, first, whether it was kept or not: the next `up` finds it kept, or keeps another.
