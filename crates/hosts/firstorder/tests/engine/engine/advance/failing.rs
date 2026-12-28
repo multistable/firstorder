@@ -3,13 +3,13 @@
 
 use board_ports::Store as _;
 use flow_application::{Failing, Failure, LeaseNumber, Store as _, keep_failure};
-use flow_processes::{Beat, Rotation, beat};
+use flow_processes::{Rotation, beat};
 use landing_application::testing::Scripted;
 use wire::Time;
 use wire::board::CardId;
 
 use super::left_investigation;
-use crate::engine::{Both, at, card};
+use crate::engine::{Both, at, card, each};
 
 impl Both {
     /// Keeps, for the lease numbered `lease`, in a unit at `seconds`, that the step of `card` failed.
@@ -60,16 +60,8 @@ async fn fifty_cards_that_always_fail_hold_back_no_other_past_the_second_beat() 
     for seconds in [10, 11] {
         let engine = both.engine(seconds, &Scripted::default());
         let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
-        let worked = match beaten.unwrap() {
-            Beat::Held {
-                lease: _,
-                worked,
-                unrenewed: _,
-            } => worked,
-            Beat::StandsBy => panic!("the engine stood by"),
-        };
-        let [(_, did)] = <[_; 1]>::try_from(worked).unwrap();
-        beats.push(did.unwrap().advanced);
+        let [(_, worked)] = <[_; 1]>::try_from(each(beaten)).unwrap();
+        beats.push(worked.advanced);
     }
     both.remove().await;
 

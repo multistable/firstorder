@@ -154,12 +154,12 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
 }
 
-/// The fleet's row missing is `Corrupt`, for a claim, a renewal and a fence alike.
+/// The fleet's row missing is `Corrupt`, for a claim, a renewal, a give-back and a fence alike.
 ///
-/// Scenario: the fleet's row is deleted by hand; the cell's side at 0 s claims the lease and renews the lease 1; a unit at 0 s is fenced for it.
+/// Scenario: the fleet's row is deleted by hand; the cell's side at 0 s claims the lease, renews the lease 1 and gives it back; a unit at 0 s is fenced for it.
 ///
 /// Expected behavior:
-/// - each of the three is `Corrupt`, saying that the fleet's row is missing.
+/// - each of the four is `Corrupt`, saying that the fleet's row is missing.
 #[tokio::test]
 async fn the_fleets_row_missing_is_corrupt() {
     let empty = Empty::create().await.unwrap();
@@ -167,12 +167,15 @@ async fn the_fleets_row_missing_is_corrupt() {
 
     let cell = empty.cell(at(0, 0));
     let (claim, renew) = (cell.claim().await.err(), cell.renew(lease(1)).await.err());
+    let give_back = cell.give_back(lease(1)).await.err();
     let unit = empty.begin(at(0, 0)).await;
     let fence = empty.store().fence(unit, lease(1)).await.err();
     empty.remove().await.unwrap();
 
     let missing = Some(Failure::Corrupt("The fleet's row is missing.".to_owned()));
-    assert_eq!((&claim, &renew, &fence), (&missing, &missing, &missing));
+    for each in [claim, renew, give_back, fence] {
+        assert_eq!(each, missing);
+    }
 }
 
 /// A value that does not read as its type is `Corrupt`: a place that is no line's number, a lease's number below 1, and a due time, or since when a card has failed, past what a time holds.

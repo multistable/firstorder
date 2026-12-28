@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's loop: a beat each tick that it is handed, until it is stopped, and what a person reads of it.
+//! The engine's loop: a beat each tick that it is handed, until it is stopped, then its lease given back, and what a person reads of it.
 
 use std::future::Future;
 use std::pin::pin;
@@ -52,9 +52,11 @@ pub enum Told {
         /// Why the reading failed.
         failed: Failed,
     },
+    /// The engine's lease was not given back as the loop ended, for the failure given: told once, the last that the loop tells. The loop does not try again, and another engine claims a lease once this one runs out.
+    NotGivenBack(Failure),
 }
 
-/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. A stop ends the loop after the beat in flight, and before the next. The engine gives no lease back: another engine claims one once it runs out.
+/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. A stop ends the loop after the beat in flight, and before the next. Then, as its last act, the engine gives back the lease that its last beat left it, so that another engine claims one at once; one that has none, as where it stands by, gives none back. A give-back that fails is told, and not tried again: another engine then claims a lease once this one runs out.
 pub async fn run<E: Engine>(
     engine: &E,
     ticks: &mut impl Ticks,
@@ -94,9 +96,14 @@ pub async fn run<E: Engine>(
         }
         tokio::select! {
             biased;
-            () = &mut stop => return,
+            () = &mut stop => break,
             () = ticks.tick() => {}
         }
+    }
+    if let Some(number) = mine
+        && let Err(failure) = engine.give_back(number).await
+    {
+        tell(Told::NotGivenBack(failure));
     }
 }
 
