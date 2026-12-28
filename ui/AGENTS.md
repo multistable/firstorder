@@ -8,7 +8,7 @@ The design system, its kit and its tools.
 - **The workspace has one lock, and takes no release younger than 14 days,** so that a bad release is most often withdrawn before it is taken. Held by the check `install`, which takes the lock as it is, and by `minimumReleaseAge` in `ui/pnpm-workspace.yaml`.
 - **The tools' exports need not state their types,** since nothing reads their declarations: `ui/tools/tsconfig.json` leaves out the client's `isolatedDeclarations`. The planted faults of TypeScript stand beside the tools' code, but that one. Held by `tools/xtask/tests/xtask/planted.rs`.
 - **A test ends within 4 seconds,** as in the other languages. Held by the setting `--testTimeout` in `ui/tools/package.json`.
-- **A generated file and the canvas are written by their programs, never by hand.** Held by the tests "the committed generated files are what their sources write" and "the committed canvas is what its sources draw".
+- **A generated file and the canvas are written by their programs, never by hand, but for the sheet that the boards link,** copied there by hand, then signed off. Held by the checks `gen` and `draw`, and by the tests "the committed generated files are what their sources write", "the committed canvas is what its sources draw" and "the generated sheet is the signed-off one, byte for byte".
 - **What a board of a canvas draws, and what a design rule says, changes only where the change is signed off.** The boards, the sheet that they link, `kit.css` and `additions.css` are laid out by no tool. Held by review, and by the root `.prettierignore`.
 - **Change this file in the change that adds a package to the workspace, or a word to its language.** Held by review.
 
@@ -25,7 +25,7 @@ The design system, its kit and its tools.
 
 Owns:
 
-- **workspace (of pnpm)**: `ui/`, whose packages pnpm installs together from one lock. The TypeScript client is no package of it, and has a lock of its own. Another sense than Cargo's workspace, whose crates `crates/AGENTS.md` states.
+- **workspace (of pnpm)**: `ui/`, whose packages pnpm installs together from one lock. The TypeScript client is no package of it. Another sense than Cargo's workspace, whose crates `crates/AGENTS.md` states.
 - **package (of the workspace)**: `design-system`, `tools` or `packages/kit`, a folder with a `package.json` of its own that pnpm installs from the workspace's lock, and npm never publishes. Another sense than the TypeScript client's package, which `typescript/AGENTS.md` states.
 - **lock (of the workspace)**: `ui/pnpm-lock.yaml`, which its packages share, and which names everything that they install from the registry, each at one version and by the hash of its bytes. Another sense than a package's lock, which the TypeScript client has.
 - **lock (of a managed object)**: the mark and the manager's name that an object carries which a manager manages, such as a repository's settings (`k-lock`): its edits are off, and say where it is changed. Another sense than the workspace's lock.
@@ -40,18 +40,19 @@ Owns:
 - **sheet (over the page)**: the part that holds what stands over a page (`k-sheet`): what a search found, which hangs from its field at a desk and fills a phone, and, on a phone, a plan's pane.
 - **face**: a typeface of `fonts/`, beside its open licence.
 - **canvas**: the drawings of the design system, or of a screen, before any code of it is written; a folder under `canvases/`, with the copy of the sheet that they link.
-- **board (of a canvas)**: one drawing of a canvas. Never the board that a project's work flows on, which the context `board` keeps.
+- **board (of a canvas)**: one drawing of a canvas. Never the board that work flows on, which the context `board` keeps.
 - **post-it**: a note on a board of a canvas, which says a choice, or names the additions that the board draws.
-- **state (of the kit)**: one of the conditions that the kit draws a thing in, each with its look. Which state a value of the TypeScript client takes is a screen's to say. Never the state of a piece or of a check, which are the board's, nor of a pull or of a status, which are landing's.
+- **state (of the kit)**: one of the conditions that the kit draws a thing in, each with its look. Which state a value of the TypeScript client takes is a screen's to say. Never board's state of a piece or of a check, nor landing's of a pull or of a status.
 - **look (of a state)**: how the kit draws a state: the shape of its mark, its tone and its word.
 - **shape (of a mark)**: one of the forms that a mark takes, each unlike every other in form or fill, so that a state reads without colour. Never a published shape, which is the wire's.
 - **tone**: the colour that the kit draws a state in, one of the five that its classes `k-tone-` give.
 - **mark (of a state)**: a state's shape in its tone, in a box of 16 by 16. Assistive technology does not read it, since the state's word stands beside it. Another sense than landing's mark, a status that the program sets on a commit.
-- **Needs you**: what waits on the reader. This word and those after it are said at a screen, and no page of the specification states them yet.
+- **Needs you**: what waits on the reader. This word and those after it are said at a screen, and no page of the specification states them yet, but for _way in_.
 - **Outside any plan**: the pieces of no plan.
 - **Board, Table**: the two sides of a project's control of two.
 - **Delivered**: the view of what closed, a line for each close and each revert: landed, answered, dropped, reverted. "What closed" is the part's name in the design system alone.
 - **reverts … its landing of …, by …**: what a revert's line says of the landing that it undid.
+- **trace (of a piece)**: its one timeline of events, over every session and turn. Another sense than a request's, which `crates/AGENTS.md` states.
 - **Live, Back to live**: a trace kept at its end, and the press that goes back to it.
 - **calls, files changed so far**: what stands under an agent's note, and what stands at the head of a trace.
 - **reached, not yet reached**: said of a comment and its agent.
@@ -63,12 +64,12 @@ Owns:
 - **out of reach, Offline**: what was read before and cannot be read now, and the word that a page says of it.
 - **Reading**: a page that is not read yet.
 - **managed by**: who manages what a lock holds.
-- **way in**: how a piece came in.
+- **way in**: how a piece came in: board's **channel**.
 - **broken**: a place of the organisation's set-up that is broken; disabled, suspended and repair are said of the places themselves.
 
-Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check.
+Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check; from [`board.md`](../docs/spec/board.md): channel, state (of a piece).
 
-Translates at: a screen, where the pages' card is a piece, and their board, the place, a project (DS-WORDS-001).
+Translates at: a screen, where the pages' card is a piece, their board, the place, a project, and their project, an aim inside that place, a plan (DS-WORDS-001). Board's page owns the three words in other senses: a part of a card's work, a card whose work other cards do, and that card's brief.
 
 Never says: lane; ledger; board, alone, for a board of a canvas. These hold for what is written for the repository; the design system's own files, its tools' among them, keep the words that they were signed off with.
 

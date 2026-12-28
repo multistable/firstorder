@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Nothing said of what the sessions' namespace holds at once.
+# Helm says: at '/sessions': missing property 'quota'
+sessions:
+  quota: null

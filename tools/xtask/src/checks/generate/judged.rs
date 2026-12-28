@@ -8,11 +8,8 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::finding::Failure;
-use crate::registry::judged::{FOLDER, Scope, names};
+use crate::registry::judged::{FLOOR, FOLDER, Scope, names};
 use crate::registry::{self, Entry};
-
-/// The probability, in percent, over which perch reports a break. It is the one floor of every judged rule: a rule that reports what is right is worded again, and its floor stays.
-const FLOOR: u8 = 70;
 
 /// The comment that opens each file: its licence, and what writes it.
 const HEAD: &str = "# SPDX-License-Identifier: Apache-2.0\n# Written by `cargo xtask gen` from `tools/xtask/rules.toml`, and never by hand.\n";

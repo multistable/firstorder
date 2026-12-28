@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create` and `org list` do, and each other's here. Its group (of commands) is read from its words.
+//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create`, `org list` and `up` do, and each other's here. Its group (of commands) is read from its words.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead};
@@ -10,11 +10,12 @@ use wire::{Effect, Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program, misread, search};
 use crate::org::{create::ORG_CREATE, list::ORG_LIST, migrate::MIGRATE};
+use crate::serving::up::UP;
 use crate::shell::quoted;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, doctor, policy, read, serve};
 
-/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only `serve` says before it answers; the sayer answers whether the line went out.
+/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that serves says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
     &Program<'_>,
     &Given<'_>,
@@ -175,6 +176,7 @@ pub const COMMANDS: &[Command] = &[
     ORG_LIST,
     POLICY_CHECK,
     SERVE,
+    UP,
     card::create::CARD_CREATE,
     card::show::CARD_SHOW,
     card::moves::CARD_MOVE,
@@ -338,7 +340,7 @@ pub const SERVE: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::required("--policy"),
+            Flag::valued("--policy").required(),
             Flag::valued("--listen"),
             Flag::valued("--first-token"),
             Flag::valued("--database").withheld(),

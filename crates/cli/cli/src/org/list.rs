@@ -4,10 +4,11 @@
 use wire::access::{OrganisationId, Organisations};
 use wire::{Effect, Envelope, Level};
 
-use super::operate::{ID, answered};
+use super::operate::ID;
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
-use crate::words::{Flag, Form, Given, Places, Unread};
+use crate::database::answered;
+use crate::words::{Flag, Form, Given, Places};
 
 /// The organisations that a database keeps.
 pub const ORG_LIST: Command = Command {
@@ -22,7 +23,7 @@ pub const ORG_LIST: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::valued("--after").read_by(ID.reads),
+            Flag::written("--after", ID),
             Flag::valued("--database").withheld(),
         ],
         either: None,
@@ -34,17 +35,13 @@ pub const ORG_LIST: Command = Command {
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Organisations> {
     let after = given.value("--after").map(str::parse::<OrganisationId>);
     let Ok(after) = after.transpose() else {
-        let unread = Unread::NotWritten {
-            what: "--after",
-            written: ID.as_written,
-        };
-        return misread(&ORG_LIST, &unread);
+        return misread(&ORG_LIST, &ID.unread("--after"));
     };
     answered(
         &ORG_LIST,
-        program,
+        program.database,
         given,
-        |operate, database| operate.list(database, after.as_ref()),
+        |database| program.operate.list(database, after.as_ref()),
         |listed| {
             let more = |last: &OrganisationId| {
                 ORG_LIST.again(&given.clone().with("--after", last.as_str()))

@@ -26,7 +26,7 @@ pub(crate) const CARD_REOPEN: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag::required("--reason").withheld(),
+            Flag::valued("--reason").withheld().required(),
             EXPECTED,
             Flag::valued("--key"),
         ],

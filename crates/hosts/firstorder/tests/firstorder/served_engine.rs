@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The engine that `serve` runs beside its endpoints: the migrations that it runs over, what it says while another program's holds the lease, how its failures are told, that it works in every organisation, and the platform's actor that it asks for in each.
 
+use std::io::ErrorKind;
+use std::net::{SocketAddr, TcpListener};
 use std::str::FromStr;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -20,12 +22,12 @@ use crate::logged::{engine, logged, untimed};
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::serve::{
-    LOCAL, LOOPBACK, VARIABLE, asked, fresh, halted, local, on, serve, stands_by, started, stopped,
-    stopped_with_errors,
+    LOCAL, LOOPBACK, VARIABLE, asked, fresh, heard_out, local, on, serve, signalled, stands_by,
+    started, stopped, stopped_with_errors,
 };
 use crate::shaped::shaped;
 
-/// How long the test waits before it looks again whether the first program's engine holds the lease.
+/// How long the test waits before it looks again whether the first program's engine holds the lease, or whether a program's server has ended.
 const PAUSE: Duration = Duration::from_millis(10);
 
 /// A time long past, in microseconds since the Unix epoch: the start of 2026.
@@ -94,13 +96,13 @@ async fn of_two_programs_on_one_database_the_second_stands_by() {
     assert_ne!(platform, mine);
 }
 
-/// A program that is sent a request to end as soon as it listens, while another program's engine holds the lease, still says that its engine stands by, before its answer.
+/// A program that is sent a request to end as soon as it listens, while another program's engine holds the lease, still says that its engine stands by, before its answer, though its first beat finds that only once its server has ended.
 ///
-/// Scenario: a program serves a made-up policy on an empty test database; once its engine holds the first lease, a second program serves the same policy on the same database, and is sent a request to end as soon as it says where it listens; then the first is.
+/// Scenario: a program serves a made-up policy on an empty test database; once its engine holds the first lease, a unit of the test's own is fenced for that lease, and so holds the fleet's row, which every beat waits for; a second program then serves the same policy on the same database, and is sent a request to end as soon as it says where it listens; once nothing listens there any more, the test finishes its unit, so that the second program's beat goes on; then the first program is sent a request to end.
 ///
 /// Expected behavior:
 /// - the second program says once, between where it listens and its answer, that its engine stands by: its first beat is not skipped, and what that beat told is said though the server had ended;
-/// - both exit 0 with their answer and nothing on standard error.
+/// - both exit 0 with their answer and nothing on standard error, so that the second's beat waited for the row within the program's own wait for a lock, 5 s.
 #[tokio::test]
 async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
     let test = fresh().await;
@@ -110,16 +112,24 @@ async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
     test.hand_to(&mut command, VARIABLE);
     let (first, _) = started(&mut command);
     held(&test).await;
+    let board = PostgresStore::new(local(&test));
+    let flow = flow_infrastructure::PostgresStore::new(local(&test));
+    let unit = board.begin().await.unwrap();
+    let unit = flow.fence(unit, LeaseNumber::FIRST).await.unwrap();
     let mut command = serve(&words.each_ref().map(String::as_str));
     test.hand_to(&mut command, VARIABLE);
-    let (second, _) = started(&mut command);
+    let (second, second_at) = started(&mut command);
 
-    let (second_exit, second_answer, said, errors) = halted(second, "TERM");
+    signalled(&second, "TERM");
+    freed(second_at);
+    board.finish(unit).await.unwrap();
+    let (second_exit, second_answer, said, errors) = heard_out(second);
     let (first_exit, first_answer) = stopped(first, "TERM");
     test.remove().await.unwrap();
 
-    assert_eq!(said, [json!({"said": "standing_by"})]);
+    // The errors come first: a beat that waited past its limit for the row says so there, and says no stand-by.
     assert_eq!(errors, Vec::<String>::new());
+    assert_eq!(said, [json!({"said": "standing_by"})]);
     assert_eq!(second_exit, Some(0), "{second_answer}");
     assert_eq!(first_exit, Some(0), "{first_answer}");
 }
@@ -197,7 +207,7 @@ async fn held(test: &TestDatabase) {
         let unit = board.begin().await.unwrap();
         match flow.fence(unit, LeaseNumber::FIRST).await {
             Ok(unit) => {
-                drop(unit);
+                board.finish(unit).await.unwrap();
                 return;
             }
             Err(Failure::Superseded) => {}
@@ -207,6 +217,22 @@ async fn held(test: &TestDatabase) {
             start.elapsed() < WAIT,
             "the first program's engine holds the lease in time"
         );
+        let _ = pace.recv_timeout(PAUSE);
+    }
+}
+
+/// Waits, within [`WAIT`], until nothing listens at `address`, where a program that was sent a request to end said that it listens: until its server has ended, since the test made no connection that the server would wait for. Each look listens there itself, for a moment, which is refused while the program does, and it connects to nothing, so that no look keeps the server from its end. It fails the test where the program still listens after that.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the server's end is waited for within one `WAIT` from the start, as every other wait on a program is bounded by `WAIT`"
+)]
+fn freed(address: SocketAddr) {
+    let start = Instant::now();
+    // A channel that nobody sends on paces the looks.
+    let (_tell, pace) = mpsc::channel::<()>();
+    while let Err(error) = TcpListener::bind(address) {
+        assert_eq!(error.kind(), ErrorKind::AddrInUse, "{error}");
+        assert!(start.elapsed() < WAIT, "the server ends in time");
         let _ = pace.recv_timeout(PAUSE);
     }
 }

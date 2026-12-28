@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A name that YAML reads as a boolean.
+# Helm says: at '/sessions/namespace': got boolean, want string
+sessions:
+  namespace: on

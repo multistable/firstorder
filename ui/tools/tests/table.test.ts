@@ -2,17 +2,14 @@
 // Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // The table of design tokens: what the Design System artifact takes whole, and the disagreements
 // between its fields that the schema cannot see.
-import { readFileSync } from "node:fs";
-
 import { expect, test } from "vitest";
 
+import { TABLE_FILE } from "../src/files.ts";
 import { type DesignToken, read, resolve } from "../src/table.ts";
+import { committed } from "./helpers/repository.ts";
 import { faults, family, palette, small, styled, tableOf, TYPE, typed } from "./helpers/small.ts";
 
-const COMMITTED = readFileSync(
-  new URL("../../design-system/foundations/tokens.json", import.meta.url),
-  "utf8",
-);
+const COMMITTED = committed(TABLE_FILE);
 
 /** Returns the colours of a table that is taken, and throws where it is refused. */
 function colours(source: string): readonly DesignToken[] {

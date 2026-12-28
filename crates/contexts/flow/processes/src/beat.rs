@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! One beat of the engine's loop: hold the lease, read which organisations have work, and in each of them in turn, within its portion of the beat, follow the log and advance each card that is due, read first where its pulls are due a read and the forge is not resting.
+//! One beat of the engine's loop: hold the lease, read which organisations have work, and in each of them in turn, within its portion of the beat, follow the log and advance each card that is due, read first where its pulls are due a read and the forge is not resting; a beat that runs long renews its lease on the way.
 
 use std::future::poll_fn;
 use std::num::NonZeroU16;
@@ -15,6 +15,7 @@ use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
+use crate::holding::{Holding, Unrenewed};
 use crate::portion::{Portion, Rotation};
 
 /// The most lines (of the log) that a beat follows, in every organisation together. The rest wait for the next beat, as the follow says that it left more.
@@ -23,7 +24,7 @@ pub const LINES_A_BEAT: NonZeroU16 = NonZeroU16::new(500).unwrap();
 /// The most cards that a beat advances, in every organisation together, one step each, the earliest due first in each organisation, which bounds the work of one beat; the rest wait for the next beat. A beat that runs late keeps nothing once its lease is another's, but the platform's actor of an organisation where access kept none, which is then the same for every engine: each other unit in which it writes for an organisation is fenced for the lease.
 pub const CARDS_A_BEAT: NonZeroU16 = NonZeroU16::new(50).unwrap();
 
-/// The most cards whose pulls a beat reads, in every organisation together, each in one asking of the forge, which bounds how long the forge holds up one beat; a card due a read past its organisation's portion of them is advanced as it stands, and is due again at once, for the next beat. A beat of slow readings may outlast the lease, since each asking waits for the forge up to its own bound; once the lease is another's, it keeps no more than [`CARDS_A_BEAT`] says of a beat that runs late.
+/// The most cards whose pulls a beat reads, in every organisation together, each in one asking of the forge, which bounds how long the forge holds up one beat; a card due a read past its organisation's portion of them is advanced as it stands, and is due again at once, for the next beat. A beat of slow readings may outlast the lease that it began with, since each asking waits for the forge up to its own bound, and so renews it between two cards; once the lease is another's, it keeps no more than [`CARDS_A_BEAT`] says of a beat that runs late.
 pub const READS_A_BEAT: NonZeroU16 = NonZeroU16::new(10).unwrap();
 
 /// How long, in seconds, the engine asks the forge nothing after an asking that the forge itself failed, where the forge named no time when it takes questions again: the rest, which bounds how often a forge that is away is asked, once a minute at most.
@@ -46,21 +47,23 @@ pub fn rest_until(failed: Failed, at: Time) -> Time {
 pub enum Beat {
     /// Another engine's lease stands: this engine stands by, and did nothing more.
     StandsBy,
-    /// The engine holds `lease`, and worked in each organisation that had a portion of the beat, in turn, as `worked` says.
+    /// The engine held `lease`, and worked in each organisation that had a portion of the beat, in turn, as `worked` says.
     Held {
-        /// The lease that the engine holds, renewed or claimed by the beat.
+        /// The lease that the beat held, renewed or claimed by it, as its last renewal left it: the engine's still, but where `unrenewed` says that it is gone, or the last of `worked` that it is another's.
         lease: Lease,
         /// Each organisation whose portion began, in order, with what the engine did there, or the failure that ended its portion: the engine's parts there were not given, or the follow or the read of its cards due failed. A follow, an advance or the keeping of a failure that finds the lease superseded ends the beat, so that no organisation follows it.
         worked: Vec<(OrganisationId, Result<Worked, Failure>)>,
+        /// Why the engine could not renew its lease in the beat, where it could not, which ended the beat: no card and no organisation was taken up after it.
+        unrenewed: Option<Unrenewed>,
     },
 }
 
-/// What the engine did in one organisation within its portion of a beat: it followed the log, as `followed` says, and advanced each card that was due, in order, as `advanced` says. A follow that found the lease superseded advances nothing.
+/// What the engine did in one organisation within its portion of a beat: it followed the log, as `followed` says, and advanced each card that was due, in order, as `advanced` says. A follow that found the lease superseded advances nothing, and a beat that could not renew its lease advances none of the cards that it had not come to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Worked {
     /// What the follow did.
     pub followed: Following,
-    /// Each card that the engine advanced, with what its advance answered, or its look where that failed.
+    /// Each card that the engine advanced, with what its advance answered, or its look where that failed; and each that it passed over with no look and no advance, since an advance before it found the head of the organisation's log busy.
     pub advanced: Vec<(CardId, Result<Advanced, NotAdvanced>)>,
     /// The card whose reading the forge itself failed, and why, which began the forge's rest: at most one a beat, whatever its organisation, since the beat asks nothing more until the rest ends.
     pub rested: Option<(CardId, Failed)>,
@@ -75,7 +78,7 @@ pub struct NotAdvanced {
     pub kept: Result<Failing, Failure>,
 }
 
-/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations taking their portions in the order of `rotation`: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it follows the log, then advances each card due, one step each. Before each advance it looks at the card, and reads the pulls that are due a read, unless the forge rests by the look's time; a reading that the forge itself failed keeps in `rest` when the rest ends, as [`rest_until`] says, for every organisation, since they share one forge. A failed look or advance, or a step that panics, does not stop the others: it is kept in a unit of its own, so that the card is tried again later the longer it has failed, and never holds the others back for good. A failure that ends one organisation's portion does not stop the other organisations'. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] cards' readings.
+/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations taking their portions in the order of `rotation`: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it follows the log, then advances each card due, one step each. Before each advance it looks at the card, and reads the pulls that are due a read, unless the forge rests by the look's time; a reading that the forge itself failed keeps in `rest` when the rest ends, as [`rest_until`] says, for every organisation, since they share one forge. A failed look or advance, or a step that panics, does not stop the others: it is kept in a unit of its own, so that the card is tried again later the longer it has failed, and never holds the others back for good. An advance that finds the head of the organisation's log busy is such a failure, and the rest of that organisation's cards are passed over in the beat, since each would wait for the same head in turn. A failure that ends one organisation's portion does not stop the other organisations'. Before each portion and before each card, the beat renews its lease where [`RENEW_SECONDS`](flow_application::RENEW_SECONDS) have gone since it last asked for it, by the runtime's clock; where it cannot, it ends there, answers why, and takes up nothing more, and `mine` keeps the lease where the renewal failed, and none where the lease no longer stood. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] cards' readings.
 ///
 /// # Errors
 ///
@@ -86,23 +89,33 @@ pub async fn beat<E: Engine>(
     rest: &mut Option<Time>,
     rotation: &mut Rotation,
 ) -> Result<Beat, Failure> {
-    let held = engine.hold(*mine).await?;
-    *mine = held.map(|lease| lease.number);
-    let Some(lease) = held else {
+    let held = Holding::of(engine, *mine).await?;
+    *mine = held.as_ref().map(|holding| holding.lease.number);
+    let Some(mut holding) = held else {
         return Ok(Beat::StandsBy);
     };
     let working = engine.organisations_with_work().await?;
     let mut worked = Vec::new();
     for (organisation, portion) in rotation.divide(&working) {
+        if !holding.stands(engine).await {
+            break;
+        }
         rotation.takes(&organisation, portion);
-        let did = work(engine, &organisation, lease.number, portion, rest).await;
+        let did = work(engine, &organisation, &mut holding, portion, rest).await;
         let superseded = did.as_ref().is_ok_and(Worked::superseded);
         worked.push((organisation, did));
         if superseded {
             break;
         }
     }
-    Ok(Beat::Held { lease, worked })
+    if holding.unrenewed == Some(Unrenewed::Gone) {
+        *mine = None;
+    }
+    Ok(Beat::Held {
+        lease: holding.lease,
+        worked,
+        unrenewed: holding.unrenewed,
+    })
 }
 
 impl Worked {
@@ -117,7 +130,7 @@ impl Worked {
     }
 }
 
-/// Works in `organisation` for the lease numbered `lease`, within `portion`: follows its log, then looks at each of its cards due, reads its pulls where they are due a read and the forge does not rest until `rest`, and advances it; a look or an advance that fails, or a step that panics, is kept before the next card is looked at.
+/// Works in `organisation` for the lease that `holding` holds, within `portion`: follows its log, then looks at each of its cards due, reads its pulls where they are due a read and the forge does not rest until `rest`, and advances it; a look or an advance that fails, or a step that panics, is kept before the next card is looked at. After an advance that found the head of the organisation's log busy, the cards left are passed over, none looked at. A lease that `holding` could not renew leaves the cards that were not come to.
 ///
 /// # Errors
 ///
@@ -125,10 +138,12 @@ impl Worked {
 async fn work<E: Engine>(
     engine: &E,
     organisation: &OrganisationId,
-    lease: LeaseNumber,
+    holding: &mut Holding,
     portion: Portion,
     rest: &mut Option<Time>,
 ) -> Result<Worked, Failure> {
+    // A renewal keeps the lease's number.
+    let lease = holding.lease.number;
     let within = engine.in_organisation(organisation).await?;
     let followed = within.follow(lease, portion.lines).await?;
     let mut worked = Worked {
@@ -141,7 +156,11 @@ async fn work<E: Engine>(
         Following::Followed { lines: _, more: _ } => within.due(portion.cards).await?,
     };
     let mut reads = portion.reads;
-    for card in due {
+    let mut due = due.into_iter();
+    while let Some(card) = due.next() {
+        if !holding.stands(engine).await {
+            break;
+        }
         let step = step(&within, lease, card, rest, &mut reads, &mut worked.rested);
         let answer = match caught(step).await {
             Ok(advanced) => Ok(advanced),
@@ -150,9 +169,16 @@ async fn work<E: Engine>(
                 kept: within.keep_failure(lease, card).await,
             }),
         };
+        let failed = answer.as_ref().err().map(|why| &why.failure);
+        let head_busy = failed == Some(&Failure::HeadBusy);
         worked.advanced.push((card, answer));
         if worked.superseded() {
             break;
+        }
+        if head_busy {
+            // Each would wait for the same head, for as long, and hold up the organisations after this one.
+            let left = due.by_ref().map(|card| (card, Ok(Advanced::PassedOver)));
+            worked.advanced.extend(left);
         }
     }
     Ok(worked)
@@ -168,7 +194,7 @@ async fn caught(
 ) -> Result<Advanced, Failure> {
     let mut step = pin!(step);
     poll_fn(|context| {
-        // A step that panicked is never polled again, and is dropped before the loop goes on, so that its unit keeps nothing where the database was not yet asked to keep it; where it was, it is unknown whether the unit was kept. What it borrowed of the loop is plain values, each whole at every moment.
+        // A step that panicked is never polled again, and is dropped before the loop goes on, so that its unit keeps nothing where the database was not yet asked to keep it; where it was, it is unknown whether the unit was kept. It borrowed plain values of the loop, each whole at every moment, and the engine's use cases in the organisation, through which it reaches the stores and the forge: they are lent to be read alone, and what a unit held goes with the unit.
         let polled = catch_unwind(AssertUnwindSafe(|| step.as_mut().poll(context)));
         polled.unwrap_or(Poll::Ready(Err(Failure::Panicked)))
     })

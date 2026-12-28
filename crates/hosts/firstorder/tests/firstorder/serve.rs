@@ -11,11 +11,11 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
-use pg::{Bound, TestDatabase, Timeouts};
+use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 
 use crate::logged::lost;
@@ -27,8 +27,8 @@ use crate::unreached::NOWHERE;
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
 
-/// The schema of a line that `serve` says before its answer, as the repository holds it.
-const SAYINGS: &str = include_str!("../../../../../contracts/serve-sayings.json");
+/// The schema of a line that `serve` or `up` says before its answer, as the repository holds it.
+pub(crate) const SAYINGS: &str = include_str!("../../../../../contracts/serve-sayings.json");
 
 /// The address that a test tells the program to listen on: a port of the loopback that the system chooses, which the program says.
 pub(crate) const LOOPBACK: &str = "127.0.0.1:0";
@@ -38,13 +38,7 @@ pub(crate) use cli::DATABASE_VARIABLE as VARIABLE;
 
 /// Makes an empty test database of its own.
 pub(crate) async fn fresh() -> TestDatabase {
-    let wait = Duration::from_secs(1);
-    TestDatabase::create(Timeouts {
-        lock: wait,
-        idle: wait,
-    })
-    .await
-    .unwrap()
+    TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap()
 }
 
 /// The id of the organisation that `serve` makes as it starts, as access names it.
@@ -162,11 +156,21 @@ pub(crate) fn halted(
     running: Running,
     signal: &str,
 ) -> (Option<i32>, Value, Vec<Value>, Vec<String>) {
+    signalled(&running, signal);
+    heard_out(running)
+}
+
+/// Sends `signal` to the program that `running` runs, by its id, and waits for nothing that the program does of it.
+pub(crate) fn signalled(running: &Running, signal: &str) {
     let sent = Command::new("kill")
         .args([format!("-{signal}"), running.id().to_string()])
         .status()
         .unwrap();
     assert!(sent.success());
+}
+
+/// Waits for the program that `running` runs to end, and returns what [`halted`] does of it.
+pub(crate) fn heard_out(running: Running) -> (Option<i32>, Value, Vec<Value>, Vec<String>) {
     let read = running.heard();
     let output = running.output();
     let printed = String::from_utf8_lossy(&output.stdout);

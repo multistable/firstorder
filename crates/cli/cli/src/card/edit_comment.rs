@@ -8,7 +8,7 @@ use wire::{Effect, Envelope, Level};
 use crate::answers::{Answer, Program, misread};
 use crate::card::{EXPECTED, Made, Sending, comment_of, naming_a_comment};
 use crate::commands::Command;
-use crate::words::{Flag, Form, Given, Need, Place, Places, Unread};
+use crate::words::{Flag, Form, Given, Place, Places, Unread};
 
 /// A comment on a card written again, on the server. Its first words written back do not put it back whole: each writing raises the comment's revision.
 pub(crate) const CARD_EDIT_COMMENT: Command = Command {
@@ -25,11 +25,8 @@ pub(crate) const CARD_EDIT_COMMENT: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag {
-                need: Need::Required,
-                ..naming_a_comment("--comment")
-            },
-            Flag::required("--body").withheld(),
+            naming_a_comment("--comment").required(),
+            Flag::valued("--body").withheld().required(),
             EXPECTED,
             Flag::valued("--key"),
         ],

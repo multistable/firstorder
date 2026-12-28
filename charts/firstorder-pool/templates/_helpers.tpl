@@ -74,6 +74,16 @@ the cluster issues to its service account, or the pool token. */ -}}
 /etc/firstorder/identity/{{ ternary "identity-token" "pool-token" (hasKey .Values.identity "workload") }}
 {{- end -}}
 
+{{- /* The sessions' namespace. The render fails where it is the release's own, in which the pool's
+runner is, with the Secret that may prove the pool: the runner's rights, and what a Job may mount,
+would then be in one namespace with them. */ -}}
+{{- define "firstorder-pool.sessions.namespace" -}}
+{{- if eq .Values.sessions.namespace .Release.Namespace -}}
+{{- fail "`sessions.namespace` is the release's own namespace, in which the pool's runner is: name another, which the chart makes" -}}
+{{- end -}}
+{{- .Values.sessions.namespace -}}
+{{- end -}}
+
 {{- /* The port of the control plane's address: 443, where the address names none. */ -}}
 {{- define "firstorder-pool.control-plane.port" -}}
 {{- regexFind ":[0-9]+$" .Values.controlPlane | trimPrefix ":" | default "443" -}}
@@ -93,4 +103,20 @@ least, since a selector of none selects every namespace, or every pod. */ -}}
       {{- range $label, $value := .pods }}
       {{ $label | quote }}: {{ $value | quote }}
       {{- end }}
+{{- end -}}
+
+{{- /* Ranges of addresses, from a list of them: each a range, but the ranges inside it that `except`
+names. */ -}}
+{{- define "firstorder-pool.network.ranges" -}}
+{{- range $at, $range := . }}
+{{- if $at }}{{ "\n" }}{{ end -}}
+- ipBlock:
+    cidr: {{ .cidr | quote }}
+    {{- with .except }}
+    except:
+      {{- range . }}
+      - {{ . | quote }}
+      {{- end }}
+    {{- end }}
+{{- end }}
 {{- end -}}

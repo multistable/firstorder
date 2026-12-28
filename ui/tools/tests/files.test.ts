@@ -10,19 +10,22 @@ import { fileURLToPath } from "node:url";
 import { format, resolveConfig } from "prettier";
 import { expect, test } from "vitest";
 
+import { SHEET } from "../src/boards.ts";
 import {
   boards,
+  CANVAS,
   DESIGN,
   drawnWith,
   generate,
   GENERATED,
   leaves,
   repository,
+  TABLE_FILE as TABLE,
   textOf,
 } from "../src/files.ts";
 import { idFaults, leafFaults } from "../src/leaves.ts";
 import { read as readTable } from "../src/table.ts";
-import { holding, ROOT, rooted, TABLE } from "./helpers/repository.ts";
+import { holding, ROOT, rooted } from "./helpers/repository.ts";
 
 const outcome = await generate(ROOT);
 const written = outcome.kind === "written" ? outcome.files : [];
@@ -55,14 +58,15 @@ test("the committed generated files are what their sources write", () => {
 /**
  * The canvas's stylesheet, written from the code, is the one that the system canvas was signed off with.
  *
- * Scenario: the generated `firstorder.css` is compared with the copy of the canvas `additions`.
+ * Scenario: the generated `firstorder.css` is compared with the one that the canvas `additions`
+ * links, which no program writes.
  *
  * Expected behavior:
  * - they are equal, byte for byte.
  */
 test("the generated sheet is the signed-off one, byte for byte", () => {
   const sheet = written.find(({ path }) => path === GENERATED.sheet)?.text;
-  const signedOff = textOf(ROOT, `${DESIGN}/canvases/additions/ds/firstorder/firstorder.css`);
+  const signedOff = textOf(ROOT, `${CANVAS}/${SHEET}`);
 
   expect(sheet === signedOff).toBe(true);
 });

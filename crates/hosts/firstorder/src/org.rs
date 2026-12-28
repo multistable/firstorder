@@ -118,7 +118,7 @@ impl Operate for Operator {
 /// # Errors
 ///
 /// `busy` where a lock or a connection was not given in time; `away` where the database is not reached, or went as the unit was being kept, which leaves it unknown whether the organisation was made, and the same command again says; `bug` where randomness is not given, or a store fails otherwise.
-async fn made(
+pub(crate) async fn made(
     database: &Database,
     asked: &Asked,
     address: &Address,
@@ -149,7 +149,8 @@ async fn made(
     .map_err(|failure| match failure {
         Failure::Board(failure) => unstored(failure, address, doing, command),
         Failure::Flow(failure) => unflowed(failure, address, doing, command),
-        Failure::NoSuchCard(_)
+        Failure::HeadBusy
+        | Failure::NoSuchCard(_)
         | Failure::Refused(_)
         | Failure::NoActor
         | Failure::Panicked => Refused::bug(&format!(
@@ -160,16 +161,16 @@ async fn made(
 }
 
 /// What is said of an organisation whose id the database keeps already.
-const KEPT: &str = "is there already";
+pub(crate) const KEPT: &str = "is there already";
 
 /// What is said of an organisation that was removed.
-const REMOVED: &str = "was removed, and its id is never given again";
+pub(crate) const REMOVED: &str = "was removed, and its id is never given again";
 
 /// What is said of an organisation that is not there, whose id holds a policy that a run of `serve` kept.
-const HOLDS_A_POLICY: &str = "is not made: its id already holds a policy";
+pub(crate) const HOLDS_A_POLICY: &str = "is not made: its id already holds a policy";
 
 /// The refusal `already_exists` of the id `id`, which the database at `address` holds already, for an organisation or for a policy alone, saying `why` of its organisation, with `fix`.
-fn taken(id: &OrganisationId, why: &str, fix: &str, address: &Address) -> Box<Refused> {
+pub(crate) fn taken(id: &OrganisationId, why: &str, fix: &str, address: &Address) -> Box<Refused> {
     Refused::new(
         Code::AlreadyExists,
         &format!("The organisation `{id}` {why}."),

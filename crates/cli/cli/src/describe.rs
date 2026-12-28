@@ -8,7 +8,7 @@ use wire::{
 
 use crate::answers::{PROGRAM, group_of, holds, nearest};
 use crate::commands::{COMMANDS, Command, DESCRIBE};
-use crate::words::{Given, Need, Place, Places, Takes, Unread, Values};
+use crate::words::{Given, Place, Places, Takes, Unread, Values};
 
 /// Answers `describe`: the program of `version`, described, with `command` whole where one is asked about, and then the listing of its group of `list`, where it has one, to run next. It is the one answer of `describe` with a command's words and of `--help` after them, so that the two are the same line.
 pub(crate) fn answer(
@@ -72,7 +72,7 @@ fn whole(command: &Command) -> CommandWhole {
         CommandFlag {
             name: flag.name.to_owned(),
             takes_value,
-            required: flag.need == Need::Required,
+            required: flag.is_required(),
             valid,
             written,
         }

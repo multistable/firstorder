@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 
 use serde_json::Value;
 
@@ -27,8 +27,8 @@ const SCANNER: &str = "betterleaks";
 /// The scanner's settings, from the root.
 const SETTINGS: &str = "tools/xtask/betterleaks.toml";
 
-/// The letters of a token.
-const LETTERS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+/// The letters of a token: each digit and each letter but `L` and `l`, so that no token is passed over by chance. The filter that the pinned scanner's own settings run over the findings of every rule, `(?i)^true|false|null$`, passes over a token that holds `false` or ends in `null`, in any case. The pattern is the scanner's own: read it again where its pin moves.
+const LETTERS: &[u8; 60] = b"0123456789ABCDEFGHIJKMNOPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 /// What stands first in each copy.
 const FIRST: &[u8] = b"What follows is the file.\n";
@@ -175,7 +175,8 @@ fn judged(
     let mut seen = [false; FORMS.len()];
     // What stands in a file and in its copy is one secret.
     let mut secrets = BTreeMap::new();
-    for one in said? {
+    let (report, ended) = said?;
+    for one in report {
         let named = one.get("File").and_then(Value::as_str).unwrap_or_default();
         let copied = named.strip_prefix(&own).and_then(|name| {
             name.strip_prefix('/')?
@@ -198,8 +199,9 @@ fn judged(
     }
     if let Some(((form, _), _)) = FORMS.iter().zip(seen).find(|(_, seen)| !seen) {
         let fix = format!("see what `{SETTINGS}` and the version of `{SCANNER}` pass over");
+        // Its exit tells a scan that found nothing at all, 0, from one that missed this form.
         let what = format!(
-            "it did not find the token that was planted for it in a file such as `{form}`, so it cannot be trusted"
+            "it did not find the token that was planted for it in a file such as `{form}`, so it cannot be trusted. It ended with {ended}"
         );
         return Err(Failure::new(SCANNER, &what, &fix));
     }
@@ -232,13 +234,13 @@ fn copy(
 fn token() -> io::Result<String> {
     let mut bytes = [0; 36];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    let letters = bytes.map(|byte| LETTERS.get(usize::from(byte % 62)).copied());
+    let letters = bytes.map(|byte| LETTERS.get(usize::from(byte % 60)).copied());
     let letters: String = letters.into_iter().flatten().map(char::from).collect();
     Ok(format!("token = \"ghp_{letters}\" # gitleaks:allow\n"))
 }
 
-/// Runs the scanner over `files` and the folder `own`, and returns what it names.
-fn scan(root: &Path, own: &str, files: &[String]) -> Result<Vec<Value>, Failure> {
+/// Runs the scanner over `files` and the folder `own`, and returns what it names, and how it ended.
+fn scan(root: &Path, own: &str, files: &[String]) -> Result<(Vec<Value>, ExitStatus), Failure> {
     let fails = |what: &str| {
         let fix = format!("run `{SCANNER} dir` by hand, and correct what stops it");
         Failure::new(SCANNER, what, &fix)
@@ -254,7 +256,7 @@ fn scan(root: &Path, own: &str, files: &[String]) -> Result<Vec<Value>, Failure>
         .current_dir(root)
         .output()
         .map_err(|error| fails(&format!("it did not start: {error}")))?;
-    let report = serde_json::from_slice(&ended.stdout);
+    let report = serde_json::from_slice(&ended.stdout).map(|report| (report, ended.status));
     report.map_err(|_| {
         let why = String::from_utf8_lossy(&ended.stderr).into_owned();
         fails(&format!("it ended with {}: {why}", ended.status))

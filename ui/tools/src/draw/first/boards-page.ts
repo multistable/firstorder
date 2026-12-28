@@ -37,7 +37,7 @@ import {
   revisionAskNow,
   tableGroupNow,
 } from "./page.ts";
-import { FOUR, fourOf, saidOf } from "./said.ts";
+import { ageOf, FOUR, fourOf, saidOf } from "./said.ts";
 import { callNow, foldNow, noteNow, thoughtNow } from "./stream.ts";
 
 // ── A plan's page and a project's ─────────────────────────────────────────────────────────────
@@ -166,7 +166,7 @@ function signInPane(): string {
             mark: said.mark.replace('class="k-mark ', 'class="k-mark k-mark--small '),
             said: said.words.join(" · "),
             mono: said.live,
-            age: (piece.clock ?? "").split(",")[0] ?? "",
+            age: ageOf(piece),
           };
         });
       return pieces.length === 0
@@ -220,6 +220,11 @@ function signInBrief(): string {
   });
 }
 
+/** Returns Faster sign-in's pane as a phone opens it: a sheet, with its grip, that holds what is shown. */
+function signInSheet(shown: string): string {
+  return `<div class="k-sheet" role="dialog" aria-label="${esc(PLANS.signIn.name)}"><span class="k-sheet-grip"></span>${shown}</div>`;
+}
+
 /** Board 15: a plan's page. */
 export function planBoard(): Board {
   const today = everywhere((width) => {
@@ -242,10 +247,10 @@ export function planBoard(): Board {
   });
   const pane = everywhere((width) => {
     const phone = width <= PHONE;
-    const sheet = (shown: string): string =>
-      `<div class="k-sheet${phone ? "" : ""}" role="dialog" aria-label="${esc(PLANS.signIn.name)}"><span class="k-sheet-grip"></span>${shown}</div>`;
-    const pieces = phone ? sheet(signInPane()) : signInPane();
-    const brief = phone ? sheet(paneNow([signInBrief()], true)) : paneNow([signInBrief()], true);
+    const pieces = phone ? signInSheet(signInPane()) : signInPane();
+    const brief = phone
+      ? signInSheet(paneNow([signInBrief()], true))
+      : paneNow([signInBrief()], true);
     return [
       zone(),
       grid(width, 2, [
