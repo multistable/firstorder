@@ -7,19 +7,18 @@ use std::ffi::OsString;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
-use access_application::{DefaultRole, Email, Store as _};
-use board_application::{MadeWhole, Store as _};
+use access_application::{Email, Store as _, admins};
+use board_application::MadeWhole;
 use cli::{Asked, Refused, Start};
 use landing_application::Landing;
 use pg::{Address, Database, DatabaseRoles};
 use serde_json::Value;
 use tokio::net::TcpListener;
-use wire::access::At;
-use wire::{Saying, Up, policy};
+use wire::{Saying, Up, Whom, policy};
 
 use crate::machine::runtime;
 use crate::org::{HOLDS_A_POLICY, KEPT, REMOVED, made, taken};
-use crate::refusals::{unkept, unmade, unopened, unstored};
+use crate::refusals::{unkept, unmade, unopened};
 use crate::serve::{Ready, Server, run, signals};
 use crate::tables;
 
@@ -68,8 +67,10 @@ impl Start for Machine<'_> {
             let Asked { id, admin } = asked;
             let line = Saying::Listening {
                 address: listened.clone(),
-                organisation: Some(id.clone()),
-                person: Some(admin.clone()),
+                whom: Some(Whom {
+                    organisation: id.clone(),
+                    person: admin.clone(),
+                }),
             };
             let ready = Ready {
                 socket,
@@ -169,15 +170,12 @@ async fn administered(
             ]));
         }
         MadeWhole::Removed => (REMOVED, another),
-        MadeWhole::PolicyKept => (
-            HOLDS_A_POLICY,
-            "Name a new, empty database, and run `up` again; or run `serve` with a policy that names an owner, which makes that organisation as it starts.",
-        ),
+        MadeWhole::PolicyKept => (HOLDS_A_POLICY, another),
     };
     Err(taken(&asked.id, why, fix, address))
 }
 
-/// Returns whether the person whom `asked` names is an admin of the organisation of its id on `database`, by a grant that is not revoked, at the organisation.
+/// Returns whether the person whom `asked` names is an admin of the organisation of its id on `database`, as [`admins`] lists them.
 async fn admin(
     database: &Database,
     asked: &Asked,
@@ -185,27 +183,17 @@ async fn admin(
     command: &str,
 ) -> Result<bool, Box<Refused>> {
     let doing = "The reading of the organisation's admin";
-    let bound = crate::database::local(database)?;
-    let access = access_infrastructure::PostgresStore::new(bound.clone());
+    let unread = |failure| unkept(failure, address, doing, command);
+    let access = access_infrastructure::PostgresStore::new(crate::database::local(database)?);
     let person = Email::read(&asked.admin);
     let actors = access
         .actors(std::slice::from_ref(&person))
         .await
-        .map_err(|failure| unkept(failure, address, doing, command))?;
-    let Some(&actor) = actors.get(&person) else {
-        return Ok(false);
-    };
-    let unit = board_infrastructure::PostgresStore::new(bound)
-        .begin()
-        .await
-        .map_err(|failure| unstored(failure, address, doing, command))?;
-    let (_, grants) = access
-        .grants(unit, actor)
-        .await
-        .map_err(|failure| unkept(failure, address, doing, command))?;
-    Ok(grants.iter().any(|grant| {
-        grant.role.as_str() == DefaultRole::Admin.id() && grant.at == At::Organisation.into()
-    }))
+        .map_err(unread)?;
+    let admins = admins(&access).await.map_err(unread)?;
+    Ok(actors
+        .get(&person)
+        .is_some_and(|actor| admins.contains(actor)))
 }
 
 /// Listens on the loopback for `database`, whose organisation the person whom `asked` names is an admin of, and leaves them, in the credentials file at `file`, a live token of it with the address listened on: at the port that the file holds for this database, or at another that the system chooses where that one cannot be had, or where the file holds none. It returns the socket and its address.

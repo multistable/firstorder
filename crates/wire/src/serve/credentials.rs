@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::OrganisationId;
 
-/// The credentials file, as TOML: where the server is, and the token that a laptop calls it with. `serve --first-token` writes one, readable by the user that it belongs to alone; the command line reads it, and of a [`CredentialsFile`] the first. It is never written whole anywhere else, so its `Debug` writes the server's address alone.
+/// The credentials file, as TOML: where the server is, and the token that a laptop calls it with. `up` and `serve --first-token` each write one, readable by the user that it belongs to alone; the command line reads it, and of a [`CredentialsFile`] the first. It is never written whole anywhere else, so its `Debug` writes the server's address alone.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credentials {
     /// The server's address, as a URL: `http://`, and the host and the port that it listens on.

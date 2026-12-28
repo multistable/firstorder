@@ -161,7 +161,7 @@ async fn only_a_live_grant_of_admin_at_the_organisation_counts() {
 ///
 /// Expected behavior:
 /// - each is refused `already_exists`, exit 4, the first saying that the id is never given again, and the second that it holds a policy;
-/// - the fix of each is to name a new, empty database, and only the second's names `serve`;
+/// - the fix of each is to name a new, empty database and run `up` again, and nothing else;
 /// - the second's log holds no line.
 #[tokio::test]
 async fn an_id_that_cannot_be_made_is_refused() {
@@ -180,25 +180,24 @@ async fn an_id_that_cannot_be_made_is_refused() {
     removed.remove().await.unwrap();
     held.remove().await.unwrap();
 
-    for ((exit, answer), said, names_serve) in [
+    for ((exit, answer), said) in [
         (
             was_removed,
             "The organisation `local` was removed, and its id is never given again.",
-            false,
         ),
         (
             holds_a_policy,
             "The organisation `local` is not made: its id already holds a policy.",
-            true,
         ),
     ] {
         assert_eq!(
             (exit, &answer["error"]["code"], &answer["error"]["message"]),
             (Some(4), &json!("already_exists"), &json!(said))
         );
-        let fix = answer["fix"].as_str().unwrap();
-        assert!(fix.starts_with("Name a new, empty database"), "{fix}");
-        assert_eq!(fix.contains("`serve`"), names_serve, "{fix}");
+        assert_eq!(
+            answer["fix"],
+            "Name a new, empty database, and run `up` again."
+        );
     }
     assert!(lines.is_empty(), "{lines:?}");
 }
@@ -294,10 +293,10 @@ fn a_user_whose_name_no_address_can_hold_is_refused() {
 
 /// A credentials file that `up` cannot use is refused before the database is opened, by what is wrong with it, and nothing that it holds is said.
 ///
-/// Scenario: `up` is run on a database that no server answers, in a home whose path holds a space: with no `HOME`; with a file that its group may read; with a file that holds a marked word and is no credentials file; with a folder in the file's place; and with a file in the place of the file's folder.
+/// Scenario: `up` is run on a database that no server answers, in a home whose path holds a space: with no `HOME`; with a file that its group may read; with a file that holds a marked word and is no credentials file; with a folder in the file's place; with a file whose folder its user may not enter; and with a file in the place of the file's folder.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, with one next step: to set `HOME`; to let the owner alone read and write the file, by a command that quotes its path, or to move it away where others may have read it; for the next two, to move it away; and, for the last, whose path cannot be reached, to make its folder one that this user may read and write in;
+/// - each is refused `usage`, exit 2, with one next step: to set `HOME`; to let the owner alone read and write the file, by a command that quotes its path, or to move it away where others may have read it; for the next two, to move it away; and, for the last two, whose path cannot be reached, to make its folder one that this user may read and write in;
 /// - the details of all but the first give the file's path;
 /// - no answer holds the token or the marked word.
 #[test]
@@ -326,6 +325,13 @@ fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
     fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
     let unread = run(true);
     let within = file.parent().unwrap();
+    fs::set_permissions(within, fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(
+        fs::metadata(&file).is_err(),
+        "this user enters every folder, as root does, so the case cannot be shown"
+    );
+    let barred = run(true);
+    fs::set_permissions(within, fs::Permissions::from_mode(0o700)).unwrap();
     fs::remove_dir_all(within).unwrap();
     fs::write(within, "").unwrap();
     let unreached = run(true);
@@ -339,6 +345,11 @@ fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
         (open, at.clone(), &chmod),
         (other, at.clone(), "Move it away, and run `up` again."),
         (unread, at.clone(), "Move it away, and run `up` again."),
+        (
+            barred,
+            at.clone(),
+            "Make its folder one that this user may read and write in, and run `up` again.",
+        ),
         (
             unreached,
             at,
