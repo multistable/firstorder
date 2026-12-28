@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts that a pool claims on Postgres, held to each clause of the port's suite, on a fresh database of the flow's shape, as the callers' database role, under which a pool's calls are to run; and to what only Postgres shows: what a claim writes of a row and of a runner's, a row that does not read, and two locks that wait for each other.
+//! The attempts that a pool claims on Postgres, held to each clause of the port's suite, on a fresh database of the flow's shape, as the callers' database role, under which a pool's calls are to run; and to what only Postgres shows: what a claim writes of a row and of a runner's, a row that does not read, two locks that wait for each other, and an offer that another unit has locked.
 
 use firstorder_flow_infrastructure::PostgresPools;
 use flow_domain::{Attempt, Listing, Slots};
@@ -281,6 +281,42 @@ async fn a_lock_of_claims_that_waits_for_one_that_waits_for_it_is_busy() {
     ];
     assert!(either.contains(&ended), "{ended:?}");
     assert_eq!(offers, [first(4)]);
+}
+
+/// A claim of an offer (of an attempt) that another unit has locked is `Misused` at once, as one of an attempt that is not kept: it waits for no other unit.
+///
+/// Scenario: the pool `main` is made by hand, and the attempt of the card 1 is offered to it. A transaction of the test's own locks the attempt, and is held open while a unit that locked what the pool claimed claims it. Once that transaction ended, another unit claims it.
+///
+/// Expected behavior:
+/// - the first claim is `Misused`, and never `Busy`, which a wait for the lock ends as;
+/// - the second is done.
+#[tokio::test]
+async fn a_claim_of_an_offer_that_another_unit_has_locked_is_misused_at_once() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO pools (org, id, slots) VALUES ('acme', 'main', '{}');
+            INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+            VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'build', 'main', '{}', now())",
+        )
+        .await
+        .unwrap();
+    let (pools, main) = (empty.pools(), "main".parse().unwrap());
+    let one = runner("one", "a").id;
+    let mut other = empty.superuser().begin().await.unwrap();
+    locking(&mut other, 1).await.unwrap();
+
+    let unit = claiming(&empty).await;
+    let locked = pools.keep_claim(unit, &main, first(1), &one, at(1, 0));
+    let locked = locked.await.map(drop);
+    other.finish().await.unwrap();
+    let unit = claiming(&empty).await;
+    let free = pools.keep_claim(unit, &main, first(1), &one, at(1, 0));
+    let free = free.await.map(drop);
+    empty.remove().await.unwrap();
+
+    assert!(matches!(locked, Err(Failure::Misused(_))), "{locked:?}");
+    assert_eq!(free, Ok(()));
 }
 
 /// Locks in `unit` the attempt of the card numbered `n`.
