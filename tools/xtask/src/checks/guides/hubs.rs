@@ -7,8 +7,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::markdown::{self, Block};
-use super::{HUB, Tree, folder_of, hub_of};
+use super::{HUB, Tree, folder_of, hub_of, malformed};
+use crate::checks::tree::there;
 use crate::finding::Failure;
+use crate::tool::unreadable;
 
 /// The mark that opens a hub's map.
 pub(super) const BEGIN: &str = "<!-- begin generated map -->";
@@ -23,20 +25,9 @@ impl Lines {
     /// Reads each place's own line.
     fn read(root: &Path, tree: &Tree) -> Result<Self, Failure> {
         let table = |path: &str| -> Result<toml::Table, Failure> {
-            let text = std::fs::read_to_string(root.join(path)).map_err(|error| {
-                Failure::new(
-                    "xtask",
-                    &format!("`{path}` cannot be read: {error}"),
-                    "correct the file",
-                )
-            })?;
-            toml::from_str(&text).map_err(|error| {
-                Failure::new(
-                    "xtask",
-                    &format!("`{path}` cannot be read: {error}"),
-                    "correct the file",
-                )
-            })
+            let text = std::fs::read_to_string(root.join(path))
+                .map_err(|error| unreadable(path, &error))?;
+            toml::from_str(&text).map_err(|error| malformed(path, &error))
         };
         let said = |table: &toml::Table, group: &str, key: &str| -> Vec<(String, String)> {
             let entries = table
@@ -79,9 +70,13 @@ impl Lines {
             .flatten();
         for folder in crates.filter_map(toml::Value::as_str).map(str::to_owned) {
             for source in ["src/lib.rs", "src/main.rs"] {
-                let Ok(text) = std::fs::read_to_string(root.join(&folder).join(source)) else {
+                let source = format!("{folder}/{source}");
+                let at = root.join(&source);
+                if there(&at, &source)?.is_none() {
                     continue;
-                };
+                }
+                let text =
+                    std::fs::read_to_string(at).map_err(|error| unreadable(&source, &error))?;
                 let paragraph: Vec<&str> = text
                     .lines()
                     .skip_while(|line| !line.starts_with("//!"))

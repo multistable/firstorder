@@ -17,6 +17,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use crate::finding::{Failure, Finding, Form};
+use crate::tool::unreadable;
 use crate::{members, pins, registry};
 
 /// The workflow whose jobs these commands serve, from the root.
@@ -100,8 +101,8 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
         Ci::Rules { live } => {
             let fails =
                 |why: String| Failure::new("xtask", &why, "see that the rules were read whole");
-            let named = read(&root.join(rules::FILE)).map_err(fails)?;
-            let live = read(Path::new(live)).map_err(fails)?;
+            let named = read(root, rules::FILE)?;
+            let live = read(Path::new(""), live)?;
             let found = rules::judge(&named, &live, &registry::fix(rules::RULE)?).map_err(fails)?;
             printed(&found)
         }
@@ -113,18 +114,17 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
                     "see that the run's list of jobs was written whole",
                 )
             };
-            let listed = read(Path::new(jobs)).map_err(fails)?;
-            let workflow = read(&root.join(WORKFLOW)).unwrap_or_default();
+            let listed = read(Path::new(""), jobs)?;
+            let workflow = std::fs::read_to_string(root.join(WORKFLOW)).unwrap_or_default();
             let found = verdict::judge(due, &listed, &workflow).map_err(fails)?;
             printed(&found)
         }
     }
 }
 
-/// Returns the text of the file at `path`, or why it cannot be read.
-fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path)
-        .map_err(|error| format!("`{}` cannot be read: {error}", path.display()))
+/// Returns the text of the file `path`, from the folder `from`: from where the run stands, where `from` is empty.
+fn read(from: &Path, path: &str) -> Result<String, Failure> {
+    std::fs::read_to_string(from.join(path)).map_err(|error| unreadable(path, &error))
 }
 
 /// Whether `path` is `folder`, or stands within it: the one test of a path against a folder that a member, a crate or a held path names.

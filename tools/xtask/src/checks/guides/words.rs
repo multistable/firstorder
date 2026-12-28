@@ -6,6 +6,7 @@
 //! The forms and the ids are those of <https://github.com/multistable/ordy> at decee970da9a4dbe318b07f5bfa0e2aabfc1d071, by The ordy Authors.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::path::Path;
 
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
@@ -13,6 +14,7 @@ use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 use super::{Kind, Tree, finding, folder_of, markdown};
 use crate::finding::{Failure, Finding};
 use crate::registry;
+use crate::tool::unreadable;
 
 /// How a section states what it owns, as a fix says it.
 const FORM: &str = "Write `Owns:` on a line of its own and, after it, a list whose items each open with the owned word in bold and a colon; or `Owns: no word.` where the part owns none.";
@@ -290,7 +292,7 @@ fn compared(word: &str) -> String {
         .join(" ")
 }
 
-/// Returns a finding for each section out of its form (`WORD-003`), and each code name that no source holds (`WORD-002`), or the failure of a list of rules that gives `WORD-002` no fix.
+/// Returns a finding for each section out of its form (`WORD-003`), and each code name that no source holds (`WORD-002`), or the failure of a list of rules that gives `WORD-002` no fix, or of a source that cannot be read.
 pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
     let fix = registry::fix("WORD-002")?;
     let mut found = Vec::new();
@@ -321,7 +323,7 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
                 Stands::Elsewhere => ".",
             };
             if !sources
-                .of(root, tree, folder)
+                .of(root, tree, folder)?
                 .iter()
                 .any(|text| identifiers(text).any(|word| word == name))
             {
@@ -346,33 +348,38 @@ struct Sources(BTreeMap<String, Vec<String>>);
 
 impl Sources {
     /// Returns the lines that are no comment of each Rust and Python file under `folder`, outside the tests.
-    fn of(&mut self, root: &Path, tree: &Tree, folder: &str) -> &Vec<String> {
-        self.0.entry(folder.to_owned()).or_insert_with(|| {
-            let under = |path: &&String| folder == "." || path.starts_with(&format!("{folder}/"));
-            let tests = |path: &&String| {
-                path.split('/').any(|part| part == "tests") || path.ends_with("/tests.rs")
+    fn of(&mut self, root: &Path, tree: &Tree, folder: &str) -> Result<&Vec<String>, Failure> {
+        let place = match self.0.entry(folder.to_owned()) {
+            Entry::Occupied(read) => return Ok(read.into_mut()),
+            Entry::Vacant(place) => place,
+        };
+        let under = |path: &&String| folder == "." || path.starts_with(&format!("{folder}/"));
+        let tests = |path: &&String| {
+            path.split('/').any(|part| part == "tests") || path.ends_with("/tests.rs")
+        };
+        let read = |path: &String| {
+            let mark = match Path::new(path).extension()?.to_str()? {
+                "rs" => "//",
+                "py" | "pyi" => "#",
+                _ => return None,
             };
-            let read = |path: &String| {
-                let mark = match Path::new(path).extension()?.to_str()? {
-                    "rs" => "//",
-                    "py" | "pyi" => "#",
-                    _ => return None,
-                };
-                let text = std::fs::read_to_string(root.join(path)).ok()?;
-                Some(
-                    text.lines()
-                        .filter(|line| !line.trim_start().starts_with(mark))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                )
+            let code = |text: String| {
+                text.lines()
+                    .filter(|line| !line.trim_start().starts_with(mark))
+                    .collect::<Vec<_>>()
+                    .join("\n")
             };
-            tree.files
-                .iter()
-                .filter(under)
-                .filter(|path| !tests(path))
-                .filter_map(read)
-                .collect()
-        })
+            let text = std::fs::read_to_string(root.join(path));
+            Some(text.map(code).map_err(|error| unreadable(path, &error)))
+        };
+        let sources = tree
+            .files
+            .iter()
+            .filter(under)
+            .filter(|path| !tests(path))
+            .filter_map(read)
+            .collect::<Result<_, _>>()?;
+        Ok(place.insert(sources))
     }
 }
 

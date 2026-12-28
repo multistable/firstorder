@@ -2,7 +2,8 @@
 //! A small repository of a test's own, in which the built tool runs. Its checks run `says.sh`, which prints a file and ends as it is told, so that no test needs the tools themselves.
 
 use std::ffi::OsString;
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -35,6 +36,19 @@ impl Said {
         placed.sort_unstable();
         placed
     }
+
+    /// Returns how it ended, and all that it said on each stream, as [`unread`] says them.
+    pub(crate) fn whole(self) -> (Option<i32>, String, String) {
+        (self.exit, self.out, self.err)
+    }
+}
+
+/// Returns how the tool ends, and all that it says, where nobody may open `path`: it exits 2 with no finding, and says in one line that `path` cannot be read, with the machine's words, and to see that it can be.
+pub(crate) fn unread(path: &str) -> (Option<i32>, String, String) {
+    let line = format!(
+        "tool `xtask` failed: `{path}` cannot be read: Permission denied (os error 13). — fix: See that it can be read.\n"
+    );
+    (Some(2), String::new(), line)
 }
 
 /// Returns the rule and the place of each finding of [`Tree::found`], as `<rule> <path>:<line>`.
@@ -153,6 +167,11 @@ impl Tree {
         fs::write(path, text).unwrap();
     }
 
+    /// Writes over a file with one byte that is no UTF-8 text.
+    pub(crate) fn garble(&self, name: &str) {
+        fs::write(self.0.join(name), [0xff]).unwrap();
+    }
+
     /// Copies the file or the folder `from` of this repository there, at `to`, each by its path from its own root. Each file is written as [`Self::write`] writes it.
     pub(crate) fn takes(&self, from: &str, to: &str) {
         let path = Path::new(ROOT).join(from);
@@ -166,6 +185,15 @@ impl Tree {
         }
     }
 
+    /// Commits all that is there but `target/`, with `message`, and returns the commit.
+    pub(crate) fn commit(&self, message: &str) -> String {
+        self.write("target/message", message);
+        self.run("git add --all -- :!target");
+        let said = self.run("git commit --quiet --allow-empty --file target/message");
+        assert_eq!(said.exit, Some(0), "{}", said.err);
+        self.run("git rev-parse HEAD").out.trim().to_owned()
+    }
+
     /// Returns what a file holds.
     pub(crate) fn read(&self, name: &str) -> String {
         fs::read_to_string(self.0.join(name)).unwrap()
@@ -174,6 +202,16 @@ impl Tree {
     /// Runs the tool here with the words of `line`.
     pub(crate) fn xtask(&self, line: &str) -> Said {
         self.run(&format!("{} {line}", env!("CARGO_BIN_EXE_xtask")))
+    }
+
+    /// Returns what `run` says while nobody may open `path`, a file or a folder of this repository, which can then be opened as before.
+    pub(crate) fn closed(&self, path: &str, run: impl FnOnce() -> Said) -> Said {
+        let at = self.0.join(path);
+        let open = fs::metadata(&at).unwrap().permissions();
+        fs::set_permissions(&at, Permissions::from_mode(0o000)).unwrap();
+        let said = run();
+        fs::set_permissions(&at, open).unwrap();
+        said
     }
 
     /// Returns each finding of a run of the checks of `member`, with the variables `with` too, as `<rule> <path>:<line>: <message>`, in order, once the run has said that no tool failed in its five checks.

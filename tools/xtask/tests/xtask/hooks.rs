@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::tree::{Said, Tree};
+use crate::tree::{Said, Tree, unread};
 
 /// The tool, as a hook starts it.
 const XTASK: &str = env!("CARGO_BIN_EXE_xtask");
@@ -23,15 +23,8 @@ fn repository(name: &str, branch: &str, members: &str) -> Tree {
         tree.run(&format!("chmod +x {file}"));
     }
     tree.write("Cargo.lock", "");
-    commit(&tree);
+    tree.commit("all");
     tree
-}
-
-/// Commits all that is there.
-fn commit(tree: &Tree) {
-    tree.run("git add --all");
-    let said = tree.run("git commit --quiet --allow-empty --message all");
-    assert_eq!(said.exit, Some(0), "{}", said.err);
 }
 
 /// Runs the words of `line` with `given` on standard input.
@@ -207,6 +200,48 @@ fn the_files_that_judge_a_change_are_written_with_leave() {
     }
 }
 
+/// Where the guard cannot read the list of the files that judge a change, it refuses the edit and says why.
+///
+/// Scenario: a session that asks nobody edits a file of a crate, while nobody may open the list; then while the list is not of its form, while it is no text, and while it is not there.
+///
+/// Expected behavior:
+/// - each is refused, since the guard cannot tell which files judge a change;
+/// - the first reason says that the list cannot be read, and to see that it can be; each of the others says what is wrong with the list, and to ask a person to mend it.
+#[test]
+fn an_edit_is_refused_where_the_list_of_what_judges_cannot_be_read() {
+    let tree = repository("unlisted", "work", "");
+    let list = "tools/xtask/door.toml";
+    let edit = json!({
+        "cwd": tree.run("pwd").out.trim(),
+        "permission_mode": "bypassPermissions",
+        "tool_input": { "file_path": "crates/wire/src/lib.rs" },
+    });
+    let edit = edit.to_string();
+    let asked = || fed(&tree, &format!("{XTASK} hook edit"), &edit);
+
+    let closed = refusal(&tree.closed(list, asked).out);
+    tree.write(list, "held = \n");
+    let wrong = refusal(&asked().out);
+    tree.garble(list);
+    let garbled = refusal(&asked().out);
+    tree.run(&format!("rm {list}"));
+    let gone = refusal(&asked().out);
+
+    let why = "The guard cannot tell which files judge a change: ";
+    let (_, _, line) = unread(list);
+    assert_eq!(closed, format!("{why}{}", line.trim_end()));
+    for (said, what) in [
+        (wrong, "TOML parse error"),
+        (garbled, "stream did not contain valid UTF-8. —"),
+        (gone, "No such file or directory (os error 2). —"),
+    ] {
+        let opening = format!("{why}tool `xtask` failed: `{list}`: {what}");
+        assert!(said.starts_with(&opening), "{said}");
+        let fix = " — fix: Ask a person to mend it.";
+        assert!(said.ends_with(fix), "{said}");
+    }
+}
+
 /// A stop runs the checks that need no test, and the turn goes on where they find something.
 ///
 /// Scenario: a turn ends where a check names a file; again, as the turn that this sent on; where the check fails; and where it finds nothing.
@@ -339,7 +374,7 @@ fn a_push_runs_the_clones_own_hook_and_then_the_checks() {
     let listens = "#!/bin/sh\n{ echo \"own: $*\"; cat; } >> {root}/heard\n";
     tree.write(own, listens);
     tree.run(&format!("chmod +x {own}"));
-    commit(&tree);
+    tree.commit("all");
     assert_eq!(tree.xtask("doctor --install").exit, Some(0));
     tree.run("git worktree add --quiet -b work target/beside");
     let push = || {
@@ -442,7 +477,7 @@ fn doctor_takes_no_hook_away() {
     stands("`elsewhere`");
     tree.run("git config --unset core.hooksPath");
     tree.run("git rm --quiet -r tools/hooks");
-    commit(&tree);
+    tree.commit("all");
     tree.run("git worktree add --quiet -b old target/older");
     tree.run("git revert --no-edit HEAD");
     stands("target/older");

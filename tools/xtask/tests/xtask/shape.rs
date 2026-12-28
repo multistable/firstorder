@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tree's shape: how full a folder is, and whose lints a crate takes.
 
-use crate::tree::{ROOT, Tree};
+use crate::tree::{ROOT, Tree, unread};
 
 /// The shape is read from the files that git lists and that are there, committed or not, and from the crates of the workspace.
 ///
@@ -188,4 +188,38 @@ fn the_shape_is_owed_by_every_change() {
 
     assert!(runs(&listed["repository"]["check"]), "{text}");
     assert_eq!(owners, Vec::<&String>::new());
+}
+
+/// A file that the shape reads and cannot is a failure, and is never taken for an empty one.
+///
+/// Scenario: a repository of one crate holds a file of TypeScript and a workflow, each with a comment that turns ast-grep off and names no rule. The check runs while nobody may open the one, and then the other.
+///
+/// Expected behavior:
+/// - each run exits 2, with no finding, and says in one line that the file cannot be read.
+#[test]
+fn a_file_that_the_shape_cannot_read_is_a_failure() {
+    let tree = Tree::new("shape-unread", "");
+    tree.run("git init --quiet");
+    tree.write(
+        "Cargo.toml",
+        "[package]\nname = \"one\"\nedition = \"2024\"\n[lints]\nworkspace = true\n[workspace]\n[workspace.lints]\n",
+    );
+    tree.write("src/lib.rs", "");
+    tree.run("cargo generate-lockfile --offline");
+    let word = concat!("ast-grep", "-ignore");
+    let files = ["quiet/a.ts", ".github/workflows/a.yml"];
+    tree.write(
+        files[0],
+        &format!("// It is planted.\n// {word}\nfail();\n"),
+    );
+    tree.write(
+        files[1],
+        &format!("a: a\n# It is planted.\n# {word}\nb: b\n"),
+    );
+
+    let open = tree.xtask("shape");
+    let closed = files.map(|file| tree.closed(file, || tree.xtask("shape")).whole());
+
+    assert_eq!(open.placed().len(), 2, "{}{}", open.out, open.err);
+    assert_eq!(closed, files.map(unread));
 }

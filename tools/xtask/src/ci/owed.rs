@@ -91,7 +91,7 @@ impl Owed {
 /// Returns what the change between `base` and `head` owes, read from the checkout at `root`, which is the head's.
 pub(crate) fn of(root: &Path, base: &str, head: &str) -> Result<Owed, Failure> {
     let changed = super::plan::files(root, base, head)?;
-    let judging = hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it"))?;
+    let judging = hook::held(root, "mend it")?;
     let members = members::chosen(root, None)
         .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
     let crates = workspace::crates(root)?;
@@ -261,10 +261,8 @@ fn includes(root: &Path, crates: &[Crate]) -> Result<Vec<(String, String)>, Fail
         let Some(one) = holding.max_by_key(|one| one.folder.len()) else {
             continue;
         };
-        let text = std::fs::read_to_string(root.join(file)).map_err(|error| {
-            let what = format!("`{file}` cannot be read: {error}");
-            Failure::new("xtask", &what, "see that the checkout can be read")
-        })?;
+        let text = std::fs::read_to_string(root.join(file))
+            .map_err(|error| tool::unreadable(file, &error))?;
         let outside = included(file, &text)
             .into_iter()
             .filter(|path| !within(path, &one.folder));
