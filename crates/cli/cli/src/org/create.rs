@@ -43,7 +43,7 @@ pub const ORG_CREATE: Command = Command {
     run: |program, given, _, _| Answer::of(&answer(program, given)),
 };
 
-/// Answers `org create` with what its form read of the words after its own: the organisation that it made, or the refusal that says why it made none, or that it is not known whether it did, which offers `org list` first, since that says it. A line whose database or folder is wrong is refused before anything connects.
+/// Answers `org create` with what its form read of the words after its own: the organisation that it made, or the refusal that says why it made none, or that it is not known whether it did: `answer_lost` where the line asks for a first token, which offers `org list` first, since that says it, and `away` where it asks for none, which offers the same line first. A line whose database or folder is wrong is refused before anything connects.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<OrgCreated> {
     let &[id] = given.places.as_slice() else {
         return misread(&ORG_CREATE, &Unread::Places(given.places.len()));
