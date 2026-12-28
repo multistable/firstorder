@@ -63,3 +63,41 @@ fn known_findings_that_cannot_be_read_are_told_apart_from_a_wrong_form() {
         wrong.err
     );
 }
+
+/// A list of the members that cannot be read is told apart from one that is not of its form, by each command that reads it, in one line that no command words again.
+///
+/// Scenario: `verify` for every member, for one and for the repository's checks alone, `ci plan` for a push, and `ci owed` for a change of nothing each run while nobody may open `members.toml`; and then while it holds a table that never closes.
+///
+/// Expected behavior:
+/// - each run exits 2, with nothing on its output;
+/// - each of the first says in one line that the file cannot be read, with the machine's words, and to see that it can be;
+/// - each of the others says that the file is not of its form, and to correct it.
+#[test]
+fn members_that_cannot_be_read_are_told_apart_from_a_wrong_form() {
+    let list = "members.toml";
+    let tree = Tree::new("members-unread", "[member.one]\nholds = \"\"\n");
+    tree.write("tools/xtask/door.toml", "held = []\n");
+    tree.run("git init --quiet");
+    let commit = tree.commit("all");
+    let owed = format!("ci owed --between {commit} {commit}");
+    let lines = [
+        "verify",
+        "verify --member one",
+        "verify --repository",
+        "ci plan --event push",
+        &owed,
+    ];
+
+    let closed = lines.map(|line| tree.closed(list, || tree.xtask(line)).whole());
+    tree.write(list, "[open\n");
+    let wrong = lines.map(|line| tree.xtask(line).whole());
+
+    assert_eq!(closed, lines.map(|_| unread(list)));
+    for (line, (exit, out, err)) in lines.into_iter().zip(wrong) {
+        assert_eq!((exit, out.as_str()), (Some(2), ""), "{line}");
+        let opening = "tool `xtask` failed: `members.toml` is not of its form: ";
+        assert!(err.starts_with(opening), "{line}: {err}");
+        let fix = " — fix: Correct the file.\n";
+        assert!(err.ends_with(fix), "{line}: {err}");
+    }
+}

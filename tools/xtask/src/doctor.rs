@@ -200,9 +200,9 @@ const PACKAGES: &str = "install";
 
 /// Runs each member's check [`PACKAGES`], with the pinned tools first on `PATH`: so the store of packages holds what each lock names, and a check or a test that installs offline finds it there. Returns the first failure.
 ///
-/// Where no member owes that check, it runs nothing, and asks for no tool: a repository without members, or whose `members.toml` does not read, has no packages to put in place, and `verify` names what is wrong with the file.
+/// Where no member owes that check, it runs nothing, and asks for no tool: a repository without members, or whose `members.toml` cannot be read or is not of its form, has no packages to put in place, and `verify` names what is wrong with the file.
 fn packages(root: &Path) -> Result<(), Failure> {
-    let listed = members::chosen(root, None).unwrap_or_default();
+    let listed = members::all(root).unwrap_or_default();
     let installs: Vec<(String, &members::Check)> = listed
         .iter()
         .flat_map(|(member, listed)| {

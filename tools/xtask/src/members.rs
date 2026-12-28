@@ -10,6 +10,7 @@ use toml::Table;
 use crate::reports::Report;
 
 use crate::finding::Failure;
+use crate::tool::{malformed, unreadable};
 
 /// The file's name.
 const FILE: &str = "members.toml";
@@ -132,32 +133,21 @@ pub(crate) fn stray() -> Option<Failure> {
     Some(Failure::new("xtask", &what, fix))
 }
 
-/// Returns the members that the file in `root` lists, or `one` of them alone.
-pub(crate) fn chosen(root: &Path, one: Option<&str>) -> Result<Vec<(String, Member)>, String> {
-    let text = std::fs::read_to_string(root.join(FILE)).map_err(|error| error.to_string())?;
-    let Members { mut member, .. } =
-        toml::from_str(&text).map_err(|error| format!("`{FILE}`: {error}"))?;
-    if let Some(one) = one {
-        let names = member
-            .iter()
-            .map(|(name, _)| format!("`{name}`"))
-            .collect::<Vec<_>>();
-        member.retain(|(name, _)| name == one);
-        if member.is_empty() {
-            return Err(format!(
-                "`{one}` is no member: the members are {}",
-                names.join(", ")
-            ));
-        }
-    }
-    Ok(member)
+/// Returns what the file in `root` says, or the failure of one that cannot be read or is not of its form.
+fn read(root: &Path) -> Result<Members, Failure> {
+    let text =
+        std::fs::read_to_string(root.join(FILE)).map_err(|error| unreadable(FILE, &error))?;
+    toml::from_str(&text).map_err(|error| malformed(FILE, &error, "correct the file"))
+}
+
+/// Returns the members that the file in `root` lists.
+pub(crate) fn all(root: &Path) -> Result<Vec<(String, Member)>, Failure> {
+    read(root).map(|read| read.member)
 }
 
 /// Returns the repository's checks, as a group named [`REPOSITORY`], or none where the file lists none.
-pub(crate) fn repository(root: &Path) -> Result<Option<(String, Member)>, String> {
-    let text = std::fs::read_to_string(root.join(FILE)).map_err(|error| error.to_string())?;
-    let Members { repository, .. } =
-        toml::from_str(&text).map_err(|error| format!("`{FILE}`: {error}"))?;
+pub(crate) fn repository(root: &Path) -> Result<Option<(String, Member)>, Failure> {
+    let Members { repository, .. } = read(root)?;
     let check = repository.map_or_else(Vec::new, |repository| repository.check);
     let group = Member {
         holds: String::new(),
