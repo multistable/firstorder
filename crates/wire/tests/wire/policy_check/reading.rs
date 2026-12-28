@@ -5,7 +5,7 @@ use firstorder_wire::Sample;
 use firstorder_wire::policy::{Policy, PolicyFile, Repositories};
 use serde_json::{Value, json};
 
-use crate::policy::{BOARDS, PEOPLE, REPOSITORIES};
+use crate::policy::{BOARDS, PEOPLE, REPOSITORIES, TAGS};
 
 use super::{files, refused};
 
@@ -113,6 +113,48 @@ fn a_text_of_another_shape_is_a_problem_at_its_line_and_column() {
             {"file": "tags.toml", "location": "text", "line": 1, "column": 24, "message": "Unknown field `grop`, expected one of `means`, `group`, `set_by`, `route`, `type`, `accept`, `hold`, `runner`, `scope`, `require`."},
         ])
     );
+}
+
+/// A text that is no email address is refused where the policy writes it, as a person's own and as a tag's lead; and an address whose place has no dot is one.
+///
+/// Scenario: Ada's address, on the people file's 8th line, and the lead of a tag's route, on the tags file's 6th, are both written with no `@`; with two; with nothing before it; with nothing after it; with a space in the name; with a no-break space after the place; and as nothing; and then both as `ada@localhost`.
+///
+/// Expected behavior:
+/// - each of the seven is refused with two problems, where each value opens: line 8, column 9 of the people file, and line 6, column 18 of the tags file;
+/// - each problem says what an email address is, and does not say the text again;
+/// - the last reads, with Ada's address as it is written.
+#[test]
+fn a_text_that_is_no_address_is_refused_where_the_policy_writes_it() {
+    let written = |address: &str| {
+        let people = PEOPLE.replace("ada@example.com", address);
+        let tags = TAGS.replace("ada@example.com", address);
+        files(&[("people.toml", &people), ("tags.toml", &tags)], &[])
+    };
+    let message = "A person's email address is a name, one `@` and a place, with no white space, as `name@example.com`.";
+
+    for text in [
+        "ada",
+        "ada@example@com",
+        "@example.com",
+        "ada@",
+        "ada lovelace@example.com",
+        "ada@example.com\u{a0}",
+        "",
+    ] {
+        let files = written(text);
+        assert!(Policy::read(&files).is_err(), "{text:?} is read");
+        let (_, problems) = refused(&files);
+        assert_eq!(
+            problems,
+            json!([
+                {"file": "people.toml", "location": "text", "line": 8, "column": 9, "message": message},
+                {"file": "tags.toml", "location": "text", "line": 6, "column": 18, "message": message},
+            ]),
+            "{text:?}"
+        );
+    }
+    let read = Policy::read(&written("ada@localhost")).unwrap();
+    assert_eq!(read.people.person[1].email.as_str(), "ada@localhost");
 }
 
 /// Each name that is no file of the policy is a problem beside three files that read, so that a file left in the folder is never passed over.
