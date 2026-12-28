@@ -6,6 +6,8 @@ use std::net::SocketAddr;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::sync::Barrier;
+use std::thread;
 
 use access_application::{Email, Found, Store as _, Token, TokenType};
 use board_infrastructure::PostgresStore;
@@ -139,7 +141,7 @@ fn a_file_that_cannot_be_written_is_left_as_it_was() {
     assert_eq!(left, TWO);
 }
 
-/// Of two runs that write the credentials file at once, neither loses what the other wrote, since the second reads it only once the first is done with it.
+/// Of two runs that write the credentials file at once, neither loses what the other wrote, since the folder is locked until the first is done with it.
 ///
 /// Scenario: a first run locks the file, where there is none, and writes one server's credentials; the folder's lock is asked for while it holds it; the first run ends; and a second locks the file and writes another server's credentials before those that it found.
 ///
@@ -176,6 +178,43 @@ fn two_runs_that_write_at_once_lose_neither() {
         "{beside:?}"
     );
     assert_eq!(text, TWO);
+}
+
+/// Runs that start together each read the credentials file only once the lock is theirs, and so lose nothing that one before them wrote.
+///
+/// Scenario: eight runs, begun together where there is no file, each lock it and write the credentials of a server of their own before those that they found.
+///
+/// Expected behavior:
+/// - the file then holds the credentials of all eight.
+#[test]
+fn runs_that_start_together_each_read_what_the_one_before_wrote() {
+    let path = place("together");
+    let runs = 7171..7179_u16;
+    let together = Barrier::new(runs.len());
+
+    thread::scope(|scope| {
+        for port in runs.clone() {
+            let (path, together) = (&path, &together);
+            scope.spawn(move || {
+                together.wait();
+                let file = locked(path).ok().unwrap();
+                let whole = CredentialsFile {
+                    first: credentials(port, "acme", "one"),
+                    others: file.held.clone(),
+                };
+                file.write(&whole).ok().unwrap();
+            });
+        }
+    });
+    let held = locked(&path).ok().unwrap().held;
+    cleared(&path);
+
+    let mut urls: Vec<String> = held.into_iter().map(|one| one.url).collect();
+    urls.sort();
+    let all: Vec<String> = runs
+        .map(|port| credentials(port, "acme", "one").url)
+        .collect();
+    assert_eq!(urls, all);
 }
 
 /// What a test found once a credential was asked for, where the token's unit ended as the test chose.
