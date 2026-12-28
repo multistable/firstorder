@@ -17,7 +17,7 @@ The crate `pg/`, the package `firstorder-pg`, of the row `utils`, whose [hub](..
 
 - [`src/address.rs`](src/address.rs): `Address`. [`src/tls.rs`](src/tls.rs): whom a connection over TLS believes. [`src/database.rs`](src/database.rs): `Database`, the connections, their clock and the role they log in as. [`src/bound.rs`](src/bound.rs): `Bound`. [`src/key.rs`](src/key.rs): `Key`, and `NoKey`. [`src/timeouts.rs`](src/timeouts.rs): `Timeouts`.
 - [`src/transaction.rs`](src/transaction.rs): `Transaction`, and `Isolation`. [`src/transaction/span.rs`](src/transaction/span.rs): its span. [`src/failure.rs`](src/failure.rs): `Failure`, and `Reading`.
-- [`src/migrations.rs`](src/migrations.rs): `migrate` and `fits`, of a context's migrations, and `Unmigrated`.
+- [`src/migrations.rs`](src/migrations.rs): `migrate`, `fits` and `Unmigrated`, of a context's migrations; `made_roles`.
 - [`src/catalogue.rs`](src/catalogue.rs): the catalogue check, `catalogue` and `Flaw`, `keyed` and `Gap`, `keyed_across` and `Across`.
 - [`src/test_database.rs`](src/test_database.rs): `TestDatabase`, and the reading of the tests' server. [`src/store_database.rs`](src/store_database.rs): `StoreDatabase`, and `DatabaseRole`. [`src/test_server.rs`](src/test_server.rs): `TestServer`.
 

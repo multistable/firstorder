@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The roles of a test database: the migrations' database role, which owns it, a role that a test names when it is made, which a row rule binds, and the tests' superuser; and the role that a database's handle names.
+//! The roles of a test database: the migrations' database role, which owns it, a role that a test names when it is made, which a row rule binds, and the tests' superuser; the role that a database's handle names; and the two roles that a program makes where the server holds none.
 
 use std::time::Duration;
 
-use firstorder_pg::Database;
+use firstorder_pg::{Database, DatabaseRoles, Failure, TestDatabase, made_roles};
+use sqlx::AssertSqlSafe;
 use tokio::task::JoinSet;
 
 use crate::fresh_with;
@@ -239,4 +240,137 @@ async fn a_database_names_the_role_that_its_connections_log_in_as() {
 
     assert_eq!(named, ["firstorder_test_owner", BOUND]);
     assert_eq!(named, read);
+}
+
+/// Returns the names of a callers' role and of a platform's that no other test makes, since each opens with the name of `test`.
+fn own(test: &TestDatabase) -> [String; 2] {
+    ["callers", "platform"].map(|key| format!("{}_{key}", test.name()))
+}
+
+/// Runs `statement` as the superuser of `test`, in a transaction that it keeps.
+async fn ran(test: &TestDatabase, statement: String) {
+    let mut writing = test.superuser().begin().await.unwrap();
+    sqlx::raw_sql(AssertSqlSafe(statement))
+        .execute(writing.connection())
+        .await
+        .unwrap();
+    writing.finish().await.unwrap();
+}
+
+/// Returns each role of `names` that the server of `test` holds, by its name, with whether it may log in and whether it may make a database, in the order of their names.
+async fn held(test: &TestDatabase, names: &[String]) -> Vec<(String, bool, bool)> {
+    let mut reading = test.superuser().begin().await.unwrap();
+    sqlx::query_as(
+        "SELECT rolname::text, rolcanlogin, rolcreatedb FROM pg_roles WHERE rolname = ANY ($1) ORDER BY rolname",
+    )
+    .bind(names)
+    .fetch_all(reading.connection())
+    .await
+    .unwrap()
+}
+
+/// Drops the roles of `names` that a test made, and then its database.
+async fn gone(test: TestDatabase, names: &[String]) {
+    ran(&test, format!("DROP ROLE IF EXISTS {}", names.join(", "))).await;
+    test.remove().await.unwrap();
+}
+
+/// A role that the server lacks is made so that it may not log in, and one that it holds keeps its rights.
+///
+/// Scenario: the server holds a callers' role that may log in and make a database, and no platform's; the two are made, twice.
+///
+/// Expected behavior:
+/// - each run ends well;
+/// - the callers' role may still log in and make a database;
+/// - the platform's is there, and may do neither.
+#[tokio::test]
+async fn a_missing_role_is_made_and_one_that_is_there_keeps_its_rights() {
+    let test = fresh_with(Duration::from_secs(5), Duration::from_secs(10), &[])
+        .await
+        .unwrap();
+    let names = own(&test);
+    let [callers, platform] = &names;
+    ran(&test, format!("CREATE ROLE {callers} LOGIN CREATEDB")).await;
+
+    let roles = DatabaseRoles { callers, platform };
+    let first = made_roles(test.superuser(), roles).await;
+    let second = made_roles(test.superuser(), roles).await;
+    let held = held(&test, &names).await;
+    gone(test, &names).await;
+
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert_eq!(
+        held,
+        [
+            (callers.clone(), true, true),
+            (platform.clone(), false, false)
+        ]
+    );
+}
+
+/// A maker that comes while another makes the same role waits for it, and then ends well.
+///
+/// Scenario: a transaction makes the callers' role and is held open; the two roles are made, which comes to wait for a lock; the transaction is then kept.
+///
+/// Expected behavior:
+/// - the second maker waited, and ends well;
+/// - the server holds both roles.
+#[tokio::test]
+async fn two_makers_of_one_role_at_once_both_end_well() {
+    let test = fresh_with(Duration::from_secs(5), Duration::from_secs(10), &[])
+        .await
+        .unwrap();
+    let names = own(&test);
+    let [callers, platform] = &names;
+    let mut holding = test.superuser().begin().await.unwrap();
+    sqlx::raw_sql(AssertSqlSafe(format!("CREATE ROLE {callers} NOLOGIN")))
+        .execute(holding.connection())
+        .await
+        .unwrap();
+
+    let roles = DatabaseRoles { callers, platform };
+    let (made, waiter) = TestDatabase::both(made_roles(test.superuser(), roles), async {
+        let waiter = test.waiter().await;
+        holding.finish().await.unwrap();
+        waiter
+    })
+    .await;
+    let held = held(&test, &names).await;
+    gone(test, &names).await;
+
+    assert!(matches!(waiter, Ok(Some(_))), "{waiter:?}");
+    assert_eq!(made, Ok(()));
+    assert_eq!(held.len(), 2, "{held:?}");
+}
+
+/// A role that may make none is told so by Postgres's code where a role is missing, and is asked for no right where both are there.
+///
+/// Scenario: the migrations' database role, which may make no role, makes the two where the server holds the callers' alone, and again once the superuser has made the platform's.
+///
+/// Expected behavior:
+/// - the first run is refused with Postgres's code `42501`, and makes nothing;
+/// - the second ends well.
+#[tokio::test]
+async fn a_role_that_may_make_none_is_told_so_only_where_one_is_missing() {
+    let test = fresh_with(Duration::from_secs(5), Duration::from_secs(10), &[])
+        .await
+        .unwrap();
+    let names = own(&test);
+    let [callers, platform] = &names;
+    ran(&test, format!("CREATE ROLE {callers} NOLOGIN")).await;
+
+    let roles = DatabaseRoles { callers, platform };
+    let refused = made_roles(test.database(), roles).await;
+    let missing = held(&test, &names).await;
+    ran(&test, format!("CREATE ROLE {platform} NOLOGIN")).await;
+    let found = made_roles(test.database(), roles).await;
+    gone(test, &names).await;
+
+    assert_eq!(
+        refused.as_ref().err().map(TestDatabase::code).as_deref(),
+        Some("42501"),
+        "{refused:?}"
+    );
+    assert_eq!(missing, [(callers.clone(), false, false)]);
+    assert_eq!(found, Ok::<(), Failure>(()));
 }
