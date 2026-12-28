@@ -10,8 +10,8 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::process::Command;
 
 use board_domain::chain::KeptLine;
-use board_ports::Failure;
 use board_ports::suite::{ByHand, Stores};
+use board_ports::{Failure, Store};
 use jiff::Timestamp;
 pub use pg::DatabaseRole;
 use pg::{
@@ -22,6 +22,7 @@ use sqlx::migrate::Migrator;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, PolicyNumber, Spot};
+use wire::policy::default_policy;
 
 pub use self::ended::{Child, Held, Lock, Run, run};
 use crate::failures::{of, read};
@@ -219,13 +220,16 @@ impl Empty {
         Ok(transaction)
     }
 
-    /// Writes `row` in a transaction that passes the tables' references, as [`Empty::by_hand`] begins it, and keeps it.
-    async fn written(&self, row: ByHand) -> Result<(), Failure> {
+    /// Writes `row` by hand among the rows of the organisation `id`, as the suite's [`Stores::write_by_hand`] does among those of the organisation that the store is bound to: in one transaction, which passes the tables' references, and which it keeps.
+    ///
+    /// # Errors
+    ///
+    /// The store's failure, where the server did not keep the row, or where a line is written on a card that the organisation does not hold.
+    pub async fn write_in(&self, id: &OrganisationId, row: ByHand) -> Result<(), Failure> {
         let mut transaction = self.by_hand().await.map_err(read)?;
         let connection = transaction.connection();
-        // Each row is the organisation's that the store's database is bound to, its first parameter.
-        let org = TestDatabase::key().as_str().to_owned();
-        let ours = |sql| sqlx::query(sql).bind(org.clone());
+        // Each row is the organisation's, its first parameter.
+        let ours = |sql| sqlx::query(sql).bind(id.as_str().to_owned());
         match row {
             ByHand::Head(seq) => ours(HEAD).bind(bigint(seq)).execute(connection),
             ByHand::Payload(seq, body) => ours(PAYLOAD)
@@ -289,7 +293,7 @@ impl Empty {
             .bind(receipt)
             .execute(connection),
             ByHand::Line { card, kind, v } => {
-                line(&mut transaction, &self.salts, card, (&kind, v)).await?;
+                line(&mut transaction, id, &self.salts, card, (&kind, v)).await?;
                 return transaction.finish().await.map_err(read);
             }
         }
@@ -357,9 +361,11 @@ impl Stores for Empty {
         self.database.test().waiting()
     }
 
-    /// Writes `row` in a transaction that passes the tables' references, as [`Empty::by_hand`] begins it.
+    /// Writes `row` by [`Empty::write_in`], for the organisation that the store's database is bound to.
     async fn write_by_hand(&self, row: ByHand) {
-        self.written(row)
+        let ours = organisation(TestDatabase::key().as_str())
+            .expect("The key of the tests' database is an organisation's id.");
+        self.write_in(&ours, row)
             .await
             .expect("The server did not keep the row written by hand.");
     }
@@ -388,14 +394,14 @@ const REMOVED: &str = "DELETE FROM events WHERE org = $1 AND seq = $2";
 const UNKEPT: &str = "WITH unlinked AS (DELETE FROM links WHERE org = $1 AND card = $2::uuid)
     DELETE FROM cards WHERE org = $1 AND id = $2::uuid";
 
-/// Keeps in `unit` a line about `card`, or about the organisation where it names none, of the kind and the shape `(kind, v)`, with an empty payload, as a newer program's store would: it moves the organisation's head and the card's revision, says the card's board, and carries its digest, the digest of the line before it and a salt of `salts`, as each line that the store appends does; a line about the organisation names no card, no revision and no board.
+/// Keeps in `unit`, in the log of `organisation`, a line about `card`, or about the organisation where it names none, of the kind and the shape `(kind, v)`, with an empty payload, as a newer program's store would: it moves the organisation's head and the card's revision, says the card's board, and carries its digest, the digest of the line before it and a salt of `salts`, as each line that the store appends does; a line about the organisation names no card, no revision and no board.
 async fn line(
     unit: &mut Transaction,
+    organisation: &OrganisationId,
     salts: &Salts,
     card: Option<CardId>,
     (kind, v): (&str, NonZeroU16),
 ) -> Result<(), Failure> {
-    let organisation = organisation(TestDatabase::key().as_str())?;
     let spot = match card {
         Some(card) => {
             let revision: i64 = sqlx::query_scalar(
@@ -417,7 +423,7 @@ async fn line(
     let at_micros = unit.time().await.map_err(read)?;
     let (first, prev) = log::head(unit, organisation.as_str(), 1).await?;
     let kept = KeptLine {
-        organisation: &organisation,
+        organisation,
         seq: seq(first)?,
         spot,
         at_micros,
@@ -433,6 +439,17 @@ async fn line(
         salt: salts.next()?,
     };
     log::write(unit, &kept, prev.as_ref()).await.map(drop)
+}
+
+/// Keeps the program's own default policy through `store`, in a unit of its own, and with it the one board that the policy names, `main`, whose next card takes the number 1: the board that a test creates its cards on, kept as a store keeps one.
+///
+/// # Errors
+///
+/// The store's failure, as `keep_policy` and the calls beside it give it.
+pub async fn keep_main<S: Store>(store: &S) -> Result<(), Failure> {
+    let unit = store.begin().await?;
+    let (unit, _) = store.keep_policy(unit, &default_policy()).await?;
+    store.finish(unit).await
 }
 
 /// Returns `bound` with its clock fixed, so that each unit takes `at`, to the microsecond, as its time.
