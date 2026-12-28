@@ -576,7 +576,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --meter: 96px;
   --chart: 72px;
   --field-text: 16px;
-  --sheet-width: 390px;
   --stop-well-width: 122px;
   --stop-well-height: 44px;
   --stop-button-left: 48px;
@@ -1087,7 +1086,7 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
   background: var(--panel-fill); border: var(--line-regular) solid var(--ink); border-radius: var(--radius-panel); }
 .k-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
 .k-sheet-grip { display: none; align-self: center; width: var(--space-48); height: var(--space-4); background: var(--frame); border-radius: var(--radius-plate); }
-[data-size='phone'] .k-sheet { border-bottom: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
+[data-size='phone'] .k-sheet { width: 100%; border-bottom: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
 [data-size='phone'] .k-sheet-grip { display: block; }
 .k-entries { display: flex; flex-direction: column; min-width: 0; }
 .k-entry { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto; align-items: center; gap: var(--space-8);

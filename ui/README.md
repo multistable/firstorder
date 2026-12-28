@@ -41,7 +41,7 @@ Each a set of `k-` parts in `ui/design-system/components/additions.css`, from to
 - The frame's bar, and a run of facts, which breaks between its facts.
 - Values: ranges, meters and trends (`k-meter`, `k-measure`, `k-trend`, `k-trend-ends`), and mono text that wraps (`k-code`, `k-code-flag`).
 - A link (`k-link`), a lock (`k-lock`), a control of two (`k-two`), and out of reach (`k-out`).
-- Phone sizes: the `phone` value of 22 size tokens, under `[data-size='phone']`.
+- Phone sizes: the `phone` value of 21 size tokens, under `[data-size='phone']`.
 
 **Set aside.** The canvas's `19-not-in-the-first-release` lists the additions that no screen of the first release draws, such as the stations and a pull request's track of steps. Their classes stay in the sheet, and the functions that draw their parts in `ui/tools/src/draw/`; nothing of the first release is built with them.
 

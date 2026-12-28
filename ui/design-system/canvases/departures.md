@@ -49,7 +49,6 @@ DS-SHAPE-001 takes each space from the 8 px unit, in steps of 4 to 64 px, and ea
 - `.k-terminal`: corners of 3 px (`radius-control`), where DS-SHAPE-001 gives a plate 2 px, and DS-TRACE-003 puts a terminal block "on a plate". It departs by the letter of the two.
 - `.k-comment--summary`: a fill of `surface`, an edge of 2 px (`line-regular`) and padding, where DS-COMMENT-002 asks that a planner's summary stand "on no panel". No board draws it.
 - `.k-preview-list` and `.k-preview-working`: in an act's preview, a list of what it would close, and a piece of that list whose turn runs, where DS-KIT-006, by its letter, asks one sentence, a box for a reason where one is taken, the act and Cancel. No board draws either.
-- `[data-size='phone'] .k-sheet`: 390 px wide at most (`sheet-width`), where DS-OVER-001 asks that search's sheet fill a phone. On a wider phone it stops short of the screen's edge.
 
 Board 19 sets the parts below aside for the first release, as it does `.k-item--leads`. Their classes stay in the sheet, each in a form that its design rule leaves out, and no board draws one but `.k-force`.
 
