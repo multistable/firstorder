@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a store's tests hand the suite: the store of an organisation over a fresh database, that of its pools, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a claim of the lease that is not kept yet, a place kept by another writer, and the few things that only they can do.
+//! What a store's tests hand the suite: the store of an organisation over a fresh database, that of its pools, that of its attempts, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a claim of the lease that is not kept yet, a place kept by another writer, an attempt claimed, and the few things that only they can do.
 
 use std::future::Future;
 
 use flow_domain::LeaseNumber;
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::Seq;
+use wire::board::{CardId, Seq};
+use wire::flow::TurnNumber;
 
 use crate::suite::given::{ORGANISATION, organisation};
-use crate::{Cell, Pools, Store};
+use crate::{Attempts, Cell, Pools, Store};
 
-/// What a store's tests hand each clause: a fresh database with the flow's shape, in which no lease was claimed, the store of each organisation and that of its pools over it, the cell's side over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
+/// What a store's tests hand each clause: a fresh database with the flow's shape, in which no lease was claimed, the store of each organisation, that of its pools and that of its attempts over it, the cell's side over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
 pub trait Stores {
     /// The store under test, over the fresh database.
     type Store: Store;
@@ -21,6 +22,9 @@ pub trait Stores {
 
     /// The pools' side of the store under test, over the same database, in the same units.
     type Pools: Pools<Unit = <Self::Store as Store>::Unit>;
+
+    /// The attempts' side of the store under test, over the same database, in the same units.
+    type Attempts: Attempts<Unit = <Self::Store as Store>::Unit>;
 
     /// Returns a handle on the store of the organisation `id`: each call another handle, over the same database, whose reads outside a unit are in that organisation.
     fn store_of(&self, id: &OrganisationId) -> Self::Store;
@@ -34,6 +38,14 @@ pub trait Stores {
     /// Returns a handle on the store of the suite's organisation's pools, as [`Stores::pools_of`] does.
     fn pools(&self) -> Self::Pools {
         self.pools_of(&organisation(ORGANISATION))
+    }
+
+    /// Returns a handle on the store of the attempts of the organisation `id`, over the same database.
+    fn attempts_of(&self, id: &OrganisationId) -> Self::Attempts;
+
+    /// Returns a handle on the store of the suite's organisation's attempts, as [`Stores::attempts_of`] does.
+    fn attempts(&self) -> Self::Attempts {
+        self.attempts_of(&organisation(ORGANISATION))
     }
 
     /// Returns a handle on the store of the suite's organisation, as [`Stores::store_of`] does.
@@ -64,6 +76,14 @@ pub trait Stores {
 
     /// Keeps `through` as the engine's place in the organisation `id`, whatever it was, by a transaction of the test's own outside every unit of the store, bound to that organisation, as a writer that is not the engine would, and returns once it is kept. It fails the clause where it is not kept.
     fn keep_place(&self, id: &OrganisationId, through: Seq) -> impl Future<Output = ()>;
+
+    /// Claims the attempt of `turn` of `card` that the organisation `id` keeps as offered, for a runner (of a pool) of its pool's, by a transaction of the test's own outside every unit of the store, since no port claims one, and returns once it is kept. It fails the clause where there is none, or where it is not kept.
+    fn take_attempt(
+        &self,
+        id: &OrganisationId,
+        card: CardId,
+        turn: TurnNumber,
+    ) -> impl Future<Output = ()>;
 
     /// Keeps all that `unit` wrote, as the board's store finishes a unit. It fails the clause where the unit is not kept.
     fn finish(&self, unit: <Self::Store as Store>::Unit) -> impl Future<Output = ()>;

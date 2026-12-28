@@ -2,6 +2,8 @@
 //! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
 
 mod apart;
+mod attempts;
+mod attempts_apart;
 mod cell;
 mod due;
 mod failing;
@@ -18,6 +20,15 @@ pub use apart::{
     a_unit_of_another_organisation_or_of_none_is_misused,
     one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time,
     the_engine_has_a_place_of_its_own_in_each_organisation,
+};
+pub use attempts::{
+    a_second_unit_waits_for_the_lock_of_a_cards_attempts,
+    a_stopped_attempt_stands_and_says_since_when, a_turn_has_one_attempt_at_a_time,
+};
+pub use attempts_apart::{
+    a_call_of_the_attempts_out_of_order_is_misused,
+    a_unit_that_is_not_the_attempts_organisations_is_misused,
+    one_turn_has_an_attempt_in_each_of_two_organisations_apart,
 };
 pub use cell::the_cells_side_reads_every_organisations_place_and_which_hold_cards_due;
 pub use due::{

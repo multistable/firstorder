@@ -24,6 +24,12 @@ impl TurnNumber {
         Self(n)
     }
 
+    /// Returns the number.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU32 {
+        self.0
+    }
+
     /// Returns the number of the turn after this one, which stays at the greatest number once it is reached.
     #[must_use]
     pub const fn next(self) -> Self {
@@ -52,6 +58,12 @@ impl AttemptNumber {
     #[must_use]
     pub const fn new(n: NonZeroU32) -> Self {
         Self(n)
+    }
+
+    /// Returns the number.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU32 {
+        self.0
     }
 
     /// Returns the number of the attempt after this one, which stays at the greatest number once it is reached.
