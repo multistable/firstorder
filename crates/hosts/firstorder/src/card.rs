@@ -46,9 +46,8 @@ pub(crate) fn filed(path: Option<&Path>) -> Filed {
     let read = fs::read_to_string(path)
         .map_err(|error| format!("{error}."))
         .and_then(|text| {
-            toml::from_str::<Credentials>(&text).map_err(|_| {
-                "it holds no `url` and `token`, as `serve --first-token` writes them.".to_owned()
-            })
+            toml::from_str::<Credentials>(&text)
+                .map_err(|_| "it holds no `url` and `token`, as `up` writes them.".to_owned())
         });
     match read {
         Ok(credentials) => Filed::Read {

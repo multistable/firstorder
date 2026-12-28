@@ -23,7 +23,7 @@ async fn each_command_of_the_words_on_a_card_changes_a_served_card() {
     let test = fresh().await;
     let policy = folder("commands words", "OPS", "grace@example.com");
     let server = served(&test, &policy, "commands words", First::Token, &[]);
-    let create = ["card", "create", "--title", "Export", "--board", "fo"];
+    let create = ["card", "create", "Export", "--board", "fo"];
     let (_, created) = commanded(&server, &create);
     let made = |said: &Value, what: &str| {
         let id = said["args"][what].as_str();

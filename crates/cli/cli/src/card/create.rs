@@ -9,25 +9,24 @@ use wire::{Effect, Envelope, Level};
 use crate::answers::{Answer, Program, misread};
 use crate::card::{called, key, moving, refusing, show};
 use crate::commands::Command;
-use crate::words::{Flag, Form, Given, Places, Unread};
+use crate::words::{Flag, Form, Given, Place, Places, Unread, Values};
 
 /// A new card, made on the server.
 pub(crate) const CARD_CREATE: Command = Command {
     words: "card create",
-    says: "Create a card titled as `--title` says, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give what the create wrote.",
+    says: "Create a card of the title given after these words, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give what the create wrote. A title that opens with `--` is read as a flag, and refused: create the card with another, and give it that one by `card edit --title`.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
     level: Level::Zero,
     examples: &[
-        "card create --title Mend",
-        "card create --title Mend --body Why --board ABC --key k1",
+        "card create Mend",
+        "card create Mend --body Why --board ABC --key k1",
     ],
-    given: "and `--title` with its title",
+    given: "and one title, between quotes where it holds a space",
     form: Form {
-        places: Places::These(&[]),
+        places: Places::These(&[TITLE]),
         flags: &[
-            Flag::valued("--title").withheld().required(),
             Flag::valued("--body").withheld(),
             Flag::valued("--board"),
             Flag::valued("--key"),
@@ -37,10 +36,16 @@ pub(crate) const CARD_CREATE: Command = Command {
     run: |program, given, _, _| Answer::of(&answer(program, given)),
 };
 
+/// The new card's title, the one word that `card create` takes by place: a card's words, and so withheld.
+const TITLE: Place = Place {
+    values: Values::Withheld,
+    ..Place::any("title")
+};
+
 /// Answers `card create` with what its form read of the words after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command; it prints its board and its key, and the card's id, but neither its title nor its body, which are a card's words. A line whose key or whose board does not read, in that order, is refused before the call.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let Some(title) = given.value("--title") else {
-        return misread(&CARD_CREATE, &Unread::Missing("--title"));
+    let &[title] = given.places.as_slice() else {
+        return misread(&CARD_CREATE, &Unread::Places(given.places.len()));
     };
     let made = key(given.value("--key"), program.keys).and_then(|key| {
         let board = given.value("--board").map(str::parse::<BoardId>);

@@ -152,20 +152,20 @@ fn help_tells_a_command_and_never_runs_it() {
 
 /// `--help` after a flag that takes a value is that value, and asks for nothing: the command runs with it.
 ///
-/// Scenario: `card show ABC-1 --help` and then `card create --title --help` are answered by a program whose server keeps each call that it is given.
+/// Scenario: `card show ABC-1 --help` and then `card edit ABC-1 --title --help` are answered by a program whose server keeps each call that it is given.
 ///
 /// Expected behavior:
 /// - the first calls nothing;
-/// - the second calls the server once, for `card create`.
+/// - the second calls the server once, for `card edit`.
 #[test]
 fn help_as_a_flags_value_is_the_value() {
     let server = Answering::new(Vec::new());
 
     answered("card show ABC-1 --help", &server);
     assert_eq!(server.calls().len(), 0);
-    let (_, said) = answered("card create --title --help", &server);
+    let (_, said) = answered("card edit ABC-1 --title --help", &server);
 
-    assert_eq!(said["command"], "firstorder card create");
+    assert_eq!(said["command"], "firstorder card edit");
     assert_eq!(server.calls().len(), 1);
 }
 
@@ -233,11 +233,11 @@ fn help_of_a_group_is_read_before_its_form_refuses() {
 
 /// A flag close to `--help` that a command does not take, or a listing, is refused with `--help` among the closest, and with a fix that names it beside the flags that the line does take.
 ///
-/// Scenario: `--hlep` is given to `card show`, which takes no flag; to `policy check`, which takes none and a path; to `card create`, which takes four; to `card`, a group; and to the program, with no word.
+/// Scenario: `--hlep` is given to `card show`, which takes no flag; to `policy check`, which takes none and a path; to `card create`, which takes three; to `card`, a group; and to the program, with no word.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, with `--help` alone under `closest`;
-/// - the fix of the first two names `--help` alone, and the second's says how to give a path that opens with `--`; that of `card create` names its four flags and then `--help`; and those of the group and of the program name `--detail` and `--help`.
+/// - the fix of the first two names `--help` alone, and the second's says how to give a path that opens with `--`; that of `card create` names its three flags and then `--help`; and those of the group and of the program name `--detail` and `--help`.
 #[test]
 fn a_misspelt_help_finds_it() {
     let server = Answering::new(Vec::new());
@@ -250,7 +250,7 @@ fn a_misspelt_help_finds_it() {
         ),
         (
             "card create --hlep",
-            "Give `card create` no flag but `--title`, `--body`, `--board`, `--key` or `--help`.",
+            "Give `card create` no flag but `--body`, `--board`, `--key` or `--help`.",
         ),
         (
             "card --hlep",

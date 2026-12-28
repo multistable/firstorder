@@ -46,7 +46,7 @@ pub(super) fn answered(line: &str, server: &Answering) -> (u8, Value) {
 
 /// `card create` creates the card whose id its key makes, under that key, by one call, and prints what the create wrote, whole, as the server wrote it, with its id and its key.
 ///
-/// Scenario: `card create --title Flaky` runs with a new key `k1`, against a server that answers the create with what a command committed of the samples, with a field `newer` that a newer server wrote.
+/// Scenario: `card create Flaky` runs with a new key `k1`, against a server that answers the create with what a command committed of the samples, with a field `newer` that a newer server wrote.
 ///
 /// Expected behavior:
 /// - the one call creates the card of the id that `k1` makes, titled `Flaky`, on no board named, under `k1`;
@@ -58,7 +58,7 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
     let server = recording(vec![Ok(answering(committed.clone()))]);
     let card = "8606a6b6-44e6-8a90-b72b-d0ff8958d04a";
 
-    let (exit, said) = answered("card create --title Flaky", &server);
+    let (exit, said) = answered("card create Flaky", &server);
 
     let created = json!({"create": {"id": card, "title": "Flaky", "tags": []}, "key": "k1"});
     assert_eq!(server.calls(), [created]);
@@ -78,7 +78,7 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
 
 /// The same line sent again under the key that a run printed is the same command, byte for byte, and another key makes another.
 ///
-/// Scenario: `card create --title Flaky --key k9` runs twice, and then with `--key k8`; and `card link` of a card to a pull runs under `k9` twice.
+/// Scenario: `card create Flaky --key k9` runs twice, and then with `--key k8`; and `card link` of a card to a pull runs under `k9` twice.
 ///
 /// Expected behavior:
 /// - the two creates under `k9` are the same command, under the same key;
@@ -87,13 +87,13 @@ fn card_create_creates_the_card_of_its_key_and_prints_it() {
 #[test]
 fn the_same_line_under_the_same_key_is_the_same_command() {
     let server = recording((0..5).map(|_| Ok(answering(Committed::sample()))).collect());
-    let create = "card create --title Flaky --key k9";
+    let create = "card create Flaky --key k9";
     let linking = "card link ABC-1 --kind pull --address multistable/firstorder#12 --key k9";
 
     for line in [
         create,
         create,
-        "card create --title Flaky --key k8",
+        "card create Flaky --key k8",
         linking,
         linking,
     ] {
@@ -305,12 +305,12 @@ fn move_and_link_send_the_revision_that_they_expect() {
     );
 }
 
-/// A fix that says how to write the credentials file quotes a line that the program takes, its placeholders filled.
+/// A fix that says how to write the credentials file quotes a line that the program takes as it is written.
 ///
-/// Scenario: the server is found with no variable, and no credentials file where the environment names no folder, none at a path, and one that is not read; the line that each fix quotes after `firstorder`, `<folder>` and `<path>` filled, is handed to `takes`.
+/// Scenario: the server is found with no variable, and no credentials file where the environment names no folder, none at a path, and one that is not read; the line that each fix quotes after `firstorder` is handed to `takes`.
 ///
 /// Expected behavior:
-/// - each fix quotes a line of `serve`, and the program takes each line.
+/// - each fix quotes the line of `up`, and the program takes it.
 #[test]
 fn a_fix_that_writes_the_credentials_file_quotes_a_line_that_the_program_takes() {
     let path = "/home/ada/.config/firstorder/credentials.toml";
@@ -327,12 +327,10 @@ fn a_fix_that_writes_the_credentials_file_quotes_a_line_that_the_program_takes()
         let fix = found.unwrap_err().fix.unwrap();
         let quoted = fix
             .split('`')
-            .find(|span| span.starts_with("firstorder serve "))
-            .unwrap_or_else(|| panic!("{fix}"));
-        let filled = quoted.replace("<folder>", "policy").replace("<path>", path);
-        let line = filled.strip_prefix("firstorder ").unwrap();
+            .find_map(|span| span.strip_prefix("firstorder "));
 
-        assert!(takes(&words(line)), "{fix}");
+        assert_eq!(quoted, Some("up"), "{fix}");
+        assert!(takes(&words("up")), "{fix}");
     }
 }
 
@@ -343,18 +341,18 @@ fn first(said: &Value) -> &str {
 
 /// A `card create` run with no `--key` that nothing answered offers to run first the same line under the key that the run made and printed, its board as typed and its words as placeholders, since no line that the program writes holds a card's words.
 ///
-/// Scenario: `card create --title Flaky --body Words --board <board>` runs with no key, against a server that nothing answered; the run makes the key `k1`.
+/// Scenario: `card create Flaky --body Words --board <board>` runs with no key, against a server that nothing answered; the run makes the key `k1`.
 ///
 /// Expected behavior:
 /// - it is `away`, with `k1` printed under `args`;
-/// - its first next action is `card create --title <title> --body <body> --board <board> --key k1`.
+/// - its first next action is `card create <title> --body <body> --board <board> --key k1`.
 #[test]
 fn a_create_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
     let board = "6f9619ff-8b86-4011-b42d-00c04fc964ff";
     let server = recording(vec![Err(Box::new(nothing_answered()))]);
 
     let (exit, said) = answered(
-        &format!("card create --title Flaky --body Words --board {board}"),
+        &format!("card create Flaky --body Words --board {board}"),
         &server,
     );
 
@@ -362,7 +360,52 @@ fn a_create_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
     assert_eq!(said["args"]["key"], "k1");
     assert_eq!(
         first(&said),
-        format!("firstorder card create --title <title> --body <body> --board {board} --key k1")
+        format!("firstorder card create <title> --body <body> --board {board} --key k1")
+    );
+}
+
+/// A title that opens with `--` is read as a flag, so `card create` refuses it before any call, and what it says of itself names the way to give one: by an edit of the card made with another title.
+///
+/// Scenario: `card create` is given the one word `--force is ignored`, and then `card edit ABC-1` the same word after `--title`, by a program whose server keeps each call that it is given; and `card create` is described.
+///
+/// Expected behavior:
+/// - the create is refused `usage`, exit 2, as a flag that it does not take, and calls nothing;
+/// - the edit sends the title whole, by the one call;
+/// - what `describe` says of `card create` holds that such a title is refused, and `card edit --title`.
+#[test]
+fn a_title_that_opens_with_two_dashes_is_given_by_an_edit() {
+    let title = "--force is ignored";
+    let server = recording(vec![Ok(answering(Committed::sample()))]);
+    let program = Program {
+        transport: &server,
+        ..program()
+    };
+    let given = |line: &str| {
+        let mut line = words(line);
+        line.push(title.into());
+        answered_json(&program, &line, std::io::empty()).unwrap()
+    };
+
+    let (refused, created) = given("card create");
+    let before = server.calls().len();
+    let (edited, _) = given("card edit ABC-1 --title");
+    let (_, described) = answered("describe card create", &server);
+
+    assert_eq!(
+        (refused, &created["error"]["code"]),
+        (2, &json!("usage")),
+        "{created}"
+    );
+    assert_eq!(created["error"]["details"]["flag"], "--force");
+    assert_eq!(before, 0);
+    assert_eq!(edited, 0);
+    let calls = server.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["command"]["args"], json!({ "title": title }));
+    let says = described["result"]["command"]["says"].as_str().unwrap();
+    assert!(
+        says.contains("opens with `--`") && says.contains("`card edit --title`"),
+        "{says}"
     );
 }
 

@@ -84,7 +84,7 @@ fn the_address_and_the_token_come_from_one_place() {
     assert_eq!(
         address.fix.as_deref(),
         Some(
-            "Set `FIRSTORDER_TOKEN` to the token that `serve --first-token` wrote, or unset `FIRSTORDER_URL`, and both are read from the credentials file."
+            "Set `FIRSTORDER_TOKEN` to a token of the server's, or unset `FIRSTORDER_URL`, and both are read from the credentials file, which `up` writes."
         )
     );
 
@@ -231,13 +231,13 @@ fn a_token_that_names_no_organisation_is_refused_before_any_call() {
     let places = [
         (
             sentence("`FIRSTORDER_TOKEN`"),
-            "Set `FIRSTORDER_TOKEN` to the token that `serve --first-token` wrote, on one line."
+            "Set `FIRSTORDER_TOKEN` to a token of the server's, on one line, as the one that `up` writes to the credentials file."
                 .to_owned(),
         ),
         (
             sentence(&format!("the credentials file at `{PATH}`")),
             format!(
-                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or write the credentials file with `firstorder serve --policy <folder> --first-token <path>`, `<path>` being `{PATH}`."
+                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or run `firstorder up` in a git repository, which writes the credentials file `{PATH}`."
             ),
         ),
     ];
@@ -285,7 +285,7 @@ fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
 
     let sentence = |whence: &str| {
         format!(
-            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
+            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as the one that `up` runs."
         )
     };
     for (found, whence) in refused.iter().zip([
@@ -310,17 +310,17 @@ fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
 fn an_address_and_a_token_both_wrong_are_refused_for_the_address_wherever_they_are() {
     let of_tls = |whence: &str| {
         format!(
-            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
+            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as the one that `up` runs."
         )
     };
     let of_none =
         |whence: &str| format!("The address that {whence} holds is no `http://<host>:<port>`.");
     let variable = "`FIRSTORDER_URL`";
     let file = format!("the credentials file at `{PATH}`");
-    let elsewhere = "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `serve` runs on this machine.";
-    let give = "Give `FIRSTORDER_URL` the server's address, as `http://127.0.0.1:7171`, which `serve` answers once it serves.";
+    let elsewhere = "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `up` runs on this machine.";
+    let give = "Give `FIRSTORDER_URL` the server's address, as `http://127.0.0.1:7171`, which `up` says once it serves.";
     let write = format!(
-        "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or write the credentials file with `firstorder serve --policy <folder> --first-token <path>`, `<path>` being `{PATH}`."
+        "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or run `firstorder up` in a git repository, which writes the credentials file `{PATH}`."
     );
     let addresses = [
         (

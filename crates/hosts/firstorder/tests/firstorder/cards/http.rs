@@ -277,7 +277,7 @@ fn what_is_no_envelope_is_refused_by_its_status() {
                 "retryable": false,
                 "details": {"status": status},
             },
-            "fix": "Give `FIRSTORDER_URL` the address that `serve` answers once it serves.",
+            "fix": "Give `FIRSTORDER_URL` the server's address, which `up` says once it serves.",
         });
         let away = json!({
             "error": {
@@ -395,7 +395,7 @@ fn what_answers_in_no_http_or_past_the_bound_is_no_envelope() {
     );
     assert_eq!(
         no_http["fix"],
-        "Give `FIRSTORDER_URL` the address that `serve` answers once it serves."
+        "Give `FIRSTORDER_URL` the server's address, which `up` says once it serves."
     );
 
     let mut view = serde_json::to_value(CardView::samples().remove(0)).unwrap();
@@ -417,7 +417,7 @@ fn what_answers_in_no_http_or_past_the_bound_is_no_envelope() {
                 "retryable": false,
                 "details": {"status": 200},
             },
-            "fix": "Give `FIRSTORDER_URL` the address that `serve` answers once it serves.",
+            "fix": "Give `FIRSTORDER_URL` the server's address, which `up` says once it serves.",
         })
     );
 }

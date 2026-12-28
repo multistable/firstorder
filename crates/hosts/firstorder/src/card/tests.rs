@@ -61,7 +61,7 @@ fn the_credentials_file_is_looked_for_in_the_users_folder_of_settings() {
 
 /// A credentials file is read only where its owner alone may read and write it, and only where it holds an address and a token.
 ///
-/// Scenario: a file written as `serve --first-token` writes one, readable by its owner alone; the same, readable by everyone, readable by its group, and writable by its group; a file of its owner alone that holds no token; a path where no file is; and no path.
+/// Scenario: a file written as `up` writes one, readable by its owner alone; the same, readable by everyone, readable by its group, and writable by its group; a file of its owner alone that holds no token; a path where no file is; and no path.
 ///
 /// Expected behavior:
 /// - the first is read, with its address and its token;
@@ -105,7 +105,7 @@ fn a_credentials_file_is_read_only_where_its_owner_alone_may_read_it() {
         filed(Some(&tokenless)),
         Filed::Unread {
             path: shown(&tokenless),
-            why: "it holds no `url` and `token`, as `serve --first-token` writes them.".to_owned()
+            why: "it holds no `url` and `token`, as `up` writes them.".to_owned()
         }
     );
     assert_eq!(filed(Some(&nowhere)), Filed::Missing(Some(shown(&nowhere))));

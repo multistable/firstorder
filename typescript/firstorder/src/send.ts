@@ -3,7 +3,7 @@
 // nothing twice, follows no answer elsewhere and keeps nothing: what to do about a refusal, or
 // about a call that has no answer, is the caller's to decide.
 
-/** Where the server is, and the token that it knows the caller by, as `serve --first-token` writes them. */
+/** Where the server is, and the token that it knows the caller by, as `up` writes them. */
 export interface Credentials {
   /** The server's address, as `http://127.0.0.1:7171`. */
   url: string;
