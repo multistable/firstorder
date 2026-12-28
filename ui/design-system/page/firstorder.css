@@ -1408,7 +1408,7 @@
   padding: 0;
   color: var(--ink);
   background: transparent;
-  border: var(--line-hair) solid var(--frame);
+  border: 0;
   border-radius: var(--radius-control);
 }
 .k-row {

@@ -106,7 +106,7 @@ function pullName(pull: Pull): string {
 export function closedNow(one: Closed, phone: boolean): string {
   const folds = one.pulls.length > 0;
   const fold = folds
-    ? `<span class="k-group-fold" style="border: 0" aria-hidden="true">${mark("chevron-shut", "settled", "small")}</span>`
+    ? `<span class="k-group-fold" aria-hidden="true">${mark("chevron-shut", "settled", "small")}</span>`
     : '<span class="k-outcome-nofold"></span>';
   const how = one.close === "landed" ? [] : [`<b>${one.close}</b>`];
   const reverts =

@@ -878,7 +878,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 [data-size='phone'] .k-table--groups tr.k-group-member > :first-child { padding-left: 0; }
 [data-size='phone'] .k-table--groups .k-cell-said { display: inline; }
 .k-group-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--target-min); height: var(--target-min);
-  padding: 0; color: var(--ink); background: transparent; border: var(--line-hair) solid var(--frame); border-radius: var(--radius-control); }
+  padding: 0; color: var(--ink); background: transparent; border: 0; border-radius: var(--radius-control); }
 .k-row { display: grid; grid-template-columns: minmax(var(--space-64), max-content) var(--mark) minmax(0, 1fr) minmax(0, 1fr) auto var(--space-48);
   align-items: center; gap: var(--space-12); min-height: var(--row-regular); padding: var(--space-4) var(--space-8); border-bottom: var(--line-hair) solid var(--rule);
   font-variant-numeric: tabular-nums; }
