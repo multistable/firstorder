@@ -465,12 +465,13 @@ fn an_install_with_no_packages_to_put_asks_for_no_tool() {
     );
 }
 
-/// A folder of git's hooks that cannot be read stops the install, since it may hold a hook that git would no longer run.
+/// A folder of git's hooks that cannot be read stops the install, since it may hold a hook that git would no longer run; a file in its place holds none, and stops nothing.
 ///
-/// Scenario: a repository of git's is installed while nobody may open its folder of hooks.
+/// Scenario: a repository of git's is installed while nobody may open its folder of hooks, and again once a file stands in the folder's place.
 ///
 /// Expected behavior:
-/// - it exits 2, prints nothing, and says in one line that the folder cannot be read; and git is pointed at no other.
+/// - the first exits 2, prints nothing, and says in one line that the folder cannot be read; and git is pointed at no other;
+/// - the second exits 0, and git is pointed at the repository's own.
 #[test]
 fn hooks_that_cannot_be_read_are_not_switched_off() {
     let tree = Tree::new("hooks-unread", "");
@@ -481,9 +482,15 @@ fn hooks_that_cannot_be_read_are_not_switched_off() {
     let root = tree.run("pwd -P").out;
 
     let said = tree.closed(hooks, || tree.xtask("doctor --install"));
+    let set = tree.run("git config --get core.hooksPath");
+    tree.run(&format!("rm -rf {hooks}"));
+    tree.write(hooks, "");
+    let filed = tree.xtask("doctor --install");
 
     let folder = format!("{}/{hooks}", root.trim());
     assert_eq!(said.whole(), unread(&folder));
-    let set = tree.run("git config --get core.hooksPath");
     assert_eq!((set.exit, set.out.as_str()), (Some(1), ""));
+    assert_eq!(filed.exit, Some(0), "{}", filed.err);
+    let set = tree.run("git config --get core.hooksPath").out;
+    assert_eq!(set, "tools/hooks\n");
 }
