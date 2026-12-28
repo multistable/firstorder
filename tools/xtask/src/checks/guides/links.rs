@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use super::{Kind, Tree, finding, folder_of, hub_of, markdown};
+use super::{Kind, Tree, finding, folder_of, hub_of, malformed, markdown};
 use crate::finding::{Failure, Finding};
 use crate::registry::design;
+use crate::tool::unreadable;
 
 /// The rule.
 const RULE: &str = "GUIDE-001";
@@ -16,20 +17,9 @@ const RULES: &str = "tools/xtask/rules.toml";
 
 /// Returns a finding for each link that leads nowhere or outside, each rule id that is no rule, and each hub that no link reaches.
 pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
-    let text = std::fs::read_to_string(root.join(RULES)).map_err(|error| {
-        Failure::new(
-            "xtask",
-            &format!("`{RULES}` cannot be read: {error}"),
-            "correct the file",
-        )
-    })?;
-    let rules: toml::Table = toml::from_str(&text).map_err(|error| {
-        Failure::new(
-            "xtask",
-            &format!("`{RULES}` cannot be read: {error}"),
-            "correct the file",
-        )
-    })?;
+    let text =
+        std::fs::read_to_string(root.join(RULES)).map_err(|error| unreadable(RULES, &error))?;
+    let rules: toml::Table = toml::from_str(&text).map_err(|error| malformed(RULES, &error))?;
     let families: BTreeSet<&str> = rules
         .keys()
         .filter_map(|key| Some(key.split_once('-')?.0))

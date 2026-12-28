@@ -10,12 +10,13 @@ mod server;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::process::Command;
 
 use crate::checks::workspace::{self, Crate};
 use crate::finding::{Failure, Finding};
-use crate::tool::{Scratch, inside, unheld};
+use crate::tool::{Scratch, inside, unheld, unreadable};
 
 use server::{CORRECTED, Server};
 
@@ -95,8 +96,9 @@ fn described(
         "Correct the migration as `psql` says, and where it reads a setting `{TOLD}<key>`, declare its key in `told` under `[package.metadata.migrations]` in `{}/Cargo.toml`, so that the check tells it",
         one.folder
     );
-    for (name, migration) in migrations(&root.join(&one.folder).join(MIGRATIONS))? {
-        let what = format!("run the migration `{}/{MIGRATIONS}/{name}`", one.folder);
+    let folder = format!("{}/{MIGRATIONS}", one.folder);
+    for (name, migration) in migrations(root, &folder)? {
+        let what = format!("run the migration `{folder}/{name}`");
         server
             .on(database)
             .ask(root, (&what, &correct), &format!("{told}{migration}"))?;
@@ -163,17 +165,14 @@ fn told(one: &Crate) -> Result<String, Failure> {
     Ok(told)
 }
 
-/// Returns the migrations of `folder`, by name, in the order of their versions as sqlx runs them: those that undo another left out. A crate without the folder has none.
-fn migrations(folder: &Path) -> Result<Vec<(String, String)>, Failure> {
-    let unread = |error: std::io::Error| {
-        let what = format!("`{}` cannot be read: {error}", folder.display());
-        Failure::new("xtask", &what, "make it a folder that can be read")
-    };
-    if !folder.is_dir() {
+/// Returns the migrations of `folder`, a path from the root, by name, in the order of their versions as sqlx runs them: those that undo another left out. A crate without the folder has none.
+fn migrations(root: &Path, folder: &str) -> Result<Vec<(String, String)>, Failure> {
+    let unread = |error: io::Error| unreadable(folder, &error);
+    if !root.join(folder).is_dir() {
         return Ok(Vec::new());
     }
     let mut all = Vec::new();
-    for entry in fs::read_dir(folder).map_err(unread)? {
+    for entry in fs::read_dir(root.join(folder)).map_err(unread)? {
         let name = entry
             .map_err(unread)?
             .file_name()
@@ -185,7 +184,9 @@ fn migrations(folder: &Path) -> Result<Vec<(String, String)>, Failure> {
         if !sql || name.ends_with(".down.sql") {
             continue;
         }
-        let text = fs::read_to_string(folder.join(&name)).map_err(unread)?;
+        let file = format!("{folder}/{name}");
+        let text =
+            fs::read_to_string(root.join(&file)).map_err(|error| unreadable(&file, &error))?;
         let version = name
             .split('_')
             .next()
@@ -228,8 +229,9 @@ fn cargo(root: &Path, words: &[&str], given: &[(&str, &str)]) -> Result<(), Fail
 /// Returns a finding for each file of `one`'s `.sqlx/` that differs from what the macros wrote in `written`, that they did not write, and that they wrote and it lacks.
 fn compared(root: &Path, one: &Crate, written: &Path) -> Result<Vec<Finding>, Failure> {
     let folder = format!("{}/{STORED}", one.folder);
-    let stored = described_in(&root.join(&folder))?;
-    let made = described_in(written)?;
+    let stored = described_in(root, &folder)?;
+    let written = written.strip_prefix(root).unwrap_or(written);
+    let made = described_in(root, &written.to_string_lossy())?;
     let names: BTreeSet<&String> = stored.keys().chain(made.keys()).collect();
     let found = |path: String, message: String| Finding {
         path,
@@ -252,14 +254,11 @@ fn compared(root: &Path, one: &Crate, written: &Path) -> Result<Vec<Finding>, Fa
     Ok(findings)
 }
 
-/// Returns each description that `folder` holds, by its name, with its bytes.
-fn described_in(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>, Failure> {
-    let unread = |error: std::io::Error| {
-        let what = format!("`{}` cannot be read: {error}", folder.display());
-        Failure::new("xtask", &what, "make it a folder that can be read")
-    };
+/// Returns each description that `folder`, a path from the root, holds, by its name, with its bytes.
+fn described_in(root: &Path, folder: &str) -> Result<BTreeMap<String, Vec<u8>>, Failure> {
+    let unread = |error: io::Error| unreadable(folder, &error);
     let mut all = BTreeMap::new();
-    for entry in fs::read_dir(folder).map_err(unread)? {
+    for entry in fs::read_dir(root.join(folder)).map_err(unread)? {
         let name = entry
             .map_err(unread)?
             .file_name()
@@ -269,7 +268,8 @@ fn described_in(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>, Failure> {
             .extension()
             .is_some_and(|extension| extension == "json");
         if name.starts_with("query-") && json {
-            let bytes = fs::read(folder.join(&name)).map_err(unread)?;
+            let file = format!("{folder}/{name}");
+            let bytes = fs::read(root.join(&file)).map_err(|error| unreadable(&file, &error))?;
             all.insert(name, bytes);
         }
     }

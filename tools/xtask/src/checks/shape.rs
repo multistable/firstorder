@@ -11,6 +11,7 @@ use toml::{Table, Value};
 use crate::checks::{tree, workspace};
 use crate::finding::{Failure, Finding};
 use crate::registry;
+use crate::tool::unreadable;
 
 /// The rule that says how many files of code a folder may hold.
 const FULL: &str = "STRUCT-006";
@@ -57,12 +58,15 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         return Err(Failure::new("xtask", &what, "give it one"));
     };
     let (parted, taken) = (rule.fix, registry::fix("LINTS-001")?);
+    let read = |file: &str| {
+        std::fs::read_to_string(root.join(file)).map_err(|error| unreadable(file, &error))
+    };
     let mut files = tree::files(root, &CODE)?.files;
     let mut found: Vec<Finding> = Vec::new();
     // What the generator writes is judged by the check that runs it again, and nobody parts its folder; it is read for ast-grep's word all the same.
     let mut written = Vec::new();
     for file in &files {
-        let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
+        let text = read(file)?;
         if generated(&text) {
             written.push(file.clone());
         }
@@ -78,8 +82,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         }
     }
     for file in &tree::files(root, &YAML)?.files {
-        let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
-        found.extend(quieted(file, &text, Language::Yaml));
+        found.extend(quieted(file, &read(file)?, Language::Yaml));
     }
     files.retain(|file| !written.contains(file));
     let mut held: BTreeMap<&str, usize> = BTreeMap::new();

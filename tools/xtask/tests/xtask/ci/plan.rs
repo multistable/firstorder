@@ -282,7 +282,7 @@ fn a_change_to_every_member_and_every_crate_runs_whole() {
 ///
 /// Expected behavior:
 /// - the first three owe everything, and the last two the rules of `main` too;
-/// - the others exit 2 and say why, the last naming the file.
+/// - the others exit 2 and say why, the last in one line that names the file and says to mend it.
 #[test]
 fn every_other_run_owes_everything() {
     let tree = repository("ci-events");
@@ -332,6 +332,6 @@ fn every_other_run_owes_everything() {
     let said = tree.xtask(&format!(
         "ci plan --event pull_request --between {head} {to}"
     ));
-    assert_eq!(said.exit, Some(2));
-    assert!(said.err.contains("`tools/xtask/door.toml`"), "{}", said.err);
+    let line = "tool `xtask` failed: `tools/xtask/door.toml`: No such file or directory (os error 2). — fix: Mend it.\n";
+    assert_eq!(said.whole(), (Some(2), String::new(), line.to_owned()));
 }

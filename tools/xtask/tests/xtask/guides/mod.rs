@@ -5,6 +5,7 @@ use crate::tree::Tree;
 
 mod held;
 mod quoted;
+mod unread;
 mod words;
 
 /// The settings of the tests: small budgets, so that a fault is a few lines.
