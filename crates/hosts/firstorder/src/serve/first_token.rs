@@ -74,7 +74,7 @@ where
     }
 }
 
-/// The refusal `away` where the database at `address` went as the first token's unit was being kept: whether the token was kept is not known, and `file`, which holds it, is left, since a token that is kept and that nobody holds would keep any other first token out until it ends.
+/// The refusal `away` where the database at `address` went as the first token's unit was being kept: whether the token was kept is not known, and `file`, which holds it, is left, since a token that is kept and that nobody holds would keep out any other that `serve` is asked for, until it ends.
 fn unknown(file: &Path, address: &Address) -> Box<Refused> {
     let shown = file.display();
     Refused::new(
