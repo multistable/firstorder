@@ -365,7 +365,7 @@ fn given_back(engine: &StandIn) -> Vec<Call> {
 /// Scenario: on the runtime's paused clock, three engines loop for two beats each: the first stands by in both; the second holds lease 1, then stands by; the third holds lease 1, and the advance of card 1 takes ten seconds in each beat, after which a renewal answers none.
 ///
 /// Expected behavior:
-/// - none makes a call that gives a lease back.
+/// - each loop ends having begun its two beats, and none makes a call that gives a lease back.
 #[tokio::test(start_paused = true)]
 async fn an_engine_that_has_no_lease_gives_none_back() {
     let engines = [
