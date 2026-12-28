@@ -12,7 +12,7 @@ use std::slice;
 use access_application::{Email, First, Found, Token, TokenType, When};
 use board_application::{Failure, Store, Unkept};
 use cli::{Refused, UP};
-use client::Filed;
+use client::{Filed, quoted};
 use pg::Address;
 use serde_json::Value;
 use wire::{Credentials, CredentialsFile};
@@ -87,7 +87,10 @@ fn read(path: &Path) -> Result<Vec<Credentials>, Box<Refused>> {
         Filed::Missing(_) => return Ok(Vec::new()),
         Filed::Open(_) => (
             "others than its owner may read or write it.".to_owned(),
-            format!("Let its owner alone read and write it, as `chmod 600 {shown}`."),
+            format!(
+                "Let its owner alone read and write it, as `chmod 600 {}`, or move it away where others may have read it, so that `up` keeps another token, and run `up` again.",
+                quoted(&shown)
+            ),
         ),
         // Nothing can be moved from a path that cannot be reached: its folder is what is amiss.
         Filed::Unread { path: _, why } if path.symlink_metadata().is_err() => {

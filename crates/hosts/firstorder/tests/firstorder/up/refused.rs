@@ -285,15 +285,15 @@ fn a_user_whose_name_no_address_can_hold_is_refused() {
 
 /// A credentials file that `up` cannot use is refused before the database is opened, by what is wrong with it, and nothing that it holds is said.
 ///
-/// Scenario: `up` is run on a database that no server answers: with no `HOME`; with a file that its group may read; with a file that holds a marked word and is no credentials file; with a folder in the file's place; and with a file in the place of the file's folder.
+/// Scenario: `up` is run on a database that no server answers, in a home whose path holds a space: with no `HOME`; with a file that its group may read; with a file that holds a marked word and is no credentials file; with a folder in the file's place; and with a file in the place of the file's folder.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, with one next step: to set `HOME`; to let the owner alone read and write the file; for the next two, to move it away; and, for the last, whose path cannot be reached, to make its folder one that this user may read and write in;
+/// - each is refused `usage`, exit 2, with one next step: to set `HOME`; to let the owner alone read and write the file, by a command that quotes its path, or to move it away where others may have read it; for the next two, to move it away; and, for the last, whose path cannot be reached, to make its folder one that this user may read and write in;
 /// - the details of all but the first give the file's path;
 /// - no answer holds the token or the marked word.
 #[test]
 fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
-    let folder = Folder::repository("unusable");
+    let folder = Folder::repository("not usable");
     let file = folder.credentials();
     let shown = file.display().to_string();
     let run = |home: bool| {
@@ -322,7 +322,9 @@ fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
     let unreached = run(true);
 
     let at = json!({ "path": shown });
-    let chmod = format!("Let its owner alone read and write it, as `chmod 600 {shown}`.");
+    let chmod = format!(
+        "Let its owner alone read and write it, as `chmod 600 '{shown}'`, or move it away where others may have read it, so that `up` keeps another token, and run `up` again."
+    );
     for ((exit, answer), details, fix) in [
         (homeless, Value::Null, "Set `HOME` to your own folder."),
         (open, at.clone(), &chmod),
