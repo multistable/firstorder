@@ -8,7 +8,7 @@ use wire::{Effect, Envelope, Level};
 
 use crate::Refused;
 use crate::answers::{Answer, Program, misread};
-use crate::card::{EXPECTED, Made, Sending, refusing, unread};
+use crate::card::{EXPECTED, Made, Sending, id_of, refusing};
 use crate::commands::Command;
 use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread};
 
@@ -78,10 +78,10 @@ fn tied(kind: &str, target: Chosen<'_>) -> Result<(LinkKind, Target), Box<Refuse
         "Give `--kind` a kind of link, as `pull` or `duplicate`.",
     ))?;
     let target = match target {
-        Chosen::One(card) => Target::Card(card.parse::<CardId>().map_err(unread(
-            "The value of `--card` is no card's id: an id is a UUID.",
-            "Give `--card` the id of the card to link to, as its card view gives it under `id`.",
-        ))?),
+        Chosen::One(card) => {
+            let fix = "Give `--card` the id of the card to link to, as its card view gives it under `id`.";
+            Target::Card(id_of("--card", card, "card", fix)?)
+        }
         Chosen::Other(address) => Target::Address(address.to_owned()),
     };
     Ok((kind, target))
