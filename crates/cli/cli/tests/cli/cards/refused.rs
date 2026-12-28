@@ -40,7 +40,7 @@ fn a_refusal_that_sends_its_caller_to_the_card_offers_to_show_it() {
             "card link it's;ls --kind pull --address example/widgets#12",
             quoted,
         ),
-        ("card create --title Flaky", created),
+        ("card create Flaky", created),
     ];
 
     for (line, show) in lines {

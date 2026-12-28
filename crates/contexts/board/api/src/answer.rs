@@ -106,10 +106,10 @@ const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its ca
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
 
 /// The fix of `not_signed_in`.
-const NOT_SIGNED_IN: &str = "Call with a live token of ours: today the one that `up` writes to the credentials file of whoever runs it, or the one that `serve --first-token` writes for the first owner, each with the server's address.";
+const NOT_SIGNED_IN: &str = "Call with a live token of ours: on this machine's own server the one that `up` writes to the credentials file of whoever runs it, with the server's address; of any other server it is a person's to give: ask whoever runs the server for a token.";
 
 /// The fix of `token_ended`.
-const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: today the one that `up`, run again, writes in place of its own that ended, or a new one that `serve --first-token` writes for the first owner once no owner holds a live one.";
+const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server the one that `up`, run again, writes in place of its own that ended; of any other server it is a person's to give: ask whoever runs the server for a token.";
 
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";

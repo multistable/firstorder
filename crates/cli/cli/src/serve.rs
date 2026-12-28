@@ -49,7 +49,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve. Each line that the server says before, it hands to `saying`. A line whose address or folder is wrong is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on and the number of the policy that it took; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address or folder is wrong is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,

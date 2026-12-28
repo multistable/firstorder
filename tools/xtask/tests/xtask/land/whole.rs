@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The tests of `cargo xtask land` for what it cannot judge: a list given short, a verdict never given, a merge refused, and a checkout that is not `main` as GitHub has it.
+//! The tests of `cargo xtask land` for what it cannot judge: a list given short, a verdict never given, a merge refused, a checkout that is not `main` as GitHub has it, and a `main` with no list of what judges a change.
 
 use serde_json::json;
 
@@ -125,4 +125,23 @@ fn land_judges_from_main_alone() {
     let (exit, said) = landed(&tree, &Pull::landing(), " --check");
     assert_eq!(exit, Some(1));
     assert!(said.contains("is on `work`"), "{said}");
+}
+
+/// `land` lands nothing where `main` holds no list of what judges a change, and says to mend it there.
+///
+/// Scenario: a pull request that would land is judged from a `main`, as GitHub has it, whose last commit takes the list away.
+///
+/// Expected behavior:
+/// - it exits 2, and says in one line that the list is not there, and to mend it on `main`.
+#[test]
+fn a_main_with_no_list_of_what_judges_is_to_be_mended() {
+    let tree = repository("land-unlisted");
+    tree.run("git rm --quiet tools/xtask/door.toml");
+    let main = tree.commit("none");
+    tree.write("target/gh/main", &json!({ "sha": main }).to_string());
+
+    let said = landed(&tree, &Pull::landing(), " --check");
+
+    let line = "tool `xtask` failed: `tools/xtask/door.toml`: No such file or directory (os error 2). — fix: Mend it on `main`.\n";
+    assert_eq!(said, (Some(2), line.to_owned()));
 }

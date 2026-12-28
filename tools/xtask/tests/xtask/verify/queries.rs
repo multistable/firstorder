@@ -7,7 +7,7 @@ use crate::tree::{Said, Tree};
 const WORD: &str = "p%40ss";
 
 /// Returns the server, as `verify` names one that it started.
-fn server() -> String {
+pub(super) fn server() -> String {
     format!("postgresql://firstorder:{WORD}@127.0.0.1:49153/postgres")
 }
 
@@ -37,7 +37,7 @@ const DOCKER: &str = "#!/bin/sh\necho \"$*\" >> docker.log\ncase \"$*\" in *'DRO
 const PSQL: &str = "#!/bin/sh\necho \"$* PGPASSWORD=$PGPASSWORD\" >> psql.log\n";
 
 /// Returns a repository whose workspace holds the crate `store`, which holds queries, and the crate `plain`, which holds none. The store keeps a description `same` that the macros write alike, one `stale` that they write otherwise and one `left` that they do not write; and they write one `new` that it lacks. Its migrations are versions 1, which can be undone, 2 and 10.
-fn stored(name: &str) -> Tree {
+pub(super) fn stored(name: &str) -> Tree {
     let tree = Tree::new(name, "");
     tree.write(
         "Cargo.toml",
@@ -90,7 +90,7 @@ fn stored(name: &str) -> Tree {
 }
 
 /// Runs the check in `tree` with the variables `with`.
-fn queries(tree: &Tree, with: &[(&str, &str)]) -> Said {
+pub(super) fn queries(tree: &Tree, with: &[(&str, &str)]) -> Said {
     let line = format!("{} queries", env!("CARGO_BIN_EXE_xtask"));
     tree.run_with(&line, with)
 }

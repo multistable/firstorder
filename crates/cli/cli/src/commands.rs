@@ -312,7 +312,7 @@ pub(crate) const POLICY_CHECK: Command = Command {
     effect: Effect::Reads,
     reversible: true,
     external: false,
-    level: Level::Zero,
+    level: Level::Three,
     examples: &["policy check policy"],
     given: "and one folder",
     form: Form {
@@ -323,14 +323,14 @@ pub(crate) const POLICY_CHECK: Command = Command {
     run: |program, given, _, _| Answer::of(&policy::answer(program.judgements, given)),
 };
 
-/// The API, served until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`. Its level is the level of most card commands, which need the server that it runs.
+/// The API, served until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs the same server.
 pub const SERVE: Command = Command {
     words: "serve",
-    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner holds a live one, serve the API on them and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
+    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner that the policy lists holds a live one, serve the API on them and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
     reversible: false,
     external: true,
-    level: Level::Zero,
+    level: Level::Three,
     examples: &[
         "serve --policy policy",
         "serve --listen 127.0.0.1:0 --policy policy",

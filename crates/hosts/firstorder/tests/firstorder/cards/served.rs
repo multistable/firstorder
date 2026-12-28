@@ -47,7 +47,6 @@ async fn the_card_commands_act_on_a_served_card_as_far_as_it_expects() {
     let create = [
         "card",
         "create",
-        "--title",
         "Export the log",
         "--board",
         "fo",
@@ -126,14 +125,7 @@ async fn a_key_sent_again_with_another_expect_is_answered_from_its_receipt() {
     let server = served(&test, &policy, "commands receipt", First::Token, &[]);
     let created = commanded(
         &server,
-        &[
-            "card",
-            "create",
-            "--title",
-            "Export the log",
-            "--board",
-            "fo",
-        ],
+        &["card", "create", "Export the log", "--board", "fo"],
     );
     let card = created.1["args"]["card"]
         .as_str()

@@ -2,14 +2,14 @@
 //! The channel and the owner that a committed create gives its card, and the owner that a card is given after it, by the policy in force: the one channel that each board has, who may own a card, and what a create meets where no one can.
 
 use board_infrastructure::PostgresStore;
-use firstorder_board_application::{Card, Judging, Store, commit};
+use firstorder_board_application::{Card, Judging, Store};
 use wire::access::{Caller, Role, Surface};
 use wire::board::{ActorId, Command, Committed, Create, SetOwner};
 use wire::{Code, Refusal};
 
 use super::code;
 use crate::act::folded;
-use crate::given::{asked, caller, card, first_owner, judging, kept, key, person, untaken};
+use crate::given::{asked, caller, card, commit, first_owner, judging, kept, key, person, untaken};
 
 /// Returns the create of the card numbered `n` on the policy's one board, through the channel `named`.
 fn through(n: u8, named: &str) -> Command {

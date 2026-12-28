@@ -18,8 +18,8 @@ pub const URL_VARIABLE: &str = "FIRSTORDER_URL";
 /// The variable of the program's environment that holds the token, which goes only with the address of [`URL_VARIABLE`].
 pub const TOKEN_VARIABLE: &str = "FIRSTORDER_TOKEN";
 
-/// The line that writes the credentials file, as a fix quotes it: `serve`, under the policy in `<folder>`, writing the first token to `<path>`.
-const WRITES: &str = "firstorder serve --policy <folder> --first-token <path>";
+/// The line that writes the credentials file, as a fix quotes it, and where it is run.
+const WRITES: &str = "`firstorder up` in a git repository";
 
 /// Where the server's address and the token were found.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,6 +80,15 @@ impl Debug for Server {
     }
 }
 
+/// The path of a credentials file that is not read, by whether anything can be reached there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// Something stands at this path, which its user may move away.
+    Reached(String),
+    /// Nothing can be reached at this path, nor moved from it, since its folder cannot be entered or is no folder.
+    Barred(String),
+}
+
 /// The credentials file, as the host found it where it looks for it.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Filed {
@@ -89,8 +98,8 @@ pub enum Filed {
     Open(String),
     /// A file that could not be read, or that is no credentials file: its path, and why, in a sentence that holds nothing of the file.
     Unread {
-        /// Its path.
-        path: String,
+        /// Its path, and whether anything can be reached there.
+        path: Reach,
         /// Why it was not read.
         why: String,
     },
@@ -144,7 +153,7 @@ pub fn found(
 /// Returns the server of `url`, the value of [`URL_VARIABLE`], called with `token`, that of [`TOKEN_VARIABLE`]; a token that only the credentials file holds never goes with that address, and no call goes with none, so a `url` with no `token` is refused.
 fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
     let fix = format!(
-        "Set `{TOKEN_VARIABLE}` to the token that `serve --first-token` wrote, on one line."
+        "Set `{TOKEN_VARIABLE}` to a token of the server's, on one line, as the one that `up` writes to the credentials file."
     );
     let token = match token.filter(|token| !token.is_empty()) {
         Some(token) => token.into_string().map_err(|_| {
@@ -160,7 +169,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
                 "`{URL_VARIABLE}` is set and `{TOKEN_VARIABLE}` is not, and no call goes without a token."
             ),
             &format!(
-                "Set `{TOKEN_VARIABLE}` to the token that `serve --first-token` wrote, or unset `{URL_VARIABLE}`, and both are read from the credentials file."
+                "Set `{TOKEN_VARIABLE}` to a token of the server's, or unset `{URL_VARIABLE}`, and both are read from the credentials file, which `up` writes."
             ),
         )),
     };
@@ -171,7 +180,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
             value: &url,
             whence: &format!("`{URL_VARIABLE}`"),
             fix: &format!(
-                "Give `{URL_VARIABLE}` the server's address, as `http://127.0.0.1:7171`, which `serve` answers once it serves."
+                "Give `{URL_VARIABLE}` the server's address, as `http://127.0.0.1:7171`, which `up` says once it serves."
             ),
         },
         Held {
@@ -187,7 +196,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
 fn filed(filed: Filed) -> Result<Server, Stop> {
     let write = |path: &str| {
         format!(
-            "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or write the credentials file with `{WRITES}`, `<path>` being `{path}`."
+            "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or run {WRITES}, which writes the credentials file `{path}`."
         )
     };
     match filed {
@@ -197,7 +206,7 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 "No server is named: `{URL_VARIABLE}` is not set, and the environment names no folder to look for a credentials file in."
             ),
             &format!(
-                "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or set `HOME` and write the credentials file with `{WRITES}`."
+                "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or set `HOME` and run {WRITES}, which writes the credentials file."
             ),
         )),
         Filed::Missing(Some(path)) => Err(Stop::new(
@@ -217,11 +226,23 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 quoted(&path)
             ),
         )),
-        Filed::Unread { path, why } => Err(Stop::new(
-            Code::NotSignedIn,
-            &format!("The credentials file at `{path}` is not read: {why}"),
-            &write(&path),
-        )),
+        Filed::Unread { path, why } => {
+            let (path, mend) = match path {
+                Reach::Reached(path) => (
+                    path,
+                    format!("move the file away and run {WRITES}, which writes another."),
+                ),
+                Reach::Barred(path) => (
+                    path,
+                    "make the file's folder one that this user may read and write in, and run the command again.".to_owned(),
+                ),
+            };
+            Err(Stop::new(
+                Code::NotSignedIn,
+                &format!("The credentials file at `{path}` is not read: {why}"),
+                &format!("Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or {mend}"),
+            ))
+        }
         Filed::Read { path, credentials } => {
             let whence = format!("the credentials file at `{path}`");
             let fix = write(&path);
@@ -318,9 +339,9 @@ fn unspoken(whence: &str) -> Stop {
     Stop::new(
         Code::Usage,
         &format!(
-            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
+            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as the one that `up` runs."
         ),
-        "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `serve` runs on this machine.",
+        "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `up` runs on this machine.",
     )
 }
 

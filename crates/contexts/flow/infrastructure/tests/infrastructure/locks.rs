@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The time that a claim and a renewal read after the fleet's lock, and the lock of an organisation's place that a unit reads: what the suite cannot show, since its units' times are fixed when they begin, and the fleet's lock lets no second unit be fenced while one holds a place.
+//! The time that a claim, a renewal and a give-back read after the fleet's lock, and the lock of an organisation's place that a unit reads: what the suite cannot show, since its units' times are fixed when they begin, and the fleet's lock lets no second unit be fenced while one holds a place.
 
 use firstorder_flow_infrastructure::PostgresCell;
 use flow_domain::{LEASE_SECONDS, LeaseNumber};
@@ -12,13 +12,14 @@ use wire::board::Seq;
 
 use crate::empty::{Empty, ours};
 
-/// A claim and a renewal of the cell's side read their time after the fleet's lock: a call that waited for the lock has a lease that lasts from after its wait.
+/// A claim and a renewal of the cell's side read their time after the fleet's lock, and so does a give-back: a call that waited for the lock has a lease that lasts from after its wait, or that ran out after it.
 ///
-/// Scenario: the cell's side claims a lease at 0 s, which has run out long before the database's clock. A unit at 50 s is fenced for it, and keeps the fleet's lock; the cell's side on the database's clock claims the lease, and waits; while it waits, the database's clock is read, and the fenced unit is then kept. The same again with a renewal: a unit at 50 s is fenced for the lease that the waiting call claimed, and the cell's side on the database's clock renews that lease, and waits.
+/// Scenario: the cell's side claims a lease at 0 s, which has run out long before the database's clock. A unit at 50 s is fenced for it, and keeps the fleet's lock; the cell's side on the database's clock claims the lease, and waits; while it waits, the database's clock is read, and the fenced unit is then kept. The same again with a renewal: a unit at 50 s is fenced for the lease that the waiting call claimed, and the cell's side on the database's clock renews that lease, and waits. The same a third time with a give-back of that lease; the cell's side then claims a lease at the time that the clock read during that wait, and again on the database's clock.
 ///
 /// Expected behavior:
 /// - the claim gives a lease that lasts until 45 s or more after the clock read during its wait;
-/// - the renewal makes it last until 45 s or more after the clock read during its own wait.
+/// - the renewal makes it last until 45 s or more after the clock read during its own wait;
+/// - the lease given back still stood at the time read during that wait, so that the claim then gives none, and has run out since, so that the claim on the database's clock gives one.
 #[tokio::test]
 async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
     let empty = Empty::create().await.unwrap();
@@ -40,6 +41,19 @@ async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
     let (renewal, renewal_read) =
         tokio::join!(on_the_clock.renew(lease.number), meanwhile(&empty, fencing));
     let renewed = renewal.unwrap();
+
+    let fencing = store
+        .fence(empty.begin(at(50, 0)).await, lease.number)
+        .await
+        .unwrap();
+    let (given_back, given_read) = tokio::join!(
+        on_the_clock.give_back(lease.number),
+        meanwhile(&empty, fencing)
+    );
+    given_back.unwrap();
+    let waited = Time::from(Timestamp::from_microsecond(given_read).unwrap());
+    let during = empty.cell(waited).claim().await.unwrap();
+    let since = on_the_clock.claim().await.unwrap();
     empty.remove().await.unwrap();
 
     let lasts = i64::from(LEASE_SECONDS) * 1_000_000;
@@ -52,6 +66,8 @@ async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
         micros(renewed) >= renewal_read + lasts,
         "{renewed:?} after {renewal_read}"
     );
+    assert_eq!(during, None, "the lease ran out by {given_read}");
+    assert!(since.is_some(), "the lease still stands");
 }
 
 /// An organisation's place that the engine has moved stays locked from a unit's read until the unit ends: no other transaction moves it meanwhile. (One that stands at none holds no lock: the suite's `a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers`.)
