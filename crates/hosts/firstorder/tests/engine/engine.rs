@@ -18,11 +18,13 @@ use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::{Empty, bound_to};
 use board_ports::{Line, Store as _};
 use flow_application::{
-    Engine as _, Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
+    Engine as _, Failure, Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once,
+    hold_lease,
 };
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore,
 };
+use flow_processes::{Beat, Worked};
 use landing_application::testing::Scripted;
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
@@ -199,6 +201,21 @@ impl Both {
     async fn due(&self, seconds: u32) -> Vec<CardId> {
         let limit = NonZeroU16::new(MANY).unwrap();
         self.flow().due(at(seconds), limit).await.unwrap()
+    }
+}
+
+/// Returns what the engine did in each organisation, in order, in the beat that answered `beaten`.
+fn each(beaten: Result<Beat, Failure>) -> Vec<(OrganisationId, Worked)> {
+    match beaten.unwrap() {
+        Beat::Held {
+            lease: _,
+            worked,
+            unrenewed: _,
+        } => worked
+            .into_iter()
+            .map(|(organisation, did)| (organisation, did.unwrap()))
+            .collect(),
+        Beat::StandsBy => panic!("the engine stood by"),
     }
 }
 

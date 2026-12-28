@@ -13,16 +13,16 @@ use flow_application::{
     Organisations,
 };
 use flow_infrastructure::{PostgresCell as FlowCell, PostgresStore as FlowStore};
-use flow_processes::{Beat, NotAdvanced, Rotation, Worked, beat};
+use flow_processes::{NotAdvanced, Rotation, Worked, beat};
 use landing_application::Landing;
 use landing_application::testing::Scripted;
 use pg::Timeouts;
 use wire::access::OrganisationId;
-use wire::board::{ActorId, NoteAdded, PolicyNumber, Role, Seq, TagAdded, TagName, Why};
+use wire::board::{ActorId, CardId, NoteAdded, PolicyNumber, Role, Seq, TagAdded, TagName, Why};
 use wire::log::Event;
 
 use super::advance::{accepted, left_investigation, platform, unheld};
-use super::{Both, at, card, line, micros};
+use super::{Both, at, card, each, line, micros};
 use crate::policy::policy;
 
 /// What gives the tests' engine its parts in one organisation, on the tests' database.
@@ -78,24 +78,22 @@ impl Both {
     async fn beaten(&self, seconds: u32) -> Vec<(OrganisationId, Worked)> {
         let engine = self.engine(seconds, &Scripted::default());
         let rotation = &mut Rotation::default();
-        let beaten = beat(&engine, &mut None, &mut None, rotation).await.unwrap();
-        match beaten {
-            Beat::Held {
-                lease: _,
-                worked,
-                unrenewed: _,
-            } => worked
-                .into_iter()
-                .map(|(organisation, did)| (organisation, did.unwrap()))
-                .collect(),
-            Beat::StandsBy => panic!("the engine stood by"),
-        }
+        each(beat(&engine, &mut None, &mut None, rotation).await)
     }
 
     /// Returns the engine's place in each organisation where it followed a line, by the organisation's id.
     async fn places(&self) -> Vec<(OrganisationId, Seq)> {
         self.cell(0).places().await.unwrap()
     }
+}
+
+/// What the advance of each card of an organisation's portion answered, in order.
+type Answers = Vec<(CardId, Result<Advanced, NotAdvanced>)>;
+
+/// Returns each organisation of `beaten`, in order, with what the advance of each of its cards answered.
+fn advanced(beaten: Vec<(OrganisationId, Worked)>) -> Vec<(OrganisationId, Answers)> {
+    let each = beaten.into_iter();
+    each.map(|(name, worked)| (name, worked.advanced)).collect()
 }
 
 /// Returns the organisation's id `text`.
@@ -190,13 +188,9 @@ async fn each_organisation_is_judged_by_its_own_policy_and_moved_by_its_own_acto
         to: Role::WaitingToStart,
         why: Why::Accepted,
     };
-    let answers: Vec<_> = beaten
-        .into_iter()
-        .map(|(name, worked)| (name, worked.advanced))
-        .collect();
     let waits = Advanced::Waits { until: None };
     assert_eq!(
-        answers,
+        advanced(beaten),
         [("acme", left_investigation()), ("beta", waits)].map(|(name, second)| (
             organisation(name),
             vec![(card(1), Ok(accepted.clone())), (card(2), Ok(second))]
@@ -230,10 +224,6 @@ async fn one_organisations_cards_that_are_locked_do_not_hold_up_anothers_within_
     let second = both.beaten(60).await;
     both.remove().await;
 
-    let advanced = |beaten: Vec<(OrganisationId, Worked)>| -> Vec<_> {
-        let each = beaten.into_iter();
-        each.map(|(name, worked)| (name, worked.advanced)).collect()
-    };
     let passed = |n| (card(n), Ok(Advanced::PassedOver));
     let left = |n| (card(n), Ok(left_investigation()));
     assert_eq!(
@@ -294,13 +284,9 @@ async fn a_held_head_of_one_organisations_log_holds_up_no_others_cards_within_a_
         failure: Failure::HeadBusy,
         kept: Ok(Failing::Since(at(10))),
     };
-    let first: Vec<_> = first
-        .into_iter()
-        .map(|(name, worked)| (name, worked.advanced))
-        .collect();
     let passed = |n| (card(n), Ok(Advanced::PassedOver));
     assert_eq!(
-        first,
+        advanced(first),
         [
             (
                 organisation("acme"),

@@ -3,12 +3,12 @@
 
 use std::future::ready;
 
-use firstorder_flow_processes::{
-    Beat, CARDS_A_BEAT, LINES_A_BEAT, Rotation, Told, Unrenewed, beat, run,
-};
+use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, Rotation, Told, Unrenewed, beat, run};
 use flow_application::{Advanced, Lease};
 
-use crate::stand_in::{BUSY, Call, Part, StandIn, acme, at, card, each, lease, organisation};
+use crate::stand_in::{
+    BUSY, Call, Part, StandIn, acme, advanced, at, card, held, lease, organisation,
+};
 use crate::ticking::Ticking;
 
 /// A beat renews its lease before a card once ten seconds have gone since it last asked for the lease, and no sooner, and answers the lease as renewed.
@@ -50,21 +50,9 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_cards() {
             Call::Advance(number, card(4)),
         ]
     );
-    let (held, unrenewed) = held(beaten.unwrap());
+    let (held, _, unrenewed) = held(beaten);
     assert_eq!((held, unrenewed), (renewed, None));
     assert_eq!(mine, Some(number));
-}
-
-/// Returns the lease that `beaten` answers, and why it could not be renewed, where it could not.
-fn held(beaten: Beat) -> (Lease, Option<Unrenewed>) {
-    match beaten {
-        Beat::Held {
-            lease,
-            worked: _,
-            unrenewed,
-        } => (lease, unrenewed),
-        Beat::StandsBy => panic!("the engine stood by"),
-    }
 }
 
 /// A beat renews its lease between two organisations' portions, before it follows the second's log.
@@ -83,7 +71,8 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_organisations() {
 
     let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
 
-    assert_eq!(held(beaten.unwrap()), (lease(1), None));
+    let (held, _, unrenewed) = held(beaten);
+    assert_eq!((held, unrenewed), (lease(1), None));
     let number = lease(1).number;
     let calls = engine.calls();
     let [.., after, renewal, follow, _, last] = calls[..] else {
@@ -123,13 +112,9 @@ async fn a_beat_that_cannot_renew_its_lease_takes_up_nothing_more() {
 
             let beaten = beat(&engine, &mut mine, &mut None, &mut Rotation::default()).await;
 
-            let (_, unrenewed) = held(beaten.clone().unwrap());
-            let advanced: Vec<_> = each(beaten)
-                .into_iter()
-                .map(|(organisation, did)| (organisation, did.unwrap().advanced))
-                .collect();
+            let (_, _, unrenewed) = held(beaten.clone());
             assert_eq!(
-                advanced,
+                advanced(beaten),
                 [(acme(), vec![(card(1), Ok(Advanced::Retired))])],
                 "{why:?} {due:?}"
             );

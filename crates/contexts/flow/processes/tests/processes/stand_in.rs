@@ -21,7 +21,7 @@ use wire::{Open, Time};
 
 pub(crate) use self::call::Call;
 pub(crate) use self::values::{
-    acme, at, card, each, lease, not_advanced, open, organisation, worked,
+    acme, advanced, at, card, each, held, lease, not_advanced, open, organisation, worked,
 };
 
 mod call;
