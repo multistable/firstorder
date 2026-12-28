@@ -5,7 +5,7 @@
 
 mod in_every_policy;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use wire::board::{CardId, TagName};
 use wire::policy::{Board, Disagreeing, Policy, PolicyFile};
@@ -75,16 +75,21 @@ fn boards(policy: &Policy) -> Vec<Problem> {
         .collect()
 }
 
-/// Returns a problem for each tag whose lead no person of the policy is, by the email as it is written, at the pointer of its lead, in the order of the tags' names.
+/// Returns a problem for each tag whose lead no person of the policy is, by the email in any case of its letters `A` to `Z`, at the pointer of its lead, in the order of the tags' names.
 fn leads(policy: &Policy) -> Vec<Problem> {
-    let people = &policy.people.person;
+    let people: BTreeSet<String> = policy
+        .people
+        .person
+        .iter()
+        .map(|person| person.email.folded())
+        .collect();
     policy
         .tags
         .tag
         .iter()
         .filter_map(|(name, tag)| {
             let lead = &tag.route.as_ref()?.lead;
-            (!people.iter().any(|person| person.email == *lead)).then(|| {
+            (!people.contains(&lead.folded())).then(|| {
                 let location = Location::value(&["tag", name.as_str(), "route", "lead"]);
                 let message = format!(
                     "No person of `people.toml` has the email `{lead}`, and a tag's lead is the person whom the cards that it brings go to."

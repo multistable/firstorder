@@ -98,9 +98,9 @@ fn the_problems_come_in_the_order_of_their_entries() {
     );
 }
 
-/// A tag's lead whom no person of the policy has, by the email as it is written, is a problem at its lead, after the boards' problems, in the order of the tags' names.
+/// A tag's lead whose email no person of the policy has is a problem at its lead, after the boards' problems, in the order of the tags' names.
 ///
-/// Scenario: the sample policy, whose people are grace, ada and alan, lists `main` with `FO` twice; its tag `channel:night` leads to ada@example.com. Two copies of `channel:night` are added: `zeta`, which leads to ADA@example.com, and `alpha`, which leads to nobody@example.com.
+/// Scenario: the sample policy, whose people are grace, ada and alan, lists `main` with `FO` twice; its tag `channel:night` leads to ada@example.com. Two copies of `channel:night` are added: `zeta`, which leads to No.One@example.com, and `alpha`, which leads to nobody@example.com.
 ///
 /// Expected behavior:
 /// - the second board is a problem of its id and of its prefix, first;
@@ -110,7 +110,10 @@ fn the_problems_come_in_the_order_of_their_entries() {
 fn a_lead_whom_no_person_has_is_a_problem_at_its_tag() {
     let mut policy = named(&[("main", "FO"), ("main", "FO")]);
     let night = policy.tags.tag[&tag("channel:night")].clone();
-    for (name, lead) in [("zeta", "ADA@example.com"), ("alpha", "nobody@example.com")] {
+    for (name, lead) in [
+        ("zeta", "No.One@example.com"),
+        ("alpha", "nobody@example.com"),
+    ] {
         let mut copy = night.clone();
         copy.route.as_mut().unwrap().lead = lead.parse().unwrap();
         policy.tags.tag.insert(tag(name), copy);
@@ -133,9 +136,31 @@ fn a_lead_whom_no_person_has_is_a_problem_at_its_tag() {
             twice(1, "id", "main", BY_ID),
             twice(1, "prefix", "FO", BY_PREFIX),
             led("alpha", "nobody@example.com"),
-            led("zeta", "ADA@example.com"),
+            led("zeta", "No.One@example.com"),
         ]
     );
+}
+
+/// A tag's lead whom the policy writes in another case than the person's own line is that person, whichever of the two holds the capitals.
+///
+/// Scenario: the sample policy lists ada@example.com, and the lead of its tag `channel:night` is written `ADA@Example.com`; then its lead is ada@example.com, and the person's own line is written `ADA@Example.com`.
+///
+/// Expected behavior:
+/// - neither policy has a problem.
+#[test]
+fn a_lead_written_in_another_case_is_found() {
+    let capitals = || "ADA@Example.com".parse().unwrap();
+    let mut of_the_lead = Policy::samples().remove(0);
+    let night = of_the_lead.tags.tag.get_mut(&tag("channel:night")).unwrap();
+    night.route.as_mut().unwrap().lead = capitals();
+    let mut of_the_person = Policy::samples().remove(0);
+    let mut people = of_the_person.people.person.iter_mut();
+    let ada = people.find(|person| person.email.as_str() == "ada@example.com");
+    ada.unwrap().email = capitals();
+
+    let found = [problems(&of_the_lead), problems(&of_the_person)];
+
+    assert_eq!(found, [Vec::new(), Vec::new()]);
 }
 
 /// A policy that names each board once, and whose leads are people, has no problem of the board's.
