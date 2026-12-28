@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The loop: one beat a tick, what it tells across beats, a failed beat among them, and its stop.
+//! The loop: one beat a tick, what it tells across beats, a failed beat and a step that panics among them, and its stop.
 
 use std::future::{poll_fn, ready};
 use std::task::Poll;
@@ -10,7 +10,9 @@ use tokio::time::timeout;
 use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, Told, run};
 use flow_application::Failure;
 
-use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, not_advanced};
+use crate::stand_in::{
+    BUSY, Call, Part, StandIn, Step, acme, card, lease, not_advanced, organisation,
+};
 use crate::ticking::Ticking;
 
 /// The loop tells once that it stands by, however many beats it stands by, and each failed advance each time; each beat holds the lease that the last one held.
@@ -138,6 +140,69 @@ async fn a_failed_beat_ends_and_is_told_each_time() {
             advance,
         ]
     );
+}
+
+/// A step that panics ends neither its beat, for the organisations after its own, nor the loop: the next beat comes at the next tick, and works in every organisation again.
+///
+/// Scenario: an engine holding lease 1 loops for two beats, with cards 1 and 2 due in `acme` and card 3 in `beta`; the advance of card 1 panics in each.
+///
+/// Expected behavior:
+/// - the engine follows in `acme`, then in `beta`, in each of the two beats, and advances the three cards in each;
+/// - the loop tells the failed advance of card 1, `panicked`, twice, once a beat, and nothing more.
+#[tokio::test]
+async fn a_step_that_panics_ends_neither_its_beat_nor_the_loop() {
+    let beta = organisation("beta");
+    let engine = StandIn::among([
+        (acme(), vec![card(1), card(2)]),
+        (beta.clone(), vec![card(3)]),
+    ])
+    .panicking_at(Part::Advance, card(1));
+    let mut ticks = Ticking::only(2);
+    let stop = ticks.stop();
+    let mut told = Vec::new();
+
+    run(&engine, &mut ticks, stop, |said| told.push(said)).await;
+
+    assert_eq!(engine.followed(), [acme(), beta.clone(), acme(), beta]);
+    let advanced: Vec<Call> = engine
+        .calls()
+        .into_iter()
+        .filter(|call| call.is_advance())
+        .collect();
+    let each = [1, 2, 3].map(|n| Call::Advance(lease(1).number, card(n)));
+    assert_eq!(advanced, [each, each].concat());
+    let panicked = Told::NotAdvanced {
+        organisation: acme(),
+        card: card(1),
+        why: not_advanced(Failure::Panicked),
+    };
+    assert_eq!(told, [panicked.clone(), panicked]);
+}
+
+/// The loop ends once it is told to, though its next tick has come already: a stop goes before a tick.
+///
+/// Scenario: on the runtime's paused clock, an engine holding lease 1 loops on four ticks that come at once, then one that never comes; the stop comes in its second beat; the loop is given a minute.
+///
+/// Expected behavior:
+/// - the loop ends within the minute, having begun two beats.
+#[tokio::test(start_paused = true)]
+async fn the_loop_ends_at_its_stop_though_its_next_tick_has_come() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None);
+    let stop = poll_fn(|_| {
+        if engine.beats() >= 2 {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    });
+
+    let ended = timeout(
+        Duration::from_secs(60),
+        run(&engine, &mut Ticking::only(4), stop, |_| {}),
+    )
+    .await;
+
+    assert_eq!((ended, engine.beats()), (Ok(()), 2));
 }
 
 /// The loop tells that it stands by each time it begins to: a second time, after it held the lease between.

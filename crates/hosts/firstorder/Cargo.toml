@@ -32,7 +32,7 @@ flow-application.workspace = true
 flow-infrastructure.workspace = true
 flow-ports.workspace = true
 flow-processes.workspace = true
-# The random bytes of the first token, of each id that the program draws for an actor or a
+# The random bytes of a first token, of each id that the program draws for an actor or a
 # grant, and of a card command's key.
 getrandom = { version = "0.4.3", default-features = false }
 # Landing's use cases, which `dev read` asks the forge through, and which `serve` hands the engine.
@@ -40,13 +40,15 @@ landing-application.workspace = true
 landing-domain.workspace = true
 landing-infrastructure.workspace = true
 pg.workspace = true
+# The supervisor of an attempt, which `main` runs where the program is started under its name.
+runner.workspace = true
 # The board's rules read a case's arguments into types of their own.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true
 # The runtime that `serve` runs on: its threads, its sockets, the signals that stop it, and
 # the bound of a stop.
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal", "sync", "time"] }
-# The credentials file that `serve` writes the first token to, and that the card commands read.
+# The credentials file that `serve` and `up` write a token to, and that the card commands read.
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "serde"] }
 # The program's log lines, and its one logger, which writes each as JSON to standard error.
 tracing.workspace = true
@@ -75,17 +77,18 @@ board-infrastructure = { workspace = true, features = ["testing"] }
 cli = { workspace = true, features = ["testing"] }
 client = { workspace = true, features = ["testing"] }
 # The program that stands in for this one in a runner's tests is held to flow's own table of
-# an attempt. The runner is taken by its path, since no crate's code imports it: the first
-# whose code does gives it a line under `[workspace.dependencies]`, and this one becomes
-# `runner = { workspace = true, features = ["testing"] }`.
+# an attempt.
 flow-domain.workspace = true
-runner = { package = "firstorder-runner", path = "../../cli/runner", features = ["testing"] }
+runner = { workspace = true, features = ["testing"] }
 # The tests of a Postgres on a person's own machine start one from its maker's build, and reach it
-# as the program reaches its database. It is taken by its path, as the runner is, since no crate's
-# code imports it yet.
+# as the program reaches its database. It is taken by its path, since no crate's code
+# imports it yet.
 postgres-server = { package = "firstorder-postgres-server", path = "../../utils/postgres-server" }
 # The tests hold each answer to its committed schema. It fetches nothing, since
 # every feature is off.
 jsonschema = { version = "0.64.1", default-features = false }
+# What the tests of the launcher for a machine ask of the machine by no program: `fs`, a
+# named pipe; and `signal`, the signals that a runner blocks. Both with no `unsafe`.
+nix = { version = "0.32.0", default-features = false, features = ["fs", "signal"] }
 # The tests read back the credentials file that `serve` writes.
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }

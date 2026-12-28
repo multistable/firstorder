@@ -19,7 +19,7 @@ use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
 use crate::reports::{self, Told, terraform, tflint};
-use crate::tool::{Scratch, unheld};
+use crate::tool::{Scratch, unheld, unreadable};
 
 /// The folder of the modules, from the root.
 const TERRAFORM: &str = "terraform";
@@ -175,7 +175,7 @@ impl Sealed {
         for over in [Over::Whole, Over::Unlocked] {
             for file in files.iter().filter(|file| over.holds(file)) {
                 let held = fs::read(root.join(file));
-                let held = held.map_err(|error| rules::unreadable(file, &error))?;
+                let held = held.map_err(|error| unreadable(file, &error))?;
                 let to = own.path().join(over.folder()).join(file);
                 let made = to.parent().map_or(Ok(()), fs::create_dir_all);
                 made.and_then(|()| fs::write(&to, held)).map_err(uncopied)?;

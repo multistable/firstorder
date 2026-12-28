@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# What stands in for an attempt's supervisor that never answers, in the tests of the launcher
+# for a machine, `launched/supervised.rs`. It ends by itself after a minute.
+exec sleep 60
