@@ -22,10 +22,10 @@ use crate::schema::admitted;
 use crate::serve::VARIABLE;
 
 /// The address of the server that each line names.
-const SERVER: &str = "http://127.0.0.1:7171";
+pub(super) const SERVER: &str = "http://127.0.0.1:7171";
 
 /// Returns where the first token of the test `name` goes, in an empty folder of its own.
-fn file(name: &str) -> PathBuf {
+pub(super) fn file(name: &str) -> PathBuf {
     let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("firstorder-org-create")
         .join(name);
@@ -43,7 +43,7 @@ fn giving<'a>(path: &'a str, more: &[&'a str]) -> Vec<&'a str> {
 }
 
 /// Returns whether `test` keeps no token, of whatever organisation.
-async fn keeps_no_token(test: &TestDatabase) -> bool {
+pub(super) async fn keeps_no_token(test: &TestDatabase) -> bool {
     test.kept(
         "DO $$ BEGIN IF EXISTS (SELECT FROM tokens) THEN RAISE 'a token is kept'; END IF; END $$",
     )
