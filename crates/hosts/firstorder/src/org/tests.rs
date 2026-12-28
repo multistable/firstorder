@@ -95,8 +95,17 @@ struct Kept {
     policy: Option<KeptPolicy>,
 }
 
-/// Runs `org create acme`, with Ada's address, a first token to a new file and [`SERVER`], through the command line, on a database that is brought to the program's tables, named by the environment, where the board's store ends the unit as `ends` says and the making is given `files`; and returns what it found.
-async fn ran(ends: Ends, files: Option<BTreeMap<String, String>>) -> Ran {
+/// What a line asks for beside the organisation and its first admin.
+#[derive(Clone, Copy)]
+enum Asks {
+    /// A first token to a new file, with [`SERVER`].
+    FirstToken,
+    /// Nothing.
+    Nothing,
+}
+
+/// Runs `org create acme`, with Ada's address and what `asks` says, through the command line, on a database that is brought to the program's tables, named by the environment, where the board's store ends the unit as `ends` says and the making is given `files`; and returns what it found.
+async fn ran(ends: Ends, asks: Asks, files: Option<BTreeMap<String, String>>) -> Ran {
     let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
     let role = test.database().role();
     let roles = DatabaseRoles {
@@ -115,7 +124,7 @@ async fn ran(ends: Ends, files: Option<BTreeMap<String, String>>) -> Ran {
         variable: Some(address(&test).into()),
         reading: AddressRead::Address,
     };
-    let words = words(&path);
+    let words = words(asks, &path);
 
     // The command starts a runtime of its own, which no thread of the test's may.
     let (exit, said) = tokio::task::spawn_blocking(move || {
@@ -164,21 +173,18 @@ async fn ran(ends: Ends, files: Option<BTreeMap<String, String>>) -> Ran {
     }
 }
 
-/// Returns the words of the line that [`ran`] runs, with the first token's file at `path`.
-fn words(path: &PathBuf) -> Vec<OsString> {
-    let mut words: Vec<OsString> = [
-        "org",
-        "create",
-        "acme",
-        "--admin",
-        "ada@example.com",
-        "--server",
-        SERVER,
-        "--first-token",
-    ]
-    .map(OsString::from)
-    .into();
-    words.push(path.into());
+/// Returns the words of the line that [`ran`] runs, which asks for what `asks` says, a first token's file at `path`.
+fn words(asks: Asks, path: &PathBuf) -> Vec<OsString> {
+    let mut words: Vec<OsString> = ["org", "create", "acme", "--admin", "ada@example.com"]
+        .map(OsString::from)
+        .into();
+    match asks {
+        Asks::FirstToken => {
+            words.extend(["--server", SERVER, "--first-token"].map(OsString::from));
+            words.push(path.into());
+        }
+        Asks::Nothing => {}
+    }
     words
 }
 
@@ -194,8 +200,8 @@ fn words(path: &PathBuf) -> Vec<OsString> {
 #[tokio::test]
 async fn a_making_whose_answer_was_lost_leaves_its_file_and_offers_the_list() {
     let (kept, dropped) = tokio::join!(
-        ran(Ends::KeptThenLost, None),
-        ran(Ends::DroppedThenLost, None)
+        ran(Ends::KeptThenLost, Asks::FirstToken, None),
+        ran(Ends::DroppedThenLost, Asks::FirstToken, None)
     );
 
     for ran in [&kept, &dropped] {
@@ -248,6 +254,42 @@ async fn a_making_whose_answer_was_lost_leaves_its_file_and_offers_the_list() {
     assert_eq!(dropped.found, Some(Found::NotKept));
 }
 
+/// A making whose answer was lost, by a line that asked for no first token, is one to try again: no file stands in the way of the same line, which finds the organisation kept, or makes it.
+///
+/// Scenario: `org create acme` is run through the command line with no first token, on a database that the environment names, where the board's store keeps the unit and then answers that the connection went; and again, on a database of its own, where the store drops the unit and answers the same.
+///
+/// Expected behavior:
+/// - each exits 7, refused `away` and `retryable`, and offers the same line first, and then `describe`;
+/// - no file is left;
+/// - the first database keeps the organisation, and the second keeps nothing.
+#[tokio::test]
+async fn a_lost_making_that_asked_for_no_token_is_away_and_offers_the_same_line() {
+    let (kept, dropped) = tokio::join!(
+        ran(Ends::KeptThenLost, Asks::Nothing, None),
+        ran(Ends::DroppedThenLost, Asks::Nothing, None)
+    );
+
+    for ran in [&kept, &dropped] {
+        let said = &ran.said;
+        let error = &said["error"];
+        assert_eq!(
+            (ran.exit, &error["code"], &error["retryable"]),
+            (7, &json!("away"), &json!(true)),
+            "{said}"
+        );
+        assert_eq!(
+            next_lines(said),
+            [
+                "firstorder org create acme --admin ada@example.com",
+                "firstorder describe"
+            ]
+        );
+        assert_eq!(ran.file, None);
+    }
+    assert_eq!(kept.kept.organisations, ["acme"]);
+    assert_eq!(dropped.kept, Kept::default());
+}
+
 /// A making that the database refused to keep leaves no file, since it is known that nothing was kept.
 ///
 /// Scenario: `org create acme` is run through the command line with a first token, where the board's store drops the unit and answers that the database refused to keep it.
@@ -257,7 +299,7 @@ async fn a_making_whose_answer_was_lost_leaves_its_file_and_offers_the_list() {
 /// - no file is left, and the database keeps nothing of `acme`.
 #[tokio::test]
 async fn a_making_that_the_store_refused_to_keep_leaves_no_file() {
-    let ran = ran(Ends::Refused, None).await;
+    let ran = ran(Ends::Refused, Asks::FirstToken, None).await;
 
     let error = &ran.said["error"];
     assert_eq!(error["code"], "bug", "{}", ran.said);
@@ -276,7 +318,7 @@ async fn a_making_that_the_store_refused_to_keep_leaves_no_file() {
 #[tokio::test]
 async fn files_that_the_board_does_not_keep_make_no_organisation() {
     let files = BTreeMap::from([("board.toml".to_owned(), "[[board]\n".to_owned())]);
-    let ran = ran(Ends::KeptThenLost, Some(files)).await;
+    let ran = ran(Ends::KeptThenLost, Asks::FirstToken, Some(files)).await;
 
     let error = &ran.said["error"];
     assert_eq!(error["code"], "bug", "{}", ran.said);
