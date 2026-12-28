@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::process::Command;
 
@@ -13,7 +14,7 @@ use serde_json::Value;
 use crate::checks::change::Change;
 use crate::finding::{Failure, Finding};
 use crate::pins;
-use crate::tool::{self, Scratch};
+use crate::tool::{self, Scratch, unheld};
 
 /// The trailer that says why a test is weakened.
 pub(crate) const TRAILER: &str = "Test-Change";
@@ -198,19 +199,12 @@ fn paired(was: Read, mut is: Read) -> Vec<(String, Tests, Tests)> {
 
 /// Returns the tests of `sources`, which are the files `files` on the side `side`, by their names and files.
 fn read(root: &Path, side: &str, files: &[String], sources: &[String]) -> Result<Read, Failure> {
-    let fails = |what: String| {
-        Failure::new(
-            "ast-grep",
-            &what,
-            "run `cargo xtask doctor --install`, and see that the files can be written",
-        )
-    };
-    let scratch = Scratch::new(root, &format!("weakened-{side}"))
-        .map_err(|error| fails(error.to_string()))?;
+    let fails = |what: String| Failure::new("ast-grep", &what, pins::INSTALL);
+    let uncopied = |error: io::Error| unheld("a copy of the files that hold tests", &error);
+    let scratch = Scratch::new(root, &format!("weakened-{side}")).map_err(uncopied)?;
     let folder = scratch.path();
     for (place, text) in sources.iter().enumerate() {
-        fs::write(folder.join(format!("{place}.rs")), text)
-            .map_err(|error| fails(error.to_string()))?;
+        fs::write(folder.join(format!("{place}.rs")), text).map_err(uncopied)?;
     }
     let ended = Command::new("ast-grep")
         .args(["scan", "--json=stream", "--inline-rules"])

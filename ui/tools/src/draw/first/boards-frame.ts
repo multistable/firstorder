@@ -26,9 +26,6 @@ export const ORGANISATION = "Fernhill";
 export function frameBoard(): Board {
   const drawn = everywhere((width) => {
     const phone = width <= PHONE;
-    const more = phone
-      ? '<a class="k-link k-text-m" href="#acts" aria-haspopup="menu" aria-expanded="false">More</a>'
-      : '<button class="k-button k-button--quiet k-button--small" type="button" aria-haspopup="menu" aria-expanded="false">More</button>';
     return [
       zone(),
       named(
@@ -48,7 +45,7 @@ export function frameBoard(): Board {
       ),
       named(
         phone ? "More on a phone: link text" : "More at a desk: the kit's quiet button",
-        `<div class="row">${more}</div>`,
+        `<div class="row">${morePress(phone)}</div>`,
       ),
       named(
         "a page before anything is in it: one sentence and one act, on the page's ground, in no box",
