@@ -269,6 +269,12 @@ pub(crate) fn unheld(what: &str, error: &io::Error) -> Failure {
     Failure::new("xtask", &why, &fix)
 }
 
+/// Returns the failure of a run that cannot read the file or the folder `path`, from the root, as the machine's `error` says.
+pub(crate) fn unreadable(path: &str, error: &io::Error) -> Failure {
+    let why = format!("`{path}` cannot be read: {error}");
+    Failure::new("xtask", &why, "see that it can be read")
+}
+
 /// Runs git at `at` with `words`, in the C locale, as the tool runs git everywhere, and returns what it printed, or what it said where it failed.
 pub(crate) fn git(at: &Path, words: &[&str]) -> Result<Vec<u8>, String> {
     let mut git = Command::new("git");

@@ -4,13 +4,15 @@
 use std::fs;
 use std::path::Path;
 
-use toml::Table;
+use toml::{Table, Value};
 
-use crate::tree::Tree;
+use crate::tree::{ROOT, Tree};
 
 mod cases;
 mod generators;
 mod judged;
+
+use judged::{COMMON, list};
 
 /// `explain` prints a rule of ours as a finding of it, points to a tool's own page for a tool's rule, and refuses one that nothing names.
 ///
@@ -76,6 +78,43 @@ fn a_rule_is_explained_by_what_the_list_says() {
     assert_eq!((refused.exit, refused.out.as_str()), (Some(2), ""));
     let why = "No rule of ours and no tool's is named `no-rule`. — fix: ";
     assert!(refused.err.contains(why), "{}", refused.err);
+}
+
+/// What no judged rule sees is said of each judged rule once, after what that rule alone does not see, and of no rule that a program holds.
+///
+/// Scenario: each judged rule of this repository's list, of which there is one at least; and SUM-001, which a program holds, and whose entry states what it does not see.
+///
+/// Expected behavior:
+/// - the entry of each judged rule states what that rule alone does not see, and `explain` says it, and then each sentence of what no judged rule sees, once;
+/// - of SUM-001 it says none of those sentences.
+#[test]
+fn what_no_judged_rule_sees_is_said_once_of_each_and_of_no_other() {
+    let tree = Tree::new("explain-common", "");
+    let list = list();
+    let explained = |id: &str| tree.xtask(&format!("explain {id}")).out;
+    let times = |said: &str| -> Vec<usize> {
+        let sentences = COMMON.split_inclusive(". ").map(str::trim);
+        let counted = sentences.map(|sentence| said.matches(sentence).count());
+        counted.collect()
+    };
+    let (judged, held): (Vec<_>, Vec<_>) = list
+        .iter()
+        .partition(|(_, entry)| entry.get("judged").is_some());
+
+    assert!(!judged.is_empty(), "no rule of the list is judged");
+    for (id, entry) in judged {
+        let own = entry.get("unseen").and_then(Value::as_str);
+        assert!(own.is_some(), "{id} states nothing that it does not see");
+        let said = explained(id);
+        let both = format!(" It does not see: {} {COMMON} — fix: ", own.unwrap());
+        assert!(said.contains(&both), "{said}");
+        assert_eq!(times(&said), [1, 1, 1], "{said}");
+    }
+    let (_, entry) = held.iter().find(|(id, _)| *id == "SUM-001").unwrap();
+    let said = explained("SUM-001");
+    let own = entry["unseen"].as_str().unwrap();
+    assert!(said.contains(own), "{said}");
+    assert_eq!(times(&said), [0, 0, 0], "{said}");
 }
 
 /// A design rule is explained from the design system's index, as the checkout holds it, and the tool's list of rules holds none.
@@ -206,7 +245,7 @@ fn a_design_rule_is_said_at_its_own_heading_alone() {
 /// - nextest ends a test after the second.
 #[test]
 fn a_tool_is_set_to_the_number_that_the_rule_gives() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = Path::new(ROOT);
     let read = |path: &str| fs::read_to_string(root.join(path)).unwrap();
     let rules: Table = toml::from_str(&read("tools/xtask/rules.toml")).unwrap();
     let most = |rule: &str| rules[rule]["most"].as_integer().unwrap();
@@ -236,7 +275,7 @@ fn a_tool_is_set_to_the_number_that_the_rule_gives() {
 /// - each planted fault is a folder, or a test that its file holds; a judged rule's is the folder of its cases.
 #[test]
 fn every_rule_names_what_holds_it_and_a_fault_that_it_refuses() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = Path::new(ROOT);
     let rules = fs::read_to_string(root.join("tools/xtask/rules.toml")).unwrap();
     let rules: Table = toml::from_str(&rules).unwrap();
 

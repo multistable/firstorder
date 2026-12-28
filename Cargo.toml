@@ -83,6 +83,7 @@ landing-domain = { package = "firstorder-landing-domain", path = "crates/context
 landing-infrastructure = { package = "firstorder-landing-infrastructure", path = "crates/contexts/landing/infrastructure" }
 landing-ports = { package = "firstorder-landing-ports", path = "crates/contexts/landing/ports" }
 pg = { package = "firstorder-pg", path = "crates/utils/pg" }
+runner = { package = "firstorder-runner", path = "crates/cli/runner" }
 wire = { package = "firstorder-wire", path = "crates/wire" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
