@@ -72,7 +72,7 @@ fn an_example_that_must_not_compile_has_a_twin() {
 
 /// A twin is an example whose mark holds no word but those by which rustdoc compiles it.
 ///
-/// Scenario: one file holds a pair for each word by which rustdoc compiles an example, with the twin so marked, and for two of them parted by a comma and by a space. Another holds a pair for two words by which it does not, for one that is no code, for one that it does not know, and for a word of each kind together.
+/// Scenario: one file holds a pair for each word that the mark of a twin may hold, with the twin so marked, and for two of them parted by a comma and by a space. Another holds a pair for a word by which it passes one over, for one by which it does so on some machines alone, for one that is no code, for one that it does not know, and, twice, for a word of each kind together.
 ///
 /// Expected behavior:
 /// - each mark of the first kind makes a twin, and none of the second does.

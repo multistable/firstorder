@@ -11,7 +11,7 @@ pub(super) const TWIN: &str = "TEST-030";
 /// The word of an example's mark that says that it must not compile.
 const FAILS: &str = "compile_fail";
 
-/// The words that rustdoc reads in the mark of an example that it compiles. Any other makes the example no twin, as `ignore` and `text` do, so a word that rustdoc gains is a finding, and no twin, until it is listed here.
+/// The words that the mark of a twin may hold: rustdoc compiles an example of each. Any other makes the example no twin, as `ignore` and `text` do, so a word that rustdoc gains makes none until it is listed here. Rustdoc compiles one of `standalone_crate` and of `test_harness` too, which say how an example runs, and which no twin needs.
 const COMPILES: [&str; 7] = [
     "rust",
     "no_run",
@@ -52,10 +52,8 @@ fn comments(text: &str) -> Vec<(usize, String)> {
     let mut last = None;
     for (above, line) in text.lines().enumerate() {
         let line = line.trim_start();
-        // Four slashes open a plain comment.
-        let mark = OPENS
-            .into_iter()
-            .find(|mark| line.starts_with(mark) && !line.starts_with("////"));
+        // Four slashes open a plain comment, which holds no example here either: its words begin with a slash, and so open no block.
+        let mark = OPENS.into_iter().find(|mark| line.starts_with(mark));
         if let Some(said) = mark.and_then(|mark| line.strip_prefix(mark)) {
             if mark != last {
                 found.push((above, String::new()));
