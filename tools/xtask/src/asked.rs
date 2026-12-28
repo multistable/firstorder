@@ -27,7 +27,7 @@ cargo xtask map [--format text|json|github]
     prints each crate and each import of the workspace that `crates/map.toml` refuses
     exit 0: none; 1: at least one; 2: cargo, the map or a folder below `crates/` cannot be read
 cargo xtask shape [--format text|json|github]
-    prints each folder that holds too many files of code, and each crate that does not take the workspace's lints
+    prints each folder that holds too many files of code, each crate that does not take the workspace's lints, and each example that must not compile with no twin beside it that does
     exit 0: none; 1: at least one; 2: cargo, git or a file that it judges cannot be read
 cargo xtask tests [--format text|json|github]
     prints each test that the change since `origin/main` removes or loosens, unless a commit of it says why
