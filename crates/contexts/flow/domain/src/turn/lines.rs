@@ -9,7 +9,7 @@ use wire::flow::{
     TurnStopping, UsdMicros,
 };
 
-use crate::attempt::{Afterwards, Attempt};
+use crate::attempt::{Afterwards, Attempt, ClaimLine, LoggedAttempt};
 use crate::begin::Begin;
 use crate::loss::{AfterLoss, judge_loss};
 use crate::turn::{Phase, Running, Turn};
@@ -43,17 +43,21 @@ pub const fn start_line(begin: &Begin) -> TurnStarted {
     }
 }
 
-/// Returns the line of the claim `claimed`, where `turn` runs the attempt that it names and has it offered. Any other claim writes none: one of an attempt whose claim is written already, of an attempt that was asked to go, of an attempt or a turn that does not run.
+/// Returns the line of the claim `claimed`, where `turn` runs the attempt that it names and the line of that attempt's claim is not written yet, whatever else is written of the attempt. A claim that a pool made before a stop, and that is given after the stop's line, is so written still: a caller owes no order between what a card's pools said and the card's step. Any other claim writes none: one whose line is written already, and one of an attempt or a turn that does not run. So what a card's pools said is given in the order that they said it: a claim that is given once its attempt is known to be gone writes none.
 #[must_use]
 pub fn claim_line(turn: &Turn, claimed: AttemptClaimed) -> Option<AttemptClaimed> {
     let running = runs(turn, claimed.turn, claimed.attempt)?;
     match running.is {
-        Attempt::Offered => Some(claimed),
-        Attempt::Claimed | Attempt::Started | Attempt::Leaving => None,
+        LoggedAttempt::Offered
+        | LoggedAttempt::Started(ClaimLine::Unwritten)
+        | LoggedAttempt::Leaving(ClaimLine::Unwritten) => Some(claimed),
+        LoggedAttempt::Claimed
+        | LoggedAttempt::Started(ClaimLine::Written)
+        | LoggedAttempt::Leaving(ClaimLine::Written) => None,
     }
 }
 
-/// Returns the line that `afterwards`, what the program learned of the attempt `attempt` of the turn `number`, writes, where `turn` runs that attempt; `spend` is what the attempt had spent when it was last heard of, where that is known. An attempt that is not gone writes none, and one that is handed out again none, since its claim is written already.
+/// Returns the line that `afterwards`, what the program learned of the attempt `attempt` of the turn `number`, writes, where `turn` runs that attempt; `spend` is what the attempt had spent when it was last heard of, where that is known. An attempt that is not gone writes none, and one that is handed out again none, since its turn goes on with the same attempt.
 #[must_use]
 pub fn gone_line(
     turn: &Turn,
@@ -79,11 +83,11 @@ pub fn gone_line(
     }
 }
 
-/// Returns the line that a stop of `running` writes, whose attempt that runs is `is`, as the caller reads it where the attempt itself is kept: a pool may have claimed it before the line of the claim is written, and a claimed attempt is never withdrawn (of an offer). A stop of a claimed attempt whose turn is stopping already writes none.
+/// Returns the line that a stop of `running` writes, whose attempt that runs is `is`, as the caller reads it where the attempt itself is kept: a pool may have claimed it before the line of the claim is written, and a claimed attempt is never withdrawn (of an offer). `spend` is what the attempt had spent when it was last heard of, where that is known, which an end counts: an attempt that is offered may have spent, where it was handed out again. A stop of a claimed attempt whose turn is stopping already writes none.
 #[must_use]
-pub fn stop_line(running: &Running, is: Attempt) -> Option<StopLine> {
+pub fn stop_line(running: &Running, is: Attempt, spend: Option<Spend>) -> Option<StopLine> {
     match is {
-        Attempt::Offered => Some(StopLine::Ended(end(running, Ending::Stopped, None))),
+        Attempt::Offered => Some(StopLine::Ended(end(running, Ending::Stopped, spend))),
         Attempt::Claimed | Attempt::Started | Attempt::Leaving => match running.phase {
             Phase::Going => Some(StopLine::Stopping(TurnStopping {
                 turn: running.turn,

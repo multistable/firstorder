@@ -2,8 +2,8 @@
 //! Law 42, the table of a turn's lines: which line (of the log) each thing that happens to a card's turn writes, what the line carries, and that a run which folds it is as what happened left it.
 
 use firstorder_flow_domain::{
-    Afterwards, Attempt, Begin, Ended, GoneLine, Phase, Running, StopLine, Turn, claim_line,
-    gone_line, limit_line, start_line, stop_line,
+    Afterwards, Attempt, Begin, ClaimLine, Ended, GoneLine, LoggedAttempt, Phase, Running,
+    StopLine, Turn, claim_line, gone_line, limit_line, start_line, stop_line,
 };
 use wire::Open;
 use wire::access::Kind;
@@ -15,7 +15,8 @@ use wire::log::Event;
 
 use super::now;
 use crate::fixtures::{
-    attempt, claimed, ended, folded, heard, lost, lost_spending, session, started, stopping, turn,
+    at, attempt, claimed, ended, folded, heard, lost, lost_spending, session, started, stopping,
+    turn,
 };
 
 /// Returns the spend of `n` cents.
@@ -46,8 +47,8 @@ fn end(a: u32, how: Ending, n: u64) -> TurnEnded {
     }
 }
 
-/// Returns where `running` stands: its attempt that runs, where that attempt is, how many of its lost attempts count, and its phase (of a turn).
-fn place(running: &Running) -> (AttemptNumber, Attempt, u32, Phase) {
+/// Returns where `running` stands: its attempt that runs, where the log has that attempt, how many of its lost attempts count, and its phase (of a turn).
+fn place(running: &Running) -> (AttemptNumber, LoggedAttempt, u32, Phase) {
     (running.attempt, running.is, running.counted, running.phase)
 }
 
@@ -96,13 +97,13 @@ fn a_turn_that_begins_writes_its_start() {
     assert_eq!(running.turn, turn(3));
     assert_eq!(
         place(&running),
-        (attempt(1), Attempt::Offered, 0, Phase::Going)
+        (attempt(1), LoggedAttempt::Offered, 0, Phase::Going)
     );
 }
 
-/// A claim is written once, and only where the card's turn runs the attempt that it names and has it offered.
+/// A claim is written once, and only where the card's turn runs the attempt that it names.
 ///
-/// Scenario: the claim of attempt 1 of turn 1 is asked of a run whose turn has just started; of one that has the attempt claimed, one that has it started, and one that has it leaving; and of one on which no turn ran, one whose turn 1 ended, and one whose turn 1 runs attempt 2. The first run is asked for a claim of its attempt 2, and of attempt 1 of turn 2, too.
+/// Scenario: the claim of attempt 1 of turn 1 is asked of a run whose turn has just started; of one whose log has that claim, the attempt claimed, started and leaving; and of one on which no turn ran, one whose turn 1 ended, and one whose turn 1 runs attempt 2. The first run is asked for a claim of its attempt 2, and of attempt 1 of turn 2, too.
 ///
 /// Expected behavior:
 /// - the first is written as it was made, with its pool and its runner (of a pool), and the run that folds it has the attempt claimed;
@@ -120,7 +121,7 @@ fn a_claim_is_written_once_and_only_of_the_attempt_that_runs() {
     log.extend(line.map(Event::AttemptClaimed));
     assert_eq!(
         place(&now(&log)),
-        (attempt(1), Attempt::Claimed, 0, Phase::Going)
+        (attempt(1), LoggedAttempt::Claimed, 0, Phase::Going)
     );
     for (said, before) in [
         ("claimed", log.clone()),
@@ -137,6 +138,44 @@ fn a_claim_is_written_once_and_only_of_the_attempt_that_runs() {
             claim_line(&folded(&before).turn, claim(1, 1)),
             None,
             "{said}"
+        );
+    }
+}
+
+/// A claim whose line is not written yet is written, once, whatever else is written of its attempt: a stop of the turn first, of its first attempt and of a later one, or that the attempt was heard to run. So the turn reaches its limit four hours after its first claim.
+///
+/// Scenario: each line at noon, a turn is stopped, the pool having claimed its attempt that runs, though no line says so: once at its first attempt, and once at its second, the first claimed and crashed; and once its first attempt is heard to run, with no line of its claim. The claim of that attempt then comes, twice.
+///
+/// Expected behavior:
+/// - the stop of each is written as the turn's stopping;
+/// - the first time, the claim is written as it was made, and the second time nothing is;
+/// - the turn whose first claim it is had no limit before it, and each then has its limit at four in the afternoon.
+#[test]
+fn a_claim_that_comes_after_a_stop_is_written_once_and_gives_the_turn_its_limit() {
+    let start = started(1, 1, Kind::Build);
+    let before = vec![start.clone(), claimed(1, 1), lost(1, 1, Loss::Crashed)];
+    let stopped = |log: Vec<Event>| match stop_line(&now(&log), Attempt::Claimed, None) {
+        Some(StopLine::Stopping(asked)) => [log, vec![Event::TurnStopping(asked)]].concat(),
+        other => panic!("the stop asks no attempt to go: {other:?}"),
+    };
+    let four_hours_on = Some(at(4 * 60 * 60));
+
+    for (which, a, mut log, limit) in [
+        ("the first, stopped", 1, stopped(vec![start.clone()]), None),
+        ("the second, stopped", 2, stopped(before), four_hours_on),
+        ("the first, heard", 1, vec![start, heard(1, 1)], None),
+    ] {
+        assert_eq!(now(&log).limit(), limit, "{which}");
+
+        let line = claim_line(&folded(&log).turn, claim(1, a));
+
+        assert_eq!(line, Some(claim(1, a)), "{which}");
+        log.extend(line.map(Event::AttemptClaimed));
+        assert_eq!(now(&log).limit(), four_hours_on, "{which}");
+        assert_eq!(
+            claim_line(&folded(&log).turn, claim(1, a)),
+            None,
+            "{which}, again"
         );
     }
 }
@@ -182,7 +221,7 @@ fn an_attempt_that_is_gone_writes_its_loss_or_its_turns_end() {
         log.push(written(line));
         assert_eq!(
             place(&now(&log)),
-            (attempt(2), Attempt::Offered, counted, Phase::Going)
+            (attempt(2), LoggedAttempt::Offered, counted, Phase::Going)
         );
     }
     for afterwards in [Afterwards::Is(Attempt::Leaving), Afterwards::HandedAgain] {
@@ -215,6 +254,35 @@ fn an_attempt_that_is_gone_writes_its_loss_or_its_turns_end() {
             (Open::Known(Ending::Stopped), cents(75).usd_micros)
         );
     }
+}
+
+/// A loss whose spend is not known is written as not known, and never as nothing spent.
+///
+/// Scenario: a turn starts, a pool claims its first attempt, and that crashes, what it spent not known.
+///
+/// Expected behavior:
+/// - the loss names no spend.
+#[test]
+fn a_loss_whose_spend_is_not_known_is_written_as_not_known() {
+    let log = [started(1, 1, Kind::Build), claimed(1, 1)];
+
+    let line = gone_line(
+        &folded(&log).turn,
+        turn(1),
+        attempt(1),
+        Afterwards::Gone(Loss::Crashed),
+        None,
+    );
+
+    assert_eq!(
+        line,
+        Some(GoneLine::Lost(AttemptLost {
+            turn: turn(1),
+            attempt: attempt(1),
+            how: Open::Known(Loss::Crashed),
+            spend: None,
+        }))
+    );
 }
 
 /// Returns the event of `line`, what an attempt that is gone writes.
@@ -278,7 +346,7 @@ fn a_stop_ends_an_offered_attempts_turn_and_asks_a_claimed_one_to_go_once() {
 
     let over = end(2, Ending::Stopped, 75);
     assert_eq!(
-        stop_line(&running, Attempt::Offered),
+        stop_line(&running, Attempt::Offered, None),
         Some(StopLine::Ended(over.clone()))
     );
     assert_eq!(
@@ -291,7 +359,7 @@ fn a_stop_ends_an_offered_attempts_turn_and_asks_a_claimed_one_to_go_once() {
     };
     for is in claimed_ones {
         assert_eq!(
-            stop_line(&running, is),
+            stop_line(&running, is, None),
             Some(StopLine::Stopping(asked.clone())),
             "{is:?}"
         );
@@ -299,10 +367,15 @@ fn a_stop_ends_an_offered_attempts_turn_and_asks_a_claimed_one_to_go_once() {
     let stopping = now(&then(Event::TurnStopping(asked)));
     assert_eq!(
         place(&stopping),
-        (attempt(2), Attempt::Leaving, 1, Phase::Stopping)
+        (
+            attempt(2),
+            LoggedAttempt::Leaving(ClaimLine::Unwritten),
+            1,
+            Phase::Stopping
+        )
     );
     for is in claimed_ones {
-        assert_eq!(stop_line(&stopping, is), None, "{is:?}");
+        assert_eq!(stop_line(&stopping, is, None), None, "{is:?}");
     }
 }
 
@@ -326,11 +399,12 @@ fn a_turn_at_its_limit_is_ended_over_its_deadline() {
 
 /// The end of a turn costs what every attempt of it spent: the sum of what its lost attempts had spent, and what its last had, where that is known.
 ///
-/// Scenario: a turn starts; its first attempt lapses, having spent $0.75, its second is preempted, naming no spend, and its third is claimed. The third is ended at the turn's limit having spent $1.25, and again where what it spent is not known; it crashes on a stopping turn, having spent $1.25.
+/// Scenario: a turn starts; its first attempt lapses, having spent $0.75, its second is preempted, naming no spend, and its third is claimed. The third is ended at the turn's limit having spent $1.25, and again where what it spent is not known; it crashes on a stopping turn, having spent $1.25. Last, the turn is stopped where the third is kept as offered, since it was handed out again, having spent $0.40.
 ///
 /// Expected behavior:
 /// - at the limit the turn cost $2.00, and $0.75 where the third's spend is not known;
-/// - the stopping turn's end cost $2.00.
+/// - the stopping turn's end cost $2.00;
+/// - the end of the turn whose offered attempt is withdrawn (of an offer) cost $1.15.
 #[test]
 fn an_end_costs_what_every_attempt_of_its_turn_spent() {
     let mut log = vec![
@@ -343,6 +417,7 @@ fn an_end_costs_what_every_attempt_of_its_turn_spent() {
 
     let known = limit_line(&running, Some(cents(125)));
     let unknown = limit_line(&running, None);
+    let offered = stop_line(&running, Attempt::Offered, Some(cents(40)));
     log.push(stopping(1, 3));
     let crashed = gone_line(
         &folded(&log).turn,
@@ -354,4 +429,49 @@ fn an_end_costs_what_every_attempt_of_its_turn_spent() {
 
     assert_eq!((known.spend, unknown.spend), (cents(200), cents(75)));
     assert_eq!(crashed, Some(GoneLine::Ended(end(3, Ending::Stopped, 200))));
+    assert_eq!(offered, Some(StopLine::Ended(end(3, Ending::Stopped, 115))));
+}
+
+/// The end of a turn whose attempt is gone counts what its lost attempts spent, whichever way the attempt went: as its stopping turn asked, withdrawn (of an offer), or lost past what a turn survives.
+///
+/// Scenario: a turn starts and its first attempt crashes, having spent $0.75. Its second is asked to stop, and goes as asked, and again is withdrawn (of an offer), having spent $1.25. On another run the second and the third crash too, naming no spend, and the fourth crashes, having spent $1.25.
+///
+/// Expected behavior:
+/// - each is the turn's end, at $2.00: stopped by attempt 2, twice, and lost by attempt 4.
+#[test]
+fn an_end_as_asked_withdrawn_or_lost_counts_what_the_lost_attempts_spent() {
+    let first = vec![
+        started(1, 1, Kind::Build),
+        lost_spending(1, 1, Loss::Crashed, 750_000),
+    ];
+    let asked = [first.clone(), vec![claimed(1, 2), stopping(1, 2)]].concat();
+    let worn = [
+        first,
+        vec![
+            lost(1, 2, Loss::Crashed),
+            lost(1, 3, Loss::Crashed),
+            claimed(1, 4),
+        ],
+    ]
+    .concat();
+
+    for (log, a, afterwards, how) in [
+        (&asked, 2, Afterwards::Stopped, Ending::Stopped),
+        (&asked, 2, Afterwards::Withdrawn, Ending::Stopped),
+        (&worn, 4, Afterwards::Gone(Loss::Crashed), Ending::Lost),
+    ] {
+        let line = gone_line(
+            &folded(log).turn,
+            turn(1),
+            attempt(a),
+            afterwards,
+            Some(cents(125)),
+        );
+
+        assert_eq!(
+            line,
+            Some(GoneLine::Ended(end(a, how, 200))),
+            "{afterwards:?}"
+        );
+    }
 }

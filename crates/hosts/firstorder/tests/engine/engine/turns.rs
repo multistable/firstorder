@@ -73,7 +73,7 @@ fn line_of(run: &Run, happens: &Happens) -> Option<TurnLine> {
             GoneLine::Lost(lost) => TurnLine::Lost(lost),
             GoneLine::Ended(ended) => TurnLine::Ended(ended),
         }),
-        Happens::Stopped(is) => stop_line(running(), *is).map(|line| match line {
+        Happens::Stopped(is) => stop_line(running(), *is, None).map(|line| match line {
             StopLine::Stopping(line) => TurnLine::Stopping { line, cause: None },
             StopLine::Ended(ended) => TurnLine::Ended(ended),
         }),

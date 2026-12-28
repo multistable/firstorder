@@ -18,7 +18,7 @@ mod situation;
 mod step;
 mod turn;
 
-pub use attempt::{Afterwards, Attempt, KeptAttempt};
+pub use attempt::{Afterwards, Attempt, ClaimLine, KeptAttempt, LoggedAttempt};
 pub use begin::Begin;
 pub use due::{
     AGAIN_AT_LEAST_SECONDS, AGAIN_AT_MOST_SECONDS, Looked, READ_EVERY_MINUTES, again_at,
