@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; a split's piece that names a card already; a split whose card is kept between its read and its lock; and as many splits at once as the store has connections.
+//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; a split's piece that names a card already, and what comes before that; a split whose card is kept between its read and its lock; and as many splits at once as the store has connections.
 
 use std::num::NonZeroU32;
 use std::sync::Mutex;
@@ -100,6 +100,46 @@ async fn a_split_whose_piece_names_a_card_already_is_refused_duplicate() {
         Some(firstorder_board_application::Read::Newer { kind: _, v: _ }) | None => None,
     };
     assert_eq!(number, Some(4));
+}
+
+/// A split that expects another revision than its card's, and whose piece names a card that the store holds, is refused `stale` and not `duplicate`.
+///
+/// Scenario: the cards 1 and 2 are created, and the card 1 is moved into working; the card 1 is split into the cards 2 and 3, expecting the revision that its create left it at.
+///
+/// Expected behavior:
+/// - the split is refused `stale`, and the log's head does not move.
+#[tokio::test]
+async fn a_split_that_expects_another_revision_is_refused_stale_before_a_pieces_duplicate() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let created = sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    sent(&store, card(2), &create(2, None), "create-2")
+        .await
+        .unwrap();
+    let working = Command::Move(Move {
+        to: Role::Working,
+        cites: None,
+    });
+    sent(&store, card(1), &working, "working").await.unwrap();
+    let before = head(&store).await;
+
+    let refused = commit(
+        &store,
+        &judging(&["main"]),
+        card(1),
+        &split(&[2, 3]),
+        &caller(),
+        &key("split"),
+        Some(created.revision),
+    )
+    .await;
+    let after = head(&store).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&refused), Some(Code::Stale));
+    assert_eq!(after, before);
 }
 
 /// A split whose card another unit keeps after the split read it, and before its lock, is decided on the card as its lock reads it, and never answered as the program's bug.
