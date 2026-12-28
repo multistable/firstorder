@@ -10,7 +10,7 @@ use crate::Refused;
 use crate::answers::{Answer, Program, misread};
 use crate::card::{EXPECTED, Made, Sending, comment_of, named, names, naming_a_comment};
 use crate::commands::Command;
-use crate::words::{Choice, Flag, Form, Given, Need, Place, Places, Takes, Unread};
+use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread};
 
 /// Words put on a card, on the server. Nothing takes them off it whole: a comment withdrawn stands on the card as withdrawn.
 pub(crate) const CARD_COMMENT: Command = Command {
@@ -29,13 +29,9 @@ pub(crate) const CARD_COMMENT: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag::required("--body").withheld(),
+            Flag::valued("--body").withheld().required(),
             Flag::one_of("--to", TO),
-            Flag {
-                name: "--private",
-                takes: Takes::Nothing,
-                need: Need::Optional,
-            },
+            Flag::alone("--private"),
             naming_a_comment("--reply-to"),
             EXPECTED,
             Flag::valued("--key"),
