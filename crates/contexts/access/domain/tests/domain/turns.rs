@@ -1,49 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create and the search on its card's board as its kind declares, the words of a person that it cites, and nothing once its attempt has ended. Each kind's table is board's table of commands, as `docs/spec/board.md` states it, handed in as data.
+//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create with its tags and the search on its card's board as its kind declares, the words of a person that it cites, and nothing once its attempt has ended. What each kind declares is access's own table, which `kinds.rs` holds to board's table of commands.
 
 use firstorder_access_domain::check::{
     Allowed, CallerGrants, Card, Cited, Missing, Resource, Step, Target, check,
 };
-use firstorder_access_domain::{DefaultRole, Relation};
+use firstorder_access_domain::{DefaultRole, Relation, declares};
 use wire::access::{Caller, Kind, Permission, Turn};
 use wire::board::CardId;
 
 use crate::checks::{actor, asking, at_board, card, in_acme, open, refused};
 
-/// What board's table of commands lets a build's turn send, beside reading its card and searching its board: no create, and a split, a check and a waiver.
-const BUILD: &[Permission] = &[
-    Permission::CardRead,
-    Permission::BoardRead,
-    Permission::CardMove,
-    Permission::CardAccept,
-    Permission::CardSplit,
-    Permission::CardComment,
-    Permission::CardNote,
-    Permission::CardTag,
-    Permission::CardLink,
-    Permission::CardAttach,
-    Permission::CardAsk,
-    Permission::CardCheck,
-    Permission::CardWaive,
-];
-
-/// What board's table of commands lets an investigation's turn send, beside reading its card and searching its board: a create, and no split, check or waiver.
-const INVESTIGATION: &[Permission] = &[
-    Permission::CardRead,
-    Permission::BoardRead,
-    Permission::CardCreate,
-    Permission::CardMove,
-    Permission::CardAccept,
-    Permission::CardComment,
-    Permission::CardNote,
-    Permission::CardTag,
-    Permission::CardLink,
-    Permission::CardAttach,
-    Permission::CardAsk,
-];
-
-/// Returns a turn of `kind`, of the agent numbered 5, on card 1 of the board `main`, declaring `declared` and citing no one.
-fn turn(kind: Kind, declared: &[Permission]) -> CallerGrants {
+/// Returns a turn of `kind`, of the agent numbered 5, on card 1 of the board `main`, declaring what its kind declares and citing no one.
+pub(crate) fn turn(kind: Kind) -> CallerGrants {
     let caller = Caller::Turn(Turn {
         actor: actor(5),
         kind,
@@ -51,14 +19,22 @@ fn turn(kind: Kind, declared: &[Permission]) -> CallerGrants {
         live: true,
     });
     CallerGrants {
-        declared: declared.iter().copied().collect(),
+        declared: declares(kind),
         board: Some("main".parse().unwrap()),
         ..asking(caller, Vec::new())
     }
 }
 
+/// Returns a build's turn as [`turn`] makes it, but declaring every permission.
+fn declaring_all() -> CallerGrants {
+    CallerGrants {
+        declared: Permission::ALL.iter().copied().collect(),
+        ..turn(Kind::Build)
+    }
+}
+
 /// Returns a turn of `kind` as [`turn`] makes it, whose attempt has ended.
-fn ended(kind: Kind, declared: &[Permission]) -> CallerGrants {
+fn ended(kind: Kind) -> CallerGrants {
     let caller = Caller::Turn(Turn {
         actor: actor(5),
         kind,
@@ -67,12 +43,12 @@ fn ended(kind: Kind, declared: &[Permission]) -> CallerGrants {
     });
     CallerGrants {
         caller,
-        ..turn(kind, declared)
+        ..turn(kind)
     }
 }
 
 /// Returns the board `id`, open, as a resource.
-fn the_board(id: &str) -> Resource {
+pub(crate) fn the_board(id: &str) -> Resource {
     in_acme(Target::Board(open(id)))
 }
 
@@ -94,7 +70,7 @@ fn another_card(id: &str) -> Resource {
 /// - the split is permitted by its kind.
 #[test]
 fn a_builds_turn_is_refused_a_create_that_its_table_does_not_give() {
-    let build = turn(Kind::Build, BUILD);
+    let build = turn(Kind::Build);
 
     assert_eq!(
         refused(&check(&build, Permission::CardCreate, &the_board("main"))),
@@ -118,7 +94,7 @@ fn a_builds_turn_is_refused_a_create_that_its_table_does_not_give() {
 /// - the create on `ops` is refused at Organisation, as an unknown resource, asking no one.
 #[test]
 fn an_investigations_turn_creates_on_its_own_board_and_is_refused_on_another() {
-    let investigation = turn(Kind::Investigate, INVESTIGATION);
+    let investigation = turn(Kind::Investigate);
 
     assert_eq!(
         check(&investigation, Permission::CardCreate, &the_board("main"))
@@ -133,7 +109,44 @@ fn an_investigations_turn_creates_on_its_own_board_and_is_refused_on_another() {
     );
 }
 
-/// A turn's search answers for its own card's board and is refused another board; on its board, it is given the create and the search alone.
+/// A kind that declares a create and `card.tag` is given `card.tag` on its card's board too, which the tags of its create ask; a kind that declares no create is given it on its own card alone.
+///
+/// Scenario: a turn of each kind on card 1 of `main`, declaring what its kind declares, `card.tag` among it, asks `card.tag` on its own card and on `main`; then the investigation's, whose kind declares a create, asks it on `ops`.
+///
+/// Expected behavior:
+/// - each kind's on its own card is permitted by its kind, and so is the investigation's on `main`;
+/// - the build's on `main` is refused at Given, asking no one, since its kind declares no create that a tag could be part of;
+/// - the investigation's on `ops` is refused at Organisation, as unknown.
+#[test]
+fn a_kind_that_creates_is_given_the_tags_of_its_create_on_its_board() {
+    let (build, investigation) = (turn(Kind::Build), turn(Kind::Investigate));
+    let own = card(open("main"), Vec::new());
+    let main = the_board("main");
+
+    for (asker, on) in [
+        (&build, &own),
+        (&investigation, &own),
+        (&investigation, &main),
+    ] {
+        let permit = check(asker, Permission::CardTag, on);
+        assert_eq!(permit.unwrap().allowed(), &Allowed::Kind);
+    }
+    let denied = check(&build, Permission::CardTag, &main).unwrap_err();
+    assert_eq!(
+        (denied.step, denied.missing, denied.ask),
+        (Step::Given, Missing::Grant, Vec::new())
+    );
+    assert_eq!(
+        refused(&check(
+            &investigation,
+            Permission::CardTag,
+            &the_board("ops")
+        )),
+        Some((Step::Organisation, Missing::Resource))
+    );
+}
+
+/// A turn's search answers for its own card's board and is refused another board; on its board, nothing opens to it but the search, a create and the tags of a create, whatever it declares.
 ///
 /// Scenario: a turn of each kind asks `board.read` on `main` and on `ops`; then a turn that declares every permission asks `card.edit` and `board.manage` on `main`.
 ///
@@ -142,15 +155,15 @@ fn an_investigations_turn_creates_on_its_own_board_and_is_refused_on_another() {
 /// - the edit and the board's management are refused at Given, asking no one, since a turn is given no grant.
 #[test]
 fn a_turns_search_answers_for_its_own_board_and_is_refused_another() {
-    for (kind, table) in [(Kind::Build, BUILD), (Kind::Investigate, INVESTIGATION)] {
-        let searching = turn(kind, table);
+    for kind in [Kind::Build, Kind::Investigate] {
+        let searching = turn(kind);
         assert!(check(&searching, Permission::BoardRead, &the_board("main")).is_ok());
         assert_eq!(
             refused(&check(&searching, Permission::BoardRead, &the_board("ops"))),
             Some((Step::Organisation, Missing::Resource))
         );
     }
-    let declaring = turn(Kind::Build, Permission::ALL);
+    let declaring = declaring_all();
     for permission in [Permission::CardEdit, Permission::BoardManage] {
         let denied = check(&declaring, permission, &the_board("main")).unwrap_err();
         assert_eq!(
@@ -169,7 +182,7 @@ fn a_turns_search_answers_for_its_own_board_and_is_refused_another() {
 /// - card 2 of `ops` is refused at Organisation, as unknown.
 #[test]
 fn a_turn_is_still_refused_another_cards_command() {
-    let build = turn(Kind::Build, BUILD);
+    let build = turn(Kind::Build);
 
     for permission in [
         Permission::CardNote,
@@ -212,11 +225,11 @@ fn a_turn_whose_attempt_has_ended_is_refused_at_its_ceiling() {
     for (permission, on, cited) in asks {
         let live = CallerGrants {
             cited: cited.clone(),
-            ..turn(Kind::Investigate, INVESTIGATION)
+            ..turn(Kind::Investigate)
         };
         let gone = CallerGrants {
             cited,
-            ..ended(Kind::Investigate, INVESTIGATION)
+            ..ended(Kind::Investigate)
         };
         assert!(check(&live, permission, &on).is_ok(), "{permission:?}");
         let denied = check(&gone, permission, &on).unwrap_err();
@@ -228,7 +241,7 @@ fn a_turn_whose_attempt_has_ended_is_refused_at_its_ceiling() {
     }
     assert_eq!(
         refused(&check(
-            &ended(Kind::Investigate, INVESTIGATION),
+            &ended(Kind::Investigate),
             Permission::CardNote,
             &another_card("main")
         )),
@@ -250,15 +263,11 @@ fn a_turn_acts_as_the_person_it_cites() {
             actor: actor(2),
             grants: vec![at_board(role, "main")],
         }),
-        ..turn(Kind::Build, BUILD)
+        ..turn(Kind::Build)
     };
 
     assert_eq!(
-        refused(&check(
-            &turn(Kind::Build, BUILD),
-            Permission::CardAccept,
-            &own
-        )),
+        refused(&check(&turn(Kind::Build), Permission::CardAccept, &own)),
         Some((Step::Personal, Missing::OwnAct))
     );
     let permit = check(&citing(DefaultRole::Engineer), Permission::CardAccept, &own);
@@ -288,7 +297,7 @@ fn a_turn_cites_a_persons_words_for_three_acts_alone() {
             actor: actor(2),
             grants: vec![at_board(DefaultRole::Engineer, "main")],
         }),
-        ..turn(Kind::Build, Permission::ALL)
+        ..declaring_all()
     };
 
     for permission in [
