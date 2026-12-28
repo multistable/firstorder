@@ -21,7 +21,7 @@ A button stands 3 px proud and sinks on press. Nothing else casts a shadow.
 
 ### DS-SHAPE-003 Two densities, and the least target
 
-Regular: 36 px rows and 14 px text, for pieces, plans and forms. Dense: 24 px rows and 12 px mono, for turns, lines of the log, checks and attempts. Every control and row is at least 24 by 24 px on a desk; a phone's sizes are DS-SHAPE-004's.
+Regular: 36 px rows and 14 px text, for pieces, plans and forms. Dense: 24 px rows and 12 px mono, for turns, lines of the log, checks and attempts. Every control, and every row that is pressed, is at least 24 by 24 px on a desk. A link in words is as high as its text there, where a circle of 24 px round it meets no other target (WCAG 2.5.8); so is a line that nobody presses (an entry of a checklist, a line of a terminal or of a difference). A phone's sizes are DS-SHAPE-004's.
 **Why:** hundreds of items read at a glance; WCAG 2.5.8 for the targets.
 **Held by:** a reader, until the accessibility test `target-size`, over every page of the handbook.
 

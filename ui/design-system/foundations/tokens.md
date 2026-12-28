@@ -253,7 +253,7 @@ Every design token of [`tokens.json`](tokens.json), the one source of the design
 
 | Design token           | Value   | Usage                                                                                                                                                                                                 |
 | ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `target-min`           | `24px`  | The least height and width of any control or row (WCAG 2.5.8); 44px on a phone.                                                                                                                       |
+| `target-min`           | `24px`  | The least height and width of a control and of a row that is pressed (WCAG 2.5.8); 44px on a phone.                                                                                                   |
 | `row-dense`            | `24px`  | A dense row: turns, lines of the log, checks, attempts; 44px on a phone.                                                                                                                              |
 | `row-regular`          | `36px`  | A regular row: pieces, plans, forms; 64px on a phone.                                                                                                                                                 |
 | `control-small`        | `32px`  | A small button, in a row or a panel's head; the keep-up control; 44px on a phone.                                                                                                                     |
