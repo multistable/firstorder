@@ -35,11 +35,11 @@ pub struct Server {
 impl Server {
     /// Starts a server in `folders`, and returns once it takes connections. The build is fetched where the cache folder holds none, and the cluster is made where the data folder holds none; each folder that is absent is made, for this user alone. It blocks for as long as the fetch, the end of a server that a killed caller left, the cluster's making or the server's own recovery takes, and no limit is set on any.
     ///
-    /// A server that outlived its caller on the same data folder is asked to end first, and waited for. A data folder of another major version of Postgres is refused before anything is written in it.
+    /// A server that outlived its caller on the same data folder is asked to end first, and waited for, where it is known to be the cluster's; one that is not is left as it is, and the data folder is in use, [`NotStarted::InUse`], until it ends. A data folder of another major version of Postgres is refused before anything is written in it.
     ///
     /// # Errors
     ///
-    /// [`NotStarted`], whose cases say why. This call leaves no server of its own running. One that an earlier caller left may still run, but where the start came as far as ending it: after [`NotStarted::AnotherMajor`] it still writes in the data folder.
+    /// [`NotStarted`], whose cases say why. This call leaves no server of its own running. One that an earlier caller left may still run, but where the start came as far as ending it: after [`NotStarted::AnotherMajor`], or after an [`NotStarted::InUse`] that a server not known to be the cluster's is the reason of, it still writes in the data folder.
     pub fn start(folders: &Folders) -> Result<Self, NotStarted> {
         Self::start_by(geteuid(), folders, Platform::here().map(Archive::of))
     }

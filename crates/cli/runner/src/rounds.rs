@@ -33,7 +33,7 @@ pub enum Finished {
     Retired,
     /// Its caller had it retire, and its `retire` brought no answer, or a refusal that may be tried again, and is made once. Where the program took it, the pool has no active runner until another registers; where it did not, this one may be the active one until then, though it calls no more.
     RetiredUnheard,
-    /// Another runner is its pool's active one.
+    /// It is not its pool's active runner any more.
     Replaced,
     /// The program refused one of its calls, as this says, and the refusal says that the same call would be refused again, so a person must mend it: it does not call again. A refusal that may be tried again ends no runner.
     Refused(Box<Refusal>),

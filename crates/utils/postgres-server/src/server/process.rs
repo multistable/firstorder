@@ -73,7 +73,7 @@ pub(crate) fn serves(process: u32, cluster: &Path) -> bool {
     words.windows(served.len()).any(|part| part == served)
 }
 
-/// Asks the process `process` to end, by SIGINT, at which a server of Postgres rolls back what is open, and ends, with nothing to recover at its next start. That is known of Postgres by memory.
+/// Asks the process `process` to end, by SIGINT, at which a server of Postgres rolls back what is open, and ends, with nothing to recover at its next start. Held by the tests of a real build in the host, `crates/hosts/firstorder/tests/postgres/`.
 ///
 /// # Errors
 ///

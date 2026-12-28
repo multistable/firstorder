@@ -42,8 +42,8 @@ pub(crate) fn server(data: &Path) -> Result<File, NotStarted> {
 fn asked(data: &Path) -> Option<u32> {
     let cluster = cluster::folder(data).ok()?;
     // The first line of this file is the id of the cluster's server, which writes the file as it
-    // starts and removes it as it ends. That is known of Postgres by memory, as is that its first
-    // process keeps the words that it was started with.
+    // starts and removes it as it ends. The tests of a real build in the host hold it, and that its
+    // first process keeps the words that it was started with.
     let text = fs::read_to_string(cluster.join("postmaster.pid")).ok()?;
     let process = text.lines().next()?.trim().parse().ok()?;
     serves(process, &cluster).then_some(process)

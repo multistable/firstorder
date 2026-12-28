@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of an organisation's pools and of its pause: a pool is kept once by its id, its active runner (of a pool) is the last kept, a pause stands until it is resumed, and a second unit waits for the first's lock.
+//! The clauses of an organisation's pools and of its pause: a pool is kept once by its id, its active runner (of a pool) is the last kept, or none once it is kept with none, a pause stands until it is resumed, and a second unit waits for the first's lock.
 
 use std::future::Future;
 
@@ -101,6 +101,54 @@ pub async fn the_runner_kept_last_is_its_pools_active_one<S: Stores>(stores: &S)
         active: None,
     });
     assert_eq!(spare, none);
+}
+
+/// A pool kept with no active runner (of a pool) has none until one is kept, one that was active before among them, and no other pool's changes; and a unit dropped changes nothing.
+///
+/// Scenario: the pools `main` and `spare` are kept, each with the runner `one` as its active one at 1 s. A unit at 2 s keeps `main` with none, and is dropped; units at 3 s and 4 s each keep it with none; then `one` is kept as `main`'s active one again, at 5 s. `main` is read after each, and `spare` last.
+///
+/// Expected behavior:
+/// - `main`'s active runner (of a pool) is `one` still after the unit dropped, then none, twice, then `one`;
+/// - `spare`'s is `one`.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_pool_kept_with_none_active_has_none_until_one_is_kept<S: Stores>(stores: &S) {
+    let ours = organisation(ORGANISATION);
+    let pools = stores.pools();
+    let (main, one) = (pool_id("main"), runner("one", "a"));
+    for id in ["main", "spare"] {
+        keep(stores, &ours, &by_token(id, 1)).await;
+        active(stores, &ours, id, &one, at(1, 0)).await;
+    }
+
+    let mut read = Vec::new();
+    for (seconds, dropped) in [(2, true), (3, false), (4, false)] {
+        let unit = stores.begin(at(seconds, 0)).await;
+        let (unit, _) = sure(pools.lock_pool(unit, &main).await, "lock_pool");
+        let kept = pools.keep_none_active(unit, &main).await;
+        let unit = sure(kept, "keep_none_active");
+        if dropped {
+            drop(unit);
+        } else {
+            stores.finish(unit).await;
+        }
+        read.push(in_pool(stores, &ours, "main").await);
+    }
+    active(stores, &ours, "main", &one, at(5, 0)).await;
+    read.push(in_pool(stores, &ours, "main").await);
+    let spare = in_pool(stores, &ours, "spare").await;
+
+    let with = |id: &str, active: Option<&str>| {
+        Some(KeptPool {
+            pool: by_token(id, 1),
+            active: active.map(|id| runner(id, "a").id),
+        })
+    };
+    let (some, none) = (with("main", Some("one")), with("main", None));
+    assert_eq!(read, [some.clone(), none.clone(), none, some]);
+    assert_eq!(spare, with("spare", Some("one")));
 }
 
 /// A pause is kept whole, who, why and since when to the microsecond, until it is resumed, in an organisation that has no pool as in one that has; and a unit dropped changes none.

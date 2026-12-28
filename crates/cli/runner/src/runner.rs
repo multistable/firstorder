@@ -45,7 +45,7 @@ pub struct Outcome {
 /// Why a round ended at one of its calls, after which it did nothing more.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Halt {
-    /// Another runner is its pool's active one, and this one is to call no more.
+    /// It is not its pool's active runner any more, and is to call no more.
     Retire,
     /// No answer came that it could act on.
     Unanswered(Unanswered),

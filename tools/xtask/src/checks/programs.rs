@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The programs that the tests start, each run once before any test of the member `crates` is timed.
+//! The programs of the workspace that the tests start, each run once before any test of the member `crates` is timed.
 //!
 //! A system may check a newly built program on its first run, before it lets it start, and that check can take seconds on a machine at work. Every test that starts the program then waits on that one run together, and a test's limit of a few seconds ends each of them, though nothing in the test is slow. A program that has run once starts at once, so this command runs each one first, outside any limit of a test, in CI as on a laptop.
 //!
@@ -26,7 +26,7 @@ const LISTING: [&str; 6] = [
 /// What to do where the listing cannot be run or read.
 const FIX: &str = "Run it as `cargo xtask verify` runs it, with the pinned tools on `PATH`, which `cargo xtask doctor --install` puts in place";
 
-/// Runs once each program that the tests start, and returns no finding. A build that fails is the tests' check's to say, as it builds the same; where the listing cannot be run, or what it printed cannot be read, the failure says so.
+/// Runs once each program of the workspace that the tests start, and returns no finding. A build that fails is the tests' check's to say, as it builds the same; where the listing cannot be run, or what it printed cannot be read, the failure says so.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let line = format!("cargo-nextest {}", LISTING.join(" "));
     let mut nextest = Command::new("cargo-nextest");
