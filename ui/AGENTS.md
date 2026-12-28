@@ -18,7 +18,7 @@ The design system, its kit and its tools.
 <!-- end generated map -->
 
 - `ui/design-system/`: the design tokens, the leaves, the kit in CSS, the faces and the canvas.
-- `ui/tools/`: the programs, their modules in `src/` and their tests in `tests/`. `generate.ts` writes the generated files; `draw.ts` the canvas, from `src/draw/`; `boards.ts` checks each board of a canvas. `src/findings.ts` writes a finding in the form that GitHub reads, which the member's checks read.
+- `ui/tools/`: the programs, their modules in `src/` and their tests in `tests/`. `generate.ts` writes the generated files; `draw.ts` the canvas, from `src/draw/`; `render.ts` measures its boards in a browser; `boards.ts` checks each board of a canvas.
 - `ui/packages/kit/`: the kit in React, by area in `src/<area>/`. `src/state/` draws a state.
 
 ## Language
@@ -82,6 +82,7 @@ cargo xtask verify --member ui  # every check of the member
 pnpm --dir ui install --frozen-lockfile  # once, and when the lock changes
 pnpm --dir ui run gen  # writes the generated files
 pnpm --dir ui run draw  # writes the canvas
+pnpm --dir ui run render  # measures the boards
 pnpm --dir ui run boards  # checks each board of a canvas
 pnpm --dir ui/tools run test tests/findings.test.ts  # one file's tests
 ui/node_modules/.bin/prettier --write ui  # lays the files out

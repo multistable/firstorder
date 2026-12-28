@@ -3,8 +3,8 @@
 // boards and its `canvas.json`, from `ui/tools/src/draw/`, and never the stylesheet that the boards
 // link, which is the signed-off one: a person moves it, with a sign-off. Each board's post-it
 // headed "Addition to the system" names the parts of `additions.css` that the board draws, from
-// `ADDED` below; a part that has no entry there stops the program. A board's height is the one that a
-// browser measured, in `src/draw/heights.json`; a board that has none there, and a height there of no
+// `ADDED` below; a part that has no entry there stops the program. A board's height is the one that
+// `render.ts` measured in a browser, in `src/draw/heights.json`; a board that has none there, and a height there of no
 // board, stop the program.
 //
 // Run from the repository's root:
@@ -16,18 +16,17 @@
 //
 // It takes no other word: given one, or a word after `--check`, it writes nothing, says what it
 // takes, and exits 1.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { argv, exit } from "node:process";
 
 import { addedParts } from "./src/boards.ts";
 import { allBoards } from "./src/draw/boards.ts";
+import { measured } from "./src/draw/heights.ts";
 import { additions, BOARD_WIDTH, page } from "./src/draw/html.ts";
 import { ADDITIONS_FILE, CANVAS, KIT_FILE, textOf } from "./src/files.ts";
 import { finding } from "./src/findings.ts";
-import { record } from "./src/json.ts";
 
 const ROOT = new URL("../../", import.meta.url);
-const HEIGHTS = new URL("src/draw/heights.json", import.meta.url);
 /** The command that writes the canvas again, from the repository's root. */
 const COMMAND = "pnpm --dir ui run draw";
 
@@ -224,11 +223,6 @@ function sourceOf(path: string): string {
   return text;
 }
 
-/** Returns the height that a browser measured for each board, by its file; none where it measured none. */
-function measured(): Readonly<Record<string, unknown>> {
-  return existsSync(HEIGHTS) ? (record(JSON.parse(readFileSync(HEIGHTS, "utf8"))) ?? {}) : {};
-}
-
 /** Returns a board's height, by its file, or stops the program where none was measured. */
 function heightOf(file: string, heights: Readonly<Record<string, unknown>>): number {
   const height = heights[file];
@@ -254,7 +248,7 @@ function files(): Map<string, string> {
     throw new Error(`no post-it entry for ${unsaid.join(", ")}`);
   }
   const boards = allBoards();
-  const heights = measured();
+  const heights = measured(ROOT);
   const undrawn = Object.keys(heights).filter(
     (file) => !boards.some((board) => board.file === file),
   );
