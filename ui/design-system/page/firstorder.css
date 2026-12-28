@@ -1986,6 +1986,15 @@ h3,
   background: var(--terminal-fill);
   border-color: var(--terminal-muted);
 }
+/* on a dark plate the focus ring takes the plate's ink, since `ring` is the plate's own colour in light (DS-KEYS-001) */
+.k-terminal :focus-visible,
+.k-terminal .is-focus {
+  outline-color: var(--terminal-ink);
+}
+.k-force :focus-visible,
+.k-force .is-focus {
+  outline-color: var(--banner-ink);
+}
 .k-diff {
   display: flex;
   flex-direction: column;

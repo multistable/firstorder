@@ -264,6 +264,9 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-terminal-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); color: var(--terminal-muted); }
 .k-terminal-line { white-space: pre-wrap; overflow-wrap: anywhere; }
 .k-terminal .k-terminal-more { align-self: flex-start; color: var(--terminal-ink); background: var(--terminal-fill); border-color: var(--terminal-muted); }
+/* on a dark plate the focus ring takes the plate's ink, since `ring` is the plate's own colour in light (DS-KEYS-001) */
+.k-terminal :focus-visible, .k-terminal .is-focus { outline-color: var(--terminal-ink); }
+.k-force :focus-visible, .k-force .is-focus { outline-color: var(--banner-ink); }
 .k-diff { display: flex; flex-direction: column; min-width: 0; border: var(--line-hair) solid var(--rule); border-radius: var(--radius-control); }
 .k-diff-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); padding: var(--space-4) var(--space-8);
   background: var(--ground); border-bottom: var(--line-hair) solid var(--rule); }
