@@ -136,10 +136,8 @@ impl Tool {
             program_sha256,
             ..
         } = self;
-        let other = |what: &str, key: &str| {
-            format!("the {what} of its archive is not the one that `{key}` pins")
-        };
-        let other_program = || other(&format!("`{program}`"), "program_sha256");
+        let other_program =
+            || format!("the `{program}` of its archive is not the one that `program_sha256` pins");
         let Some((folder, tree)) = self.whole() else {
             let held = sum(&files.join(program))? == *program_sha256;
             return Ok((!held).then(other_program));
@@ -149,8 +147,13 @@ impl Tool {
         if !held.iter().any(|file| file.is(name, program_sha256)) {
             return Ok(Some(other_program()));
         }
-        let whole = whole::digest(&held)? == tree;
-        Ok((!whole).then(|| other(&format!("folder `{folder}`"), "tree")))
+        let found = whole::digest(&held)?;
+        let other = || {
+            format!(
+                "the `tree` of its archive's folder `{folder}` is {found}, and `{FILE}` pins {tree}"
+            )
+        };
+        Ok((found != tree).then(other))
     }
 }
 

@@ -176,22 +176,23 @@ fn a_folder_that_differs_is_not_used_and_is_put_back() {
 /// Scenario: the row gives another digest than the folder's; then the folder's own, and another SHA-256 of the program; then both as they are, and another folder, which the archive does not hold; then an archive whose folder holds a link beside the program: in a tarball, to a file outside the tools' folder that only its owner may read; in a zip, to the program, since an `unzip` may itself refuse a link that leaves the folder; then a tarball whose folder is itself a link, to a folder outside the tools' folder that holds the pinned files, one of which only its owner may read.
 ///
 /// Expected behavior:
-/// - each install exits 2, says which of them is not the pinned one, or what stands there, and leaves nothing installed;
+/// - each install exits 2, says which of them is not the pinned one, or what stands there, and leaves nothing installed; of another digest it says the one that it found beside the one that is pinned;
 /// - the file that the link points at keeps its mode, and so does the one in the folder that the last link points at.
 #[test]
 fn an_archive_whose_folder_is_not_the_pinned_one_is_refused() {
     let tree = packed("pinned-whole-refused");
     let archive = "pinned-1.2.3.tar.gz";
-    let right = line(&digest(&tree));
+    let found = digest(&tree);
+    let right = line(&found);
     pin_whole(&tree, archive, &right);
     let row = tree.read("tools/xtask/tools.toml");
     let program = sum(&tree, "deep/er/top/pack/pinned");
     let none = "0".repeat(64);
+    let other = format!(
+        "tool `pinned` failed: The `tree` of its archive's folder `pack` is {found}, and `tools/xtask/tools.toml` pins {none}. — fix: Correct `tools/xtask/tools.toml`.\n"
+    );
     let planted = [
-        (
-            row.replace(&right, &line(&none)),
-            "The folder `pack` of its archive is not the one that `tree` pins",
-        ),
+        (row.replace(&right, &line(&none)), other.as_str()),
         (
             row.replace(&program, &none),
             "The `pack/pinned` of its archive is not the one that `program_sha256` pins",
