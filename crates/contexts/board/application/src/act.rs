@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The body of a command's unit, with no key: it reads the time and the given facts, decides and appends, over a unit that its caller opened and locked; and what the platform found of a card's pulls, and the lines of its turn that flow gives, each of which it appends undecided.
+//! The platform's acts on a card, with no key, over a unit that a context above opened and locked: its own commands, and what it found of a card's pulls and the lines of a card's turn that flow gives, which are appended undecided. Beside them, the body of a unit, which a commit shares: it reads the time and the given facts, decides and appends.
 
 mod turn;
 
@@ -21,18 +21,9 @@ use crate::named::{self, Makes};
 
 pub use turn::TurnLine;
 
-/// What a unit acts on a card.
+/// What the platform acts on a card, in a unit that a context above opened. It holds no command that a caller sends, which [`commit`](crate::commit) alone takes.
 #[derive(Clone, Copy, Debug)]
 pub enum Act<'a> {
-    /// A command that `caller` sent, to `card` as the caller's lock read it, or as the unit's last act on it left it, absent where the store holds no such card.
-    Sent {
-        /// The card, as the lock read it or the last act left it.
-        card: Option<&'a Card>,
-        /// The command.
-        command: &'a Command,
-        /// Who sent it.
-        caller: &'a Caller,
-    },
     /// One of the platform's own commands, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor.
     Platform {
         /// The card, as the lock read it or the last act left it.
@@ -62,32 +53,71 @@ pub enum Act<'a> {
     },
 }
 
+impl<'a> Act<'a> {
+    /// Returns the card that the platform acts on, and the platform's actor.
+    const fn on(self) -> (&'a Card, ActorId) {
+        match self {
+            Self::Platform {
+                card,
+                command: _,
+                actor,
+            }
+            | Self::Found {
+                card,
+                found: _,
+                actor,
+            }
+            | Self::Turn {
+                card,
+                lines: _,
+                actor,
+            } => (card, actor),
+        }
+    }
+}
+
+/// What a unit's body decides, or writes as given.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Acting<'a> {
+    /// A command that `caller` sent, to `card` as its lock read it. [`commit`](crate::commit) alone makes one.
+    Sent {
+        /// The card, absent where the store holds no such card.
+        card: Option<&'a Card>,
+        /// The command.
+        command: &'a Command,
+        /// Who sent it.
+        caller: &'a Caller,
+    },
+    /// The platform's own act.
+    Own(Act<'a>),
+}
+
 /// What an act wrote: its lines, and its card as they left it, which a second act on the card in the same unit is given, since the unit locked the card once.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Acted {
     /// The lines, as the store kept them.
     pub entries: Vec<Entry>,
-    /// The card that it acted on, with each of its lines folded in, in their order; absent where the store holds no such card.
+    /// The card that it acted on, with each of its lines folded in, in their order; absent where they fold to none.
     pub card: Option<Card>,
 }
 
 /// What an act writes on a card, with the line (of the log) that caused it, where one did.
 type Caused = (Written, Option<Seq>);
 
-/// Decides `act` in `unit`, a unit that its caller opened, and appends what it writes: it reads the unit's time and the given facts that the command wants, decides it, appends its lines, and hands back the card as they left it. A refused command writes nothing, and its unit goes on.
+/// Decides `act` in `unit`, a unit that its caller opened, and appends what it writes: it reads the unit's time, decides it, appends its lines, and hands back the card as they left it. A refused act writes nothing, and its unit goes on.
 ///
-/// Its caller has locked the card that it acts on by [`lock`](crate::lock), in the port's order, and may lock its own after the cards and before the time. A command that makes a card, a create or a split, is [`commit`](crate::commit)'s alone, which locks the card's board first. What the platform found, [`Act::Found`], and the lines of the card's turn, [`Act::Turn`], are decided by nothing, and appended as given; but on a card on a board that the policy of `judging` does not state, each is refused `bug`, as a command is, and nothing of it is written.
+/// Its caller has locked the card that it acts on by [`lock`](crate::lock), in the port's order, and may lock its own after the cards and before the time. What the platform found, [`Act::Found`], and the lines of the card's turn, [`Act::Turn`], are decided by nothing, and appended as given; but on a card on a board that the policy of `judging` does not state, each is refused `bug`, as the platform's command is, and nothing of it is written.
 ///
 /// # Errors
 ///
-/// The store's failure, as each call of the port says it; [`Failure::Misused`] for a command that makes a card, and for what the platform found of a link that the card does not hold live, or that is not of the kind `pull`, which writes nothing.
+/// The store's failure, as each call of the port says it; [`Failure::Misused`] for what the platform found of a link that the card does not hold live, or that is not of the kind `pull`, which writes nothing.
 pub async fn act<S: Store>(
     store: &S,
     unit: S::Unit,
     judging: &Judging,
     act: Act<'_>,
 ) -> Result<(S::Unit, Result<Acted, Box<Refusal>>), Failure> {
-    let (unit, answer) = body(store, unit, judging, act, None).await?;
+    let (unit, answer) = body(store, unit, judging, Acting::Own(act), None).await?;
     let acted = answer.map(|entries| Acted {
         card: left(act, &entries),
         entries,
@@ -97,115 +127,52 @@ pub async fn act<S: Store>(
 
 /// Returns the card that `act` acted on as `entries`, the lines that it wrote, left it: each of its lines folded into it, in their order.
 fn left(act: Act<'_>, entries: &[Entry]) -> Option<Card> {
-    let card = match act {
-        Act::Sent {
-            card,
-            command: _,
-            caller: _,
-        } => card,
-        Act::Platform {
-            card,
-            command: _,
-            actor: _,
-        }
-        | Act::Found {
-            card,
-            found: _,
-            actor: _,
-        }
-        | Act::Turn {
-            card,
-            lines: _,
-            actor: _,
-        } => Some(card),
-    }?;
+    let (card, _) = act.on();
     entries
         .iter()
         .filter(|entry| entry.spot.is_some_and(|spot| spot.card == card.id))
         .fold(Some(card.clone()), evolve)
 }
 
-/// Decides `act` in `unit` and appends what it writes, as [`act`] says, with `number`, the number that the board's next card takes, where the unit has locked the board of a command that makes a card.
+/// Decides `acting` in `unit` and appends what it writes, as [`act`] says, reading first the given facts that it wants. `number` is the number that the board's next card takes, which its caller gives where it locked the board of a command that makes a card. What makes no card reads none, and is given the least, as is a split of a card that the store does not hold, which is refused.
 pub(crate) async fn body<S: Store>(
     store: &S,
     unit: S::Unit,
     judging: &Judging,
-    act: Act<'_>,
+    acting: Acting<'_>,
     number: Option<NonZeroU32>,
 ) -> Result<(S::Unit, Result<Vec<Entry>, Box<Refusal>>), Failure> {
     let (unit, now) = store.now(unit).await?;
-    // A command that makes a card, acted where no board was locked for it, is a misuse whatever it names.
-    let number = numbered(act, number)?;
-    let board = match board(judging, act) {
+    let number = number.unwrap_or(NonZeroU32::MIN);
+    let board = match board(judging, acting) {
         Ok(board) => board,
         Err(refusal) => return Ok((unit, Err(refusal))),
     };
-    let (unit, facts) = store.facts(unit, &wanted(judging, act, board)).await?;
-    let written = match decided(judging, act, board, number, facts, now)? {
+    let (unit, facts) = store.facts(unit, &wanted(judging, acting, board)).await?;
+    let written = match decided(judging, acting, board, number, facts, now)? {
         Ok(written) => written,
         Err(refusal) => return Ok((unit, Err(refusal))),
     };
-    let (unit, entries) = store.append(unit, &lines(judging, act, written)).await?;
+    let (unit, entries) = store.append(unit, &lines(judging, acting, written)).await?;
     Ok((unit, Ok(entries)))
 }
 
-/// Returns the number that a card made by `act` takes: `number`, which the board's lock gave. A command that makes no card reads none, and is given the least, as is a split of a card that the store does not hold, which is refused.
-///
-/// # Errors
-///
-/// [`Failure::Misused`] for a command that makes a card where the unit has not locked its board.
-fn numbered(act: Act<'_>, number: Option<NonZeroU32>) -> Result<NonZeroU32, Failure> {
-    let locks_a_board = match act {
-        Act::Sent {
-            card,
-            command,
-            caller: _,
-        } => match named::makes(command) {
-            Makes::Card(_) => true,
-            Makes::Pieces(_) => card.is_some(),
-            Makes::Nothing => false,
-        },
-        Act::Platform {
-            card: _,
-            command: _,
-            actor: _,
-        }
-        | Act::Found {
-            card: _,
-            found: _,
-            actor: _,
-        }
-        | Act::Turn {
-            card: _,
-            lines: _,
-            actor: _,
-        } => false,
-    };
-    match (number, locks_a_board) {
-        (Some(number), true | false) => Ok(number),
-        (None, false) => Ok(NonZeroU32::MIN),
-        (None, true) => Err(Failure::Misused(
-            "`act` was given a command that makes a card, which only `commit` takes, since it locks the card's board first.",
-        )),
-    }
-}
-
-/// Returns what `act` writes, each with the line (of the log) that caused it, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found, and the lines of the card's turn, are decided by nothing, and written as given. What a command writes is caused by the words that it cites, as `facts` says.
+/// Returns what `acting` writes, each with the line (of the log) that caused it, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found, and the lines of the card's turn, are decided by nothing, and written as given. What a command writes is caused by the words that it cites, as `facts` says.
 ///
 /// # Errors
 ///
 /// [`Failure::Misused`] for what the platform found of a link, as [`found`] says.
 fn decided(
     judging: &Judging,
-    act: Act<'_>,
+    acting: Acting<'_>,
     board: &Board,
     number: NonZeroU32,
     facts: Facts,
     now: Time,
 ) -> Result<Result<Vec<Caused>, Box<Refusal>>, Failure> {
     let cause = facts.cause;
-    let written = match act {
-        Act::Sent {
+    let written = match acting {
+        Acting::Sent {
             card,
             command,
             caller,
@@ -217,21 +184,21 @@ fn decided(
             let given = judging.given(board, number, facts, cited);
             decide(card, command, caller, &given, now)
         }
-        Act::Platform {
+        Acting::Own(Act::Platform {
             card,
             command,
             actor: _,
-        } => decide_platform(card, &command, &judging.given(board, number, facts, None)),
-        Act::Found {
+        }) => decide_platform(card, &command, &judging.given(board, number, facts, None)),
+        Acting::Own(Act::Found {
             card,
             found: pulls,
             actor: _,
-        } => Ok(found(card, pulls)?),
-        Act::Turn {
+        }) => Ok(found(card, pulls)?),
+        Acting::Own(Act::Turn {
             card,
             lines,
             actor: _,
-        } => return Ok(Ok(lines.iter().map(|line| line.on(card.id)).collect())),
+        }) => return Ok(Ok(lines.iter().map(|line| line.on(card.id)).collect())),
     };
     Ok(written.map(|written| {
         written
@@ -272,29 +239,18 @@ fn found(card: &Card, pulls: &[(LinkId, PullState)]) -> Result<Vec<Written>, Fai
         .collect())
 }
 
-/// Returns the lines of `written`, each by `act`'s actor through its door, under `judging`'s policy.
-fn lines(judging: &Judging, act: Act<'_>, written: Vec<Caused>) -> Vec<Line> {
-    let (actor, via) = match act {
-        Act::Sent {
+/// Returns the lines of `written`, each by `acting`'s actor through its door, under `judging`'s policy.
+fn lines(judging: &Judging, acting: Acting<'_>, written: Vec<Caused>) -> Vec<Line> {
+    let (actor, via) = match acting {
+        Acting::Sent {
             card: _,
             command: _,
             caller,
         } => (*caller.actor(), caller.via()),
-        Act::Platform {
-            card: _,
-            command: _,
-            actor,
+        Acting::Own(act) => {
+            let (_, actor) = act.on();
+            (actor, Caller::Platform { actor }.via())
         }
-        | Act::Found {
-            card: _,
-            found: _,
-            actor,
-        }
-        | Act::Turn {
-            card: _,
-            lines: _,
-            actor,
-        } => (actor, Caller::Platform { actor }.via()),
     };
     written
         .into_iter()
@@ -309,34 +265,20 @@ fn lines(judging: &Judging, act: Act<'_>, written: Vec<Caused>) -> Vec<Line> {
         .collect()
 }
 
-/// Returns the board that `act` is decided on: its card's, or the one that a create puts its card on. A command to a card that the store does not hold, other than a create, is decided on the policy's first board, which its refusal does not read.
+/// Returns the board that `acting` is decided on: its card's, or the one that a create puts its card on. A command to a card that the store does not hold, other than a create, is decided on the policy's first board, which its refusal does not read.
 ///
 /// # Errors
 ///
-/// `bad_ref` where a create's board is none that the policy states, as [`named::board`] says, and `bug` where the card is on a board that the policy that judges it does not state, or the policy states no board.
-fn board<'a>(judging: &'a Judging, act: Act<'_>) -> Result<&'a Board, Box<Refusal>> {
-    let card = match act {
-        Act::Sent {
+/// `bad_ref` where a create's board is none that the policy states, as [`named::board`] says, and `bug` where the card is on a board that the policy that judges it does not state, or the policy states no board. Its sentence says which was judged, a command that a caller sent or the platform's own act.
+fn board<'a>(judging: &'a Judging, acting: Acting<'_>) -> Result<&'a Board, Box<Refusal>> {
+    let (card, judged) = match acting {
+        Acting::Sent {
             card: Some(card),
             command: _,
             caller: _,
-        }
-        | Act::Platform {
-            card,
-            command: _,
-            actor: _,
-        }
-        | Act::Found {
-            card,
-            found: _,
-            actor: _,
-        }
-        | Act::Turn {
-            card,
-            lines: _,
-            actor: _,
-        } => card,
-        Act::Sent {
+        } => (card, "this command"),
+        Acting::Own(act) => (act.on().0, "this act of the platform's"),
+        Acting::Sent {
             card: None,
             command,
             caller: _,
@@ -353,36 +295,22 @@ fn board<'a>(judging: &'a Judging, act: Act<'_>) -> Result<&'a Board, Box<Refusa
         Box::new(Refusal::new(
             Code::Bug,
             &format!(
-                "The card is on the board `{}`, which the policy that judges this command does not state.",
+                "The card is on the board `{}`, which the policy that judges {judged} does not state.",
                 card.board
             ),
         ))
     })
 }
 
-/// Returns the given facts that `act` wants of the store: for a create, the counts of its capped tags on `board` and the reporter of the card that it grows out of; for a command that cites words, those words on its card.
-fn wanted(judging: &Judging, act: Act<'_>, board: &Board) -> Wanted {
-    let (card, command) = match act {
-        Act::Sent {
+/// Returns the given facts that `acting` wants of the store: for a create, the counts of its capped tags on `board` and the reporter of the card that it grows out of; for a command that cites words, those words on its card; and none for the platform's own act.
+fn wanted(judging: &Judging, acting: Acting<'_>, board: &Board) -> Wanted {
+    let (card, command) = match acting {
+        Acting::Sent {
             card,
             command,
             caller: _,
         } => (card, command),
-        Act::Platform {
-            card: _,
-            command: _,
-            actor: _,
-        }
-        | Act::Found {
-            card: _,
-            found: _,
-            actor: _,
-        }
-        | Act::Turn {
-            card: _,
-            lines: _,
-            actor: _,
-        } => {
+        Acting::Own(_) => {
             return Wanted {
                 capped: None,
                 from: None,

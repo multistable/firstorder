@@ -10,7 +10,7 @@ use wire::board::{BoardId, CardId, Command, CommandKey, Committed, Receipt};
 use wire::log::Entry;
 use wire::{Code, Open, Refusal};
 
-use crate::act::{Act, body};
+use crate::act::{Acting, body};
 use crate::failed::{at_finish, before_finish};
 use crate::in_force::still_in_force;
 use crate::judging::Judging;
@@ -98,8 +98,8 @@ struct Sent<'a> {
 
 impl<'a> Sent<'a> {
     /// Returns what the command acts, on `card` as its lock read it.
-    const fn act(&self, card: Option<&'a Card>) -> Act<'a> {
-        Act::Sent {
+    const fn act(&self, card: Option<&'a Card>) -> Acting<'a> {
+        Acting::Sent {
             card,
             command: self.command,
             caller: self.caller,

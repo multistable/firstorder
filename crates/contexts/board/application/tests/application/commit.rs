@@ -8,12 +8,12 @@ mod owners;
 
 use board_infrastructure::PostgresStore;
 use board_ports::KeptReceipt;
-use firstorder_board_application::{Act, Read, Store, act, commit};
+use firstorder_board_application::{Read, Store, act, commit};
 use serde_json::json;
-use wire::board::Receipt;
+use wire::board::{Receipt, Role, Why};
 use wire::{Code, Open};
 
-use crate::act::folded;
+use crate::act::{folded, platform};
 use crate::given::{caller, card, comment, create, head, judging, kept, key, sent};
 use crate::twisted::{Twist, Twisted};
 
@@ -76,7 +76,7 @@ async fn a_key_given_again_with_another_command_or_card_is_refused_key_reused() 
 
 /// A command is decided on the card as its lock reads it: one that came to wait for another unit's lock of its card, and expects the card's revision from before that unit, is refused `stale` once that unit finishes.
 ///
-/// Scenario: the card 1 is created, at its revision r; a unit locks the card, comments on it and holds before it finishes; meanwhile a comment that expects r is sent under the key `late`, and its unit comes to wait for the card; the first unit finishes.
+/// Scenario: the card 1 is created and taken, at its revision r; a unit locks the card, acts the platform's move into working for a pull request opened, and holds before it finishes; meanwhile a comment that expects r is sent under the key `late`, and its unit comes to wait for the card; the first unit finishes.
 ///
 /// Expected behavior:
 /// - the comment is refused `stale`, since its lock reads the card at r + 1.
@@ -91,14 +91,9 @@ async fn a_command_is_decided_on_the_card_as_its_lock_reads_it() {
     let unit = store.begin().await.unwrap();
     let (unit, read) = store.lock(unit, card(1)).await.unwrap();
     let locked = folded(read);
-    let first = comment(1, "First.");
-    let on_locked = Act::Sent {
-        card: Some(&locked),
-        command: &first,
-        caller: &caller(),
-    };
-    let (holding, wrote) = act(&store, unit, &judging, on_locked).await.unwrap();
-    let (late, person, late_key) = (comment(2, "Second."), caller(), key("late"));
+    let into_working = platform(&locked, Role::Working, Why::PullOpened);
+    let (holding, wrote) = act(&store, unit, &judging, into_working).await.unwrap();
+    let (late, person, late_key) = (comment(1, "Go ahead."), caller(), key("late"));
     let expecting = Some(created.revision);
 
     let (answer, finished) = tokio::join!(
