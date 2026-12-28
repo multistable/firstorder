@@ -51,7 +51,7 @@ The canvas draws one project, Orchard, from one list (`ui/tools/src/draw/content
 
 ## The canvas
 
-In `ui/design-system/canvases/additions/`, written by `pnpm --dir ui run draw` from `ui/tools/src/draw/`; each addition in its states, light and dark, at 1440 and 390.
+In `ui/design-system/canvases/additions/`, written by `pnpm --dir ui run draw` from `ui/tools/src/draw/`, but for the signed-off sheet that its boards link; each addition in its states, light and dark, at 1440 and 390.
 
 | Drawing                       | What it draws                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

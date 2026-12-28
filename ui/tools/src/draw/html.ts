@@ -2,6 +2,8 @@
 // This product's own, beside kinegraph's tools (ORIGIN.md). The shell of a board of the canvas
 // `additions`, as a design canvas writes one, and the scaffold that every board shares: its head,
 // its sections, its frames at a width and in a theme, and its post-its.
+import { ADDITION } from "../boards.ts";
+import { type Theme, THEMES } from "../table.ts";
 
 /** The width of every board, as kinegraph's canvas draws its own. */
 export const BOARD_WIDTH = 1600;
@@ -10,14 +12,6 @@ export const BOARD_WIDTH = 1600;
 export const WIDE = 1440;
 /** The phone's width, the second of the two. */
 export const PHONE = 390;
-
-/** The heading of a post-it that names an addition, as the check `boards` reads it. */
-export const ADDITION = "Addition to the system";
-
-/** A theme of the canvas. */
-export type Theme = "light" | "dark";
-/** The themes of the canvas, in the order in which a board draws them. */
-export const THEMES: readonly Theme[] = ["light", "dark"];
 
 /**
  * A figure and its unit, which are one word: a duration ("22 h 20 min", "48 s"), a part of a whole

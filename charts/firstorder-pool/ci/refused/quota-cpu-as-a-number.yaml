@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A share of the processor that YAML reads as a number.
+# Helm says: at '/sessions/quota/cpu': got number, want string
+sessions:
+  quota:
+    cpu: 4
