@@ -4,10 +4,10 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use super::{Kind, Tree, finding, folder_of, hub_of, malformed, markdown};
+use super::{CORRECT, Kind, Tree, finding, folder_of, hub_of, markdown};
 use crate::finding::{Failure, Finding};
 use crate::registry::design;
-use crate::tool::unreadable;
+use crate::tool::{malformed, unreadable};
 
 /// The rule.
 const RULE: &str = "GUIDE-001";
@@ -19,7 +19,8 @@ const RULES: &str = "tools/xtask/rules.toml";
 pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
     let text =
         std::fs::read_to_string(root.join(RULES)).map_err(|error| unreadable(RULES, &error))?;
-    let rules: toml::Table = toml::from_str(&text).map_err(|error| malformed(RULES, &error))?;
+    let rules: toml::Table =
+        toml::from_str(&text).map_err(|error| malformed(RULES, &error, CORRECT))?;
     let families: BTreeSet<&str> = rules
         .keys()
         .filter_map(|key| Some(key.split_once('-')?.0))
