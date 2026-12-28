@@ -38,7 +38,7 @@ Owns:
 - **`DevRead`, `Serve`, `Start`, `Addresses`, `DoctorReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
 - **`policy check`**: the command that reads the policy in one folder, as its sentence and `policy::held` say whole.
 - **`serve`**: the command that serves the API on one database, under the policy in one folder, as its sentence says whole.
-- **`up`**: the command that brings the program up on one machine, serves it and leaves its admin a token.
+- **`up`**: the command that brings the program up on one machine, on a named database or a Postgres of the program's own, serves it and leaves its admin a token.
 - **card commands**: the group `card`, each one call of the client, naming a card by its id or key. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else `serve.rs`'s `LISTEN`. In this row address to listen on is this one; utils owns **address (of a database)**.
 - **case**: one recorded call of a function of the program, as one line of JSON: its rule, `rule`; its values, `args` and `defaults`; and what it answered, `ok`, or raised, `raised`. It may carry `stays`, where it may not leave where it was recorded. A value is written in place: its bytes as text, else `{"$base64": …}` where they are no UTF-8.

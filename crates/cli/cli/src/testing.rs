@@ -80,7 +80,7 @@ impl Serve for NoServer {
 pub struct NoStart;
 
 impl Start for NoStart {
-    fn up(&self, _: &str, _: &mut dyn FnMut(&Saying) -> bool) -> Result<Up, Box<Refused>> {
+    fn up(&self, _: Option<&str>, _: &mut dyn FnMut(&Saying) -> bool) -> Result<Up, Box<Refused>> {
         Err(Refused::new(
             Code::Bug,
             "No test of the command line brings the program up.",

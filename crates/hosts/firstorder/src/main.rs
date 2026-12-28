@@ -75,6 +75,13 @@ fn main() -> std::io::Result<ExitCode> {
             std::env::var_os("XDG_CONFIG_HOME"),
             std::env::var_os("HOME"),
         ),
+        homes: up::Homes {
+            home: std::env::var_os("HOME"),
+            data: std::env::var_os("XDG_DATA_HOME"),
+            cache: std::env::var_os("XDG_CACHE_HOME"),
+            runtime: std::env::var_os("XDG_RUNTIME_DIR"),
+        },
+        starts: &up::start,
     };
     let called = client::Http::new(
         client::found(

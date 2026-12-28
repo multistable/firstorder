@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `up` does on a database that exists, each step once: the two database roles and the tables, the organisation of this machine with the person who runs it as its first admin, that person's credential in their credentials file, and then the server that `serve` runs, on the loopback. Each step finds what an earlier run did, and does the rest, so that a run that was ended at any of them is mended by the next.
+//! What `up` does, each step once: a Postgres of the program's own where no database is named, and on it, or on the database that is, the two database roles and the tables, the organisation of this machine with the person who runs it as its first admin, that person's credential in their credentials file, and then the server that `serve` runs, on the loopback. Each step finds what an earlier run did, and does the rest, so that a run that was ended at any of them is mended by the next.
 
 mod credentials;
+mod own;
 
 use std::ffi::OsString;
+use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
@@ -11,6 +13,8 @@ use access_application::{Email, Store as _, admins};
 use board_application::MadeWhole;
 use cli::{Asked, Refused, Start};
 use landing_application::Landing;
+use own::Starts;
+pub(crate) use own::{Homes, start};
 use pg::{Address, Database, DatabaseRoles};
 use serde_json::Value;
 use tokio::net::TcpListener;
@@ -19,7 +23,7 @@ use wire::{Saying, Up, Whom, policy};
 use crate::machine::runtime;
 use crate::org::{HOLDS_A_POLICY, KEPT, REMOVED, made, taken};
 use crate::refusals::{unkept, unmade, unopened};
-use crate::serve::{Ready, Server, run, signals};
+use crate::serve::{Ready, Server, Settings, run, signals};
 use crate::tables;
 
 /// The two database roles that `up` makes where the server holds none and that its migrations grant to, by the names that the chart gives them, so that a database of one machine and a cell's hold the same grants.
@@ -38,71 +42,151 @@ pub(crate) struct Machine<'a> {
     pub(crate) users: [Option<OsString>; 2],
     /// The place of the user's credentials file, none where the environment names no folder of theirs: `up` leaves the admin's credential there, and the card commands read it.
     pub(crate) credentials: Option<PathBuf>,
+    /// Where the user's folders are, in which a Postgres of the program's own keeps its own.
+    pub(crate) homes: Homes,
+    /// What starts that Postgres in the folders that it is given: [`start`] in the program, a stand-in in a test.
+    pub(crate) starts: Starts<'a>,
 }
 
 impl Start for Machine<'_> {
     fn up(
         &self,
-        database: &str,
+        database: Option<&str>,
         saying: &mut dyn FnMut(&Saying) -> bool,
     ) -> Result<Up, Box<Refused>> {
-        let command = cli::UP.words;
-        let address = crate::database::address(database)?;
-        in_a_repository(&self.folder)?;
+        self.brought_up(database, signals, saying)
+    }
+}
+
+impl Machine<'_> {
+    /// Does what [`Start::up`] says, until what `stops` gives ends. All that this machine alone can refuse is refused before a Postgres is started or a database opened.
+    ///
+    /// On a database that is named, `stops` is called once the server can serve, as [`run`] says. On a Postgres of the program's own it is called as soon as that runs, so that a stop which comes while the tables are made ends the Postgres too. That Postgres starts before the runtime takes any work, since its start blocks, and ends after all that uses it: the requests, the engine's beat and the connections.
+    ///
+    /// # Errors
+    ///
+    /// What [`Start::up`] says; and `database_down` where the program's own Postgres did not start, or was stopped before the server served.
+    fn brought_up<S, F>(
+        &self,
+        database: Option<&str>,
+        stops: S,
+        saying: &mut dyn FnMut(&Saying) -> bool,
+    ) -> Result<Up, Box<Refused>>
+    where
+        S: FnOnce() -> Result<F, Box<Refused>>,
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let named = database.map(crate::database::address).transpose()?;
+        let repository = repository(&self.folder)?;
         let asked = Asked {
             id: crate::database::local_id()?,
             admin: person(&self.users)?,
         };
         let file = credentials::placed(self.credentials.as_deref())?;
-        let settings = self.server.settings;
-        runtime(tokio::runtime::Builder::new_multi_thread())?.block_on(async {
-            let landing = Landing::new(self.server.forge.forge()?);
-            let database = Database::open(&address, settings.timeouts)
-                .await
-                .map_err(|failure| unopened(&failure, &address, command))?;
-            prepared(&database, ROLES, &address, command).await?;
-            administered(&database, &asked, &address, command).await?;
-            let (socket, listened) = reachable(&database, &asked, file, &address, command).await?;
-            let listened = listened.to_string();
-            let Asked { id, admin } = asked;
-            let line = Saying::Listening {
+        let runtime = runtime(tokio::runtime::Builder::new_multi_thread())?;
+        let owed = Steps {
+            asked,
+            file,
+            landing: Landing::new(runtime.block_on(async { self.server.forge.forge() })?),
+            settings: self.server.settings,
+        };
+        if let Some(address) = named {
+            return runtime.block_on(async {
+                let (ready, up) = owed.done(&address).await?;
+                run(ready, stops, saying).await?;
+                Ok(up)
+            });
+        }
+        let folders = own::folders(std::env::consts::OS, &self.homes, repository)?;
+        let postgres = (self.starts)(&folders).map_err(|why| own::unstarted(&why))?;
+        let address = crate::database::address(postgres.address())?;
+        let ended = runtime.block_on(async {
+            let mut stop = Box::pin(stops()?);
+            let (ready, up) = tokio::select! {
+                biased;
+                () = &mut stop => return Err(own::stopped()),
+                done = owed.done(&address) => done?,
+            };
+            run(ready, || Ok(stop), saying).await?;
+            Ok(up)
+        });
+        // A task of the runtime may hold a connection still.
+        drop(runtime);
+        drop(postgres);
+        ended.map_err(|refused| own::mended(refused, &folders.data))
+    }
+}
+
+/// What `up` does on a database before it serves, with what it found of the machine first.
+struct Steps<'a> {
+    /// The organisation of this machine, and the person who runs the program.
+    asked: Asked,
+    /// The place of that person's credentials file.
+    file: &'a Path,
+    /// Landing, over the forge that the engine reads the cards' pulls from.
+    landing: Landing,
+    /// What the program sets of `serve`.
+    settings: Settings,
+}
+
+impl Steps<'_> {
+    /// Makes on the database at `address` each thing that it lacks, listens on the loopback, and leaves the person their credential; and returns what is ready to be served, and what `up` answers once it was.
+    ///
+    /// # Errors
+    ///
+    /// What [`unopened`], [`prepared`], [`administered`] and [`reachable`] refuse.
+    async fn done(self, address: &Address) -> Result<(Ready, Up), Box<Refused>> {
+        let command = cli::UP.words;
+        let Self {
+            asked,
+            file,
+            landing,
+            settings,
+        } = self;
+        let database = Database::open(address, settings.timeouts)
+            .await
+            .map_err(|failure| unopened(&failure, address, command))?;
+        prepared(&database, ROLES, address, command).await?;
+        administered(&database, &asked, address, command).await?;
+        let (socket, listened) = reachable(&database, &asked, file, address, command).await?;
+        let listened = listened.to_string();
+        let Asked { id, admin } = asked;
+        let ready = Ready {
+            socket,
+            line: Saying::Listening {
                 address: listened.clone(),
                 whom: Some(Whom {
                     organisation: id.clone(),
                     person: admin.clone(),
                 }),
-            };
-            let ready = Ready {
-                socket,
-                line,
-                database,
-                landing,
-                settings,
-            };
-            run(ready, signals, saying).await?;
-            Ok(Up {
-                listened,
-                organisation: id,
-                person: admin,
-            })
-        })
+            },
+            database,
+            landing,
+            settings,
+        };
+        let up = Up {
+            listened,
+            organisation: id,
+            person: admin,
+        };
+        Ok((ready, up))
     }
 }
 
-/// Reads that `folder` stands in a git repository: that it, or a folder above it, holds a `.git`, the folder of a repository or the file of a worktree. It runs no git.
+/// Returns the root of the git repository that `folder` stands in: the nearest, of it and the folders above it, that holds a `.git`, the folder of a repository or the file of a worktree. It runs no git.
 ///
 /// # Errors
 ///
 /// `usage` where none does, with the folder.
-fn in_a_repository(folder: &Path) -> Result<(), Box<Refused>> {
-    if folder.ancestors().any(|above| above.join(".git").exists()) {
-        return Ok(());
-    }
-    let refused = Refused::usage(
-        "`up` serves the work on a git repository, and neither the working folder nor any above it holds one.",
-        "Run `up` in a folder of the repository to work on.",
-    );
-    Err(refused.told([("folder", Value::from(folder.display().to_string()))]))
+fn repository(folder: &Path) -> Result<&Path, Box<Refused>> {
+    let root = folder.ancestors().find(|above| above.join(".git").exists());
+    root.ok_or_else(|| {
+        let refused = Refused::usage(
+            "`up` serves the work on a git repository, and neither the working folder nor any above it holds one.",
+            "Run `up` in a folder of the repository to work on.",
+        );
+        refused.told([("folder", Value::from(folder.display().to_string()))])
+    })
 }
 
 /// Returns the address of the person who runs the program, which no mail reaches: the first name of `users` that reads in an address, at `localhost`.

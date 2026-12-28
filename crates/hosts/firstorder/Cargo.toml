@@ -35,16 +35,23 @@ flow-processes.workspace = true
 # The random bytes of a first token, of each id that the program draws for an actor or a
 # grant, and of a card command's key.
 getrandom = { version = "0.4.3", default-features = false }
+# The digits of a repository's digest, which name the folders of its Postgres.
+hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
 # Landing's use cases, which `dev read` asks the forge through, and which `serve` hands the engine.
 landing-application.workspace = true
 landing-domain.workspace = true
 landing-infrastructure.workspace = true
 pg.workspace = true
+# The Postgres that `up` runs itself, where no database is named. It is taken by its path,
+# since no other crate's code imports it.
+postgres-server = { package = "firstorder-postgres-server", path = "../../utils/postgres-server" }
 # The supervisor of an attempt, which `main` runs where the program is started under its name.
 runner.workspace = true
 # The board's rules read a case's arguments into types of their own.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true
+# The digest of a repository's path.
+sha2 = { version = "0.11.3", default-features = false }
 # The runtime that `serve` runs on: its threads, its sockets, the signals that stop it, and
 # the bound of a stop.
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal", "sync", "time"] }
@@ -80,10 +87,9 @@ client = { workspace = true, features = ["testing"] }
 # an attempt.
 flow-domain.workspace = true
 runner = { workspace = true, features = ["testing"] }
-# The tests of a Postgres on a person's own machine start one from its maker's build, and reach it
-# as the program reaches its database. It is taken by its path, since no crate's code
-# imports it yet.
-postgres-server = { package = "firstorder-postgres-server", path = "../../utils/postgres-server" }
+# The unit tests of `up` start its Postgres from the crate's stand-ins, and those of a real one
+# from its maker's build, which they reach as the program reaches its database.
+postgres-server = { package = "firstorder-postgres-server", path = "../../utils/postgres-server", features = ["testing"] }
 # The tests hold each answer to its committed schema. It fetches nothing, since
 # every feature is off.
 jsonschema = { version = "0.64.1", default-features = false }

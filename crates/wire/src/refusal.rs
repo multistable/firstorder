@@ -73,6 +73,8 @@ pub enum Code {
     NewerCard,
     /// The address to listen on is held by another program.
     AddressTaken,
+    /// The database that the program runs itself, where none is named, is not up; `details` says why under `reason`: `root`, `no_build`, `bad_archive`, `folder`, `socket_folder`, `another_major`, `in_use`, `not_run`, `ended` or `stopped`.
+    DatabaseDown,
     /// A write would make an object whose id another object holds already.
     AlreadyExists,
     /// The request shows no token of ours that the program keeps: none, one that does not read as a token, or one that it does not know.
@@ -192,6 +194,7 @@ impl Code {
         Self::KeyReused,
         Self::NewerCard,
         Self::AddressTaken,
+        Self::DatabaseDown,
         Self::AlreadyExists,
         Self::NotSignedIn,
         Self::TokenEnded,
@@ -268,6 +271,7 @@ impl Code {
             | Self::KeyReused
             | Self::NewerCard
             | Self::AddressTaken
+            | Self::DatabaseDown
             | Self::PieceIdReused
             | Self::CriterionNumberReused
             | Self::PieceAlreadyCut
@@ -443,10 +447,8 @@ impl<'de> Deserialize<'de> for Refusal {
         let written = Written::deserialize(deserializer)?;
         let (class, retryable) = match &written.code {
             Open::Known(code) => {
-                if written
-                    .class
-                    .as_ref()
-                    .is_some_and(|class| *class != Open::Known(code.class()))
+                let class = written.class.as_ref();
+                if class.is_some_and(|class| *class != Open::Known(code.class()))
                     || written.retryable != code.retryable()
                 {
                     return Err(D::Error::custom(
