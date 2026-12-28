@@ -26,7 +26,7 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { heightFor, HEIGHTS_FILE, measured, moved } from "./src/draw/heights.ts";
 import { BOARD_WIDTH } from "./src/draw/html.ts";
 import { boards, CANVAS, textOf } from "./src/files.ts";
-import { finding } from "./src/findings.ts";
+import { finding, say } from "./src/findings.ts";
 import { inspect, type Inspected, MEND, mendOf, PATTERNS } from "./src/render/inspect.ts";
 import { copies, missed, PLANTED_BOARD } from "./src/render/planted.ts";
 
@@ -39,12 +39,6 @@ const BROWSER = "target/tools/bin/chrome-headless-shell";
 const SLICE = 1600;
 /** How many of a board's faults are said; `findings.json` holds them all. */
 const SAID = 12;
-
-/** Says a line of what the program did. */
-function say(line: string): void {
-  // oxlint-disable-next-line eslint/no-console -- this is a program, and the line is what it says
-  console.log(line);
-}
 
 /** Starts the pinned browser, or stops the program where it is not installed. */
 async function started(): Promise<Browser> {

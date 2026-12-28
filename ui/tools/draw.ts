@@ -24,7 +24,7 @@ import { allBoards } from "./src/draw/boards.ts";
 import { measured } from "./src/draw/heights.ts";
 import { additions, BOARD_WIDTH, page } from "./src/draw/html.ts";
 import { ADDITIONS_FILE, CANVAS, KIT_FILE, textOf } from "./src/files.ts";
-import { finding } from "./src/findings.ts";
+import { finding, say } from "./src/findings.ts";
 
 const ROOT = new URL("../../", import.meta.url);
 /** The command that writes the canvas again, from the repository's root. */
@@ -232,12 +232,6 @@ function heightOf(file: string, heights: Readonly<Record<string, unknown>>): num
     );
   }
   return height;
-}
-
-/** Says a line of what the program did. */
-function say(line: string): void {
-  // oxlint-disable-next-line eslint/no-console -- this is a program, and the line is what it says
-  console.log(line);
 }
 
 /** Returns each file of the canvas, by its path from the root, and its text. */
