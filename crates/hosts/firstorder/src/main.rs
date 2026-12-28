@@ -3,6 +3,7 @@
 
 mod card;
 mod cases;
+mod credentials;
 mod database;
 mod doctor;
 mod logging;
