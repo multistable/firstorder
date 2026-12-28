@@ -8,7 +8,7 @@ import type * as committed from "../contracts/committed.ts";
 import { type Credentials, send } from "../send.ts";
 import type * as parameters from "./parameters.ts";
 
-/** Creates a new card. It asks the permission `card.create`. */
+/** Creates a new card. It asks `card.take` too where it takes the card, and for each tag that it names what adding that tag asks. It asks the permission `card.create`. */
 export function create(
   credentials: Credentials,
   at: parameters.Org & parameters.Key,
@@ -263,7 +263,7 @@ export function note(
   });
 }
 
-/** Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`. It asks the permission `card.tag`. */
+/** Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. It asks the permission `card.tag`. */
 export function tag(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -279,7 +279,7 @@ export function tag(
   });
 }
 
-/** Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`. It asks the permission `card.tag`. */
+/** Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. It asks the permission `card.tag`. */
 export function untag(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -407,7 +407,7 @@ export function confirmShown(
   });
 }
 
-/** Sets the state of a check. It asks the permission `card.check`. */
+/** Sets the state of a check. The check `signoff` asks `card.signoff` in place of `card.check`. It asks the permission `card.check`. */
 export function check(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,

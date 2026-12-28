@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine of every organisation of one database: which of them have work, and that a beat keeps each one's log, place, policy and platform's actor apart from every other's, though their cards share ids, and that one's locked cards hold up no other's.
+//! The engine of every organisation of one database: which of them have work, and that a beat keeps each one's log, place, policy and platform's actor apart from every other's, though their cards share ids, and that neither one's locked cards nor its log's held head hold up another's.
 
 use std::str::FromStr;
+use std::time::Duration;
 
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::testing::bound_to;
 use board_infrastructure::{PostgresCell as BoardCell, PostgresStore as BoardStore};
 use board_ports::Store as _;
 use flow_application::{
-    Advanced, Cell as _, CellParts, Engine as _, EngineParts, Failure, Following, Organisations,
+    Advanced, Cell as _, CellParts, Engine as _, EngineParts, Failing, Failure, Following,
+    Organisations,
 };
 use flow_infrastructure::{PostgresCell as FlowCell, PostgresStore as FlowStore};
-use flow_processes::{Beat, Rotation, Worked, beat};
+use flow_processes::{Beat, NotAdvanced, Rotation, Worked, beat};
 use landing_application::Landing;
 use landing_application::testing::Scripted;
+use pg::Timeouts;
 use wire::access::OrganisationId;
-use wire::board::{ActorId, PolicyNumber, Role, Seq, TagAdded, TagName, Why};
+use wire::board::{ActorId, NoteAdded, PolicyNumber, Role, Seq, TagAdded, TagName, Why};
 use wire::log::Event;
 
 use super::advance::{accepted, left_investigation, platform, unheld};
-use super::{Both, card, line, micros};
+use super::{Both, at, card, line, micros};
 use crate::policy::policy;
 
 /// What gives the tests' engine its parts in one organisation, on the tests' database.
@@ -77,7 +80,11 @@ impl Both {
         let rotation = &mut Rotation::default();
         let beaten = beat(&engine, &mut None, &mut None, rotation).await.unwrap();
         match beaten {
-            Beat::Held { lease: _, worked } => worked
+            Beat::Held {
+                lease: _,
+                worked,
+                unrenewed: _,
+            } => worked
                 .into_iter()
                 .map(|(organisation, did)| (organisation, did.unwrap()))
                 .collect(),
@@ -240,6 +247,80 @@ async fn one_organisations_cards_that_are_locked_do_not_hold_up_anothers_within_
     assert_eq!(
         advanced(second),
         [(organisation("acme"), vec![left(1), left(2)])]
+    );
+}
+
+/// A unit that holds the head of one organisation's log holds up no other organisation's cards: the first card that would write there fails, the rest of that organisation's are passed over, and the beat goes on to the other's.
+///
+/// Scenario: three cards are created in `acme` and one in `beta` at 5 s; the first two of `acme`'s and `beta`'s are accepted at 6 s. Another unit writes a note on `acme`'s third card, and stays open while the engine beats at 10 s, a lock being waited for 200 ms. The unit ends, and the engine beats at 60 s, once its first lease ran out.
+///
+/// Expected behavior:
+/// - the first beat fails `acme`'s first card as the head is busy, and keeps that; passes over `acme`'s other two, neither of them a failure; and then moves `beta`'s into waiting to start;
+/// - the two passed over are still due by 10 s, and the first, which failed once, by 20 s;
+/// - the second beat moves `acme`'s two accepted cards, and leaves the investigation of the third.
+#[tokio::test]
+async fn a_held_head_of_one_organisations_log_holds_up_no_others_cards_within_a_beat() {
+    let mut both = Both::create_with(Timeouts {
+        lock: Duration::from_millis(200),
+        idle: Duration::from_secs(10),
+    })
+    .await;
+    for (name, count) in [("beta", 1), ("acme", 3)] {
+        both.within(name);
+        both.keep(&policy()).await;
+        both.created(5, count).await;
+        both.written(6, &[accepted(card(1))]).await;
+    }
+    both.written(6, &[accepted(card(2))]).await;
+
+    let board = both.board(9);
+    let unit = both.locked(9, &[card(3)]).await;
+    let (unit, _) = board.now(unit).await.unwrap();
+    let note = Event::NoteAdded(NoteAdded {
+        text: "Seen.".to_owned(),
+    });
+    let (held, _) = board.append(unit, &[line(card(3), note)]).await.unwrap();
+    let first = both.beaten(10).await;
+    board.finish(held).await.unwrap();
+    let due = (both.due(10).await, both.due(20).await);
+    let second = both.beaten(60).await;
+    both.remove().await;
+
+    let moved = Advanced::Moved {
+        to: Role::WaitingToStart,
+        why: Why::Accepted,
+    };
+    let busy = NotAdvanced {
+        failure: Failure::HeadBusy,
+        kept: Ok(Failing::Since(at(10))),
+    };
+    let first: Vec<_> = first
+        .into_iter()
+        .map(|(name, worked)| (name, worked.advanced))
+        .collect();
+    let passed = |n| (card(n), Ok(Advanced::PassedOver));
+    assert_eq!(
+        first,
+        [
+            (
+                organisation("acme"),
+                vec![(card(1), Err(busy)), passed(2), passed(3)]
+            ),
+            (organisation("beta"), vec![(card(1), Ok(moved.clone()))]),
+        ]
+    );
+    assert_eq!(due.0, [card(2), card(3)]);
+    assert_eq!(due.1, [card(2), card(3), card(1)]);
+    let again = second
+        .into_iter()
+        .find(|(name, _)| *name == organisation("acme"));
+    assert_eq!(
+        again.unwrap().1.advanced,
+        [
+            (card(2), Ok(moved.clone())),
+            (card(3), Ok(left_investigation())),
+            (card(1), Ok(moved)),
+        ]
     );
 }
 

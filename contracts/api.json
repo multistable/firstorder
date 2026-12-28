@@ -10,7 +10,7 @@
     "/v1/orgs/{org}/cards": {
       "post": {
         "operationId": "cards.create",
-        "description": "Creates a new card.",
+        "description": "Creates a new card. It asks `card.take` too where it takes the card, and for each tag that it names what adding that tag asks.",
         "security": [
           {
             "token": [
@@ -964,7 +964,7 @@
     "/v1/orgs/{org}/cards/{card}/tag": {
       "post": {
         "operationId": "cards.tag",
-        "description": "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`.",
+        "description": "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
         "security": [
           {
             "token": [
@@ -1024,7 +1024,7 @@
     "/v1/orgs/{org}/cards/{card}/untag": {
       "post": {
         "operationId": "cards.untag",
-        "description": "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`.",
+        "description": "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
         "security": [
           {
             "token": [
@@ -1502,7 +1502,7 @@
     "/v1/orgs/{org}/cards/{card}/check": {
       "post": {
         "operationId": "cards.check",
-        "description": "Sets the state of a check.",
+        "description": "Sets the state of a check. The check `signoff` asks `card.signoff` in place of `card.check`.",
         "security": [
           {
             "token": [
