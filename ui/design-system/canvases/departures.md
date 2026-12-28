@@ -45,9 +45,6 @@ DS-SHAPE-001 takes each space from the 8 px unit, in steps of 4 to 64 px, and ea
 
 Board 19 sets the parts below aside for the first release, as it does `.k-item--leads`. Their classes stay in the sheet, each in a form that its design rule leaves out, and no board draws one but `.k-force`.
 
-- `.k-lanes`, `.k-lane` and the parts named after them: a lane for each plan, and an empty column as a strip, 80 px wide at the least (`strip-width`), where DS-LIST-001 says "The board has no lanes" and asks that no column be narrower than a tile's least width.
-- `.k-pager`: a phone's one column between two arrows, where DS-LIST-001 asks one line of four presses above it.
-- `.k-board-closed`: a quiet line that counts the done and the dropped, where DS-LIST-001 asks one quiet link that counts what landed.
 - `.k-group-head` and `.k-group-row`: a group's head that stays in view (`position: sticky`) and holds a fold, and a sub-group's head (`.k-group-head--sub`), where DS-LIST-002 says that a head "neither folds nor stays in view" and that a table has no sub-group.
 - `.k-force`: a banner on a dark fill (`banner-fill`), where DS-ATTN-002 asks a quiet line under the bar. Boards 11 and 16 draw it.
 - `.k-event-foot` and `.k-event-sep`: a foot under a step opened in place, where DS-TRACE-001 asks that detail open "with no foot".

@@ -389,21 +389,11 @@ export function landings(source: string): Landing[] {
 
 /**
  * Returns each count of what closed that a board tells and Orchard's content does not hold (`PLANS`):
- * the quiet line's done and dropped, what landed (`landings`), a plan's progress to its milestone
- * ("11 of 30 · beta"), and a record's length, its lines drawn and the "and N more" it folds, which
- * must be the project's or a plan's whole record.
+ * what landed (`landings`), a plan's progress to its milestone ("11 of 30 · beta"), and a record's
+ * length, its lines drawn and the "and N more" it folds, which must be the project's or a plan's
+ * whole record.
  */
 export function miscounted(source: string): string[] {
-  const { done, dropped } = closedCounts();
-  const quiet = all(source)
-    .filter((element) => has(element, "k-board-closed"))
-    .flatMap((line) => {
-      const said = plain(line).replaceAll(/\s+/gu, " ");
-      const [, drawnDone = "", drawnDropped = ""] = /(\d+) done.*?(\d+) dropped/u.exec(said) ?? [];
-      return Number(drawnDone) === done && Number(drawnDropped) === dropped
-        ? []
-        : [`the quiet line: ${said}`];
-    });
   const plans = Object.values(PLANS).flatMap(({ milestone, done: landed }) =>
     milestone === undefined ? [] : [{ milestone, landed }],
   );
@@ -440,7 +430,7 @@ export function miscounted(source: string): string[] {
   const landed = landings(source)
     .filter(({ count, held }) => !held.includes(count))
     .map(({ whose, count }) => `what landed of ${whose}: ${count}`);
-  return [...quiet, ...landed, ...progress, ...records];
+  return [...landed, ...progress, ...records];
 }
 
 /** A small board: one frame at a phone's width, and what a test plants in it. */

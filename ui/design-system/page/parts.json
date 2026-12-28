@@ -138,21 +138,7 @@
     },
     {
       "heading": "columns: a project's pieces as a board of four, which share its width; wider or longer than its screen, it scrolls with the page, never in a box of its own (DS-LIST-001)",
-      "classes": [
-        "k-columns",
-        "k-column",
-        "k-column-head",
-        "k-lane",
-        "k-lane-head",
-        "k-pager",
-        "k-lanes",
-        "k-lanes-head",
-        "k-lanes-head--empty",
-        "k-lane-across",
-        "k-lane-name",
-        "k-lane-cell",
-        "k-board-closed"
-      ]
+      "classes": ["k-columns", "k-column", "k-column-head"]
     },
     {
       "heading": "group head: a table's group, which stays in view and folds",

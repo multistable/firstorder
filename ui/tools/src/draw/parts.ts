@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // This product's own, beside kinegraph's tools (ORIGIN.md). The markup of each addition to the kit,
 // as `components/additions.css` styles it, from the data that a board gives: a piece's tile and
-// its row, who works it, a column and its lanes, a group's head, an item that needs you and what is
-// in force, a meter and a trend, the stations, a pull request's track, and an act that is sending.
+// its row, who works it, a group's head, an item that needs you and what is in force, and a meter.
+// `parts-record.ts` holds the stations, a pull request's track, and an act that is sending.
 import { esc, idsHeld, prose, SEP } from "./html.ts";
 import {
   type Glyph,
@@ -191,109 +191,6 @@ export function row(piece: Piece): string {
   const ends = end.length === 0 ? "" : `<span class="k-row-end">${SEP}${end.join(SEP)}</span>`;
   const second = `<span class="k-row-second k-text-s"><span class="k-text-s"${declared}>${both ?? prose(words + live)}</span>${ends}</span>`;
   return `<div class="k-row"><span class="k-mono-key k-row-wide">${idsHeld(piece.key)}</span>${marks}<span class="k-text-m k-row-wide" data-cut="1" title="${esc(piece.title)}">${esc(piece.title)}</span>${state}<span class="k-mono-s k-row-wide k-row-clock"><span${piece.out === undefined ? "" : ' class="k-out"'}>${esc(piece.clock ?? "")}</span></span>${who(piece.who)}${first}${second}</div>`;
-}
-
-/** A lane of a column: a plan, with its progress to its next milestone, or the pieces outside any plan. */
-export interface Lane {
-  readonly plan: string;
-  readonly progress?: string;
-  readonly pieces: readonly Piece[];
-}
-
-/**
- * Returns a column of the board: its head, then its lanes, the lane of the pieces outside any plan
- * last. Its head counts the lanes drawn, or `total` where only some of its lanes are drawn.
- */
-export function column(
-  name: string,
-  oldest: string,
-  lanes: readonly Lane[],
-  empty = "Nothing is here. A piece comes here when its turn ends.",
-  total?: number,
-): string {
-  const count = total ?? lanes.reduce((sum, lane) => sum + lane.pieces.length, 0);
-  const drawn = lanes
-    .map(
-      (lane) =>
-        `<div class="k-lane"><div class="k-lane-head"><span class="k-text-s" style="font-weight:700">${esc(lane.plan)}</span><span class="k-mono-s">${esc(lane.progress ?? `${lane.pieces.length}`)}</span></div>${lane.pieces.map((piece) => tile(piece)).join("")}</div>`,
-    )
-    .join("");
-  const said =
-    count === 0 ? `<p class="k-text-s" style="color:var(--ink-muted)">${esc(empty)}</p>` : "";
-  return `<section class="k-column"><header class="k-column-head"><h3 class="k-caption">${esc(name)}</h3><span class="k-mono-s">${count}</span><span class="k-mono-s" style="color:var(--ink-muted)">${count === 0 ? "" : `oldest ${esc(oldest)}`}</span></header>${drawn}${said}</section>`;
-}
-
-/**
- * A column of a project's board on a desk: its role and the age of its oldest; its count, where
- * only some of the board's lanes are drawn, else the lanes drawn are counted. A column of none is
- * a narrow strip, its head and its count.
- */
-export interface ColumnHead {
-  readonly name: string;
-  readonly oldest: string;
-  readonly count?: number;
-}
-
-/** A lane across the board: a plan, or the pieces outside any plan, and its pieces in each column, in the columns' order. */
-export interface LaneAcross {
-  readonly plan: string;
-  readonly progress?: string;
-  readonly cells: readonly (readonly Piece[])[];
-}
-
-/**
- * Returns a project's board on a desk: the columns' heads, then each lane as one row across the
- * board, its head once and as wide as the board, its pieces under their columns; the lane of the
- * pieces outside any plan last (DS-LIST-001). A column that holds a tile keeps a tile's least width;
- * one that holds nothing is a narrow strip, its head and its count (DS-AGENT-001).
- */
-export function board(heads: readonly ColumnHead[], lanes: readonly LaneAcross[]): string {
-  const count = (at: number): number =>
-    lanes.reduce((sum, lane) => sum + (lane.cells[at]?.length ?? 0), 0);
-  const top = heads
-    .map((head, at) => {
-      const many = head.count ?? count(at);
-      // a column that holds nothing is a narrow strip: its head and its count, and no tile's width (DS-AGENT-001)
-      if (many === 0) {
-        return `<header class="k-column-head k-lanes-head k-lanes-head--empty"><h3 class="k-caption">${esc(head.name)}</h3><span class="k-mono-s">0</span></header>`;
-      }
-      return `<header class="k-column-head k-lanes-head"><span class="k-inline" style="gap:var(--space-8)"><h3 class="k-caption">${esc(head.name)}</h3><span class="k-mono-s">${many}</span><span class="k-mono-s" style="color:var(--ink-muted)">oldest ${esc(head.oldest)}</span></span></header>`;
-    })
-    .join("");
-  const rows = lanes
-    .map((lane) => {
-      const head = `<div class="k-lane-across"><span class="k-lane-name"><span class="k-text-s" style="font-weight:700">${esc(lane.plan)}</span><span class="k-mono-s">${esc(lane.progress ?? `${lane.cells.flat().length}`)}</span></span></div>`;
-      const cells = heads
-        .map(
-          (_, at) =>
-            `<div class="k-lane-cell">${(lane.cells[at] ?? []).map((piece) => tile(piece)).join("")}</div>`,
-        )
-        .join("");
-      return `${head}${cells}`;
-    })
-    .join("");
-  return `<div class="k-lanes" style="--columns:${heads.length}">${top}${rows}</div>`;
-}
-
-/** Returns one of a pager's arrows: to the column named, or the kit's off button where there is none. */
-function arrow(to: string | undefined, glyph: string, end: string): string {
-  return to === undefined
-    ? `<button class="k-button k-button--quiet k-button--small" disabled aria-label="${end}">${glyph}</button>`
-    : `<button class="k-button k-button--quiet k-button--small" aria-label="${esc(to)}">${glyph}</button>`;
-}
-
-/**
- * Returns a phone's pager: where the column shown stands among the board's columns ("4 of 7"),
- * between its arrows, each named to a reader by the column it goes to; the column's head beneath
- * says its name, count and oldest (DS-LIST-001). At an end there is no column to go to, and that
- * arrow is the kit's off button, named so that it says it goes nowhere (pass no column for it).
- */
-export function pager(
-  before: string | undefined,
-  shown: string,
-  after: string | undefined,
-): string {
-  return `<nav class="k-pager">${arrow(before, "‹", "no column before it")}<span class="k-caption" style="flex:1;text-align:center">${esc(shown)}</span>${arrow(after, "›", "no column after it")}</nav>`;
 }
 
 /** Returns a meter: a value against the band where it should be (DS-RANGE-001). */

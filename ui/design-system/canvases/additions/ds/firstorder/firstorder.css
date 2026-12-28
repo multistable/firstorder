@@ -401,7 +401,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --lane-edge: var(--rule);
   --group-head-fill: var(--surface);
   --group-head-edge: var(--frame);
   --item-person-edge: var(--on-signal);
@@ -481,7 +480,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --lane-edge: var(--rule);
   --group-head-fill: var(--surface);
   --group-head-edge: var(--frame);
   --item-person-edge: var(--on-signal);
@@ -537,7 +535,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --avatar: 20px;
   --tile-width: 272px;
   --column-width: 288px;
-  --strip-width: 80px;
   --meter: 120px;
   --chart: 96px;
   --field-text: 14px;
@@ -817,32 +814,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   padding: 0 var(--space-8) var(--space-8); background: var(--column-fill); border-radius: var(--radius-panel); }
 .k-column-head { position: sticky; top: 0; display: flex; align-items: baseline; gap: var(--space-8); min-height: var(--row-regular);
   padding: var(--space-8) 0; background: var(--column-fill); }
-.k-lane { display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-8); border-top: var(--line-quiet) solid var(--lane-edge); }
-.k-lane-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
-.k-pager { display: flex; align-items: center; gap: var(--space-8); }
-.k-pager > button { min-width: var(--target-min); }
 [data-size='phone'] .k-column { min-width: 0; }
-/* a project's board on a desk: a lane is one row across the columns, its head once, as wide as the board */
-/* a board is no box that scrolls: wider or longer than its screen, it scrolls with the page, so that its column heads stay
-   in view at the screen's top and a lane's name at its left (DS-LIST-001) */
-/* each track as wide as its head: a column's least width, or an empty column's strip; never stretched to fill the screen */
-.k-lanes { display: grid; grid-template-columns: repeat(var(--columns), auto); justify-content: start; column-gap: var(--space-12); }
-.k-lanes > .k-lanes-head { width: var(--column-width); }
-/* an empty column's strip: never narrower than its token, and as wide as its longest word needs, with its padding, so that
-   a word is never cut nor turned; its name breaks only between words. A plan's eight stations, three of them full, fit a
-   desk's board of 1376 at the worst, investigate a strip: 3 × 288 + 102 + 4 × 80 + 7 × 12 = 1370 */
-.k-lanes > .k-lanes-head--empty { width: min-content; min-width: var(--strip-width); }
-/* the heads of a board stand as tall as the tallest: a strip's count stands at its foot, so that the strips' counts share
-   one line, whatever the lines their names take */
-.k-lanes-head--empty > :last-child { margin-top: auto; }
-.k-lanes > .k-lanes-head { position: sticky; top: 0; z-index: 1; }
-.k-lane-across > .k-lane-name { position: sticky; left: var(--space-8); display: inline-flex; align-items: center; gap: var(--space-12); }
-.k-lanes-head { flex-direction: column; align-items: flex-start; padding: var(--space-8); border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
-.k-lane-across { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8);
-  background: var(--surface); border-top: var(--line-quiet) solid var(--lane-edge); border-bottom: var(--line-hair) solid var(--lane-edge); }
-.k-lane-cell { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-8); background: var(--column-fill); }
-/* the one quiet line that opens a project's board: how many are done and dropped, which are never its columns (DS-LIST-001) */
-.k-board-closed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); margin: 0; color: var(--ink-muted); }
 
 /* group head: a table's group, which stays in view and folds */
 .k-group { display: flex; flex-direction: column; min-width: 0; }
