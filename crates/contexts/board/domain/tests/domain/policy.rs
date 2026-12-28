@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, that its leads are people and that it declares `paused` and `quarantined`, whose tests stand in `policy/paused.rs` and `policy/quarantined.rs`; and the listing of the open cards whose tags in effect disagree under it.
+//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, that whoever a tag names by an address is a person of it and that it declares `paused` and `quarantined`, whose tests stand in `policy/paused.rs` and `policy/quarantined.rs`; and the listing of the open cards whose tags in effect disagree under it.
 
 #[cfg(test)]
 mod paused;
@@ -13,9 +13,10 @@ use firstorder_board_domain::policy::{disagreeing, problems};
 use firstorder_board_domain::{Acceptance, Card, Closed, Declared, Route};
 use serde_json::json;
 use wire::board::{TagAdded, TagName};
-use wire::policy::{Board, Disagreeing, Over, Policy};
+use wire::policy::{self, Board, Disagreeing, Over, Policy, Setter};
 use wire::{Location, Problem, Sample};
 
+use self::paused::problem_of;
 use crate::fixtures::{ada, bug, declared, grace, id, now};
 
 /// Returns the sample policy, whose boards are the sample board under each of `named`, an id and a prefix, in their order.
@@ -98,9 +99,9 @@ fn the_problems_come_in_the_order_of_their_entries() {
     );
 }
 
-/// A tag's lead whom no person of the policy has, by the email as it is written, is a problem at its lead, after the boards' problems, in the order of the tags' names.
+/// A tag's lead whose email no person of the policy has is a problem at its lead, after the boards' problems, in the order of the tags' names.
 ///
-/// Scenario: the sample policy, whose people are grace, ada and alan, lists `main` with `FO` twice; its tag `channel:night` leads to ada@example.com. Two copies of `channel:night` are added: `zeta`, which leads to ADA@example.com, and `alpha`, which leads to nobody@example.com.
+/// Scenario: the sample policy, whose people are grace, ada and alan, lists `main` with `FO` twice; its tag `channel:night` leads to ada@example.com. Two copies of `channel:night` are added: `zeta`, which leads to No.One@example.com, and `alpha`, which leads to nobody@example.com.
 ///
 /// Expected behavior:
 /// - the second board is a problem of its id and of its prefix, first;
@@ -110,7 +111,10 @@ fn the_problems_come_in_the_order_of_their_entries() {
 fn a_lead_whom_no_person_has_is_a_problem_at_its_tag() {
     let mut policy = named(&[("main", "FO"), ("main", "FO")]);
     let night = policy.tags.tag[&tag("channel:night")].clone();
-    for (name, lead) in [("zeta", "ADA@example.com"), ("alpha", "nobody@example.com")] {
+    for (name, lead) in [
+        ("zeta", "No.One@example.com"),
+        ("alpha", "nobody@example.com"),
+    ] {
         let mut copy = night.clone();
         copy.route.as_mut().unwrap().lead = lead.parse().unwrap();
         policy.tags.tag.insert(tag(name), copy);
@@ -133,9 +137,143 @@ fn a_lead_whom_no_person_has_is_a_problem_at_its_tag() {
             twice(1, "id", "main", BY_ID),
             twice(1, "prefix", "FO", BY_PREFIX),
             led("alpha", "nobody@example.com"),
-            led("zeta", "ADA@example.com"),
+            led("zeta", "No.One@example.com"),
         ]
     );
+}
+
+/// A tag's lead whom the policy writes in another case than the person's own line is that person, whichever of the two holds the capitals.
+///
+/// Scenario: the sample policy lists ada@example.com, and the lead of its tag `channel:night` is written `ADA@Example.com`; then its lead is ada@example.com, and the person's own line is written `ADA@Example.com`.
+///
+/// Expected behavior:
+/// - neither policy has a problem.
+#[test]
+fn a_lead_written_in_another_case_is_found() {
+    let capitals = || "ADA@Example.com".parse().unwrap();
+    let mut of_the_lead = Policy::samples().remove(0);
+    let night = of_the_lead.tags.tag.get_mut(&tag("channel:night")).unwrap();
+    night.route.as_mut().unwrap().lead = capitals();
+    let mut of_the_person = Policy::samples().remove(0);
+    let mut people = of_the_person.people.person.iter_mut();
+    let ada = people.find(|person| person.email.as_str() == "ada@example.com");
+    ada.unwrap().email = capitals();
+
+    let found = [problems(&of_the_lead), problems(&of_the_person)];
+
+    assert_eq!(found, [Vec::new(), Vec::new()]);
+}
+
+/// Returns the sample policy, whose people are grace, ada and alan, with a copy of its tag `good-first`, which has no effect, under the name `release`, set by the actors `set_by` and accepted by the creating of a card by one of `accept`.
+fn naming(set_by: &[&str], accept: &[&str]) -> Policy {
+    let mut policy = Policy::samples().remove(0);
+    let mut release = policy.tags.tag[&tag("good-first")].clone();
+    release.set_by = set_by
+        .iter()
+        .map(|name| Setter::Actor(name.parse().unwrap()))
+        .collect();
+    release.accept = Some(policy::Acceptance::Creator {
+        actors: accept.iter().map(|name| name.parse().unwrap()).collect(),
+    });
+    policy.tags.tag.insert(tag("release"), release);
+    policy
+}
+
+/// An address that a tag's `set_by` gives and that no person of the policy has is a problem at that name, and one that a person has in another case is none.
+///
+/// Scenario: the tag `release` is set by ada@example.com, by adda@example.com, whom no person is, and by GRACE@example.com, where the policy lists grace@example.com.
+///
+/// Expected behavior:
+/// - the second alone is a problem, at `/tag/release/set_by/1` of `tags.toml`, which names the address, the tag and the key.
+#[test]
+fn a_setter_whom_no_person_has_is_a_problem_at_their_name() {
+    let policy = naming(
+        &["ada@example.com", "adda@example.com", "GRACE@example.com"],
+        &[],
+    );
+
+    let found = problems(&policy);
+
+    assert_eq!(
+        found,
+        [problem_of(
+            "release",
+            &["set_by", "1"],
+            "No person of `people.toml` has the email `adda@example.com`, and the tag `release` names them in its `set_by`, as one who may set it."
+        )]
+    );
+}
+
+/// An address that a tag's `accept.actors` gives and that no person of the policy has is a problem at that name, and one that a person has in another case is none.
+///
+/// Scenario: a card of the tag `release` is accepted by its creating where its creator is ada@example.com, adda@example.com, whom no person is, or GRACE@example.com, where the policy lists grace@example.com.
+///
+/// Expected behavior:
+/// - the second alone is a problem, at `/tag/release/accept/actors/1` of `tags.toml`, which names the address, the tag and the key.
+#[test]
+fn an_accepting_actor_whom_no_person_has_is_a_problem_at_their_name() {
+    let policy = naming(
+        &[],
+        &["ada@example.com", "adda@example.com", "GRACE@example.com"],
+    );
+
+    let found = problems(&policy);
+
+    assert_eq!(
+        found,
+        [problem_of(
+            "release",
+            &["accept", "actors", "1"],
+            "No person of `people.toml` has the email `adda@example.com`, and the tag `release` names them in its `accept.actors`, as one whose creating a card accepts it."
+        )]
+    );
+}
+
+/// The people whom one tag names are judged in the order of its keys in `tags.toml`, each address for itself.
+///
+/// Scenario: the tag `release` is set by one@example.com and by two@example.com, leads to three@example.com, and is accepted by four@example.com's creating a card; the policy lists none of the four.
+///
+/// Expected behavior:
+/// - the problems are at `set_by/0`, `set_by/1`, `route/lead` and `accept/actors/0` below `/tag/release`, in that order.
+#[test]
+fn a_tags_people_are_judged_in_the_order_of_its_keys() {
+    let mut policy = naming(
+        &["one@example.com", "two@example.com"],
+        &["four@example.com"],
+    );
+    let mut route = policy.tags.tag[&tag("channel:night")].route.clone();
+    route.as_mut().unwrap().lead = "three@example.com".parse().unwrap();
+    policy.tags.tag.get_mut(&tag("release")).unwrap().route = route;
+
+    let found: Vec<Location> = problems(&policy)
+        .into_iter()
+        .map(|problem| problem.location)
+        .collect();
+
+    assert_eq!(
+        found,
+        [
+            Location::value(&["tag", "release", "set_by", "0"]),
+            Location::value(&["tag", "release", "set_by", "1"]),
+            Location::value(&["tag", "release", "route", "lead"]),
+            Location::value(&["tag", "release", "accept", "actors", "0"]),
+        ]
+    );
+}
+
+/// An actor's name that is no email address is no problem, since it may be an extension's.
+///
+/// Scenario: the tag `release` is set by `night`, a name with no `@`, and by `@night`, which has one and is no address; and it is accepted by the creating of a card by either.
+///
+/// Expected behavior:
+/// - the policy has no problem.
+#[test]
+fn an_actors_name_that_is_no_address_is_no_problem() {
+    let policy = naming(&["night", "@night"], &["night", "@night"]);
+
+    let found = problems(&policy);
+
+    assert_eq!(found, []);
 }
 
 /// A policy that names each board once, and whose leads are people, has no problem of the board's.

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy in force: the last that the store kept, read for each request into what judges it, with each person of the policy by the actor that access keeps for their address, and whoever holds `admin` at the organisation in an owner's role.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use access_application::{Email, admins, roles};
+use board_domain::policy::address;
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
 use board_ports::{Busy, Failure, Store};
 use wire::access::Role as PersonRole;
@@ -127,15 +128,13 @@ fn first_owner(
     owners.first().or(admins.first()).copied()
 }
 
-/// Returns the people of `people` whose role is `role` and who have an actor, in its order. A person whom it lists twice has the role of their first line, as [`roles`] gives it, and stands here once, at that line.
+/// Returns the people of `people` whose role is `role` and who have an actor, in its order.
 fn of_role(people: &People, actors: &BTreeMap<Email, ActorId>, role: PersonRole) -> Vec<ActorId> {
-    let roles = roles(people, actors);
-    let mut listed = BTreeSet::new();
     people
         .person
         .iter()
+        .filter(|person| person.role == role)
         .filter_map(|person| actors.get(&Email::read(&person.email)).copied())
-        .filter(|actor| roles.get(actor) == Some(&role) && listed.insert(*actor))
         .collect()
 }
 
@@ -149,10 +148,10 @@ fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagN
         .collect()
 }
 
-/// Returns the effects of `tag` that the board judges, and its hold as written, its people by their actors: a person without one is left out, and a route whose lead has none is no route.
+/// Returns the effects of `tag` that the board judges, and its hold as written, its people by their actors: a person without one is left out, and a route whose lead has none is no route. An actor is found here by a person's address alone, so a setter or an accepting actor whose name is no address, as an extension's is, is left out too, and names nobody. An address that no person of the policy has is a problem of the policy, by law 18.
 fn one(tag: &Tag, actors: &BTreeMap<Email, ActorId>) -> Declared {
     let actor = |name: &policy::ActorName| -> Option<ActorId> {
-        let email: policy::Email = name.as_str().parse().ok()?;
+        let email = address(name)?;
         actors.get(&Email::read(&email)).copied()
     };
     Declared {
