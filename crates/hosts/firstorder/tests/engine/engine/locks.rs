@@ -34,10 +34,14 @@ enum Call {
     Live,
     /// The flow's: locks a pool's row.
     LockPool,
+    /// The flow's: locks the attempts that a pool claimed, before its second call, `lock_offers`, locks the offers that wait for the pool in the same step.
+    LockClaims,
     /// The flow's: locks a card's attempts.
     LockAttempts,
     /// The flow's: locks the organisation's row.
     LockOrganisation,
+    /// The flow's: locks the organisation's row, shared.
+    ShareOrganisation,
     /// The flow's: locks the fleet, and fences the unit.
     Fence,
     /// The board's: reads the unit's time.
@@ -67,8 +71,8 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
     Step { call, name, needs }
 }
 
-/// One call for each step, in the order that the board's port states. A card's step has another call, the board's `lock_if_free`, which the board's suite holds.
-const ORDER: [Step; 15] = [
+/// One call for each step, in the order that the board's port states. Two steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds, and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
+const ORDER: [Step; 17] = [
     step(Call::LockPolicy, "lock_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
     step(Call::LockBoard, "lock_board", &[]),
@@ -76,8 +80,10 @@ const ORDER: [Step; 15] = [
     step(Call::LockGrants, "lock_grants", &[]),
     step(Call::Live, "live", &[]),
     step(Call::LockPool, "lock_pool", &[]),
+    step(Call::LockClaims, "lock_claims", &[Call::LockPool]),
     step(Call::LockAttempts, "lock_attempts", &[]),
     step(Call::LockOrganisation, "lock_organisation", &[]),
+    step(Call::ShareOrganisation, "share_organisation", &[]),
     step(Call::Fence, "fence", &[]),
     step(Call::Now, "now", &[]),
     step(Call::KeepArrivals, "keep_arrivals", &[]),
@@ -190,8 +196,15 @@ impl Stores {
                     .await?
                     .0
             }
+            Call::LockClaims => {
+                self.pools
+                    .lock_claims(unit, &"main".parse().unwrap())
+                    .await?
+                    .0
+            }
             Call::LockAttempts => self.attempts.lock_attempts(unit, card(1)).await?.0,
             Call::LockOrganisation => self.pools.lock_organisation(unit).await?.0,
+            Call::ShareOrganisation => self.pools.share_organisation(unit).await?.0,
             Call::Fence => self.flow.fence(unit, self.lease).await?,
             Call::Now => self.board.now(unit).await?.0,
             Call::KeepArrivals => self.board.keep_arrivals(unit, &[arrival()]).await?,
@@ -256,7 +269,7 @@ fn arrival() -> Arrival {
 
 /// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
 ///
-/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, a pool, the card's attempts and the organisation's row, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, a pool, what the pool claimed, the card's attempts and the organisation's row, alone and then shared, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;

@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine is designed to offer an attempt and to stop one; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, how often a lock reads them at most, and what it answers where two locks wait for each other.
 
-use std::time::Duration;
-
-use firstorder_flow_infrastructure::migrate;
 use flow_domain::{Attempt, KeptAttempt};
 use flow_ports::suite::{self, Stores, at, card};
 use flow_ports::{Attempts, Cell, Failure, Store};
-use pg::{Failure as Postgres, TestDatabase, Timeouts, Transaction};
+use pg::{Failure as Postgres, TestDatabase, Transaction};
 use wire::board::CardId;
 use wire::flow::WorkOrder;
 
-use crate::empty::{DatabaseRole, Empty};
+use crate::empty::{DatabaseRole, Empty, texts};
 
 /// A turn has one attempt at a time: a next one is kept only once the one before is removed; and a unit dropped keeps and removes none.
 ///
@@ -319,25 +316,7 @@ async fn a_lock_whose_attempts_change_at_each_read_is_busy_after_the_third() {
 /// - the other is `Busy`, whichever of the two Postgres ends.
 #[tokio::test]
 async fn of_two_locks_of_a_cards_attempts_that_wait_for_each_other_one_is_busy() {
-    let empty = Empty::unshaped(Timeouts {
-        lock: Duration::from_mins(1),
-        idle: TestDatabase::TIMEOUTS.idle,
-    })
-    .await
-    .unwrap();
-    migrate(empty.database(), TestDatabase::ROLES)
-        .await
-        .unwrap();
-    let mut setting = empty.superuser().begin().await.unwrap();
-    sqlx::raw_sql(
-        "DO $$ BEGIN
-            EXECUTE format('ALTER DATABASE %I SET deadlock_timeout = ''500ms''', current_database());
-        END $$",
-    )
-    .execute(setting.connection())
-    .await
-    .unwrap();
-    setting.finish().await.unwrap();
+    let empty = Empty::tying().await.unwrap();
     let mut making = empty.database().begin().await.unwrap();
     for turn in [1, 2] {
         made(&mut making, card(1), turn, 1).await;
@@ -429,13 +408,4 @@ async fn made(unit: &mut Transaction, card: CardId, turn: i64, attempt: i64) {
             .await
             .unwrap();
     }
-}
-
-/// Returns what `statement`, the test's own, reads: one text a row, as the migrations' database role, which no row rule binds.
-async fn texts(empty: &Empty, statement: &'static str) -> Vec<String> {
-    let mut reading = empty.database().begin().await.unwrap();
-    sqlx::query_scalar(statement)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap()
 }

@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use firstorder_cli::{Asked, Granted, Operate, Program, Refused, takes};
+use firstorder_cli::{Asked, Granted, KeptWith, Operate, Program, Refused, Uncreated, takes};
 use serde_json::{Value, json};
 use wire::Sample;
 use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
@@ -51,7 +51,7 @@ impl Operate for Notes {
         })
     }
 
-    fn create(&self, database: &str, asked: &Asked) -> Result<OrgCreated, Box<Refused>> {
+    fn create(&self, database: &str, asked: &Asked, _: &KeptWith) -> Result<OrgCreated, Uncreated> {
         self.note(database, &format!("{} {}", asked.id, asked.admin));
         Ok(OrgCreated::sample())
     }

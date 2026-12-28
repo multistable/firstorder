@@ -106,10 +106,10 @@ const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its ca
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
 
 /// The fix of `not_signed_in`.
-const NOT_SIGNED_IN: &str = "Call with a live token of ours: on this machine's own server the one that `up` writes to the credentials file of whoever runs it, with the server's address; of any other server it is a person's to give: ask whoever runs the server for a token.";
+const NOT_SIGNED_IN: &str = "Call with a live token of ours: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
 
 /// The fix of `token_ended`.
-const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server the one that `up`, run again, writes in place of its own that ended; of any other server it is a person's to give: ask whoever runs the server for a token.";
+const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.";
 
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
@@ -239,6 +239,7 @@ pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
         | Code::BudgetOverCeiling
         | Code::PieceAlreadyCut
         | Code::AlreadyExists
+        | Code::AnswerLost
         | Code::ManagedElsewhere
         | Code::Invalid
         | Code::Usage => NO_ENDPOINT,

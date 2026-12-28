@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a form does not take a line, as a value: its sentence and its facts, which a usage refusal says.
+//! Why a form does not take a line, as a value: its sentence and its facts, which a usage refusal says; and the flags that a line gives together or not at all.
 
 use serde_json::{Map, Value};
 
-use super::{Either, Written};
+use super::{Either, Flag, Form, Written};
 
 /// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password, but in one case: a value that nothing, a lower-case letter or `-` joins to a flag that the form lacks cannot be told from the flag's name, and is said back. A flag of the form is named by its name alone, whatever joins a value to it, and a value outside its choice is said to be so, never written again.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +54,33 @@ pub(crate) enum Unread {
     Neither(Either),
     /// Both flags of the form's either are given.
     Both(Either),
+    /// The first flag is given, and the second is not, which a line gives together with it or not at all.
+    Apart(&'static str, &'static str),
+}
+
+impl Flag {
+    /// Returns this flag as one that a line gives together with the flag `other`, or gives neither: each of the two names the other so.
+    pub(crate) const fn together_with(self, other: &'static str) -> Self {
+        Self {
+            together: Some(other),
+            ..self
+        }
+    }
+}
+
+impl Form {
+    /// Holds a line that gave the flags that `gave` says to each flag of this form that stands together with another.
+    ///
+    /// # Errors
+    ///
+    /// The first flag given without the one that it stands together with, and that one.
+    pub(super) fn held_together(&self, gave: impl Fn(&str) -> bool) -> Result<(), Unread> {
+        let apart = |flag: &Flag| {
+            let other = flag.together?;
+            (gave(flag.name) && !gave(other)).then_some(Unread::Apart(flag.name, other))
+        };
+        self.flags.iter().find_map(apart).map_or(Ok(()), Err)
+    }
 }
 
 impl Written {
@@ -118,6 +145,9 @@ impl Unread {
             }) => format!(
                 "This line gives `{command}` both `{one}` and `{other}`, and it takes one of them alone."
             ),
+            Self::Apart(one, other) => format!(
+                "This line gives `{command}` `{one}` and no `{other}`, and it takes the two together or neither."
+            ),
         }
     }
 
@@ -149,6 +179,7 @@ impl Unread {
             Self::Neither(either) | Self::Both(either) => {
                 vec![("flags", Value::from(vec![either.one, either.other]))]
             }
+            Self::Apart(one, other) => vec![("flags", Value::from(vec![*one, *other]))],
         };
         facts
             .into_iter()

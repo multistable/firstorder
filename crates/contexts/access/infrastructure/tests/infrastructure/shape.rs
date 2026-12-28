@@ -15,7 +15,7 @@ use sqlx::AssertSqlSafe;
 use crate::apart::id;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 12] = [
+const GRANTED: [(&str, &str, &str); 13] = [
     // `actor`, as the first token keeps its person's actor.
     (TestDatabase::ROLES.callers, "actors", "INSERT"),
     // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
@@ -25,6 +25,8 @@ const GRANTED: [(&str, &str, &str); 12] = [
     (TestDatabase::ROLES.callers, "grants", "INSERT"),
     // `grants` and `grant`, as a caller's grants are read, and a grant to revoke.
     (TestDatabase::ROLES.callers, "grants", "SELECT"),
+    // `token`, which reads whether the request's organisation was removed.
+    (TestDatabase::ROLES.callers, "organisations", "SELECT"),
     // `revoke_grant`, as a grant is revoked.
     (TestDatabase::ROLES.callers, "revocations", "INSERT"),
     // `grants` and `grant`, which read whether a grant is revoked.
@@ -130,13 +132,13 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens, which its calls never reach; and either, the history of migrations, which the migrations' database role alone writes.
+/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens and the organisations, which its calls never reach; and either, the history of migrations, which the migrations' database role alone writes.
 ///
-/// Scenario: on an empty database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history.
+/// Scenario: on an empty database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history, and the platform's reads the organisations.
 ///
 /// Expected behavior:
 /// - each of the platform's calls is `Corrupt`, with the code of a right not held, `42501`;
-/// - each read of the history is refused with that code.
+/// - each read of the history, and the platform's of the organisations, is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
     let empty = Empty::create_as(DatabaseRole::Platform).await.unwrap();
@@ -147,24 +149,25 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         .live(unit, slice::from_ref(&email("grace@example.com")))
         .await
         .err();
-    let mut histories = Vec::new();
-    for role in [DatabaseRole::Callers, DatabaseRole::Platform] {
+    let mut tables = Vec::new();
+    for (role, table) in [
+        (DatabaseRole::Callers, HISTORY),
+        (DatabaseRole::Platform, HISTORY),
+        (DatabaseRole::Platform, "organisations"),
+    ] {
         let mut reading = empty.as_role(role).begin().await.unwrap();
-        let history = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
+        let met = sqlx::query(AssertSqlSafe(format!("SELECT FROM {table}")))
             .execute(reading.connection())
             .await
             .err();
         drop(reading);
-        histories.push(history.map(|error| TestDatabase::code(&Postgres::of(&error))));
+        tables.push(met.map(|error| TestDatabase::code(&Postgres::of(&error))));
     }
     empty.remove().await.unwrap();
 
     let refused = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
     assert_eq!([read, asked], [refused.clone(), refused]);
-    assert_eq!(
-        histories,
-        [Some("42501".to_owned()), Some("42501".to_owned())]
-    );
+    assert_eq!(tables, vec![Some("42501".to_owned()); 3]);
 }
 
 /// A run of access's migrations that is not told both of its database roles' names is refused, with what to tell it, and keeps nothing, so that a later run told them grants to them.

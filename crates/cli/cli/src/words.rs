@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one reader of the words that follow a command's own: its words by place, and its flags, each once, from the command's closed list and in any order, before its places or after them. A flag takes a value or stands alone, a line may have to give it, and a form may take one of two flags and never both. A word by place or a flag's value may be held to a declared choice, or to the way that it is written. A line that the form does not take is read as why not, with the closest flags or the valid values as data.
+//! The one reader of the words that follow a command's own: its words by place, and its flags, each once, from the command's closed list and in any order, before its places or after them. A flag takes a value or stands alone, a line may have to give it, or to give it together with another, and a form may take one of two flags and never both. A word by place or a flag's value may be held to a declared choice, or to the way that it is written. A line that the form does not take is read as why not, with the closest flags or the valid values as data.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -156,6 +156,8 @@ pub(crate) struct Flag {
     pub(crate) takes: Takes,
     /// Whether a line must give it.
     required: bool,
+    /// The flag that a line gives together with it, or gives neither.
+    together: Option<&'static str>,
 }
 
 impl Flag {
@@ -165,33 +167,31 @@ impl Flag {
             name,
             takes: Takes::Value(Values::Any),
             required: false,
+            together: None,
         }
     }
 
     /// Returns the flag `name`, which takes one value of `choice`, and which a line may leave out.
     pub(crate) const fn one_of(name: &'static str, choice: Choice) -> Self {
         Self {
-            name,
             takes: Takes::Value(Values::OneOf(choice)),
-            required: false,
+            ..Self::valued(name)
         }
     }
 
     /// Returns the flag `name`, whose value is written as `written` says, and which a line may leave out.
     pub(crate) const fn written(name: &'static str, written: Written) -> Self {
         Self {
-            name,
             takes: Takes::Value(Values::Written(written)),
-            required: false,
+            ..Self::valued(name)
         }
     }
 
     /// Returns the flag `name`, which stands alone, and which a line may leave out.
     pub(crate) const fn alone(name: &'static str) -> Self {
         Self {
-            name,
             takes: Takes::Nothing,
-            required: false,
+            ..Self::valued(name)
         }
     }
 
@@ -318,7 +318,7 @@ pub(crate) enum Chosen<'a> {
 ///
 /// # Errors
 ///
-/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, neither or both of its either, or fewer or more words by place than it takes.
+/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, one of two that go together given alone, neither or both of its either, or fewer or more words by place than it takes.
 pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a>, Unread> {
     let words: Vec<&str> = words
         .iter()
@@ -383,6 +383,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
     {
         return Err(Unread::Missing(flag.name));
     }
+    form.held_together(given_at_all)?;
     if let Some(either) = form.either {
         match (given_at_all(either.one), given_at_all(either.other)) {
             (false, false) => return Err(Unread::Neither(either)),

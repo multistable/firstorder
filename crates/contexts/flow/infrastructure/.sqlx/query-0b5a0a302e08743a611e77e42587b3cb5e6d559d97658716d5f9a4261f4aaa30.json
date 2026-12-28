@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE attempts\n        SET listed = true,\n            heard_at = timestamptz 'epoch' + $6::bigint * interval '1 second' + $7::bigint * interval '1 microsecond'\n        FROM unnest($3::uuid[], $4::bigint[], $5::bigint[]) AS named (card, turn, attempt)\n        WHERE attempts.org = $1 AND attempts.pool = $2 AND attempts.runner IS NOT NULL\n            AND attempts.card = named.card AND attempts.turn = named.turn AND attempts.attempt = named.attempt",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "UuidArray",
+        "Int8Array",
+        "Int8Array",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b5a0a302e08743a611e77e42587b3cb5e6d559d97658716d5f9a4261f4aaa30"
+}

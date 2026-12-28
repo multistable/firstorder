@@ -48,6 +48,7 @@ const UNMET: &[Code] = &[
     Code::BudgetOverCeiling,
     Code::PieceAlreadyCut,
     Code::AlreadyExists,
+    Code::AnswerLost,
     Code::ManagedElsewhere,
     Code::Invalid,
     Code::Usage,

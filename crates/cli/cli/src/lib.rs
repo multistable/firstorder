@@ -38,7 +38,7 @@ pub use doctor::DoctorReplay;
 pub use org::create::ORG_CREATE;
 pub use org::list::ORG_LIST;
 pub use org::migrate::MIGRATE;
-pub use org::operate::{Asked, Granted, Operate};
+pub use org::operate::{Asked, FirstToken, Granted, KeptWith, Operate, Uncreated};
 pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
