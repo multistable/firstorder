@@ -193,6 +193,14 @@ pub(crate) fn heard_out(running: Running) -> (Option<i32>, Value, Vec<Value>, Ve
     )
 }
 
+/// A statement that fails where the database keeps other than what the making of `local` with no first token kept: no token, two actors and one grant.
+const AS_MADE: &str = "DO $$ BEGIN
+    IF ((SELECT count(*) FROM tokens), (SELECT count(*) FROM actors), (SELECT count(*) FROM grants))
+        <> (0, 2, 1) THEN
+        RAISE EXCEPTION 'a token, an actor or a grant was kept or lost since the making';
+    END IF;
+END $$";
+
 /// `serve` answers its health and its readiness, and stops on a request to end or an interrupt, saying where it listened; and it writes nothing of an organisation's as it starts.
 ///
 /// Scenario: the organisation `local` is made on an empty test database with a made-up policy; the program serves there, the database named by `FIRSTORDER_DATABASE`, on a port of the loopback that the system chooses, and is asked `/healthz` and `/readyz` where it says that it listens, then sent a request to end; then it serves on the same database again, and is sent an interrupt.
@@ -202,7 +210,7 @@ pub(crate) fn heard_out(running: Running) -> (Option<i32>, Value, Vec<Value>, Ve
 /// - each time, it first says, on a line that the committed schema of what it says admits, the address of the loopback that it listens on;
 /// - neither time does it say that its engine stands by, the second no more than the first, since the first gave its lease back as it stopped;
 /// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said, its one argument is the address that it was given, port 0, and it offers nothing to run next;
-/// - after both, the log of `local` holds the two lines of its making alone.
+/// - after both, the log of `local` holds the two lines of its making alone, and the database keeps what that making kept: no token, two actors, the platform's and its first admin's, and that admin's grant.
 #[tokio::test]
 async fn serve_answers_and_stops_on_a_signal() {
     let test = fresh().await;
@@ -235,9 +243,11 @@ async fn serve_answers_and_stops_on_a_signal() {
         );
     }
     let lines = log(&test, &LOCAL.parse().unwrap()).await;
+    let as_made = test.kept(AS_MADE).await;
     test.remove().await.unwrap();
 
     assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(as_made, Ok(()));
 }
 
 /// A test database's address reaches a program's environment alone, under the variable that the test names, and no argument of it.

@@ -33,6 +33,7 @@ use crate::shaped::shaped;
 mod addresses;
 
 pub(crate) use self::local::{files, made, made_with_token, migrated, policy_kept};
+pub(crate) use self::tables::last_and_first;
 
 /// The schema of `migrate`, as the repository holds it.
 const MIGRATE: &str = include_str!("../../../../../../contracts/migrate.json");
