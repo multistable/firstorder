@@ -112,11 +112,11 @@ fn a_twin_is_marked_by_no_word_that_keeps_it_from_compiling() {
 
 /// An example and its twin stand in one unbroken doc comment, whichever kind it is and wherever it stands.
 ///
-/// Scenario: a pair stands in the comment of a file, in a macro, between tildes, in a list, and with a twin that is set in and has no fence. Then a twin is parted from its example by an attribute, by a plain comment, by an empty line, by another item and by a comment of the other kind, and one stands in a comment of four slashes, which is no doc comment. An example stands alone in a file of Markdown, in a planted fault and in a judged rule's case.
+/// Scenario: a pair stands in the comment of a file, in a macro, between tildes, in a list, and with a twin that is set in and has no fence. Then a twin is parted from its example by an attribute, by a plain comment, by an empty line, by another item and by a comment of the other kind; one stands in a comment of four slashes, which is no doc comment; and one is set in by a space too few to be code. An example stands alone in a module's own comment, and in a file of TypeScript, a planted fault and a judged rule's case.
 ///
 /// Expected behavior:
 /// - each pair of the first kind is whole;
-/// - each example whose twin is parted from it, or is in no doc comment, is a finding at its line;
+/// - each example whose twin is parted from it, is in no doc comment or is no code is a finding at its line, and so is the one alone in a module's comment;
 /// - what stands in the last three is not read.
 #[test]
 fn an_example_and_its_twin_stand_in_one_unbroken_comment() {
@@ -151,7 +151,15 @@ fn an_example_and_its_twin_stand_in_one_unbroken_comment() {
             "parted/slashes.rs",
             format!("{}{FAILING}", twin.replace("///", "////")),
         ),
-        ("unread/a.md", FAILING.to_owned()),
+        (
+            "parted/shallow.rs",
+            format!("/// What it is:\n///\n///    a();\n///\n{FAILING}"),
+        ),
+        (
+            "parted/within.rs",
+            format!("mod a {{\n{}}}\n", FAILING.replace("///", "    //!")),
+        ),
+        ("unread/a.ts", FAILING.to_owned()),
         ("tools/xtask/planted/rust/a.rs", FAILING.to_owned()),
         ("tools/semantic/A-001/a.rs", FAILING.to_owned()),
     ];
@@ -164,7 +172,9 @@ fn an_example_and_its_twin_stand_in_one_unbroken_comment() {
         "[TEST-030] parted/item.rs:5",
         "[TEST-030] parted/kind.rs:5",
         "[TEST-030] parted/plain.rs:5",
+        "[TEST-030] parted/shallow.rs:5",
         "[TEST-030] parted/slashes.rs:4",
+        "[TEST-030] parted/within.rs:2",
     ];
     assert_eq!(said.placed(), owed.to_vec(), "{}", said.err);
 }
