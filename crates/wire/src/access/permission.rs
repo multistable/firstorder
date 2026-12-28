@@ -17,7 +17,7 @@ pub enum Permission {
     /// Read a card, its log and its open words.
     #[serde(rename = "card.read")]
     CardRead,
-    /// Create a card on a board.
+    /// Create a card on a board. A create that takes the card asks `card.take` too, and one that names tags asks for each what adding that tag asks.
     #[serde(rename = "card.create")]
     CardCreate,
     /// Comment on a card.
@@ -26,7 +26,7 @@ pub enum Permission {
     /// Edit a card's title, type or priority.
     #[serde(rename = "card.edit")]
     CardEdit,
-    /// Move a card from one column to another. A move that means another act asks that act's permission in place of this one: the move of a card into dropped by its reporter or its owner, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`.
+    /// Move a card from one column to another. A move that means another act, by anyone but a turn, asks that act's permission in place of this one: the move of a card into dropped by its reporter or its owner, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`. A turn's own move asks this one whatever its target, also into done, where it closes the card; one that cites a person's words asks `card.withdraw` into dropped, `card.accept` into waiting to start out of a role that waits for a yes, and this one for any other move.
     #[serde(rename = "card.move")]
     CardMove,
     /// Take a card from the program, and hand it back.
@@ -35,7 +35,7 @@ pub enum Permission {
     /// Name a card's engineer or its owner.
     #[serde(rename = "card.assign")]
     CardAssign,
-    /// Add or remove a plain tag.
+    /// Add or remove a tag that the policy does not declare, or remove one that the card carries and that is not in effect; and, from anywhere but a laptop, add or remove any other whose `set_by` names whoever does it.
     #[serde(rename = "card.tag")]
     CardTag,
     /// Close a card, done or dropped with its reason.
@@ -65,7 +65,7 @@ pub enum Permission {
     /// Put an ask on a card, or withdraw one.
     #[serde(rename = "card.ask")]
     CardAsk,
-    /// Set a check on a card.
+    /// Set a check on a card. The check `signoff` asks `card.signoff` in place of this one.
     #[serde(rename = "card.check")]
     CardCheck,
     /// Begin a card's next turn fresh, from its brief.
@@ -92,7 +92,7 @@ pub enum Permission {
     /// Blank a text everywhere it was copied.
     #[serde(rename = "card.redact")]
     CardRedact,
-    /// Add or remove a tag that the policy declares.
+    /// Add or remove a tag that the policy declares, where its `set_by` does not name whoever does it, or from a laptop; but to remove one that the card carries and that is not in effect asks `card.tag`.
     #[serde(rename = "card.tag_guarded")]
     CardTagGuarded,
     /// Give a trial's verdict.

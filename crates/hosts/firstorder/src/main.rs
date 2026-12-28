@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `doctor --replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `doctor --replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
 
 mod card;
 mod cases;
@@ -27,6 +27,10 @@ mod handed;
 #[cfg(test)]
 #[path = "../tests/shared/logged.rs"]
 mod logged;
+/// The board's store with a unit's end that the test chooses, which the tests of the first token and of `up`'s credential both hand their step: one file, which both reach here.
+#[cfg(test)]
+#[path = "../tests/shared/lossy.rs"]
+mod lossy;
 /// A refusal's parts, read apart, as the program's own tests read them: one file, which each of them reaches here.
 #[cfg(test)]
 #[path = "../tests/shared/refused.rs"]
@@ -36,6 +40,7 @@ mod refused;
 #[path = "../tests/shared/unreached.rs"]
 mod unreached;
 
+use std::os::fd::AsFd as _;
 use std::process::ExitCode;
 
 #[expect(
@@ -43,8 +48,15 @@ use std::process::ExitCode;
     reason = "this is the one place that opens the program's input and output"
 )]
 fn main() -> std::io::Result<ExitCode> {
+    let mut words = std::env::args_os();
+    // Before any word is read: what follows is an attempt's folder and its program, and no command's.
+    if words.next().is_some_and(|name| name == runner::SUPERVISOR) {
+        let output = std::io::stderr();
+        let answer = &mut std::io::stdout();
+        return Ok(runner::supervise(words, answer, output.as_fd()));
+    }
     logging::set_up(std::env::var_os(cli::LOG_VARIABLE), std::io::stderr);
-    let words: Vec<_> = std::env::args_os().skip(1).collect();
+    let words: Vec<_> = words.collect();
     let database = database::Reader {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
     };
@@ -59,16 +71,16 @@ fn main() -> std::io::Result<ExitCode> {
         server: &server,
         folder: std::env::current_dir().unwrap_or_default(),
         users: ["USER", "LOGNAME"].map(std::env::var_os),
+        credentials: card::place(
+            std::env::var_os("XDG_CONFIG_HOME"),
+            std::env::var_os("HOME"),
+        ),
     };
-    let credentials = card::place(
-        std::env::var_os("XDG_CONFIG_HOME"),
-        std::env::var_os("HOME"),
-    );
     let called = client::Http::new(
         client::found(
             std::env::var_os(client::URL_VARIABLE),
             std::env::var_os(client::TOKEN_VARIABLE),
-            || card::filed(credentials.as_deref()),
+            || card::filed(machine.credentials.as_deref()),
         ),
         client::CALL,
     );

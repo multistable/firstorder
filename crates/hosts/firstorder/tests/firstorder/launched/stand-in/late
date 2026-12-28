@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# What stands in for an attempt's supervisor whose answer is late, in the tests,
+# `launched/undone.rs`. It is the built program in that role, which the tests put on the `PATH`
+# under the supervisor's name, so that it starts the attempt's program and hears each word. But
+# what it answers reaches nobody, and the launcher's pipe stays open for as long as it runs.
+exec 3>&1 >/dev/null
+exec firstorder-attempt-supervisor "$@"

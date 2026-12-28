@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tests of what holds the repository on GitHub: its workflows, the rules of `main`, and its code owners.
 
-use crate::tree::Tree;
+use crate::tree::{ROOT, Tree};
 
 mod semantic;
 
@@ -343,15 +343,9 @@ fn the_rules_of_main_are_those_the_file_names() {
 #[test]
 fn the_file_names_the_rules_of_main_as_they_were() {
     let tree = repository("ci-own-rules");
-    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    tree.write(
-        ".github/rules.toml",
-        &std::fs::read_to_string(here.join("../../.github/rules.toml")).unwrap(),
-    );
-    tree.write(
-        "target/rules.json",
-        &std::fs::read_to_string(here.join("tests/xtask/main-rules.json")).unwrap(),
-    );
+    tree.takes(".github/rules.toml", ".github/rules.toml");
+    let recorded = "tools/xtask/tests/xtask/main-rules.json";
+    tree.takes(recorded, "target/rules.json");
     let said = tree.xtask("ci rules --live target/rules.json");
     assert_eq!(
         (said.exit, said.out.as_str()),
@@ -373,7 +367,7 @@ fn the_file_names_the_rules_of_main_as_they_were() {
 fn the_code_owners_are_the_held_paths() {
     /// The held paths that no checkout commits: a session's own leave, held so that no session writes it.
     const UNCOMMITTED: [&str; 1] = [".claude/settings.local.json"];
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(ROOT);
     let door: toml::Table =
         toml::from_str(&std::fs::read_to_string(root.join("tools/xtask/door.toml")).unwrap())
             .unwrap();
@@ -402,7 +396,7 @@ fn the_code_owners_are_the_held_paths() {
     let paths: Vec<&str> = lines.iter().map(|words| words[0]).collect();
     let listed = std::process::Command::new("git")
         .arg("ls-files")
-        .current_dir(&root)
+        .current_dir(root)
         .output()
         .unwrap();
     let listed = String::from_utf8(listed.stdout).unwrap();
