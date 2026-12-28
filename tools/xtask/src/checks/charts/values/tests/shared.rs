@@ -20,7 +20,7 @@ const POOL: [&str; 1] = [include_str!(
 /// The line that the helper `pod` of the chart `firstorder` has alone: the pool's runner calls the cluster's API, so its pod mounts the token that no pod of a cell is given.
 const NO_TOKEN: &str = "automountServiceAccountToken: false\n";
 
-/// What both charts have today. It says only that none of these leaves one chart, or changes its name there: a name that both charts come to have is compared with no line added here.
+/// The name of each thing that both charts have: one that both come to have is compared as it lands, and is refused until it is listed here, so that none leaves one chart later, or changes its name there, unseen.
 const SHARED: [&str; 19] = [
     "definition `cidr`",
     "definition `cpu`",
@@ -140,7 +140,7 @@ fn alike(name: &str, cell: &Value, pool: &Value) -> bool {
         .is_some_and(|(before, after)| *pool == format!("{before}{after}"))
 }
 
-/// Returns each of `shared` that one of the two charts does not have, and then each part that both have, whether or not `shared` names it, that is not one text in both.
+/// Returns each of `shared` that one of the two charts does not have; then each part that both have and `shared` does not name; and then each part that both have, whether or not `shared` names it, that is not one text in both.
 fn unlike(
     cell: &BTreeMap<String, Value>,
     pool: &BTreeMap<String, Value>,
@@ -150,11 +150,15 @@ fn unlike(
         .iter()
         .filter(|name| !cell.contains_key(**name) || !pool.contains_key(**name))
         .map(|name| format!("{name} is not in both"));
+    let unlisted = cell
+        .keys()
+        .filter(|name| pool.contains_key(*name) && !shared.contains(&name.as_str()))
+        .map(|name| format!("{name} is in both, and is not listed"));
     let differing = cell
         .iter()
         .filter(|(name, part)| pool.get(*name).is_some_and(|copy| !alike(name, part, copy)))
         .map(|(name, _)| format!("{name} differs"));
-    left.chain(differing).collect()
+    left.chain(unlisted).chain(differing).collect()
 }
 
 /// Each helper, each definition and the image's schema that both charts have is one text in both, but for the descriptions, the comment above a helper and one line of the helper `pod`: a difference is a mend that one chart alone was given.
@@ -163,8 +167,8 @@ fn unlike(
 ///
 /// Expected behavior:
 /// - each helper of both charts is read whole;
-/// - both charts have the eight helpers, the ten definitions and the value `image` that they share today;
-/// - nothing that both have differs, whether or not it is one of those.
+/// - both charts have the eight helpers, the ten definitions and the value `image` that [`SHARED`] lists, and nothing else is in both;
+/// - nothing that both have differs.
 #[test]
 fn what_both_charts_have_is_one_text() {
     let cell: Value = serde_json::from_str(include_str!(
@@ -195,7 +199,7 @@ fn what_both_charts_have_is_one_text() {
     assert_eq!(
         found,
         Vec::<String>::new(),
-        "`charts/firstorder/` is the source of what both have, and `charts/firstorder-pool/` holds its copy"
+        "`charts/firstorder/` is the source of what both have, and `charts/firstorder-pool/` holds its copy; the name of each is listed in `SHARED`"
     );
 }
 
@@ -256,13 +260,13 @@ fn schema(words: &str) -> String {
     .to_string()
 }
 
-/// A part that both charts have and that differs is found by its name, whether or not it is listed, and so is a listed one that one chart lost.
+/// A part that both charts have and that differs is found by its name, whether or not it is listed, and so is a listed one that one chart lost, and one that both have and nothing lists.
 ///
-/// Scenario: two small charts share a helper that includes another, the helper `pod`, a definition and the image's schema, of which the helper `pod`, `name` and the definition are listed; a comment and a description differ, and the first alone has a helper of its own. Then one fault at a time is planted in the text of one of them: a body that changes, an include of another helper, a line more in either `pod`, the first's `pod` without its one line, and with that line changed, a pattern of the definition, a property of it that is named `description`, the image's pattern, and a listed helper and a listed definition by another name.
+/// Scenario: two small charts share a helper that includes another, the helper `pod`, a definition and the image's schema, each of which is listed; a comment and a description differ, and the first alone has a helper of its own. Then one fault at a time is planted in the text of one of them: a body that changes, an include of another helper, a line more in either `pod`, the first's `pod` without its one line, and with that line changed, a pattern of the definition, a property of it that is named `description`, the image's pattern, a listed helper and a listed definition by another name, and a copy of the first's own helper, whole and with another body.
 ///
 /// Expected behavior:
 /// - with no fault, nothing is found;
-/// - each fault is found alone, by the name of the part, as one that differs or as one that is not in both.
+/// - each fault is found alone, by the name of the part, as one that differs or as one that is not in both; the copy, as one that is not listed; and the copy with another body, as that and as one that differs.
 #[test]
 fn a_part_that_differs_or_that_one_chart_lost_is_found_by_its_name() {
     let (first_schema, second_schema) = (schema("The first's."), schema("The second's."));
@@ -273,7 +277,13 @@ fn a_part_that_differs_or_that_one_chart_lost_is_found_by_its_name() {
         unlike(
             &parts("a", &[one], &schema(one_schema)),
             &parts("b", &[other], &schema(other_schema)),
-            &["definition `range`", "helper `name`", "helper `pod`"],
+            &[
+                "definition `range`",
+                "helper `labels`",
+                "helper `name`",
+                "helper `pod`",
+                "value `image`",
+            ],
         )
     };
     // Which text is changed, from what, to what; and what is then found.
@@ -314,6 +324,18 @@ fn a_part_that_differs_or_that_one_chart_lost_is_found_by_its_name() {
             "\"ranges\"",
             "definition `range` is not in both",
         ),
+        (
+            2,
+            "{{- define \"b.pod\"",
+            "{{- define \"b.own\" -}}\nown: true\n{{- end -}}\n{{- define \"b.pod\"",
+            "helper `own` is in both, and is not listed",
+        ),
+        (
+            2,
+            "{{- define \"b.pod\"",
+            "{{- define \"b.own\" -}}\nown: 1\n{{- end -}}\n{{- define \"b.pod\"",
+            "helper `own` is in both, and is not listed; helper `own` differs",
+        ),
     ];
 
     let whole = read(texts);
@@ -327,7 +349,7 @@ fn a_part_that_differs_or_that_one_chart_lost_is_found_by_its_name() {
 
     assert_eq!(whole, Vec::<String>::new());
     for ((at, from, to, expected), found) in faults.into_iter().zip(found) {
-        assert_eq!(found, [expected], "text {at}: `{from}` to `{to}`");
+        assert_eq!(found.join("; "), expected, "text {at}: `{from}` to `{to}`");
     }
 }
 
