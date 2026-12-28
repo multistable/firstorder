@@ -46,7 +46,7 @@ pub(crate) enum Values {
     Path,
     /// One value of a declared choice.
     OneOf(Choice),
-    /// A word written as it says.
+    /// A word written as it says, which the form holds it to and refuses any other. One that is not written so may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
     Written(Written),
 }
 
@@ -59,12 +59,13 @@ impl Values {
         }
     }
 
-    /// Returns whether the program says `word`, given as such a value, back: one that it does not withhold, and that reads where the leaf reads it.
+    /// Returns whether the program says `word`, given as such a value, back: one that it does not withhold, and that reads where the leaf reads it or the form holds it to how it is written.
     pub(crate) fn says_back(self, word: &str) -> bool {
         match self {
             Self::Withheld => false,
             Self::Read(reads) => reads(word),
-            Self::Any | Self::Path | Self::OneOf(_) | Self::Written(_) => true,
+            Self::Written(written) => (written.reads)(word),
+            Self::Any | Self::Path | Self::OneOf(_) => true,
         }
     }
 }
@@ -195,6 +196,15 @@ impl Flag {
         }
     }
 
+    /// Returns the flag `name`, whose value is written as `written` says, and which a line may leave out.
+    pub(crate) const fn written(name: &'static str, written: Written) -> Self {
+        Self {
+            name,
+            takes: Takes::Value(Values::Written(written)),
+            need: Need::Optional,
+        }
+    }
+
     /// Returns the flag `name`, which stands alone, and which a line may leave out.
     pub(crate) const fn alone(name: &'static str) -> Self {
         Self {
@@ -317,6 +327,8 @@ pub(crate) enum Chosen<'a> {
 /// Returns what `words`, those after a command's own, give as `form` reads them; or, where it does not take them, why not.
 ///
 /// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form in one word with a value among them, and the rest are words by place: a path that opens with `--` is given as `./--…`. A form that takes a command's words takes no flag, and each word is by place. `--help` is passed over: a command's line that gives it is told before it is read, as [`asks_help`] says, and a listing's answers the listing where this refuses it.
+///
+/// Each flag is judged with its value as it is met; then, once the line is read, the words by place, their number and then each; and last the flags that the line must give. So a line whose flag has a value that the form does not take, and whose words by place it does not take either, is refused for the flag.
 ///
 /// # Errors
 ///
@@ -460,10 +472,7 @@ fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
             if (written.reads)(word) {
                 Ok(())
             } else {
-                Err(Unread::NotWritten {
-                    what,
-                    written: written.as_written,
-                })
+                Err(written.unread(what))
             }
         }
     }

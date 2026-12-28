@@ -8,7 +8,8 @@ use std::os::unix::ffi::OsStringExt;
 use serde_json::{Value, json};
 
 use super::{
-    Choice, Chosen, Either, Flag, Form, Given, Place, Places, Unread, Written, closest, reading,
+    Choice, Chosen, Either, Flag, Form, Given, Place, Places, Unread, Values, Written, closest,
+    reading,
 };
 use crate::testing::words;
 
@@ -64,10 +65,10 @@ const DIGITS: Written = Written {
     reads: |word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_digit()),
 };
 
-/// A form that takes one or more words by place, each written as digits.
+/// A form that takes one or more words by place, each written as digits, and `--count`, whose value is written so too.
 const WRITTEN: Form = Form {
     places: Places::OneOrMore(Place::written("number", DIGITS)),
-    flags: &[],
+    flags: &[Flag::written("--count", DIGITS)],
     either: None,
 };
 
@@ -418,4 +419,58 @@ fn a_word_not_written_as_its_form_says_is_refused_with_how_it_is_written() {
     assert_eq!(Value::Object(refused.details()), details);
     let said = format!("{} {details}", refused.message("dev planted"));
     assert!(!said.contains("x9"), "{said}");
+}
+
+/// A line whose flag has a value that the form does not take, and whose words by place it does not take either, is refused for the flag, whether the flag is held to a choice or to how its value is written.
+///
+/// Scenario: the form of one or more numbers and `--count`, each written as digits, reads a line whose number and whose count are written otherwise, one that gives such a count and no number, and one whose number alone is wrong; and the form of one size and `--level`, whose value is a size, reads a line whose two values are no sizes.
+///
+/// Expected behavior:
+/// - the first two are refused for `--count`, as not written `digits`, and the third for `number`;
+/// - the last is refused for `--level`, as none of `low` and `high`.
+#[test]
+fn a_line_with_two_faults_is_refused_for_its_flag_first() {
+    let unwritten = |what| Unread::NotWritten {
+        what,
+        written: "digits",
+    };
+    let outside = Unread::NotOneOf {
+        what: "--level",
+        valid: vec!["low".to_owned(), "high".to_owned()],
+    };
+    let lines = [
+        (WRITTEN, "x9 --count y8", unwritten("--count")),
+        (WRITTEN, "--count y8", unwritten("--count")),
+        (WRITTEN, "x9 --count 8", unwritten("number")),
+        (SIZED, "middle --level middle", outside),
+    ];
+
+    for (form, line, reason) in lines {
+        assert_eq!(why(&form, &words(line)), Some(reason), "{line}");
+    }
+}
+
+/// A value that the program never says back stays unsaid whatever prints it: one that is withheld always is, and one that is read, by the leaf or as the form holds it to be written, is where it does not read.
+///
+/// Scenario: `12`, which is written as digits, and `x9`, which is not, are each given as a value of any text, as one withheld, as one that a leaf reads, and as one held to be written as digits.
+///
+/// Expected behavior:
+/// - of any text, both are said back; withheld, neither is;
+/// - read by a leaf, and held to how it is written, `12` is said back and `x9` is not.
+#[test]
+fn a_value_that_does_not_read_is_not_said_back() {
+    let given = [
+        (Values::Any, [true, true]),
+        (Values::Withheld, [false, false]),
+        (Values::Read(DIGITS.reads), [true, false]),
+        (Values::Written(DIGITS), [true, false]),
+    ];
+
+    for (values, said) in given {
+        assert_eq!(
+            ["12", "x9"].map(|word| values.says_back(word)),
+            said,
+            "{values:?}"
+        );
+    }
 }

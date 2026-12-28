@@ -25,7 +25,7 @@ pub const ORG_CREATE: Command = Command {
     form: Form {
         places: Places::These(&[Place::written("id", ID)]),
         flags: &[
-            Flag::valued("--admin").read_by(ADDRESS.reads).required(),
+            Flag::written("--admin", ADDRESS).required(),
             Flag::valued("--database").withheld(),
         ],
         either: None,
@@ -41,12 +41,11 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<OrgCreated> {
     let Some(admin) = given.value("--admin") else {
         return misread(&ORG_CREATE, &Unread::Missing("--admin"));
     };
-    let unwritten = |what, written| misread(&ORG_CREATE, &Unread::NotWritten { what, written });
     let Ok(id) = id.parse() else {
-        return unwritten("id", ID.as_written);
+        return misread(&ORG_CREATE, &ID.unread("id"));
     };
     let Some(admin) = address(admin) else {
-        return unwritten("--admin", ADDRESS.as_written);
+        return misread(&ORG_CREATE, &ADDRESS.unread("--admin"));
     };
     let asked = Asked { id, admin };
     answered(

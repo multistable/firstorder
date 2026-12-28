@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 
 use super::whole;
 use crate::commands::{COMMANDS, Command, PULL, SERVE};
-use crate::words::{Choice, Flag, Form, Need, Places, Takes, Values};
+use crate::org::{create::ORG_CREATE, list::ORG_LIST};
+use crate::words::{Choice, Flag, Form, Need, Places, Takes};
 
 /// Returns what `said`, a command whole as JSON, leaves out of `form` or says against it.
 fn misdescribed(form: &Form, said: &Value) -> Vec<&'static str> {
@@ -148,11 +149,7 @@ const HELD: Form = Form {
                 valid: || vec!["low".to_owned(), "high".to_owned()],
             },
         ),
-        Flag {
-            name: "--pull",
-            takes: Takes::Value(Values::Written(PULL)),
-            need: Need::Optional,
-        },
+        Flag::written("--pull", PULL),
         Flag::valued("--title"),
         Flag::alone("--quiet"),
     ],
@@ -182,4 +179,27 @@ fn a_flags_choice_and_its_way_of_writing_are_told() {
             {"name": "--quiet", "takes_value": false, "required": false},
         ])
     );
+}
+
+/// The address of the first admin and the id that a listing starts after are told with how each is written, so that a caller who asks knows it before a line is refused.
+///
+/// Scenario: `org create`, whose `--admin` a line must give, and `org list`, whose `--after` a line may leave out, are told whole.
+///
+/// Expected behavior:
+/// - `--admin` takes a value, is required, and holds `name@example.com` under `written`;
+/// - `--after` takes a value, is not required, and holds `[a-z][a-z0-9-]{1,38}`, as the id of `org create` does.
+#[test]
+fn an_admins_address_and_the_id_to_list_after_are_told_as_they_are_written() {
+    let created = told(&ORG_CREATE);
+    let listed = told(&ORG_LIST);
+
+    assert_eq!(
+        created["flags"][0],
+        json!({"name": "--admin", "takes_value": true, "required": true, "written": "name@example.com"})
+    );
+    assert_eq!(
+        listed["flags"][0],
+        json!({"name": "--after", "takes_value": true, "required": false, "written": "[a-z][a-z0-9-]{1,38}"})
+    );
+    assert_eq!(created["places"][0]["written"], "[a-z][a-z0-9-]{1,38}");
 }
