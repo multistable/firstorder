@@ -7,7 +7,7 @@ use access_application::{Email, admins, roles};
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
 use board_ports::{Failure, Store};
 use wire::access::Role as PersonRole;
-use wire::board::{ActorId, TagName};
+use wire::board::{ActorId, PolicyNumber, TagName};
 use wire::policy::{self, People, Policy, Requirement, Tag};
 
 use crate::failed::before_finish;
@@ -18,7 +18,7 @@ use crate::policy::kept_last;
 ///
 /// # Errors
 ///
-/// `busy` where a store did not answer in time or its connection went; `bug` where the store keeps no policy, which the start keeps before it serves, or one that does not read.
+/// `busy` where a store did not answer in time or its connection went; `bug` where the store keeps no policy, which the start keeps before it serves, or one that does not read, and where the row of an actor or of a grant does not read.
 pub async fn judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,
@@ -50,14 +50,24 @@ pub async fn read_judging<S: Store, A: access_application::Store>(
         .collect();
     let actors = access.actors(&emails).await.map_err(access_failed)?;
     let admins = admins(access).await.map_err(access_failed)?;
-    Ok(Judging {
+    Ok(judging_of(number, &policy, &actors, &admins))
+}
+
+/// Returns what `policy`, kept under `number`, gives to judge by, as [`read_judging`] says, where `actors` are the actors that access keeps for its people's addresses, and `admins` whoever holds `admin` at the organisation, in the order of access's law 7.
+fn judging_of(
+    number: PolicyNumber,
+    policy: &Policy,
+    actors: &BTreeMap<Email, ActorId>,
+    admins: &[ActorId],
+) -> Judging {
+    Judging {
         policy: number,
         boards: policy.boards.board.clone(),
-        tags: declared(&policy, &actors),
-        engineers: engineers(&policy.people, &actors),
-        roles: roles_with(&policy.people, &actors, &admins),
-        first_owner: first_owner(&policy.people, &actors, &admins),
-    })
+        tags: declared(policy, actors),
+        engineers: engineers(&policy.people, actors),
+        roles: roles_with(&policy.people, actors, admins),
+        first_owner: first_owner(&policy.people, actors, admins),
+    }
 }
 
 /// Returns `unit`, and whether the policy that `judging` is of is still in force in it: the last that the unit reads kept. A caller that acts in the unit acts by `judging` only where it is, so that every line that it writes carries the number of the policy that judged it, and a policy kept after `judging` was read judges the next.

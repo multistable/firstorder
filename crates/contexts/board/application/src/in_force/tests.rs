@@ -11,9 +11,9 @@ use wire::Sample;
 use wire::access::{Caller, Role, Surface};
 use wire::board::{ActorId, CardId, Command, Create, PolicyNumber};
 use wire::log::Entry;
-use wire::policy::{Boards, Hold, People, Person, Stops, Tag};
+use wire::policy::{Boards, Hold, People, Person, Policy, Stops, Tag};
 
-use super::{engineers, first_owner, one, roles_with};
+use super::{engineers, first_owner, judging_of, one};
 use crate::judging::Judging;
 
 /// Returns a declared tag of the policy that means `means`, whose hold is `hold`, and that gives no other effect.
@@ -79,6 +79,16 @@ fn people(person: Vec<Person>) -> People {
     People { person }
 }
 
+/// Returns the judging that a policy whose people are `people` gives, with the actors `actors` and the admins numbered `admins`, in that order.
+fn judged_by(people: People, actors: &BTreeMap<Email, ActorId>, admins: &[u128]) -> Judging {
+    let policy = Policy {
+        people,
+        ..Policy::samples().remove(0)
+    };
+    let admins: Vec<ActorId> = admins.iter().copied().map(ActorId::numbered).collect();
+    judging_of(PolicyNumber::new(NonZeroU32::MIN), &policy, actors, &admins)
+}
+
 /// Returns the address `email` as access keeps it, with the actor numbered `n` that it keeps for it.
 fn actor(email: &str, n: u128) -> (Email, ActorId) {
     (Email::read(&email.parse().unwrap()), ActorId::numbered(n))
@@ -123,10 +133,10 @@ fn direct_is_owned_by_the_first_owner_who_has_an_actor() {
 #[test]
 fn direct_is_the_first_admins_where_no_owner_has_an_actor() {
     let people = people(vec![person("owner@example.com", Role::Owner)]);
-    let admins = [5, 4].map(ActorId::numbered);
     let with_owner = BTreeMap::from([actor("owner@example.com", 6)]);
 
-    let given = [BTreeMap::new(), with_owner].map(|actors| first_owner(&people, &actors, &admins));
+    let given = [BTreeMap::new(), with_owner]
+        .map(|actors| judged_by(people.clone(), &actors, &[5, 4]).first_owner);
 
     assert_eq!(given, [5, 6].map(|n| Some(ActorId::numbered(n))));
 }
@@ -153,8 +163,9 @@ fn an_admin_has_an_owners_role_whatever_the_policy_says() {
         actor("other@example.com", 4),
     ]);
 
-    let held = roles_with(&people, &actors, &[1, 2, 3, 5].map(ActorId::numbered));
-    let listed: Vec<ActorId> = engineers(&people, &actors)
+    let judging = judged_by(people, &actors, &[1, 2, 3, 5]);
+    let listed: Vec<ActorId> = judging
+        .engineers
         .iter()
         .map(|engineer| engineer.actor)
         .collect();
@@ -162,7 +173,7 @@ fn an_admin_has_an_owners_role_whatever_the_policy_says() {
     let owner = |n| (ActorId::numbered(n), Role::Owner);
     let reporter = (ActorId::numbered(4), Role::Reporter);
     assert_eq!(
-        held,
+        judging.roles,
         BTreeMap::from([owner(1), owner(2), owner(3), reporter, owner(5)])
     );
     assert_eq!(listed, [ActorId::numbered(2)]);
