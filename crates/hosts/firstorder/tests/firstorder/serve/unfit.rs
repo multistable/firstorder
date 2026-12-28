@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` on a database that nobody made ready for it: one that is empty, or lacks a migration, which it refuses and leaves as it was, since `migrate` alone brings a database to the program's tables; and one that holds no organisation, which it serves, with none.
+//! `serve` on a database that nobody made ready for it: one that is empty, or lacks a migration, which it refuses and leaves as it was, since `migrate` alone brings a database to the program's tables; one whose history does not fit the program's migrations, which it refuses as a fault and leaves as it was; and one that holds no organisation, which it serves, with none.
 
 use pg::TestDatabase;
 use serde_json::{Value, json};
@@ -81,6 +81,51 @@ async fn serve_on_a_database_that_lacks_a_migration_is_refused_and_runs_none() {
 
     assert_eq!(after, lacked);
     assert_eq!(tables, before);
+}
+
+/// `serve` on a database whose history does not fit the program's migrations, since one has changed since it ran, is refused as a fault, and leaves the database as it was: its tables are not known to be the program's.
+///
+/// Scenario: a test database is brought to the program's tables by `migrate`; the board's history is given another checksum of its first migration by hand, and the program serves on it.
+///
+/// Expected behavior:
+/// - it exits 1, refused `bug`, whose message names the migration 1 of the history `board_migrations`, which has changed since it ran;
+/// - the database holds the tables that it held, and each history the migrations that it held.
+#[tokio::test]
+async fn serve_on_a_database_whose_history_does_not_fit_is_refused_and_left_as_it_was() {
+    let test = fresh().await;
+    migrated(&test);
+    test.kept("UPDATE board_migrations SET checksum = '\\x00' WHERE version = 1")
+        .await
+        .unwrap();
+    let before = held(&test).await;
+    let mut command = serve(&["--listen", LOOPBACK]);
+    test.hand_to(&mut command, VARIABLE);
+
+    let (exit, answer) = ended(&mut command);
+    let after = held(&test).await;
+    test.remove().await.unwrap();
+
+    assert!(admitted(SCHEMA, &answer), "{answer}");
+    assert_eq!((exit, &answer["error"]["code"]), (Some(1), &json!("bug")));
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("migration 1 of the history `board_migrations` ran and has since changed"),
+        "{message}"
+    );
+    assert_eq!(after, before);
+}
+
+/// Returns the names of the tables that `test` holds, and the migrations that the history of access, of the board and of the flow each holds, in that order.
+async fn held(test: &TestDatabase) -> (Vec<String>, Vec<Vec<i64>>) {
+    let mut histories = Vec::new();
+    for history in [
+        access_infrastructure::HISTORY,
+        board_infrastructure::HISTORY,
+        flow_infrastructure::HISTORY,
+    ] {
+        histories.push(test.versions(history).await.unwrap());
+    }
+    (test.tables().await.unwrap(), histories)
 }
 
 /// `serve` on a database of the program's tables that holds no organisation starts, serves none, and makes none.
