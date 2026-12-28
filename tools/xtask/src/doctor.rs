@@ -70,7 +70,7 @@ pub(crate) fn lacking(root: &Path) -> Vec<Finding> {
         message: sentence(message),
         fix: sentence(fix),
     };
-    // A file that cannot be read is said by `doctor` itself.
+    // Where `tools.toml` cannot be read, `doctor` has said so before it asks this. `hook start`, which asks it too, says nothing of it, since `verify` and `doctor` say the fault.
     let tools = pins::tools(root).unwrap_or_default();
     let absent = tools.iter().filter_map(|tool| tool.absence(root));
     let mut found: Vec<Finding> = absent

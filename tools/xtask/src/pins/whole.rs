@@ -33,6 +33,7 @@ impl Held {
 
 /// Returns the path of each file of `folder`, at any depth, in the order of their bytes, or why there is no such list: `folder` is itself no folder, as a link to one is not, or something there cannot be read, or is neither a file nor a folder, as a link is, whose bytes stand elsewhere.
 fn files(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    // A file of `target/tools` that cannot be read is said in words of its own, since the caller puts them into another sentence.
     let unread =
         |at: &Path, error: &io::Error| format!("`{}` cannot be read: {error}", at.display());
     // `read_dir` follows a link, and would list files that stand elsewhere; and so does a path that ends in `/`, so the folder is named by its parts alone.

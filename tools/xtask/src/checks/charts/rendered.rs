@@ -33,7 +33,7 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
         }
         for values in &all {
             let copy = format!("{kept}/{}", values.name);
-            // A copy is kept where git lists it, so that one that git ignores is none, as in a clone. It is read before helm runs, which reads the chart's whole folder, and would tell a copy that cannot be read as a fault of the values.
+            // A copy is kept where git lists it, so that one that git ignores is none, as in a clone. It is read before helm runs, which reads each file of the chart that its `.helmignore` does not leave out, and would tell such a copy that cannot be read as a fault of the values.
             let was = if copies.contains(&values.name) {
                 let was = std::fs::read_to_string(root.join(&copy));
                 Some(was.map_err(|error| unreadable(&copy, &error))?)
