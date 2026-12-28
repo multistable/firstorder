@@ -60,12 +60,9 @@
       "properties": {
         "listened": {
           "type": "string",
-          "description": "The address that it listened on, as a host and a port: the one that it was given, or the port that the system chose where it was given `0`."
+          "description": "The address that it listened on, as a host and a port: the one that it was given, or the port that the system chose where it was given `0`. Absent where it ran the engine alone, which listens nowhere."
         }
       },
-      "required": [
-        "listened"
-      ],
       "description": "What `serve` answers once a signal stops it."
     },
     "NextAction": {

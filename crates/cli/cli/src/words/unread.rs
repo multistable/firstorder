@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a form does not take a line, as a value: its sentence and its facts, which a usage refusal says; and the flags that a line gives together or not at all.
+//! Why a form does not take a line, as a value: its sentence and its facts, which a usage refusal says; and the flags that a line gives together or not at all, or never beside one value of another.
 
 use serde_json::{Map, Value};
 
-use super::{Either, Flag, Form, Written};
+use super::{Either, Flag, Form, Given, Written};
 
 /// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password, but in one case: a value that nothing, a lower-case letter or `-` joins to a flag that the form lacks cannot be told from the flag's name, and is said back. A flag of the form is named by its name alone, whatever joins a value to it, and a value outside its choice is said to be so, never written again.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +56,15 @@ pub(crate) enum Unread {
     Both(Either),
     /// The first flag is given, and the second is not, which a line gives together with it or not at all.
     Apart(&'static str, &'static str),
+    /// A flag is given beside a value of another that bars it.
+    Barred {
+        /// The flag that is barred.
+        flag: &'static str,
+        /// The other flag.
+        other: &'static str,
+        /// The other's value, which the form names, and so no value that a line alone gave.
+        value: &'static str,
+    },
 }
 
 impl Flag {
@@ -63,6 +72,14 @@ impl Flag {
     pub(crate) const fn together_with(self, other: &'static str) -> Self {
         Self {
             together: Some(other),
+            ..self
+        }
+    }
+
+    /// Returns this flag as one that no line gives beside the flag `other` with the value `value`.
+    pub(crate) const fn not_with(self, other: &'static str, value: &'static str) -> Self {
+        Self {
+            barred: Some((other, value)),
             ..self
         }
     }
@@ -80,6 +97,24 @@ impl Form {
             (gave(flag.name) && !gave(other)).then_some(Unread::Apart(flag.name, other))
         };
         self.flags.iter().find_map(apart).map_or(Ok(()), Err)
+    }
+
+    /// Holds a line that gave `given` to each flag of this form that a value of another bars.
+    ///
+    /// # Errors
+    ///
+    /// The first flag given beside the value that bars it, with that value and its flag.
+    pub(super) fn held_apart(&self, given: &Given<'_>) -> Result<(), Unread> {
+        let barred = |flag: &Flag| {
+            let (other, value) = flag.barred?;
+            let both = given.value(flag.name).is_some() && given.value(other) == Some(value);
+            both.then_some(Unread::Barred {
+                flag: flag.name,
+                other,
+                value,
+            })
+        };
+        self.flags.iter().find_map(barred).map_or(Ok(()), Err)
     }
 }
 
@@ -148,6 +183,9 @@ impl Unread {
             Self::Apart(one, other) => format!(
                 "This line gives `{command}` `{one}` and no `{other}`, and it takes the two together or neither."
             ),
+            Self::Barred { flag, other, value } => format!(
+                "This line gives `{command}` `{flag}` beside `{other} {value}`, and it takes no `{flag}` then."
+            ),
         }
     }
 
@@ -179,7 +217,12 @@ impl Unread {
             Self::Neither(either) | Self::Both(either) => {
                 vec![("flags", Value::from(vec![either.one, either.other]))]
             }
-            Self::Apart(one, other) => vec![("flags", Value::from(vec![*one, *other]))],
+            Self::Apart(one, other)
+            | Self::Barred {
+                flag: one,
+                other,
+                value: _,
+            } => vec![("flags", Value::from(vec![*one, *other]))],
         };
         facts
             .into_iter()

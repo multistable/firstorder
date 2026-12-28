@@ -189,11 +189,11 @@ fn plain<R: Sample + Serialize>(path: &'static str) -> (&'static str, Vec<Value>
     (path, envelopes(R::samples(), vec![usage()]))
 }
 
-/// Returns what `serve` answers once it has stopped listening.
-fn served() -> Served {
-    Served {
-        listened: "127.0.0.1:7171".to_owned(),
-    }
+/// Returns what `serve` answers once it has stopped: where it listened, and nothing where it ran the engine alone.
+fn served() -> Vec<Served> {
+    [Some("127.0.0.1:7171".to_owned()), None]
+        .map(|listened| Served { listened })
+        .to_vec()
 }
 
 /// Returns each sample of what a pool's four calls take and answer.
@@ -245,10 +245,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(Checked::samples(), bad_policy),
         ),
         ("contracts/receipt.json", json_of(Receipt::samples())),
-        (
-            "contracts/serve.json",
-            envelopes(vec![served()], vec![usage()]),
-        ),
+        ("contracts/serve.json", envelopes(served(), vec![usage()])),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
         plain::<CardView>("contracts/card-view.json"),

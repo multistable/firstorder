@@ -250,6 +250,7 @@ fn a_roles_name_is_its_written_word_and_reads_back() {
 /// Expected behavior:
 /// - `serve`'s is written `{"said":"listening","address":"127.0.0.1:54321"}`, and `up`'s with the organisation `local` and the person `ada@localhost` after them, and the contract admits both;
 /// - the definition named for the case asks for the address alone, so that `serve`'s line is whole, and refuses an organisation with no person and a person with no organisation;
+/// - an engine's that runs alone is written `{"said":"beating"}`, and the contract admits it;
 /// - the contract admits the line of a case that it does not know, and refuses the line that says nothing under `said`.
 #[test]
 fn a_line_that_serve_says_is_sorted_by_what_it_says() {
@@ -285,6 +286,9 @@ fn a_line_that_serve_says_is_sorted_by_what_it_says() {
             "{line}"
         );
     }
+    let beating = serde_json::to_value(Saying::Beating).unwrap();
+    assert_eq!(beating, json!({"said": "beating"}));
+    assert!(admits(&root, &beating));
     assert!(admits(&root, &json!({"said": "standing_by"})));
     assert!(!admits(&root, &json!({"address": "127.0.0.1:54321"})));
 }
