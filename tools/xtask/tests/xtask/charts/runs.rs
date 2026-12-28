@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How the member's checks run: with none of the settings of a person's own cluster, with one namespace for the release in every render, and with `--write` taken by the one check that writes.
 
-use super::{CHART, charted, found};
+use super::{CHART, TAKEN, bare, charted, found};
+use crate::tree::unread;
 
 /// What a person's own settings of a cluster say: a context whose namespace is not the one that the checks give a release.
 const KUBECONFIG: &str = "apiVersion: v1\nkind: Config\ncurrent-context: elsewhere\ncontexts:\n  - name: elsewhere\n    context:\n      cluster: elsewhere\n      namespace: elsewhere\nclusters:\n  - name: elsewhere\n    cluster:\n      server: https://127.0.0.1:1\nusers: []\n";
@@ -91,6 +92,27 @@ fn runner() -> String {
         &format!("{names}{outside}"),
     );
     format!("{deployment}{own}{made}{every}")
+}
+
+/// A chart whose folder cannot be opened is a failure of each check, and is never taken for a folder that holds no chart.
+///
+/// Scenario: each check of the charts runs over one chart while nobody may open the chart's folder.
+///
+/// Expected behavior:
+/// - each exits 2, with no finding, and says in one line that the chart's own file cannot be read.
+#[test]
+fn a_chart_that_cannot_be_opened_is_never_passed_over() {
+    let tree = bare("charts-closed");
+    tree.takes(TAKEN, CHART);
+    let checks = ["lint", "values", "rendered", "manifests"];
+
+    let said = checks.map(|check| {
+        let line = format!("charts {check}");
+        tree.closed(CHART, || tree.xtask(&line)).whole()
+    });
+
+    let own = format!("{CHART}/Chart.yaml");
+    assert_eq!(said, checks.map(|_| unread(&own)));
 }
 
 /// `--write` is refused to each check of the charts but `rendered`, which alone writes, and nothing is written.

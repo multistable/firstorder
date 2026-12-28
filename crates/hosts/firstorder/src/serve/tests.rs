@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`. A start on a log kept without digests is in `undigested`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`. A start on a log kept without digests is in `undigested`. How the program ends with its engine's loop is in `looped`.
 
 mod forge;
+mod looped;
 mod mounted;
 /// What a router mounts, which these tests and the built program's both read: one file, which both reach.
 #[path = "../../tests/shared/mounts.rs"]
@@ -78,12 +79,8 @@ fn connected(listen: SocketAddr) -> TcpStream {
 /// Returns the address that `saying`, a line of `serve`'s, says the server listens on, and fails the test where it names an organisation or a person, which `up`'s alone does.
 fn heard(saying: &Saying) -> SocketAddr {
     match saying {
-        Saying::Listening {
-            address,
-            organisation,
-            person,
-        } => {
-            assert_eq!((organisation, person), (&None, &None), "{saying:?}");
+        Saying::Listening { address, whom } => {
+            assert_eq!(whom, &None, "{saying:?}");
             address.parse().unwrap()
         }
         Saying::StandingBy => {

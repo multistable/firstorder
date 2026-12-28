@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The refusal `bad_policy`, which says every problem of a policy at once, each in its file.
 //!
-//! The reading of the files says a problem for each file that is missing or is none of the policy's, and for each that holds no TOML of its file's shape. A context's check of its part says a problem for each value that it refuses, by the value's JSON pointer, since it reads the file's type and never its text.
+//! The reading of the files says a problem for each file that is missing or is none of the policy's, and for each that holds no TOML of its file's shape; and one, by its JSON pointer, for the first person whose address `people.toml` lists again. A context's check of its part says a problem for each value that it refuses, by the value's JSON pointer, since it reads the file's type and never its text.
 
 use crate::{Code, Problem, Problems, Refusal};
 

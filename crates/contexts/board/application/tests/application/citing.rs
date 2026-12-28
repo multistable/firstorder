@@ -2,14 +2,14 @@
 //! Cited words, judged by who wrote them: the sort of actor that their door says, for each door.
 
 use board_domain::Author;
-use firstorder_board_application::{Read, commit, read_card};
+use firstorder_board_application::{Read, read_card};
 use serde_json::Value;
 use wire::access::{Caller, Kind, Role as PersonRole, Turn};
 use wire::board::{ActorId, Command, Move, Role, Via};
 use wire::{Code, Open};
 
 use crate::commit::code;
-use crate::given::{card, comment, comment_id, judging, kept, key, person, sent, untaken};
+use crate::given::{card, comment, comment_id, commit, judging, kept, key, person, sent, untaken};
 
 /// A turn drops a card on its reporter's words written through the page, and not on words that the reporter's laptop wrote, since the door that words came through says who wrote them.
 ///

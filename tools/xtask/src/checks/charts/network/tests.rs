@@ -116,12 +116,16 @@ fn alone(at: &str, workload: &str) -> (u32, String) {
     (line(at), said)
 }
 
+/// Returns what a finding says of `policy`, which is no workload's own.
+fn unowned(policy: &str) -> String {
+    format!(
+        "The network policy `{policy}` holds in its pod selector the labels of no pod template of a Deployment or a Job in its namespace, exactly."
+    )
+}
+
 /// Returns the finding, at the line of `at`, that `policy` is no workload's own.
 fn nobodys(at: &str, policy: &str) -> (u32, String) {
-    let said = format!(
-        "The network policy `{policy}` holds in its pod selector the labels of no pod template of a Deployment or a Job in its namespace, exactly."
-    );
-    (line(at), said)
+    (line(at), unowned(policy))
 }
 
 /// A rendered copy that holds the rule has no finding, and one that does not read as YAML has one, at its first line; and each manifest is read with the line at which it begins.

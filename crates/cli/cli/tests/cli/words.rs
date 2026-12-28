@@ -51,28 +51,28 @@ fn a_wrong_commands_words_give_the_closest_built_commands() {
 
 /// A flag that a built command does not take is refused with the closest of its flags as data, before the command runs.
 ///
-/// Scenario: `card create --titel Mend`, whose flag is misspelt, is answered by a program whose server keeps each call that it is given.
+/// Scenario: `card edit ABC-1 --titel Mend`, whose flag is misspelt, is answered by a program whose server keeps each call that it is given.
 ///
 /// Expected behavior:
-/// - it is refused `usage`, exit 2, for `card create`, saying that it takes no flag `--titel`, with the flag and `--title`, the closest, in its details;
-/// - its fix names each flag that `card create` takes; `describe` alone is offered to run next, and the server is never called.
+/// - it is refused `usage`, exit 2, for `card edit`, saying that it takes no flag `--titel`, with the flag and `--title`, the closest, in its details;
+/// - its fix names each flag that `card edit` takes; `describe` alone is offered to run next, and the server is never called.
 #[test]
 fn a_flag_that_a_command_does_not_take_gives_its_closest_flags() {
     let server = Answering::new(Vec::new());
 
-    let (exit, said) = answered("card create --titel Mend", &server);
+    let (exit, said) = answered("card edit ABC-1 --titel Mend", &server);
 
     let refused = json!({
         "ok": false,
-        "command": "firstorder card create",
+        "command": "firstorder card edit",
         "error": {
             "code": "usage",
             "class": "usage",
-            "message": "`card create` takes no flag `--titel`.",
+            "message": "`card edit` takes no flag `--titel`.",
             "retryable": false,
             "details": {"flag": "--titel", "closest": ["--title"]},
         },
-        "fix": "Give `card create` no flag but `--title`, `--body`, `--board` or `--key`.",
+        "fix": "Give `card edit` no flag but `--title`, `--body`, `--type`, `--priority`, `--expect` or `--key`.",
         "next_actions": describe(),
     });
     assert_eq!((exit, said), (2, refused));
@@ -81,11 +81,11 @@ fn a_flag_that_a_command_does_not_take_gives_its_closest_flags() {
 
 /// A value given in one word with its flag, as a caller that quotes the two together gives it, is never said back, since it may be a card's words or a database's address: the flag is named by its name alone.
 ///
-/// Scenario: `card create` is given in one word `--title` and a title, parted by a space, and then by a line's end; in one word `--titel`, which it does not take, and a title; and `doctor --replay` in one word `--database` and an address, by a space and by a tab. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
+/// Scenario: `card edit` is given in one word `--title` and a title, parted by a space, and then by a line's end; in one word `--titel`, which it does not take, and a title; and `doctor --replay` in one word `--database` and an address, by a space and by a tab. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, with the flag alone under `flag` in its details;
-/// - a flag of the command's own is said to have its value in one word with it, and `--titel` to be no flag of `card create`;
+/// - a flag of the command's own is said to have its value in one word with it, and `--titel` to be no flag of `card edit`;
 /// - no part of what is printed holds `keeper_s3cret`, and the server is never called.
 #[test]
 fn a_value_in_one_word_with_its_flag_is_never_said_back() {
@@ -99,24 +99,24 @@ fn a_value_in_one_word_with_its_flag_is_never_said_back() {
             "This line gives `{flag}` its value in one word with it, and `{command}` takes it as the next word."
         )
     };
-    let title = joined("--title", "card create");
+    let title = joined("--title", "card edit");
     let database = joined("--database", "doctor --replay");
-    let untaken = "`card create` takes no flag `--titel`.".to_owned();
+    let untaken = "`card edit` takes no flag `--titel`.".to_owned();
     let lines = [
         (
-            "card create",
+            "card edit ABC-1",
             "--title keeper_s3cret words",
             "--title",
             &title,
         ),
         (
-            "card create",
+            "card edit ABC-1",
             "--title\nkeeper_s3cret words",
             "--title",
             &title,
         ),
         (
-            "card create",
+            "card edit ABC-1",
             "--titel keeper_s3cret words",
             "--titel",
             &untaken,
@@ -301,10 +301,10 @@ fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
 
 /// A line that leaves out what its command's form requires, gives both or neither of an either, or a word not written as the form holds it, is refused with what is wrong as data, before the command runs; and the program does not take it.
 ///
-/// Scenario: `serve` with no `--policy`, `card create` with no `--title`, `card link` with no `--kind`, and with neither and with both of `--card` and `--address`, and `dev read` with a word that is no pull, are each answered by a program whose server keeps each call that it is given.
+/// Scenario: `serve` with no `--policy`, `card create` with no title, `card link` with no `--kind`, and with neither and with both of `--card` and `--address`, and `dev read` with a word that is no pull, are each answered by a program whose server keeps each call that it is given.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, for its command, with the facts under `details`: `--policy`, `--title` and `--kind` under `flag`; the two of an either under `flags`; `pull` and `owner/name#number` under `argument` and `written`;
+/// - each is refused `usage`, exit 2, for its command, with the facts under `details`: `--policy` and `--kind` under `flag`; how many words by place `card create` was given, none, under `places`; the two of an either under `flags`; `pull` and `owner/name#number` under `argument` and `written`;
 /// - each fix names its command and what to give; `describe` alone is offered to run next; no line is taken, and the server is never called.
 #[test]
 fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
@@ -320,8 +320,8 @@ fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
         (
             "card create --body Why",
             "firstorder card create",
-            json!({"flag": "--title"}),
-            "Give `card create` `--title` and its value.",
+            json!({"places": 0}),
+            "Give `card create` and one title, between quotes where it holds a space.",
         ),
         (
             "card link ABC-1 --card XYZ-2",

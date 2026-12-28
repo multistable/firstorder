@@ -114,7 +114,7 @@ pub(crate) fn run(
     let rules = match registry::rules() {
         Ok(rules) => rules,
         Err(error) => {
-            let why = format!("`tools/xtask/rules.toml` cannot be read: {error}");
+            let why = format!("`tools/xtask/rules.toml` is not of its form: {error}");
             let failure = Failure::new("xtask", &why, "correct the file");
             return writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED);
         }

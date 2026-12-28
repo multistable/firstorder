@@ -26,6 +26,7 @@ use serde::Deserialize;
 
 use crate::checks::tree;
 use crate::finding::{Failure, Finding};
+use crate::tool::unreadable;
 
 pub(crate) use hubs::write;
 
@@ -127,23 +128,15 @@ struct Tree {
 impl Tree {
     /// Reads the tree at `root`.
     fn read(root: &Path) -> Result<Self, Failure> {
-        let unread = |what: &str, why: String| {
-            Failure::new(
-                "xtask",
-                &format!("`{what}` cannot be read: {why}"),
-                "correct the file",
-            )
-        };
         let text = std::fs::read_to_string(root.join(SETTINGS))
-            .map_err(|error| unread(SETTINGS, error.to_string()))?;
-        let settings =
-            toml::from_str(&text).map_err(|error| unread(SETTINGS, error.to_string()))?;
+            .map_err(|error| unreadable(SETTINGS, &error))?;
+        let settings = toml::from_str(&text).map_err(|error| malformed(SETTINGS, &error))?;
         let files = tree::files(root, &[])?.files;
         let mut guides = Vec::new();
         for path in &files {
             let Some(kind) = kind(path) else { continue };
             let text = std::fs::read_to_string(root.join(path))
-                .map_err(|error| unread(path, error.to_string()))?;
+                .map_err(|error| unreadable(path, &error))?;
             guides.push(Guide {
                 path: path.clone(),
                 text,
@@ -217,6 +210,12 @@ fn hub_of(folder: &str) -> String {
     } else {
         format!("{folder}/{HUB}")
     }
+}
+
+/// Returns the failure of the file `path`, which was read, and is not of the form that the guides' checks read, as the parser's `error` says.
+fn malformed(path: &str, error: &toml::de::Error) -> Failure {
+    let what = format!("`{path}` is not of its form: {error}");
+    Failure::new("xtask", &what, "correct the file")
 }
 
 /// Returns a finding of `rule` at `path`'s `line`.

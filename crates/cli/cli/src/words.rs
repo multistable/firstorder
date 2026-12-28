@@ -42,8 +42,6 @@ pub(crate) enum Values {
     Withheld,
     /// Any text, which the command's leaf reads as a value of its own, as an id or a revision, and refuses where it does not read; whether it does, this says, by the leaf's own reader. One that does not is no such value, and may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
     Read(fn(&str) -> bool),
-    /// A path, any text that names a file or a folder, which the command's leaf reads. One that opens with `--` is given as `./--…`, since the reader takes it for a flag.
-    Path,
     /// One value of a declared choice.
     OneOf(Choice),
     /// A word written as it says, which the form holds it to and refuses any other. One that is not written so may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
@@ -55,7 +53,7 @@ impl Values {
     pub(crate) const fn withheld(self) -> bool {
         match self {
             Self::Withheld => true,
-            Self::Any | Self::Read(_) | Self::Path | Self::OneOf(_) | Self::Written(_) => false,
+            Self::Any | Self::Read(_) | Self::OneOf(_) | Self::Written(_) => false,
         }
     }
 
@@ -65,12 +63,12 @@ impl Values {
             Self::Withheld => false,
             Self::Read(reads) => reads(word),
             Self::Written(written) => (written.reads)(word),
-            Self::Any | Self::Path | Self::OneOf(_) => true,
+            Self::Any | Self::OneOf(_) => true,
         }
     }
 }
 
-/// One word by place: what it names, as a refusal says it, the name that it is printed under, and what it may be.
+/// One word by place: what it names, as a refusal says it, the name that it is printed under, what it may be, and how one that opens with `--` is given.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Place {
     /// What it names, as a refusal says it: `folder`, `role`.
@@ -79,6 +77,8 @@ pub(crate) struct Place {
     pub(crate) name: &'static str,
     /// What it may be.
     pub(crate) values: Values,
+    /// How one that opens with `--` is given, since the reader takes it for a flag, as a fix says it; none where no such word is one that the command takes.
+    pub(crate) dashed: Option<&'static str>,
 }
 
 impl Place {
@@ -88,33 +88,31 @@ impl Place {
             what,
             name: what,
             values: Values::Any,
+            dashed: None,
         }
     }
 
-    /// Returns the word by place that names `what`, a path.
+    /// Returns the word by place that names `what`, a path: any text that names a file or a folder.
     pub(crate) const fn path(what: &'static str) -> Self {
         Self {
-            what,
-            name: what,
-            values: Values::Path,
+            dashed: Some("give a path that opens with `--` as `./--…`"),
+            ..Self::any(what)
         }
     }
 
     /// Returns the word by place that names `what`, one value of `choice`.
     pub(crate) const fn one_of(what: &'static str, choice: Choice) -> Self {
         Self {
-            what,
-            name: what,
             values: Values::OneOf(choice),
+            ..Self::any(what)
         }
     }
 
     /// Returns the word by place that names `what`, written as `written` says.
     pub(crate) const fn written(what: &'static str, written: Written) -> Self {
         Self {
-            what,
-            name: what,
             values: Values::Written(written),
+            ..Self::any(what)
         }
     }
 }
@@ -131,19 +129,11 @@ pub(crate) enum Places {
 }
 
 impl Places {
-    /// Whether a word by place is a path, which a refusal then says how to give where it opens with `--`.
-    pub(crate) fn take_a_path(&self) -> bool {
-        let path = |place: &Place| match place.values {
-            Values::Path => true,
-            Values::Any
-            | Values::Withheld
-            | Values::Read(_)
-            | Values::OneOf(_)
-            | Values::Written(_) => false,
-        };
+    /// Returns how a word by place that opens with `--` is given, as the first place that says it does; none where none does.
+    pub(crate) fn dashed(&self) -> Option<&'static str> {
         match self {
-            Self::These(places) => places.iter().any(path),
-            Self::OneOrMore(place) | Self::Command(place, _) => path(place),
+            Self::These(places) => places.iter().find_map(|place| place.dashed),
+            Self::OneOrMore(place) | Self::Command(place, _) => place.dashed,
         }
     }
 }
@@ -322,7 +312,7 @@ pub(crate) enum Chosen<'a> {
 
 /// Returns what `words`, those after a command's own, give as `form` reads them; or, where it does not take them, why not.
 ///
-/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form in one word with a value among them, and the rest are words by place: a path that opens with `--` is given as `./--…`. A form that takes a command's words takes no flag, and each word is by place. `--help` is passed over: a command's line that gives it is told before it is read, as [`asks_help`] says, and a listing's answers the listing where this refuses it.
+/// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form in one word with a value among them, and the rest are words by place: one that opens with `--` is given as its [`Place::dashed`] says. A form that takes a command's words takes no flag, and each word is by place. `--help` is passed over: a command's line that gives it is told before it is read, as [`asks_help`] says, and a listing's answers the listing where this refuses it.
 ///
 /// Each flag is judged with its value as it is met; then, once the line is read, the words by place, their number and then each; and last the flags that the line must give. So a line whose flag has a value that the form does not take, and whose words by place it does not take either, is refused for the flag.
 ///
@@ -455,7 +445,7 @@ fn untaken(form: &Form, word: &str) -> Unread {
 /// A value outside its choice, with each value of the choice; or one not written as it must be, with how it is.
 fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
     match values {
-        Values::Any | Values::Withheld | Values::Read(_) | Values::Path => Ok(()),
+        Values::Any | Values::Withheld | Values::Read(_) => Ok(()),
         Values::OneOf(choice) => {
             let valid = (choice.valid)();
             if valid.iter().any(|value| value == word) {

@@ -215,10 +215,10 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
     }
 }
 
-/// Returns what to do about an answer at `server`'s address that is not the server's: name the address that `serve` answers.
+/// Returns what to do about an answer at `server`'s address that is not the server's: name the server's address.
 fn serving(server: &Server) -> String {
     format!(
-        "Give {} the address that `serve` answers once it serves.",
+        "Give {} the server's address, which `up` says once it serves.",
         whence(server)
     )
 }

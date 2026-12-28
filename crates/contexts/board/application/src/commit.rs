@@ -6,11 +6,11 @@ use std::num::NonZeroU32;
 use board_domain::Card;
 use board_ports::{Failure, Read, Store};
 use wire::access::Caller;
-use wire::board::{BoardId, CardId, Command, CommandKey, Committed, Receipt};
+use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, Committed, Receipt};
 use wire::log::Entry;
 use wire::{Code, Open, Refusal};
 
-use crate::act::{Act, body};
+use crate::act::{Acting, body};
 use crate::failed::{at_finish, before_finish};
 use crate::in_force::still_in_force;
 use crate::judging::Judging;
@@ -36,11 +36,31 @@ impl From<Failure> for Stop {
     }
 }
 
-/// Commits `command`, which `caller` sent to `card` under `key`, the caller's own, and answers what it committed: the card, its revision after the command, and the `seq` of each line that it wrote.
+/// Who sends a command.
+#[derive(Clone, Copy, Debug)]
+pub struct Sender<'a> {
+    /// The caller, whose key the command's is, and by whom its lines are.
+    pub caller: &'a Caller,
+}
+
+/// A command as its caller sent it.
+#[derive(Clone, Copy, Debug)]
+pub struct Sent<'a> {
+    /// The card that it is sent to: for a create, the card that it creates.
+    pub card: CardId,
+    /// The command.
+    pub command: &'a Command,
+    /// Its key, the caller's own.
+    pub key: &'a CommandKey,
+    /// The card's revision that its caller expects, where they expect one.
+    pub expect: Option<NonZeroU32>,
+}
+
+/// Commits what `sender` sent, and answers what it committed: the card, its revision after the command, and the `seq` of each line that it wrote. It is the one way in for a command that a caller sends.
 ///
-/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else, where `judging` is not of the policy that the unit reads as the last kept, since another was kept after it was read, it writes nothing and refuses the command `busy`. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses the command `stale` where `expect` is given and the card is at another revision; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again and for a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it.
+/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else, where `judging` is not of the policy that the unit reads as the last kept, since another was kept after it was read, it writes nothing and refuses the command `busy`. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses the command `stale` where its caller expects a revision and the card is at another; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again and for a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it.
 ///
-/// `judging` is the policy that judges it. A create is sent to the card that it creates.
+/// `judging` is the policy that judges it.
 ///
 /// # Errors
 ///
@@ -48,30 +68,19 @@ impl From<Failure> for Stop {
 pub async fn commit<S: Store>(
     store: &S,
     judging: &Judging,
-    card: CardId,
-    command: &Command,
-    caller: &Caller,
-    key: &CommandKey,
-    expect: Option<NonZeroU32>,
+    sender: &Sender<'_>,
+    sent: &Sent<'_>,
 ) -> Result<Committed, Box<Refusal>> {
-    if let Command::Create(create) = command
-        && create.id != card
+    if let Command::Create(create) = sent.command
+        && create.id != sent.card
     {
         return Err(Box::new(Refusal::new(
             Code::BadRef,
             "A create is sent to the card that it creates, and this one is sent to another.",
         )));
     }
-    let sent = Sent {
-        judging,
-        card,
-        command,
-        caller,
-        key,
-        expect,
-    };
-    let answered = match attempt(store, &sent).await {
-        Err(Stop::Raced) => attempt(store, &sent).await,
+    let answered = match attempt(store, judging, sender, sent).await {
+        Err(Stop::Raced) => attempt(store, judging, sender, sent).await,
         first @ (Ok(_) | Err(Stop::Answer(_))) => first,
     };
     answered.map_err(|stop| match stop {
@@ -80,38 +89,17 @@ pub async fn commit<S: Store>(
     })
 }
 
-/// A command as its caller sent it, with what it is judged by.
-struct Sent<'a> {
-    /// The policy that judges it.
-    judging: &'a Judging,
-    /// The card that it is sent to.
-    card: CardId,
-    /// The command.
-    command: &'a Command,
-    /// Who sent it.
-    caller: &'a Caller,
-    /// Its key.
-    key: &'a CommandKey,
-    /// The card's revision that its caller expects.
-    expect: Option<NonZeroU32>,
-}
-
-impl<'a> Sent<'a> {
-    /// Returns what the command acts, on `card` as its lock read it.
-    const fn act(&self, card: Option<&'a Card>) -> Act<'a> {
-        Act::Sent {
-            card,
-            command: self.command,
-            caller: self.caller,
-        }
-    }
-}
-
 /// Runs `sent` in one unit of `store`, as [`commit`] says, once. What it locks before its cards is read before the unit begins, so that the unit never asks the store for a second connection while it holds its first.
-async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop> {
-    let first = first(store, sent).await?;
+async fn attempt<S: Store>(
+    store: &S,
+    judging: &Judging,
+    sender: &Sender<'_>,
+    sent: &Sent<'_>,
+) -> Result<Committed, Stop> {
+    let first = first(store, judging, sent).await?;
+    let actor = *sender.caller.actor();
     let unit = store.begin().await?;
-    let (unit, earlier) = store.receipt(unit, *sent.caller.actor(), sent.key).await?;
+    let (unit, earlier) = store.receipt(unit, actor, sent.key).await?;
     if let Some(kept) = earlier {
         // The unit wrote nothing, and is dropped.
         return if kept.card == sent.card && kept.command == Open::Known(sent.command.clone()) {
@@ -123,7 +111,7 @@ async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop
             ))))
         };
     }
-    let (unit, in_force) = still_in_force(store, unit, sent.judging).await?;
+    let (unit, in_force) = still_in_force(store, unit, judging).await?;
     if !in_force {
         // The unit wrote nothing, and is dropped.
         return Err(Stop::Answer(Box::new(Refusal::new(
@@ -140,7 +128,7 @@ async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop
         First::Refused(refusal) => {
             // The receipt keeps the unit's time, which is read before it.
             let (unit, _) = store.now(unit).await?;
-            return kept(store, unit, sent, None, Err(refusal)).await;
+            return kept(store, unit, actor, sent, None, Err(refusal)).await;
         }
     };
     let mut read = None;
@@ -160,17 +148,23 @@ async fn attempt<S: Store>(store: &S, sent: &Sent<'_>) -> Result<Committed, Stop
         return Err(Stop::Raced);
     }
     let (unit, _) = store.now(unit).await?;
+    let acting = Acting::Sent {
+        card: card.as_deref(),
+        command: sent.command,
+        caller: sender.caller,
+    };
     let (unit, answer) = match refused_first(sent, card.as_deref(), taken) {
         Some(refusal) => (unit, Err(refusal)),
-        None => body(store, unit, sent.judging, sent.act(card.as_deref()), number).await?,
+        None => body(store, unit, judging, acting, number).await?,
     };
-    kept(store, unit, sent, card.as_deref(), answer).await
+    kept(store, unit, actor, sent, card.as_deref(), answer).await
 }
 
-/// Keeps `answer`, what `sent` was decided on `read`, as its key's receipt, last in `unit`, which has read its time; finishes the unit; and answers it. A refusal that is worth trying again is not kept, nor a bug, which is the program's and never the command's: the unit is dropped, and the command sent again under its key is judged anew.
+/// Keeps `answer`, what `sent` was decided on `read`, as the receipt of its key, which is `actor`'s, last in `unit`, which has read its time; finishes the unit; and answers it. A refusal that is worth trying again is not kept, nor a bug, which is the program's and never the command's: the unit is dropped, and the command sent again under its key is judged anew.
 async fn kept<S: Store>(
     store: &S,
     unit: S::Unit,
+    actor: ActorId,
     sent: &Sent<'_>,
     read: Option<&Card>,
     answer: Result<Vec<Entry>, Box<Refusal>>,
@@ -184,14 +178,7 @@ async fn kept<S: Store>(
         },
     };
     let unit = store
-        .keep_receipt(
-            unit,
-            *sent.caller.actor(),
-            sent.key,
-            sent.card,
-            sent.command,
-            &receipt,
-        )
+        .keep_receipt(unit, actor, sent.key, sent.card, sent.command, &receipt)
         .await?;
     store
         .finish(unit)
@@ -215,10 +202,10 @@ enum First {
 /// # Errors
 ///
 /// `bug` where the card that a split splits holds a line that a newer program wrote; the store's failure where it read the card.
-async fn first<S: Store>(store: &S, sent: &Sent<'_>) -> Result<First, Stop> {
+async fn first<S: Store>(store: &S, judging: &Judging, sent: &Sent<'_>) -> Result<First, Stop> {
     match named::makes(sent.command) {
         Makes::Nothing => Ok(First::Cards),
-        Makes::Card(create) => Ok(match named::board(create, sent.judging) {
+        Makes::Card(create) => Ok(match named::board(create, judging) {
             Ok(board) => First::Board(board.id.clone()),
             Err(refusal) => First::Refused(refusal),
         }),

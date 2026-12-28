@@ -4,10 +4,12 @@
 //! Each test runs twice: as the test runner starts it, the parent, and as the parent starts it again, the child, which commits the test's command until the parent kills it, as the store's `testing` says.
 
 use board_infrastructure::testing::{Lock, Run, run};
-use firstorder_board_application::{commit, replay};
+use firstorder_board_application::replay;
 use wire::board::{CardId, Command};
 
-use crate::given::{board, caller, card, comment, create, head, judging, kept, key, person, sent};
+use crate::given::{
+    board, caller, card, comment, commit, create, head, judging, kept, key, person, sent,
+};
 
 /// The key under which the killed command is sent, by the child and then by the parent.
 const KEY: &str = "killed";

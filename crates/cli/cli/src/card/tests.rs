@@ -108,7 +108,7 @@ fn whole(command: &Command) -> Vec<String> {
     let mut made = u128::MAX;
     let mut value = |values: Values| match values {
         Values::OneOf(choice) => (choice.valid)().remove(0),
-        Values::Any | Values::Withheld | Values::Read(_) | Values::Path | Values::Written(_) => {
+        Values::Any | Values::Withheld | Values::Read(_) | Values::Written(_) => {
             made -= 1;
             CommentId::numbered(made).to_string()
         }
@@ -286,11 +286,7 @@ fn told_openly(form: &Form) -> Vec<&'static str> {
         .chain(flags)
         .filter(|(name, values)| match values {
             Values::Any => !NO_WORDS.contains(name),
-            Values::OneOf(_)
-            | Values::Path
-            | Values::Read(_)
-            | Values::Withheld
-            | Values::Written(_) => false,
+            Values::OneOf(_) | Values::Read(_) | Values::Withheld | Values::Written(_) => false,
         })
         .map(|(name, _)| name)
         .collect()

@@ -113,7 +113,7 @@ fn describe_says_what_the_program_is() {
 ///
 /// Expected behavior:
 /// - each exits 0 with one line, which the committed schema of a listing admits;
-/// - the first lists `describe`, `search`, the group `policy`, `serve`, `up` and the group `card`, each of level 0, and only then the group `dev`, of level 3;
+/// - the first lists `describe`, `search`, `up` and the group `card`, each of level 0, and only then what those who run the program meet, each of level 3, `serve` and the group `policy` among them;
 /// - the group's lists `card create`, with its sentence.
 #[test]
 fn the_program_with_no_word_lists_its_groups() {
@@ -124,21 +124,23 @@ fn the_program_with_no_word_lists_its_groups() {
     assert!(admitted(LISTING, &answer));
     assert_eq!(answer["command"], json!("firstorder"));
     let entries = answer["result"]["listed"].as_array().unwrap();
-    let first: Vec<(&Value, &Value)> = entries
+    let listed: Vec<(&Value, &Value)> = entries
         .iter()
-        .take(7)
         .map(|entry| (&entry["words"], &entry["level"]))
         .collect();
     assert_eq!(
-        first,
+        listed,
         [
             (&json!("describe"), &json!(0)),
             (&json!("search"), &json!(0)),
-            (&json!("policy"), &json!(0)),
-            (&json!("serve"), &json!(0)),
             (&json!("up"), &json!(0)),
             (&json!("card"), &json!(0)),
             (&json!("dev"), &json!(3)),
+            (&json!("doctor --replay"), &json!(3)),
+            (&json!("migrate"), &json!(3)),
+            (&json!("org"), &json!(3)),
+            (&json!("policy"), &json!(3)),
+            (&json!("serve"), &json!(3)),
         ]
     );
     let card = line(&run(&["card"])).unwrap();

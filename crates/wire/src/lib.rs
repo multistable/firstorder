@@ -99,7 +99,7 @@ mod serve {
     mod up;
 
     pub use credentials::{Credentials, CredentialsFile, organisation_of};
-    pub use saying::Saying;
+    pub use saying::{Saying, Whom};
     pub use served::Served;
     pub use up::Up;
 }
@@ -127,7 +127,7 @@ pub use open::{Grows, Open};
 pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
-pub use serve::{Credentials, CredentialsFile, Saying, Served, Up, organisation_of};
+pub use serve::{Credentials, CredentialsFile, Saying, Served, Up, Whom, organisation_of};
 pub use time::Time;
 pub use tree::{
     CommandEither, CommandFlag, CommandPlace, CommandWhole, Effect, Level, Listed, Listing,

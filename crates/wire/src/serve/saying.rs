@@ -8,20 +8,27 @@ use crate::Sample;
 use crate::access::OrganisationId;
 use crate::policy::Email;
 
+/// Whom `up` serves: an organisation, and the admin of it who ran `up`. A line holds the two as fields of its own, present together or absent together.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Whom {
+    /// The organisation that `up` made, or found there with this person as its admin. Absent from `serve`'s line, which names none.
+    pub organisation: OrganisationId,
+    /// That organisation's admin whom `up` serves: the user who ran it, by their address. Absent where the organisation is.
+    pub person: Email,
+}
+
 /// A line that a command that serves, `serve` or `up`, says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "said", rename_all = "snake_case")]
 pub enum Saying {
     /// It listens at `address` and serves there, from this line until it answers.
+    #[schemars(extend("dependentRequired" = {"organisation": ["person"], "person": ["organisation"]}))]
     Listening {
         /// The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`; and, of `up`, which is given none, the port that the credentials file holds for its database, or one that the system chose where the file holds none or that one cannot be had.
         address: String,
-        /// The organisation that `up` made, or found there with this person as its admin. Absent from `serve`'s line, which names none.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        organisation: Option<OrganisationId>,
-        /// That organisation's admin whom `up` serves: the user who ran it, by their address. Absent where the organisation is.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        person: Option<Email>,
+        /// Whom it serves, which `up` alone says.
+        #[serde(flatten)]
+        whom: Option<Whom>,
     },
     /// Another program's engine holds the lease, so this one's engine stands by: the program serves, and its engine takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after `listening`. Taking the lease is not said: silence after this line does not mean that the engine still stands by.
     StandingBy,
@@ -33,13 +40,14 @@ impl Sample for Saying {
         vec![
             Self::Listening {
                 address: "127.0.0.1:54321".to_owned(),
-                organisation: None,
-                person: None,
+                whom: None,
             },
             Self::Listening {
                 address: "127.0.0.1:54321".to_owned(),
-                organisation: Some(OrganisationId::named("local")),
-                person: Some(Email::named("ada@localhost")),
+                whom: Some(Whom {
+                    organisation: OrganisationId::named("local"),
+                    person: Email::named("ada@localhost"),
+                }),
             },
             Self::StandingBy,
         ]

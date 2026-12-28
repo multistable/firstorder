@@ -9,8 +9,10 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::checks::change::Change;
+use crate::checks::tree::there;
 use crate::finding::{Failure, Finding};
 use crate::registry;
+use crate::tool::unreadable;
 
 use compare::{Sides, compare};
 use references::{Folder, Place, unread};
@@ -58,7 +60,12 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         .chain(change.held(SCHEMAS)?)
     {
         let file = path.strip_prefix(SCHEMAS).unwrap_or(&path).to_owned();
-        if let Some(schema) = read(std::fs::read_to_string(root.join(&path)).ok()) {
+        let at = root.join(&path);
+        if !there(&at, &path)?.is_some_and(|there| there.is_file()) {
+            continue;
+        }
+        let text = std::fs::read(at).map_err(|error| unreadable(&path, &error))?;
+        if let Ok(schema) = serde_json::from_slice(&text) {
             is.insert(file, schema);
         }
     }
