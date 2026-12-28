@@ -167,6 +167,11 @@ impl Tree {
         fs::write(path, text).unwrap();
     }
 
+    /// Writes over a file with one byte that is no UTF-8 text.
+    pub(crate) fn garble(&self, name: &str) {
+        fs::write(self.0.join(name), [0xff]).unwrap();
+    }
+
     /// Copies the file or the folder `from` of this repository there, at `to`, each by its path from its own root. Each file is written as [`Self::write`] writes it.
     pub(crate) fn takes(&self, from: &str, to: &str) {
         let path = Path::new(ROOT).join(from);

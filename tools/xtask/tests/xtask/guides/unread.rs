@@ -4,14 +4,15 @@
 use super::{ROOT, guides};
 use crate::tree::unread;
 
-/// A file that cannot be read is told apart from one that is not of its form: only the second is said to need a correction.
+/// A file that cannot be read is told apart from one that is not of its form: only the second is said to need a correction, and one that is no text needs it too.
 ///
-/// Scenario: over a repository whose guides keep every rule, the check runs once for each file that it reads as TOML, the settings, the members, the map of the crates and the rules, while nobody may open the file; and once more while the file holds a table that never closes.
+/// Scenario: over a repository whose guides keep every rule, the check runs for each file that it reads as TOML, the settings, the members, the map of the crates, the root manifest and the rules, while nobody may open the file; then while the file holds a table that never closes; and then while it holds a byte that is no UTF-8 text.
 ///
 /// Expected behavior:
 /// - each run exits 2, with no finding, and names the file;
 /// - the first says that the file cannot be read, with the machine's words, and to see that it can be;
-/// - the second says that the file is not of its form, and to correct it.
+/// - the second says that the file is not of its form, and to correct it;
+/// - the last says in one line that the file is no UTF-8 text, and to correct it.
 #[test]
 fn a_file_that_cannot_be_read_is_told_apart_from_one_of_a_wrong_form() {
     let tree = guides("guides-unread", &[]);
@@ -19,6 +20,7 @@ fn a_file_that_cannot_be_read_is_told_apart_from_one_of_a_wrong_form() {
         "tools/xtask/guides.toml",
         "members.toml",
         "crates/map.toml",
+        "Cargo.toml",
         "tools/xtask/rules.toml",
     ] {
         let held = tree.read(file);
@@ -26,6 +28,8 @@ fn a_file_that_cannot_be_read_is_told_apart_from_one_of_a_wrong_form() {
         let closed = tree.closed(file, || tree.xtask("guides"));
         tree.write(file, "[open\n");
         let (exit, out, err) = tree.xtask("guides").whole();
+        tree.garble(file);
+        let garbled = tree.xtask("guides").whole();
         tree.write(file, &held);
 
         assert_eq!(closed.whole(), unread(file));
@@ -33,6 +37,9 @@ fn a_file_that_cannot_be_read_is_told_apart_from_one_of_a_wrong_form() {
         let opening = format!("tool `xtask` failed: `{file}` is not of its form: ");
         assert!(err.starts_with(&opening), "{err}");
         assert!(err.ends_with(" — fix: Correct the file.\n"), "{err}");
+        let line =
+            format!("tool `xtask` failed: `{file}` is no UTF-8 text. — fix: Correct the file.\n");
+        assert_eq!(garbled, (Some(2), String::new(), line));
     }
 }
 
