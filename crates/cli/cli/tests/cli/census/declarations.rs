@@ -126,7 +126,7 @@ fn each_command_needs_nothing_above_its_level_and_reaches_outside_only_as_it_say
 
 /// The census refuses what a command answers against what it declares.
 ///
-/// Scenario: `card show ABC-1`, of level 0 and declared to reach nothing outside, is run where nothing names a server, and is refused `not_signed_in` with a fix that quotes `serve`, of level 0 too; its answer is planted with one fault at a time: a fix that quotes `firstorder doctor --replay`, of level 3; a next action of `dev cases`, of level 3; and a part outside reached.
+/// Scenario: `card show ABC-1`, of level 0 and declared to reach nothing outside, is run where nothing names a server, and is refused `not_signed_in` with a fix that quotes `up`, of level 0 too; its answer is planted with one fault at a time: a fix that quotes `firstorder doctor --replay`, of level 3; a next action of `dev cases`, of level 3; and a part outside reached.
 ///
 /// Expected behavior:
 /// - the answer as it came has no fault;

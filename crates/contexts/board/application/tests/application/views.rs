@@ -3,12 +3,12 @@
 
 mod hidden;
 
-use firstorder_board_application::{Engineer, Presence, card_named, commit, view};
+use firstorder_board_application::{Engineer, Presence, card_named, view};
 use wire::Sample;
 use wire::access::{Caller, Role, Surface};
 use wire::board::{ActorId, Addressee, Ask, Assign, CardView, Command, Comment};
 
-use crate::given::{self, comment_id, create, judging, kept, sent};
+use crate::given::{self, comment_id, commit, create, judging, kept, sent};
 
 /// Private words are for their writer and whom they are for alone: a third reader sees that they stand, who wrote them, for whom and when, and not the words; words for everyone are every reader's.
 ///

@@ -42,7 +42,7 @@ const ORG_LIST: &str = include_str!("../../../../../../contracts/org-list.json")
 const ACME: [&str; 5] = ["org", "create", "acme", "--admin", "Grace@Example.com"];
 
 /// Makes an empty test database whose server holds the two database roles that [`migrate`] names.
-async fn empty() -> TestDatabase {
+pub(crate) async fn empty() -> TestDatabase {
     let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
     TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
         .await
@@ -59,7 +59,11 @@ fn answered(test: &TestDatabase, words: &[&str], schema: &str) -> (Option<i32>, 
 }
 
 /// Runs `migrate` on `test` with the tests' two database roles, and with a file of the organisations `listed`, each its id and its admin's address, of the test `name`.
-fn migrate(test: &TestDatabase, name: &str, listed: &[(&str, &str)]) -> (Option<i32>, Value) {
+pub(crate) fn migrate(
+    test: &TestDatabase,
+    name: &str,
+    listed: &[(&str, &str)],
+) -> (Option<i32>, Value) {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("firstorder-organisations");
     fs::create_dir_all(&folder).unwrap();
     let file = folder.join(format!("{name}.json"));

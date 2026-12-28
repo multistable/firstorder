@@ -14,7 +14,7 @@ pub mod testing;
 
 pub use call::{Call, REPORT, Response, Stop, Transport};
 pub use client::{Client, Read};
-pub use credentials::{Filed, Server, Source, TOKEN_VARIABLE, URL_VARIABLE, address, found};
+pub use credentials::{Filed, Reach, Server, Source, TOKEN_VARIABLE, URL_VARIABLE, address, found};
 pub use http::{CALL, Http};
 pub use ids::{card, comment, link};
 pub use shell::quoted;

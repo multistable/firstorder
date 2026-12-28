@@ -7,7 +7,7 @@ use std::str::FromStr;
 
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::Empty;
-use firstorder_board_application::{Judging, Store, commit, follow};
+use firstorder_board_application::{Judging, Sender, Sent, Store, follow};
 use wire::Refusal;
 use wire::access::{Caller, Role, Surface};
 use wire::board::{
@@ -163,6 +163,25 @@ const COMMENTS: u128 = 0xc000;
 /// Returns the comment's id numbered `n`, past [`COMMENTS`].
 pub(crate) fn comment_id(n: u8) -> CommentId {
     CommentId::numbered(COMMENTS + u128::from(n))
+}
+
+/// Commits `command` to `card` under `key`, sent by `caller`, who expects the revision `expect` where it is given, judged by `judging`.
+pub(crate) async fn commit<S: Store>(
+    store: &S,
+    judging: &Judging,
+    card: CardId,
+    command: &Command,
+    caller: &Caller,
+    key: &CommandKey,
+    expect: Option<NonZeroU32>,
+) -> Result<Committed, Box<Refusal>> {
+    let sent = Sent {
+        card,
+        command,
+        key,
+        expect,
+    };
+    firstorder_board_application::commit(store, judging, &Sender { caller }, &sent).await
 }
 
 /// Commits `command` to `card` under the key `text`, by the person of [`person`], under the policy that states the board `main`, expecting no revision.

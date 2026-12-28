@@ -109,7 +109,7 @@ fn held(values: Values) -> (Option<Vec<String>>, Option<String>) {
     match values {
         Values::OneOf(choice) => (Some((choice.valid)()), None),
         Values::Written(written) => (None, Some(written.as_written.to_owned())),
-        Values::Any | Values::Withheld | Values::Read(_) | Values::Path => (None, None),
+        Values::Any | Values::Withheld | Values::Read(_) => (None, None),
     }
 }
 
