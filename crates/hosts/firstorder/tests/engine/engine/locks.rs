@@ -16,13 +16,12 @@ use wire::board::{ActorId, Command, CommandKey, Receipt};
 use wire::flow::{AttemptNumber, AttemptRef, TurnNumber};
 
 use super::{Both, LeaseNumber, card, creation, fo};
-use crate::policy::policy;
 
 /// A call of a store that takes a step of a unit, named as its port names it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Call {
-    /// The board's: keeps a policy.
-    KeepPolicy,
+    /// The board's: locks the organisation's policy.
+    LockPolicy,
     /// The board's: locks a command's key.
     Receipt,
     /// The board's: locks a board.
@@ -70,7 +69,7 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
 
 /// One call for each step, in the order that the board's port states. A card's step has another call, the board's `lock_if_free`, which the board's suite holds.
 const ORDER: [Step; 15] = [
-    step(Call::KeepPolicy, "keep_policy", &[]),
+    step(Call::LockPolicy, "lock_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
     step(Call::LockBoard, "lock_board", &[]),
     step(Call::Lock, "lock", &[]),
@@ -179,7 +178,7 @@ impl Stores {
         let actor = ActorId::numbered(1);
         let key = CommandKey::from_str("ordered").unwrap();
         let unit = match call {
-            Call::KeepPolicy => self.board.keep_policy(unit, &policy()).await?.0,
+            Call::LockPolicy => self.board.lock_policy(unit).await?,
             Call::Receipt => self.board.receipt(unit, actor, &key).await?.0,
             Call::LockBoard => self.board.lock_board(unit, &fo()).await?.0,
             Call::Lock => self.board.lock(unit, card(1)).await?.0,
@@ -257,7 +256,7 @@ fn arrival() -> Arrival {
 
 /// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
 ///
-/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit keeps a policy, locks a command's key, the board, the card 1, the grants, the tokens, a pool, the card's attempts and the organisation's row, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, a pool, the card's attempts and the organisation's row, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;

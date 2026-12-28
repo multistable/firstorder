@@ -58,6 +58,7 @@ pub(crate) async fn kept(boards: &[&str]) -> Empty {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let unit = store.begin().await.unwrap();
+    let unit = store.lock_policy(unit).await.unwrap();
     let (unit, _) = store.keep_policy(unit, &files(boards)).await.unwrap();
     store.finish(unit).await.unwrap();
     empty
