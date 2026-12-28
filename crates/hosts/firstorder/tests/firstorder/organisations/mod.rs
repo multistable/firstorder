@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `migrate`, `org create` and `org list`, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, and what it writes of an organisation, which is all kept or none.
 
+mod first_admin;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::num::NonZeroU16;
@@ -22,6 +24,8 @@ use crate::running::{ended, program};
 use crate::schema::admitted;
 use crate::serve::organisation::{served_from, unowned};
 use crate::serve::{LOCAL, VARIABLE, local};
+
+mod addresses;
 
 /// The schema of `migrate`, as the repository holds it.
 const MIGRATE: &str = include_str!("../../../../../../contracts/migrate.json");

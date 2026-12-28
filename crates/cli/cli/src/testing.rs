@@ -10,11 +10,11 @@ use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
 use wire::board::{CardId, CommandKey, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::Policy;
-use wire::{Code, Problem, Refusal, Saying, Served};
+use wire::{Code, Problem, Refusal, Saying, Served, Up};
 
 use crate::{
     AddressRead, Addresses, Asked, DevRead, DoctorReplay, Granted, Judgements, Keys, Operate,
-    Program, Refused, Ruled, Rules, Serve, Serving, run,
+    Program, Refused, Ruled, Rules, Serve, Serving, Start, run,
 };
 
 /// Rules that know no rule.
@@ -72,6 +72,19 @@ impl Serve for NoServer {
             Code::Bug,
             "No test of the command line serves.",
             "Read the policy in a test of the built program.",
+        ))
+    }
+}
+
+/// A machine that brings nothing up. No test of the command line reaches it but those of `up`, which give their own, and the census, which runs its examples. Reached, it refuses with `bug`.
+pub struct NoStart;
+
+impl Start for NoStart {
+    fn up(&self, _: &str, _: &mut dyn FnMut(&Saying) -> bool) -> Result<Up, Box<Refused>> {
+        Err(Refused::new(
+            Code::Bug,
+            "No test of the command line brings the program up.",
+            "Bring it up with a stand-in of the test of `up`.",
         ))
     }
 }
@@ -262,6 +275,7 @@ pub fn program() -> Program<'static> {
         judgements: &NoJudgements,
         database: &UNNAMED,
         serve: &NoServer,
+        up: &NoStart,
         dev_read: &NoDevRead,
         doctor_replay: &NoReplay,
         operate: &NoOperate,

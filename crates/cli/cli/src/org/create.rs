@@ -4,7 +4,7 @@
 use wire::access::OrgCreated;
 use wire::{Effect, Envelope, Level};
 
-use super::operate::{ADDRESS, Asked, ID, address};
+use super::operate::{ADDRESS, Asked, ID};
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
 use crate::database::answered;
@@ -45,7 +45,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<OrgCreated> {
     let Ok(id) = id.parse() else {
         return misread(&ORG_CREATE, &ID.unread("id"));
     };
-    let Some(admin) = address(admin) else {
+    let Ok(admin) = admin.parse() else {
         return misread(&ORG_CREATE, &ADDRESS.unread("--admin"));
     };
     let asked = Asked { id, admin };
