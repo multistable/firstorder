@@ -3,10 +3,10 @@
 
 use std::fs::{self, OpenOptions, Permissions};
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt, symlink};
 use std::path::PathBuf;
 
-use client::Filed;
+use client::{Filed, Reach};
 use wire::Credentials;
 
 use super::{filed, place};
@@ -104,11 +104,62 @@ fn a_credentials_file_is_read_only_where_its_owner_alone_may_read_it() {
     assert_eq!(
         filed(Some(&tokenless)),
         Filed::Unread {
-            path: shown(&tokenless),
+            path: Reach::Reached(shown(&tokenless)),
             why: "it holds no `url` and `token`, as `up` writes them.".to_owned()
         }
     );
     assert_eq!(filed(Some(&nowhere)), Filed::Missing(Some(shown(&nowhere))));
     assert_eq!(filed(None), Filed::Missing(None));
     fs::remove_dir_all(&folder).unwrap();
+}
+
+/// A credentials file that cannot be read is told apart by whether anything can be reached at its path, since only what is reached can be moved away.
+///
+/// Scenario: a file in a folder that its user may not enter; a path in a plain file, which stands where the folder should; a link that leads to itself; and a folder where the file should be.
+///
+/// Expected behavior:
+/// - the first two are not read, their path barred;
+/// - the link and the folder are not read, their path reached.
+#[test]
+fn a_credentials_file_whose_folder_cannot_be_entered_is_barred() {
+    let folder = folder("barred");
+    let shut = folder.join("shut");
+    fs::create_dir(&shut).unwrap();
+    let within = written(&shut, "credentials.toml", "", 0o600);
+    fs::set_permissions(&shut, Permissions::from_mode(0o000)).unwrap();
+    let entered = fs::metadata(&within).is_ok();
+    let plain = written(&folder, "plain", "", 0o600).join("credentials.toml");
+    let link = folder.join("link.toml");
+    symlink(&link, &link).unwrap();
+    let place = folder.join("folder.toml");
+    fs::create_dir(&place).unwrap();
+    fs::set_permissions(&place, Permissions::from_mode(0o700)).unwrap();
+
+    let found = [&within, &plain, &link, &place].map(|path| filed(Some(path)));
+    fs::set_permissions(&shut, Permissions::from_mode(0o700)).unwrap();
+    fs::remove_dir_all(&folder).unwrap();
+
+    assert!(
+        !entered,
+        "this user enters every folder, as root does, so the case cannot be shown"
+    );
+    let paths = found.map(|found| match found {
+        Filed::Unread { path, why: _ } => Some(path),
+        Filed::Missing(_)
+        | Filed::Open(_)
+        | Filed::Read {
+            path: _,
+            credentials: _,
+        } => None,
+    });
+    let shown = |path: &PathBuf| path.display().to_string();
+    assert_eq!(
+        paths,
+        [
+            Some(Reach::Barred(shown(&within))),
+            Some(Reach::Barred(shown(&plain))),
+            Some(Reach::Reached(shown(&link))),
+            Some(Reach::Reached(shown(&place))),
+        ]
+    );
 }

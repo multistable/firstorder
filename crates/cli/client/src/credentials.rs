@@ -80,6 +80,15 @@ impl Debug for Server {
     }
 }
 
+/// The path of a credentials file that is not read, by whether anything can be reached there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// Something stands at this path, which its user may move away.
+    Reached(String),
+    /// Nothing can be reached at this path, nor moved from it, since its folder cannot be entered or is no folder.
+    Barred(String),
+}
+
 /// The credentials file, as the host found it where it looks for it.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Filed {
@@ -89,8 +98,8 @@ pub enum Filed {
     Open(String),
     /// A file that could not be read, or that is no credentials file: its path, and why, in a sentence that holds nothing of the file.
     Unread {
-        /// Its path.
-        path: String,
+        /// Its path, and whether anything can be reached there.
+        path: Reach,
         /// Why it was not read.
         why: String,
     },
@@ -217,13 +226,23 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 quoted(&path)
             ),
         )),
-        Filed::Unread { path, why } => Err(Stop::new(
-            Code::NotSignedIn,
-            &format!("The credentials file at `{path}` is not read: {why}"),
-            &format!(
-                "Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or move the file away and run {WRITES}, which writes another."
-            ),
-        )),
+        Filed::Unread { path, why } => {
+            let (path, mend) = match path {
+                Reach::Reached(path) => (
+                    path,
+                    format!("move the file away and run {WRITES}, which writes another."),
+                ),
+                Reach::Barred(path) => (
+                    path,
+                    "make the file's folder one that this user may read and write in, and run the command again.".to_owned(),
+                ),
+            };
+            Err(Stop::new(
+                Code::NotSignedIn,
+                &format!("The credentials file at `{path}` is not read: {why}"),
+                &format!("Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or {mend}"),
+            ))
+        }
         Filed::Read { path, credentials } => {
             let whence = format!("the credentials file at `{path}`");
             let fix = write(&path);

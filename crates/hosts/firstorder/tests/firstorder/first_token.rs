@@ -15,10 +15,14 @@ use wire::Credentials;
 use wire::board::ActorId;
 use wire::policy;
 
+use crate::calls::kept_token;
+use crate::organisations::{empty, migrate};
 use crate::policy::folder;
 use crate::running::ended;
 use crate::schema::admitted;
-use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, local, on, serve, started, stopped};
+use crate::serve::{
+    LOCAL, LOOPBACK, SCHEMA, VARIABLE, asked, fresh, local, on, serve, started, stopped,
+};
 
 /// Returns where the files of the test `name` go, emptied or not.
 fn spot(name: &str) -> PathBuf {
@@ -107,6 +111,49 @@ async fn serve_writes_the_first_token_once() {
     );
     assert_ne!(owner, unknown);
     assert!(!second.exists());
+}
+
+/// `serve --first-token` writes the first token for the policy's first owner though an admin by a grant alone holds a live one: only a token of an owner that `people.toml` lists keeps it from one.
+///
+/// Scenario: on an empty test database, `migrate` makes the organisation `local` with Ada as its first admin, and a laptop's token of hers is kept; then the program serves a made-up policy, which lists `grace@example.com` as its owner and does not list Ada, with `--first-token` naming a new file, and is stopped once ready.
+///
+/// Expected behavior:
+/// - both runs exit 0;
+/// - before the program serves, Ada holds a live token and Grace holds none;
+/// - the file is made, and Grace then holds a live token.
+#[tokio::test]
+async fn a_token_of_an_admin_by_a_grant_alone_keeps_no_first_token_from_the_owner() {
+    let test = empty().await;
+    let ada = Email::read(&policy::Email::from_str("ada@example.com").unwrap());
+    let (migrated, made) = migrate(&test, "first token", &[(LOCAL, "ada@example.com")]);
+    kept_token(&local(&test), LOCAL, "ada@example.com").await;
+    let store = access_infrastructure::PostgresStore::new(local(&test));
+    let unit = local(&test).begin().await.unwrap();
+    let (unit, admins) = store.live(unit, slice::from_ref(&ada)).await.unwrap();
+    let (unit, before) = store.live(unit, slice::from_ref(&grace())).await.unwrap();
+    // The unit holds the organisation's lock, which `serve` asks for: a drop would give it back only once this test waits.
+    unit.finish().await.unwrap();
+    let policy = folder("served first token by an admin", "OPS", "grace@example.com");
+    let file = place("by an admin").join("credentials.toml");
+    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    command.arg("--first-token").arg(&file);
+    test.hand_to(&mut command, VARIABLE);
+
+    let (running, listen) = started(&mut command);
+    let ready = asked(listen, "/readyz");
+    let (exit, answer) = stopped(running, "TERM");
+    let unit = local(&test).begin().await.unwrap();
+    let (_, after) = store.live(unit, slice::from_ref(&grace())).await.unwrap();
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        (migrated, ready, exit),
+        (Some(0), 200, Some(0)),
+        "{made} {answer}"
+    );
+    assert_eq!((admins, before), (true, false));
+    assert!(file.exists(), "no first token was written");
+    assert!(after, "the owner holds no live token");
 }
 
 /// `serve --first-token` naming a file that exists is refused `usage`, leaves the file as it was, and keeps no token.

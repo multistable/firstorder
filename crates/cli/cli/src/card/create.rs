@@ -39,6 +39,9 @@ pub(crate) const CARD_CREATE: Command = Command {
 /// The new card's title, the one word that `card create` takes by place: a card's words, and so withheld.
 const TITLE: Place = Place {
     values: Values::Withheld,
+    dashed: Some(
+        "give a title that opens with `--` by `card edit --title`, once the card is created with another",
+    ),
     ..Place::any("title")
 };
 

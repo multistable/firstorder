@@ -43,7 +43,7 @@ pub trait Start {
     ) -> Result<Up, Box<Refused>>;
 }
 
-/// Answers `up` with what its form read of the words after its own: once a signal stops it, where it listened, and whom it served; or the refusal that says why it did not. Each line that it says before, it hands to `saying`. An address that is wrong is refused before anything connects, and never taken for none.
+/// Answers `up` with what its form read of the words after its own: once a signal stops it, where it listened, and whom it served; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that it says before, it hands to `saying`. An address that is wrong is refused before anything connects, and never taken for none.
 fn answer(
     program: &Program<'_>,
     given: &Given<'_>,

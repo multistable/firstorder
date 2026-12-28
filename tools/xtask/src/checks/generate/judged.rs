@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::finding::Failure;
 use crate::registry::judged::{FLOOR, FOLDER, Scope, names};
 use crate::registry::{self, Entry};
+use crate::tool::unreadable;
 
 /// The comment that opens each file: its licence, and what writes it.
 const HEAD: &str = "# SPDX-License-Identifier: Apache-2.0\n# Written by `cargo xtask gen` from `tools/xtask/rules.toml`, and never by hand.\n";
@@ -70,7 +71,7 @@ pub(super) fn stale(root: &Path) -> Result<Vec<(String, Stale)>, Failure> {
             Failure::new("xtask", &what, "correct `tools/xtask/rules.toml`")
         })?;
     let mut stale = Vec::new();
-    for (path, kind) in entries(root).map_err(|error| fails(FOLDER, &error))? {
+    for (path, kind) in entries(root).map_err(|error| unreadable(FOLDER, &error))? {
         if kind.is_dir() {
             files.remove(&path);
             stale.push((path, Stale::Folder));
@@ -79,7 +80,8 @@ pub(super) fn stale(root: &Path) -> Result<Vec<(String, Stale)>, Failure> {
             let text = files.remove(&path);
             stale.push((path, text.map_or(Stale::Stray, Stale::Differs)));
         } else if let Some(text) = files.remove(&path) {
-            let held = std::fs::read(root.join(&path)).map_err(|error| fails(&path, &error))?;
+            let held =
+                std::fs::read(root.join(&path)).map_err(|error| unreadable(&path, &error))?;
             if held != text.as_bytes() {
                 stale.push((path, Stale::Differs(text)));
             }
@@ -98,7 +100,10 @@ pub(super) fn write(root: &Path) -> Result<String, Failure> {
     let mut said = Vec::new();
     for (path, how) in stale(root)? {
         let place = root.join(&path);
-        let failed = |error: io::Error| fails(&path, &error);
+        let failed = |error: io::Error| {
+            let what = format!("`{path}` cannot be written: {error}");
+            Failure::new("xtask", &what, "let the checkout's owner write it")
+        };
         said.push(match how {
             Stale::Differs(text) => {
                 std::fs::create_dir_all(root.join(FOLDER)).map_err(failed)?;
@@ -137,12 +142,6 @@ fn entries(root: &Path) -> io::Result<Vec<(String, std::fs::FileType)>> {
             Ok((path, entry.file_type()?))
         })
         .collect()
-}
-
-/// Returns the failure of a file or a folder that cannot be read or written.
-fn fails(path: &str, error: &io::Error) -> Failure {
-    let what = format!("`{path}` cannot be read or written: {error}");
-    Failure::new("xtask", &what, "let the checkout's owner read and write it")
 }
 
 #[cfg(test)]

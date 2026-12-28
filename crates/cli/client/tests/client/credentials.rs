@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::ffi::OsString;
 
-use firstorder_client::{Filed, Source, Stop, found};
+use firstorder_client::{Filed, Reach, Source, Stop, found};
 use wire::{Code, Credentials};
 
 /// Where these tests' credentials file stands.
@@ -116,7 +116,7 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
         found(None, None, || Filed::Missing(None)),
         found(None, None, || Filed::Open(PATH.to_owned())),
         found(None, None, || Filed::Unread {
-            path: PATH.to_owned(),
+            path: Reach::Reached(PATH.to_owned()),
             why: "it is a folder.".to_owned(),
         }),
         found(variable("http://user@10.0.0.1:7000"), None, read),
@@ -148,6 +148,41 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, format!("The address that the credentials file at `{PATH}` holds is no `http://<host>:<port>`.")),
+        ]
+    );
+}
+
+/// The fix for a credentials file that is not read says to move the file away where one is reached, and to mend its folder where none can be, since nothing can be moved from a folder that its user may not enter.
+///
+/// Scenario: the server is found with no variable, where the file at [`PATH`] is a folder, and where that path is barred.
+///
+/// Expected behavior:
+/// - each is `not_signed_in`, naming the path and why it is not read;
+/// - each fix, whole, offers the two variables first; the first's then says to move the file away and run `firstorder up`, and the second's to make the file's folder one that this user may read and write in, and run the command again.
+#[test]
+fn the_fix_for_a_file_that_is_not_read_moves_it_away_or_mends_its_folder() {
+    let refused = [
+        (Reach::Reached(PATH.to_owned()), "it is a folder."),
+        (Reach::Barred(PATH.to_owned()), "Permission denied."),
+    ]
+    .map(|(path, why)| {
+        let why = why.to_owned();
+        let stop = found(None, None, || Filed::Unread { path, why }).unwrap_err();
+        (said(&stop), stop.fix.unwrap())
+    });
+
+    let sentence = |why: &str| format!("The credentials file at `{PATH}` is not read: {why}");
+    assert_eq!(
+        refused,
+        [
+            (
+                (Code::NotSignedIn, sentence("it is a folder.")),
+                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or move the file away and run `firstorder up` in a git repository, which writes another.".to_owned()
+            ),
+            (
+                (Code::NotSignedIn, sentence("Permission denied.")),
+                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or make the file's folder one that this user may read and write in, and run the command again.".to_owned()
+            ),
         ]
     );
 }

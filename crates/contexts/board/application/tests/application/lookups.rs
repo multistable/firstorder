@@ -24,7 +24,7 @@ async fn a_card_is_found_by_its_key() {
     let both = judging(&["main", "side"]);
     for (n, board) in [(1, "main"), (2, "main"), (3, "side")] {
         let made = create(n, Some(board));
-        firstorder_board_application::commit(
+        given::commit(
             &store,
             &both,
             given::card(n),

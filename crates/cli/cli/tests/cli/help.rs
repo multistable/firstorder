@@ -237,7 +237,7 @@ fn help_of_a_group_is_read_before_its_form_refuses() {
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, with `--help` alone under `closest`;
-/// - the fix of the first two names `--help` alone, and the second's says how to give a path that opens with `--`; that of `card create` names its three flags and then `--help`; and those of the group and of the program name `--detail` and `--help`.
+/// - the fix of the first two names `--help` alone, and the second's says how to give a path that opens with `--`; that of `card create` names its three flags and then `--help`, and says how to give a title that opens with `--`; and those of the group and of the program name `--detail` and `--help`.
 #[test]
 fn a_misspelt_help_finds_it() {
     let server = Answering::new(Vec::new());
@@ -250,7 +250,7 @@ fn a_misspelt_help_finds_it() {
         ),
         (
             "card create --hlep",
-            "Give `card create` no flag but `--body`, `--board`, `--key` or `--help`.",
+            "Give `card create` no flag but `--body`, `--board`, `--key` or `--help`; give a title that opens with `--` by `card edit --title`, once the card is created with another.",
         ),
         (
             "card --hlep",
