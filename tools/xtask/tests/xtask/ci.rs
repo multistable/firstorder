@@ -4,7 +4,7 @@
 mod owed;
 mod plan;
 
-use crate::tree::Tree;
+use crate::tree::{Tree, unread};
 
 /// Seven members: `docs` reads nothing and publishes its `api`, `site` reads `docs`, `book` reads `site`, `crates` stands alone, `lib` holds the workspace's two crates, `j` and `k`, each with a check that runs tests and one that runs none; `style` owes the one that runs none alone, and `notes` owes no check.
 const MEMBERS: &str = r#"
@@ -264,4 +264,33 @@ fn an_image_s_reference_is_read_as_the_pins_say_it() {
     assert_eq!(said.exit, Some(2));
     assert_eq!(said.out, "");
     assert!(said.err.contains("pins no image `redis`"), "{}", said.err);
+}
+
+/// A file that a command of CI cannot read is a failure that names it, and is told apart from one that was not written whole.
+///
+/// Scenario: `ci verdict` is given a list of jobs, and `ci rules` the settings of the repository's branch, while nobody may open the file; then `ci rules` runs while nobody may open the rules that it compares them with; and `ci owed` runs over a change while nobody may open the file that lists what judges a change.
+///
+/// Expected behavior:
+/// - each exits 2, prints nothing, and says in one line that the file cannot be read, by the path that it was given or by its path from the root, and to see that it can be.
+#[test]
+fn a_file_that_a_command_of_ci_cannot_read_is_named() {
+    let tree = repository("ci-unread");
+    let (from, to) = (commit(&tree), commit(&tree));
+    let rules = ".github/rules.toml";
+    tree.write(rules, "");
+    tree.write("target/given.json", "{}");
+    let owed = format!("ci owed --between {from} {to}");
+    let runs = [
+        (
+            "target/given.json",
+            "ci verdict --due verify --jobs target/given.json",
+        ),
+        ("target/given.json", "ci rules --live target/given.json"),
+        (rules, "ci rules --live target/given.json"),
+        ("tools/xtask/door.toml", &owed),
+    ];
+
+    let said = runs.map(|(file, line)| tree.closed(file, || tree.xtask(line)).whole());
+
+    assert_eq!(said, runs.map(|(file, _)| unread(file)));
 }

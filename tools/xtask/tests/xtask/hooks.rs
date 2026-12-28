@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::tree::{Said, Tree};
+use crate::tree::{Said, Tree, unread};
 
 /// The tool, as a hook starts it.
 const XTASK: &str = env!("CARGO_BIN_EXE_xtask");
@@ -205,6 +205,39 @@ fn the_files_that_judge_a_change_are_written_with_leave() {
             assert_eq!(says(mode).is_some(), held.contains(&file), "{file} {mode}");
         }
     }
+}
+
+/// Where the guard cannot read the list of the files that judge a change, it refuses the edit and says why.
+///
+/// Scenario: a session that asks nobody edits a file of a crate, while nobody may open the list; and again while the list is not of its form.
+///
+/// Expected behavior:
+/// - each is refused, since the guard cannot tell which files judge a change;
+/// - the first reason says that the list cannot be read, and to see that it can be; the second says to ask a person to mend it.
+#[test]
+fn an_edit_is_refused_where_the_list_of_what_judges_cannot_be_read() {
+    let tree = repository("unlisted", "work", "");
+    let list = "tools/xtask/door.toml";
+    let edit = json!({
+        "cwd": tree.run("pwd").out.trim(),
+        "permission_mode": "bypassPermissions",
+        "tool_input": { "file_path": "crates/wire/src/lib.rs" },
+    });
+    let edit = edit.to_string();
+    let asked = || fed(&tree, &format!("{XTASK} hook edit"), &edit);
+
+    let closed = refusal(&tree.closed(list, asked).out);
+    tree.write(list, "held = \n");
+    let wrong = refusal(&asked().out);
+
+    let why = "The guard cannot tell which files judge a change: ";
+    let (_, _, line) = unread(list);
+    assert_eq!(closed, format!("{why}{}", line.trim_end()));
+    assert!(wrong.starts_with(why), "{wrong}");
+    assert!(
+        wrong.ends_with(" — fix: Ask a person to mend it."),
+        "{wrong}"
+    );
 }
 
 /// A stop runs the checks that need no test, and the turn goes on where they find something.
