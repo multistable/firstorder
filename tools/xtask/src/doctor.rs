@@ -124,13 +124,13 @@ fn hooked(root: &Path) -> Result<(), Failure> {
     let hooks = Path::new(&folder).join("hooks");
     let there = |at: &Path| tree::there(at, &at.display().to_string());
     let unread = |error: io::Error| tool::unreadable(&hooks.display().to_string(), &error);
-    let own = there(&hooks.join("pre-push.local"))?.is_some();
     // A clone may have no such folder. One that cannot be read may hold a hook that git would no longer run.
     let listed = match fs::read_dir(&hooks) {
-        Ok(listed) => listed.collect::<Result<_, _>>().map_err(unread)?,
+        Ok(listed) => listed.collect::<Result<Vec<_>, _>>().map_err(unread)?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
         Err(error) => return Err(unread(error)),
     };
+    let own = there(&hooks.join("pre-push.local"))?.is_some();
     let mut others = Vec::new();
     for file in listed {
         let name = file.file_name().to_string_lossy().into_owned();

@@ -32,6 +32,14 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
             found.push(finding(path, 1, what));
         }
         for values in &all {
+            let copy = format!("{kept}/{}", values.name);
+            // A copy is kept where git lists it, so that one that git ignores is none, as in a clone. It is read before helm runs, which reads the chart's whole folder, and would tell a copy that cannot be read as a fault of the values.
+            let was = if copies.contains(&values.name) {
+                let was = std::fs::read_to_string(root.join(&copy));
+                Some(was.map_err(|error| unreadable(&copy, &error))?)
+            } else {
+                None
+            };
             let now = match rendered(root, helm, chart, values.over.as_deref())? {
                 Ok(now) => now,
                 Err(said) => {
@@ -40,18 +48,14 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
                     continue;
                 }
             };
-            let copy = format!("{kept}/{}", values.name);
-            // A copy is kept where git lists it, so that one that git ignores is none, as in a clone.
-            if !copies.contains(&values.name) {
+            let Some(was) = was else {
                 let what = format!(
                     "the chart keeps no rendered copy of what it renders with `{}`",
                     values.file(chart)
                 );
                 found.push(finding(copy, 1, what));
                 continue;
-            }
-            let was = std::fs::read_to_string(root.join(&copy))
-                .map_err(|error| unreadable(&copy, &error))?;
+            };
             // The kept bytes, which this check holds to what the chart renders now.
             found.extend(network::check(&copy, &was, &networked));
             if let Some((line, what)) = differs(&was, &now) {
