@@ -26,10 +26,10 @@ A refusal shows its message, its code and class in mono, its next action as the 
 **Why:** one wording, owned by the program: a refusal's code and message are fixed, and what varies has a key.
 **Held by:** a reader, until the unit test `refusal-as-written`.
 
-### DS-KIT-004 A piece's and a plan's head figures are dark plates
+### DS-KIT-004 A readout is a dark plate
 
-At the head of a piece or a plan, its role, the clock since its turn began, its checklist as done of total, its spend against its budget, and what waits for a person stand in 34 px mono on a dark plate, in both themes. What waits for a person lights its figures amber above 0.
-**Why:** a display reads as one in light and dark, and the head is read at a glance.
+A figure that a page gives a plate of its own stands in 34 px mono on it, dark in both themes; one that waits for a person lights amber above 0. No page of the first release draws one: a piece's and a plan's head say their facts in one quiet line.
+**Why:** a display reads as one in light and dark.
 **Held by:** the test "a readout's plate is darker than its figures, in both themes" in `ui/tools/tests/contrast.test.ts`; the test "every text pair holds 4.5 : 1 in both themes" in `ui/tools/tests/contrast.test.ts`; that a readout is drawn on the plate, a reader, until the unit test `readout-plate`.
 
 ### DS-KIT-005 The dial is decoration
