@@ -80,7 +80,7 @@ pub trait Pools: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Pause>), Failure>> + Send;
 
-    /// Keeps the organisation's pause as it stands until the unit ends, and returns it, beside every other unit that does the same: it locks the organisation's row, made where there is none, shared, so that [`Pools::lock_organisation`] of another unit waits, and another call of this one does not. None where the organisation is not paused.
+    /// Keeps the organisation's pause as it stands until the unit ends, and returns it, beside every other unit that does the same: it locks the organisation's row, made where there is none, shared, so that [`Pools::lock_organisation`] of another unit waits. Where the row stands, another call of this one does not wait; where two units make it at once, the second waits for the first. An organisation that has a pool has the row, since [`Pools::keep_pool`] makes it. None where the organisation is not paused.
     ///
     /// # Errors
     ///
@@ -118,7 +118,7 @@ pub trait Pools: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, by [`Pools::lock_claims`]; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, by [`Pools::lock_claims`], or after any lock or time that comes after theirs; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn lock_offers(
         &self,
         unit: Self::Unit,
@@ -126,11 +126,11 @@ pub trait Pools: Send + Sync {
         free: Slots,
     ) -> impl Future<Output = Result<(Self::Unit, Vec<AttemptRef>), Failure>> + Send;
 
-    /// Keeps that the pool `id` was handed `attempt` at `at`, which is when its claim was last heard of, and returns its work order, as it was offered. An offer (of an attempt) is claimed by it, through `runner`; an attempt that the pool claimed before keeps the runner (of a pool) that claimed it.
+    /// Keeps that the pool `id` was handed `attempt` at `at`, which is when its claim was last heard of, and returns its work order, as it was offered. An offer (of an attempt) is claimed by it, through `runner`; an attempt that the pool claimed before keeps the runner (of a pool) that claimed it. It waits for no other unit: an offer that another has locked is not claimed.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where the store keeps no such attempt that waits for that pool or that it claimed, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where the store keeps no such attempt that waits for that pool or that it claimed, where another unit has locked it, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_claim(
         &self,
         unit: Self::Unit,

@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::tree::Tree;
+use crate::tree::{Tree, unread};
 
 /// How a file of each form opens that the scanner passes over, as `printf` writes it.
 const FORMS: [(&str, &str); 7] = [
@@ -212,6 +212,51 @@ fn a_file_that_cannot_be_read_is_told_apart_from_a_copy_that_cannot_be_written()
     let fix = " — fix: See that the commits are there.\n";
     assert!(err.ends_with(fix), "{err}");
     assert_eq!(err.matches(" — fix: ").count(), 1, "{err}");
+}
+
+/// A file in a folder that cannot be opened is a failure of the scan, which never answers for files that it did not read.
+///
+/// Scenario: git holds a file in a folder, and the files are scanned while nobody may open the folder.
+///
+/// Expected behavior:
+/// - the scan exits 2, with no finding, and says in one line that the file cannot be read.
+#[test]
+fn a_file_in_a_closed_folder_is_never_passed_over() {
+    let tree = Tree::new("closed-folder", "");
+    tree.write(".gitignore", "/target/\n");
+    tree.write("held/a.txt", "a\n");
+    tree.run("git init --quiet");
+    tree.run("git add .");
+
+    let said = tree.closed("held", || tree.xtask("secrets"));
+
+    assert_eq!(said.whole(), unread("held/a.txt"));
+}
+
+/// One file too large to be copied is a failure of the folder that would hold the copy, though every other copy can be written.
+///
+/// Scenario: a repository holds small files and one of 100,000 bytes, and the files are scanned where no file may grow past 64 blocks, by the system's limit on a file's size: a shell's block is 512 bytes or 1,024.
+///
+/// Expected behavior:
+/// - the scan exits 2, with no finding, and says in one line that `target/xtask` cannot hold the copy, with the machine's words, and to make it a folder that can be written to;
+/// - it leaves no copy behind.
+#[test]
+fn one_file_too_large_to_be_copied_is_the_folders_failure() {
+    let tree = Tree::new("too-large", "");
+    tree.write(".gitignore", "/target/\n");
+    tree.write("large.txt", &"a\n".repeat(50_000));
+    // The signal of the limit is passed over, so that the write itself fails.
+    tree.write(
+        "full.sh",
+        "trap '' XFSZ\nulimit -f 64\nexec \"$1\" secrets\n",
+    );
+    tree.run("git init --quiet");
+
+    let said = tree.run(&format!("sh full.sh {}", env!("CARGO_BIN_EXE_xtask")));
+
+    let failed = "tool `xtask` failed: `target/xtask` cannot hold a copy of the files that are scanned: File too large (os error 27). — fix: Make `target/xtask` a folder that can be written to.\n";
+    assert_eq!(said.whole(), (Some(2), String::new(), failed.to_owned()));
+    assert_eq!(tree.run("ls target/xtask").out, "");
 }
 
 /// Where the scanner prints no report, the failure says how it ended, and nothing of what it wrote to standard error, which might quote a file.

@@ -24,17 +24,12 @@ pub(crate) async fn lock_claims(
     org: &str,
     id: &Id,
 ) -> Result<Vec<ClaimedAttempt>, Failure> {
-    let key = id.as_str().as_bytes();
-    if !unit.taken(POOL, key) {
+    if !unit.taken(POOL, id.as_str().as_bytes()) {
         return Err(Failure::Misused(
             "`lock_claims` came in a unit that has not locked the pool.",
         ));
     }
-    unit.take(CLAIMS, key).map_err(|_| {
-        Failure::Misused(
-            "The lock of a pool's claimed attempts came after a lock or a time that comes after it.",
-        )
-    })?;
+    step(unit, id)?;
     let rows = sqlx::query!(
         r#"SELECT card, turn, attempt, kind, listed, lapsed_at IS NOT NULL AS "lapsed!",
             (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped
@@ -75,7 +70,7 @@ pub(crate) async fn lock_claims(
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, or that step, taken again, comes out of the unit's order; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn lock_offers(
     unit: &mut Transaction,
     org: &str,
@@ -87,6 +82,7 @@ pub(crate) async fn lock_offers(
         id,
         "`lock_offers` came in a unit that has not locked the pool's claimed attempts.",
     )?;
+    step(unit, id)?;
     let mut offered = Vec::new();
     for (kind, slots) in [("build", free.build), ("investigate", free.investigate)] {
         if slots == 0 {
@@ -111,11 +107,11 @@ pub(crate) async fn lock_offers(
     Ok(offered)
 }
 
-/// Writes in `unit` that the pool `id` of the organisation `org` was handed `attempt` at `at`, claimed through `runner` where no runner (of a pool) had claimed it, and returns its work order.
+/// Writes in `unit` that the pool `id` of the organisation `org` was handed `attempt` at `at`, claimed through `runner` where no runner (of a pool) had claimed it, and returns its work order. It waits for no other unit: the row is written only where the unit can lock it at once.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where the store keeps no such attempt of the pool's, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where the store keeps no such attempt of the pool's, where another unit has locked it, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep_claim(
     unit: &mut Transaction,
     org: &str,
@@ -134,7 +130,11 @@ pub(crate) async fn keep_claim(
         r#"UPDATE attempts
         SET runner = coalesce(runner, $6),
             heard_at = timestamptz 'epoch' + $7::bigint * interval '1 second' + $8::bigint * interval '1 microsecond'
-        WHERE org = $1 AND pool = $2 AND card = $3 AND turn = $4 AND attempt = $5
+        WHERE org = $1 AND (card, turn) = (
+            SELECT card, turn FROM attempts
+            WHERE org = $1 AND pool = $2 AND card = $3 AND turn = $4 AND attempt = $5
+            FOR UPDATE SKIP LOCKED
+        )
         RETURNING work_order::text AS "work_order!""#,
         org,
         id.as_str(),
@@ -149,7 +149,7 @@ pub(crate) async fn keep_claim(
     .await
     .map_err(|error| of(&error))?;
     let order = order.ok_or(Failure::Misused(
-        "`keep_claim` came for an attempt that the store does not keep of that pool.",
+        "`keep_claim` came for an attempt that the store does not keep of that pool, or that another unit has locked.",
     ))?;
     serde_json::from_str(&order).map_err(|_| {
         Failure::Corrupt(format!(
@@ -210,6 +210,19 @@ pub(crate) async fn keep_listed(
         ));
     }
     Ok(())
+}
+
+/// Takes the step of the lock of what the pool `id` claimed, and of the offers that it is to claim, in `unit`: once for each of the two calls that lock them.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the step comes out of the unit's order.
+fn step(unit: &mut Transaction, id: &Id) -> Result<(), Failure> {
+    unit.take(CLAIMS, id.as_str().as_bytes()).map_err(|_| {
+        Failure::Misused(
+            "The lock of a pool's claimed attempts, or of its offers, came after a lock or a time that comes after it.",
+        )
+    })
 }
 
 /// Answers whether `unit` has locked what the pool `id` claimed, and [`Failure::Misused`] with `misused` where it has not.

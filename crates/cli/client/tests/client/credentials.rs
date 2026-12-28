@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::ffi::OsString;
 
-use firstorder_client::{Filed, Source, Stop, found};
+use firstorder_client::{Filed, Reach, Source, Stop, found};
 use wire::{Code, Credentials};
 
 /// Where these tests' credentials file stands.
@@ -84,7 +84,7 @@ fn the_address_and_the_token_come_from_one_place() {
     assert_eq!(
         address.fix.as_deref(),
         Some(
-            "Set `FIRSTORDER_TOKEN` to the token that `serve --first-token` wrote, or unset `FIRSTORDER_URL`, and both are read from the credentials file."
+            "Set `FIRSTORDER_TOKEN` to a token of the server's, or unset `FIRSTORDER_URL`, and both are read from the credentials file, which `up` writes."
         )
     );
 
@@ -116,7 +116,7 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
         found(None, None, || Filed::Missing(None)),
         found(None, None, || Filed::Open(PATH.to_owned())),
         found(None, None, || Filed::Unread {
-            path: PATH.to_owned(),
+            path: Reach::Reached(PATH.to_owned()),
             why: "it is a folder.".to_owned(),
         }),
         found(variable("http://user@10.0.0.1:7000"), None, read),
@@ -148,6 +148,41 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
             (Code::Usage, format!("The address that the credentials file at `{PATH}` holds is no `http://<host>:<port>`.")),
+        ]
+    );
+}
+
+/// The fix for a credentials file that is not read says to move the file away where one is reached, and to mend its folder where none can be, since nothing can be moved from a folder that its user may not enter.
+///
+/// Scenario: the server is found with no variable, where the file at [`PATH`] is a folder, and where that path is barred.
+///
+/// Expected behavior:
+/// - each is `not_signed_in`, naming the path and why it is not read;
+/// - each fix, whole, offers the two variables first; the first's then says to move the file away and run `firstorder up`, and the second's to make the file's folder one that this user may read and write in, and run the command again.
+#[test]
+fn the_fix_for_a_file_that_is_not_read_moves_it_away_or_mends_its_folder() {
+    let refused = [
+        (Reach::Reached(PATH.to_owned()), "it is a folder."),
+        (Reach::Barred(PATH.to_owned()), "Permission denied."),
+    ]
+    .map(|(path, why)| {
+        let why = why.to_owned();
+        let stop = found(None, None, || Filed::Unread { path, why }).unwrap_err();
+        (said(&stop), stop.fix.unwrap())
+    });
+
+    let sentence = |why: &str| format!("The credentials file at `{PATH}` is not read: {why}");
+    assert_eq!(
+        refused,
+        [
+            (
+                (Code::NotSignedIn, sentence("it is a folder.")),
+                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or move the file away and run `firstorder up` in a git repository, which writes another.".to_owned()
+            ),
+            (
+                (Code::NotSignedIn, sentence("Permission denied.")),
+                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or make the file's folder one that this user may read and write in, and run the command again.".to_owned()
+            ),
         ]
     );
 }
@@ -231,13 +266,13 @@ fn a_token_that_names_no_organisation_is_refused_before_any_call() {
     let places = [
         (
             sentence("`FIRSTORDER_TOKEN`"),
-            "Set `FIRSTORDER_TOKEN` to the token that `serve --first-token` wrote, on one line."
+            "Set `FIRSTORDER_TOKEN` to a token of the server's, on one line, as the one that `up` writes to the credentials file."
                 .to_owned(),
         ),
         (
             sentence(&format!("the credentials file at `{PATH}`")),
             format!(
-                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or write the credentials file with `firstorder serve --policy <folder> --first-token <path>`, `<path>` being `{PATH}`."
+                "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or run `firstorder up` in a git repository, which writes the credentials file `{PATH}`."
             ),
         ),
     ];
@@ -285,7 +320,7 @@ fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
 
     let sentence = |whence: &str| {
         format!(
-            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
+            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as the one that `up` runs."
         )
     };
     for (found, whence) in refused.iter().zip([
@@ -310,17 +345,17 @@ fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
 fn an_address_and_a_token_both_wrong_are_refused_for_the_address_wherever_they_are() {
     let of_tls = |whence: &str| {
         format!(
-            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as a laptop's own `serve`."
+            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as the one that `up` runs."
         )
     };
     let of_none =
         |whence: &str| format!("The address that {whence} holds is no `http://<host>:<port>`.");
     let variable = "`FIRSTORDER_URL`";
     let file = format!("the credentials file at `{PATH}`");
-    let elsewhere = "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `serve` runs on this machine.";
-    let give = "Give `FIRSTORDER_URL` the server's address, as `http://127.0.0.1:7171`, which `serve` answers once it serves.";
+    let elsewhere = "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `up` runs on this machine.";
+    let give = "Give `FIRSTORDER_URL` the server's address, as `http://127.0.0.1:7171`, which `up` says once it serves.";
     let write = format!(
-        "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or write the credentials file with `firstorder serve --policy <folder> --first-token <path>`, `<path>` being `{PATH}`."
+        "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or run `firstorder up` in a git repository, which writes the credentials file `{PATH}`."
     );
     let addresses = [
         (

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts that a pool claims on Postgres, held to each clause of the port's suite, on a fresh database of the flow's shape, as the callers' database role, under which a pool's calls are to run; and to what only Postgres shows: what a claim writes of a row and of a runner's, a row that does not read, and two locks that wait for each other.
+//! The attempts that a pool claims on Postgres, held to each clause of the port's suite, on a fresh database of the flow's shape, as the callers' database role, under which a pool's calls are to run; and to what only Postgres shows: what a claim writes of a row and of a runner's, a row that does not read, two locks that wait for each other, and an offer that another unit has locked.
 
 use firstorder_flow_infrastructure::PostgresPools;
 use flow_domain::{Attempt, Listing, Slots};
@@ -9,7 +9,7 @@ use pg::{Failure as Postgres, TestDatabase, Transaction};
 use wire::Sample;
 use wire::flow::{AttemptNumber, AttemptRef, TurnNumber, WorkOrder};
 
-use crate::empty::{DatabaseRole, Empty, ours};
+use crate::empty::{DatabaseRole, Empty, ours, texts};
 
 /// The offers (of an attempt) that wait for a pool are found by their kind, those that were offered first before the rest, and each that is claimed is held from then on.
 ///
@@ -64,7 +64,7 @@ async fn a_call_of_the_claims_out_of_order_is_misused() {
     empty.remove().await.unwrap();
 }
 
-/// Units that share the organisation's row wait for none of each other, and one that takes it alone waits for them, and they for it.
+/// Units that share the organisation's row, where it stands, wait for none of each other, and one that takes it alone waits for them, and they for it.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
 ///
@@ -94,12 +94,13 @@ async fn claiming(empty: &Empty) -> Transaction {
     pools.lock_claims(unit, &main).await.unwrap().0
 }
 
-/// A claim's row keeps the runner (of a pool) that claimed it, whichever is handed it again, and when it was last heard of, each time that it is handed or listed; and a runner that is heard keeps its row, with what it says of itself then and when it was heard, and is made active by none of it.
+/// A claim's row keeps the runner (of a pool) that claimed it, whichever is handed it again, and when it was last heard of, each time that it is handed or listed, and what is claimed or listed of one turn changes no row of another turn of the card; and a runner that is heard keeps its row, with what it says of itself then and when it was heard, and is made active by none of it.
 ///
-/// Scenario: the pool `main` is kept with the runner `one` as its active one at 1 s, and the attempt of the card 1 is offered to it. The attempt is claimed through `one` at 2 s, handed again through `two` at 3 s, and listed at 4 s and 5 µs; in the last unit the pool is kept with no active runner, and `one` is heard, of the build `b`. The attempt's row is read by hand after each, and the runner's and the pool's after the last.
+/// Scenario: the pool `main` is kept with the runner `one` as its active one at 1 s, and the attempts of the turns 1 and 2 of the card 1 are offered to it. The turn 2's is claimed through `two` at 1 s and 5 µs. The turn 1's is then claimed through `one` at 2 s, handed again through `two` at 3 s, and listed at 4 s and 5 µs; in the last unit the pool is kept with no active runner, and `one` is heard, of the build `b`. The two attempts' rows are read by hand after each unit that claims or lists, and the runner's and the pool's after the last.
 ///
 /// Expected behavior:
-/// - the row names `one` each time, with the time of each unit, and is listed after the last alone;
+/// - the turn 1's row names no runner until it is claimed, then `one` each time, with the time of each unit, and is listed after the last alone;
+/// - the turn 2's row names `two`, with the time of its claim, and is not listed, after each unit;
 /// - the runner's row says `b` and the last time, and the pool has no active runner.
 #[tokio::test]
 async fn a_claims_row_says_who_claimed_it_and_when_it_was_last_heard_of() {
@@ -112,21 +113,32 @@ async fn a_claims_row_says_who_claimed_it_and_when_it_was_last_heard_of() {
     empty.finish(unit.unwrap()).await;
     let mut order = WorkOrder::samples().swap_remove(0);
     (order.org, order.pool) = ("acme".parse().unwrap(), pool.id.clone());
-    (order.card, order.turn, order.attempt) = (card(1), TurnNumber::FIRST, AttemptNumber::FIRST);
-    empty.make_offer(&order, at(1, 0)).await;
-    let claims = "SELECT concat_ws(' ', runner, to_char(heard_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US'), listed)
-        FROM attempts";
+    let one_turn = first(1);
+    let next_turn = AttemptRef {
+        turn: one_turn.turn.next(),
+        ..one_turn
+    };
+    for offered in [one_turn, next_turn] {
+        (order.card, order.turn, order.attempt) = (offered.card, offered.turn, offered.attempt);
+        empty.make_offer(&order, at(1, 0)).await;
+    }
+    let claims = "SELECT concat_ws(' ', turn, runner, to_char(heard_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US'), listed)
+        FROM attempts ORDER BY turn";
 
     let mut read = Vec::new();
-    for (id, seconds) in [("one", 2), ("two", 3)] {
+    for (attempt, id, time) in [
+        (next_turn, "two", at(1, 5)),
+        (one_turn, "one", at(2, 0)),
+        (one_turn, "two", at(3, 0)),
+    ] {
         let (unit, by) = (claiming(&empty).await, runner(id, "a").id);
-        let claim = pools.keep_claim(unit, &pool.id, first(1), &by, at(seconds, 0));
+        let claim = pools.keep_claim(unit, &pool.id, attempt, &by, time);
         empty.finish(claim.await.unwrap().0).await;
         read.extend(texts(&empty, claims).await);
     }
     let unit = claiming(&empty).await;
     let listed = pools
-        .keep_listed(unit, &pool.id, &[first(1)], at(4, 5))
+        .keep_listed(unit, &pool.id, &[one_turn], at(4, 5))
         .await;
     let unit = pools.keep_none_active(listed.unwrap(), &pool.id).await;
     let again = runner("one", "b");
@@ -144,9 +156,14 @@ async fn a_claims_row_says_who_claimed_it_and_when_it_was_last_heard_of() {
     assert_eq!(
         read,
         [
-            "one 10:00:02.000000 f",
-            "one 10:00:03.000000 f",
-            "one 10:00:04.000005 t",
+            "1 f",
+            "2 two 10:00:01.000005 f",
+            "1 one 10:00:02.000000 f",
+            "2 two 10:00:01.000005 f",
+            "1 one 10:00:03.000000 f",
+            "2 two 10:00:01.000005 f",
+            "1 one 10:00:04.000005 t",
+            "2 two 10:00:01.000005 f",
         ]
     );
     assert_eq!(runners, ["one 1.2.3 b 10:00:04.000005 t"]);
@@ -283,6 +300,42 @@ async fn a_lock_of_claims_that_waits_for_one_that_waits_for_it_is_busy() {
     assert_eq!(offers, [first(4)]);
 }
 
+/// A claim of an offer (of an attempt) that another unit has locked is `Misused` at once, as one of an attempt that is not kept: it waits for no other unit.
+///
+/// Scenario: the pool `main` is made by hand, and the attempt of the card 1 is offered to it. A transaction of the test's own locks the attempt, and is held open while a unit that locked what the pool claimed claims it. Once that transaction ended, another unit claims it.
+///
+/// Expected behavior:
+/// - the first claim is `Misused`, and never `Busy`, which a wait for the lock ends as;
+/// - the second is done.
+#[tokio::test]
+async fn a_claim_of_an_offer_that_another_unit_has_locked_is_misused_at_once() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO pools (org, id, slots) VALUES ('acme', 'main', '{}');
+            INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+            VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'build', 'main', '{}', now())",
+        )
+        .await
+        .unwrap();
+    let (pools, main) = (empty.pools(), "main".parse().unwrap());
+    let one = runner("one", "a").id;
+    let mut other = empty.superuser().begin().await.unwrap();
+    locking(&mut other, 1).await.unwrap();
+
+    let unit = claiming(&empty).await;
+    let locked = pools.keep_claim(unit, &main, first(1), &one, at(1, 0));
+    let locked = locked.await.map(drop);
+    other.finish().await.unwrap();
+    let unit = claiming(&empty).await;
+    let free = pools.keep_claim(unit, &main, first(1), &one, at(1, 0));
+    let free = free.await.map(drop);
+    empty.remove().await.unwrap();
+
+    assert!(matches!(locked, Err(Failure::Misused(_))), "{locked:?}");
+    assert_eq!(free, Ok(()));
+}
+
 /// Locks in `unit` the attempt of the card numbered `n`.
 async fn locking(unit: &mut Transaction, n: u8) -> Result<(), Postgres> {
     sqlx::query("SELECT FROM attempts WHERE org = 'acme' AND card = $1 FOR UPDATE")
@@ -291,13 +344,4 @@ async fn locking(unit: &mut Transaction, n: u8) -> Result<(), Postgres> {
         .await
         .map(drop)
         .map_err(|error| Postgres::of(&error))
-}
-
-/// Returns what `statement`, the test's own, reads: one text a row, as the migrations' database role, which no row rule binds.
-async fn texts(empty: &Empty, statement: &'static str) -> Vec<String> {
-    let mut reading = empty.database().begin().await.unwrap();
-    sqlx::query_scalar(statement)
-        .fetch_all(reading.connection())
-        .await
-        .unwrap()
 }

@@ -296,16 +296,7 @@ async fn a_body_past_its_endpoints_limit_is_refused_unread() {
     let token = server.token.clone().unwrap();
     let listen = server.listen;
 
-    let mut stated = TcpStream::connect(listen).unwrap();
-    stated.set_read_timeout(Some(WAIT)).unwrap();
-    write!(
-        stated,
-        "POST /v1/orgs/local/cards HTTP/1.1\r\nHost: firstorder\r\nAuthorization: Bearer {token}\r\nIdempotency-Key: create-1\r\nContent-Length: {}\r\n\r\n",
-        LIMIT + 1
-    )
-    .unwrap();
-    let unread = answer(&mut stated);
-    let streamed = chunked(listen, &token);
+    let [unread, streamed] = past_limit(listen, &token);
     let card = read(listen, &token, CARD);
     drop(server);
     test.remove().await.unwrap();
@@ -339,6 +330,19 @@ async fn a_body_past_its_endpoints_limit_is_refused_unread() {
         )
     );
     assert_eq!(card.0, 404, "{}", card.1);
+}
+
+/// Sends by `token` two creates whose bodies are past the limit: one that states a length one byte past it and sends no byte of its body, whose answer is read while the connection stays open, and then the one that [`chunked`] sends; returns what each answers.
+pub(crate) fn past_limit(listen: SocketAddr, token: &str) -> [(u16, Value); 2] {
+    let mut stated = TcpStream::connect(listen).unwrap();
+    stated.set_read_timeout(Some(WAIT)).unwrap();
+    write!(
+        stated,
+        "POST /v1/orgs/local/cards HTTP/1.1\r\nHost: firstorder\r\nAuthorization: Bearer {token}\r\nIdempotency-Key: create-1\r\nContent-Length: {}\r\n\r\n",
+        LIMIT + 1
+    )
+    .unwrap();
+    [answer(&mut stated), chunked(listen, token)]
 }
 
 /// Sends by `token` a create of the card 1 in chunks, with no stated length: JSON whose title runs past the limit; returns what it answers.

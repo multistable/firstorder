@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The map of this repository, held to a workspace of the test's own: which imports it allows, and which it refuses.
 
-use crate::tree::{Said, Tree};
+use crate::tree::{Said, Tree, unread};
 
 mod tests_may_import;
 
@@ -378,4 +378,34 @@ fn what_is_outside_or_for_the_tests_is_held_too() {
         "{}",
         all.out
     );
+}
+
+/// A map or a folder of crates that cannot be read is a failure, and the map is told apart from one that is not there.
+///
+/// Scenario: a workspace holds one crate, and beside it stands a folder of a crate that is no member. The check runs while nobody may open the map, then while nobody may open that folder, and then with no map.
+///
+/// Expected behavior:
+/// - each run exits 2, with no finding;
+/// - the first two say in one line that the map, and the folder, cannot be read, and to see that it can be;
+/// - the last says that the map cannot be read, since it is not there, and to put it back.
+#[test]
+fn a_map_or_a_folder_that_cannot_be_read_is_a_failure() {
+    let left = "crates/utils/left";
+    let tree = workspace_with(
+        "map-unread",
+        &[("crates/wire", manifest("firstorder-wire", &[]))],
+        &[(left, manifest(&name(left), &[]))],
+        "",
+    );
+    let closed = ["crates/map.toml", left];
+
+    let said = closed.map(|path| tree.closed(path, || tree.xtask("map")).whole());
+    tree.run("rm crates/map.toml");
+    let (exit, out, err) = tree.xtask("map").whole();
+
+    assert_eq!(said, closed.map(unread));
+    assert_eq!((exit, out.as_str()), (Some(2), ""));
+    let opening = "tool `xtask` failed: `crates/map.toml` cannot be read: No such file";
+    assert!(err.starts_with(opening), "{err}");
+    assert!(err.contains(" — fix: Put the map back"), "{err}");
 }

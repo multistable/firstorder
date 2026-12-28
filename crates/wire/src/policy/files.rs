@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy as one value, read from its files' texts, and the files that it is read from.
 //!
-//! The reading refuses what the shape of one file shows to be wrong: a file that is missing or is none of the policy's, and a text that is no TOML of its file's shape. The first three files are required; every file after them may be absent, and its absence says what its own type's default says, so that a file that the policy comes to hold refuses no folder for want of it. It judges nothing across the entries of a file, nor across files: whether two boards or two people are one, what needs a second file, and what a value means are each the check of the context that owns its words.
+//! The reading refuses what the shape of one file shows to be wrong: a file that is missing or is none of the policy's, and a text that is no TOML of its file's shape. The first three files are required; every file after them may be absent, and its absence says what its own type's default says, so that a file that the policy comes to hold refuses no folder for want of it. Of the entries of a file it judges one thing together, that no person's address is listed twice, so that whoever is handed a policy finds each person in it once. All else across the entries of a file, or across files, is the check of the context that owns its words: whether two boards are one, what needs a second file, and what a value means.
 
 use std::collections::BTreeMap;
 
@@ -89,10 +89,11 @@ impl Policy {
     ///
     /// # Errors
     ///
-    /// Refuses the policy with `bad_policy`, saying each problem, where one of the three required files of [`PolicyFile::ALL`] is missing, a name is none of them, or a text is no TOML of its file's shape.
+    /// Refuses the policy with `bad_policy`, saying each problem, where one of the three required files of [`PolicyFile::ALL`] is missing, a name is none of them, a text is no TOML of its file's shape, or `people.toml` lists one address twice, in any case of its letters `A` to `Z`.
     pub fn read(files: &BTreeMap<String, String>) -> Result<Self, Box<Refusal>> {
         let read = one(files, PolicyFile::Board).map_err(|wrong| (wrong, Vec::new()));
-        let read = and(read, one(files, PolicyFile::People));
+        let people = one(files, PolicyFile::People).and_then(People::each_once);
+        let read = and(read, people);
         let read = and(read, one(files, PolicyFile::Tags));
         let read = and(read, maybe(files, PolicyFile::Repositories));
         let read = and(read, maybe(files, PolicyFile::Limits));

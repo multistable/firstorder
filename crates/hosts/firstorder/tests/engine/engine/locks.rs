@@ -34,7 +34,7 @@ enum Call {
     Live,
     /// The flow's: locks a pool's row.
     LockPool,
-    /// The flow's: locks the attempts that a pool claimed.
+    /// The flow's: locks the attempts that a pool claimed, before its second call, `lock_offers`, locks the offers that wait for the pool in the same step.
     LockClaims,
     /// The flow's: locks a card's attempts.
     LockAttempts,
@@ -71,7 +71,7 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
     Step { call, name, needs }
 }
 
-/// One call for each step, in the order that the board's port states. A card's step has another call, the board's `lock_if_free`, which the board's suite holds.
+/// One call for each step, in the order that the board's port states. Two steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds, and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
 const ORDER: [Step; 17] = [
     step(Call::LockPolicy, "lock_policy", &[]),
     step(Call::Receipt, "receipt", &[]),

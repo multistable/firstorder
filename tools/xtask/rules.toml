@@ -513,7 +513,7 @@ unseen = "The fields of a type that a field of the object or of its spec holds, 
 rule = "Each tool that the checks run has one pin, in `tools/xtask/tools.toml`, one version for every machine, and the copy in use is the pinned one. A run of checks asks for each, but for one whose row names the one `member` that runs it, which a run of that member's checks alone asks for."
 because = "so that a laptop and CI run the same tools"
 fix = "Run `cargo xtask doctor --install`."
-held = ["tools/xtask/src/pins.rs", "tools/xtask/tools.toml"]
+held = ["tools/xtask/src/pins.rs", "tools/xtask/src/pins/whole.rs", "tools/xtask/tools.toml"]
 case = "tools/xtask/tests/xtask/doctor.rs::the_checks_run_the_pinned_tool"
 
 [PIN-002]

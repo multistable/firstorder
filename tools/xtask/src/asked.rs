@@ -22,22 +22,22 @@ cargo xtask verify [--fast | --tests [--crates <names>]] [--member <name> | --re
 cargo xtask doctor [--install]
     says whether `target/tools` holds each tool that `tools/xtask/tools.toml` pins, and whether git runs `tools/hooks/pre-push`
     --install  puts them there first, and sets git's `core.hooksPath` for this clone and its worktrees
-    exit 0: each is in place; 1: one is not; 2: an install failed
+    exit 0: each is in place; 1: one is not; 2: an install failed, or `tools/xtask/tools.toml` cannot be read
 cargo xtask map [--format text|json|github]
     prints each crate and each import of the workspace that `crates/map.toml` refuses
-    exit 0: none; 1: at least one; 2: cargo or the map cannot be read
+    exit 0: none; 1: at least one; 2: cargo, the map or a folder below `crates/` cannot be read
 cargo xtask shape [--format text|json|github]
     prints each folder that holds too many files of code, and each crate that does not take the workspace's lints
-    exit 0: none; 1: at least one; 2: cargo or git cannot be read
+    exit 0: none; 1: at least one; 2: cargo, git or a file that it judges cannot be read
 cargo xtask tests [--format text|json|github]
     prints each test that the change since `origin/main` removes or loosens, unless a commit of it says why
     exit 0: none; 1: at least one; 2: git cannot say the change
 cargo xtask schemas [--format text|json|github]
     prints each way in which a schema of `contracts/` no longer says what it did at `origin/main`
-    exit 0: none; 1: at least one; 2: git cannot say the change
+    exit 0: none; 1: at least one; 2: git cannot say the change, or a contract cannot be read
 cargo xtask queries [--format text|json|github]
     prints each description of a crate's queries in its `.sqlx/` that is not what sqlx's macros write of it now against a database that the crate's migrations made, on the Postgres that `FIRSTORDER_TEST_POSTGRES_URL` names; `cargo xtask verify` gives it one
-    exit 0: none; 1: at least one; 2: no server is named, or a migration, `psql` or the build failed
+    exit 0: none; 1: at least one; 2: no server is named, a migration or a description cannot be read, or a migration, `psql` or the build failed
 cargo xtask programs [--format text|json|github]
     runs once each program of the workspace that the tests start, before any test of the member `crates` is timed: nextest's listing builds the tests as its run does and runs each test binary, and then each program of the workspace runs with no words and no input. A system that checks a newly built program on its first run makes that run slow, and each test that starts it would wait on it
     exit 0: each ran, or the build failed, which the tests' check says; 2: nextest cannot be run, or its listing cannot be read
@@ -45,25 +45,25 @@ cargo xtask charts lint|values|rendered|manifests [--format text|json|github]
 cargo xtask charts rendered --write
     holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the rendered copy under `ci/rendered/` of what it renders with each file of its values, and each network policy of it to the workload whose pods it selects, or to the namespace that the chart makes for pods of another's making, every one of which it selects; and `manifests` each manifest of those rendered copies to the strict schema of its kind, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
     --write    writes each rendered copy as the chart renders it now, and says which it wrote
-    exit 0: none, or written; 1: at least one; 2: helm or kubeconform failed, or a chart does not render
+    exit 0: none, or written; 1: at least one; 2: helm or kubeconform failed, a chart does not render, or a folder of `charts/` cannot be read
 cargo xtask modules layout|rules|lint|validate|test [--format text|json|github]
     holds each module of `terraform/` with no cloud and no registry: `layout` to `terraform fmt`; `rules` to the rules of ours that read a module; `lint` to tflint, with `tools/xtask/tflint.hcl`; `validate` to `terraform validate`; and `test` to its own tests, which plan
-    exit 0: none; 1: at least one; 2: Terraform or tflint failed
+    exit 0: none; 1: at least one; 2: Terraform or tflint failed, or a file of `terraform/` cannot be read
 cargo xtask gen [--check [--format text|json|github]]
     writes each generated file from its source, and each hub's first line and map
     --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
-    exit 0: done, or none is stale; 1: at least one is; 2: a generator failed
+    exit 0: done, or none is stale; 1: at least one is; 2: a generator failed, or a file cannot be read or written
 cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
     prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, `whole=` whether `verify` runs whole, and where it does not, beside every check that runs no test, `members=` the members whose tests it runs, and `crates=` the crates whose tests those run, or `*` for every crate's
     --between  the commits of a pull request's change
     --base     the file that holds what the base's planner printed: the run owes what either owes, and everything where it holds no plan
-    exit 0: planned; 2: the event is not one the workflow answers, or the change cannot be read
+    exit 0: planned; 2: the event is not one the workflow answers, or the change, or what `ci owed` reads of the checkout, cannot be read
 cargo xtask ci image --name <name>
     prints `reference=` and the reference by which `tools/xtask/tools.toml` pins the image `<name>`, as the workflow takes it: the tool's own reader of that file, so that no workflow reads it another way
     exit 0: printed; 2: the file cannot be read, or pins no image of that name
 cargo xtask ci owed --between <base> <head>
     prints what the change between the two commits owes beside the checks that run no test, read from this checkout, which is the head's: `whole=` whether it owes everything, `members=` the members whose checks it owes, and `crates=` the crates whose tests it owes, with each crate that depends on one of them
-    exit 0: read; 2: the change, the members or the crates cannot be read
+    exit 0: read; 2: the change, `tools/xtask/door.toml`, the members or the crates cannot be read
 cargo xtask ci rules --live <file>
     prints each way in which the rules that GitHub applies to `main`, as its API gives them in the file, differ from `.github/rules.toml`
     exit 0: none; 1: at least one; 2: either cannot be read
@@ -73,13 +73,13 @@ cargo xtask ci verdict --due <jobs> --jobs <file>
 cargo xtask land <number> [--check]
     merges the pull request by squash at the commit that it judged, from `main` as GitHub has it, or prints each refusal with the move that clears it
     --check    judges, and merges nothing. It judges in three stages, the checkout, then the pull request, then GitHub's verdict, and stops at the first that refuses, so a run may not show all that is owed
-    exit 0: merged, or would be; 1: refused; 2: `gh` or git failed, or an answer cannot be read
+    exit 0: merged, or would be; 1: refused; 2: `gh` or git failed, or an answer or `tools/xtask/door.toml` cannot be read
 cargo xtask remainder <read> <head>
     prints the remainder of the commit <head> beside the commit <read>, each by its full id: what a reader of <read> has not read of <head>. That is the message of each commit that <head> holds and that neither <read> nor the commit of `main` that <head> holds holds, as the checkout's `origin/main` has it; and how the tree of <head> differs from git's own merge of <read> with that commit of `main`, with no merge driver, no setting, replaced object or graft of the machine's, the user's or the caller's, and the attributes of that commit of `main`. Its first line names that commit of `main`; where the merge conflicts, the files that git names and its lines on the conflict come before the difference; where there is no difference and no conflict, a line says so. What the checkout lacks of either commit is fetched from `origin` by its id
     exit 0: printed; 2: an id names no commit, or git failed
 cargo xtask guides [--format text|json|github]
     prints each way in which a hub, a skill, a pattern or a rule card breaks a rule of guides
-    exit 0: none; 1: at least one; 2: a guide or `tools/xtask/guides.toml` cannot be read
+    exit 0: none; 1: at least one; 2: a guide, `tools/xtask/guides.toml` or another file that the check reads beside the guides cannot be read, or the program could not judge the lines that they quote
 cargo xtask secrets [--format text|json|github]
 cargo xtask secrets --pushed <remote> <commit>...
     prints each secret in the files that git lists, as they stand, without its text
