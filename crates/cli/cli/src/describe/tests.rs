@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::whole;
 use crate::commands::{COMMANDS, Command, PULL, SERVE};
 use crate::org::{create::ORG_CREATE, list::ORG_LIST};
-use crate::words::{Choice, Flag, Form, Need, Places, Takes};
+use crate::words::{Choice, Flag, Form, Places, Takes};
 
 /// Returns what `said`, a command whole as JSON, leaves out of `form` or says against it.
 fn misdescribed(form: &Form, said: &Value) -> Vec<&'static str> {
@@ -32,7 +32,7 @@ fn misdescribed(form: &Form, said: &Value) -> Vec<&'static str> {
             Takes::Nothing => false,
             Takes::Value(_) => true,
         };
-        json!([flag.name, valued, flag.need == Need::Required])
+        json!([flag.name, valued, flag.is_required()])
     });
     if of("flags", &["name", "takes_value", "required"]) != flags.collect::<Vec<_>>() {
         faults.push("its flags are not the form's");

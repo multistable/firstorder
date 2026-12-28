@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The database that a command opens: its address, read from `--database` or from `FIRSTORDER_DATABASE` as every such command reads it.
+//! The database that a command opens: its address, read from `--database` or from `FIRSTORDER_DATABASE` as every such command reads it, and the answer of a command that does one thing on it.
 
 use std::ffi::OsString;
 
+use wire::{Envelope, NextAction};
+
+use crate::commands::Command;
 use crate::refused::Refused;
+use crate::words::Given;
 
 /// The variable of the program's environment that names the database that a command opens, where `--database` does not.
 pub const DATABASE_VARIABLE: &str = "FIRSTORDER_DATABASE";
@@ -81,3 +85,24 @@ pub(crate) fn database(
         )),
     }
 }
+
+/// Returns the answer of `command`, whose form takes `--database`, to a line that gave `given`: what `done` answers on the database that the line or the variable names, as `reader` reads it, or the refusal that says why not, with the line to run again; after an answer, `next` says what can be run next. A line whose address is wrong is refused before `done` is called.
+pub(crate) fn answered<R>(
+    command: &Command,
+    reader: &dyn Addresses,
+    given: &Given<'_>,
+    done: impl FnOnce(&str) -> Result<R, Box<Refused>>,
+    next: impl FnOnce(&R) -> Vec<NextAction>,
+) -> Envelope<R> {
+    let args = command.args(given);
+    match database(given.value("--database"), reader).and_then(|database| done(&database)) {
+        Ok(result) => {
+            let next = next(&result);
+            Envelope::answered(&command.line(), result, next).with_args(args)
+        }
+        Err(refused) => refused.envelope(command, args, Some(command.again(given))),
+    }
+}
+
+#[cfg(test)]
+mod tests;

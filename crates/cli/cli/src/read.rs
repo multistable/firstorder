@@ -9,7 +9,7 @@ use wire::{Envelope, NextAction};
 use crate::answers::misread;
 use crate::commands::{DEV_READ, PULL};
 use crate::refused::Refused;
-use crate::words::{Given, Unread};
+use crate::words::Given;
 
 /// The variable of the program's environment that holds the token that says who asks the forge; with none, the forge is asked by no account.
 pub const FORGE_TOKEN_VARIABLE: &str = "FIRSTORDER_FORGE_TOKEN";
@@ -30,11 +30,7 @@ pub(crate) fn answer(dev_read: &dyn DevRead, given: &Given<'_>) -> Envelope<Forg
     let command = DEV_READ.line();
     let read: Option<Vec<PullRef>> = given.places.iter().map(|word| word.parse().ok()).collect();
     let Some(pulls) = read else {
-        let unread = Unread::NotWritten {
-            what: "pull",
-            written: PULL.as_written,
-        };
-        return misread(&DEV_READ, &unread);
+        return misread(&DEV_READ, &PULL.unread("pull"));
     };
     let args = DEV_READ.args(given);
     match dev_read.read(&pulls) {
@@ -95,3 +91,6 @@ fn again(answers: &[ForgeAnswer]) -> Vec<NextAction> {
         .map(|(sentence, pulls)| NextAction::literal(&DEV_READ.with(&pulls), &sentence))
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
