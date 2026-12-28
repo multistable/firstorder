@@ -106,14 +106,14 @@
 [data-size='phone'] .k-table--groups .k-cell-said { display: inline; }
 .k-group-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--target-min); height: var(--target-min);
   padding: 0; color: var(--ink); background: transparent; border: var(--line-hair) solid var(--frame); border-radius: var(--radius-control); }
-.k-row { display: grid; grid-template-columns: var(--space-64) var(--mark) minmax(0, 1fr) minmax(0, 1fr) auto var(--space-48);
-  align-items: center; gap: var(--space-12); min-height: var(--row-regular); padding: 0 var(--space-8); border-bottom: var(--line-hair) solid var(--rule);
+.k-row { display: grid; grid-template-columns: minmax(var(--space-64), max-content) var(--mark) minmax(0, 1fr) minmax(0, 1fr) auto var(--space-48);
+  align-items: center; gap: var(--space-12); min-height: var(--row-regular); padding: var(--space-4) var(--space-8); border-bottom: var(--line-hair) solid var(--rule);
   font-variant-numeric: tabular-nums; }
 /* the clock's column is one width in every row of a list, so that its figures line up (DS-LIST-004) */
-.k-row-clock { width: var(--clock-width); }
-.k-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* a clock out of reach keeps its hatch beneath it, inside the row */
-.k-row > .k-row-clock { overflow: visible; }
+.k-row-clock { width: var(--clock-width); white-space: nowrap; }
+.k-row > * { min-width: 0; }
+/* a desk's row cuts its state alone, at one line, the cut declared (DS-LIST-002) */
+.k-row > [data-cut] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-row-first, .k-row-second { display: none; }
 /* its two lines stand together, at the middle of the row: the first as high as its chips, then the second, a hair apart,
    the same space above the first as below the second, and more than between them (DS-LIST-002) */
