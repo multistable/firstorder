@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::checks::change::Change;
 use crate::finding::{Failure, Finding};
-use crate::tool::unreadable;
+use crate::tool::{malformed, unreadable};
 
 /// The list's file, from the root.
 const FILE: &str = "known.toml";
@@ -113,10 +113,7 @@ pub(crate) fn settle(root: &Path, findings: &mut Vec<Finding>, run: Run) -> Resu
 
 /// Returns the entries that `text` lists, or the failure of a list that is not of its form.
 fn read(text: &str) -> Result<Vec<Entry>, Failure> {
-    let known: Known = toml::from_str(text).map_err(|error| {
-        let what = format!("`{FILE}` is not of its form: {error}");
-        let fix = "correct the file, whose comments say its form";
-        Failure::new("xtask", &what, fix)
-    })?;
+    let fix = "correct the file, whose comments say its form";
+    let known: Known = toml::from_str(text).map_err(|error| malformed(FILE, &error, fix))?;
     Ok(known.known)
 }

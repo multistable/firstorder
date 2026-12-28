@@ -26,6 +26,7 @@ pub(super) fn read(root: &Path, stderr: &str) -> Vec<Told> {
 
 /// Returns the manifest of each crate of the workspace, by its package's name, with its text.
 fn manifests(root: &Path) -> Vec<(String, String, String)> {
+    // This second read of the manifests only places a finding at its line. Where it fails, the finding stands at `Cargo.lock`.
     let read = |path: &str| std::fs::read_to_string(root.join(path)).ok();
     let table = |text: &str| toml::from_str::<toml::Table>(text).ok();
     let Some(workspace) = read("Cargo.toml").as_deref().and_then(table) else {

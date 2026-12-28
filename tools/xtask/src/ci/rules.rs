@@ -3,7 +3,8 @@
 
 use serde_json::{Map, Value};
 
-use crate::finding::Finding;
+use crate::finding::{Failure, Finding};
+use crate::tool::malformed;
 
 /// The file that names the rules, from the root.
 pub(crate) const FILE: &str = ".github/rules.toml";
@@ -11,26 +12,29 @@ pub(crate) const FILE: &str = ".github/rules.toml";
 /// The rule of every finding.
 pub(crate) const RULE: &str = "CI-003";
 
-/// Returns a finding for each way in which `live`, the API's answer, differs from `named`, the file's text, each saying the rule's `fix`.
-pub(crate) fn judge(named: &str, live: &str, fix: &str) -> Result<Vec<Finding>, String> {
+/// Returns a finding for each way in which `live`, the API's answer, differs from `named`, the file's text, each saying the rule's `fix`; or the failure of the one that is not of its form.
+pub(crate) fn judge(named: &str, live: &str, fix: &str) -> Result<Vec<Finding>, Failure> {
+    let fails = |why: &str| Failure::new("xtask", why, "see that the rules were read whole");
     let opens: Vec<usize> = named
         .lines()
         .enumerate()
         .filter(|(_, line)| line.trim() == "[[rule]]")
         .map(|(at, _)| at + 1)
         .collect();
-    let named: toml::Table = toml::from_str(named).map_err(|error| format!("`{FILE}`: {error}"))?;
-    let named = serde_json::to_value(named).map_err(|error| error.to_string())?;
+    let named: toml::Table =
+        toml::from_str(named).map_err(|error| malformed(FILE, &error, "correct the file"))?;
+    let named =
+        serde_json::to_value(named).map_err(|error| malformed(FILE, &error, "correct the file"))?;
     let named = named
         .get("rule")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
     let live: Value = serde_json::from_str(live)
-        .map_err(|error| format!("the API's answer cannot be read: {error}"))?;
+        .map_err(|error| fails(&format!("the API's answer cannot be read: {error}")))?;
     let live = live
         .as_array()
-        .ok_or("the API's answer is no list of rules")?;
+        .ok_or_else(|| fails("the API's answer is no list of rules"))?;
     let kind = |rule: &Value| {
         rule.get("type")
             .and_then(Value::as_str)
