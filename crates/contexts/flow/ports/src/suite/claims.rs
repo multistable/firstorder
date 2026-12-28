@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind and the time of their offer, a claim is kept with whether it was listed, two organisations' are apart, a call out of the unit's order is misused, and units that share the organisation's row, where it stands, wait for none but a unit that takes it alone.
+//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind and the time of their offer, a claim is kept with whether it was listed, whether a pool could claim one is read outside any unit, two organisations' are apart, a call out of the unit's order is misused, and units that share the organisation's row, where it stands, wait for none but a unit that takes it alone.
 
 use flow_domain::{Attempt, ClaimedAttempt, KeptAttempt, Listing, Slots};
 use wire::access::{Kind, OrganisationId};
@@ -148,6 +148,85 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
     assert_eq!(before, holds(Listing::Unlisted));
     assert_eq!(after, holds(Listing::Listed));
     assert_eq!(rest, [named(&third), named(&last)]);
+}
+
+/// A pool could claim while an offer (of an attempt) waits for it, of a kind of which it has a free slot, and its organisation is not paused; and each organisation's offers, slots and pause count for its own pool alone.
+///
+/// Scenario: `acme` and `beta` each keep the pool `default`, with 1 slot of a build and none of an investigation, and `acme`'s has the runner `one` as its active one. Each organisation's `default`, and `acme`'s pool `spare`, which it does not keep, are asked for in turn: with no offer; once `beta` has an offer; once `acme` has one of an investigation, and one of a build for `spare`; once it has two of a build for `default`, of the cards 3 and 4; once a unit that is not kept claimed the card 3's, and once a unit that is kept did; and, with that claim in place, once `beta` is paused, and once it is resumed.
+///
+/// Expected behavior:
+/// - with no offer, none could claim;
+/// - `beta`'s could from its offer on, but for the time of its pause;
+/// - `acme`'s could from its two offers of a build, whatever the unit that is not kept did, until its one slot is taken;
+/// - `spare` never could.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_pool_could_claim_an_offer_that_it_has_a_free_slot_for<S: Stores>(stores: &S) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    let (id, spare, one) = (pool_id(POOL), pool_id("spare"), runner("one", "a"));
+    for org in [&acme, &beta] {
+        keep(stores, org, &by_token(POOL, 1)).await;
+    }
+    active(stores, &acme, POOL, &one, at(0, 0)).await;
+    let (ours, theirs) = (stores.pools_of(&acme), stores.pools_of(&beta));
+    let could = async || {
+        [
+            sure(ours.could_claim(&id).await, "could_claim"),
+            sure(theirs.could_claim(&id).await, "could_claim"),
+            sure(ours.could_claim(&spare).await, "could_claim"),
+        ]
+    };
+    let mut look = order(ORGANISATION, 1, 1, 1);
+    look.kind = Open::Known(Kind::Investigate);
+    let mut elsewhere = order(ORGANISATION, 2, 1, 1);
+    elsewhere.pool = spare.clone();
+    let builds = [3, 4].map(|n| order(ORGANISATION, n, 1, 1));
+
+    let mut answered = vec![could().await];
+    stores.make_offer(&order(OTHER, 3, 1, 1), at(1, 0)).await;
+    answered.push(could().await);
+    for order in [&look, &elsewhere] {
+        stores.make_offer(order, at(1, 0)).await;
+    }
+    answered.push(could().await);
+    for order in &builds {
+        stores.make_offer(order, at(1, 0)).await;
+    }
+    answered.push(could().await);
+    for kept in [false, true] {
+        let unit = finding(stores, &acme, at(2, 0)).await;
+        let claim = ours.keep_claim(unit, &id, named(&builds[0]), &one.id, at(2, 0));
+        let (unit, _) = sure(claim.await, "keep_claim");
+        if kept {
+            stores.finish(unit).await;
+        } else {
+            drop(unit);
+        }
+        answered.push(could().await);
+    }
+    for pause in [Some(a_pause()), None] {
+        let unit = stores.begin_in(beta.clone(), at(3, 0)).await;
+        let (unit, _) = sure(theirs.lock_organisation(unit).await, "lock_organisation");
+        let unit = sure(theirs.keep_pause(unit, pause.as_ref()).await, "keep_pause");
+        stores.finish(unit).await;
+        answered.push(could().await);
+    }
+
+    assert_eq!(
+        answered,
+        [
+            [false, false, false],
+            [false, true, false],
+            [false, true, false],
+            [true, true, false],
+            [true, true, false],
+            [false, true, false],
+            [false, false, false],
+            [false, true, false],
+        ]
+    );
 }
 
 /// One pool's id, one card's id and one turn's number name an attempt in each of two organisations: what a pool claims and lists of the one changes nothing of the other.
