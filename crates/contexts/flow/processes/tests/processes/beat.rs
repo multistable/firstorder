@@ -51,6 +51,7 @@ async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
                     rested: None,
                 })
             )],
+            unrenewed: None,
         })
     );
 }
