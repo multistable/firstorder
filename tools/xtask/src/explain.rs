@@ -10,7 +10,7 @@ use crate::UNJUDGED;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::members;
 use crate::registry::design::{self, INDEX};
-use crate::registry::judged::Scope;
+use crate::registry::judged::{self, Scope};
 use crate::registry::{self, Entry};
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
@@ -154,17 +154,18 @@ pub(crate) fn run(
     .map(|()| UNJUDGED)
 }
 
-/// Returns a rule of ours as a finding of it, at the first file that holds it: with the fault that it refuses, or, for a judged rule, what a model is asked it of, and its cases.
+/// Returns a rule of ours as a finding of it, at the first file that holds it: with the fault that it refuses, or, for a judged rule, what a model is asked it of, its cases, and, after what it does not see itself, what no judged rule sees.
 fn said(id: &str, entry: &Entry) -> Finding {
     let case = &entry.case;
-    let case = if entry.judged.is_empty() {
-        format!("A fault that it refuses: `{case}`.")
+    let (case, common) = if entry.judged.is_empty() {
+        (format!("A fault that it refuses: `{case}`."), String::new())
     } else {
         let scopes: Vec<String> = entry.judged.iter().map(Scope::said).collect();
         let scopes = scopes.join("; of ");
-        format!(
+        let case = format!(
             "It is for a model to judge, as advice that gates nothing, of {scopes}. Its cases: `{case}`."
-        )
+        );
+        (case, format!(" {}", judged::unseen()))
     };
     let shown = match entry.shown.join("`, `") {
         none if none.is_empty() => none,
@@ -178,7 +179,7 @@ fn said(id: &str, entry: &Entry) -> Finding {
         line: 1,
         rule: id.to_owned(),
         message: format!(
-            "{}{shown} {case}{unseen}",
+            "{}{shown} {case}{unseen}{common}",
             sentence(&format!("{rule}, {because}"))
         ),
         fix: sentence(&entry.fix),

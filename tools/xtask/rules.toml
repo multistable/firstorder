@@ -17,7 +17,8 @@
 #   that ends with `/` stands for each that opens so.
 # - `most` is the number that the rule allows, which `{most}` stands for in its sentences.
 #   A tool's own settings must repeat it, and a test holds them to it.
-# - `unseen` is what breaks the rule and is not found, as a full sentence.
+# - `unseen` is what breaks the rule and is not found, as a full sentence; of a judged rule,
+#   what is its own, since `explain` adds what no judged rule sees.
 #
 # A design rule, `DS-<AREA>-<NNN>`, has no entry here: the design system's index,
 # `ui/design-system/design-rules.md`, lists each, and `explain` reads it there.
@@ -254,7 +255,7 @@ rule = "A file of a context names and says its concepts in the words of the cont
 because = "so that one word means one thing to whoever reads the page and then the code"
 fix = "Write the page's own word, or state the word on the page first. Where the report is false, say why on the pull request."
 case = "tools/semantic/WORD-004"
-unseen = "A break to which the model gives a probability of 0.70 or less, which is not reported, so that a file of which nothing is said is not shown to keep the rule; a word that the page itself uses wrongly or lacks; a word that a long page states past the place where perch cuts it, which, by the budget that `semantic.yml` sets, is after about its first 47,000 bytes; code outside a context, which has no page of its own; and a context's file that is not Rust, such as a migration, which review holds. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so."
+unseen = "A word that the page itself uses wrongly or lacks; a word that a long page states past the place where perch cuts it, which, by the budget that `semantic.yml` sets, is after about its first 47,000 bytes; code outside a context, which has no page of its own; and a context's file that is not Rust, such as a migration, which review holds."
 
 [[WORD-004.judged]]
 each = "file"
@@ -576,7 +577,7 @@ rule = "What a function's doc comment and its comments say of the function is tr
 because = "since a reader trusts what is said above a function, and no compiler reads it"
 fix = "Make the words say what the code does, or the code do what the words say. Where the report is false, say why on the pull request."
 case = "tools/semantic/STRUCT-010"
-unseen = "A break to which the model gives a probability of 0.70 or less, which is not reported, so that a file of which nothing is said is not shown to keep the rule; a claim about a function's callers or about another file; a helper in a file that holds a test, or, where the test stands in a module of the file, in that module, since perch skips it with the test; what a type's or a module's doc comment, a hub, a page or a manifest says; and code outside `crates/`, which review holds. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so."
+unseen = "A claim about a function's callers or about another file; a helper in a file that holds a test, or, where the test stands in a module of the file, in that module, since perch skips it with the test; what a type's or a module's doc comment, a hub, a page or a manifest says; and code outside `crates/`, which review holds."
 
 [[STRUCT-010.judged]]
 each = "method"
@@ -637,7 +638,7 @@ rule = "The text above a test claims nothing that its body does not set up or ch
 because = "so that a failure says what broke, and a test claims no more than it holds"
 fix = "Make the text say what the body sets up and checks, or the body check what the text says. Where the report is false, say why on the pull request."
 case = "tools/semantic/TEST-028"
-unseen = "A break to which the model gives a probability of 0.70 or less, which is not reported, so that a file of which nothing is said is not shown to keep the rule; the text of a suite's clause; the body of a `proptest!` or a `macro_rules!`; and a test whose text is true and whose assertions cannot fail, which review holds. Nor is a file asked that perch passes over: one that says in its first 40 lines that it is generated, one that a `.gitattributes` calls generated or vendored, and one below a folder whose name perch takes for a build's or a dependency's, `build`, `coverage`, `dist`, `node_modules`, `out`, `target`, `vendor`, `third_party`, `third-party`, `thirdparty` and `3rdparty` among them, with more that open with a dot or that other languages' tools make. A change can keep its own code from being asked so."
+unseen = "The text of a suite's clause; the body of a `proptest!` or a `macro_rules!`; and a test whose text is true and whose assertions cannot fail, which review holds."
 
 [[TEST-028.judged]]
 each = "test"
