@@ -50,6 +50,7 @@ pub use lease::{
 pub use order::a_call_out_of_the_units_order_is_misused;
 pub use pools::{
     a_pause_is_kept_whole_until_it_is_resumed, a_pool_is_kept_once_by_its_id,
+    a_pool_kept_with_none_active_has_none_until_one_is_kept,
     a_second_unit_waits_for_the_pools_locks, the_runner_kept_last_is_its_pools_active_one,
 };
 pub use pools_apart::{

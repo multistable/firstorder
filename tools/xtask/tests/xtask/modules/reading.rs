@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How the rules of ours read a module's files: as Terraform reads them, however they are laid out.
 
-use super::{MODULE, changed, found, moduled, placed};
+use super::{MODULE, changed, found, moduled};
+use crate::tree::placed;
 
 /// The module's file of tests.
 const TESTS: &str = "terraform/greeter/tests/plan.tftest.hcl";
