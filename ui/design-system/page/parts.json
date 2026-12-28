@@ -255,8 +255,6 @@
       "classes": [
         "k-track-who",
         "k-outcomes",
-        "k-outcomes-head",
-        "k-outcomes-more",
         "k-outcome",
         "k-outcome-line",
         "k-outcome-nofold",
@@ -264,7 +262,6 @@
         "k-outcome-meta",
         "k-outcome-when",
         "k-outcome-tracks",
-        "k-outcome-taught",
         "k-track-ask"
       ]
     },

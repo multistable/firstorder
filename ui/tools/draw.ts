@@ -142,8 +142,6 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-code": "a block of mono text that wraps: a query or a command",
   "k-outcomes":
     "what closed, the record of what was delivered: a list of lines, newest first, with no caption",
-  "k-outcomes-head": "the list's one caption, newest first, which counts nothing",
-  "k-outcomes-more": "the press for the lines not drawn, which says how many: and N more",
   "k-outcome":
     "one close of a piece, landed, answered or dropped, or a revert, which reopens it; its tracks folded beneath",
   "k-outcome-line":
@@ -155,7 +153,6 @@ const ADDED: Readonly<Record<string, string>> = {
     "the pull requests whose merge it is, a revert's the one that reverted, each its repository and number; who closed it, where a person did; when",
   "k-outcome-when": "its day and time, in a column of one width; under the words on a phone",
   "k-outcome-tracks": "its pull requests' tracks, open beneath it",
-  "k-outcome-taught": "on a plan's page, what the piece taught, one line beneath its line",
   "k-station-oldest": "its oldest, one line with its age, at every width",
   "k-station-past": "how far past its usual wait its oldest is, on the line beneath",
   "k-code-flag":
