@@ -15,7 +15,7 @@ use crate::log::Entry;
 use crate::object::{BoardSpec, Object, SettingsSpec};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
-use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Served};
+use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Served, Up};
 
 mod api;
 mod bounds;
@@ -97,6 +97,7 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/serve-sayings.json",
             text: written(sayings()),
         },
+        Generated::of("contracts/up.json", answered::<Up>()),
         Generated {
             path: "contracts/card-view.json",
             text: written(answered::<CardView>()),
@@ -224,7 +225,7 @@ fn served() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of a line that `serve` says before its answer, a sum that may grow published open at the root: its `said` any text, and each case's other fields the definition named for the case.
+/// Returns the schema of a line that `serve` or `up` says before its answer, a sum that may grow published open at the root: its `said` any text, and each case's other fields the definition named for the case.
 fn sayings() -> Map<String, Value> {
     let mut root = schema::<Saying>();
     let cases = root.shift_remove("oneOf").unwrap_or_default();

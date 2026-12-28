@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, what `doctor --replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `doctor --replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer.
 
 mod card;
 mod cases;
@@ -13,6 +13,7 @@ mod read;
 mod refusals;
 mod serve;
 mod tables;
+mod up;
 
 /// What a logger writes, kept in a test's memory: one file, which every test that reads log lines reaches.
 #[cfg(test)]
@@ -54,6 +55,11 @@ fn main() -> std::io::Result<ExitCode> {
         },
         settings: serve::SETTINGS,
     };
+    let machine = up::Machine {
+        server: &server,
+        folder: std::env::current_dir().unwrap_or_default(),
+        users: ["USER", "LOGNAME"].map(std::env::var_os),
+    };
     let credentials = card::place(
         std::env::var_os("XDG_CONFIG_HOME"),
         std::env::var_os("HOME"),
@@ -67,7 +73,7 @@ fn main() -> std::io::Result<ExitCode> {
         client::CALL,
     );
     let exit = cli::run(
-        &program(&database, &server, &called),
+        &program(&database, &machine, &called),
         &words,
         std::io::stdin().lock(),
         &mut std::io::stdout(),
@@ -85,10 +91,10 @@ const OPERATOR: org::Operator = org::Operator {
     timeouts: serve::SETTINGS.timeouts,
 };
 
-/// Returns the program, its parts made of `database`, `server`, the server's forge and `transport`, which the program's environment fills, and of its own rules, judgements, replay and keys. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
+/// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and `transport`, which the program's environment fills, and of its own rules, judgements, replay and keys. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
 pub(crate) fn program<'a>(
     database: &'a database::Reader,
-    server: &'a serve::Server<'a>,
+    machine: &'a up::Machine<'a>,
     transport: &'a dyn client::Transport,
 ) -> cli::Program<'a> {
     cli::Program {
@@ -96,8 +102,9 @@ pub(crate) fn program<'a>(
         rules: &cases::Recorded,
         judgements: &policy::Contexts,
         database,
-        serve: server,
-        dev_read: &server.forge,
+        serve: machine.server,
+        up: machine,
+        dev_read: &machine.server.forge,
         doctor_replay: &DOCTOR,
         operate: &OPERATOR,
         transport,
