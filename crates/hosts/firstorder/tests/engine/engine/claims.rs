@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The use cases of a pool's `claim` and `return`, each in a unit of the board's store that the test begins and finishes, as the pools' door is to do, over attempts that the engine's use cases offer and stop. No use case lapses a claim or drops the row of an attempt that is gone yet: a test does both by hand.
+//! The use cases of a pool's `claim` and `return`, each in a unit of the board's store that the test begins and finishes, as those that answer a pool's calls whole do, which `answered` holds, over attempts that the engine's use cases offer and stop. No use case lapses a claim or drops the row of an attempt that is gone yet: a test does both by hand.
 
+mod answered;
 mod meeting;
 mod walk;
 
