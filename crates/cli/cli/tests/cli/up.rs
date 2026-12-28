@@ -18,17 +18,17 @@ const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
 struct Notes {
     /// The code that it refuses with, where it refuses.
     refuses: Option<Code>,
-    /// Each address that it was asked to come up on, in order.
-    asked: RefCell<Vec<String>>,
+    /// Each address that it was asked to come up on, in order, none where none was named.
+    asked: RefCell<Vec<Option<String>>>,
 }
 
 impl Start for Notes {
     fn up(
         &self,
-        database: &str,
+        database: Option<&str>,
         saying: &mut dyn FnMut(&Saying) -> bool,
     ) -> Result<Up, Box<Refused>> {
-        self.asked.borrow_mut().push(database.to_owned());
+        self.asked.borrow_mut().push(database.map(str::to_owned));
         if let Some(code) = self.refuses {
             return Err(Refused::new(code, "It is away.", "Start it."));
         }
@@ -58,13 +58,13 @@ fn answered(
     (exit, lines.collect())
 }
 
-/// `up` hands its part the database that the line or the variable names, and writes the line that the part says and then its answer.
+/// `up` hands its part the database that the line or the variable names, or none where neither does, and writes the line that the part says and then its answer.
 ///
-/// Scenario: `up` is run with `--database` and an address, and then with none and `FIRSTORDER_DATABASE` holding that address.
+/// Scenario: `up` is run with `--database` and an address; with none and `FIRSTORDER_DATABASE` holding that address; with none and the variable not set; and with none and the variable empty.
 ///
 /// Expected behavior:
 /// - each exits 0, with the line that it listens, the organisation and the person, and then the answer of the same three, which holds no part of the database's address;
-/// - the part was asked each time to come up on that address.
+/// - the part was asked twice to come up on that address, and then twice on none.
 #[test]
 fn up_says_where_it_listens_and_then_answers_whom_it_served() {
     let notes = Notes::default();
@@ -73,6 +73,8 @@ fn up_says_where_it_listens_and_then_answers_whom_it_served() {
     let runs = [
         answered(&given, None, AddressRead::Address, &notes),
         answered("up", Some(ADDRESS), AddressRead::Address, &notes),
+        answered("up", None, AddressRead::Address, &notes),
+        answered("up", Some(""), AddressRead::Address, &notes),
     ];
 
     for (exit, lines) in runs {
@@ -99,12 +101,13 @@ fn up_says_where_it_listens_and_then_answers_whom_it_served() {
             ]
         );
     }
-    assert_eq!(*notes.asked.borrow(), [ADDRESS, ADDRESS]);
+    let named = Some(ADDRESS.to_owned());
+    assert_eq!(*notes.asked.borrow(), [named.clone(), named, None, None]);
 }
 
-/// A line that `up` does not take, and a database that is not named or is named with its password in an argument, are refused before the part is asked.
+/// A line that `up` does not take, and a database whose name does not read or holds its password in an argument, are refused before the part is asked, so that a wrong address is never taken for none.
 ///
-/// Scenario: `up` is given a word; `--database` twice; and a flag that it does not take; then no database, with the variable not set; and an address in which the reader finds a password.
+/// Scenario: `up` is given a word; `--database` twice; and a flag that it does not take; then no `--database`, with a variable in which the reader finds no address; and an address in which the reader finds a password.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, with the one line of `up`;
@@ -124,7 +127,15 @@ fn a_line_that_up_does_not_take_is_refused_before_anything_starts() {
             AddressRead::Address,
             "",
         ),
-        ("up", None, AddressRead::Address, "`FIRSTORDER_DATABASE`"),
+        (
+            "up",
+            Some("no address"),
+            AddressRead::Unread {
+                why: "It is none.".to_owned(),
+                fix: None,
+            },
+            "`FIRSTORDER_DATABASE`",
+        ),
         (&given, None, AddressRead::Password, "`FIRSTORDER_DATABASE`"),
     ];
 
@@ -140,7 +151,7 @@ fn a_line_that_up_does_not_take_is_refused_before_anything_starts() {
         );
         assert!(said["fix"].as_str().unwrap().contains(named), "{said}");
     }
-    assert_eq!(*notes.asked.borrow(), [""; 0]);
+    assert_eq!(*notes.asked.borrow(), Vec::<Option<String>>::new());
 }
 
 /// What the part refuses is answered as it came, with the line to run again first where that may mend it, and the database's address in it left for the caller to fill.

@@ -18,7 +18,7 @@ The leaves name the render, `ui/tools/render.ts`, which `pnpm --dir ui run rende
 
 Of kinegraph's 46, 9 are left behind with the graph and 37 kept. The canvas's `10-rules` draws the first two tiers before and after.
 
-- **Rewritten (5)**: DS-STATE-002 (a piece's role and what it waits on, paused and quarantined beside), DS-KIT-004 (a piece's and a plan's head figures), DS-WORDS-001 (the program's words: project, plan and piece; revision, never version), DS-COND-004 (every list keeps up, with kinegraph's pause), DS-TYPE-005 (the organisation's zone, said once; the clock).
+- **Rewritten (5)**: DS-STATE-002 (a piece's role and what it waits on, paused and quarantined beside), DS-KIT-004 (a readout is a dark plate), DS-WORDS-001 (the program's words: project, plan and piece; revision, never version), DS-COND-004 (every list keeps up, with kinegraph's pause), DS-TYPE-005 (the organisation's zone, said once; the clock).
 - **Changed (10)**: by a clash, DS-KIT-001 (the guard is for Stop and the organisation's pause) and DS-KEYS-002 (one key for each answer that can be undone, decline among them); DS-BOARD-004, widened to the parts of `additions.css`; DS-MOTION-002 (every list keeps up with the organisation's feed, where kinegraph's run page kept up with its record), DS-KIT-003 (a refusal's fields are the program's, and a conflict is not drawn as a failure), DS-SHAPE-001 (where the 4 px edge stands, where kinegraph's closed a node), DS-COLOUR-001 (amber fills the answer that the recommendation names, Decline included, where kinegraph's filled Approve and Run again), DS-COND-001 (out of reach is a quiet line under the bar, and what was last read is hatched; a transcript that cannot be shown from here is DS-COND-005's), DS-COND-003 (reading is one word) and DS-STATE-001 (a tile and a row carry a mark only where a person is needed or an agent is at work, where kinegraph's put the word beside the mark on every node, chip and row).
 - **New by a clash (2)**: DS-KIT-006 (a destructive act previews, then confirms, and has no key) and DS-STATE-003 (amber marks and never moves).
 - **Re-worded, the substance unchanged (10)**: DS-COLOUR-002, 004; DS-TYPE-001, 003; DS-SHAPE-003; DS-KIT-002; DS-BOARD-001, 003, 005, 006. DS-COLOUR-002 is wider than kinegraph's "failure red": red is what failed a piece, or a place of the organisation's set-up that is broken, each red mark with its word, and never "needs a person".
@@ -41,7 +41,7 @@ Each a set of `k-` parts in `ui/design-system/components/additions.css`, from to
 - The frame's bar, and a run of facts, which breaks between its facts.
 - Values: ranges, meters and trends (`k-meter`, `k-measure`, `k-trend`, `k-trend-ends`), and mono text that wraps (`k-code`, `k-code-flag`).
 - A link (`k-link`), a lock (`k-lock`), a control of two (`k-two`), and out of reach (`k-out`).
-- Phone sizes: the `phone` value of 22 size tokens, under `[data-size='phone']`.
+- Phone sizes: the `phone` value of 21 size tokens, under `[data-size='phone']`.
 
 **Set aside.** The canvas's `19-not-in-the-first-release` lists the additions that no screen of the first release draws, such as the stations and a pull request's track of steps. Their classes stay in the sheet, and the functions that draw their parts in `ui/tools/src/draw/`; nothing of the first release is built with them.
 
@@ -63,7 +63,7 @@ In `ui/design-system/canvases/additions/`, written by `pnpm --dir ui run draw` f
 | `04-needs-you`                | an ask by the one pattern, on Overview and on its thing's own page; another's answers off; out of reach, hatched; an answer that takes a value; a command to copy; the second step of Close and Remove |
 | `05-ranges`                   | in band, below, past, a person's wait past, and two trends                                                                                                                                             |
 | `06-stations`                 | the stations' circles beside the states' squares and diamonds; working, paused, quiet; a station's oldest and how far past its usual, two lines; two to a row on a phone                               |
-| `07-pull-requests`            | a piece's side: owner and engineer, money, its pull requests and its checks as rows in words, a failed check the bare X; a phone's row of facts and one quiet link                                     |
+| `07-pull-requests`            | a piece's side: owner and engineer, money, its pull requests and its checks as rows in words, a failed check the bare X; a phone's row of facts and one press drawn as a quiet link                    |
 | `08-sending`                  | before, sending, confirmed, refused                                                                                                                                                                    |
 | `09-phone-sizes`              | the desk's sizes and the phone's, from one markup, a field of several lines among them; Stop under its guard, closed and lifted                                                                        |
 | `10-rules`                    | the rules rewritten and changed, before and after                                                                                                                                                      |

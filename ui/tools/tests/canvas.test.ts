@@ -85,9 +85,9 @@ function delivered(how: string, by: string): string {
   return `<div class="k-outcome-line"><span class="k-outcome-what">${how}<span class="k-mono-key">OR-117</span></span><span class="k-outcome-meta"><span class="k-text-s">by ${by}</span><span class="k-outcome-when">23 Dec 11:20</span></span></div>`;
 }
 
-/** Returns a link that says how many landed, to the address given. */
-function landedLink(count: number, address: string): string {
-  return `<a class="k-link" href="#${address}">${count} landed</a>`;
+/** Returns the link to Delivered, which says how many landed. */
+function landedLink(count: number): string {
+  return `<a class="k-link" href="#delivered">${count} landed</a>`;
 }
 
 /**
@@ -96,7 +96,7 @@ function landedLink(count: number, address: string): string {
  * project's where no other is given.
  */
 function countsLanded(project: number, head: number, row: number, brief = project): string {
-  return `<p class="k-text-m">${landedLink(project, "delivered")}</p><div>${facts([landedLink(head, "delivered"), `next: ${PLANS.signIn.milestone.name}`, "$240 of $400"], true)}</div><table><tbody><tr><td>${row} landed · next: ${PLANS.billing.milestone.name}</td></tr></tbody></table><ul><li><p>${landedLink(brief, "brief-landed")}</p></li></ul>`;
+  return `<p class="k-text-m">${landedLink(project)}</p><div>${facts([landedLink(head), `next: ${PLANS.signIn.milestone.name}`, "$240 of $400"], true)}</div><table><tbody><tr><td>${row} landed · next: ${PLANS.billing.milestone.name}</td></tr></tbody></table><ul><li><p><button class="k-link" type="button" aria-expanded="false" aria-controls="brief-landed">${brief} landed</button></p></li></ul>`;
 }
 
 /** Returns what a check finds in the committed boards, each with its board's path. */

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The design rules: the design system's own rules, each by its id, `DS-<AREA>-<NNN>`, as the design system's index lists them, which its generator writes from its leaves. `rules.toml` holds none of them: `explain` and GUIDE-001 read them here, from the checkout.
 
-use std::io::ErrorKind;
 use std::path::Path;
+
+use crate::checks::tree;
+use crate::finding::Failure;
 
 /// The index, from the root.
 pub(crate) const INDEX: &str = "ui/design-system/design-rules.md";
@@ -38,15 +40,14 @@ pub(crate) fn is_id(word: &str) -> bool {
     })
 }
 
-/// Returns every design rule that the index under `root` lists, in its order, or why there is none to read.
-pub(crate) fn rules(root: &Path) -> Result<Vec<Rule>, String> {
-    match std::fs::read_to_string(root.join(INDEX)) {
-        Ok(text) => Ok(text.lines().filter_map(row).collect()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Err(format!(
-            "`{INDEX}`, the index of the design rules, is not in this checkout"
-        )),
-        Err(error) => Err(format!("`{INDEX}` cannot be read: {error}")),
-    }
+/// Returns every design rule that the index under `root` lists, in its order, or why there is none: the checkout holds no index. An index that is there and cannot be read is a failure.
+pub(crate) fn rules(root: &Path) -> Result<Result<Vec<Rule>, String>, Failure> {
+    let index = tree::text(root, INDEX)?;
+    Ok(index
+        .map(|text| text.lines().filter_map(row).collect())
+        .ok_or_else(|| {
+            format!("`{INDEX}`, the index of the design rules, is not in this checkout")
+        }))
 }
 
 /// Reads a row of the index's table, `| <id> | <rule> | [<leaf>](<path>) | <held> |`, and passes over every other line.

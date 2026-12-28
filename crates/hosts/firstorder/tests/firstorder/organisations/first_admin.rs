@@ -9,7 +9,7 @@ use crate::serve::organisation::unowned;
 
 /// An organisation that `org create` made takes a card from its first admin, who owns it, though no policy names them, and with no `serve` started again.
 ///
-/// Scenario: `serve` runs on an empty database, on a policy that names no owner, and goes on serving; `org create acme` is then run with Grace's address, whose policy is the default one, which lists nobody; a laptop's token of Grace is kept through access's own store, as `org create` gives a first admin none; by it, a card is created on the board `main` of `acme`, and read.
+/// Scenario: `serve` runs on an empty database, on a policy that names no owner, and goes on serving; `org create acme` is then run with Grace's address, whose policy is the default one, which lists nobody; a laptop's token of Grace is kept through access's own store, as `org create` with no `--first-token` gives a first admin none; by it, a card is created on the board `main` of `acme`, and read.
 ///
 /// Expected behavior:
 /// - `org create` exits 0, and answers Grace's actor as the first admin;

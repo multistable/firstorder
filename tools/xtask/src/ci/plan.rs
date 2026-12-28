@@ -300,8 +300,7 @@ fn owing(owed: BTreeSet<String>, crates: Crates, tested: &BTreeSet<String>) -> S
 
 /// Returns the names of the members that owe a check, and of those among them that owe a check of the test kind, which `verify --tests` runs.
 fn checked(root: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), Failure> {
-    let all = members::chosen(root, None)
-        .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
+    let all = members::all(root)?;
     let (mut checked, mut tested) = (BTreeSet::new(), BTreeSet::new());
     for (name, member) in all {
         if member

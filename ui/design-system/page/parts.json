@@ -120,7 +120,7 @@
     { "heading": "a payload", "classes": ["k-json", "k-json-key", "k-withheld"] },
     { "heading": "a key", "classes": ["k-kbd"] },
     {
-      "heading": "tile: a piece, in a column or a row; at a desk never narrower than its least width, the width it is drawn at, whatever the track it stands in (DS-AGENT-001); on a phone it is its column's width, the screen's",
+      "heading": "tile: a piece on the board, as wide as its column; at a desk never narrower than its least width (DS-AGENT-001)",
       "classes": [
         "k-tile",
         "k-tile-key",
@@ -137,7 +137,7 @@
       "classes": ["k-who", "k-who-person", "k-who-line", "k-who-agent", "k-row"]
     },
     {
-      "heading": "columns: a project's pieces as a board",
+      "heading": "columns: a project's pieces as a board of four, which share its width; wider or longer than its screen, it scrolls with the page, never in a box of its own (DS-LIST-001)",
       "classes": [
         "k-columns",
         "k-column",

@@ -45,11 +45,11 @@ export function boardHead(filterOpen = false, phone = false, shown: 0 | 1 = 0): 
 }
 
 /** Returns a tile in its column, the column's name above it. */
-function inItsColumn(caption: string, piece: Held, phone: boolean): string {
+function inItsColumn(caption: string, piece: Held): string {
   const column = fourOf(piece.role) ?? "working";
   return named(
     caption,
-    `<div class="k-column" style="width: auto">${headNow(FOUR[column], 0)}${tileNow(piece, planName(piece), VIEWER, phone)}</div>`,
+    `<div class="k-column">${headNow(FOUR[column], 0)}${tileNow(piece, planName(piece), VIEWER)}</div>`,
   );
 }
 
@@ -82,7 +82,7 @@ export function tileStatesBoard(): Board {
       `${zone()}${grid(
         width,
         4,
-        TILE_STATES.map(([caption, piece]) => inItsColumn(caption, piece, width <= PHONE)),
+        TILE_STATES.map(([caption, piece]) => inItsColumn(caption, piece)),
       )}`,
   );
   return {
@@ -105,7 +105,7 @@ export function tileBoard(): Board {
     .join("");
   const ways = everywhere(
     (width) =>
-      `${zone()}${grid(width, 3, [inItsColumn("on the board: the words below its column's name", PIECES.check, width <= PHONE), inItsColumn("on the board: whose word it waits for", PIECES.signOff, width <= PHONE)])}${named(
+      `${zone()}${grid(width, 3, [inItsColumn("on the board: the words below its column's name", PIECES.check), inItsColumn("on the board: whose word it waits for", PIECES.signOff)])}${named(
         "in a table's row, where no column says it: its column's word first; its engineer at its end",
         `<ul class="col" style="gap: 0; margin: 0; padding: 0; list-style: none">${rows}</ul>`,
       )}`,

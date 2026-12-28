@@ -7,7 +7,10 @@ mod pause;
 use wire::flow::{RunnerBuild, RunnerId, RunnerVersion};
 use wire::object::Id;
 
-pub use claim::{ClaimedAttempt, LAPSES_AFTER_MINUTES, Listing, lapses_at};
+pub use claim::{
+    ClaimedAttempt, GoneAttempt, JudgedClaim, LAPSES_AFTER_MINUTES, Listing, free_slots,
+    judge_claim, lapses_at,
+};
 pub use pause::Pause;
 
 /// How many turns of each kind of session a pool runs at once: its slots.
