@@ -115,7 +115,7 @@ fn a_folder_with_a_tree_is_installed_whole_and_nothing_beside_it() {
 
 /// A folder that is no longer the pinned one is not used, whichever of its files differs, and is put back.
 ///
-/// Scenario: the folder is installed; then, one at a time, it gains a file, gains one in a folder of its own, gains a link, has a file changed, has the program changed, loses a file, has a file renamed, has a file made one that runs, and has the program made one that runs as its owner; each time the checkout is checked and judged, and installed again.
+/// Scenario: the folder is installed; then, one at a time, it gains a file, gains one in a folder of its own, gains a link, has a file changed, has the program changed, loses a file, has a file renamed, has a file made one that runs, has the program made one that runs as its owner, and is itself made a link to a copy of it; each time the checkout is checked and judged, and installed again.
 ///
 /// Expected behavior:
 /// - each time, the check does not run and `verify` exits 2, and `doctor` exits 1 with one finding of the tool, which says to install;
@@ -134,6 +134,9 @@ fn a_folder_that_differs_is_not_used_and_is_put_back() {
         "`{}/{pack}/more` is neither a file nor a folder",
         root.trim()
     );
+    let linked = format!("`{}/{pack}` is no folder", root.trim());
+    let moved = format!("mv {pack} copied\nln -s {{root}}/copied {pack}\n");
+    tree.write("linked.sh", &moved);
     let plants = [
         (format!("cp {pack}/beside {pack}/more"), absent),
         (format!("cp -R {pack}/a {pack}/more"), absent),
@@ -144,6 +147,7 @@ fn a_folder_that_differs_is_not_used_and_is_put_back() {
         (format!("mv {pack}/beside {pack}/besides"), absent),
         (format!("chmod 755 {pack}/beside"), absent),
         (format!("chmod 4755 {pack}/pinned"), absent),
+        ("sh linked.sh".to_owned(), linked.as_str()),
     ];
 
     for (plant, why) in plants {
@@ -169,11 +173,11 @@ fn a_folder_that_differs_is_not_used_and_is_put_back() {
 
 /// An archive whose folder is not the one that the row pins is not installed.
 ///
-/// Scenario: the row gives another digest than the folder's; then the folder's own, and another SHA-256 of the program; then both as they are, and another folder, which the archive does not hold; then an archive whose folder holds a link beside the program: in a tarball, to a file outside the tools' folder that only its owner may read; in a zip, to the program, since an `unzip` may itself refuse a link that leaves the folder.
+/// Scenario: the row gives another digest than the folder's; then the folder's own, and another SHA-256 of the program; then both as they are, and another folder, which the archive does not hold; then an archive whose folder holds a link beside the program: in a tarball, to a file outside the tools' folder that only its owner may read; in a zip, to the program, since an `unzip` may itself refuse a link that leaves the folder; then a tarball whose folder is itself a link, to a folder outside the tools' folder that holds the pinned files, one of which only its owner may read.
 ///
 /// Expected behavior:
 /// - each install exits 2, says which of them is not the pinned one, or what stands there, and leaves nothing installed;
-/// - the file that the link points at keeps its mode.
+/// - the file that the link points at keeps its mode, and so does the one in the folder that the last link points at.
 #[test]
 fn an_archive_whose_folder_is_not_the_pinned_one_is_refused() {
     let tree = packed("pinned-whole-refused");
@@ -219,6 +223,28 @@ fn an_archive_whose_folder_is_not_the_pinned_one_is_refused() {
     }
     let kept = tree.run("find own -perm 600").out;
     assert_eq!(kept, "own\n");
+
+    tree.run("rm deep/er/top/pack/more");
+    tree.run("mv deep/er/top/pack away");
+    tree.run("chmod 600 away/beside");
+    let away = format!("{}/away", tree.run("pwd").out.trim());
+    tree.run(&format!("ln -s {away} deep/er/top/pack"));
+    archived(&tree, "pack");
+    pin_whole(&tree, archive, &right);
+
+    let said = tree.xtask("doctor --install");
+
+    // Before `/files/` stands the install's own folder, which no two runs name alike.
+    let why = said.err.split_once("/files/").map(|(_, why)| why);
+    let kept = tree.run("find away -type f -perm 600").out;
+    let expected = "pack` is no folder. — fix: Correct `tools/xtask/tools.toml`.\n";
+    assert_eq!(
+        (said.exit, said.out.as_str(), why, kept.as_str()),
+        (Some(2), "", Some(expected), "away/beside\n"),
+        "{}",
+        said.err
+    );
+    assert_eq!(installed(&tree), Vec::<String>::new());
 }
 
 /// A file whose SHA-256 the machine's program does not print is said to be one that cannot be read, and the rest of the folder is not judged without it.

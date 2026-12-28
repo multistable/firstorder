@@ -31,10 +31,15 @@ impl Held {
     }
 }
 
-/// Returns the path of each file of `folder`, at any depth, in the order of their bytes, or why there is no such list: something there cannot be read, or is neither a file nor a folder, as a link is, whose bytes stand elsewhere.
+/// Returns the path of each file of `folder`, at any depth, in the order of their bytes, or why there is no such list: `folder` is itself no folder, as a link to one is not, or something there cannot be read, or is neither a file nor a folder, as a link is, whose bytes stand elsewhere.
 fn files(folder: &Path) -> Result<Vec<PathBuf>, String> {
     let unread =
         |at: &Path, error: &io::Error| format!("`{}` cannot be read: {error}", at.display());
+    // `read_dir` follows a link, and would list files that stand elsewhere.
+    let itself = fs::symlink_metadata(folder).map_err(|error| unread(folder, &error))?;
+    if !itself.is_dir() {
+        return Err(format!("`{}` is no folder", folder.display()));
+    }
     let (mut folders, mut files, mut others) = (vec![folder.to_owned()], vec![], vec![]);
     while let Some(at) = folders.pop() {
         let unlisted = |error: io::Error| unread(&at, &error);
