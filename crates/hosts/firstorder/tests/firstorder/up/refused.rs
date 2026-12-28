@@ -266,13 +266,13 @@ fn a_worktree_counts_as_a_repository() {
     );
 }
 
-/// The person is the user's name, as `USER` gives it, else as `LOGNAME` does, and a user whose name no address can hold is refused before the database is opened.
+/// The person is the user's name, as `USER` gives it, else as `LOGNAME` does, held to the rule of an address and to no other, and a user whose name no address can hold is refused before the database is opened.
 ///
-/// Scenario: `up` is run on a database that no server answers, with `USER` and `LOGNAME` not set; with `USER` holding a space; with `USER` holding an `@`; and with `USER` empty and `LOGNAME` a name.
+/// Scenario: `up` is run on a database that no server answers, with `USER` and `LOGNAME` not set; with `USER` holding a space; with `USER` holding an `@`; with `USER` holding a control character; with `USER` empty and `LOGNAME` a name; and with `USER` a name that holds a letter outside ASCII, a dot and a plus.
 ///
 /// Expected behavior:
-/// - the first three are refused `usage`, exit 2, with a fix that says to set `USER`;
-/// - the last is not: it goes on to the database, which is `away`, exit 7.
+/// - the first four are refused `usage`, exit 2, with a fix that says to set `USER`;
+/// - the last two are not: each goes on to the database, which is `away`, exit 7.
 #[test]
 fn a_user_whose_name_no_address_can_hold_is_refused() {
     let folder = Folder::repository("nameless");
@@ -280,7 +280,9 @@ fn a_user_whose_name_no_address_can_hold_is_refused() {
         (None, None, 2, "usage"),
         (Some("ada lovelace"), None, 2, "usage"),
         (Some("ada@home"), None, 2, "usage"),
+        (Some("ada\u{7}"), None, 2, "usage"),
         (Some(""), Some("ada"), 7, "away"),
+        (Some("zo\u{eb}.l+cards"), None, 7, "away"),
     ];
 
     for (user, login, status, code) in runs {

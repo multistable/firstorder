@@ -63,7 +63,7 @@ export interface Up {
 export type OrganisationId = string;
 
 /**
- * A person's email address, by which the policy names them.
+ * A person's email address: a name, one `@` and a place, with no white space and no control character. The case of its letters is kept as it is written. The place needs no dot, so that `ada@localhost` is one.
  */
 export type Email = string;
 
