@@ -19,7 +19,7 @@ pub(crate) struct Listed {
     pub(crate) unnamed: Vec<Finding>,
 }
 
-/// Returns what `pathspecs` name, or all where they name nothing.
+/// Returns what `pathspecs` name, or all where they name nothing. A name of which the machine cannot say whether it is there is a failure, as [`there`] says it, and is never passed over.
 pub(crate) fn files(root: &Path, pathspecs: &[&str]) -> Result<Listed, Failure> {
     let fails = |what: &str| {
         let fix = "run it in a checkout of the repository, with `git` on `PATH`";
@@ -39,11 +39,15 @@ pub(crate) fn files(root: &Path, pathspecs: &[&str]) -> Result<Listed, Failure> 
     let (mut files, mut unnamed) = (Vec::new(), Vec::new());
     for name in listed.split(|byte| *byte == 0) {
         match std::str::from_utf8(name) {
+            // Nothing stands after the last name.
+            Ok("") => {}
             // Git still lists a file that is deleted and not committed.
-            Ok(file) if !file.is_empty() && root.join(file).is_file() => {
-                files.push(file.to_owned());
+            Ok(file) => {
+                let there = there(&root.join(file), file)?;
+                if there.is_some_and(|there| there.is_file()) {
+                    files.push(file.to_owned());
+                }
             }
-            Ok(_) => {}
             Err(_) => unnamed.push(Finding {
                 path: String::from_utf8_lossy(name).into_owned(),
                 line: 1,
