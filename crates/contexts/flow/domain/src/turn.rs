@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's turn, as its run keeps it: one runs, going or stopping, or none does and the last one ended as it says. Each of a turn's events moves it as the table of the flow's page says, matched by the turn's state first.
+//! A card's turn, as its run keeps it: one runs, going or stopping, or none does and the last one ended as it says. Each of a turn's events moves it as the table of the flow's page says, matched by the turn's state first. Which line each thing that happens to it writes is in `lines`.
+
+mod lines;
 
 use wire::board::Seq;
 use wire::flow::{
@@ -8,8 +10,10 @@ use wire::flow::{
 };
 use wire::{Open, Time};
 
-use crate::attempt::{Afterwards, Attempt};
+use crate::attempt::LoggedAttempt;
 use crate::loss::counts;
+
+pub use lines::{GoneLine, StopLine, claim_line, gone_line, limit_line, start_line, stop_line};
 
 /// How many minutes a turn may run, from its first claim, before it reaches its limit.
 pub const TURN_MINUTES: u32 = 240;
@@ -37,8 +41,8 @@ pub struct Running {
     pub turn: TurnNumber,
     /// Its attempt that runs now.
     pub attempt: AttemptNumber,
-    /// Where that attempt is.
-    pub is: Attempt,
+    /// Where that attempt is, as the card's log has it, and whether the line of its claim is written.
+    pub is: LoggedAttempt,
     /// The session that it runs in.
     pub session: SessionNumber,
     /// Why it began, as its start says.
@@ -119,7 +123,7 @@ impl Turn {
                     Self::Running(Running {
                         turn: started.turn,
                         attempt: AttemptNumber::FIRST,
-                        is: Attempt::Offered,
+                        is: LoggedAttempt::Offered,
                         session: started.session,
                         occasion: started.occasion.clone(),
                         counted: 0,
@@ -158,7 +162,7 @@ impl Running {
         match event {
             TurnEvent::Claimed(claimed) if self.named(claimed.turn, claimed.attempt) => {
                 let next = Self {
-                    is: now(self.is, self.is.claimed()),
+                    is: self.is.claimed(),
                     first_claim: self.first_claim.or(Some(at)),
                     ..self
                 };
@@ -166,7 +170,7 @@ impl Running {
             }
             TurnEvent::Heard(heard) if self.named(heard.turn, heard.attempt) => {
                 let next = Self {
-                    is: now(self.is, self.is.started()),
+                    is: self.is.started(),
                     ..self
                 };
                 (Turn::Running(next), Moved::Within)
@@ -182,7 +186,7 @@ impl Running {
                     .map_or(UsdMicros::default(), |spend| spend.usd_micros);
                 let next = Self {
                     attempt: self.attempt.next(),
-                    is: Attempt::Offered,
+                    is: LoggedAttempt::Offered,
                     counted: self.counted.saturating_add(counts),
                     spent: self.spent.saturating_add(spent),
                     ..self
@@ -191,7 +195,7 @@ impl Running {
             }
             TurnEvent::Stopping(stopping) if self.named(stopping.turn, stopping.attempt) => {
                 let next = Self {
-                    is: Attempt::Leaving,
+                    is: self.is.leaving(),
                     phase: Phase::Stopping,
                     ..self
                 };
@@ -217,16 +221,5 @@ impl Running {
             | TurnEvent::Claimed(_)
             | TurnEvent::Heard(_) => (Turn::Running(self), Moved::Within),
         }
-    }
-}
-
-/// Returns where an attempt that is `is` stands after `afterwards`, what a claim or a start makes of it, which is always where it is now.
-const fn now(is: Attempt, afterwards: Afterwards) -> Attempt {
-    match afterwards {
-        Afterwards::Is(now) => now,
-        Afterwards::HandedAgain
-        | Afterwards::Withdrawn
-        | Afterwards::Gone(_)
-        | Afterwards::Stopped => is,
     }
 }
