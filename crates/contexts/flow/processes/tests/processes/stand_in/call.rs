@@ -64,4 +64,17 @@ impl Call {
             | Self::Keep(_, _) => false,
         }
     }
+
+    /// Returns whether the call is a `keep_failure`.
+    pub(crate) const fn is_keep(self) -> bool {
+        match self {
+            Self::Keep(_, _) => true,
+            Self::Hold(_)
+            | Self::Renew(_)
+            | Self::Working
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _) => false,
+        }
+    }
 }

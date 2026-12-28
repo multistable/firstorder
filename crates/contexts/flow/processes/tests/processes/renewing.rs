@@ -8,7 +8,7 @@ use firstorder_flow_processes::{
 };
 use flow_application::{Advanced, Lease};
 
-use crate::stand_in::{BUSY, Call, StandIn, acme, at, card, each, lease, organisation};
+use crate::stand_in::{BUSY, Call, Part, StandIn, acme, at, card, each, lease, organisation};
 use crate::ticking::Ticking;
 
 /// A beat renews its lease before a card once ten seconds have gone since it last asked for the lease, and no sooner, and answers the lease as renewed.
@@ -98,7 +98,7 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_organisations() {
 
 /// A beat that cannot renew its lease ends there, whether the lease no longer stands or its renewal fails, and takes up no card and no organisation after it.
 ///
-/// Scenario: an engine claims lease 1 and beats once; the advance of card 1, in `acme`, takes ten seconds, after which a renewal answers none, or the flow's store busy; for each, card 3 is due in `beta`, and `acme` either holds card 2 due after card 1, or no other card.
+/// Scenario: an engine claims lease 1 and beats once; the advance of card 1, in `acme`, takes ten seconds, after which a renewal answers none, or the flow's store busy; for each, card 3 is due in `beta`, and `acme` either holds card 2 due after card 1, a look at which would panic, or no other card.
 ///
 /// Expected behavior:
 /// - the renewal, asked once, is the beat's last call, and `acme` is the one organisation followed;
@@ -117,6 +117,7 @@ async fn a_beat_that_cannot_renew_its_lease_takes_up_nothing_more() {
             let engine =
                 StandIn::among([(acme(), due.clone()), (organisation("beta"), vec![card(3)])])
                     .taking(card(1), 10)
+                    .panicking_at(Part::Look, card(2))
                     .renewing(answer.clone());
             let mut mine = None;
 
