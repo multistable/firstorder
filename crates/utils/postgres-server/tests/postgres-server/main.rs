@@ -10,6 +10,8 @@ mod entries;
 #[cfg(test)]
 mod fetch;
 #[cfg(test)]
+mod folders;
+#[cfg(test)]
 mod given;
 #[cfg(test)]
 mod leftover;
@@ -21,3 +23,5 @@ mod platform;
 mod proxy;
 #[cfg(test)]
 mod server;
+#[cfg(test)]
+mod spans;

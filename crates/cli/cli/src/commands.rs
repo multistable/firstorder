@@ -338,7 +338,7 @@ pub const SERVE: Command = Command {
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::required("--policy"),
+            Flag::valued("--policy").required(),
             Flag::valued("--listen"),
             Flag::valued("--first-token"),
             Flag::valued("--database").withheld(),

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The secrets that a chart must not carry, planted in its values and in what it renders of them, beside the forms by which it names a Secret of the cluster.
 
-use super::{CHART, charted, found, line_of, placed, stands_in};
-use crate::tree::Tree;
+use super::{CHART, charted, found, line_of, stands_in};
+use crate::tree::{Tree, placed};
 
 /// Pairs of a file of values that each give a secret as a text: under each name that the rule lists, in more than one case and spelling, and in each form of a pair, of a text and of a variable that it reads.
 const GIVEN: [&str; 24] = [

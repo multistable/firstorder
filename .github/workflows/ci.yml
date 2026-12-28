@@ -19,9 +19,10 @@
 # always reports `ci-ok`. No job holds a secret, and none runs on
 # `pull_request_target`. It reads the repository, and publishes nothing.
 # `verify` restores the build of the dependencies and the pinned tools that a
-# run of `main` kept, and the image of the tests' Postgres, and only a run of
-# `main` keeps either: what a pull request builds or pulls is never restored by
-# `main`, nor by any other workflow.
+# run of `main` kept, the image of the tests' Postgres and the archive of the
+# Postgres that a person's machine runs, and only a run of `main` keeps any:
+# what a pull request builds, pulls or fetches is never restored by `main`, nor
+# by any other workflow.
 
 name: ci
 
@@ -217,6 +218,19 @@ jobs:
             ! docker tag "${REFERENCE##*@}" "${REFERENCE%@*}"; then
             echo "::warning::The kept image is not the pinned one: the tests pull it"
           fi
+      # The archive of the Postgres that a person's machine runs, for the tests that start
+      # one, as a run of `main` kept it, so that its maker's host is asked only where none was
+      # kept. The archive alone is kept, and not the build unpacked from it, since the crate
+      # checks it against its pin at each reading, and never a build that stands. The key is
+      # the file of the pins.
+      - name: Restore the archive of Postgres that main kept
+        id: archive
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &archive ~/.cache/firstorder/postgres/*.tar.gz
+          key: postgres-archive-${{ runner.os }}-${{ hashFiles('crates/utils/postgres-server/src/builds.rs') }}
+      - name: The build of Postgres that the tests start
+        run: cargo run --locked --quiet --package firstorder-postgres-server --example build
       # A run that owes everything runs `verify` whole, once, as a person does, so
       # that the list of known findings is judged whole; another runs every check
       # that runs no test, and then the tests of each member that it owes, of the
@@ -227,6 +241,8 @@ jobs:
           MEMBERS: ${{ needs.plan.outputs.members }}
           CRATES: ${{ needs.plan.outputs.crates }}
           REF: ${{ github.ref }}
+          # Asks for the tests that start the build above, which no machine runs unasked.
+          FIRSTORDER_TEST_POSTGRES_SERVER: "yes"
         run: |
           # The store's kill test kills the program twenty times, and a hundred on `main`.
           if [ "$REF" = refs/heads/main ]; then
@@ -277,6 +293,12 @@ jobs:
         with:
           path: ~/.cache/postgres-image
           key: ${{ steps.kept.outputs.cache-primary-key }}
+      - name: Keep the archive of Postgres for later runs
+        if: ${{ success() && github.ref == 'refs/heads/main' && steps.archive.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *archive
+          key: ${{ steps.archive.outputs.cache-primary-key }}
 
   # The program, built with the release's profile, and run: `describe` answers from
   # the built program, so the profile builds and the program starts. It is its own

@@ -20,6 +20,9 @@ use crate::test_cache::TestCache;
 /// The build's name in the cache folder.
 const BUILD: &str = "postgresql-stand-in";
 
+/// The name of another build in the cache folder, which is the same stand-ins.
+const ANOTHER: &str = "postgresql-another-stand-in";
+
 /// The variables that a shell sets for itself, which the program that started it did not give.
 const OF_THE_SHELL: [&str; 4] = ["OLDPWD=", "PWD=", "SHLVL=", "_="];
 
@@ -35,7 +38,7 @@ pub struct TestFolders {
 }
 
 impl TestFolders {
-    /// Makes the test's folder, with the build of stand-ins in its cache folder. The data folder and the socket folder are absent.
+    /// Makes the test's folder, with the two builds of stand-ins in its cache folder. The data folder and the socket folder are absent.
     ///
     /// # Errors
     ///
@@ -57,6 +60,7 @@ impl TestFolders {
         fs::create_dir(&folders.cache)?;
         let stand_in = concat!(env!("CARGO_MANIFEST_DIR"), "/src/test_folders/stand-in");
         symlink(stand_in, folders.cache.join(BUILD))?;
+        symlink(stand_in, folders.cache.join(ANOTHER))?;
         root.write("told", b"")?;
         Ok(Self { root, folders })
     }
@@ -88,7 +92,16 @@ impl TestFolders {
     ///
     /// What [`Self::start`] answers.
     pub fn start_in(&self, folders: &Folders) -> Result<Server, NotStarted> {
-        Server::start_by(Uid::from_raw(501), folders, Ok(archive()))
+        Server::start_by(Uid::from_raw(501), folders, Ok(archive(BUILD)))
+    }
+
+    /// Does as [`Self::start`], with another build, as a program that pins a newer one does.
+    ///
+    /// # Errors
+    ///
+    /// What [`Self::start`] answers.
+    pub fn start_with_another_build(&self) -> Result<Server, NotStarted> {
+        Server::start_by(Uid::from_raw(501), &self.folders, Ok(archive(ANOTHER)))
     }
 
     /// Does as [`Self::start`], for the user root.
@@ -97,7 +110,7 @@ impl TestFolders {
     ///
     /// What [`Self::start`] answers.
     pub fn start_as_root(&self) -> Result<Server, NotStarted> {
-        Server::start_by(Uid::from_raw(0), &self.folders, Ok(archive()))
+        Server::start_by(Uid::from_raw(0), &self.folders, Ok(archive(BUILD)))
     }
 
     /// Does as [`Self::start`], on a machine that has no build, for the reason `why`.
@@ -206,10 +219,10 @@ impl TestFolders {
     }
 }
 
-/// Returns the archive of the build of stand-ins, which fits nothing. It is asked for at an address of this machine that no program listens on, so that a build which is missing by a fault of a test is fetched from nowhere.
-fn archive() -> Archive {
+/// Returns the archive of the build of stand-ins of the name `name`, which fits nothing. It is asked for at an address of this machine that no program listens on, so that a build which is missing by a fault of a test is fetched from nowhere.
+fn archive(name: &str) -> Archive {
     Archive {
-        name: BUILD.to_owned(),
+        name: name.to_owned(),
         size: 0,
         digest: String::new(),
         address: "http://127.0.0.1:1/postgresql-stand-in.tar.gz".to_owned(),

@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use super::Either;
+use super::{Either, Written};
 
 /// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password, but in one case: a value that nothing, a lower-case letter or `-` joins to a flag that the form lacks cannot be told from the flag's name, and is said back. A flag of the form is named by its name alone, whatever joins a value to it, and a value outside its choice is said to be so, never written again.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +54,16 @@ pub(crate) enum Unread {
     Neither(Either),
     /// Both flags of the form's either are given.
     Both(Either),
+}
+
+impl Written {
+    /// Returns why a form does not take a word that is not written so, given for `what`: a word by place, by what it names, or a flag. It holds no part of the word.
+    pub(crate) const fn unread(self, what: &'static str) -> Unread {
+        Unread::NotWritten {
+            what,
+            written: self.as_written,
+        }
+    }
 }
 
 impl Unread {
