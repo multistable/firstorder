@@ -144,6 +144,40 @@ async fn the_platform_reaches_an_organisations_attempts_in_its_transactions_alon
     assert_eq!(ours, 1);
 }
 
+/// The callers' database role reaches an organisation's attempts in that organisation's transactions alone, whatever its statement says.
+///
+/// Scenario: as the migrations' database role, a claimed attempt of `acme`'s card 1 is made by hand. The callers' database role then reads every attempt by hand, and lists every one, each statement naming no organisation, in a transaction bound to `beta`, in one bound to none and in one bound to `acme`.
+///
+/// Expected behavior:
+/// - bound to `beta` or to none, neither reaches a row;
+/// - bound to `acme`, each reaches the one attempt.
+#[tokio::test]
+async fn the_callers_reach_an_organisations_attempts_in_its_transactions_alone() {
+    let empty = Empty::create().await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at)
+            VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'build', 'main', '{}', now(), 'one', now())",
+        )
+        .await
+        .unwrap();
+    let callers = empty.callers();
+    let mut reached = Vec::new();
+    for key in [Some("beta"), None, Some("acme")] {
+        let mut unit = match key {
+            Some(key) => bound(&callers, &id(key)).begin().await.unwrap(),
+            None => callers.begin().await.unwrap(),
+        };
+        for statement in ["SELECT FROM attempts", "UPDATE attempts SET listed = true"] {
+            let done = sqlx::query(statement).execute(unit.connection()).await;
+            reached.push(done.unwrap().rows_affected());
+        }
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(reached, [0, 0, 0, 0, 1, 1]);
+}
+
 /// The engine's place and a card's due time that a release before this one kept are the organisation `local`'s, and no other's; and the statement by which that release keeps a due time is refused on a database that this one migrated.
 ///
 /// Scenario: an empty database runs the flow's migrations of the release before this one alone, and is given by hand, as that release keeps them, the engine's place at the line 7 and the card 1 due at 5 s. It then runs every migration of the flow's. The cell's side claims the lease at 0 s; units of `local` and of `beta`, fenced for it, read their places and when their card 1 is due. Last, a transaction of the test's runs the statement by which the release before this one keeps the card 2 due.

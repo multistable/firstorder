@@ -5,6 +5,7 @@ mod apart;
 mod attempts;
 mod attempts_apart;
 mod cell;
+mod claims;
 mod due;
 mod failing;
 mod given;
@@ -31,6 +32,11 @@ pub use attempts_apart::{
     one_turn_has_an_attempt_in_each_of_two_organisations_apart,
 };
 pub use cell::the_cells_side_reads_every_organisations_place_and_which_hold_cards_due;
+pub use claims::{
+    a_call_of_the_claims_out_of_order_is_misused, a_pool_claims_the_offers_first_made_of_each_kind,
+    one_turns_attempt_is_claimed_in_each_of_two_organisations_apart,
+    units_that_share_the_organisations_row_wait_for_a_pause_alone,
+};
 pub use due::{
     a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it,
     a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time,
