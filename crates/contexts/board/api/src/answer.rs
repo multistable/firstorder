@@ -148,6 +148,12 @@ const BAD_REF: (&str, &str) = (
     "Read the card by its id or by its key, as its card view gives both.",
 );
 
+/// The fixes of `bad_request`: where a command is sent, and where a card is read.
+const BAD_REQUEST: (&str, &str) = (
+    "Send the command again as the refusal's sentence says, under a new key.",
+    "Name the card by its id or by its key.",
+);
+
 /// The fixes of `busy`: where a command is sent, and where a card or an organisation's settings are read.
 const BUSY: (&str, &str) = (
     "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
@@ -160,8 +166,9 @@ const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 /// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where each caller is a laptop's session. What it says differs by the method alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
-    let Open::Known(code) = code else {
-        return REPORT;
+    let code = match code {
+        Open::Known(code) => code,
+        Open::Unknown(_) => return REPORT,
     };
     match *code {
         Code::NoCard => by_method(method, NO_CARD.0, NO_CARD.1),
@@ -187,11 +194,7 @@ pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
         Code::NotOnCard => NOT_ON_CARD,
         Code::EmptyWords => EMPTY_WORDS,
         Code::BadRef => by_method(method, BAD_REF.0, BAD_REF.1),
-        Code::BadRequest => by_method(
-            method,
-            "Send the command again as the refusal's sentence says, under a new key.",
-            "Name the card by its id or by its key.",
-        ),
+        Code::BadRequest => by_method(method, BAD_REQUEST.0, BAD_REQUEST.1),
         Code::BadKey => BAD_KEY,
         Code::Busy => by_method(method, BUSY.0, BUSY.1),
         Code::Bug => REPORT,
