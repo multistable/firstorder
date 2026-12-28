@@ -145,7 +145,7 @@ pub(super) fn unstarted(why: &NotStarted) -> Box<Refused> {
             down(&said, "another_major", &fix, Some(folder))
         }
         NotStarted::InUse { folder } => {
-            let fix = "Use the `up` that runs for this repository already, at the address that your credentials file holds, or stop it and run `up` again.";
+            let fix = "Stop the `up` that runs for this repository already, and run `up` again; or use that one, at the address that it said.";
             down(&said, "in_use", fix, Some(folder))
         }
         NotStarted::Folder { folder, why: _ } => unusable(&said, folder),

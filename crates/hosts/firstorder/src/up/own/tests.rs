@@ -259,7 +259,7 @@ fn not_started() -> Vec<Case> {
         words: text(),
     };
     let move_away = "Move the folder `/f` away, and run `up` again";
-    let use_it = "Use the `up` that runs for this repository already";
+    let stop_it = "Stop the `up` that runs for this repository already, and run `up` again; or use that one, at the address that it said.";
     let remove =
         "Remove `/f`, and run `up` again, which unpacks the build again; or name a database";
     let mend = "Mend what its last words name, and run `up` again; or name a database";
@@ -272,7 +272,7 @@ fn not_started() -> Vec<Case> {
         ),
         (socket, within("socket_folder"), OWN),
         (major, within("another_major"), move_away),
-        (used, within("in_use"), use_it),
+        (used, within("in_use"), stop_it),
         (unusable, within("folder"), USABLE),
         (not_run, within("not_run"), remove),
         (ended, json!({"reason": "ended"}), mend),
