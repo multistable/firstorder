@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy in force: the last that the store kept, read for each request into what judges it, with each person of the policy by the actor that access keeps for their address, and whoever holds `admin` at the organisation in an owner's role.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use access_application::{Email, admins, roles};
 use board_domain::policy::address;
@@ -128,15 +128,13 @@ fn first_owner(
     owners.first().or(admins.first()).copied()
 }
 
-/// Returns the people of `people` whose role is `role` and who have an actor, in its order. A person whom it lists twice has the role of their first line, as [`roles`] gives it, and stands here once, at that line.
+/// Returns the people of `people` whose role is `role` and who have an actor, in its order.
 fn of_role(people: &People, actors: &BTreeMap<Email, ActorId>, role: PersonRole) -> Vec<ActorId> {
-    let roles = roles(people, actors);
-    let mut listed = BTreeSet::new();
     people
         .person
         .iter()
+        .filter(|person| person.role == role)
         .filter_map(|person| actors.get(&Email::read(&person.email)).copied())
-        .filter(|actor| roles.get(actor) == Some(&role) && listed.insert(*actor))
         .collect()
 }
 
