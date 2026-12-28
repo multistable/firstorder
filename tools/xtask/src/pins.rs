@@ -8,7 +8,7 @@ use std::process::Command;
 use serde::Deserialize;
 
 use crate::finding::Failure;
-use crate::tool::at_once;
+use crate::tool::{at_once, unreadable};
 
 /// The file, from the repository's root.
 pub(crate) const FILE: &str = "tools/xtask/tools.toml";
@@ -137,7 +137,7 @@ pub(crate) fn bin(root: &Path) -> PathBuf {
     root.join(FOLDER).join("bin")
 }
 
-/// Returns the failure of the file `FILE`, for what is wrong with it.
+/// Returns the failure of the file `FILE`, which was read, for what is wrong with it.
 fn wrong(what: &str) -> Failure {
     Failure::new("xtask", &format!("`{FILE}`: {what}"), "correct the file")
 }
@@ -145,7 +145,7 @@ fn wrong(what: &str) -> Failure {
 /// Returns the whole file, where each image's row is pinned by its version and its digest.
 fn read(root: &Path) -> Result<Tools, Failure> {
     let text =
-        std::fs::read_to_string(root.join(FILE)).map_err(|error| wrong(&error.to_string()))?;
+        std::fs::read_to_string(root.join(FILE)).map_err(|error| unreadable(FILE, &error))?;
     let read: Tools = toml::from_str(&text).map_err(|error| wrong(&error.to_string()))?;
     match read.image.iter().find_map(Image::wrong) {
         Some(what) => Err(wrong(&what)),

@@ -268,7 +268,7 @@ fn an_image_s_reference_is_read_as_the_pins_say_it() {
 
 /// A file that a command of CI cannot read is a failure that names it, and is told apart from one that was not written whole.
 ///
-/// Scenario: `ci verdict` is given a list of jobs, and `ci rules` the settings of the repository's branch, while nobody may open the file; then `ci rules` runs while nobody may open the rules that it compares them with; and `ci owed` runs over a change while nobody may open the file that lists what judges a change.
+/// Scenario: `ci verdict` is given a list of jobs, and `ci rules` the settings of the repository's branch, while nobody may open the file; then `ci rules` runs while nobody may open the rules that it compares them with; `ci owed` runs over a change while nobody may open the file that lists what judges a change; and `ci image` asks for an image while nobody may open the pins.
 ///
 /// Expected behavior:
 /// - each exits 2, prints nothing, and says in one line that the file cannot be read, by the path that it was given or by its path from the root, and to see that it can be.
@@ -288,6 +288,7 @@ fn a_file_that_a_command_of_ci_cannot_read_is_named() {
         ("target/given.json", "ci rules --live target/given.json"),
         (rules, "ci rules --live target/given.json"),
         ("tools/xtask/door.toml", &owed),
+        ("tools/xtask/tools.toml", "ci image --name postgres"),
     ];
 
     let said = runs.map(|(file, line)| tree.closed(file, || tree.xtask(line)).whole());
