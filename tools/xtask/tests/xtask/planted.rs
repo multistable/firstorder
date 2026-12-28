@@ -117,7 +117,7 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
     assert_eq!(built.exit, Some(0), "{}", built.err);
     assert_eq!(made_again(&built.out, &ours), Vec::<String>::new());
     let tool = tree.run("pwd").out.trim().to_owned() + "/target/debug/xtask";
-    // The list of known findings that `main` holds names an entry that no planted fault meets, so it holds nothing back; a run of some checks judges no entry.
+    // The list of known findings that `main` holds names an entry that no planted fault meets, so it holds nothing back; a run of some checks does not say that an entry covers less than it says.
     let known = tree.read("known.toml");
     tree.write("known.toml", &format!("{known}\n[[known]]\nrule = \"NAME-005\"\npath = \"crates/none.rs\"\ncount = 1\nreason = \"a case\"\n"));
     begin(&tree);
