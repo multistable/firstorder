@@ -202,11 +202,11 @@ fn the_files_that_judge_a_change_are_written_with_leave() {
 
 /// Where the guard cannot read the list of the files that judge a change, it refuses the edit and says why.
 ///
-/// Scenario: a session that asks nobody edits a file of a crate, while nobody may open the list; and again while the list is not of its form.
+/// Scenario: a session that asks nobody edits a file of a crate, while nobody may open the list; then while the list is not of its form, while it is no text, and while it is not there.
 ///
 /// Expected behavior:
 /// - each is refused, since the guard cannot tell which files judge a change;
-/// - the first reason says that the list cannot be read, and to see that it can be; the second says to ask a person to mend it.
+/// - the first reason says that the list cannot be read, and to see that it can be; each of the others says what is wrong with the list, and to ask a person to mend it.
 #[test]
 fn an_edit_is_refused_where_the_list_of_what_judges_cannot_be_read() {
     let tree = repository("unlisted", "work", "");
@@ -222,15 +222,24 @@ fn an_edit_is_refused_where_the_list_of_what_judges_cannot_be_read() {
     let closed = refusal(&tree.closed(list, asked).out);
     tree.write(list, "held = \n");
     let wrong = refusal(&asked().out);
+    tree.garble(list);
+    let garbled = refusal(&asked().out);
+    tree.run(&format!("rm {list}"));
+    let gone = refusal(&asked().out);
 
     let why = "The guard cannot tell which files judge a change: ";
     let (_, _, line) = unread(list);
     assert_eq!(closed, format!("{why}{}", line.trim_end()));
-    assert!(wrong.starts_with(why), "{wrong}");
-    assert!(
-        wrong.ends_with(" — fix: Ask a person to mend it."),
-        "{wrong}"
-    );
+    for (said, what) in [
+        (wrong, "TOML parse error"),
+        (garbled, "stream did not contain valid UTF-8. —"),
+        (gone, "No such file or directory (os error 2). —"),
+    ] {
+        let opening = format!("{why}tool `xtask` failed: `{list}`: {what}");
+        assert!(said.starts_with(&opening), "{said}");
+        let fix = " — fix: Ask a person to mend it.";
+        assert!(said.ends_with(fix), "{said}");
+    }
 }
 
 /// A stop runs the checks that need no test, and the turn goes on where they find something.

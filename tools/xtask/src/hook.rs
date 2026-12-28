@@ -6,7 +6,8 @@
 mod shell;
 mod words;
 
-use std::io::{self, Read as _, Write};
+use std::fmt::Display;
+use std::io::{self, ErrorKind, Read as _, Write};
 use std::path::Path;
 
 use serde::Deserialize;
@@ -167,12 +168,17 @@ fn stopped() -> Option<Value> {
     Some(told("Stop", &text))
 }
 
-/// Returns the files and the folders that judge a change, as [`DOOR`] lists them from the root. Where that file does not parse, the failure's fix is `mend`.
+/// Returns the files and the folders that judge a change, as [`DOOR`] lists them from the root. Where that file is not there, is no text or does not parse, the failure's fix is `mend`.
 pub(crate) fn held(root: &Path, mend: &str) -> Result<Vec<String>, Failure> {
-    let text =
-        std::fs::read_to_string(root.join(DOOR)).map_err(|error| tool::unreadable(DOOR, &error))?;
-    let door = toml::from_str::<Door>(&text)
-        .map_err(|error| Failure::new("xtask", &format!("`{DOOR}`: {error}"), mend))?;
+    let wrong = |why: &dyn Display| Failure::new("xtask", &format!("`{DOOR}`: {why}"), mend);
+    let text = std::fs::read_to_string(root.join(DOOR)).map_err(|error| {
+        if [ErrorKind::NotFound, ErrorKind::InvalidData].contains(&error.kind()) {
+            wrong(&error)
+        } else {
+            tool::unreadable(DOOR, &error)
+        }
+    })?;
+    let door = toml::from_str::<Door>(&text).map_err(|error| wrong(&error))?;
     Ok(door.held)
 }
 
