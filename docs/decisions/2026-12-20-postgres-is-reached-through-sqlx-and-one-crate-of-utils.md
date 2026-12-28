@@ -4,11 +4,11 @@ Status: narrowed by 2026-12-23-organisations-are-native-in-shared-tables.md
 
 ## Context
 
-- The board's store is a port, [`Store`](../../crates/contexts/board/ports/src/store.rs), whose unit is what another context's store writes in too, "so that what it keeps is kept or lost with the board's lines". The stores of two contexts take part in one transaction, so both name one type for it.
+- The board's store is a port, [`Store`](../../crates/contexts/board/ports/src/store.rs), whose unit is what another context's store writes in too, "so that what it keeps is kept or lost with the board's lines". On the day of this record, the stores of two contexts were to take part in one transaction, so both had to name one type for it; the port says which stores write in its unit.
 - The port's [`Failure`](../../crates/contexts/board/ports/src/failure.rs) tells a store that is busy, and may pass, apart from one whose connection was lost, before or during `finish`. An adapter reads the database's failures into those cases.
 - [`crates/map.toml`](../../crates/map.toml) lets the layer `infrastructure` import `utils/pg`, a single crate of the row `utils`, which imports nothing of the workspace.
 - Which crates may name a driver, and why the crate of `utils` that the `infrastructure` crates on the database share is one of them: [`2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md`](2026-12-20-a-driver-is-named-by-the-crates-that-its-line-lists.md).
-- `cargo xtask verify` starts a Postgres 16, of the image that [`tools/xtask/tools.toml`](../../tools/xtask/tools.toml) pins, for the member that holds the crate `firstorder-pg`, and gives its tests the server's address in `FIRSTORDER_TEST_POSTGRES_URL`: [`postgres.rs`](../../tools/xtask/src/verify/postgres.rs).
+- On the day of this record, `cargo xtask verify` started a Postgres for the member that held the crate `firstorder-pg`, and gave its tests the server's address in `FIRSTORDER_TEST_POSTGRES_URL`; [`tools/xtask/tools.toml`](../../tools/xtask/tools.toml) pins the server's image, and [`postgres.rs`](../../tools/xtask/src/verify/postgres.rs) says which tests get a server, and how.
 - Facts of the driver, from its published source outside this repository:
   - `sqlx` 0.9.1, `src/macros/mod.rs`: a query of the macro `query!` is checked against the database's schema when the program is built.
   - `sqlx-postgres` 0.9.1, `src/connection/establish.rs`: every connection is started in the time zone UTC.

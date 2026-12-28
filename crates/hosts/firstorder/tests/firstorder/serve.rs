@@ -206,7 +206,7 @@ pub(crate) fn heard_out(running: Running) -> (Option<i32>, Value, Vec<Value>, Ve
 /// Expected behavior:
 /// - each time, both paths answer 200, and the board's store then reads the policy kept, number 1: the second run, whose files are the same, keeps none;
 /// - each time, it first says, on a line that the committed schema of what it says admits, the address of the loopback that it listens on;
-/// - the second time, its engine stands by, since the first's lease stands, and it says so on a line that the schema admits;
+/// - neither time does it say that its engine stands by, the second no more than the first, since the first gave its lease back as it stopped;
 /// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said and the policy 1, its arguments are the folder and the address that it was given, port 0, and it offers nothing to run next.
 #[tokio::test]
 async fn serve_migrates_answers_and_stops_on_a_signal() {
@@ -217,17 +217,15 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
     for signal in ["TERM", "INT"] {
         let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
         test.hand_to(&mut command, VARIABLE);
-        let (mut running, listen) = started(&mut command);
-        if signal == "INT" {
-            stands_by(&mut running);
-        }
+        let (running, listen) = started(&mut command);
         let health = asked(listen, "/healthz");
         let ready = asked(listen, "/readyz");
         let (_, kept) = store.policy(store.begin().await.unwrap()).await.unwrap();
         let kept = kept.map(|kept| kept.number.get().get());
-        let (exit, answer) = stopped(running, signal);
+        let (exit, answer, said, errors) = halted(running, signal);
 
         assert_eq!((health, ready, kept), (200, 200, Some(1)), "{signal}");
+        assert_eq!((said, errors), (vec![], vec![]), "{signal}");
         assert_eq!(exit, Some(0), "{signal}: {answer}");
         assert!(admitted(SCHEMA, &answer), "{answer}");
         assert_eq!(
@@ -319,7 +317,7 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
 /// Expected behavior:
 /// - `/readyz` answers 200, then 503; `/healthz` answers 200;
 /// - it still stops on a request to end, with exit 0;
-/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed with the code that a store lost gives, the board's or the flow's.
+/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed, or of a lease not given back, with the code that a store lost gives, the board's or the flow's.
 #[tokio::test]
 async fn serve_is_not_ready_once_its_database_is_gone() {
     let test = fresh().await;

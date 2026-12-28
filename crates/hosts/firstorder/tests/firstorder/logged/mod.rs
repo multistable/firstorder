@@ -21,12 +21,13 @@ mod shared;
 
 pub(crate) use shared::{engine, logged, ours};
 
-/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, or of the portion of one in the organisation that `serve` makes: the board's store's, or the flow's.
+/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, of the portion of one in the organisation that `serve` makes, or of a lease that it could not give back: the board's store's, or the flow's.
 pub(crate) fn lost(line: &str) -> bool {
     let line = logged(line);
     ["board_lost", "flow_lost"].iter().any(|code| {
         line == engine("engine.beat", None, None, code)
             || line == engine("engine.portion", Some(LOCAL), None, code)
+            || line == engine("engine.give_back", None, None, code)
     })
 }
 

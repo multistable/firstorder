@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The fleet's row: the lease, claimed, renewed and fenced under its lock. It is no organisation's: the engine's place in each organisation's log is a row of that organisation's (`places`).
+//! The fleet's row: the lease, claimed, renewed, given back and fenced under its lock. It is no organisation's: the engine's place in each organisation's log is a row of that organisation's (`places`).
 
 use flow_domain::{LEASE_SECONDS, Lease, LeaseNumber};
 use flow_ports::Failure;
@@ -70,6 +70,37 @@ pub(crate) async fn renew(
     Ok((unit, renewed.map(|_| until)))
 }
 
+/// Gives back the lease numbered `number` in a unit of the give-back's own, as the cell's `give_back` says: where it is the last claimed and still stands by the unit's time, it runs out at that time, and the row keeps its number.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the unit's time is before the least that the store keeps, or where the unit took a step before; [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn give_back(
+    mut unit: Transaction,
+    number: LeaseNumber,
+) -> Result<Transaction, Failure> {
+    lock(
+        &mut unit,
+        "`give_back` came after another step of its unit.",
+    )
+    .await?;
+    let at = written(now(&mut unit).await?)?;
+    let Some(engine) = lease_column(number) else {
+        return Ok(unit);
+    };
+    sqlx::query!(
+        "UPDATE fleet SET until = timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
+        WHERE engine = $1 AND until > timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'",
+        engine,
+        at.seconds,
+        at.micros
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(unit)
+}
+
 /// Fences the unit where the lease numbered `number` is the last that a kept unit claimed, as the port's `fence` says: it compares the number with the one that the fleet's row keeps, never with what the sequence last drew, which counts the numbers of claims that were not kept.
 ///
 /// # Errors
@@ -113,8 +144,17 @@ async fn lock(unit: &mut Transaction, misused: &'static str) -> Result<i64, Fail
 ///
 /// [`Failure::Corrupt`] where the clock reads past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 async fn lasts(unit: &mut Transaction) -> Result<(Time, Time), Failure> {
-    let now = time(unit.time().await.map_err(read)?)?;
+    let now = now(unit).await?;
     Ok((now, now.plus_seconds(LEASE_SECONDS)))
+}
+
+/// Returns the unit's time, read after the fleet's lock.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where the clock reads past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn now(unit: &mut Transaction) -> Result<Time, Failure> {
+    time(unit.time().await.map_err(read)?)
 }
 
 /// Says that the fleet's row is missing.

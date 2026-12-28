@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The renewal of the lease inside a beat that runs long, on the runtime's paused clock, which an advance that takes time moves by hand: when it comes, and what a beat that cannot renew does and tells.
+//! The renewal of the lease inside a beat that runs long, on the runtime's paused clock, which a call that takes time moves by hand: when it comes, and what a beat that cannot renew does and tells.
 
 use std::future::ready;
 
-use firstorder_flow_processes::{
-    Beat, CARDS_A_BEAT, LINES_A_BEAT, Rotation, Told, Unrenewed, beat, run,
-};
+use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, Rotation, Told, Unrenewed, beat, run};
 use flow_application::{Advanced, Lease};
 
-use crate::stand_in::{BUSY, Call, Part, StandIn, acme, at, card, each, lease, organisation};
+use crate::stand_in::{
+    BUSY, Call, Part, StandIn, acme, advanced, at, card, held, lease, organisation,
+};
 use crate::ticking::Ticking;
 
 /// A beat renews its lease before a card once ten seconds have gone since it last asked for the lease, and no sooner, and answers the lease as renewed.
@@ -50,21 +50,9 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_cards() {
             Call::Advance(number, card(4)),
         ]
     );
-    let (held, unrenewed) = held(beaten.unwrap());
+    let (held, _, unrenewed) = held(beaten);
     assert_eq!((held, unrenewed), (renewed, None));
     assert_eq!(mine, Some(number));
-}
-
-/// Returns the lease that `beaten` answers, and why it could not be renewed, where it could not.
-fn held(beaten: Beat) -> (Lease, Option<Unrenewed>) {
-    match beaten {
-        Beat::Held {
-            lease,
-            worked: _,
-            unrenewed,
-        } => (lease, unrenewed),
-        Beat::StandsBy => panic!("the engine stood by"),
-    }
 }
 
 /// A beat renews its lease between two organisations' portions, before it follows the second's log.
@@ -83,7 +71,8 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_organisations() {
 
     let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
 
-    assert_eq!(held(beaten.unwrap()), (lease(1), None));
+    let (held, _, unrenewed) = held(beaten);
+    assert_eq!((held, unrenewed), (lease(1), None));
     let number = lease(1).number;
     let calls = engine.calls();
     let [.., after, renewal, follow, _, last] = calls[..] else {
@@ -94,6 +83,65 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_organisations() {
     assert!(follow.is_follow(), "{calls:?}");
     assert_eq!(last, Call::Advance(number, card(2)));
     assert_eq!(engine.followed(), [acme(), organisation("beta")]);
+}
+
+/// A beat renews its lease before a portion's first card, where the follow before it took long.
+///
+/// Scenario: an engine beats once, and claims lease 1; card 1 is due, and the follow of the log takes ten seconds.
+///
+/// Expected behavior:
+/// - the lease is renewed once, after the read of the cards due and before the advance of card 1, and the beat answers no renewal that failed.
+#[tokio::test(start_paused = true)]
+async fn a_slow_follow_has_the_lease_renewed_before_the_first_card() {
+    let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None).following_takes(10);
+
+    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+
+    let (_, _, unrenewed) = held(beaten);
+    assert_eq!(unrenewed, None);
+    let number = lease(1).number;
+    assert_eq!(
+        engine.calls(),
+        [
+            Call::Hold(None),
+            Call::Working,
+            Call::Follow(number, LINES_A_BEAT),
+            Call::Due(CARDS_A_BEAT),
+            Call::Renew(number),
+            Call::Advance(number, card(1)),
+        ]
+    );
+}
+
+/// The ten seconds after which a beat renews its lease are counted from before it asked for the lease, at the hold and at each renewal, and not from the answer: the lease may have begun as soon as it was asked for.
+///
+/// Scenario: an engine beats once, and claims lease 1; the hold and each renewal take four seconds; cards 1, 2 and 3 are due, and the advances of cards 1 and 2 take six seconds each.
+///
+/// Expected behavior:
+/// - the lease is renewed before card 2, ten seconds after the hold was asked and six after it was answered; and before card 3, as long after the first renewal; the beat answers no renewal that failed.
+#[tokio::test(start_paused = true)]
+async fn a_renewal_is_due_ten_seconds_after_the_lease_was_asked_for_and_not_answered() {
+    let due = [card(1), card(2), card(3)];
+    let engine = StandIn::new(&[Some(lease(1))], &due, None)
+        .asking_takes(4)
+        .taking(card(1), 6)
+        .taking(card(2), 6);
+
+    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+
+    let (_, _, unrenewed) = held(beaten);
+    assert_eq!(unrenewed, None);
+    let number = lease(1).number;
+    assert_eq!(
+        engine.calls()[4..],
+        [
+            Call::Advance(number, card(1)),
+            Call::Renew(number),
+            Call::Advance(number, card(2)),
+            Call::Renew(number),
+            Call::Advance(number, card(3)),
+        ]
+    );
 }
 
 /// A beat that cannot renew its lease ends there, whether the lease no longer stands or its renewal fails, and takes up no card and no organisation after it.
@@ -123,13 +171,9 @@ async fn a_beat_that_cannot_renew_its_lease_takes_up_nothing_more() {
 
             let beaten = beat(&engine, &mut mine, &mut None, &mut Rotation::default()).await;
 
-            let (_, unrenewed) = held(beaten.clone().unwrap());
-            let advanced: Vec<_> = each(beaten)
-                .into_iter()
-                .map(|(organisation, did)| (organisation, did.unwrap().advanced))
-                .collect();
+            let (_, _, unrenewed) = held(beaten.clone());
             assert_eq!(
-                advanced,
+                advanced(beaten),
                 [(acme(), vec![(card(1), Ok(Advanced::Retired))])],
                 "{why:?} {due:?}"
             );
