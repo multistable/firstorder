@@ -611,8 +611,6 @@ spec:
             - migrate
             - --database
             - "postgresql://cell_one_migrations@cell.database.example:6432/cell_one?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
-            - --database-login
-            - password
             - --callers-role
             - "cell_one_front"
             - --platform-role

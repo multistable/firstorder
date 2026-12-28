@@ -10,13 +10,17 @@ SPDX-License-Identifier: Apache-2.0
 {{- /* The arguments by which the program logs in to the database as one database role,
 `.role`: the address as the values give it, with the database role's name as its user and the
 path of the authority's certificate, which the address's `sslmode=verify-full` checks the
-server's against; then the login's form, `password` or `token`. The address holds no password. */ -}}
+server's against; and, where the database role logs in by `token`, that it does. The address
+holds no password, and a login by `password` is passed no word of it: the program finds the
+password in the variable that `firstorder.database.env` gives. */ -}}
 {{- define "firstorder.database.args" -}}
 {{- $address := replace "://" (printf "://%s@" .role.name) .root.Values.database.address -}}
 - --database
 - {{ printf "%s&sslrootcert=%s" $address (include "firstorder.database.authority" .root) | quote }}
+{{- if hasKey .role.login "token" }}
 - --database-login
-- {{ ternary "password" "token" (hasKey .role.login "password") }}
+- token
+{{- end }}
 {{- end -}}
 
 {{- /* A login by `password`: the one variable that the database role's password is read from, from
