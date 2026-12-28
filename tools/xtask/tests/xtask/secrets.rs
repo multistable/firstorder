@@ -219,7 +219,7 @@ fn a_file_that_cannot_be_read_is_told_apart_from_a_copy_that_cannot_be_written()
 /// Scenario: a scanner stands in for the real one: it writes a line of a file to standard error, prints nothing on standard output, and exits 3.
 ///
 /// Expected behavior:
-/// - the scan exits 2, with no finding, and says in one line how the scanner ended and to run it by hand, and not the line.
+/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand with the repository's own settings, and not the line of the file.
 #[test]
 fn what_a_scanner_with_no_report_wrote_is_not_said() {
     let tree = Tree::new("unreported", "");
@@ -233,7 +233,29 @@ fn what_a_scanner_with_no_report_wrote_is_not_said() {
 
     let said = tree.xtask("secrets");
 
-    let failed = "tool `betterleaks` failed: It ended with exit status: 3, and printed no report that can be read. — fix: Run `betterleaks dir` by hand, and correct what stops it.\n";
+    let failed = "tool `betterleaks` failed: It ended with exit status: 3, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks dir --config tools/xtask/betterleaks.toml --redact` by hand, and correct what stops it.\n";
+    assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+    assert_eq!(said.err, failed);
+}
+
+/// Where the scanner's report is cut short, the failure says how it ended, and nothing of the report, which might quote a file.
+///
+/// Scenario: a scanner stands in for the real one: it prints a report that breaks off inside a line of a file, and exits 1.
+///
+/// Expected behavior:
+/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand, and nothing of the report.
+#[test]
+fn a_report_that_is_cut_short_is_not_said() {
+    let tree = Tree::new("cut-short", "");
+    tree.write(".gitignore", "/target/\n/betterleaks\n");
+    let scanner = "#!/bin/sh\nprintf '[{\"Match\": \"a line of a file'\nexit 1\n";
+    tree.write("betterleaks", scanner);
+    tree.run("chmod +x betterleaks");
+    tree.run("git init --quiet");
+
+    let said = tree.xtask("secrets");
+
+    let failed = "tool `betterleaks` failed: It ended with exit status: 1, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks dir --config tools/xtask/betterleaks.toml --redact` by hand, and correct what stops it.\n";
     assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
     assert_eq!(said.err, failed);
 }

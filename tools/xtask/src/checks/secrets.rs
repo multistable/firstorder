@@ -27,7 +27,7 @@ const SCANNER: &str = "betterleaks";
 /// The scanner's settings, from the root.
 const SETTINGS: &str = "tools/xtask/betterleaks.toml";
 
-/// The letters of a token: each digit and each letter but `L` and `l`, so that no token is passed over by chance. The pinned scanner's own settings run one filter over the findings of every rule, and its first pattern, `(?i)^true|false|null$`, passes over a token that holds `false` or ends in `null`, in any case. No token of this form meets the filter's other patterns, nor, without an `l`, its two fixed texts. The filter is the scanner's own: read it again, whole, where its pin moves.
+/// The letters of a token: each digit and each letter but `L` and `l`, so that no token is passed over by chance. The pinned scanner's own settings run one filter over the findings of every rule, and its first pattern, `(?i)^true|false|null$`, passes over a token that holds `false` or ends in `null`, in any case. No token of this form meets the filter's other patterns, nor its two fixed texts: the first is the alphabet, and a token holds no `l`; the second holds hyphens, and a token holds none. The filter is the scanner's own: read it again, whole, where its pin moves.
 const LETTERS: &[u8; 60] = b"0123456789ABCDEFGHIJKMNOPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 /// What stands first in each copy.
@@ -232,7 +232,10 @@ fn token() -> io::Result<String> {
 /// Runs the scanner over `files` and the folder `own`, and returns what it names, and how it ended.
 fn scan(root: &Path, own: &str, files: &[String]) -> Result<(Vec<Value>, ExitStatus), Failure> {
     let fails = |what: &str| {
-        let fix = format!("run `{SCANNER} dir` by hand, and correct what stops it");
+        // Run without these settings, it would read its own, and not meet a fault of ours.
+        let fix = format!(
+            "run `target/tools/bin/{SCANNER} dir --config {SETTINGS} --redact` by hand, and correct what stops it"
+        );
         Failure::new(SCANNER, what, &fix)
     };
     let ended = Command::new(SCANNER)
