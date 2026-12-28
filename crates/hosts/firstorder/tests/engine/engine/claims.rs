@@ -7,7 +7,7 @@ mod walk;
 use board_ports::Store as _;
 use flow_application::{
     Attempts as _, ClaimedAttempt, Claiming, GoneAttempt, Judged, LeaseNumber, Offering,
-    Pools as _, Returning, Store as _, claim, offer, return_attempt, stop,
+    Pools as _, Returning, Runner, Store as _, claim, offer, return_attempt, stop,
 };
 use wire::Sample;
 use wire::access::Kind;
@@ -24,6 +24,16 @@ const LAPSE: &str = "UPDATE attempts SET lapsed_at = heard_at WHERE runner IS NO
 
 /// Drops the row of every attempt that a pool claimed, as the engine is to once it is gone.
 const DROP: &str = "DELETE FROM attempts WHERE runner IS NOT NULL";
+
+/// Reads the row of the one runner (of a pool) and that of the one attempt, and fails, with what it read as the failure's words, since the host's tests name no driver that could read a row: the runner's version and build, the second at which it was last heard, and the one at which the attempt's claim was, or `-` where it has none.
+const HEARD: &str = "DO $$ BEGIN
+    RAISE EXCEPTION '%', (
+        SELECT concat_ws(' ', runners.version, runners.build,
+            extract(epoch FROM runners.heard_at - timestamptz '2027-01-01 00:00:00+00')::int,
+            coalesce(extract(epoch FROM attempts.heard_at - timestamptz '2027-01-01 00:00:00+00')::int::text, '-'))
+        FROM runners, attempts
+    );
+END $$";
 
 /// Returns the work order of the attempt `a` of the turn 1 of the card `n`, a build for the pool `main`.
 fn order(both: &Both, n: u32, a: u32) -> WorkOrder {
@@ -83,17 +93,27 @@ async fn stopped(both: &Both, seconds: u32, lease: LeaseNumber, n: u32) {
     board.finish(unit).await.unwrap();
 }
 
-/// Calls `claim` as the runner `id` in a unit at `seconds`, which names `names`, keeps the unit where the call was judged, and returns its answer; or the word for why it was not.
+/// Calls `claim` as the runner `id`, as [`calls`] does.
 async fn claims(
     both: &Both,
     seconds: u32,
     id: &str,
     names: Option<&[AttemptRef]>,
 ) -> Result<Judged, &'static str> {
+    calls(both, seconds, &runner(id), names).await
+}
+
+/// Calls `claim` as `by` in a unit at `seconds`, which names `names`, keeps the unit where the call was judged, and returns its answer; or the word for why it was not.
+async fn calls(
+    both: &Both,
+    seconds: u32,
+    by: &Runner,
+    names: Option<&[AttemptRef]>,
+) -> Result<Judged, &'static str> {
     let board = both.board(seconds);
     let unit = board.begin().await.unwrap();
-    let (main, by) = (POOL.parse().unwrap(), runner(id));
-    match claim(&board, &both.pools(), unit, &main, &by, names)
+    let main = POOL.parse().unwrap();
+    match claim(&board, &both.pools(), unit, &main, by, names)
         .await
         .unwrap()
     {
@@ -136,6 +156,14 @@ async fn held(both: &Both) -> Vec<ClaimedAttempt> {
     let unit = both.board(9).begin().await.unwrap();
     let (unit, _) = pools.lock_pool(unit, &main).await.unwrap();
     pools.lock_claims(unit, &main).await.unwrap().1
+}
+
+/// Returns what [`HEARD`] reads.
+async fn heard(both: &Both) -> String {
+    let Err(pg::Failure::Reported { code: _, words }) = both.empty.kept(HEARD).await else {
+        panic!("the two rows were not read");
+    };
+    words
 }
 
 /// Returns the attempts that `judged` hands out, by those claimed and those handed again, each with its order as this program reads it, which names the attempt.
@@ -237,6 +265,52 @@ async fn a_claim_that_never_reached_its_pool_is_handed_again_until_a_call_names_
             ([vec![], vec![two]], vec![]),
             ([vec![], vec![two]], vanished.clone()),
             ([vec![], vec![two]], vanished),
+        ]
+    );
+}
+
+/// A runner (of a pool) is heard at each of its claims, one that names nothing among them, with the release and the build that it says then, and not at a return; a claim is heard of when it is claimed, handed out again, listed or returned, and not at a call that names nothing.
+///
+/// Scenario: the runner `one`, which registered at 1 s with the version 1.2.3 and the build `a`, calls with 1.2.4 and `b` from then on. An attempt is offered to its pool of 1 slot. A call claims it at 3 s; one names nothing at 4 s, since the pool could not be read; one says that the pool holds none at 5 s, and is handed it again; one names it at 6 s; and it is returned at 7 s. The runner's row and the attempt's are read before the first call and after each.
+///
+/// Expected behavior:
+/// - the runner's row says 1.2.3, `a` and 1 s before the first call, and 1.2.4, `b` and the call's own second after each claim; the return leaves it at 6 s;
+/// - the attempt's says no time before it is claimed, then 3 s, still 3 s after the call that names nothing, and then 5 s, 6 s and 7 s.
+#[tokio::test]
+async fn a_runner_is_heard_at_each_claim_and_a_claim_where_it_is_handed_listed_or_returned() {
+    let (both, lease) = begun(1).await;
+    let first = order(&both, 1, 1);
+    assert!(offered(&both, 2, lease, &first).await);
+    let one = named(&first);
+    let newer = Runner {
+        version: "1.2.4".parse().unwrap(),
+        build: "b".parse().unwrap(),
+        ..runner("one")
+    };
+
+    let mut read = vec![heard(&both).await];
+    for (seconds, names) in [
+        (3, Some([].as_slice())),
+        (4, None),
+        (5, Some(&[])),
+        (6, Some(&[one])),
+    ] {
+        calls(&both, seconds, &newer, names).await.unwrap();
+        read.push(heard(&both).await);
+    }
+    returns(&both, 7, "one", one).await.unwrap();
+    read.push(heard(&both).await);
+    both.remove().await;
+
+    assert_eq!(
+        read,
+        [
+            "1.2.3 a 1 -",
+            "1.2.4 b 3 3",
+            "1.2.4 b 4 3",
+            "1.2.4 b 5 5",
+            "1.2.4 b 6 6",
+            "1.2.4 b 6 7",
         ]
     );
 }
