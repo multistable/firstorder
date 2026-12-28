@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# The chart of a pool: its runner, in the team's own cluster. See `README.md`.
+# The chart of a pool: its runner, and the namespace of its sessions, in the team's own cluster. See
+# `README.md`.
 apiVersion: v2
 name: firstorder-pool
 description: "A pool runs an organisation's sessions."

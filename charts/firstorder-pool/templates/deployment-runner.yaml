@@ -28,7 +28,7 @@ spec:
     spec:
       serviceAccountName: {{ include "firstorder-pool.name" $runner }}
       # The token of the cluster's API, by which the pool's runner is to make a Job for each
-      # attempt. The chart gives the service account no right yet, so the token makes none.
+      # attempt, in the sessions' namespace: `role-runner.yaml` holds its rights.
       automountServiceAccountToken: true
       {{- include "firstorder-pool.pod" . | nindent 6 }}
       containers:
@@ -41,6 +41,8 @@ spec:
             - {{ .Values.organisation | quote }}
             - --pool
             - {{ .Values.pool | quote }}
+            - --namespace
+            - {{ include "firstorder-pool.sessions.namespace" . | quote }}
             - {{ ternary "--identity-token" "--pool-token" (hasKey .Values.identity "workload") }}
             - {{ include "firstorder-pool.identity" . }}
             - --order-key

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Room for no Job, in which no session ever runs.
+# Helm says: at '/sessions/quota/jobs': minimum: got 0, want 1
+sessions:
+  quota:
+    jobs: 0

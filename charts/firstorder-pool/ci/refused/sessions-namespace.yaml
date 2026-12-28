@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A name with a dot, which other objects of Kubernetes take and a namespace does not.
+# Helm says: at '/sessions/namespace': 'sessions.example' does not match pattern
+sessions:
+  namespace: sessions.example

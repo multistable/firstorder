@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A limit of something that the quota does not count.
+# Helm says: at '/sessions/quota': additional properties 'secrets' not allowed
+sessions:
+  quota:
+    secrets: 40
