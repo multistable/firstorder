@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The statements of the pools' side that read and claim attempts, each in a unit of the board's store of the organisation: [`PostgresPools`](crate::PostgresPools) calls them, once it has checked that the unit is its organisation's.
+
+use flow_domain::{Attempt, ClaimedAttempt, KeptAttempt, Listing, Slots};
+use flow_ports::Failure;
+use pg::Transaction;
+use serde_json::Value;
+use wire::Time;
+use wire::flow::{AttemptRef, HandedOrder, RunnerId};
+use wire::object::Id;
+
+use crate::attempts::{named, tied};
+use crate::columns::{time, written};
+use crate::failures::of;
+use crate::steps::{CLAIMS, POOL};
+
+/// Takes the step of the lock of what the pool `id` of the organisation `org` claimed in `unit`, locks each such attempt until the unit ends, and returns them, by their card and then their turn.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the unit has not locked that pool, or the step comes out of the unit's order; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] where Postgres ends the unit to break a deadlock, and as anywhere; [`Failure::Lost`] as anywhere.
+pub(crate) async fn lock_claims(
+    unit: &mut Transaction,
+    org: &str,
+    id: &Id,
+) -> Result<Vec<ClaimedAttempt>, Failure> {
+    let key = id.as_str().as_bytes();
+    if !unit.taken(POOL, key) {
+        return Err(Failure::Misused(
+            "`lock_claims` came in a unit that has not locked the pool.",
+        ));
+    }
+    unit.take(CLAIMS, key).map_err(|_| {
+        Failure::Misused(
+            "The lock of a pool's claimed attempts came after a lock or a time that comes after it.",
+        )
+    })?;
+    let rows = sqlx::query!(
+        r#"SELECT card, turn, attempt, kind, listed, lapsed_at IS NOT NULL AS "lapsed!",
+            (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped
+        FROM attempts WHERE org = $1 AND pool = $2 AND runner IS NOT NULL
+        ORDER BY card, turn FOR UPDATE"#,
+        org,
+        id.as_str()
+    )
+    .fetch_all(unit.connection())
+    .await
+    .map_err(|error| tied(&error))?;
+    let mut claimed = Vec::new();
+    for row in rows {
+        let is = if row.lapsed || row.stopped.is_some() {
+            Attempt::Leaving
+        } else {
+            Attempt::Claimed
+        };
+        claimed.push(ClaimedAttempt {
+            kept: KeptAttempt {
+                attempt: named(row.card, row.turn, row.attempt)?,
+                is,
+                stopped: row.stopped.map(time).transpose()?,
+            },
+            kind: serde_json::from_value(Value::String(row.kind))
+                .map_err(|error| Failure::Corrupt(error.to_string()))?,
+            listing: if row.listed {
+                Listing::Listed
+            } else {
+                Listing::Unlisted
+            },
+        });
+    }
+    Ok(claimed)
+}
+
+/// Locks in `unit`, until it ends, the offers (of an attempt) that wait for the pool `id` of the organisation `org`, of each kind of session no more than `free` has slots, those that were offered first, and returns them. One that another unit has locked is passed over.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn lock_offers(
+    unit: &mut Transaction,
+    org: &str,
+    id: &Id,
+    free: Slots,
+) -> Result<Vec<AttemptRef>, Failure> {
+    locked(
+        unit,
+        id,
+        "`lock_offers` came in a unit that has not locked the pool's claimed attempts.",
+    )?;
+    let mut offered = Vec::new();
+    for (kind, slots) in [("build", free.build), ("investigate", free.investigate)] {
+        if slots == 0 {
+            continue;
+        }
+        let rows = sqlx::query!(
+            "SELECT card, turn, attempt FROM attempts
+            WHERE org = $1 AND pool = $2 AND kind = $3 AND runner IS NULL
+            ORDER BY offered_at, card, turn LIMIT $4 FOR UPDATE SKIP LOCKED",
+            org,
+            id.as_str(),
+            kind,
+            i64::from(slots)
+        )
+        .fetch_all(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        for row in rows {
+            offered.push(named(row.card, row.turn, row.attempt)?);
+        }
+    }
+    Ok(offered)
+}
+
+/// Writes in `unit` that the pool `id` of the organisation `org` was handed `attempt` at `at`, claimed through `runner` where no runner (of a pool) had claimed it, and returns its work order.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where the store keeps no such attempt of the pool's, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn keep_claim(
+    unit: &mut Transaction,
+    org: &str,
+    id: &Id,
+    attempt: AttemptRef,
+    runner: &RunnerId,
+    at: Time,
+) -> Result<HandedOrder, Failure> {
+    locked(
+        unit,
+        id,
+        "`keep_claim` came in a unit that has not locked the pool's claimed attempts.",
+    )?;
+    let at = written(at)?;
+    let order = sqlx::query_scalar!(
+        r#"UPDATE attempts
+        SET runner = coalesce(runner, $6),
+            heard_at = timestamptz 'epoch' + $7::bigint * interval '1 second' + $8::bigint * interval '1 microsecond'
+        WHERE org = $1 AND pool = $2 AND card = $3 AND turn = $4 AND attempt = $5
+        RETURNING work_order::text AS "work_order!""#,
+        org,
+        id.as_str(),
+        attempt.card.as_uuid(),
+        i64::from(attempt.turn.get().get()),
+        i64::from(attempt.attempt.get().get()),
+        runner.as_str(),
+        at.seconds,
+        at.micros
+    )
+    .fetch_optional(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    let order = order.ok_or(Failure::Misused(
+        "`keep_claim` came for an attempt that the store does not keep of that pool.",
+    ))?;
+    serde_json::from_str(&order).map_err(|_| {
+        Failure::Corrupt(format!(
+            "An attempt of the card `{}` keeps a work order that is no object.",
+            attempt.card
+        ))
+    })
+}
+
+/// Writes in `unit` that each of `attempts`, which the pool `id` of the organisation `org` claimed, is listed, and that its claim was last heard of at `at`.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where one of `attempts` is none that the pool claimed, or is given twice, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn keep_listed(
+    unit: &mut Transaction,
+    org: &str,
+    id: &Id,
+    attempts: &[AttemptRef],
+    at: Time,
+) -> Result<(), Failure> {
+    locked(
+        unit,
+        id,
+        "`keep_listed` came in a unit that has not locked the pool's claimed attempts.",
+    )?;
+    let at = written(at)?;
+    let cards: Vec<_> = attempts.iter().map(|one| one.card.as_uuid()).collect();
+    let turns: Vec<_> = attempts
+        .iter()
+        .map(|one| i64::from(one.turn.get().get()))
+        .collect();
+    let numbers: Vec<_> = attempts
+        .iter()
+        .map(|one| i64::from(one.attempt.get().get()))
+        .collect();
+    let listed = sqlx::query!(
+        "UPDATE attempts
+        SET listed = true,
+            heard_at = timestamptz 'epoch' + $6::bigint * interval '1 second' + $7::bigint * interval '1 microsecond'
+        FROM unnest($3::uuid[], $4::bigint[], $5::bigint[]) AS named (card, turn, attempt)
+        WHERE attempts.org = $1 AND attempts.pool = $2 AND attempts.runner IS NOT NULL
+            AND attempts.card = named.card AND attempts.turn = named.turn AND attempts.attempt = named.attempt",
+        org,
+        id.as_str(),
+        &cards,
+        &turns,
+        &numbers,
+        at.seconds,
+        at.micros
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    if usize::try_from(listed.rows_affected()) != Ok(attempts.len()) {
+        return Err(Failure::Misused(
+            "`keep_listed` came for an attempt that the pool has not claimed, or for one twice.",
+        ));
+    }
+    Ok(())
+}
+
+/// Answers whether `unit` has locked what the pool `id` claimed, and [`Failure::Misused`] with `misused` where it has not.
+fn locked(unit: &Transaction, id: &Id, misused: &'static str) -> Result<(), Failure> {
+    if unit.taken(CLAIMS, id.as_str().as_bytes()) {
+        return Ok(());
+    }
+    Err(Failure::Misused(misused))
+}

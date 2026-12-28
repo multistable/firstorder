@@ -6,6 +6,7 @@ use std::num::NonZeroU32;
 use flow_domain::{Attempt, KeptAttempt};
 use flow_ports::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS};
 use pg::{Bound, Failure as Postgres, Transaction};
+use uuid::Uuid;
 use wire::Time;
 use wire::board::CardId;
 use wire::flow::{AttemptNumber, AttemptRef, TurnNumber, WorkOrder};
@@ -201,14 +202,15 @@ impl Attempts for PostgresAttempts {
     }
 }
 
-/// Reads the driver's `error` of the statement that locks a card's attempts as the store's: a deadlock is [`Failure::Busy`], and every other failure is read as anywhere.
-fn tied(error: &sqlx::Error) -> Failure {
+/// Reads the driver's `error` of a statement that locks the attempts of a card, or those that a pool claimed, as the store's: a deadlock is [`Failure::Busy`], and every other failure is read as anywhere.
+pub(crate) fn tied(error: &sqlx::Error) -> Failure {
     let failure = Postgres::of(error);
     // A unit that locks again holds the rows of its first lock, and so takes the rows out of
-    // their order by turn: it can wait for a unit that waits for it. Postgres ends either of the
-    // two, the one that is at its first lock too, and a new unit may succeed. No other statement
-    // locks out of order, so a deadlock anywhere else means that a unit broke the order, and is
-    // read as anywhere.
+    // their order by turn: it can wait for a unit that waits for it, another that locks the
+    // card's attempts, or one that locks a pool's. Postgres ends either of the two, the one that
+    // is at its first lock too, and a new unit may succeed. No other statement locks out of
+    // order, so a deadlock anywhere else means that a unit broke the order, and is read as
+    // anywhere.
     if let Postgres::Reported {
         code: Some(code),
         words: _,
@@ -250,11 +252,7 @@ async fn of_card(
             Attempt::Claimed
         };
         kept.push(KeptAttempt {
-            attempt: AttemptRef {
-                card,
-                turn: TurnNumber::new(number(card, row.turn)?),
-                attempt: AttemptNumber::new(number(card, row.attempt)?),
-            },
+            attempt: named(card.as_uuid(), row.turn, row.attempt)?,
             is,
             stopped: row.stopped.map(time).transpose()?,
         });
@@ -268,6 +266,20 @@ fn locked(unit: &Transaction, card: CardId, misused: &'static str) -> Result<(),
         return Ok(());
     }
     Err(Failure::Misused(misused))
+}
+
+/// Returns the attempt that a row names by its card, its turn and its number.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where `turn` or `attempt` numbers none: below 1, or past what a number holds.
+pub(crate) fn named(card: Uuid, turn: i64, attempt: i64) -> Result<AttemptRef, Failure> {
+    let card = CardId::from_uuid(card);
+    Ok(AttemptRef {
+        card,
+        turn: TurnNumber::new(number(card, turn)?),
+        attempt: AttemptNumber::new(number(card, attempt)?),
+    })
 }
 
 /// Returns the number of a turn or of an attempt that a row of `card` holds as `number`.

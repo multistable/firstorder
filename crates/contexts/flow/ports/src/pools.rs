@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The pools' side of the store: an organisation's pools, each with its active runner (of a pool), and the organisation's row, which keeps its pause, in a unit of the board's store.
+//! The pools' side of the store: an organisation's pools, each with its active runner (of a pool), the organisation's row, which keeps its pause, and the attempts that wait for a pool or that a pool claimed, in a unit of the board's store.
 
 use std::future::Future;
 
-use flow_domain::{KeptPool, Pause, Pool, Runner};
+use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Runner, Slots};
 use wire::Time;
+use wire::flow::{AttemptRef, HandedOrder, RunnerId};
 use wire::object::Id;
 
 use crate::Failure;
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit of the pools' side that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
-pub const NOT_THE_POOLS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit keeps and reads the pools, their runners and the pause of its own organisation alone.";
+pub const NOT_THE_POOLS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit keeps and reads the pools, their runners and attempts and the pause of its own organisation alone.";
 
-/// The flow's store of one organisation's pools: what keeps its pools, the runners (of a pool) that registered with each, and the organisation's row, which holds its pause. It keeps and reads no other organisation's: one pool's id may name a pool in each of two organisations.
+/// The flow's store of one organisation's pools: what keeps its pools, the runners (of a pool) that registered with each, which attempts each claimed, and the organisation's row, which holds its pause. It keeps and reads no other organisation's: one pool's id may name a pool in each of two organisations.
 ///
 /// Its caller writes in a unit of the board's store of the same organisation, which this store names as its own [`Pools::Unit`], as [`Store`](crate::Store) does. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_THE_POOLS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
-/// A unit takes its locks in the order that the board's store states: a pool's row, each by ascending id, and then the organisation's row, both before the fleet's lock and the board's time. A call out of that order fails with [`Failure::Misused`]. No call here needs the fence, since none acts for the engine.
+/// A unit takes its locks in the order that the board's store states: a pool's row, each by ascending id; the attempts that a pool claimed and the offers (of an attempt) that wait for it; and then the organisation's row, all before the fleet's lock and the board's time. A call out of that order fails with [`Failure::Misused`]. No call here needs the fence, since none acts for the engine.
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call reads the unit's own time.
 pub trait Pools: Send + Sync {
@@ -79,11 +80,84 @@ pub trait Pools: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Pause>), Failure>> + Send;
 
+    /// Keeps the organisation's pause as it stands until the unit ends, and returns it, beside every other unit that does the same: it locks the organisation's row, made where there is none, shared, so that [`Pools::lock_organisation`] of another unit waits, and another call of this one does not. None where the organisation is not paused.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`], [`Failure::Corrupt`], [`Failure::Busy`] and [`Failure::Lost`] as [`Pools::lock_organisation`].
+    fn share_organisation(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Pause>), Failure>> + Send;
+
+    /// Keeps that `runner` of the pool `id`, which registered with it, was heard at `at`, and the release and the build that it runs. Which runner (of a pool) is active stays as it was.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked that pool, where no runner (of a pool) of that id registered with it, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_heard(
+        &self,
+        unit: Self::Unit,
+        id: &Id,
+        runner: &Runner,
+        at: Time,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Locks each attempt that the pool `id` claimed until the unit ends, and returns them, by their card and then their turn, read after the lock: a leaving one, and one that is gone and that nothing removed yet, among them.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked that pool, or after any lock or time that comes after the pools'; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] where another unit that locked a card's attempts twice waits for this one, and as anywhere; [`Failure::Lost`] as anywhere.
+    fn lock_claims(
+        &self,
+        unit: Self::Unit,
+        id: &Id,
+    ) -> impl Future<Output = Result<(Self::Unit, Vec<ClaimedAttempt>), Failure>> + Send;
+
+    /// Locks the offers (of an attempt) that wait for the pool `id` until the unit ends, no more of each kind of session than `free` has slots, and returns them: of each kind those that were offered first, by the time of their offer, and then by their card and their turn. It waits for none: one that another unit has locked, to withdraw it, is passed over.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, by [`Pools::lock_claims`]; [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn lock_offers(
+        &self,
+        unit: Self::Unit,
+        id: &Id,
+        free: Slots,
+    ) -> impl Future<Output = Result<(Self::Unit, Vec<AttemptRef>), Failure>> + Send;
+
+    /// Keeps that the pool `id` was handed `attempt` at `at`, which is when its claim was last heard of, and returns its work order, as it was offered. An offer (of an attempt) is claimed by it, through `runner`; an attempt that the pool claimed before keeps the runner (of a pool) that claimed it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where the store keeps no such attempt that waits for that pool or that it claimed, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_claim(
+        &self,
+        unit: Self::Unit,
+        id: &Id,
+        attempt: AttemptRef,
+        runner: &RunnerId,
+        at: Time,
+    ) -> impl Future<Output = Result<(Self::Unit, HandedOrder), Failure>> + Send;
+
+    /// Keeps each of `attempts`, which the pool `id` claimed, as listed, and its claim as last heard of at `at`.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where one of `attempts` is none that the pool claimed, or is given twice, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_listed(
+        &self,
+        unit: Self::Unit,
+        id: &Id,
+        attempts: &[AttemptRef],
+        at: Time,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
     /// Keeps `pause` as the organisation's, whatever stood before: none where the organisation is resumed.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where the unit has not locked the organisation's row, or where the pause began before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where the unit has not locked the organisation's row, or has only shared it, or where the pause began before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_pause(
         &self,
         unit: Self::Unit,

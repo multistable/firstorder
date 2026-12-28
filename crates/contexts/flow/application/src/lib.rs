@@ -24,8 +24,8 @@ pub use engine::{CellParts, Engine, EngineParts, InOrganisation, Organisations};
 pub use failing::{Failing, keep_failure};
 pub use failure::{Failure, read_code};
 pub use flow_domain::{
-    Attempt, Begin, KeptAttempt, KeptPool, LEASE_SECONDS, Lease, LeaseNumber, Pause, Pool, Proof,
-    READ_EVERY_MINUTES, RENEW_SECONDS, Runner, Slots, Step,
+    Attempt, Begin, ClaimedAttempt, KeptAttempt, KeptPool, LEASE_SECONDS, Lease, LeaseNumber,
+    Pause, Pool, Proof, READ_EVERY_MINUTES, RENEW_SECONDS, Runner, Slots, Step,
 };
 pub use flow_ports::{Attempts, Cell, Pools, Store};
 pub use follow::{Following, follow_once};

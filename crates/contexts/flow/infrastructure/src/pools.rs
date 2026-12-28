@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The pools' side of the store on Postgres: the pools, the runners (of a pool) that registered with each, and the organisation's row, each call in a unit of the board's store of the organisation.
+//! The pools' side of the store on Postgres: the pools, the runners (of a pool) that registered with each, the organisation's row, and the attempts that wait for a pool or that a pool claimed, each call in a unit of the board's store of the organisation.
 
-use flow_domain::{KeptPool, Pause, Pool, Proof, Runner, Slots};
+use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Proof, Runner, Slots};
 use flow_ports::{Failure, NOT_THE_POOLS_ORGANISATIONS, Pools};
 use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::ActorId;
-use wire::flow::RunnerId;
+use wire::flow::{AttemptRef, HandedOrder, RunnerId};
 use wire::object::Id;
 
+use crate::claims;
 use crate::columns::{time, written};
 use crate::failures::of;
 use crate::steps::{ORGANISATION, POOL};
+
+/// The key of the step of the lock of the organisation's row that a unit takes alone.
+const ALONE: &[u8] = &[];
+
+/// The key of the step of that lock where a unit shares it. It comes after [`ALONE`], so that a unit that shares the row never asks for it alone, which two such units would wait for for ever.
+const SHARED: &[u8] = b"shared";
 
 /// The flow's store of an organisation's pools on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to. Every statement names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows.
 pub struct PostgresPools {
@@ -173,13 +180,116 @@ impl Pools for PostgresPools {
         Ok((unit, pause))
     }
 
+    async fn share_organisation(
+        &self,
+        mut unit: Transaction,
+    ) -> Result<(Transaction, Option<Pause>), Failure> {
+        let org = self.ours(&unit)?;
+        make_row(&mut unit, org, SHARED).await?;
+        let row = sqlx::query!(
+            "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since, paused_by, paused_why
+            FROM organisation_flow WHERE org = $1 FOR SHARE",
+            org
+        )
+        .fetch_one(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        let by = row.paused_by.map(ActorId::from_uuid);
+        let pause = paused(row.since, by, row.paused_why)?;
+        Ok((unit, pause))
+    }
+
+    async fn keep_heard(
+        &self,
+        mut unit: Transaction,
+        id: &Id,
+        runner: &Runner,
+        at: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        if !unit.taken(POOL, id.as_str().as_bytes()) {
+            return Err(Failure::Misused(
+                "`keep_heard` came in a unit that has not locked the pool.",
+            ));
+        }
+        let at = written(at)?;
+        let heard = sqlx::query!(
+            "UPDATE runners
+            SET version = $4, build = $5,
+                heard_at = timestamptz 'epoch' + $6::bigint * interval '1 second' + $7::bigint * interval '1 microsecond'
+            WHERE org = $1 AND pool = $2 AND runner = $3",
+            org,
+            id.as_str(),
+            runner.id.as_str(),
+            runner.version.as_str(),
+            runner.build.as_str(),
+            at.seconds,
+            at.micros
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        if heard.rows_affected() == 0 {
+            return Err(Failure::Misused(
+                "`keep_heard` came for a runner that never registered with that pool.",
+            ));
+        }
+        Ok(unit)
+    }
+
+    async fn lock_claims(
+        &self,
+        mut unit: Transaction,
+        id: &Id,
+    ) -> Result<(Transaction, Vec<ClaimedAttempt>), Failure> {
+        let org = self.ours(&unit)?;
+        let claimed = claims::lock_claims(&mut unit, org, id).await?;
+        Ok((unit, claimed))
+    }
+
+    async fn lock_offers(
+        &self,
+        mut unit: Transaction,
+        id: &Id,
+        free: Slots,
+    ) -> Result<(Transaction, Vec<AttemptRef>), Failure> {
+        let org = self.ours(&unit)?;
+        let offered = claims::lock_offers(&mut unit, org, id, free).await?;
+        Ok((unit, offered))
+    }
+
+    async fn keep_claim(
+        &self,
+        mut unit: Transaction,
+        id: &Id,
+        attempt: AttemptRef,
+        runner: &RunnerId,
+        at: Time,
+    ) -> Result<(Transaction, HandedOrder), Failure> {
+        let org = self.ours(&unit)?;
+        let order = claims::keep_claim(&mut unit, org, id, attempt, runner, at).await?;
+        Ok((unit, order))
+    }
+
+    async fn keep_listed(
+        &self,
+        mut unit: Transaction,
+        id: &Id,
+        attempts: &[AttemptRef],
+        at: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        claims::keep_listed(&mut unit, org, id, attempts, at).await?;
+        Ok(unit)
+    }
+
     async fn keep_pause(
         &self,
         mut unit: Transaction,
         pause: Option<&Pause>,
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
-        if !unit.taken(ORGANISATION, &[]) {
+        if !unit.taken(ORGANISATION, ALONE) {
             return Err(Failure::Misused(
                 "`keep_pause` came in a unit that has not locked the organisation's row.",
             ));
@@ -247,13 +357,13 @@ async fn move_active(
     Ok(())
 }
 
-/// Takes the step of the lock of the row of the organisation `org` in `unit`, makes the row, which holds no pause, where there is none, locks it until the unit ends, and returns the pause that stands.
+/// Takes the step of the lock of the row of the organisation `org` in `unit`, with `key`, and makes the row, which holds no pause, where there is none.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where the step comes out of the unit's order; [`Failure::Corrupt`] where the row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-async fn lock_row(unit: &mut Transaction, org: &str) -> Result<Option<Pause>, Failure> {
-    unit.take(ORGANISATION, &[]).map_err(|_| {
+/// [`Failure::Misused`] where the step comes out of the unit's order; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn make_row(unit: &mut Transaction, org: &str, key: &[u8]) -> Result<(), Failure> {
+    unit.take(ORGANISATION, key).map_err(|_| {
         Failure::Misused(
             "The lock of the organisation's row came after a lock or a time that comes after it.",
         )
@@ -265,6 +375,16 @@ async fn lock_row(unit: &mut Transaction, org: &str) -> Result<Option<Pause>, Fa
     .execute(unit.connection())
     .await
     .map_err(|error| of(&error))?;
+    Ok(())
+}
+
+/// Takes the lock of the row of the organisation `org` in `unit`, alone and until the unit ends, the row made where there is none, and returns the pause that stands.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the step comes out of the unit's order; [`Failure::Corrupt`] where the row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn lock_row(unit: &mut Transaction, org: &str) -> Result<Option<Pause>, Failure> {
+    make_row(unit, org, ALONE).await?;
     let row = sqlx::query!(
         "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since, paused_by, paused_why
         FROM organisation_flow WHERE org = $1 FOR UPDATE",
@@ -273,10 +393,24 @@ async fn lock_row(unit: &mut Transaction, org: &str) -> Result<Option<Pause>, Fa
     .fetch_one(unit.connection())
     .await
     .map_err(|error| of(&error))?;
-    match (row.since, row.paused_by, row.paused_why) {
+    let by = row.paused_by.map(ActorId::from_uuid);
+    paused(row.since, by, row.paused_why)
+}
+
+/// Returns the pause that the organisation's row holds, by its three columns: none where it holds none.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it holds a part of one, or a time past what a time holds.
+fn paused(
+    since: Option<i64>,
+    by: Option<ActorId>,
+    why: Option<String>,
+) -> Result<Option<Pause>, Failure> {
+    match (since, by, why) {
         (Some(since), Some(by), Some(why)) => Ok(Some(Pause {
             since: time(since)?,
-            by: ActorId::from_uuid(by),
+            by,
             why,
         })),
         (None, None, None) => Ok(None),

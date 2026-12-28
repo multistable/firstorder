@@ -3,6 +3,7 @@
 
 use std::future::Future;
 use std::num::{NonZeroU32, NonZeroU64};
+use std::time::Duration;
 
 use firstorder_flow_infrastructure::{
     HISTORY, PostgresAttempts, PostgresCell, PostgresPools, PostgresStore, migrate,
@@ -19,7 +20,7 @@ use pg::{
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
-use wire::flow::TurnNumber;
+use wire::flow::{TurnNumber, WorkOrder};
 
 /// An empty database of its own on the tests' server, brought to the flow's shape or, made [`Empty::unshaped`], to none, with the store on it as the platform's database role, or as the migrations' database role.
 pub(crate) struct Empty {
@@ -48,6 +49,29 @@ impl Empty {
     pub(crate) async fn unshaped(timeouts: Timeouts) -> Result<Self, NotMade> {
         let database = StoreDatabase::create_as(timeouts, DatabaseRole::Platform).await?;
         Ok(Self { database })
+    }
+
+    /// Makes a database as [`Empty::create`] does, on which units that wait for each other are told so, by the server, before a wait runs out: it looks for a deadlock once a wait has lasted 500 ms, and a unit waits for a lock for longer than a test runs.
+    pub(crate) async fn tying() -> Result<Self, Unmade<Failure>> {
+        let timeouts = Timeouts {
+            lock: Duration::from_mins(1),
+            idle: TestDatabase::TIMEOUTS.idle,
+        };
+        let empty = Self::unshaped(timeouts).await.map_err(Unmade::Server)?;
+        migrate(empty.database(), TestDatabase::ROLES)
+            .await
+            .map_err(Unmade::Shape)?;
+        let mut setting = empty.superuser().begin().await.unwrap();
+        sqlx::raw_sql(
+            "DO $$ BEGIN
+                EXECUTE format('ALTER DATABASE %I SET deadlock_timeout = ''500ms''', current_database());
+            END $$",
+        )
+        .execute(setting.connection())
+        .await
+        .unwrap();
+        setting.finish().await.unwrap();
+        Ok(empty)
     }
 
     /// Returns the database as the migrations' database role takes it, which owns the tables, for what only Postgres shows.
@@ -197,9 +221,32 @@ impl Stores for Empty {
         writing.finish().await.unwrap();
     }
 
-    /// Claims the attempt as the migrations' database role, since neither of the flow's may: what a claim writes of a row, but its time, which is the offer's.
+    /// Offers the attempt as the platform's database role, in a transaction bound to the order's organisation: what the attempts' side writes of an offer.
+    async fn make_offer(&self, order: &WorkOrder, at: Time) {
+        let platform = self.database.as_role(DatabaseRole::Platform);
+        let mut writing = bound(&platform, &order.org).begin().await.unwrap();
+        let kind = serde_json::to_value(&order.kind).unwrap();
+        sqlx::query(
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::text::json, timestamptz 'epoch' + $8 * interval '1 microsecond')",
+        )
+        .bind(order.org.as_str())
+        .bind(order.card.as_uuid())
+        .bind(i64::from(order.turn.get().get()))
+        .bind(i64::from(order.attempt.get().get()))
+        .bind(kind.as_str().unwrap())
+        .bind(order.pool.as_str())
+        .bind(serde_json::to_string(order).unwrap())
+        .bind(Timestamp::from(at).as_microsecond())
+        .execute(writing.connection())
+        .await
+        .unwrap();
+        writing.finish().await.unwrap();
+    }
+
+    /// Claims the attempt as the callers' database role, in a transaction bound to the organisation `id`: what the pools' side writes of a claim, but its time, which is the offer's.
     async fn take_attempt(&self, id: &OrganisationId, card: CardId, turn: TurnNumber) {
-        let mut writing = self.database().begin().await.unwrap();
+        let mut writing = bound(&self.callers(), id).begin().await.unwrap();
         let claimed = sqlx::query(
             "UPDATE attempts SET runner = 'one', heard_at = offered_at
             WHERE org = $1 AND card = $2 AND turn = $3 AND runner IS NULL",

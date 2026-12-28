@@ -6,6 +6,8 @@ mod apart;
 #[cfg(test)]
 mod attempts;
 #[cfg(test)]
+mod claims;
+#[cfg(test)]
 mod dropped;
 #[cfg(test)]
 mod empty;
