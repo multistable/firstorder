@@ -38,7 +38,7 @@ pub struct Held {
     pub standing: Standing,
 }
 
-/// How an attempt that a pool holds stands, a closed set. It decides what a runner does with one that ended, so a launcher that cannot tell whether anything of it still runs says that it runs. What runs of an attempt is what its launcher can see of it, as [`Launcher::remove`] says.
+/// How an attempt that a pool holds stands, a closed set. It decides what a runner does with one that ended, so where a launcher cannot read what became of one, it says that it runs. What runs of an attempt is what its launcher can see of it, as [`Launcher::remove`] says: one that hides what it runs may be said to be lost while it runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
     /// Something of it still runs, or is yet to.

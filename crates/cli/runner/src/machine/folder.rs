@@ -157,7 +157,7 @@ impl Folder {
 
     /// Starts the attempt's supervisor, the program at `supervisor`, with the locked `out` as its output, for it to start `program`, and returns once the program runs.
     ///
-    /// Where the supervisor did not say in time that it does, or went and said nothing, the start is undone. One that could not be undone took effect and does not fail: something of the attempt runs, so the attempt is held as one that runs, and is lost as crashed where nobody is left to say how it ended. Nor does one fail where its output is not in its place any more: what runs may hold it still, unseen, so it is not said that nothing does.
+    /// Where the supervisor did not say in time that it does, or went and said nothing, the start is undone. One that could not be undone took effect and does not fail: something of the attempt runs, so the attempt is held as one that runs, and is lost as crashed where nobody is left to say how it ended. Nor does one fail where its output is not in its place any more: what runs may hold it still, unseen, so it is not said that nothing does. Such an attempt is held too, and stands as its folder shows: where its program began and nothing there says how that ended, it is lost, as crashed, though it may run.
     ///
     /// # Errors
     ///
