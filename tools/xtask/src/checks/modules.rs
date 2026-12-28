@@ -165,7 +165,7 @@ fn listed(files: &[String]) -> Listed {
 }
 
 impl Sealed {
-    /// Returns Terraform and tflint, to run with the pinned tools over copies of `files`.
+    /// Returns Terraform and tflint, to run with the pinned tools over copies of `files`. A file that cannot be read is one failure, which names it, and a copy that cannot be written another.
     fn new(root: &Path, files: &[String]) -> Result<Self, Failure> {
         let path = pins::path(root, &[TERRAFORM])?;
         let uncopied = |error: std::io::Error| {
@@ -174,10 +174,11 @@ impl Sealed {
         let own = Scratch::new(root, "terraform").map_err(uncopied)?;
         for over in [Over::Whole, Over::Unlocked] {
             for file in files.iter().filter(|file| over.holds(file)) {
+                let held = fs::read(root.join(file));
+                let held = held.map_err(|error| rules::unreadable(file, &error))?;
                 let to = own.path().join(over.folder()).join(file);
                 let made = to.parent().map_or(Ok(()), fs::create_dir_all);
-                made.and_then(|()| fs::copy(root.join(file), &to))
-                    .map_err(uncopied)?;
+                made.and_then(|()| fs::write(&to, held)).map_err(uncopied)?;
             }
         }
         fs::create_dir(own.path().join(PLUGINS)).map_err(uncopied)?;
