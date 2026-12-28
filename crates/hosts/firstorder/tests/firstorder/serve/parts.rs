@@ -20,6 +20,9 @@ use crate::running::Running;
 use crate::schema::admitted;
 use crate::served_engine::held;
 
+/// The card that the first is linked to as its duplicate.
+const OTHER: &str = "00000000-0000-4000-8000-000000000002";
+
 /// The front alone serves the API and runs no engine: it takes no lease, and reads no token of a forge's, so that one which `serve` refuses keeps it from nothing.
 ///
 /// Scenario: a test database is brought to the program's tables; `serve --part front` runs there with `FIRSTORDER_FORGE_TOKEN` set to the one byte `0xff`, which a program that runs the engine refuses as it starts; it is asked `/healthz` and `/readyz`, and then sent a request to end; last, the test claims the engine's lease.
@@ -90,14 +93,14 @@ async fn the_engine_alone_says_that_it_beats_and_listens_nowhere() {
     }
 }
 
-/// The front and the engine, run as two programs on one database, do together what one program does: a card that a person creates and accepts through the front is moved by the engine, and the front reads it moved.
+/// The front and the engine, run as two programs on one database, do together what one program does: a card that is created through the front, and linked there as a duplicate, is moved by the engine, and the front reads it moved.
 ///
-/// Scenario: `local` is made on an empty test database with a first token; `serve --part front` runs there, and a card is created and accepted through it, and read; then `serve --part engine` runs on the same database, and is sent a request to end as soon as it says that it beats, which its first beat goes before; the card is read through the front again, and the front is stopped.
+/// Scenario: `local` is made on an empty test database with a first token; `serve --part front` runs there, and two cards are created through it, the first of which is linked as a duplicate of the second, and read; then `serve --part engine` runs on the same database, and is sent a request to end as soon as it says that it beats, which skips no first beat; the card is read through the front again, and the front is stopped.
 ///
 /// Expected behavior:
 /// - before the engine runs, the card is in intake, at its revision 2;
 /// - the engine says that it beats and no more, not where it listens, and exits 0 with its answer and nothing on standard error;
-/// - the card is then in waiting to start, at its revision 3, which the engine's move alone made;
+/// - the card is then dropped, at its revision 3, which the engine's move alone made;
 /// - the front exits 0, saying nothing but where it listened and its answer.
 #[tokio::test]
 async fn a_card_created_through_the_front_is_advanced_by_the_engine_of_another_program() {
@@ -110,12 +113,25 @@ async fn a_card_created_through_the_front_is_advanced_by_the_engine_of_another_p
     let (front, listen) = started(&mut command);
 
     let (created, card) = create(listen, &token, "create-1", CARD, "fo", "Export the log");
-    let (accepted, yes) = http(
+    let (other, second) = create(
+        listen,
+        &token,
+        "create-2",
+        OTHER,
+        "fo",
+        "Export the log again",
+    );
+    let (linked, link) = http(
         listen,
         "POST",
-        &format!("{}/{CARD}/accept", cards_of(LOCAL)),
-        &pairs(&by(&token, Some("accept-1"))),
-        &json!({"brief_revision": 1}).to_string(),
+        &format!("{}/{CARD}/link", cards_of(LOCAL)),
+        &pairs(&by(&token, Some("link-1"))),
+        &json!({
+            "link": "00000000-0000-4000-8000-0000000000a1",
+            "kind": "duplicate",
+            "target": {"form": "card", "locator": OTHER},
+        })
+        .to_string(),
     );
     let (_, before) = read(listen, &token, CARD);
     let (exit, answer, said, errors) = halted(beats(&test), "TERM");
@@ -123,7 +139,11 @@ async fn a_card_created_through_the_front_is_advanced_by_the_engine_of_another_p
     let (front_exit, front_answer, front_said, front_errors) = halted(front, "TERM");
     test.remove().await.unwrap();
 
-    assert_eq!((created, accepted), (200, 200), "{card} {yes}");
+    assert_eq!(
+        (created, other, linked),
+        (200, 200, 200),
+        "{card} {second} {link}"
+    );
     let stands = |view: &Value| {
         let view = &view["result"];
         (view["role"].clone(), view["revision"].clone())
@@ -131,7 +151,7 @@ async fn a_card_created_through_the_front_is_advanced_by_the_engine_of_another_p
     assert_eq!(stands(&before), (json!("intake"), json!(2)), "{before}");
     assert_eq!((said, errors), (vec![], vec![]), "{answer}");
     assert_eq!((exit, answer), (Some(0), ran()));
-    let moved = (json!("waiting_to_start"), json!(3));
+    let moved = (json!("dropped"), json!(3));
     assert_eq!(stands(&after), moved, "{after}");
     assert_eq!(front_exit, Some(0), "{front_answer}");
     assert_eq!((front_said, front_errors), (vec![], vec![]));
