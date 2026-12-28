@@ -184,7 +184,7 @@ function signInBrief(): string {
       [
         "Pieces",
         [
-          `<a class="k-link" href="#brief-landed" aria-expanded="false">${PLANS.signIn.done} landed</a>`,
+          `<button class="k-link k-text-s" type="button" aria-expanded="false" aria-controls="brief-landed">${PLANS.signIn.done} landed</button>`,
         ],
       ],
       ["Not doing", ["a new sign-in page"]],

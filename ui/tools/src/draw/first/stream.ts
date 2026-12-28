@@ -10,9 +10,9 @@ import { facts, QUIET } from "./said.ts";
 /** The working mark in its own colour, where an agent works now. */
 const WORKING = (): string => mark("half-lit", "running", "small");
 
-/** Returns a press that only unfolds: a plain chevron, no border, its words for a reader in its label. */
-export function chevron(label: string, address: string, open = false): string {
-  return `<a class="k-link" href="#${esc(address)}" aria-expanded="${open}" aria-label="${esc(label)}">${mark(open ? "chevron" : "chevron-shut", "settled", "small")}</a>`;
+/** Returns a press that only unfolds the part whose id is given: a plain chevron, no border, its words for a reader in its label. */
+export function chevron(label: string, unfolds: string, open = false): string {
+  return `<button class="k-link k-text-s" type="button" aria-expanded="${open}" aria-controls="${esc(unfolds)}" aria-label="${esc(label)}">${mark(open ? "chevron" : "chevron-shut", "settled", "small")}</button>`;
 }
 
 /** One line of the stream: a mark only on a failure or the live line (its place kept empty), its words, its clock. */

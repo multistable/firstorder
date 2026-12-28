@@ -1750,6 +1750,12 @@
   position: relative;
   margin: calc((var(--mark-small) - var(--target-min)) / 2);
 }
+/* a press that unfolds is a button drawn as a link: the browser's own look for a button is taken off (DS-KIT-008) */
+button.k-link {
+  padding: 0;
+  background: none;
+  border: 0;
+}
 
 /* a run of facts breaks between its facts, and the separator at a break is not drawn: each fact carries the separator
    before it, and the run is set back by a separator's width inside a box that clips at its start edge alone, so that the

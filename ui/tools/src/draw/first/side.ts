@@ -3,7 +3,7 @@
 import { esc, idsHeld } from "../html.ts";
 import { mark } from "../marks.ts";
 import { type Closed, type Pull } from "../record.ts";
-import { quietLink } from "./board.ts";
+import { quietPress } from "./board.ts";
 import { facts, nameOf, QUIET } from "./said.ts";
 
 /** A check of a piece's, in words: its name and its state. */
@@ -68,7 +68,7 @@ function fact(label: string, value: string): string {
   return `<div class="col" style="gap: 0"><dt class="k-text-s" ${QUIET}>${esc(label)}</dt><dd class="k-text-m" style="margin: 0">${esc(value)}</dd></div>`;
 }
 
-/** Returns the side on a phone: a labelled Owner, Engineer and Money row; then one quiet link to the pull requests and checks. */
+/** Returns the side on a phone: a labelled Owner, Engineer and Money row; then one press, drawn as a quiet link, that unfolds the pull requests and checks. */
 export function sidePhoneNow(one: SideNow): string {
   const all =
     one.owner === one.engineer
@@ -85,8 +85,8 @@ export function sidePhoneNow(one: SideNow): string {
         : one.checks.length > 0
           ? "Checks"
           : "";
-  const link = which === "" ? "" : quietLink(which, "details", false);
-  return `<dl class="row" style="column-gap: var(--space-24); margin: 0">${all.join("")}</dl>${link}`;
+  const press = which === "" ? "" : quietPress(which);
+  return `<dl class="row" style="column-gap: var(--space-24); margin: 0">${all.join("")}</dl>${press}`;
 }
 
 // ── What closed ───────────────────────────────────────────────────────────────────────────────

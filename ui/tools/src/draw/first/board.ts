@@ -29,10 +29,14 @@ export function headNow(name: string, count: number): string {
   return `<header class="k-column-head"><h3 class="k-caption">${esc(name)}</h3>${count === 0 ? "" : `<span class="k-mono-s">${count}</span>`}</header>`;
 }
 
-/** Returns a press as quiet link text, in a line of its own ("18 landed", "and 4 more"): no paragraph's, so that a phone gives it a target's size (DS-KIT-008). */
-export function quietLink(words: string, address: string, expanded?: boolean): string {
-  const open = expanded === undefined ? "" : ` aria-expanded="${expanded}"`;
-  return `<div class="k-text-m"><a class="k-link" href="#${esc(address)}"${open}>${esc(words)}</a></div>`;
+/** Returns a quiet link in a line of its own ("18 landed"): no paragraph's, so that a phone gives it a target's size (DS-KIT-008). */
+export function quietLink(words: string, address: string): string {
+  return `<div class="k-text-m"><a class="k-link" href="#${esc(address)}">${esc(words)}</a></div>`;
+}
+
+/** Returns a press that unfolds what it names where it stands ("and 4 more"), shut: a button drawn as a quiet link, in a line of its own as one is (DS-KIT-008). */
+export function quietPress(words: string): string {
+  return `<div class="k-text-m"><button class="k-link k-text-m" type="button" aria-expanded="false">${esc(words)}</button></div>`;
 }
 
 /** A column of the board: its name, its pieces in it with each one's plan's name, and how many it holds. */
@@ -48,7 +52,7 @@ export const HANDFUL = 5;
 function columnBody(one: ColumnNow, viewer: string): string {
   const shown = one.pieces.slice(0, HANDFUL);
   const left = one.pieces.length - shown.length;
-  return `${shown.map(([piece, plan]) => tileNow(piece, plan, viewer)).join("")}${left <= 0 ? "" : quietLink(`and ${left} more`, "more", false)}`;
+  return `${shown.map(([piece, plan]) => tileNow(piece, plan, viewer)).join("")}${left <= 0 ? "" : quietPress(`and ${left} more`)}`;
 }
 
 /**

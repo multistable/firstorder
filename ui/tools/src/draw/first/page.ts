@@ -45,7 +45,7 @@ export function commentNow(c: {
   const worked =
     c.worked === undefined
       ? ""
-      : `<div><a class="k-link k-text-s" href="#work" aria-expanded="${c.worked.open !== null}">worked ${esc(c.worked.took)}</a></div>${c.worked.open ?? ""}`;
+      : `<div><button class="k-link k-text-s" type="button" aria-expanded="${c.worked.open !== null}">worked ${esc(c.worked.took)}</button></div>${c.worked.open ?? ""}`;
   const foot =
     c.reaches === undefined
       ? worked
