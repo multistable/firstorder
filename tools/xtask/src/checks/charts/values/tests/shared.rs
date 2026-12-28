@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the two charts both have, each helper and each definition of their schemas by its name, held to be one text: the pool's chart holds a copy of what the chart of a cell's control plane has, since no chart here takes another as a dependency.
+//!
+//! It does not see a file of helpers that [`CELL`] or [`POOL`] does not list; a shape that stands under `properties` of a schema and is no definition, but `image`'s; a default of `values.yaml`; two files of refused values of one name; `.helmignore` and `Chart.yaml`; nor one thing that the charts write under two names, or that one of them writes in line. The last stands today: the chart of a pool writes ranges of addresses by its helper `network.ranges`, and the chart `firstorder` writes them in line, in `templates/networkpolicy.yaml`.
 
 use std::collections::BTreeMap;
 
