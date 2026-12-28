@@ -2384,6 +2384,11 @@ h3,
 [data-size="phone"] .k-outcome-line {
   grid-template-columns: var(--target-min) auto minmax(0, 1fr);
 }
+[data-size="phone"] .k-outcome-what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 [data-size="phone"] .k-outcome-meta {
   grid-column: 3;
   justify-content: flex-start;

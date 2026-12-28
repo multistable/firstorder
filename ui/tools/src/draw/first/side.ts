@@ -128,7 +128,7 @@ export function closedNow(one: Closed, phone: boolean): string {
   const said = [...how, key, esc(one.piece?.title ?? ""), ...reverts];
   const plain = said.map((part) => part.replaceAll(/<[^>]*>/gu, "")).join(" · ");
   const what = phone
-    ? `<span class="k-outcome-what k-text-s" data-cut="1" title="${esc(plain)}" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${said.join("\u00A0· ")}</span>`
+    ? `<span class="k-outcome-what k-text-s" data-cut="1" title="${esc(plain)}">${said.join("\u00A0· ")}</span>`
     : `<span class="k-outcome-what k-text-s">${facts(said)}</span>`;
   return `<div class="k-outcome"><div class="k-outcome-line"${press}>${fold}<span aria-hidden="true"></span>${what}${meta}</div></div>`;
 }

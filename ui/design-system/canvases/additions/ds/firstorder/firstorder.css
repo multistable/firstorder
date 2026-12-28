@@ -1133,6 +1133,7 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 /* on a plan's page, what the piece taught: one line beneath its line, set in under its words */
 .k-outcome-taught { display: flex; align-items: baseline; gap: var(--space-8); margin: 0; padding: 0 0 var(--space-8) calc(var(--target-min) + var(--space-8) + var(--mark) + var(--space-8)); color: var(--ink-muted); }
 [data-size='phone'] .k-outcome-line { grid-template-columns: var(--target-min) auto minmax(0, 1fr); }
+[data-size='phone'] .k-outcome-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-size='phone'] .k-outcome-meta { grid-column: 3; justify-content: flex-start; }
 [data-size='phone'] .k-outcome-when { width: auto; text-align: left; }.k-track-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); grid-column: 2 / -1; }
 [data-size='phone'] .k-track-ask { grid-column: 1 / -1; }
