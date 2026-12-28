@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The forms by which a fault could pass the member's checks unseen, each planted in the chart that every check takes: a file of values that helm does not render with, files that are not named as the checks read them, and manifests and schemas written in another of their forms; and a file that git ignores, which is no fault.
 
-use super::{CHART, charted, found, line_of, placed, stands_in};
+use super::{CHART, charted, found, line_of, stands_in};
+use crate::tree::placed;
 
 /// A file of values that the chart does not render with is refused at that file, with helm's words, though `helm lint` takes it.
 ///

@@ -50,7 +50,7 @@ pub(super) fn check(
     Ok(found)
 }
 
-/// Returns whether a module can be initialised with no registry, and its tests run with nothing made: it is closed, and its lock pins each Terraform provider that it requires.
+/// Returns whether a module may be initialised, and its tests run, with no registry asked and nothing made: it is closed, and its lock pins each Terraform provider that it requires. Whether the folder [`super::PROVIDERS`] holds what the lock pins is not asked here: nothing fills it yet, and `terraform init` says so.
 pub(super) fn ready(
     root: &Path,
     sealed: &Sealed,
