@@ -159,7 +159,7 @@ pub trait Store: Send + Sync {
         by: ActorId,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Returns what the store keeps of the token of `hash`, outside any unit, in the store's organisation, and whether it has ended by the database's clock, read in the statement that reads the token: the caller compares no time. It reads only what a unit kept, and a token of another organisation is not kept.
+    /// Returns what the store keeps of the token of `hash`, outside any unit, in the store's organisation, and whether it has ended by the database's clock, read in the statement that reads the token: the caller compares no time. It reads only what a unit kept, and a token of another organisation is not kept. Nor is any token of an organisation that was removed, live or ended, so that whoever asks cannot tell it from one that no unit kept.
     ///
     /// # Errors
     ///
@@ -214,7 +214,7 @@ impl<S: Store> Grants<S::Unit> for S {
 /// What a store keeps of a token, as [`Store::token`] reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Found {
-    /// No token of the hash is kept: its caller is not signed in.
+    /// No token of the hash is kept, or the organisation was removed: its caller is not signed in.
     NotKept,
     /// The token is kept, and has ended.
     Ended,

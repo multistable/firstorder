@@ -17,6 +17,32 @@ async fn a_token_is_read_as_not_kept_ended_or_live_by_the_databases_clock() {
     empty.remove().await.unwrap();
 }
 
+/// A token of an organisation that was removed is not kept, live or ended, as a database role that the row rule binds reads it.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_removed_organisations_tokens_are_not_kept() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::a_removed_organisations_tokens_are_not_kept(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A token of an organisation that was removed is not kept, live or ended, by the store's own statements, as the migrations' database role reads them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_removed_organisations_tokens_are_not_kept_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::a_removed_organisations_tokens_are_not_kept(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A token is live, by a unit's time, until its type has lasted from when it was made, and only for its own actor's address.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.

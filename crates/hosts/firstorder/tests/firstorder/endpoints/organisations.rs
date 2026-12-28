@@ -1,46 +1,69 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints by the organisation that their address names: a caller reaches the organisation of their own token and no other, and learns of no other whether it exists; and the addresses that name none.
+//! The board's endpoints by the organisation that their address names: a caller reaches the organisation of their own token and no other, and learns of no other whether it exists, nor of their own once it is removed; and the addresses that name none.
 
-use std::net::SocketAddr;
-use std::sync::Barrier;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Barrier};
 use std::thread;
 
+use board_api::Stores;
 use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use wire::access::OrganisationId;
 
 use crate::calls::{
     BETA, CARD, COMMITTED, First, OTHER, beta, by, cards_of, create, ended_token, http, made_up,
-    pairs, read, read_in, served, settings_of,
+    pairs, parsed, read, read_in, request, served, settings_of,
 };
 use crate::policy::folder;
+use crate::running::WAIT;
 use crate::schema::admitted;
-use crate::serve::{LOCAL, fresh};
+use crate::serve::{LOCAL, LOOPBACK, fresh};
 
 /// The organisations that no token of `local` is of: `beta`, which a test may make; `gamma`, which no test makes; and a text that is no organisation's id.
 const OTHERS: [&str; 3] = [BETA, "gamma", "No-Id"];
 
-/// Sends by `token` one request to each of the four endpoints of the organisation that `org` gives in the address: a create of the card 2, a comment to the card 1, a read of the card 1 and a read of the settings; returns what each answers.
-fn at_each_endpoint(listen: SocketAddr, org: &str, token: &str) -> [(u16, Value); 4] {
+/// Sends by `token` one request to each of the four endpoints of the organisation that `org` gives in the address: a create of the card 2, a comment to the card 1, a read of the card 1 and a read of the settings; returns the whole text that each answers, its head too, but for the line of its head that says when it was sent.
+fn written_at_each_endpoint(listen: SocketAddr, org: &str, token: &str) -> [String; 4] {
     let cards = cards_of(org);
+    let card = format!("{cards}/{CARD}");
     let created = json!({ "id": OTHER, "title": "Elsewhere", "board": "fo", "tags": [] });
     let comment = json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Words." });
     [
-        http(
-            listen,
+        ("POST", cards, Some("create-2"), created.to_string()),
+        (
             "POST",
-            &cards,
-            &pairs(&by(token, Some("create-2"))),
-            &created.to_string(),
+            format!("{card}/comment"),
+            Some("comment-1"),
+            comment.to_string(),
         ),
-        http(
-            listen,
-            "POST",
-            &format!("{cards}/{CARD}/comment"),
-            &pairs(&by(token, Some("comment-1"))),
-            &comment.to_string(),
+        ("GET", card, None, String::new()),
+        (
+            "GET",
+            format!("/v1/orgs/{org}/settings"),
+            None,
+            String::new(),
         ),
-        read_in(org, listen, token, CARD),
-        settings_of(org, listen, token),
     ]
+    .map(|(method, path, key, body)| {
+        let mut stream = TcpStream::connect(listen).unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        stream.set_write_timeout(Some(WAIT)).unwrap();
+        let asked = request(method, &path, &pairs(&by(token, key)), &body);
+        stream.write_all(asked.as_bytes()).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+            .split_inclusive("\r\n")
+            .filter(|line| !line.starts_with("date: "))
+            .collect()
+    })
+}
+
+/// Sends the requests of [`written_at_each_endpoint`], and returns the status and the JSON that each answers.
+fn at_each_endpoint(listen: SocketAddr, org: &str, token: &str) -> [(u16, Value); 4] {
+    written_at_each_endpoint(listen, org, token).map(|answer| parsed(&answer))
 }
 
 /// The status, the error and the fix of an address that names no organisation of the caller's, the same whichever it names.
@@ -192,6 +215,90 @@ async fn another_organisations_address_is_refused_before_the_database_is_asked()
         assert_eq!((*status, &error["code"]), (503, &json!("busy")), "{error}");
     }
     assert_eq!(own[0], own[1]);
+}
+
+/// Once an organisation is removed, a token of it is answered as a token of an organisation that never was, byte for byte, whether it was live, had ended or was never kept, so that whoever holds one learns nothing from the answer of whether there was an organisation, or a token.
+///
+/// Scenario: the program serves on an empty test database and writes the first token, of `local`; a token of `local` that has ended is kept; those two, and a made-up one of `local`, each read the settings of `local`; `local` is marked removed by hand; then each of the three is sent to the four endpoints of `local`, and a made-up token of `gamma`, which there is none of, to those of `gamma`.
+///
+/// Expected behavior:
+/// - before the removal, the first token reads the settings, the ended one is refused `token_ended`, and the made-up one `not_signed_in`;
+/// - after it, each of the 12 answers is `gamma`'s at the same endpoint, in every byte of its head and its body but the time at which it was sent, and that one is 401 `not_signed_in`.
+#[tokio::test]
+async fn a_removed_organisations_token_is_answered_as_one_of_none_that_was() {
+    let test = fresh().await;
+    let policy = folder("organisations removed", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "organisations removed", First::Token, &[]);
+    let listen = server.listen;
+    let ended = ended_token(&test).await;
+    let shown = [server.token.clone().unwrap(), ended, made_up(LOCAL)];
+
+    let before = shown
+        .each_ref()
+        .map(|token| settings_of(LOCAL, listen, token).1["error"]["code"].clone());
+    test.kept("UPDATE organisations SET removed = made WHERE id = 'local'")
+        .await
+        .unwrap();
+    let removed = shown
+        .each_ref()
+        .map(|token| written_at_each_endpoint(listen, LOCAL, token));
+    let never = written_at_each_endpoint(listen, "gamma", &made_up("gamma"));
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        before,
+        [Value::Null, json!("token_ended"), json!("not_signed_in")]
+    );
+    for answer in &never {
+        assert_eq!(refusal(&parsed(answer)), not_signed_in());
+    }
+    for answers in &removed {
+        assert_eq!(answers, &never);
+    }
+}
+
+/// A request that its token's own text refuses makes no store, so that no store is asked anything of it; and one whose token is of the organisation that its address names makes that one's stores, once.
+///
+/// Scenario: the board's router is served in the test's own process over stores whose making is counted and then panics, so that none is ever made; a made-up token of `local` is sent to the four endpoints of each of [`OTHERS`], and a text that is no token of ours to those of `local`; then the made-up token to those of `local`.
+///
+/// Expected behavior:
+/// - the 12 answers elsewhere are 404 `no_organisation`, and the 4 of no token 401 `not_signed_in`, with no store made;
+/// - the last 4 requests make their stores once each.
+#[tokio::test]
+async fn a_request_refused_by_its_tokens_text_makes_no_store() {
+    let made = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&made);
+    let stores = move |_: &OrganisationId| -> Stores<
+        board_infrastructure::PostgresStore,
+        access_infrastructure::PostgresStore,
+    > {
+        counted.fetch_add(1, Ordering::SeqCst);
+        panic!("A request asked for its stores, which this test never makes.")
+    };
+    let socket = TcpListener::bind(LOOPBACK).await.unwrap();
+    let listen = socket.local_addr().unwrap();
+
+    let asking = tokio::task::spawn_blocking(move || {
+        let ours = made_up(LOCAL);
+        let elsewhere = OTHERS.map(|org| at_each_endpoint(listen, org, &ours));
+        let unknown = at_each_endpoint(listen, LOCAL, "no-token");
+        let refused = made.load(Ordering::SeqCst);
+        at_each_endpoint(listen, LOCAL, &ours);
+        (elsewhere, unknown, [refused, made.load(Ordering::SeqCst)])
+    });
+    let (elsewhere, unknown, made) = tokio::select! {
+        asked = asking => asked.unwrap(),
+        ended = axum::serve(socket, board_api::endpoints(stores)) => panic!("the server ended: {ended:?}"),
+    };
+
+    for answer in elsewhere.iter().flatten() {
+        assert_eq!(refusal(answer), no_organisation());
+    }
+    for answer in &unknown {
+        assert_eq!(refusal(answer), not_signed_in());
+    }
+    assert_eq!(made, [0, 4]);
 }
 
 /// How many times each of two organisations reads its card while the other reads its own.

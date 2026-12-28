@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the organisations: their ids, as the table's domain takes them, are the ids that an organisation's type takes, each a key of a database; and a member's row is reached in its organisation's transactions alone; and the organisations are read across all of them, by their ids.
+//! What only Postgres shows of the organisations: their ids, as the table's domain takes them, are the ids that an organisation's type takes, each a key of a database; a member's row, and an organisation's own, is reached in its organisation's transactions alone; and the organisations are read across all of them, by their ids.
 
 use access_ports::suite::{Stores, actor, email};
 use access_ports::{Organisation, Store};
@@ -134,6 +134,48 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
     assert_eq!(beta, [("beta".to_owned(), ada.as_uuid())]);
     assert_eq!(none, []);
     assert_eq!(TestDatabase::code(&Postgres::of(&kept)), "42501");
+}
+
+/// An organisation's row is read, by the callers' database role, which the row rule binds, in its own transactions alone: a transaction bound to another organisation, or to none, reads none of it.
+///
+/// Scenario: `acme` and `beta` are made, and `beta` is marked removed; the callers' database role then reads every organisation by hand, and whether each was removed, in a transaction bound to `acme`, in one bound to `beta`, in one bound to `gamma`, which nobody made, and in one bound to none.
+///
+/// Expected behavior:
+/// - bound to `acme`, it reads `acme` alone, which stands; bound to `beta`, `beta` alone, which was removed;
+/// - bound to `gamma` or to none, no row.
+#[tokio::test]
+async fn an_organisations_row_is_read_in_its_own_transactions_alone() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    made(&empty, "acme", "grace@example.com", 1).await;
+    made(&empty, "beta", "ada@example.com", 2).await;
+    let marked = empty.mark_removed(&"beta".parse().unwrap()).await.unwrap();
+    let callers = empty.as_role(DatabaseRole::Callers);
+    let mut rows = Vec::new();
+    for key in [Some("acme"), Some("beta"), Some("gamma"), None] {
+        let mut reading = match key {
+            Some(key) => bound(callers.clone(), &key.parse().unwrap()).begin().await,
+            None => callers.begin().await,
+        }
+        .unwrap();
+        let read: Vec<(String, bool)> =
+            sqlx::query_as("SELECT id::text, removed IS NOT NULL FROM organisations ORDER BY id")
+                .fetch_all(reading.connection())
+                .await
+                .unwrap();
+        rows.push(read);
+    }
+    empty.remove().await.unwrap();
+
+    assert!(marked, "`beta` was marked removed");
+    assert_eq!(
+        rows,
+        [
+            vec![("acme".to_owned(), false)],
+            vec![("beta".to_owned(), true)],
+            vec![],
+            vec![],
+        ]
+    );
 }
 
 /// The organisations of a database are read by their ids, a run of them at a time, each with when it was made and, where it was, removed.
