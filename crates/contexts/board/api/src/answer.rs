@@ -217,6 +217,7 @@ pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
         | Code::PersonAcceptance
         | Code::TooLong
         | Code::AddressTaken
+        | Code::DatabaseDown
         | Code::NotACase
         | Code::UnknownRule
         | Code::BadPolicy
