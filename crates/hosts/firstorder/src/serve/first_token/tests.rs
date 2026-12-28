@@ -7,14 +7,13 @@ use std::fs;
 use std::net::SocketAddr;
 use std::slice;
 use std::str::FromStr;
-use std::time::Duration;
 
 use access_application::{Store as _, Token, TokenType};
 use access_domain::Email;
 use access_ports::Found;
 use board_infrastructure::PostgresStore;
 use cli::Refused;
-use pg::{Address, DatabaseRoles, TestDatabase, Timeouts};
+use pg::{Address, DatabaseRoles, TestDatabase};
 use wire::access::Role;
 use wire::policy::{self, People};
 use wire::{Code, Credentials, Sample};
@@ -40,13 +39,7 @@ struct Asked {
 
 /// Asks for the first token for `people` on an empty database, migrated as `serve` migrates it, whose stores are bound to the organisation that `serve` makes as it starts, as it binds them, where the board's store ends the unit as `ends` says, and returns what it found.
 async fn asked(people: &People, ends: Ends) -> Asked {
-    let wait = Duration::from_secs(1);
-    let test = TestDatabase::create(Timeouts {
-        lock: wait,
-        idle: wait,
-    })
-    .await
-    .unwrap();
+    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
     let address = Address::read("postgresql://firstorder@localhost/firstorder").unwrap();
     let role = test.database().role();
     let roles = DatabaseRoles {
