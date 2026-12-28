@@ -32,6 +32,62 @@ async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_befo
     empty.remove().await.unwrap();
 }
 
+/// A lease given back runs out at the time of the unit that gives it back, so that another engine claims one at once, under a greater number.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_lease_given_back_is_claimed_at_once_under_a_greater_number() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_lease_given_back_is_claimed_at_once_under_a_greater_number(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A lease given back runs out at the time of the unit that gives it back, so that another engine claims one at once, under a greater number, by the cell's side as the migrations' database role runs it, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_lease_given_back_is_claimed_at_once_under_a_greater_number_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::a_lease_given_back_is_claimed_at_once_under_a_greater_number(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Giving back a lease changes nothing where another engine claimed one since, or where it ran out.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn giving_back_a_lease_that_another_claimed_since_or_that_ran_out_changes_nothing() {
+    let empty = Empty::create().await.unwrap();
+    suite::giving_back_a_lease_that_another_claimed_since_or_that_ran_out_changes_nothing(&empty)
+        .await;
+    empty.remove().await.unwrap();
+}
+
+/// Giving back a lease changes nothing where another engine claimed one since, or where it ran out, by the cell's side as the migrations' database role runs it, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn giving_back_a_lease_that_another_claimed_since_or_that_ran_out_changes_nothing_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::giving_back_a_lease_that_another_claimed_since_or_that_ran_out_changes_nothing(&empty)
+        .await;
+    empty.remove().await.unwrap();
+}
+
 /// A lease's number is never given twice: a claim that is not kept gives its number to no one, and supersedes no one.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.

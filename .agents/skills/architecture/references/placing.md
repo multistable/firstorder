@@ -86,6 +86,8 @@ Held by the test `each_command_answers_as_every_command_must`, for a command tha
 
 A context is never made by splitting code. Two parts that mean the same by every word are one context, however large.
 
+**Whoever makes a crate ahead of its code says there that it is empty,** so that nobody looks in it for what is not built. The first line of its root, which its hub repeats, ends with "Today the crate is empty."; its manifest says so too; and its hub's command says that it builds the crate, which holds no test yet. The change that brings its first code takes these words out.
+
 Held by review. MAP-002 refuses a crate in a folder that names no row, or no context and layer, of the map.
 
 ## When no place fits

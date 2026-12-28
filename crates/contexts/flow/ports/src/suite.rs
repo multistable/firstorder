@@ -48,9 +48,11 @@ pub use failing::{
 };
 pub use given::{ORGANISATION, at, by_token, card, lease, runner};
 pub use lease::{
+    a_lease_given_back_is_claimed_at_once_under_a_greater_number,
     a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before,
     a_leases_number_is_never_given_twice,
     a_unit_of_an_engine_whose_lease_another_claimed_keeps_nothing,
+    giving_back_a_lease_that_another_claimed_since_or_that_ran_out_changes_nothing,
     of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed,
 };
 pub use order::a_call_out_of_the_units_order_is_misused;

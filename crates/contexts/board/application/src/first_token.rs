@@ -45,7 +45,10 @@ where
         Ok(()) => Ok(first),
         Err(Failure::Lost) => Err(Unkept::Unknown),
         Err(
-            failure @ (Failure::Busy | Failure::Raced | Failure::Misused(_) | Failure::Corrupt(_)),
+            failure @ (Failure::Busy(_)
+            | Failure::Raced
+            | Failure::Misused(_)
+            | Failure::Corrupt(_)),
         ) => Err(Unkept::Failed(failure)),
     }
 }

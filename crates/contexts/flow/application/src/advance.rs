@@ -4,8 +4,8 @@
 use std::num::NonZeroU16;
 
 use board_application::{
-    Act, Card, Decision, Gate as BoardGate, Judging, Locking, Read, Store, access, act, begin,
-    finish, gate, in_effect, lines, lock_if_free, now, platform_moves_open, read_judging,
+    Act, Busy, Card, Decision, Gate as BoardGate, Judging, Locking, Read, Store, access, act,
+    begin, finish, gate, in_effect, lines, lock_if_free, now, platform_moves_open, read_judging,
     still_in_force,
 };
 use flow_domain::{
@@ -171,8 +171,9 @@ where
 /// Returns the failure of an act on the card whose lock the unit holds, `failure`: a busy store is a busy head of the organisation's log, since the unit has its connection and the card's lock already, and the head's is the one lock that an act still waits for.
 fn unwritten(failure: board_application::Failure) -> Failure {
     match failure {
-        board_application::Failure::Busy => Failure::HeadBusy,
-        failure @ (board_application::Failure::Lost
+        board_application::Failure::Busy(Busy::NotGiven) => Failure::HeadBusy,
+        failure @ (board_application::Failure::Busy(Busy::NumberTaken)
+        | board_application::Failure::Lost
         | board_application::Failure::Raced
         | board_application::Failure::Misused(_)
         | board_application::Failure::Corrupt(_)) => Failure::Board(failure),

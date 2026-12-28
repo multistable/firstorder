@@ -117,7 +117,7 @@ impl Operate for Operator {
 ///
 /// # Errors
 ///
-/// `busy` where a lock or a connection was not given in time; `away` where the database is not reached, or went as the unit was being kept, which leaves it unknown whether the organisation was made, and the same command again says; `bug` where randomness is not given, or a store fails otherwise.
+/// `busy` where a lock or a connection was not given in time, or where another writer kept the organisation's first policy first; `away` where the database is not reached, or went as the unit was being kept, which leaves it unknown whether the organisation was made, and the same command again says; `bug` where randomness is not given, or a store fails otherwise.
 pub(crate) async fn made(
     database: &Database,
     asked: &Asked,

@@ -19,11 +19,13 @@ use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::{Empty, bound_to};
 use board_ports::{Line, Store as _};
 use flow_application::{
-    Engine as _, Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
+    Engine as _, Failure, Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once,
+    hold_lease,
 };
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore,
 };
+use flow_processes::{Beat, Worked};
 use landing_application::testing::Scripted;
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
@@ -82,6 +84,7 @@ impl Both {
     async fn keep(&self, files: &BTreeMap<String, String>) -> PolicyNumber {
         let board = BoardStore::new(self.bound());
         let unit = board.begin().await.unwrap();
+        let unit = board.lock_policy(unit).await.unwrap();
         let (unit, number) = board.keep_policy(unit, files).await.unwrap();
         board.finish(unit).await.unwrap();
         number
@@ -176,14 +179,19 @@ impl Both {
 
     /// Writes `lines`, each on a card that the board holds, in a unit at `seconds`.
     async fn written(&self, seconds: u32, lines: &[Line]) {
+        let unit = self.writing(seconds, lines).await;
+        self.board(seconds).finish(unit).await.unwrap();
+    }
+
+    /// Writes `lines` as [`Both::written`] does, and returns the unit, which holds the head of the organisation's log until it is finished.
+    async fn writing(&self, seconds: u32, lines: &[Line]) -> Transaction {
         let board = self.board(seconds);
         let mut cards: Vec<CardId> = lines.iter().filter_map(|line| line.card).collect();
         cards.sort_unstable();
         cards.dedup();
         let unit = self.locked(seconds, &cards).await;
         let (unit, _) = board.now(unit).await.unwrap();
-        let (unit, _) = board.append(unit, lines).await.unwrap();
-        board.finish(unit).await.unwrap();
+        board.append(unit, lines).await.unwrap().0
     }
 
     /// Begins a unit at `seconds` that locks `cards`, given in the order of their ids, and returns it: it holds their locks until it is finished.
@@ -200,6 +208,21 @@ impl Both {
     async fn due(&self, seconds: u32) -> Vec<CardId> {
         let limit = NonZeroU16::new(MANY).unwrap();
         self.flow().due(at(seconds), limit).await.unwrap()
+    }
+}
+
+/// Returns what the engine did in each organisation, in order, in the beat that answered `beaten`.
+fn each(beaten: Result<Beat, Failure>) -> Vec<(OrganisationId, Worked)> {
+    match beaten.unwrap() {
+        Beat::Held {
+            lease: _,
+            worked,
+            unrenewed: _,
+        } => worked
+            .into_iter()
+            .map(|(organisation, did)| (organisation, did.unwrap()))
+            .collect(),
+        Beat::StandsBy => panic!("the engine stood by"),
     }
 }
 

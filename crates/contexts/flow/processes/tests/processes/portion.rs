@@ -58,7 +58,8 @@ async fn a_beat_is_divided_in_equal_parts_among_the_organisations_that_have_work
                 | Call::Renew(_)
                 | Call::Working
                 | Call::Advance(_, _)
-                | Call::Keep(_, _) => false,
+                | Call::Keep(_, _)
+                | Call::GiveBack(_) => false,
             })
             .collect();
         let most = |limit| NonZeroU16::new(limit).unwrap();
