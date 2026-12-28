@@ -4,9 +4,8 @@
 use std::process::Command;
 
 use board_infrastructure::PostgresStore;
-use board_infrastructure::testing::Empty;
-use board_ports::Store;
-use board_ports::suite::{board, card, created};
+use board_infrastructure::testing::{Empty, keep_main};
+use board_ports::suite::{ByHand, board, card, created_on};
 use serde_json::json;
 
 use crate::running::{ended, program};
@@ -34,28 +33,17 @@ fn doctor(empty: &Empty) -> Command {
 #[tokio::test]
 async fn the_program_exits_0_where_every_card_folds_as_kept_and_6_where_one_drifted() {
     let empty = Empty::create().await.unwrap();
-    empty
-        .kept("INSERT INTO boards (id, next_number) VALUES ('main', 1)")
-        .await
-        .unwrap();
+    let local = LOCAL.parse().unwrap();
     let store = PostgresStore::new(access_infrastructure::bound(
         empty.database().clone(),
-        &LOCAL.parse().unwrap(),
+        &local,
     ));
-    let main = board("main");
-    let unit = store.begin().await.unwrap();
-    let (unit, _) = store.lock_board(unit, &main).await.unwrap();
-    let (unit, _) = store.lock(unit, card(1)).await.unwrap();
-    let (unit, _) = store.now(unit).await.unwrap();
-    let (unit, _) = store
-        .append(unit, &[created(card(1), &main, 1)])
-        .await
-        .unwrap();
-    store.finish(unit).await.unwrap();
+    keep_main(&store).await.unwrap();
+    created_on(&store, &board("main"), card(1), 1, &[]).await;
 
     let (clean_exit, clean) = ended(&mut doctor(&empty));
     empty
-        .kept("UPDATE cards SET revision = 5 WHERE id = '00000000-0000-0000-0000-000000000001'")
+        .write_in(&local, ByHand::Revision(card(1), 5))
         .await
         .unwrap();
     let (drifted_exit, drifted) = ended(&mut doctor(&empty));
