@@ -425,3 +425,68 @@ fn a_guests_grant_gives_on_a_card_only_where_they_reported_it() {
         &Allowed::Grant(at_board(DefaultRole::Guest, "main"))
     );
 }
+
+/// Whoever an ask on a card is put to answers it, though the card is hidden from them, and does nothing else there.
+///
+/// Scenario: a person granted `guest` at the closed board `main`, whom an ask on a card that another person reported is put to, asks each permission on the card, `card.answer` among them; then the same person with no grant at `main` asks `card.answer`.
+///
+/// Expected behavior:
+/// - the answer is permitted, by the addressee's relation, and so is `card.signoff`, which that relation gives where the ask is a sign-off, as is a milestone's `plan.sign`;
+/// - every other permission is refused at Organisation, `card.read` and `card.comment` among them, as on a card that is not there;
+/// - with no grant at the board, the relation counts for nothing, and the answer is refused so too.
+#[test]
+fn whoever_an_ask_is_put_to_answers_it_and_does_nothing_else_there() {
+    let asked = card(
+        closed("main"),
+        vec![
+            (actor(2), Relation::Addressee),
+            (actor(3), Relation::Reporter),
+        ],
+    );
+    let guest = asking(person(2), vec![at_board(DefaultRole::Guest, "main")]);
+    let hidden = Some((Step::Organisation, Missing::Resource));
+
+    for permission in Permission::ALL {
+        let judged = check(&guest, *permission, &asked);
+        if Relation::Addressee.gives().contains(permission) {
+            assert_eq!(
+                judged.unwrap().allowed(),
+                &Allowed::Relation(Relation::Addressee),
+                "{permission:?}"
+            );
+        } else {
+            assert_eq!(refused(&judged), hidden, "{permission:?}");
+        }
+    }
+    let nobody = asking(person(2), Vec::new());
+    let answer = check(&nobody, Permission::CardAnswer, &asked);
+    assert_eq!(refused(&answer), hidden);
+}
+
+/// A project's engineer signs its milestone, though the card is hidden from them, and does nothing else there.
+///
+/// Scenario: a person granted `guest` at the closed board `main`, the engineer of a card that another person reported, asks each permission on the card.
+///
+/// Expected behavior:
+/// - `plan.sign` is permitted, by the engineer's relation;
+/// - every other permission is refused at Organisation, as on a card that is not there.
+#[test]
+fn a_projects_engineer_signs_on_a_card_hidden_from_them_and_does_nothing_else_there() {
+    let relations = vec![
+        (actor(2), Relation::Engineer),
+        (actor(3), Relation::Reporter),
+    ];
+    let project = card(closed("main"), relations);
+    let guest = asking(person(2), vec![at_board(DefaultRole::Guest, "main")]);
+
+    for permission in Permission::ALL {
+        let judged = check(&guest, *permission, &project);
+        if *permission == Permission::PlanSign {
+            let by = Allowed::Relation(Relation::Engineer);
+            assert_eq!(judged.unwrap().allowed(), &by);
+        } else {
+            let hidden = Some((Step::Organisation, Missing::Resource));
+            assert_eq!(refused(&judged), hidden, "{permission:?}");
+        }
+    }
+}

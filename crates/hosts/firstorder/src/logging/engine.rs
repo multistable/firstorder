@@ -6,7 +6,7 @@ use flow_processes::Told;
 use tracing::field::display;
 use wire::Saying;
 
-/// Writes the log line of what the engine's loop told, where it told a failure or a card passed over, and returns what the program says to its caller instead where it told that the engine stands by, which is no log line. Each failure is a log line at `warn`, since the engine tries again, at its next beat or, a card that keeps failing, at a later one. A card passed over is one at `info`, since it is no failure.
+/// Writes the log line of what the engine's loop told, where it told a failure or a card passed over, and returns what the program says to its caller instead where it told that the engine stands by, which is no log line. Each failure is a log line at `warn`, since the engine tries again, at its next beat or, a card that keeps failing, at a later one; and a lease that it could not give back runs out by itself. A card passed over is one at `info`, since it is no failure.
 pub(crate) fn told(told: &Told) -> Option<Saying> {
     match told {
         Told::StandsBy => Some(Saying::StandingBy),
@@ -71,6 +71,14 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
                 org = %organisation,
                 card = %card,
                 code = read_code(*failed)
+            );
+            None
+        }
+        Told::NotGivenBack(failure) => {
+            tracing::warn!(
+                event = "engine.give_back",
+                outcome = "failed",
+                code = failure.code()
             );
             None
         }

@@ -3,16 +3,12 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, ready};
-use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use flow_application::testing::Scripted;
 pub(crate) use flow_application::testing::pull;
-use flow_application::{
-    Advanced, Asking, Engine, Failing, Failure, Following, InOrganisation, Landing, Lease,
-    LeaseNumber, Look, Reading,
-};
+use flow_application::{Advanced, Engine, Failing, Failure, Lease, LeaseNumber, Reading};
 use tokio::time;
 use wire::access::OrganisationId;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
@@ -21,11 +17,13 @@ use wire::{Open, Time};
 
 pub(crate) use self::call::Call;
 pub(crate) use self::values::{
-    acme, at, card, each, lease, not_advanced, open, organisation, worked,
+    acme, advanced, at, card, each, held, lease, not_advanced, open, organisation, worked,
 };
+use self::within::Within;
 
 mod call;
 mod values;
+mod within;
 
 /// A call of a beat that a script makes fail, before any advance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,22 +57,20 @@ pub(crate) struct StandIn {
     script: Arc<Script>,
 }
 
-/// The stand-in in one organisation.
-pub(crate) struct Within {
-    /// The script, which the cell's shares.
-    script: Arc<Script>,
-    /// The organisation.
-    organisation: OrganisationId,
-}
-
 /// What each call answers, as scripted, and the calls made.
 struct Script {
     /// What each `hold` answers, in order; the last answers every later one.
     holds: Mutex<VecDeque<Option<Lease>>>,
     /// What each `renew` answers, or the lease that it is asked for where none is scripted.
     renewing: Option<Result<Option<Lease>, Failure>>,
+    /// What each `give_back` answers.
+    giving_back: Result<(), Failure>,
     /// How long the advance of a card takes, by the runtime's paused clock; a card not here takes no time.
     taking: BTreeMap<CardId, Duration>,
+    /// How long each asking for the lease takes, a `hold` or a `renew`, by that clock, or none where it takes no time.
+    asking: Option<Duration>,
+    /// How long each `follow` takes, by that clock, or none where it takes no time.
+    following: Option<Duration>,
     /// The organisations that have work, each with the cards that its `due` answers, as many as it is asked for at most.
     due: BTreeMap<OrganisationId, Vec<CardId>>,
     /// The organisation in which the engine's use cases are not given, if one is.
@@ -113,7 +109,10 @@ impl StandIn {
         let script = Script {
             holds: Mutex::new(holds.iter().copied().collect()),
             renewing: None,
+            giving_back: Ok(()),
             taking: BTreeMap::new(),
+            asking: None,
+            following: None,
             due: BTreeMap::from([(acme(), due.to_vec())]),
             shut: None,
             failing: failing.map(|card| (card, Failure::NoSuchCard(card))),
@@ -177,11 +176,26 @@ impl StandIn {
         self.scripted(|script| script.renewing = Some(renewed))
     }
 
+    /// Returns the stand-in whose every give-back of a lease fails with `failure`.
+    pub(crate) fn not_giving_back(self, failure: Failure) -> Self {
+        self.scripted(|script| script.giving_back = Err(failure))
+    }
+
     /// Returns the stand-in whose advance of `card` takes `seconds`, by which it moves the runtime's paused clock.
     pub(crate) fn taking(self, card: CardId, seconds: u64) -> Self {
         self.scripted(|script| {
             script.taking.insert(card, Duration::from_secs(seconds));
         })
+    }
+
+    /// Returns the stand-in whose every hold and every renewal of a lease takes `seconds`, by which it moves the runtime's paused clock.
+    pub(crate) fn asking_takes(self, seconds: u64) -> Self {
+        self.scripted(|script| script.asking = Some(Duration::from_secs(seconds)))
+    }
+
+    /// Returns the stand-in whose every follow takes `seconds`, by which it moves the runtime's paused clock.
+    pub(crate) fn following_takes(self, seconds: u64) -> Self {
+        self.scripted(|script| script.following = Some(Duration::from_secs(seconds)))
     }
 
     /// Returns the stand-in that answers `kept` where it is to keep a card's failure.
@@ -293,6 +307,21 @@ impl Script {
             .push((organisation.cloned(), call));
     }
 
+    /// Begins a beat, and returns what its hold answers.
+    fn held(&self) -> Result<Option<Lease>, Failure> {
+        *self.failing_now.lock().unwrap() = self.fails.lock().unwrap().pop_front().flatten();
+        if self.fails(Step::Hold) {
+            return Err(BUSY);
+        }
+        let mut holds = self.holds.lock().unwrap();
+        let answer = if holds.len() > 1 {
+            holds.pop_front()
+        } else {
+            holds.front().copied()
+        };
+        Ok(answer.flatten())
+    }
+
     /// Returns whether `step` fails in the beat in flight.
     fn fails(&self, step: Step) -> bool {
         *self.failing_now.lock().unwrap() == Some(step)
@@ -316,6 +345,14 @@ impl Script {
     }
 }
 
+/// Returns `answer` once `takes` has gone, by which it moves the runtime's paused clock, or at once where it is none.
+async fn after<T>(takes: Option<Duration>, answer: T) -> T {
+    if let Some(takes) = takes {
+        time::advance(takes).await;
+    }
+    answer
+}
+
 /// The failure that a scripted call answers: the flow's store busy.
 pub(crate) const BUSY: Failure = Failure::Flow(flow_ports::Failure::Busy);
 
@@ -326,19 +363,8 @@ impl Engine for StandIn {
         &self,
         mine: Option<LeaseNumber>,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
-        let script = &self.script;
-        script.called(None, Call::Hold(mine));
-        *script.failing_now.lock().unwrap() = script.fails.lock().unwrap().pop_front().flatten();
-        if script.fails(Step::Hold) {
-            return ready(Err(BUSY));
-        }
-        let mut holds = script.holds.lock().unwrap();
-        let answer = if holds.len() > 1 {
-            holds.pop_front()
-        } else {
-            holds.front().copied()
-        };
-        ready(Ok(answer.flatten()))
+        self.script.called(None, Call::Hold(mine));
+        after(self.script.asking, self.script.held())
     }
 
     fn renew(
@@ -347,7 +373,13 @@ impl Engine for StandIn {
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
         self.script.called(None, Call::Renew(lease));
         let renewed = self.script.renewing.clone();
-        ready(renewed.unwrap_or_else(|| Ok(Some(values::lease(lease.get().get())))))
+        let answer = renewed.unwrap_or_else(|| Ok(Some(values::lease(lease.get().get()))));
+        after(self.script.asking, answer)
+    }
+
+    fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send {
+        self.script.called(None, Call::GiveBack(lease));
+        ready(self.script.giving_back.clone())
     }
 
     fn organisations_with_work(
@@ -371,94 +403,6 @@ impl Engine for StandIn {
             script: Arc::clone(&self.script),
             organisation: organisation.clone(),
         }))
-    }
-}
-
-impl InOrganisation for Within {
-    fn follow(
-        &self,
-        lease: LeaseNumber,
-        limit: NonZeroU16,
-    ) -> impl Future<Output = Result<Following, Failure>> + Send {
-        self.script
-            .called(Some(&self.organisation), Call::Follow(lease, limit));
-        if self.script.fails(Step::Follow) {
-            return ready(Err(BUSY));
-        }
-        if self.script.superseding_in.as_ref() == Some(&self.organisation) {
-            return ready(Ok(Following::Superseded));
-        }
-        ready(Ok(Following::Followed {
-            lines: 0,
-            more: false,
-        }))
-    }
-
-    fn due(&self, limit: NonZeroU16) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send {
-        self.script
-            .called(Some(&self.organisation), Call::Due(limit));
-        if self.script.fails(Step::Due) {
-            return ready(Err(BUSY));
-        }
-        let mut due = self.script.due[&self.organisation].clone();
-        due.truncate(limit.get().into());
-        ready(Ok(due))
-    }
-
-    fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send {
-        self.script.panics(Part::Look, card);
-        if self.script.unlooked == Some(card) {
-            return ready(Err(BUSY));
-        }
-        ready(Ok(Look {
-            links: self.script.links.get(&card).cloned().unwrap_or_default(),
-            at: *self.script.at.lock().unwrap(),
-        }))
-    }
-
-    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a {
-        let landing = Landing::new(self.script.forge.clone());
-        async move {
-            let mut held = self.script.links.iter();
-            if let Some((card, _)) = held.find(|(_, held)| held.as_slice() == links) {
-                self.script.panics(Part::Read, *card);
-            }
-            landing.read(links).await
-        }
-    }
-
-    fn advance(
-        &self,
-        lease: LeaseNumber,
-        card: CardId,
-        reading: &Reading,
-    ) -> impl Future<Output = Result<Advanced, Failure>> + Send {
-        self.script
-            .called(Some(&self.organisation), Call::Advance(lease, card));
-        self.script
-            .readings
-            .lock()
-            .unwrap()
-            .push((card, reading.clone()));
-        self.script.panics(Part::Advance, card);
-        let answer = self.script.advanced(card);
-        let takes = self.script.taking.get(&card).copied();
-        async move {
-            if let Some(takes) = takes {
-                time::advance(takes).await;
-            }
-            answer
-        }
-    }
-
-    fn keep_failure(
-        &self,
-        lease: LeaseNumber,
-        card: CardId,
-    ) -> impl Future<Output = Result<Failing, Failure>> + Send {
-        self.script
-            .called(Some(&self.organisation), Call::Keep(lease, card));
-        ready(self.script.keeping.clone())
     }
 }
 
