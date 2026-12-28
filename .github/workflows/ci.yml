@@ -332,8 +332,8 @@ jobs:
           target/release/firstorder describe
 
   # The advisories need the network and change with no commit here: on `main`,
-  # each night, and when a change touches a `Cargo.toml`, `Cargo.lock` or the policy.
-  # A change to one of pnpm's locks alone is read once it is on `main`.
+  # each night, and when a change touches a `Cargo.toml`, `Cargo.lock`, the policy or
+  # one of pnpm's locks.
   advisories:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' advisories ') }}
