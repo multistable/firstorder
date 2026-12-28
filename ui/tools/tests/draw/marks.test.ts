@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // This product's own, beside kinegraph's tests (ORIGIN.md). The shapes of the marks are written
 // twice, once for the screens, in the kit's `mark.tsx`, and once for the boards of the canvas, in
-// `marks.ts`, since no package of the workspace reads another's files. A shape that both hold is
-// drawn alike in both: the kit's is read as text.
+// `marks.ts`, since no package of the workspace imports another's files by their path. A shape that
+// both hold is drawn alike in both: the kit's is read as text, and a shape that holds more than what
+// is read of it is a fault.
 import { expect, test } from "vitest";
 
 import { GLYPHS } from "../../src/draw/marks.ts";
@@ -34,6 +35,29 @@ function written(element: string): string {
     .replaceAll(" />", "/>");
 }
 
+/** What is read of a shape: each element, and each name of an element that stands above the table. */
+const DRAWN = /<[a-z]+ [^>]*\/>|[A-Z]{2,}/gu;
+
+/** What may stand in a shape beside them: a fragment's own tags, brackets, commas and white space. */
+const AROUND = /<\/?>|[(){},\s]/gu;
+
+/** Returns each entry of the kit's table of shapes: its name, and what the kit writes for it. */
+function entries(source: string): (readonly [string, string])[] {
+  const table = /^const GEOMETRY\b.*?= \{\n(.*?)^\};$/msu.exec(source)?.[1] ?? "";
+  return table.split(/^ {2}(?=["a-z])/mu).flatMap((entry) => {
+    const [, name, drawn] = /^"?([a-z-]+)"?: (.*)$/su.exec(entry) ?? [];
+    // an entry whose name is not read has none, and is held whole
+    return entry === "" ? [] : [[name ?? "", drawn ?? entry] as const];
+  });
+}
+
+/** Returns each shape of the kit that holds more than what is read of it, such as a group or a component. */
+function unread(source: string): string[] {
+  return entries(source)
+    .filter(([, drawn]) => drawn.replaceAll(DRAWN, " ").replaceAll(AROUND, "") !== "")
+    .map(([name]) => name);
+}
+
 /** Returns each shape of the kit, by its name, as the canvas writes one: its elements, in their order. */
 function kitShapes(source: string): ReadonlyMap<string, string> {
   const named = new Map(
@@ -41,15 +65,13 @@ function kitShapes(source: string): ReadonlyMap<string, string> {
       ([, name = "", element = ""]) => [name, written(element)],
     ),
   );
-  const table = /^const GEOMETRY\b.*?= \{\n(.*?)^\};$/msu.exec(source)?.[1] ?? "";
   return new Map(
-    table.split(/^ {2}(?=["a-z])/mu).flatMap((entry) => {
-      const [, name, drawn] = /^"?([a-z-]+)"?: (.*)$/su.exec(entry) ?? [];
-      const elements = [...(drawn ?? "").matchAll(/<[a-z]+ [^>]*\/>|[A-Z]{2,}/gu)].map(
-        ([element]) => named.get(element) ?? written(element),
-      );
-      return name === undefined ? [] : [[name, elements.join("")]];
-    }),
+    entries(source).map(([name, drawn]) => [
+      name,
+      [...drawn.matchAll(DRAWN)]
+        .map(([element]) => named.get(element) ?? written(element))
+        .join(""),
+    ]),
   );
 }
 
@@ -63,21 +85,29 @@ function differing(source: string): string[] {
  * A shape that the kit and the canvas both hold is drawn alike in both.
  *
  * Scenario: the kit's marks are read beside `marks.ts`; then with one line of the kit's struck
- * square moved, and then with the square that four of the shared shapes are drawn on moved.
+ * square moved, with the square that four of the shared shapes are drawn on moved, and with the
+ * struck square's line put in a group that moves it, and a component put beside it.
  *
  * Expected behavior:
  * - the kit has its 18 shapes, and those whose name `marks.ts` has too are the shared ones of one name;
- * - no shared shape differs;
- * - the moved line is found in the struck square alone, and the moved square in each shape on it.
+ * - no shared shape differs, and no shape of the kit holds more than what is read of it;
+ * - the moved line is found in the struck square alone, and the moved square in each shape on it;
+ * - the group and the component are each found in the struck square, as more than what is read.
  */
 test("a shape that the kit and the canvas both hold is drawn alike in both", () => {
   const source = committed(KIT_MARKS);
   const names = [...kitShapes(source).keys()];
   const alike = SHARED.filter(([name, glyph]) => name === glyph).map(([name]) => name);
+  const line = '<path className="s" d="M3 13 L13 3" />';
 
   expect(names).toHaveLength(18);
   expect(names.filter((name) => name in GLYPHS)).toEqual(alike);
   expect(differing(source)).toEqual([]);
+  expect(unread(source)).toEqual([]);
+  expect(unread(source.replace(line, `<g transform="translate(3 0)">${line}</g>`))).toEqual([
+    "struck",
+  ]);
+  expect(unread(source.replace(line, `${line}<Dot />`))).toEqual(["struck"]);
   expect(differing(source.replace("M3 13 L13 3", "M3 13 L13 4"))).toEqual(["struck"]);
   expect(
     differing(
