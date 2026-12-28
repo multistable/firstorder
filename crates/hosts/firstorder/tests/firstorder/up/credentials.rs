@@ -116,13 +116,14 @@ async fn the_credential_alone_reads_the_settings() {
     assert_eq!(said.lines().count(), 2, "{said}");
 }
 
-/// The credentials of the other servers stay in the file as they were, after the ones that `up` leaves there.
+/// The credentials of the other servers stay in the file, each with its address and its token, after the ones that `up` leaves there; and nothing else of the file does.
 ///
-/// Scenario: `ada`'s credentials file holds a made-up server's credentials of `acme` and, among the others, another's of `local`, whose tokens the database does not know; and she runs `up` on an empty database.
+/// Scenario: `ada`'s credentials file holds a comment, a key that this version does not know, a made-up server's credentials of `acme` and, among the others, another's of `local`, whose tokens the database does not know; and she runs `up` on an empty database.
 ///
 /// Expected behavior:
 /// - the file holds the address that `up` said first, with another token than the two;
-/// - the two are after it, each as it was, in their order.
+/// - the two are after it, each with its address and its token as they were, in their order;
+/// - the comment and the key are gone.
 #[tokio::test]
 async fn another_addresss_credential_stays() {
     let test = empty().await;
@@ -135,13 +136,17 @@ async fn another_addresss_credential_stays() {
         first: other(1, "acme"),
         others: vec![other(2, LOCAL)],
     };
-    written(&folder, &toml::to_string(&before).unwrap(), 0o600);
+    let before = toml::to_string(&before).unwrap();
+    let text = format!("# By hand.\nnote = \"mine\"\n{before}");
+    written(&folder, &text, 0o600);
 
     let (said, ready, _) = brought_up(&test, &folder, "ada");
     let after = held(&folder);
+    let text = fs::read_to_string(folder.credentials()).unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(ready, 200);
+    assert!(!text.contains("By hand") && !text.contains("note"));
     assert_eq!(
         json!(address(&after.first).to_string()),
         said["address"],

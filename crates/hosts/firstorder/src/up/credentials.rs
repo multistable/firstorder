@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The credential that `up` leaves its admin: a token of this database, first in the user's credentials file with the server's address, before each other server's credentials, kept as they were. The file is read, and written whole, under a lock on its folder, so that of two runs at once neither loses what the other wrote. A token's text goes to the file alone, and no refusal holds anything of the file.
+//! The credential that `up` leaves its admin: a token of this database, first in the user's credentials file with the server's address, before every other entry that has not ended, each kept by its address and its token. The file is read, and written whole, under a lock on its folder, so that of two runs at once neither loses what the other wrote. A token's text goes to the file alone, and no refusal holds anything of the file.
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Write};
@@ -199,7 +199,7 @@ impl Locked<'_> {
     }
 }
 
-/// Leaves in `file` the credentials of the server at `listened` first, for `person`, the admin who runs `up`: with the live token that `known` holds, or, where it holds none, with one drawn at random, which is written to the file and then kept in `board`'s unit and `access`'s store, whether or not they hold another. An ended token leaves the file, and the others stay as they were. The database is named by `address` in what it says.
+/// Leaves in `file` the credentials of the server at `listened` first, for `person`, the admin who runs `up`: with the live token that `known` holds, or, where it holds none, with one drawn at random, which is written to the file and then kept in `board`'s unit and `access`'s store, whether or not they hold another. An ended token leaves the file, and the others stay, each with its address and its token, in their order. The database is named by `address` in what it says.
 ///
 /// # Errors
 ///
