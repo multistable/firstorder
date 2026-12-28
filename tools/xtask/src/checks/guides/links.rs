@@ -25,7 +25,7 @@ pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
         .keys()
         .filter_map(|key| Some(key.split_once('-')?.0))
         .collect();
-    let designs = design::rules(root);
+    let designs = design::rules(root)?;
     let mut found = Vec::new();
     let mut reached = BTreeSet::new();
     for guide in &tree.guides {

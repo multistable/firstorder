@@ -30,6 +30,35 @@ fn a_migration_or_a_description_that_cannot_be_read_is_named() {
     assert_eq!(said, paths.map(unread));
 }
 
+/// A folder of which the machine cannot say what it is is a failure, and is never taken for a crate without descriptions or without migrations.
+///
+/// Scenario: the check runs over a crate that keeps descriptions and has migrations, while the folder of its migrations is a link to itself; and then while the folder of its descriptions is one.
+///
+/// Expected behavior:
+/// - each run exits 2, with no finding, and says that the folder cannot be read, by its path from the root, and to see that it can be.
+#[test]
+fn a_folder_that_cannot_be_looked_at_is_never_taken_for_none() {
+    let tree = stored("queries-unseen");
+    let address = server();
+    let with = [
+        ("FIRSTORDER_TEST_POSTGRES_URL", address.as_str()),
+        ("FIRSTORDER_TEST_POSTGRES_CONTAINER", "pg"),
+    ];
+    for name in ["migrations", ".sqlx"] {
+        let folder = format!("crates/store/{name}");
+        tree.run(&format!("rm -r {folder}"));
+        tree.run(&format!("ln -s {name} {folder}"));
+
+        let (exit, out, err) = queries(&tree, &with).whole();
+
+        assert_eq!((exit, out.as_str()), (Some(2), ""), "{name}");
+        let opening = format!("tool `xtask` failed: `{folder}` cannot be read: ");
+        assert!(err.starts_with(&opening), "{err}");
+        let fix = " — fix: See that it can be read.\n";
+        assert!(err.ends_with(fix), "{err}");
+    }
+}
+
 /// A list of known findings that cannot be read is told apart from one that is not of its form.
 ///
 /// Scenario: `verify` runs one check, which finds nothing, while nobody may open `known.toml`, and then while it holds a table that never closes.

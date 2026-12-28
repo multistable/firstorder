@@ -7,6 +7,7 @@ use super::{Chart, Helm, Schema, charts, network, yaml};
 use crate::finding::{Failure, Finding, sentence};
 use crate::pins;
 use crate::registry;
+use crate::tool::unreadable;
 
 /// The rule.
 const RULE: &str = "CHART-004";
@@ -41,16 +42,16 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
             };
             let copy = format!("{kept}/{}", values.name);
             // A copy is kept where git lists it, so that one that git ignores is none, as in a clone.
-            let listed = copies.contains(&values.name);
-            let was = listed.then(|| std::fs::read_to_string(root.join(&copy)).ok());
-            let Some(was) = was.flatten() else {
+            if !copies.contains(&values.name) {
                 let what = format!(
                     "the chart keeps no rendered copy of what it renders with `{}`",
                     values.file(chart)
                 );
                 found.push(finding(copy, 1, what));
                 continue;
-            };
+            }
+            let was = std::fs::read_to_string(root.join(&copy))
+                .map_err(|error| unreadable(&copy, &error))?;
             // The kept bytes, which this check holds to what the chart renders now.
             found.extend(network::check(&copy, &was, &networked));
             if let Some((line, what)) = differs(&was, &now) {

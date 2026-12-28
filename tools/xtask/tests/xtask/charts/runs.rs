@@ -115,6 +115,41 @@ fn a_chart_that_cannot_be_opened_is_never_passed_over() {
     assert_eq!(said, checks.map(|_| unread(&own)));
 }
 
+/// A file of a chart that cannot be read is a failure that names it, and is never told as one that is not there or that says nothing.
+///
+/// Scenario: over a chart that every check takes, with its rendered copies, `charts values` runs while nobody may open the chart's schema, and then a file of values that the chart must refuse; and `charts rendered` runs while nobody may open a rendered copy. Then the schema and the copy are gone, and each check runs again.
+///
+/// Expected behavior:
+/// - each of the first three exits 2, with no finding, and says in one line that the file cannot be read, and to see that it can be;
+/// - each of the last two exits 1: the first with a finding at the schema, that the chart has none, and the second with one at the copy, that the chart keeps none.
+#[test]
+fn a_file_of_a_chart_that_cannot_be_read_is_never_told_as_gone() {
+    let tree = charted("charts-unread", |_| {});
+    let [schema, copy] = ["values.schema.json", "ci/rendered/other.yaml"];
+    let runs = [
+        (schema, "charts values"),
+        ("ci/refused/empty.yaml", "charts values"),
+        (copy, "charts rendered"),
+    ];
+    let runs = runs.map(|(file, line)| (format!("{CHART}/{file}"), line));
+
+    let closed = runs
+        .each_ref()
+        .map(|(file, line)| tree.closed(file, || tree.xtask(line)).whole());
+    tree.run(&format!("rm {CHART}/{schema} {CHART}/{copy}"));
+    let [values, rendered] = ["charts values", "charts rendered"].map(|line| tree.xtask(line));
+
+    assert_eq!(closed, runs.each_ref().map(|(file, _)| unread(file)));
+    for (said, file, what) in [
+        (values, schema, "The chart has no schema of its values: "),
+        (rendered, copy, "The chart keeps no rendered copy of "),
+    ] {
+        assert_eq!(said.exit, Some(1), "{}", said.err);
+        let finding = format!("] {CHART}/{file}:1: {what}");
+        assert!(said.out.contains(&finding), "{}", said.out);
+    }
+}
+
 /// `--write` is refused to each check of the charts but `rendered`, which alone writes, and nothing is written.
 ///
 /// Scenario: `charts lint --write`, `charts values --write` and `charts manifests --write` run where the rendered copy of the other file of values is gone.
