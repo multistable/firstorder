@@ -79,12 +79,8 @@ fn connected(listen: SocketAddr) -> TcpStream {
 /// Returns the address that `saying`, a line of `serve`'s, says the server listens on, and fails the test where it names an organisation or a person, which `up`'s alone does.
 fn heard(saying: &Saying) -> SocketAddr {
     match saying {
-        Saying::Listening {
-            address,
-            organisation,
-            person,
-        } => {
-            assert_eq!((organisation, person), (&None, &None), "{saying:?}");
+        Saying::Listening { address, whom } => {
+            assert_eq!(whom, &None, "{saying:?}");
             address.parse().unwrap()
         }
         Saying::StandingBy => {

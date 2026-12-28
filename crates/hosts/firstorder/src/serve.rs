@@ -132,8 +132,7 @@ where
     }
     let line = Saying::Listening {
         address: listened.to_string(),
-        organisation: None,
-        person: None,
+        whom: None,
     };
     let ready = Ready {
         socket,
