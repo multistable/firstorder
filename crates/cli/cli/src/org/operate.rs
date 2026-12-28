@@ -42,7 +42,7 @@ pub struct FirstToken {
 pub enum Uncreated {
     /// It made none: why, with what to do about it.
     Refused(Box<Refused>),
-    /// The database went as the organisation was being kept, and the file that holds its first token is left, so that the same line is refused for that file: whether it was made, `org list` says, which the command then offers first.
+    /// The database went as the organisation was being kept, and the file that holds its first token is left, so that the same line is refused for that file: the refusal `answer_lost`. Whether it was made, `org list` says, which the command then offers first.
     Unknown(Box<Refused>),
 }
 
@@ -80,7 +80,7 @@ pub trait Operate {
     ///
     /// # Errors
     ///
-    /// Why it did not, with what to do about it: `already_exists` where the database keeps the id already, that of an organisation removed among them, or keeps a policy under it and no organisation; and [`Uncreated::Unknown`] where it is not known whether it did and the file of a first token is left.
+    /// Why it did not, with what to do about it: `already_exists` where the database keeps the id already, that of an organisation removed among them, or keeps a policy under it and no organisation; and [`Uncreated::Unknown`], of `answer_lost`, where it is not known whether it did and the file of a first token is left.
     fn create(
         &self,
         database: &str,

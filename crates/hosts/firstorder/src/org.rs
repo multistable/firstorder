@@ -120,7 +120,7 @@ impl Operate for Operator {
 ///
 /// # Errors
 ///
-/// `usage` where the database's tables are not the program's, or the token's file exists or cannot be made, or its folder cannot be synced, nothing then being asked of the database; `already_exists` where the id is taken; and as [`made`] says. Where the database went as the unit was being kept and a file holds the token, [`Uncreated::Unknown`], and the file is left.
+/// `usage` where the database's tables are not the program's, or the token's file exists or cannot be made, or its folder cannot be synced, nothing then being asked of the database; `already_exists` where the id is taken; and as [`made`] says. Where the database went as the unit was being kept and a file holds the token, [`Uncreated::Unknown`] of `answer_lost`, and the file is left.
 async fn created<B: Store<Unit = Transaction>>(
     database: &Database,
     address: &Address,
@@ -175,13 +175,13 @@ fn there(file: &Path, id: &OrganisationId) -> Box<Refused> {
     )
 }
 
-/// The refusal of a making of the organisation `id` whose answer was lost: the database at `address` went as the unit was being kept, so whether the organisation and its first admin's token were kept is not known, and `file`, which holds the token, is left. It is `bug`, which no run of the same line mends, and not `away`: the file is there now, so the same line is refused for it, whatever the database kept.
+/// The refusal `answer_lost` of a making of the organisation `id` whose answer was lost: the database at `address` went as the unit was being kept, so whether the organisation and its first admin's token were kept is not known, and `file`, which holds the token, is left. It is not `away`, since the file is there now, so that the same line is refused for it, whatever the database kept.
 fn unknown(file: &Path, id: &OrganisationId, address: &Address) -> Box<Refused> {
     let shown = file.display();
     Refused::new(
-        Code::Bug,
+        Code::AnswerLost,
         &format!(
-            "The database at `{address}` went as the organisation `{id}` was being kept, so it is not known whether it was made, and the file `{shown}`, which holds its first admin's token, is left. The same line is not worth running again as it is: that file exists now, and a first token goes to a new file alone."
+            "The making of the organisation `{id}` was sent to the database at `{address}`, and its answer was lost: the organisation and its first admin's token may both have been kept, or neither, and which it was is not known. The file `{shown}`, which holds that token, is left. The same line is not worth running again as it is: that file exists now, and a first token goes to a new file alone."
         ),
         &format!(
             "Run `org list` on the same database, to its last page: where it lists `{id}`, the organisation is made, and the token in `{shown}` is its first admin's; where it does not, nothing was kept, so remove that file and run `{}` again.",

@@ -187,7 +187,7 @@ fn words(path: &PathBuf) -> Vec<OsString> {
 /// Scenario: `org create acme` is run through the command line with a first token, on a database that the environment names, where the board's store keeps the unit and then answers that the connection went; and again, on a database of its own, where the store drops the unit and answers the same.
 ///
 /// Expected behavior:
-/// - each exits 1, refused `bug` and not `retryable`, saying that it is not known whether the organisation was made, that the file is left and that the same line is not worth running again, with the organisation and the file in its details;
+/// - each exits 4, refused `answer_lost` and not `retryable`, saying that the making was sent and its answer lost, that the organisation and its token may both have been kept, or neither, that the file is left and that the same line is not worth running again, with the organisation and the file in its details;
 /// - each fix says to run `org list` to its last page, and what each of its two answers means; and the first next action is `org list` on the same database, and `describe` the second;
 /// - each file holds the server's address and a token, which the answer holds nowhere;
 /// - the first database keeps the organisation with its two lines and its policy 1, and finds the token live, a laptop's; the second keeps nothing, and does not know the token.
@@ -203,12 +203,14 @@ async fn a_making_whose_answer_was_lost_leaves_its_file_and_offers_the_list() {
         let error = &said["error"];
         assert_eq!(
             (ran.exit, &error["code"], &error["retryable"]),
-            (1, &json!("bug"), &json!(false)),
+            (4, &json!("answer_lost"), &json!(false)),
             "{said}"
         );
         let message = error["message"].as_str().unwrap();
+        let sent = "The making of the organisation `acme` was sent to the database at `";
+        assert!(message.starts_with(sent), "{message}");
         let told = format!(
-            "went as the organisation `acme` was being kept, so it is not known whether it was made, and the file `{path}`, which holds its first admin's token, is left. The same line is not worth running again as it is: that file exists now, and a first token goes to a new file alone."
+            "`, and its answer was lost: the organisation and its first admin's token may both have been kept, or neither, and which it was is not known. The file `{path}`, which holds that token, is left. The same line is not worth running again as it is: that file exists now, and a first token goes to a new file alone."
         );
         assert!(message.ends_with(&told), "{message}");
         assert_eq!(

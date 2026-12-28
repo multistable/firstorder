@@ -48,7 +48,7 @@ impl Operate for Notes {
         match self.answers {
             Answers::Made => Ok(OrgCreated::sample()),
             Answers::Unknown => Err(Uncreated::Unknown(Refused::new(
-                Code::Bug,
+                Code::AnswerLost,
                 "It is not known.",
                 "Look for it.",
             ))),
@@ -217,7 +217,7 @@ fn a_folder_that_holds_no_policy_is_refused_before_anything_is_made() {
 /// Scenario: `org create acme` is run with a first token, where the part answers that it does not know; once with the database that the environment names, and once with `--database` too.
 ///
 /// Expected behavior:
-/// - each exits 1, and is not `retryable`;
+/// - each is refused `answer_lost`, exits 4, and is not `retryable`;
 /// - the first offers `org list` and then `describe`; the second offers `org list` with a placeholder for the database that its line gave, and then `describe`.
 #[test]
 fn a_making_that_is_not_known_offers_the_list_of_organisations_first() {
@@ -233,8 +233,8 @@ fn a_making_that_is_not_known_offers_the_list_of_organisations_first() {
         let (exit, said, _) = answered(&format!("{line}{more}"), Answers::Unknown);
 
         assert_eq!(
-            (exit, &said["error"]["retryable"]),
-            (1, &json!(false)),
+            (exit, &said["error"]["code"], &said["error"]["retryable"]),
+            (4, &json!("answer_lost"), &json!(false)),
             "{said}"
         );
         assert_eq!(next_lines(&said), [list, "firstorder describe"]);
