@@ -1,11 +1,12 @@
 ---
 covers:
   - ui/design-system/components/kit.css
+  - ui/design-system/components/additions.css
 ---
 
-# Where the kit departs from the design rules
+# Where the kit, the additions and a board depart from the design rules
 
-Holds places where the kit, as signed off in kinegraph at bf926c90 and as copied here, departs from a design rule: the kit's lengths, from DS-SHAPE-001. The design rule stands, and so does the kit as signed off, until a change to it is signed off: none is mended here. Origin: kinegraph's leaf of the same name at bf926c90, less what it said of the graph's parts and of kinegraph's own canvases, which stay behind (`ORIGIN.md`). The additions depart from no design rule: they write every length by a design token.
+Holds places where the kit, as signed off in kinegraph at bf926c90 and as copied here, departs from a design rule: the kit's lengths, from DS-SHAPE-001. It holds too where the additions depart from one, and which board draws earlier forms of two. The design rule stands, and so does the kit as signed off, until a change to it is signed off: none is mended here. Origin: kinegraph's leaf of the same name at bf926c90, less what it said of the graph's parts and of kinegraph's own canvases, which stay behind (`ORIGIN.md`). The additions write every length by a design token. They depart from a design rule in three places, listed below.
 
 ## The kit's lengths, from DS-SHAPE-001
 
@@ -31,6 +32,12 @@ DS-SHAPE-001 takes each space from the 8 px unit, in steps of 4 to 64 px, and ea
 - `.k-keep-pause`: `border-right: 3px solid currentColor`, off the scale.
 - `.k-json`: `padding: var(--space-8) 10px`, off the scale.
 - `.k-kbd`: `padding: 0 6px`, off the scale.
+
+## The additions' three departures
+
+- `.k-meter--person .k-meter-value`: an amber fill edged in 1 px (`line-hair`), where DS-COLOUR-005 asks 2 px. The mark is 4 px wide, and two edges of 2 px would leave no amber between them.
+- `.k-item--leads`: its left edge is `item-person-edge`, near black in both themes, where DS-SHAPE-001 says amber. The part is set aside for the first release, and no board draws it.
+- `[data-size='phone'] .k-row`: 6 px of padding above and below (`calc(var(--space-4) * 1.5)`), where DS-SHAPE-001 asks a step of 4, 8, 12 or more. A phone's row is 64 px high, and 8 px above and below would take a row of two lines past it. The 6 px is what a row that grew by a line keeps above its first line and below its last.
 
 ## Board 16's earlier forms
 
