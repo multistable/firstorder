@@ -42,7 +42,7 @@ pub enum Act<'a> {
         /// The platform's actor.
         actor: ActorId,
     },
-    /// What the platform found of the card's pulls, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor: for each link, the state (of a pull) that its pull is in, which its caller says that the card's log is owed. It is no command, and nothing decides it: each becomes the line of its state, `pull.opened`, `pull.merged` or `pull.closed`, in the order given.
+    /// What the platform found of the card's pulls, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor: for each link, the state (of a pull) that its pull is in, which its caller says that the card's log is owed. It is no command, and nothing decides it: each becomes the line of its state, `pull.opened`, `pull.merged` or `pull.closed`, in the order given, where the policy that judges it states the card's board, as [`act`] says.
     Found {
         /// The card, as the lock read it or the last act left it.
         card: &'a Card,
@@ -51,7 +51,7 @@ pub enum Act<'a> {
         /// The platform's actor.
         actor: ActorId,
     },
-    /// The lines of the card's turn that flow gives, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor. They are no command, and nothing decides them: each is written as given, in the order given.
+    /// The lines of the card's turn that flow gives, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor. They are no command, and nothing decides them: each is written as given, in the order given, where the policy that judges them states the card's board, as [`act`] says.
     Turn {
         /// The card, as the lock read it or the last act left it.
         card: &'a Card,
@@ -76,7 +76,7 @@ type Caused = (Written, Option<Seq>);
 
 /// Decides `act` in `unit`, a unit that its caller opened, and appends what it writes: it reads the unit's time and the given facts that the command wants, decides it, appends its lines, and hands back the card as they left it. A refused command writes nothing, and its unit goes on.
 ///
-/// Its caller has locked the card that it acts on by [`lock`](crate::lock), in the port's order, and may lock its own after the cards and before the time. A command that makes a card, a create or a split, is [`commit`](crate::commit)'s alone, which locks the card's board first. What the platform found, [`Act::Found`], and the lines of the card's turn, [`Act::Turn`], are appended as given, refused by nothing.
+/// Its caller has locked the card that it acts on by [`lock`](crate::lock), in the port's order, and may lock its own after the cards and before the time. A command that makes a card, a create or a split, is [`commit`](crate::commit)'s alone, which locks the card's board first. What the platform found, [`Act::Found`], and the lines of the card's turn, [`Act::Turn`], are decided by nothing, and appended as given; but on a card on a board that the policy of `judging` does not state, each is refused `bug`, as a command is, and nothing of it is written.
 ///
 /// # Errors
 ///
