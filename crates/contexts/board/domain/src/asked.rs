@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a command asks: the permissions that its caller needs, read from the command, its arguments, what the card holds and the policy's declared tags.
+//!
+//! Most commands ask the one permission of their endpoint. One whose arguments mean another act asks that act's instead: a person's move that accepts, declines, closes or withdraws the card, an answer that settles an acceptance, a sign-off or a trial, and the check `signoff`. Whether the caller holds what the command asks is access's to say, and nothing asks it yet: [`decide`](crate::decide) judges every command by the caller's sort, and keeps its own rules beside the check: to whom an ask was put, who asked it, which checks no agent sets, whom a tag's `set_by` names, and which moves the agent's table opens.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use wire::Open;
+use wire::access::{Caller, Permission};
+use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagName};
+
+use crate::card::Card;
+use crate::decide::{Who, actor, judged_as, names, turn};
+use crate::given::Declared;
+use crate::moves::awaits_yes;
+
+/// What a command asks of whoever sends it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// Every one of these permissions. There is always a first, so that no command is let through because nothing was asked of it.
+    Permissions {
+        /// The permission of the act that the command means.
+        first: Permission,
+        /// Those that it asks beside the first: none, but of a create that takes the card or names tags.
+        also: BTreeSet<Permission>,
+    },
+    /// No permission, and so no permit: the command has a door of its own, which takes a connector alone, for the person whom it reached. The program's own record that an addressee read their card comes in as the platform's acts do, and not by that door.
+    Connector,
+    /// It cannot be said, so whoever sends it is refused: it answers an ask of a sort that this program does not know, whose answer may be a person's own act, as a sign-off's is.
+    Unknown,
+}
+
+/// Returns what `command`, sent by `caller` to `card`, asks, where `tags` are the tags that the policy declares. The card is absent where the log holds none of that id, as for a create: a command that would be read by the card then asks its endpoint's permission, and is refused `no_card` whatever it asks.
+#[must_use]
+pub fn asked(
+    command: &Command,
+    card: Option<&Card>,
+    caller: &Caller,
+    tags: &BTreeMap<TagName, Declared>,
+) -> Asked {
+    let first = match command {
+        Command::Create(create) => {
+            return Asked::Permissions {
+                first: Permission::CardCreate,
+                also: beside_a_create(create, caller, tags),
+            };
+        }
+        Command::ConfirmShown(_) => return Asked::Connector,
+        Command::Move(command) => by_move(command, card, caller),
+        Command::Tag(tag) => by_tag(tags.get(&tag.name), caller),
+        Command::Untag(untag) => by_tag(judged_as(card, &untag.name, tags), caller),
+        Command::Answer(answer) => match by_answer(answer, card) {
+            Some(permission) => permission,
+            None => return Asked::Unknown,
+        },
+        Command::Check(check) if check.check.as_str() == SIGNOFF => Permission::CardSignoff,
+        Command::Check(_) => Permission::CardCheck,
+        Command::Edit(_) => Permission::CardEdit,
+        Command::Accept(_) => Permission::CardAccept,
+        Command::Decline(_) => Permission::CardDecline,
+        Command::Close(_) => Permission::CardClose,
+        Command::Reopen(_) => Permission::CardReopen,
+        Command::Split(_) => Permission::CardSplit,
+        Command::Take(_) | Command::HandBack(_) => Permission::CardTake,
+        Command::Assign(_) | Command::SetOwner(_) => Permission::CardAssign,
+        Command::Comment(_) | Command::EditComment(_) | Command::WithdrawComment(_) => {
+            Permission::CardComment
+        }
+        Command::Note(_) => Permission::CardNote,
+        Command::Link(_) | Command::Unlink(_) => Permission::CardLink,
+        Command::Attach(_) => Permission::CardAttach,
+        Command::Ask(_) | Command::WithdrawAsk(_) => Permission::CardAsk,
+        Command::Waive(_) => Permission::CardWaive,
+    };
+    Asked::Permissions {
+        first,
+        also: BTreeSet::new(),
+    }
+}
+
+/// Returns what a create asks beside `card.create`: `card.take` where its caller takes the card, and for each tag that it names what adding that tag asks, so that a create carries no tag that its caller could not add.
+fn beside_a_create(
+    command: &Create,
+    caller: &Caller,
+    tags: &BTreeMap<TagName, Declared>,
+) -> BTreeSet<Permission> {
+    let takes = (command.take == Some(true)).then_some(Permission::CardTake);
+    command
+        .tags
+        .iter()
+        .map(|name| by_tag(tags.get(name), caller))
+        .chain(takes)
+        .collect()
+}
+
+/// Returns what a move asks. A person's, their laptop's or a connector's asks the permission of the act that it means, as the person's table judges it. A turn's own asks `card.move` whatever its target, since no row of the agent's table means an act; one that cites a person's words is that person's act, and asks what that act asks where a turn may cite words for it.
+fn by_move(command: &Move, card: Option<&Card>, caller: &Caller) -> Permission {
+    let waits = card.and_then(Card::known_role).is_some_and(awaits_yes);
+    if turn(caller).is_some() {
+        return match command.to {
+            Role::Dropped if command.cites.is_some() => Permission::CardWithdraw,
+            Role::WaitingToStart if command.cites.is_some() && waits => Permission::CardAccept,
+            Role::Dropped
+            | Role::WaitingToStart
+            | Role::Intake
+            | Role::WaitingForYes
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing
+            | Role::Done => Permission::CardMove,
+        };
+    }
+    match command.to {
+        Role::Dropped if card.is_some_and(|card| card.withdrawers().include(&actor(caller))) => {
+            Permission::CardWithdraw
+        }
+        Role::Dropped if waits => Permission::CardDecline,
+        Role::WaitingToStart if waits => Permission::CardAccept,
+        Role::Dropped | Role::Done => Permission::CardClose,
+        Role::WaitingToStart
+        | Role::Intake
+        | Role::WaitingForYes
+        | Role::Working
+        | Role::NeedsPerson
+        | Role::AwaitingSignoff
+        | Role::Landing => Permission::CardMove,
+    }
+}
+
+/// Returns what adding or removing a tag asks, by its declaration where it is judged as a declared one: `card.tag` of a plain tag, and of a setter whom the declaration names; `card.tag_guarded` of anyone else, and of a laptop whoever its person is, since a laptop is given no guarded tag.
+fn by_tag(declared: Option<&Declared>, caller: &Caller) -> Permission {
+    let laptop = match Who::of(caller) {
+        Who::Laptop | Who::ReportersLaptop => true,
+        Who::Engineer
+        | Who::Reporter
+        | Who::Build
+        | Who::Investigation
+        | Who::Extension
+        | Who::Platform => false,
+    };
+    let guarded = declared.is_some_and(|declared| {
+        laptop || !declared.setters.iter().any(|setter| names(setter, caller))
+    });
+    if guarded {
+        Permission::CardTagGuarded
+    } else {
+        Permission::CardTag
+    }
+}
+
+/// Returns what an answer asks: the permission of the act that settles an ask of its sort, and none that can be said for a sort that this program does not know. An answer to an ask that the card does not hold asks `card.answer`.
+fn by_answer(command: &Answer, card: Option<&Card>) -> Option<Permission> {
+    let Some(ask) = card.and_then(|card| card.asks.get(&command.ask)) else {
+        return Some(Permission::CardAnswer);
+    };
+    match &ask.put.kind {
+        Open::Known(AskKind::Question) => Some(Permission::CardAnswer),
+        Open::Known(AskKind::Acceptance) => Some(Permission::CardAccept),
+        Open::Known(AskKind::Signoff) => Some(Permission::CardSignoff),
+        Open::Known(AskKind::Trial) => Some(Permission::CardVerdict),
+        Open::Unknown(_) => None,
+    }
+}

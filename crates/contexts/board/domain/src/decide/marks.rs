@@ -85,12 +85,7 @@ pub(super) fn untag(
     caller: &Caller,
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
-    let declared = match card.tags.get(&command.name) {
-        Some(carried) => in_effect([carried], &given.tags)
-            .next()
-            .map(|(_, declared)| declared),
-        None => given.tags.get(&command.name),
-    };
+    let declared = judged_as(Some(card), &command.name, &given.tags);
     may_set(&command.name, declared, caller)?;
     if !card.tags.contains_key(&command.name) {
         return Err(refuse(
@@ -106,6 +101,29 @@ pub(super) fn untag(
     })])
 }
 
+/// Returns the declaration by which removing the tag `name` is judged, among `declared`, the tags that the policy declares: that of a tag in effect on the card; none for one that the card carries plain, or that is no longer declared; and for one that the card does not carry, what the policy declares of it.
+pub(crate) fn judged_as<'a>(
+    card: Option<&Card>,
+    name: &TagName,
+    declared: &'a BTreeMap<TagName, Declared>,
+) -> Option<&'a Declared> {
+    match card.and_then(|card| card.tags.get(name)) {
+        Some(carried) => in_effect([carried], declared)
+            .next()
+            .map(|(_, declaration)| declaration),
+        None => declared.get(name),
+    }
+}
+
+/// Returns whether `setter`, whom a declared tag names, is `caller`: a turn of the kind that it names, or the actor that it names.
+pub(crate) fn names(setter: &Setter, caller: &Caller) -> bool {
+    match (setter, caller) {
+        (Setter::Kind(kind), Caller::Turn(turn)) => turn.kind == *kind,
+        (Setter::Actor(setter), _) => *setter == actor(caller),
+        (Setter::Kind(_), _) => false,
+    }
+}
+
 /// Judges whether `caller` may add the tag `name` or remove it: a plain tag by whoever marks cards; a declared one, which carries an effect, by an engineer themself or by one of its setters, and never by a laptop's session, whoever its person is.
 ///
 /// # Errors
@@ -117,11 +135,7 @@ pub(super) fn may_set(
     caller: &Caller,
 ) -> Result<(), Refused> {
     may_set_by(name, declared, Who::of(caller), |setter| {
-        match (setter, caller) {
-            (Setter::Kind(kind), Caller::Turn(turn)) => turn.kind == *kind,
-            (Setter::Actor(setter), _) => *setter == actor(caller),
-            (Setter::Kind(_), _) => false,
-        }
+        names(setter, caller)
     })
 }
 
