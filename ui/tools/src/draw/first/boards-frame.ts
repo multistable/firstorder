@@ -15,7 +15,7 @@ import {
   searchOpenDesk,
   searchOpenPhone,
 } from "./bar.ts";
-import { boardNow, quietLink } from "./board.ts";
+import { boardNow, quietLink, quietPress } from "./board.ts";
 import { boardHead, columnsOf, VIEWER } from "./boards-tile.ts";
 import { FOUR, fourOf } from "./said.ts";
 
@@ -41,7 +41,7 @@ export function frameBoard(): Board {
       ),
       named(
         "a press as quiet link text, each in a line of its own: and N more, all of a list, what landed",
-        `${quietLink("and 3 more", "more", false)}${quietLink("All 6\u00A0projects", "page-projects")}${quietLink(`${closedCounts().done} landed`, "delivered")}`,
+        `${quietPress("and 3 more")}${quietLink("All 6\u00A0projects", "page-projects")}${quietLink(`${closedCounts().done} landed`, "delivered")}`,
       ),
       named(
         phone ? "More on a phone: link text" : "More at a desk: the kit's quiet button",

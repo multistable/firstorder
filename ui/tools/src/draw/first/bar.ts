@@ -112,7 +112,7 @@ export function personMenu(name: string, address: string): string {
 /** Returns a piece's More: at a desk the kit's quiet small button, on a phone quiet link text. */
 export function morePress(phone: boolean, open = false): string {
   return phone
-    ? `<a class="k-link k-text-m" href="#acts" aria-haspopup="menu" aria-expanded="${open}">More</a>`
+    ? `<button class="k-link k-text-m" type="button" aria-haspopup="menu" aria-expanded="${open}">More</button>`
     : `<button class="k-button k-button--quiet k-button--small" type="button" aria-haspopup="menu" aria-expanded="${open}">More</button>`;
 }
 

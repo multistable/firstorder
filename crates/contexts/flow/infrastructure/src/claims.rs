@@ -48,9 +48,11 @@ pub(crate) async fn lock_claims(
         } else {
             Attempt::Claimed
         };
+        let attempt = named(row.card, row.turn, row.attempt)?;
+        unit.hold(CLAIMS, &key(id, attempt));
         claimed.push(ClaimedAttempt {
             kept: KeptAttempt {
-                attempt: named(row.card, row.turn, row.attempt)?,
+                attempt,
                 is,
                 stopped: row.stopped.map(time).transpose()?,
             },
@@ -101,17 +103,19 @@ pub(crate) async fn lock_offers(
         .await
         .map_err(|error| of(&error))?;
         for row in rows {
-            offered.push(named(row.card, row.turn, row.attempt)?);
+            let attempt = named(row.card, row.turn, row.attempt)?;
+            unit.hold(CLAIMS, &key(id, attempt));
+            offered.push(attempt);
         }
     }
     Ok(offered)
 }
 
-/// Writes in `unit` that the pool `id` of the organisation `org` was handed `attempt` at `at`, claimed through `runner` where no runner (of a pool) had claimed it, and returns its work order. It waits for no other unit: the row is written only where the unit can lock it at once.
+/// Writes in `unit` that the pool `id` of the organisation `org` was handed `attempt` at `at`, claimed through `runner` where no runner (of a pool) had claimed it, and returns its work order. It waits for no other unit: the unit locked the row before, by [`lock_claims`] or [`lock_offers`].
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where the store keeps no such attempt of the pool's, where another unit has locked it, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts, where it has not locked `attempt` as one that the pool claimed or that waits for it, as of one that the store does not keep so or that another unit has locked, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where the work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep_claim(
     unit: &mut Transaction,
     org: &str,
@@ -125,6 +129,13 @@ pub(crate) async fn keep_claim(
         id,
         "`keep_claim` came in a unit that has not locked the pool's claimed attempts.",
     )?;
+    // The statement below locks a row that is free, so an offer that the unit never locked is
+    // refused before it: its lock would come late, after the organisation's row's.
+    if !unit.holds(CLAIMS, &key(id, attempt)) {
+        return Err(Failure::Misused(
+            "`keep_claim` came for an attempt that the unit has not locked, as one that the pool claimed or as an offer that waits for it.",
+        ));
+    }
     let at = written(at)?;
     let order = sqlx::query_scalar!(
         r#"UPDATE attempts
@@ -149,7 +160,7 @@ pub(crate) async fn keep_claim(
     .await
     .map_err(|error| of(&error))?;
     let order = order.ok_or(Failure::Misused(
-        "`keep_claim` came for an attempt that the store does not keep of that pool, or that another unit has locked.",
+        "`keep_claim` came for an attempt that the unit locked and the store no longer keeps.",
     ))?;
     serde_json::from_str(&order).map_err(|_| {
         Failure::Corrupt(format!(
@@ -223,6 +234,18 @@ fn step(unit: &mut Transaction, id: &Id) -> Result<(), Failure> {
             "The lock of a pool's claimed attempts, or of its offers, came after a lock or a time that comes after it.",
         )
     })
+}
+
+/// Returns the key by which a unit notes that it locked `attempt` for the pool `id`: the attempt's card, its turn and its number, each of one length, and then the pool's id.
+fn key(id: &Id, attempt: AttemptRef) -> Vec<u8> {
+    let (turn, number) = (attempt.turn.get().get(), attempt.attempt.get().get());
+    [
+        attempt.card.as_uuid().as_bytes().as_slice(),
+        &turn.to_be_bytes(),
+        &number.to_be_bytes(),
+        id.as_str().as_bytes(),
+    ]
+    .concat()
 }
 
 /// Answers whether `unit` has locked what the pool `id` claimed, and [`Failure::Misused`] with `misused` where it has not.

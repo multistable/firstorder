@@ -350,8 +350,8 @@ interface Landing {
 /**
  * Returns each count of what landed that a board tells, beside what Orchard's content holds
  * (`PLANS`): a plan's, whose next milestone beside it names it ("11 landed · next: beta"); a plan's
- * Brief's, the link that opens its landed pieces, which is one of the plans'; and any other link's,
- * the quiet link that opens Delivered, which is the whole project's ("18 landed").
+ * Brief's, the press that unfolds its landed pieces, which is one of the plans'; and any link's or
+ * other press's, as the quiet link that opens Delivered, which is the whole project's ("18 landed").
  */
 export function landings(source: string): Landing[] {
   const plans = Object.values(PLANS);
@@ -364,21 +364,27 @@ export function landings(source: string): Landing[] {
       return { whose: plan?.name ?? `no plan, next: ${after.trim()}`, count: Number(count), held };
     }),
   );
-  const links = all(source)
-    .filter((element) => element.tagName === "a" && /^\d+ landed$/u.test(plain(element)))
+  const presses = all(source)
+    .filter(
+      (element) =>
+        (element.tagName === "a" || element.tagName === "button") &&
+        /^\d+ landed$/u.test(plain(element)),
+    )
     // a plan's head's link stands in a run of facts, its next milestone beside it, and is read above
     .filter(
-      (link) => !ancestors(link).some((up) => up.attrs.some(({ name }) => name === "data-facts")),
+      (press) => !ancestors(press).some((up) => up.attrs.some(({ name }) => name === "data-facts")),
     )
-    .map((link) => {
-      const brief = link.attrs.some(({ value }) => value === "#brief-landed");
+    .map((press) => {
+      const brief = press.attrs.some(
+        ({ name, value }) => name === "aria-controls" && value === "brief-landed",
+      );
       return {
         whose: brief ? "a Brief" : "the project",
-        count: Number(plain(link).replace(" landed", "")),
+        count: Number(plain(press).replace(" landed", "")),
         held: brief ? plans.map(({ done }) => done) : [closedCounts().done],
       };
     });
-  return [...beside, ...links];
+  return [...beside, ...presses];
 }
 
 /**
