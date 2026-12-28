@@ -20,10 +20,8 @@ engineer owner engineers_laptop connector | card.create+card.take | ok | ok | -
 reporter guest reporters_laptop build investigation extension platform | card.create+card.take | not_yours | not_permitted | another code
 
 [create, with a plain tag] on=board owner=nobody addressed=nobody cited=nobody
-# A create's tags are asked on its board, where a turn is given a create and the search alone.
-engineer owner engineers_laptop connector | card.create+card.tag | ok | ok | -
+engineer owner engineers_laptop investigation connector | card.create+card.tag | ok | ok | -
 reporter guest reporters_laptop build extension platform | card.create+card.tag | not_yours | not_permitted | another code
-investigation | card.create+card.tag | ok | not_permitted | the check refuses, the board allows
 
 [create, with a guarded tag] on=board owner=nobody addressed=nobody cited=nobody
 engineer owner connector | card.create+card.tag_guarded | ok | ok | -

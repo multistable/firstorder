@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create and the search on its card's board as its kind declares, the words of a person that it cites, and nothing once its attempt has ended. What each kind declares is access's own table, which `kinds.rs` holds to board's table of commands.
+//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create with its tags and the search on its card's board as its kind declares, the words of a person that it cites, and nothing once its attempt has ended. What each kind declares is access's own table, which `kinds.rs` holds to board's table of commands.
 
 use firstorder_access_domain::check::{
     Allowed, CallerGrants, Card, Cited, Missing, Resource, Step, Target, check,
@@ -11,7 +11,7 @@ use wire::board::CardId;
 use crate::checks::{actor, asking, at_board, card, in_acme, open, refused};
 
 /// Returns a turn of `kind`, of the agent numbered 5, on card 1 of the board `main`, declaring what its kind declares and citing no one.
-fn turn(kind: Kind) -> CallerGrants {
+pub(crate) fn turn(kind: Kind) -> CallerGrants {
     let caller = Caller::Turn(Turn {
         actor: actor(5),
         kind,
@@ -48,7 +48,7 @@ fn ended(kind: Kind) -> CallerGrants {
 }
 
 /// Returns the board `id`, open, as a resource.
-fn the_board(id: &str) -> Resource {
+pub(crate) fn the_board(id: &str) -> Resource {
     in_acme(Target::Board(open(id)))
 }
 
@@ -109,7 +109,44 @@ fn an_investigations_turn_creates_on_its_own_board_and_is_refused_on_another() {
     );
 }
 
-/// A turn's search answers for its own card's board and is refused another board; on its board, it is given the create and the search alone.
+/// A kind that declares a create and `card.tag` is given `card.tag` on its card's board too, which the tags of its create ask; a kind that declares no create is given it on its own card alone.
+///
+/// Scenario: a turn of each kind on card 1 of `main`, declaring what its kind declares, `card.tag` among it, asks `card.tag` on its own card and on `main`; then the investigation's, whose kind declares a create, asks it on `ops`.
+///
+/// Expected behavior:
+/// - each kind's on its own card is permitted by its kind, and so is the investigation's on `main`;
+/// - the build's on `main` is refused at Given, asking no one, since its kind declares no create that a tag could be part of;
+/// - the investigation's on `ops` is refused at Organisation, as unknown.
+#[test]
+fn a_kind_that_creates_is_given_the_tags_of_its_create_on_its_board() {
+    let (build, investigation) = (turn(Kind::Build), turn(Kind::Investigate));
+    let own = card(open("main"), Vec::new());
+    let main = the_board("main");
+
+    for (asker, on) in [
+        (&build, &own),
+        (&investigation, &own),
+        (&investigation, &main),
+    ] {
+        let permit = check(asker, Permission::CardTag, on);
+        assert_eq!(permit.unwrap().allowed(), &Allowed::Kind);
+    }
+    let denied = check(&build, Permission::CardTag, &main).unwrap_err();
+    assert_eq!(
+        (denied.step, denied.missing, denied.ask),
+        (Step::Given, Missing::Grant, Vec::new())
+    );
+    assert_eq!(
+        refused(&check(
+            &investigation,
+            Permission::CardTag,
+            &the_board("ops")
+        )),
+        Some((Step::Organisation, Missing::Resource))
+    );
+}
+
+/// A turn's search answers for its own card's board and is refused another board; on its board, nothing opens to it but the search, a create and the tags of a create, whatever it declares.
 ///
 /// Scenario: a turn of each kind asks `board.read` on `main` and on `ops`; then a turn that declares every permission asks `card.edit` and `board.manage` on `main`.
 ///

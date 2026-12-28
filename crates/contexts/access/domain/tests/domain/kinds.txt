@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-# What each kind of session declares, in the published list's order, as board's table of commands gives its turns: each line is the kind, the permission, and `by_citing` where a turn does it only by citing a person's words, else `-`.
-build card.read -
-build card.comment -
-build card.move -
-build card.tag -
-build card.split -
-build card.note -
-build card.link -
-build card.attach -
-build card.ask -
-build card.check -
-build card.accept by_citing
-build card.waive by_citing
-build card.withdraw by_citing
-build board.read -
-investigate card.read -
-investigate card.create -
-investigate card.comment -
-investigate card.move -
-investigate card.tag -
-investigate card.note -
-investigate card.link -
-investigate card.attach -
-investigate card.ask -
-investigate card.accept by_citing
-investigate card.withdraw by_citing
-investigate board.read -
+# What each kind of session declares, in the published list's order, as board's table of commands gives its turns: each line is the kind, the permission, and `by_citing` where a turn does it only by citing a person's words, else `-`; then `on_board` where the kind gives a turn that permission on its card's board too, else `-`: the search, a create, and `card.tag` to a kind that declares a create, which the tags of its create ask.
+build card.read - -
+build card.comment - -
+build card.move - -
+build card.tag - -
+build card.split - -
+build card.note - -
+build card.link - -
+build card.attach - -
+build card.ask - -
+build card.check - -
+build card.accept by_citing -
+build card.waive by_citing -
+build card.withdraw by_citing -
+build board.read - on_board
+investigate card.read - -
+investigate card.create - on_board
+investigate card.comment - -
+investigate card.move - -
+investigate card.tag - on_board
+investigate card.note - -
+investigate card.link - -
+investigate card.attach - -
+investigate card.ask - -
+investigate card.accept by_citing -
+investigate card.withdraw by_citing -
+investigate board.read - on_board

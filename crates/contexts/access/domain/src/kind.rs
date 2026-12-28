@@ -27,7 +27,7 @@ const BUILD: &[Permission] = &[
     Permission::CardWaive,
 ];
 
-/// What an investigation declares beside: a create, on its own card's board.
+/// What an investigation declares beside: a create, on its own card's board. Declaring it and `card.tag`, it is given `card.tag` on that board too, which the tags of its create ask; a build, which declares no create, is given none there. Nothing else opens by it: a turn's `tag` or `untag` goes to a card, any but its own is refused first, and so the only tags that a turn can name on its card's board beyond its own card are a create's.
 const INVESTIGATION: &[Permission] = &[Permission::CardCreate];
 
 /// Returns what a session of `kind` declares that its turns may do, which is their ceiling. A personal permission among them is one that a turn asks as the person whose words it cites, so that one that cites nobody is refused it as a person's own act, and never for want of its kind's word.
