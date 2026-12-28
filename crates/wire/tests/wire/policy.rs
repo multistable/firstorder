@@ -337,7 +337,7 @@ fn an_email_address_is_published_as_a_text_that_is_not_empty() {
             Some(&json!({
                 "type": "string",
                 "minLength": 1,
-                "description": "A person's email address: a name, one `@` and a place, with no white space and no control character, in the case that it is written in. The place needs no dot, so that `ada@localhost` is one.",
+                "description": "A person's email address: a name, one `@` and a place, with no white space and no control character. The case of its letters is kept as it is written. The place needs no dot, so that `ada@localhost` is one.",
             })),
             "{:?}",
             generator.contract()

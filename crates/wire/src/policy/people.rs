@@ -15,7 +15,7 @@ use crate::policy::PolicyFile;
 use crate::sample::Sample;
 use crate::{Code, Location, Problem, Refusal};
 
-/// A person's email address: a name, one `@` and a place, with no white space and no control character, in the case that it is written in. The place needs no dot, so that `ada@localhost` is one.
+/// A person's email address: a name, one `@` and a place, with no white space and no control character. The case of its letters is kept as it is written. The place needs no dot, so that `ada@localhost` is one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
 #[schemars(transform = Email::not_empty)]
@@ -95,7 +95,7 @@ impl People {
     ///
     /// # Errors
     ///
-    /// The problem of the first person whose address an earlier one has, as [`Email::folded`] writes both, at the pointer of the later one's `email`.
+    /// The problem of the first entry whose address an earlier entry has, as [`Email::folded`] writes both, at the pointer of its `email`; no other such entry is said beside it.
     pub(crate) fn each_once(self) -> Result<Self, Problem> {
         let mut listed = BTreeSet::new();
         let again = self
@@ -108,7 +108,7 @@ impl People {
                 PolicyFile::People.name(),
                 Location::value(&["person", &index.to_string(), "email"]),
                 &format!(
-                    "An earlier person has the email address `{email}`, in this case of its letters or another, and the policy lists a person once."
+                    "An earlier entry has the email address `{email}`, in this case of its letters or another, and the policy lists a person once."
                 ),
             ));
         }

@@ -284,13 +284,13 @@ fn a_byte_order_mark_is_no_column() {
     );
 }
 
-/// A person whose address an earlier person has, in any case of its letters `A` to `Z`, is refused at the later entry, since the policy gives a person one role.
+/// A person whom an earlier entry lists, by the same address in any case of its letters `A` to `Z`, is refused at the later entry, since the policy gives a person one role.
 ///
-/// Scenario: Ada is listed again as a fourth person, by her address as it was; then with capitals in its name; then with capitals in its place, and Grace again after her, while the tags file has a key that no tag has.
+/// Scenario: Ada is listed again in a fourth entry, by her address as it was; then with capitals in its name; then with capitals in its place, with Ada a third time and Grace a second after it, while the tags file has a key that no tag has.
 ///
 /// Expected behavior:
-/// - each of the first two is refused with one problem, at the pointer of the fourth person's `email`, which says that address as the entry writes it;
-/// - the third with that problem, of the first person listed again, and then the tags file's.
+/// - each of the first two is refused with one problem, at the pointer of the fourth entry's `email`, which says that address as the entry writes it;
+/// - the third with that problem, of the first entry that lists a person again, and then the tags file's, and with none of the two entries after it.
 #[test]
 fn a_person_listed_twice_is_refused_at_the_later_entry() {
     let again = |address: &str| {
@@ -301,7 +301,7 @@ fn a_person_listed_twice_is_refused_at_the_later_entry() {
             "file": "people.toml",
             "location": "value",
             "pointer": "/person/3/email",
-            "message": format!("An earlier person has the email address `{address}`, in this case of its letters or another, and the policy lists a person once."),
+            "message": format!("An earlier entry has the email address `{address}`, in this case of its letters or another, and the policy lists a person once."),
         })
     };
 
@@ -315,6 +315,7 @@ fn a_person_listed_twice_is_refused_at_the_later_entry() {
     let people = [
         PEOPLE,
         &again("ada@Example.COM"),
+        &again("ada@example.com"),
         &again("grace@example.com"),
     ]
     .join("\n");

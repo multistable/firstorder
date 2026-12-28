@@ -9,7 +9,7 @@ use wire::policy::{self, People};
 
 /// A person's email address as access keeps it: the policy's, its capitals `A` to `Z` in lower case, so that an address that two files, or two policies, write in two cases is one person. The policy's own type folds it, by [`policy::Email::folded`], as it does to refuse a policy that lists one address twice, and a store keeps it as this type writes it.
 ///
-/// An address that differs only by the case of a letter outside ASCII is another. Nothing is taken off either: a text with white space is no address, and the policy's own type refuses it where it is read, so only case is left to fold.
+/// An address that differs only by the case of a letter outside ASCII is another. Nothing is taken off either: a text with white space, or with a control character, is no address, and the policy's own type refuses it where it is read, so only case is left to fold.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Email(String);
 
