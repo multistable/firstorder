@@ -44,15 +44,15 @@ Owns:
 - **open value**: a value of a set that may grow, as a reader keeps it: a case that the program knows, or a newer program's, as it came. `Open`, read as the set's `Grows` says.
 - **sample**: a value that a type here gives through `Sample`: one or more for each case, which together leave out each field that may be left out.
 - **case answer**: what `dev cases` answers for each case, in the lines' order and the case's own keys: `rule`, and `ok` with the answer, or `raised` with its `error` and `message`.
-- **forge answer**: `dev read`'s answer for one pull: `ForgeAnswer`.
+- **forge answer**: `dev read`'s, for one pull: `ForgeAnswer`.
 - **next action**: a command to run next: `command`, a one-sentence `description`, and `params` where it has placeholders.
 - **placeholder**: a part of a next action's command that the caller fills. `params` says of each what it takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` or `default` is a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: what `describe` answers, `Description`: `name`, `version`, `rows`, `contexts`, `layers` and any `command` asked about.
 - **command (told whole)**: that `command`, `CommandWhole`: its `words`, what it `says`, what it takes, as the phrase `given`, `places`, `flags` and any `either`, its `effect`, `level`, `reversible`, `external` and `examples`. `CommandPlace`, `CommandFlag`: a `name`, whether `required`, any `valid` and `written`; a place's `what` and whether it is `repeated`, a flag's `takes_value`. `CommandEither`: `one` flag, the `other`, and the `name` that an answer prints either under.
-- **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past `Listing::MOST`. Flow's page owns **listed (of a claim)**.
-- **served**: what `serve` answers last, `Served`: `listened` and `policy`. A **saying** is a line before it, `Saying`, sorted under `said`.
-- **migrated**: `migrate`'s answer, `Migrated`: the ids `made`, and `kept` already.
-- **organisations (listed)**: `org list`'s answer, `Organisations`: `organisations`, each a `KeptOrganisation` of `id`, `made` and any `removed`; and `after`, the last id, past `Organisations::MOST`.
+- **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past its `MOST`. Flow's page owns **listed (of a claim)**.
+- **served**: `serve`'s answer, `Served`: `listened`, `policy`. **up (its answer)**: `Up`: `listened`, `organisation`, `person`, its admin. **saying**: a line before either: `Saying`, sorted by `said`.
+- **migrated**: `migrate`'s answer, `Migrated`: the ids `made` and `kept`.
+- **organisations (listed)**: `org list`'s answer, `Organisations`: `organisations`, each a `KeptOrganisation` of `id`, `made` and any `removed`; and `after`, the last id, past its `MOST`.
 - **credentials (file)**: what `--first-token` writes, `Credentials`, as TOML: `url`, `token`.
 
 Reads from other parts, each word in its owner's sense: from [`cli/cli/`](../cli/cli/AGENTS.md)'s hub, command, case, rule, flag, choice, written (of a word), either (of a form), group (of commands), and effect, level, reversible and external (of a command); from [`board.md`](../../docs/spec/board.md), log, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy); from a context's page, its shapes' words and those of each policy file that it judges; from [`access.md`](../../docs/spec/access.md), caller, kind (of session), organisation, token and permission; from [`flow.md`](../../docs/spec/flow.md), engine, lease and stand by; from [`crates/`](../AGENTS.md)'s hub, row and layer; and from [`contexts.md`](../../docs/spec/contexts.md), context.
