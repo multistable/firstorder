@@ -21,7 +21,7 @@ pub trait Launcher {
     /// Returns why the start failed, and then the pool is as it was: it holds nothing of an attempt that it did not hold, and holds still one that it held. The runner hands the attempt back as never started on that word, and its turn may go on with another at once, so a launcher that does not know whether its start took effect finds out, or undoes it, before it says that it failed. A start that fails for an attempt that the pool held already would have the runner hand back one that may still run: no program hands out a claim of an attempt that the call named, and a runner starts none where it could not name them all.
     fn start(&self, claim: &HandedClaim) -> Result<(), LauncherFailure>;
 
-    /// Ends what runs of `attempt`, and returns once nothing of it does and the pool no longer holds it. One that the pool does not hold is removed already.
+    /// Ends what runs of `attempt`, and returns once nothing of it that the launcher can see runs, and the pool no longer holds it. On a machine, that is the attempt's group of processes and whatever holds its output: a process that left the group and closed the output is not seen, and runs on. One that the pool does not hold is removed already.
     ///
     /// # Errors
     ///
@@ -38,12 +38,12 @@ pub struct Held {
     pub standing: Standing,
 }
 
-/// How an attempt that a pool holds stands, a closed set. It decides what a runner does with one that ended, so a launcher that cannot tell whether anything of it still runs says that it runs.
+/// How an attempt that a pool holds stands, a closed set. It decides what a runner does with one that ended, so where a launcher cannot read what became of one, it says that it runs. What runs of an attempt is what its launcher can see of it, as [`Launcher::remove`] says: one that hides what it runs may be said to be lost while it runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
     /// Something of it still runs, or is yet to.
     Runs,
-    /// Nothing of it runs any more, and the launcher knows of no loss: it ended well, or went with no word of why, which a launcher need not tell apart, since the program knows whether it was brought a result.
+    /// Nothing of it runs any more, and the launcher knows of no loss: it ended well. One that went with no word of how it ended is lost, as one that crashed is, so that it is returned.
     Ended,
     /// Nothing of it runs any more, and the launcher knows what took it.
     Lost(ReturnedLoss),

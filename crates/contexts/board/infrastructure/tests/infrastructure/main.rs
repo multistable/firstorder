@@ -16,6 +16,8 @@ mod lines;
 #[cfg(test)]
 mod organisations;
 #[cfg(test)]
+mod policies;
+#[cfg(test)]
 mod rule;
 #[cfg(test)]
 mod shape;

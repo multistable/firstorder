@@ -5,6 +5,7 @@
 
 mod calls;
 mod launcher;
+mod machine;
 mod rounds;
 mod runner;
 #[cfg(feature = "suite")]
@@ -14,5 +15,6 @@ pub mod testing;
 
 pub use calls::{PoolCalls, Unanswered};
 pub use launcher::{Held, Launcher, LauncherFailure, Standing};
+pub use machine::{Ending, MachineLauncher, Process, Program, SUPERVISOR, Waits, supervise};
 pub use rounds::{Finished, Went, Word};
 pub use runner::{Halt, Outcome, Runner, Unremoved, Unstarted, WhyUnstarted};

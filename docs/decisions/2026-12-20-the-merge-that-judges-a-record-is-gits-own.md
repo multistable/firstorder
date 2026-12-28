@@ -1,6 +1,6 @@
 # The merge that judges a record of a review is git's own, and a head that it does not give owes a read of its remainder
 
-Status: accepted
+Status: narrowed by 2026-12-27-a-scripts-change-is-read-by-its-script.md
 
 ## Context
 
