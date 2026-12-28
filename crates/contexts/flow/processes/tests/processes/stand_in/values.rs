@@ -27,7 +27,11 @@ pub(crate) fn each(
     beaten: Result<Beat, Failure>,
 ) -> Vec<(OrganisationId, Result<Worked, Failure>)> {
     match beaten {
-        Ok(Beat::Held { lease: _, worked }) => worked,
+        Ok(Beat::Held {
+            lease: _,
+            worked,
+            unrenewed: _,
+        }) => worked,
         Ok(Beat::StandsBy) => panic!("the engine stood by"),
         Err(failure) => panic!("the beat failed: {failure:?}"),
     }

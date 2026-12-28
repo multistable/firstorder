@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's loop against the statements of `docs/spec/flow.md`, on a stand-in for the engine's use cases that keeps no store: the order of a beat, a failed advance among others, what keeping a failure answers, a step that panics, standing by, the reading of the cards' pulls and the forge's rest, the ticks and the stop.
+//! The engine's loop against the statements of `docs/spec/flow.md`, on a stand-in for the engine's use cases that keeps no store: the order of a beat, a failed advance among others, what keeping a failure answers, a step that panics, the renewal of the lease in a beat that runs long, standing by, the reading of the cards' pulls and the forge's rest, the ticks and the stop.
 
 #[cfg(test)]
 mod beat;
@@ -8,6 +8,8 @@ mod failing;
 mod portion;
 #[cfg(test)]
 mod reads;
+#[cfg(test)]
+mod renewing;
 #[cfg(test)]
 mod run;
 #[cfg(test)]
