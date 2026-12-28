@@ -358,7 +358,7 @@
         "admin": {
           "description": "The email address of its first admin, who is bound to it at their first sign-in.",
           "type": "string",
-          "pattern": "^[^@\\s]+@[^@\\s]+$"
+          "pattern": "^[^@\\s\\x00-\\x1f\\x7f-\\x9f]+@[^@\\s\\x00-\\x1f\\x7f-\\x9f]+$"
         }
       }
     }
