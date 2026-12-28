@@ -292,7 +292,7 @@ fn compared(word: &str) -> String {
         .join(" ")
 }
 
-/// Returns a finding for each section out of its form (`WORD-003`), and each code name that no source holds (`WORD-002`), or the failure of a list of rules that gives `WORD-002` no fix.
+/// Returns a finding for each section out of its form (`WORD-003`), and each code name that no source holds (`WORD-002`), or the failure of a list of rules that gives `WORD-002` no fix, or of a source that cannot be read.
 pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {
     let fix = registry::fix("WORD-002")?;
     let mut found = Vec::new();
