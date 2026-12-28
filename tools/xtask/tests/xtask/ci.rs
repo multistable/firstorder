@@ -116,10 +116,7 @@ fn repository(name: &str) -> Tree {
 
 /// Commits all that is there, and returns the commit.
 fn commit(tree: &Tree) -> String {
-    tree.run("git add --all");
-    let said = tree.run("git commit --quiet --allow-empty --message all");
-    assert_eq!(said.exit, Some(0), "{}", said.err);
-    tree.run("git rev-parse HEAD").out.trim().to_owned()
+    tree.commit("all")
 }
 
 /// `ci-ok` is green only where the plan and every job that the run owes succeeded.

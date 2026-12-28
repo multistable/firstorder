@@ -23,15 +23,8 @@ fn repository(name: &str, branch: &str, members: &str) -> Tree {
         tree.run(&format!("chmod +x {file}"));
     }
     tree.write("Cargo.lock", "");
-    commit(&tree);
+    tree.commit("all");
     tree
-}
-
-/// Commits all that is there.
-fn commit(tree: &Tree) {
-    tree.run("git add --all");
-    let said = tree.run("git commit --quiet --allow-empty --message all");
-    assert_eq!(said.exit, Some(0), "{}", said.err);
 }
 
 /// Runs the words of `line` with `given` on standard input.
@@ -372,7 +365,7 @@ fn a_push_runs_the_clones_own_hook_and_then_the_checks() {
     let listens = "#!/bin/sh\n{ echo \"own: $*\"; cat; } >> {root}/heard\n";
     tree.write(own, listens);
     tree.run(&format!("chmod +x {own}"));
-    commit(&tree);
+    tree.commit("all");
     assert_eq!(tree.xtask("doctor --install").exit, Some(0));
     tree.run("git worktree add --quiet -b work target/beside");
     let push = || {
@@ -475,7 +468,7 @@ fn doctor_takes_no_hook_away() {
     stands("`elsewhere`");
     tree.run("git config --unset core.hooksPath");
     tree.run("git rm --quiet -r tools/hooks");
-    commit(&tree);
+    tree.commit("all");
     tree.run("git worktree add --quiet -b old target/older");
     tree.run("git revert --no-edit HEAD");
     stands("target/older");

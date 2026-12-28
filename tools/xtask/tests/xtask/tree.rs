@@ -180,6 +180,15 @@ impl Tree {
         }
     }
 
+    /// Commits all that is there but `target/`, with `message`, and returns the commit.
+    pub(crate) fn commit(&self, message: &str) -> String {
+        self.write("target/message", message);
+        self.run("git add --all -- :!target");
+        let said = self.run("git commit --quiet --allow-empty --file target/message");
+        assert_eq!(said.exit, Some(0), "{}", said.err);
+        self.run("git rev-parse HEAD").out.trim().to_owned()
+    }
+
     /// Returns what a file holds.
     pub(crate) fn read(&self, name: &str) -> String {
         fs::read_to_string(self.0.join(name)).unwrap()

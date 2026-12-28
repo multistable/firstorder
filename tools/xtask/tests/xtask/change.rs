@@ -85,10 +85,7 @@ fn branch(name: &str, files: &[(&str, &str)]) -> Tree {
 
 /// Commits all that is there, with `message`.
 fn commit(tree: &Tree, message: &str) {
-    tree.write("target/message", message);
-    tree.run("git add --all -- :!target");
-    let said = tree.run("git commit --quiet --allow-empty --file target/message");
-    assert_eq!(said.exit, Some(0), "{}", said.err);
+    tree.commit(message);
 }
 
 /// A test that a change removes, skips its assertions or loosens is a finding until a commit says why, and one that only moves is none.
