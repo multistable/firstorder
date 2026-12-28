@@ -297,6 +297,7 @@ async fn policies_kept(store: &PostgresStore, whose: Whose) -> Judging {
     let mut last = None;
     for boards in whose.policies() {
         let unit = store.begin().await.unwrap();
+        let unit = store.lock_policy(unit).await.unwrap();
         let (unit, number) = store.keep_policy(unit, &files(boards)).await.unwrap();
         store.finish(unit).await.unwrap();
         last = Some((number, boards));

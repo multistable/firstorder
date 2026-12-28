@@ -2,12 +2,11 @@
 //! The scripts of the steps of `semantic.yml`, each run by the shell that the workflow names, with no key and no network: a link to `sh` stands where the pinned Node does, and a script of its own where perch's does.
 
 use std::fs;
-use std::path::Path;
 
 use serde_json::Value;
 
 use super::COPY;
-use crate::tree::{Said, Tree};
+use crate::tree::{ROOT, Said, Tree};
 
 /// The value that stands for the key.
 const KEY: &str = "not-a-key";
@@ -366,8 +365,7 @@ fn the_cases_are_counted_against_their_labels() {
     tree.run("rm temp/cases/scan.jsonl");
     let none = step(&tree, "Count the cases against their labels", &[]);
     assert_eq!((none.exit, &*none.out), (Some(1), lost));
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let written = fs::read_to_string(root.join(".perch/rules/TEST-028.yaml")).unwrap();
+    let written = fs::read_to_string(format!("{ROOT}/.perch/rules/TEST-028.yaml")).unwrap();
     assert!(written.contains("\"min\": 70,"), "{written}");
 }
 

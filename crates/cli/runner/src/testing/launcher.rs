@@ -2,6 +2,7 @@
 //! The launcher that a test hands a runner: it holds attempts in memory, and fails where the test says.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss};
 
@@ -25,17 +26,17 @@ impl Fault {
     }
 }
 
-/// A launcher that holds attempts in memory, and keeps what it did, in order.
-#[derive(Debug, Default)]
+/// A launcher that holds attempts in memory, and keeps what it did, in order. All of that is its pool's, which its clones share: a clone is another launcher over the same pool, as a runner that starts again makes one.
+#[derive(Clone, Debug, Default)]
 pub struct LauncherInMemory {
     /// The attempts that it holds, in the order in which they were started, each with how it stands.
-    held: RefCell<Vec<Held>>,
+    held: Rc<RefCell<Vec<Held>>>,
     /// Those of them of which something still runs.
-    running: RefCell<Vec<AttemptRef>>,
+    running: Rc<RefCell<Vec<AttemptRef>>>,
     /// What it did, in order.
-    acts: RefCell<Vec<Act>>,
+    acts: Rc<RefCell<Vec<Act>>>,
     /// What it fails at.
-    faults: RefCell<Vec<Fault>>,
+    faults: Rc<RefCell<Vec<Fault>>>,
 }
 
 impl LauncherInMemory {
@@ -43,8 +44,8 @@ impl LauncherInMemory {
     #[must_use]
     pub fn holding(held: Vec<AttemptRef>) -> Self {
         Self {
-            running: RefCell::new(held.clone()),
-            held: RefCell::new(held.into_iter().map(running).collect()),
+            running: Rc::new(RefCell::new(held.clone())),
+            held: Rc::new(RefCell::new(held.into_iter().map(running).collect())),
             ..Self::default()
         }
     }

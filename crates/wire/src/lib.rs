@@ -91,14 +91,14 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve` and `up` say before their answer, what each answers, and the credentials file that `serve` writes the first token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve` and `up` say before their answer, what each answers, and the credentials file that each writes a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
     mod saying;
     mod served;
     mod up;
 
-    pub use credentials::{Credentials, organisation_of};
+    pub use credentials::{Credentials, CredentialsFile, organisation_of};
     pub use saying::Saying;
     pub use served::Served;
     pub use up::Up;
@@ -127,7 +127,7 @@ pub use open::{Grows, Open};
 pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
-pub use serve::{Credentials, Saying, Served, Up, organisation_of};
+pub use serve::{Credentials, CredentialsFile, Saying, Served, Up, organisation_of};
 pub use time::Time;
 pub use tree::{
     CommandEither, CommandFlag, CommandPlace, CommandWhole, Effect, Level, Listed, Listing,

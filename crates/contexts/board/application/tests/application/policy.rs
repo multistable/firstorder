@@ -38,7 +38,7 @@ async fn files_that_differ_are_kept_as_the_next_policy_and_the_same_files_keep_n
     assert_eq!((last.number.get().get(), last.files), (2, two));
 }
 
-/// A program beaten to keeping other files than the other's runs once more: it compares its files with the policy that the other kept, keeps its own after it, and answers its own policy's number.
+/// A program that finds another keeping other files waits for it: it compares its files with the policy that the other kept, keeps its own after it, and answers its own policy's number.
 ///
 /// Scenario: on a store that keeps no policy, a unit keeps the policy of the board `main` and holds before it finishes; meanwhile a program starts with the files of the boards `main` and `side`, and its unit comes to wait for the first's; the first finishes.
 ///
@@ -46,11 +46,12 @@ async fn files_that_differ_are_kept_as_the_next_policy_and_the_same_files_keep_n
 /// - the program answers the policy 2;
 /// - the store's last policy is the 2, with the program's files.
 #[tokio::test]
-async fn a_program_beaten_to_keeping_other_files_keeps_its_own_after_the_others() {
+async fn a_program_that_waits_for_another_keeping_other_files_keeps_its_own_after_the_others() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let (main, both) = (files(&["main"]), files(&["main", "side"]));
     let unit = store.begin().await.unwrap();
+    let unit = store.lock_policy(unit).await.unwrap();
     let (holding, _) = store.keep_policy(unit, &main).await.unwrap();
 
     let (answered, finished) = tokio::join!(keep_policy_files(&store, &both), async {
@@ -67,18 +68,19 @@ async fn a_program_beaten_to_keeping_other_files_keeps_its_own_after_the_others(
     assert_eq!((last.number.get().get(), last.files), (2, both));
 }
 
-/// A program beaten to keeping the same files runs once more, and answers the policy that the other kept.
+/// A program that finds another keeping the same files waits for it, and answers the policy that the other kept.
 ///
 /// Scenario: on a store that keeps no policy, a unit keeps the policy of the board `main` and holds before it finishes; meanwhile a program starts with the same files, and its unit comes to wait for the first's; the first finishes.
 ///
 /// Expected behavior:
 /// - the program answers the policy 1, which the first unit kept, and the store keeps no second.
 #[tokio::test]
-async fn a_program_beaten_to_keeping_the_same_files_answers_the_others_policy() {
+async fn a_program_that_waits_for_another_keeping_the_same_files_answers_the_others_policy() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
     let main = files(&["main"]);
     let unit = store.begin().await.unwrap();
+    let unit = store.lock_policy(unit).await.unwrap();
     let (holding, _) = store.keep_policy(unit, &main).await.unwrap();
 
     let (answered, finished) = tokio::join!(keep_policy_files(&store, &main), async {

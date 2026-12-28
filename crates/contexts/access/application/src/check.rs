@@ -83,9 +83,9 @@ pub struct Asker<'a> {
     pub organisation: &'a OrganisationId,
     /// The caller.
     pub caller: &'a Caller,
-    /// The role (of a person) of each person whom the policy's people file lists, as [`roles`](access_domain::roles) reads it, and of nobody else: whoever holds `admin` by a grant and is not listed is not among them.
+    /// The role (of a person) of each person whom the policy's people file lists, as [`roles`](access_domain::roles) reads it, and of nobody else: whoever holds `admin` by a grant and is not listed is not among them. Whoever asks answers for that, since nothing here tells a role that a grant gave from one that the file gives.
     pub listed: &'a BTreeMap<ActorId, Role>,
-    /// The person whose words a turn cites, where it cites a person's.
+    /// The person whose words the command cites, where it cites a person's. It is read for a turn alone: every other caller acts by their own right, whomever they cite.
     pub cites: Option<ActorId>,
     /// The board of a turn's own card.
     pub board: Option<BoardId>,
@@ -95,7 +95,7 @@ pub struct Asker<'a> {
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where the caller's organisation is not `store`'s, before the unit is asked anything; and the store's failure, as its calls say.
+/// [`Failure::Misused`] where the caller's organisation is not `store`'s, or `permissions` holds none, since a command that asks nothing is permitted nothing, before the unit is asked anything; and the store's failure, as its calls say.
 pub async fn permitted<Unit, G: Grants<Unit>>(
     store: &G,
     unit: Unit,
@@ -108,7 +108,12 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
             "A command's caller is of another organisation than the store's: it is checked in its caller's organisation alone.",
         ));
     }
-    let (person, declared) = match asker.caller {
+    if permissions.is_empty() {
+        return Err(Failure::Misused(
+            "The check of a command's caller was asked for no permission: a command asks one at the least.",
+        ));
+    }
+    let (person, declared, by_words_of) = match asker.caller {
         Caller::Person {
             actor,
             role: _,
@@ -119,23 +124,25 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
             connector: _,
             actor,
             role: _,
-        } => (Some(*actor), BTreeSet::new()),
+        } => (Some(*actor), BTreeSet::new(), None),
         Caller::Turn(Turn {
             actor: _,
             kind,
             card: _,
             live: _,
-        }) => (None, declares(*kind)),
-        Caller::Extension { actor: _ } | Caller::Platform { actor: _ } => (None, BTreeSet::new()),
+        }) => (None, declares(*kind), asker.cites),
+        Caller::Extension { actor: _ } | Caller::Platform { actor: _ } => {
+            (None, BTreeSet::new(), None)
+        }
     };
     let (unit, grants) = held(store, unit, asker.listed, person).await?;
-    let (unit, cited) = held(store, unit, asker.listed, asker.cites).await?;
+    let (unit, cited) = held(store, unit, asker.listed, by_words_of).await?;
     let asking = CallerGrants {
         caller: asker.caller.clone(),
         organisation: asker.organisation.clone(),
         grants,
         declared,
-        cited: asker.cites.map(|actor| Cited {
+        cited: by_words_of.map(|actor| Cited {
             actor,
             grants: cited,
         }),
@@ -169,7 +176,7 @@ async fn held<Unit, G: Grants<Unit>>(
     Ok((unit, grants.collect()))
 }
 
-/// Returns the grant that the policy's people file, as `listed` reads it, implies for `person`: at the organisation, the default role of their role's name, `admin` for an owner, and `guest` for whoever it does not list. It reads the file and nothing else, so that no grant that was revoked lives on in it, and it ends with the file.
+/// Returns the grant that the policy's people file, as `listed` reads it, implies for `person`: at the organisation, the default role of their role's name, `admin` for an owner, and `guest` for whoever it does not list. It reads `listed` and nothing else, so a role that a grant gave, put there, would outlive the grant; and it stands only while the file is where an organisation's people are kept.
 fn implied(listed: &BTreeMap<ActorId, Role>, person: ActorId) -> Grant {
     Grant {
         role: match role(listed, person) {

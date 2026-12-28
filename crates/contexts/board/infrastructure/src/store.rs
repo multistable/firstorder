@@ -5,13 +5,14 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
-    Chained, Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking,
-    NOT_ITS_ORGANISATIONS, Read, Replay, Store, Wanted,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
+    NOT_ITS_ORGANISATIONS, PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
+use wire::object::Id;
 
 use crate::failures::{of, read};
 use crate::lines::{Readable, fold, number, of_card, readable, time};
@@ -263,6 +264,11 @@ impl Store for PostgresStore {
         keys::keep(unit, org, actor, key, card, command, receipt).await
     }
 
+    async fn lock_policy(&self, unit: Transaction) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        policies::lock(unit, org).await
+    }
+
     async fn keep_policy(
         &self,
         unit: Transaction,
@@ -278,6 +284,27 @@ impl Store for PostgresStore {
     ) -> Result<(Transaction, Option<KeptPolicy>), Failure> {
         let org = self.ours(&unit)?;
         policies::last(unit, org).await
+    }
+
+    async fn policy_and_object(
+        &self,
+        unit: Transaction,
+        collection: &str,
+        id: &Id,
+    ) -> Result<(Transaction, Option<PolicyAndObject>), Failure> {
+        let org = self.ours(&unit)?;
+        policies::last_with(unit, org, collection, id).await
+    }
+
+    async fn keep_object(
+        &self,
+        unit: Transaction,
+        collection: &str,
+        id: &Id,
+        object: &KeptObject,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        policies::keep_object(unit, org, collection, id, object).await
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {

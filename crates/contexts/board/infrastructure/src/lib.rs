@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's store on Postgres: the log, its head, the boards, the cards, the policies, the commands' keys and the inbox, kept by one unit at a time.
+//! The board's store on Postgres: the log, its head, the boards, the cards, the policies and what is kept of their objects, the commands' keys and the inbox, kept by one unit at a time.
 //!
 //! [`PostgresStore`] meets the ports `Store` and `Inbox` of `firstorder-board-ports`, its unit a transaction of `firstorder-pg`, so that another context's store writes in the same one. [`PostgresCell`] meets its port `Cell`, the cell's side, on a database bound to no organisation. [`migrate`] brings a database to the shape that the store's queries were described against, but one that [`migratable`] says that it refuses, and [`fits`] reads whether it is there, writing nothing: each query is checked against that shape as the crate is built, from its description in the crate's folder `.sqlx`, so that a build needs no database. [`HISTORY`] names the table that keeps which of them a database has run, and [`DIGESTS`] the one that refuses.
 //!

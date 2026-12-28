@@ -35,8 +35,8 @@ pub use board_domain::{
     Card, Decision, Declared, Engineer, Gate, Presence, in_effect, platform_moves_open,
 };
 pub use board_ports::{
-    Arrival, ArrivalKind, ArrivalNumber, Cell, Failure, Fed, Followed, Inbox, KeptArrival, Locking,
-    Read, Replay, Store, TraceContext,
+    Arrival, ArrivalKind, ArrivalNumber, Busy, Cell, Failure, Fed, Followed, Inbox, KeptArrival,
+    Locking, Read, Replay, Store, TraceContext,
 };
 pub use caller::{bearer, caller, token_at};
 pub use commit::{Sender, Sent, commit};

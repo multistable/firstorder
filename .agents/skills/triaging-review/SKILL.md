@@ -36,7 +36,7 @@ Write each answer for someone who was not here: what changed, or why not. No tha
    gh pr comment <number> --body-file <file>  # a finding, or the record, as the reader wrote it
    ```
 
-A change that owes two records, as `REVIEW.md` says of a held path, gets two readers, each started this way, and each reads the whole change.
+A change that owes two records, as `REVIEW.md` says of a held path, gets two readers, each started this way, and each reads the change as `REVIEW.md` says.
 
 ## After a fix
 
