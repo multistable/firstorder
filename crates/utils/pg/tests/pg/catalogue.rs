@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The catalogue check: what lets a role that a row rule is to bind pass it by, and what lets a row of one key reach a transaction of another through the database's own tables, views and functions.
 
-use firstorder_pg::{Flaw, Gap, TestDatabase, catalogue, keyed};
+use firstorder_pg::{Bound, Flaw, Gap, Key, TestDatabase, catalogue, keyed};
 use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
@@ -26,6 +26,7 @@ mod across;
 mod calls;
 mod compared;
 mod depends;
+mod sets;
 
 /// A role that the test database makes for a name passes no rule by, on a database whose tables the migrations' database role owns.
 ///
@@ -379,4 +380,23 @@ async fn run(test: &TestDatabase, statements: String) {
         .await
         .unwrap();
     transaction.finish().await.unwrap();
+}
+
+/// Returns what each of `queries` answers, in their order, as [`BOUND`] reads them in one transaction bound to `alpha`.
+async fn read<const N: usize>(test: &TestDatabase, queries: [&'static str; N]) -> Vec<Vec<String>> {
+    let served = test.as_role(BOUND).unwrap();
+    let mut reading = Bound::new(served, Key::read("alpha").unwrap())
+        .begin()
+        .await
+        .unwrap();
+    let mut answers = Vec::new();
+    for query in queries {
+        let answer = sqlx::query_scalar(query)
+            .fetch_all(reading.connection())
+            .await
+            .unwrap();
+        answers.push(answer);
+    }
+    reading.finish().await.unwrap();
+    answers
 }

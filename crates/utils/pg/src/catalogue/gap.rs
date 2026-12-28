@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What lets a row of one key reach a transaction of another, as a closed set of cases.
 
-/// What lets a row of one key reach a transaction of another, or of none, through the database's own tables, views, functions, rewrite rules and triggers, as [`keyed`](super::keyed) reads it from Postgres's catalogue. A table, a view or a function is named as Postgres writes it, with its schema where the search path does not reach it.
+/// What lets a row of one key reach a transaction of another, or of none, through the database's own tables, views, functions, domains, rewrite rules and triggers, as [`keyed`](super::keyed) reads it from Postgres's catalogue. A table, a view or a function is named as Postgres writes it, with its schema where the search path does not reach it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Gap {
     /// The table has no column of the key, and its caller did not name it as one that carries none.
@@ -94,5 +94,14 @@ pub enum Gap {
     FunctionAsOwner {
         /// The function's name and the types that it takes.
         function: String,
+    },
+    /// An object of the database sets the key where Postgres's catalogue holds it, or may. A function's own `SET` clause that names the key's setting binds what the function reads to another key while it runs, whoever calls it. And a call of `set_config`, or of a function of Postgres's own that runs SQL given as text, as `query_to_xml`, binds the rest of the transaction to another key, or may: in the query of a view, a materialized view's among them; in the body of a function that Postgres keeps as a tree, which is one written as `BEGIN ATOMIC` or as `RETURN`, and not as a string; in the default of a function's argument; in the default of a column; or in that of a domain, which stands for a column of the domain that has no default of its own.
+    ///
+    /// The check reads neither which setting such a call names nor what the text says, so that a sound call is a gap too: set another setting by the function's own `SET` clause or in the store's statement, and write out the SQL that a text holds. An object that only calls a function which sets the key is not named: that function is.
+    Sets {
+        /// The object, as Postgres describes it, with its schema but where that is `pg_catalog`, as `function public.turned()`, `view public.seen`, `default value for column body of table public.notes`, or `type public.slug` for a domain.
+        object: String,
+        /// What it sets the key by: `SET` for a function's own clause, or the function that it calls, as Postgres describes it, as `function set_config(text,text,boolean)`.
+        by: String,
     },
 }

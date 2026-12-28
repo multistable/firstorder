@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The reading of every gap, in one transaction: `keyed`, with the list of what it does not see, and `keyed_across`.
 
-use super::{Across, Gap, objects, policies::policy_gaps, tables::table_gaps};
+use super::{Across, Gap, objects, policies::policy_gaps, sets, tables::table_gaps};
 use crate::{Database, Failure};
 
-/// Reads from the catalogue of `database` what lets a row of one key reach a transaction of another, or of none, where each of the database's own tables, a foreign table among them, in any schema but Postgres's, keeps its key in the column `column`, but those that `outside` names, which carry no key, each as Postgres writes its name, with its schema where the search path does not reach it: a table without the column, one whose row rule is not enabled or does not hold the row rule's form, a permissive policy that widens it, a policy that depends on more than it may, a policy that calls more than it may, an index that holds the column, or an expression, by an operator class that is not Postgres's own, a unique index, an exclusion constraint or a foreign key that does not start with the column, or an exclusion constraint that compares it by another operator than equality, a rewrite rule, a trigger, a view that runs with its owner's rights, and a function that does; each in that order, and in the order of their names. The row rule's form is the column, cast to `text` where it is not of that type, equal to the setting [`Bound::SETTING`](crate::Bound::SETTING), read as none where it is missing or empty, as Postgres 17 writes a policy's expression back under a search path of its catalogue alone, which writes a function of any other schema with that schema; a policy written otherwise is read as not holding it. Postgres writes an operator inside `nullif`, and a cast, without the schema of either, so that a policy over one of another schema can print as the row rule's form: what each policy depends on is therefore read from the catalogue, and not from what it prints, and [`Gap::Depends`] says what it may depend on. Nor does Postgres record what a policy calls of its own: that is read from the expression that it stores, and [`Gap::Calls`] says what it may call. A restrictive policy is read for those two alone, and is no other gap, since it otherwise narrows what the row rule lets through.
+/// Reads from the catalogue of `database` what lets a row of one key reach a transaction of another, or of none, where each of the database's own tables, a foreign table among them, in any schema but Postgres's, keeps its key in the column `column`, but those that `outside` names, which carry no key, each as Postgres writes its name, with its schema where the search path does not reach it: a table without the column, one whose row rule is not enabled or does not hold the row rule's form, a permissive policy that widens it, a policy that depends on more than it may, a policy that calls more than it may, an index that holds the column, or an expression, by an operator class that is not Postgres's own, a unique index, an exclusion constraint or a foreign key that does not start with the column, or an exclusion constraint that compares it by another operator than equality, a rewrite rule, a trigger, a view that runs with its owner's rights, a function that does, and an object that sets the key where the catalogue holds it, as [`Gap::Sets`] says; each in that order, and in the order of their names. The row rule's form is the column, cast to `text` where it is not of that type, equal to the setting [`Bound::SETTING`](crate::Bound::SETTING), read as none where it is missing or empty, as Postgres 17 writes a policy's expression back under a search path of its catalogue alone, which writes a function of any other schema with that schema; a policy written otherwise is read as not holding it. Postgres writes an operator inside `nullif`, and a cast, without the schema of either, so that a policy over one of another schema can print as the row rule's form: what each policy depends on is therefore read from the catalogue, and not from what it prints, and [`Gap::Depends`] says what it may depend on. Nor does Postgres record what a policy calls of its own: that is read from the expression that it stores, and [`Gap::Calls`] says what it may call. A restrictive policy is read for those two alone, and is no other gap, since it otherwise narrows what the row rule lets through.
 ///
 /// The check does not name all that may show a transaction a row of another key. Postgres's catalogue holds each of these, and the check does not read it so far, so that each is a gap still to close:
 /// - a table that `outside` names, from which a keyed table inherits (`INHERITS`): Postgres holds a read of the first to its own policies alone, and answers the second's rows with it;
-/// - an expression that Postgres runs of itself, where it calls what a policy may not, as `set_config` of the key's setting: a column's default or its generated expression, a domain's default, which stands for a column that has none of its own, a table's `CHECK`, a domain's constraint, an index's expression or its predicate, and an expression that a table is partitioned by, each of which the owner of the table or of the domain can write. Postgres runs each as a row is written, or as a value is made one of the domain's;
+/// - an expression that Postgres runs of itself, where it calls what a policy may not, as `set_config` of the key's setting: a table's `CHECK`, a domain's constraint, an index's expression or its predicate, and an expression that a table is partitioned by, each of which the owner of the table or of the domain can write. Postgres runs each as a row is written, or as a value is made one of the domain's, and admits in an index and in what partitions a table only a function that is marked `IMMUTABLE`, as `set_config` is not;
 /// - an operator class that is not Postgres's own, by which an index holds another column than the key's, or by which a table is partitioned: the class's functions run as a row is written, and as one is found;
-/// - a view or a function that runs with its caller's rights and sets the key where the catalogue holds it: in the view's query, in the function's own `SET` clause, or in a body that Postgres keeps as a tree (`BEGIN ATOMIC`). A `SET` clause binds what the function reads to the other key while it runs, and either of the others may bind the rest of the transaction;
-/// - an object of another schema that takes the name of one of Postgres's, where the caller's search path puts that schema first: the check reads the policies under a path of Postgres's catalogue alone, and the rest under the caller's.
+/// - an aggregate that is made of a function that sets the key, as `set_config`, and may bind the rest of the transaction as [`Gap::Sets`] says: Postgres keeps that function beside the aggregate, and in no tree;
+/// - an object of another schema that takes the name of one of Postgres's, where the caller's search path puts that schema first: the check reads the policies, and what sets the key, under a path of Postgres's catalogue alone, and the rest under the caller's.
 ///
 /// And these are out of its reach:
 /// - a function that runs with its caller's rights and sets the key in a body that Postgres keeps as a text of the function's own language, which the check does not judge;
@@ -55,16 +55,19 @@ pub async fn keyed_across(
         .await
         .map_err(read)?;
     let objects = objects::gaps(&mut *connection).await.map_err(read)?;
-    // Last: it sets the catalogue's own search path for the rest of this transaction, which
-    // `finish` commits and a failure's early return drops, either of which ends the path.
-    let policies = policy_gaps(connection, column, across)
+    // After those: it sets the catalogue's own search path for the rest of this transaction,
+    // under which what sets the key is read too. `finish` commits the transaction, and a
+    // failure's early return drops it, either of which ends the path.
+    let policies = policy_gaps(&mut *connection, column, across)
         .await
         .map_err(read)?;
+    let sets = sets::gaps(connection).await.map_err(read)?;
     reading.finish().await?;
     Ok(unkeyed
         .into_iter()
         .chain(policies)
         .chain(columns)
         .chain(objects)
+        .chain(sets)
         .collect())
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The catalogue check, which reads from Postgres's catalogue whether a role that a row rule is to bind may pass it by, and whether the database's own tables, views, functions, rewrite rules and triggers keep each key's rows apart.
+//! The catalogue check, which reads from Postgres's catalogue whether a role that a row rule is to bind may pass it by, and whether the database's own tables, views, functions, domains, rewrite rules and triggers keep each key's rows apart.
 
 mod across;
 mod calls;
@@ -9,6 +9,7 @@ mod gap;
 mod keys;
 mod objects;
 mod policies;
+mod sets;
 mod standing;
 mod tables;
 

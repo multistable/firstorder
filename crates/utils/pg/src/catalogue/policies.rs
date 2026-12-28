@@ -36,7 +36,7 @@ const WIDENED: &str = tables!(
     ORDER BY 1, 2"
 );
 
-/// Reads on `connection` the gaps of the tables' policies, as [`keyed_across`](super::keyed_across) reads them for the key's column `column` and the read `across`: those of a row rule that is not held, then of a policy that widens it, then of what a policy depends on, then of what it calls, and then those of an operator class of an index. It reads the tables' names first, then sets [`CATALOGUE_ALONE`]'s search path, for the rest of the transaction, under which it reads each policy's expression; so it runs after every other read of the check.
+/// Reads on `connection` the gaps of the tables' policies, as [`keyed_across`](super::keyed_across) reads them for the key's column `column` and the read `across`: those of a row rule that is not held, then of a policy that widens it, then of what a policy depends on, then of what it calls, and then those of an operator class of an index. It reads the tables' names first, then sets [`CATALOGUE_ALONE`]'s search path, for the rest of the transaction, under which it reads each policy's expression; so it runs after every other read of the check but that of what sets the key, which asks for that path.
 pub(super) async fn policy_gaps(
     connection: &mut PgConnection,
     column: &str,
