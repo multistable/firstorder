@@ -16,11 +16,25 @@ use crate::handed::address;
 use crate::refused::parts;
 
 /// Returns the roles that a test tells the migrations: `role`, which it connects as, for the callers' and the platform's alike.
-const fn both(role: &str) -> DatabaseRoles<'_> {
+pub(crate) const fn both(role: &str) -> DatabaseRoles<'_> {
     DatabaseRoles {
         callers: role,
         platform: role,
     }
+}
+
+/// Makes a database whose log an earlier release kept without digests: the board's migrations before the one that keeps each line with its digest are run on it, and a line about the organisation `local` is kept by hand, as such a release keeps one.
+pub(crate) async fn undigested() -> Empty {
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty.migrated_below(DIGESTS).await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO events (org, seq, at, actor, via, kind, v, body, policy)
+            VALUES ('local', 1, now(), '00000000-0000-0000-0000-000000000009', 'engine', 'org.unknown', 1, '{}', 1)",
+        )
+        .await
+        .unwrap();
+    empty
 }
 
 /// A lock of the board's migrations that another program holds past the wait is `busy`, which may pass once run again, and neither `away` nor a `bug`.
@@ -71,15 +85,7 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
 /// - the database holds the tables that it held, none of access's or the flow's among them, and its history the migrations that it held.
 #[tokio::test]
 async fn a_log_kept_without_digests_is_refused_with_what_to_do_and_nothing_is_made() {
-    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
-    empty.migrated_below(DIGESTS).await.unwrap();
-    empty
-        .kept(
-            "INSERT INTO events (org, seq, at, actor, via, kind, v, body, policy)
-            VALUES ('local', 1, now(), '00000000-0000-0000-0000-000000000009', 'engine', 'org.unknown', 1, '{}', 1)",
-        )
-        .await
-        .unwrap();
+    let empty = undigested().await;
     let before = (
         empty.tables().await.unwrap(),
         empty.versions().await.unwrap(),

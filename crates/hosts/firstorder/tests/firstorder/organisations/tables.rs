@@ -48,7 +48,7 @@ async fn migrate_runs_the_flows_migrations_after_the_boards() {
 }
 
 /// Returns when the last migration of the history `lower` was installed on `test`, and when the first of the history `upper` was, and fails the test where either holds none.
-async fn last_and_first(test: &TestDatabase, lower: &str, upper: &str) -> (i64, i64) {
+pub(crate) async fn last_and_first(test: &TestDatabase, lower: &str, upper: &str) -> (i64, i64) {
     let lower = test.installed(lower).await.unwrap();
     let upper = test.installed(upper).await.unwrap();
     let (Some(last), Some(first)) = (lower.iter().max(), upper.iter().min()) else {

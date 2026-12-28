@@ -84,4 +84,4 @@ fn lacking(context: &str, versions: &[i64], address: &Address, command: &str) ->
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
