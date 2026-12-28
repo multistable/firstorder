@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Runs the members' checks, and says what they found.
 //!
-//! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone; `--fast` leaves out the checks that run tests, and `--tests` runs them alone. Only a whole run judges the list of known findings.
+//! A whole run runs every member's checks and the repository's, once; `--member` runs one member's, and `--repository` the repository's alone; `--fast` leaves out the checks that run tests, and `--tests` runs them alone. Only a whole run says which entry of `known.toml` covers less than it says.
 //!
 //! A run given crates (`--crates`) runs their tests alone ([`narrowed`]): nextest builds the workspace's tests as ever, and runs those of the crates given, by a filter for each, joined to the filter that the check has, and passes where they hold no test; a run given no crate is refused where a member that it checks runs nextest, so that a list of crates lost on its way never passes as a run. The build stays the workspace's, since cargo unifies the features of the dependencies over the crates that it is asked for, and a build of fewer would build again the dependencies that a build of the workspace kept. Every other check runs as it is, and so does one of nextest whose own filter names its package ([`narrows`]). The names are read against the workspace first, and a name of no crate of it is refused. The members run at once, and the commands of a member one after another, in the order of `members.toml`. Findings go to standard output. Standard error holds what else a person wants to know: what each command came to, each tool that failed, the server that tests took, and the sum.
 //!

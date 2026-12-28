@@ -13,8 +13,9 @@
 # them, on a laptop and in CI, from the repository's root: the members at once, and a
 # member's checks in the order of this file. A member without one owes none yet. What
 # no check here builds, a workflow does: `.github/workflows/release.yml` builds and
-# checks the placeholders of `packaging`, and `dev-build.yml` beside it the wheels and
-# the container image of the Linux wheels' programs.
+# checks the placeholders of `packaging`, and `build.yml` beside it, which
+# `dev-build.yml` and `image.yml` call, the wheels and the container image of the Linux
+# wheels' programs.
 #
 # `[repository]` holds the checks that read the whole repository, which are no
 # member's: every change owes them, and `cargo xtask verify` runs them once, beside
