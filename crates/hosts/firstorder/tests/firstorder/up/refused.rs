@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `up` refuses, and what it does not: an organisation that is there and is not this person's, a folder in no repository, a user whose name no address can hold, and a credentials file that it cannot use or write.
+//! What `up` refuses, and what it does not: an organisation that is there and is not this person's, a folder in no repository, a user whose name no address can hold, a token that no header may hold, and a credentials file that it cannot use or write.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -292,6 +292,34 @@ fn a_user_whose_name_no_address_can_hold_is_refused() {
             assert_eq!(answer["fix"], "Set `USER` to a name of letters and digits.");
         }
     }
+}
+
+/// A token of the forge that no header may hold is refused as `up` starts, before the database is opened, so that no forge is asked by it.
+///
+/// Scenario: `ada` runs `up` on a database that no server answers, with `FIRSTORDER_FORGE_TOKEN` set to a made-up token followed by a line feed, as a file of one line gives it.
+///
+/// Expected behavior:
+/// - it is refused `usage`, exit 2, and not `away`, as the opening of that database would be;
+/// - its message names `FIRSTORDER_FORGE_TOKEN`, and holds nothing of the token.
+#[test]
+fn a_token_that_no_header_may_hold_is_refused_as_up_starts() {
+    let folder = Folder::repository("refused token");
+    let mut command = folder.up("ada");
+    command
+        .env(VARIABLE, NOWHERE)
+        .env(cli::FORGE_TOKEN_VARIABLE, "made-up-token-0000\n");
+
+    let (exit, answer) = ended(&mut command);
+
+    assert!(admitted(SCHEMA, &answer), "{answer}");
+    assert_eq!(
+        (exit, &answer["error"]["code"]),
+        (Some(2), &json!("usage")),
+        "{answer}"
+    );
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.contains("FIRSTORDER_FORGE_TOKEN"), "{message}");
+    assert!(!message.contains("made-up"), "{message}");
 }
 
 /// A credentials file that `up` cannot use is refused before the database is opened, by what is wrong with it, and nothing that it holds is said.

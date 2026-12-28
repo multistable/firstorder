@@ -9,7 +9,7 @@ use wire::board::CardId;
 use wire::landing::ForgeFailure;
 
 use crate::stand_in::{
-    BUSY, Call, Part, StandIn, acme, at, card, each, lease, not_advanced, organisation, worked,
+    BUSY, Call, Part, StandIn, acme, advanced, at, card, lease, not_advanced, organisation, worked,
 };
 use crate::ticking::Ticking;
 
@@ -37,10 +37,7 @@ async fn a_failure_whose_keeping_finds_the_lease_anothers_ends_the_beat_for_ever
     for (engine, failure) in engines {
         let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
 
-        let answered: Vec<_> = each(beaten)
-            .into_iter()
-            .map(|(organisation, did)| (organisation, did.unwrap().advanced))
-            .collect();
+        let answered = advanced(beaten);
         let why = NotAdvanced {
             failure,
             kept: Ok(Failing::Superseded),
@@ -96,7 +93,7 @@ async fn a_failure_that_is_not_kept_stops_no_other_card() {
 /// Scenario: an engine holding lease 1 loops for two beats, with cards 1, 2 and 3 due in each; the advance of card 2 passes it over.
 ///
 /// Expected behavior:
-/// - in each beat the engine advances the three cards, in order, and is asked to keep no failure;
+/// - in each beat the engine advances the three cards, in order, and is asked to keep no failure; the loop then gives the lease back;
 /// - the loop tells that card 2 of `acme` was passed over, twice, once a beat, and nothing more.
 #[tokio::test]
 async fn a_card_passed_over_keeps_no_failure_and_is_told_each_time() {
@@ -111,9 +108,10 @@ async fn a_card_passed_over_keeps_no_failure_and_is_told_each_time() {
     let number = lease(1).number;
     let advances = due.map(|card| Call::Advance(number, card));
     let calls = engine.calls();
-    assert_eq!(calls.len(), 14, "{calls:?}");
+    assert_eq!(calls.len(), 15, "{calls:?}");
     assert_eq!(calls[4..7], advances);
-    assert_eq!(calls[11..], advances);
+    assert_eq!(calls[11..14], advances);
+    assert_eq!(calls[14], Call::GiveBack(number));
     let passed = Told::PassedOver {
         organisation: acme(),
         card: card(2),
@@ -167,10 +165,7 @@ async fn a_busy_head_passes_over_the_rest_of_its_organisations_cards_and_no_othe
 
         let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
 
-        let answered: Vec<_> = each(beaten)
-            .into_iter()
-            .map(|(organisation, did)| (organisation, did.unwrap().advanced))
-            .collect();
+        let answered = advanced(beaten);
         let first = vec![
             (card(1), Ok(Advanced::Retired)),
             (card(2), Err(not_advanced(failure))),
@@ -207,10 +202,7 @@ async fn a_busy_head_whose_keeping_finds_the_lease_anothers_passes_over_no_card(
 
     let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
 
-    let answered: Vec<_> = each(beaten)
-        .into_iter()
-        .map(|(organisation, did)| (organisation, did.unwrap().advanced))
-        .collect();
+    let answered = advanced(beaten);
     let why = NotAdvanced {
         failure: Failure::HeadBusy,
         kept: Ok(Failing::Superseded),
