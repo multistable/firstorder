@@ -160,7 +160,7 @@ fn a_supervisor_that_goes_and_started_nothing_fails_the_start() {
 ///
 /// Expected behavior:
 /// - the start is answered within that time, and succeeds;
-/// - the program runs then, and the pool holds the attempt.
+/// - the program runs then, and the pool holds the attempt, as lost, crashed: its folder shows nothing that runs, nor how it ended.
 #[test]
 fn a_start_over_a_queue_in_the_outputs_place_is_answered_and_does_not_fail() {
     let pool = OnThisMachine::staying("queue");
@@ -195,8 +195,8 @@ fn a_start_over_a_queue_in_the_outputs_place_is_answered_and_does_not_fail() {
     let (start, listed) = answered.expect("the start is answered in time");
     assert_eq!(start, Ok(()));
     assert!(runs, "the program runs");
-    let listed: Vec<_> = listed.unwrap().iter().map(|held| held.attempt).collect();
-    assert_eq!(listed, [attempt(1)]);
+    let crashed = Standing::Lost(ReturnedLoss::Crashed);
+    assert_eq!(listed, Ok(vec![held(attempt(1), crashed)]));
 }
 
 /// A start that failed waits for the moment that the output is held once its supervisor ended, and leaves nothing of the attempt.
