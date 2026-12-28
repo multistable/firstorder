@@ -5,7 +5,7 @@
 #
 # The callers hold at the card's board the role of their name, the owner `admin` at the organisation, the connector's person an engineer's role and the extension a reporter's; a laptop is its person's; a turn declares what its kind does, and the extension a create and a comment. A turn alone is judged as the person whom it cites, for an acceptance, a waiver or a withdrawal.
 #
-# How they differ: `the check allows, the board refuses` is a rule that the board keeps for itself, with its own code, and no fault of the check; `the check refuses, the board allows` is a right that ends when the check judges commands; `another code` is a refusal by both. `a connector alone` asks no permission, by a door of its own. An answer to an ask of a sort that the program does not know asks what it cannot say, so whoever sends it is refused, by a code that nothing gives yet.
+# How they differ: `the check allows, the board refuses` is a rule that the board keeps for itself, with its own code, and no fault of the check; `the check refuses, the board allows` is a right that ends when the check judges commands, unless the reason above the line says of the caller that their act comes in by a door of its own, or of the row that it is the check's to mend, and not a right to end; `another code` is a refusal by both. `a connector alone` asks no permission, by a door of its own. An answer to an ask of a sort that the program does not know asks what it cannot say, so whoever sends it is refused, by a code that nothing gives yet.
 #
 # The board's test `every_command_asks_and_is_answered_as_the_golden_file_says` holds the facts, what is asked and the board's answer; the program's `the_check_answers_every_command_as_the_golden_file_says` holds the check's answer and how the two differ.
 
@@ -30,7 +30,7 @@ engineers_laptop reporters_laptop | card.create+card.tag_guarded | person_only |
 investigation | card.create+card.tag_guarded | not_yours | person_only | another code
 
 [create, with a guarded tag that the reporter sets] on=board owner=nobody addressed=nobody cited=nobody
-# The tag's `set_by` gives no permission: it says who, of those who may tag at all, sets this tag without `card.tag_guarded`. A reporter's role does not hold `card.tag`.
+# The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. A reporter's role does not hold `card.tag`.
 engineer owner connector | card.create+card.tag_guarded | ok | ok | -
 reporter | card.create+card.tag | ok | not_permitted | the check refuses, the board allows
 guest build extension platform | card.create+card.tag_guarded | not_yours | not_permitted | another code
@@ -551,7 +551,7 @@ build | card.tag | ok | ok | -
 investigation | card.tag_guarded | not_yours | person_only | another code
 
 [tag, a guarded tag that the reporter sets] on=card owner=reporter addressed=nobody cited=nobody
-# The tag's `set_by` gives no permission: it says who, of those who may tag at all, sets this tag without `card.tag_guarded`. A reporter's role does not hold `card.tag`.
+# The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. A reporter's role does not hold `card.tag`.
 engineer owner connector | card.tag_guarded | ok | ok | -
 reporter | card.tag | ok | not_permitted | the check refuses, the board allows
 guest extension platform | card.tag_guarded | not_yours | not_permitted | another code
@@ -559,7 +559,7 @@ engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only
 build investigation | card.tag_guarded | not_yours | person_only | another code
 
 [tag, a guarded tag that the extension sets] on=card owner=reporter addressed=nobody cited=nobody
-# The tag's `set_by` gives no permission: it says who, of those who may tag at all, sets this tag without `card.tag_guarded`. An extension may tag where its object declares `card.tag`, which this one's does not.
+# The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. An extension may tag where its object declares `card.tag` and a grant of its own gives it: this one's object does not declare it, and its role, a reporter's, does not hold it.
 engineer owner connector | card.tag_guarded | ok | ok | -
 reporter guest platform | card.tag_guarded | not_yours | not_permitted | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
@@ -584,7 +584,7 @@ build | card.tag | ok | ok | -
 investigation | card.tag_guarded | not_yours | person_only | another code
 
 [untag, a guarded tag that the reporter sets] on=card owner=reporter addressed=nobody cited=nobody
-# The tag's `set_by` gives no permission: it says who, of those who may tag at all, sets this tag without `card.tag_guarded`. A reporter's role does not hold `card.tag`.
+# The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. A reporter's role does not hold `card.tag`.
 engineer owner connector | card.tag_guarded | ok | ok | -
 reporter | card.tag | ok | not_permitted | the check refuses, the board allows
 guest extension platform | card.tag_guarded | not_yours | not_permitted | another code
@@ -592,7 +592,7 @@ engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only
 build investigation | card.tag_guarded | not_yours | person_only | another code
 
 [untag, a guarded tag that the extension sets] on=card owner=reporter addressed=nobody cited=nobody
-# The tag's `set_by` gives no permission: it says who, of those who may tag at all, sets this tag without `card.tag_guarded`. An extension may tag where its object declares `card.tag`, which this one's does not.
+# The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. An extension may tag where its object declares `card.tag` and a grant of its own gives it: this one's object does not declare it, and its role, a reporter's, does not hold it.
 engineer owner connector | card.tag_guarded | ok | ok | -
 reporter guest platform | card.tag_guarded | not_yours | not_permitted | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
@@ -618,7 +618,7 @@ engineer owner engineers_laptop build investigation connector | card.ask | ok | 
 reporter guest reporters_laptop extension platform | card.ask | not_yours | not_permitted | another code
 
 [answer] on=card owner=reporter addressed=everyone cited=nobody
-# The ask is put to this guest, and an addressee's relation gives them its answer. The check's first step refuses them before that: it shows a card to whoever a grant or a relation gives `card.read` on it, which an addressee's relation does not give. That is the check's to mend before a command is judged by it.
+# The ask is put to this guest, and an addressee's relation gives them its answer. The check's first step refuses them before that: it shows a card to whoever a grant or a relation gives `card.read` on it, which an addressee's relation does not give. That is the check's to mend, and not a right to end, and is to be mended before a command is judged by the check.
 engineer owner reporter connector | card.answer | ok | ok | -
 guest | card.answer | ok | not_permitted | the check refuses, the board allows
 engineers_laptop reporters_laptop | card.answer | person_only | ok | the check allows, the board refuses

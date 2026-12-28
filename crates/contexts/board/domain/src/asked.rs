@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a command asks: the permissions that its caller needs, read from the command, its arguments, what the card holds and the policy's declared tags.
 //!
-//! Most commands ask the one permission of their endpoint. One whose arguments mean another act asks that act's instead: a person's move that accepts, declines, closes or withdraws the card, an answer that settles an acceptance, a sign-off or a trial, and the check `signoff`. Whether the caller holds what the command asks is access's to say, and nothing asks it yet: [`decide`](crate::decide) judges every command by the caller's sort, and keeps its own rules beside the check: to whom an ask was put, who asked it, which checks no agent sets, whom a tag's `set_by` names, and which moves the agent's table opens.
+//! Most commands ask the one permission of their endpoint. One whose arguments mean another act asks that act's instead: a move by anyone but a turn that accepts, declines, closes or withdraws the card, a turn's move that cites a person's words to accept or withdraw it, an answer that settles an acceptance, a sign-off or a trial, and the check `signoff`. Whether the caller holds what the command asks is access's to say, and nothing asks it yet: [`decide`](crate::decide) judges every command by the caller's sort. The board keeps rules of its own beside the check, among them: to whom an ask was put and who asked it, that no laptop answers one, whose comment it is, that no person writes a note, which checks no agent sets and who first set one, and which moves the agent's table opens.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -93,7 +93,7 @@ fn beside_a_create(
         .collect()
 }
 
-/// Returns what a move asks. A person's, their laptop's or a connector's asks the permission of the act that it means, as the person's table judges it. A turn's own asks `card.move` whatever its target, since no row of the agent's table means an act; one that cites a person's words is that person's act, and asks what that act asks where a turn may cite words for it.
+/// Returns what a move asks. Anyone's but a turn's asks the permission of the act that it means, as the person's table judges it. A turn's own asks `card.move` whatever its target, since the agent's table alone says which moves it may make, one that closes an ungated card among them; one that cites a person's words asks for the act for which a turn may cite them, `card.withdraw` into dropped and `card.accept` into waiting to start out of a role that waits for a yes, and else `card.move`.
 fn by_move(command: &Move, card: Option<&Card>, caller: &Caller) -> Permission {
     let waits = card.and_then(Card::known_role).is_some_and(awaits_yes);
     if turn(caller).is_some() {
