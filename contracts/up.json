@@ -86,7 +86,7 @@
     "Email": {
       "type": "string",
       "minLength": 1,
-      "description": "A person's email address, by which the policy names them."
+      "description": "A person's email address: a name, one `@` and a place, with no white space and no control character, in the case that it is written in. The place needs no dot, so that `ada@localhost` is one."
     },
     "NextAction": {
       "type": "object",

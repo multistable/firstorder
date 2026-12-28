@@ -7,9 +7,9 @@ use wire::access::Role;
 use wire::board::ActorId;
 use wire::policy::{self, People};
 
-/// A person's email address as access keeps it: the policy's, its capitals `A` to `Z` in lower case, so that an address that two files, or two lines, write in two cases is one person. It is folded here and nowhere else, and a store keeps it as this type writes it.
+/// A person's email address as access keeps it: the policy's, its capitals `A` to `Z` in lower case, so that an address that two files, or two policies, write in two cases is one person. The policy's own type folds it, by [`policy::Email::folded`], as it does to refuse a policy that lists one address twice, and a store keeps it as this type writes it.
 ///
-/// No other character is folded: Unicode's lower case makes a `k` of the Kelvin sign, and so one address of two, which may be two people's. So an address that differs only by the case of a letter outside ASCII is another. Nothing is taken off either: a text with white space is no address, and the policy's own type refuses it where it is read, so only case is left to fold.
+/// An address that differs only by the case of a letter outside ASCII is another. Nothing is taken off either: a text with white space is no address, and the policy's own type refuses it where it is read, so only case is left to fold.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Email(String);
 
@@ -17,7 +17,7 @@ impl Email {
     /// Returns the address that the policy writes as `email`, its capitals `A` to `Z` in lower case.
     #[must_use]
     pub fn read(email: &policy::Email) -> Self {
-        Self(email.as_str().to_ascii_lowercase())
+        Self(email.folded())
     }
 
     /// Returns the address as it is kept.

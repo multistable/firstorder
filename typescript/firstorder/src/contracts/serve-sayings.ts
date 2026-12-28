@@ -8,7 +8,7 @@
 export type OrganisationId = string;
 
 /**
- * A person's email address, by which the policy names them.
+ * A person's email address: a name, one `@` and a place, with no white space and no control character, in the case that it is written in. The place needs no dot, so that `ada@localhost` is one.
  */
 export type Email = string;
 
