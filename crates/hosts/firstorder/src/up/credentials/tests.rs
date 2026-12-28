@@ -184,11 +184,25 @@ struct Asked {
     answer: Result<(), Box<Refused>>,
     /// The credentials file's text.
     left: String,
-    /// What the store finds of the token of the file's first credentials, where it is one.
-    found: Option<Found>,
+    /// What the store finds of the token of the file's first credentials.
+    found: Found,
+    /// The credentials file's text once a credential was asked for again, of a store that keeps its units.
+    again: String,
+    /// What the store finds of the token of that file's first credentials.
+    mended: Found,
 }
 
-/// Asks for a credential for `ada@localhost` of the server at `127.0.0.1:8080`, on an empty database that is migrated, where the credentials file of the test `name` holds [`TWO`], and the board's store ends the unit as `ends` says; and returns what it found.
+/// Returns what `access` finds of the token of the first credentials of `text`, a credentials file's.
+async fn first_found(access: &access_infrastructure::PostgresStore, text: &str) -> Found {
+    let first = toml::from_str::<Credentials>(text).unwrap();
+    let token = Token::read(&first.token).ok();
+    match token {
+        Some(token) => access.token(&token.hash()).await.unwrap(),
+        None => Found::NotKept,
+    }
+}
+
+/// Asks for a credential for `ada@localhost` of the server at `127.0.0.1:8080`, on an empty database that is migrated, where the credentials file of the test `name` holds [`TWO`], and the board's store ends the unit as `ends` says; asks again, of the store itself, as a second run does; and returns what it found.
 async fn asked(name: &str, ends: Ends) -> Asked {
     let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
     let address = Address::read("postgresql://firstorder@localhost/firstorder").unwrap();
@@ -204,8 +218,9 @@ async fn asked(name: &str, ends: Ends) -> Asked {
     let path = place(name);
     written(&path, TWO);
     let bound = local(test.database()).ok().unwrap();
+    let sound = PostgresStore::new(bound.clone());
     let board = Lossy {
-        store: PostgresStore::new(bound.clone()),
+        store: sound.clone(),
         ends,
     };
     let access = access_infrastructure::PostgresStore::new(bound);
@@ -215,31 +230,48 @@ async fn asked(name: &str, ends: Ends) -> Asked {
     let file = locked(&path).ok().unwrap();
     let known = file.known(&access, &ada).await.unwrap();
     let answer = kept(&file, known, &board, &access, &ada, listened, &address).await;
+    drop(file);
     let left = fs::read_to_string(&path).unwrap();
-    let first = toml::from_str::<Credentials>(&left)
+    let found = first_found(&access, &left).await;
+    let file = locked(&path).ok().unwrap();
+    let known = file.known(&access, &ada).await.unwrap();
+    kept(&file, known, &sound, &access, &ada, listened, &address)
+        .await
         .ok()
-        .and_then(|first| Token::read(&first.token).ok());
-    let found = match first {
-        Some(token) => Some(access.token(&token.hash()).await.unwrap()),
-        None => None,
-    };
+        .unwrap();
+    let again = fs::read_to_string(&path).unwrap();
+    let mended = first_found(&access, &again).await;
     cleared(&path);
     test.remove().await.unwrap();
     Asked {
         answer,
         left,
         found,
+        again,
+        mended,
     }
+}
+
+/// Returns whether `found` is a live token of the type `laptop`.
+fn live(found: Found) -> bool {
+    matches!(
+        found,
+        Found::Live {
+            actor: _,
+            r#type: TokenType::Laptop
+        }
+    )
 }
 
 /// A token whose keeping failed stays in the credentials file, first, whether it was kept or not: the next `up` finds it kept, or keeps another.
 ///
-/// Scenario: a credential is asked for where the file holds [`TWO`], and the board's store, once each: keeps the unit and then answers that the connection went; drops it and answers the same; and drops it and answers that the database refused it.
+/// Scenario: a credential is asked for where the file holds [`TWO`], and the board's store, once each: keeps the unit and then answers that the connection went; drops it and answers the same; and drops it and answers that the database refused it. Then it is asked for again, of the store itself.
 ///
 /// Expected behavior:
 /// - the first two are refused `away`, with a fix that ends in running `up` again, and the third `bug`; none holds a token;
 /// - each file holds a token of `local` first, with the server's address, before the two that it held;
-/// - the first run's token is live, and the others' are not kept.
+/// - the first run's token is live, and the others' are not kept;
+/// - asked for again, each is given: the first's file is as it was, and the others hold another token first, which is live.
 #[tokio::test]
 async fn a_token_whose_keeping_failed_stays_in_the_file() {
     let (held, dropped, refused) = tokio::join!(
@@ -248,19 +280,10 @@ async fn a_token_whose_keeping_failed_stays_in_the_file() {
         asked("refused", Ends::Refused)
     );
 
-    assert!(
-        matches!(
-            held.found,
-            Some(Found::Live {
-                actor: _,
-                r#type: TokenType::Laptop
-            })
-        ),
-        "{:?}",
-        held.found
-    );
-    assert_eq!(dropped.found, Some(Found::NotKept));
-    assert_eq!(refused.found, Some(Found::NotKept));
+    assert!(live(held.found), "{:?}", held.found);
+    assert_eq!([dropped.found, refused.found], [Found::NotKept; 2]);
+    assert!(held.again == held.left, "the file is as it was");
+    assert!(dropped.again != dropped.left && refused.again != refused.left);
     for (asked, expected, again) in [
         (held, Code::Away, true),
         (dropped, Code::Away, true),
@@ -268,6 +291,7 @@ async fn a_token_whose_keeping_failed_stays_in_the_file() {
     ] {
         let (code, message, fix, _) = parts(&asked.answer.err().unwrap());
         assert_eq!(code, expected);
+        assert!(live(asked.mended), "{:?}", asked.mended);
         assert_eq!(fix.ends_with("and run `up` again."), again, "{fix}");
         assert!(!format!("{message}{fix}").contains("fo_laptop_"));
         let file: CredentialsFile = toml::from_str(&asked.left).unwrap();
