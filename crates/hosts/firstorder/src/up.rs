@@ -105,18 +105,16 @@ fn in_a_repository(folder: &Path) -> Result<(), Box<Refused>> {
     Err(refused.told([("folder", Value::from(folder.display().to_string()))]))
 }
 
-/// Returns the address of the person who runs the program, which no mail reaches: the first name of `users` that reads in an address, at `localhost`.
+/// Returns the address of the person who runs the program, which no mail reaches: the first name of `users` that makes an address at `localhost`, as the address's own type reads one.
 ///
 /// # Errors
 ///
-/// `usage` where no name of `users` does: each is not set, is empty or no UTF-8 text, or holds an `@`, a space or a control character.
+/// `usage` where no name of `users` does: each is not set, is no UTF-8 text, or makes no address.
 fn person(users: &[Option<OsString>; 2]) -> Result<policy::Email, Box<Refused>> {
-    let amiss = |mark: char| mark == '@' || mark.is_whitespace() || mark.is_control();
     users
         .iter()
         .flatten()
         .filter_map(|user| user.to_str())
-        .filter(|user| !user.is_empty() && !user.contains(amiss))
         .find_map(|user| format!("{user}@localhost").parse().ok())
         .ok_or_else(|| {
             Refused::usage(
