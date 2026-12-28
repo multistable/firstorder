@@ -284,7 +284,6 @@
   --meter: 96px;
   --chart: 72px;
   --field-text: 16px;
-  --sheet-width: 390px;
   --stop-well-width: 122px;
   --stop-well-height: 44px;
   --stop-button-left: 48px;
@@ -1058,15 +1057,12 @@
     "calt" 0;
 }
 
-/* tile: a piece, in a column or a row; at a desk never narrower than its least width, the width it is drawn at, whatever
-   the track it stands in (DS-AGENT-001); on a phone it is its column's width, the screen's */
+/* tile: a piece on the board, as wide as its column; at a desk never narrower than its least width (DS-AGENT-001) */
 .k-tile {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  width: var(--tile-width);
   min-width: var(--tile-width);
-  max-width: 100%;
   padding: var(--space-12);
   background: var(--tile-fill);
   color: var(--ink);
@@ -1167,24 +1163,21 @@
   height: var(--line-hair);
 }
 
-/* columns: a project's pieces as a board */
+/* columns: a project's pieces as a board of four, which share its width; wider or longer than its screen, it scrolls with
+   the page, never in a box of its own (DS-LIST-001) */
 .k-columns {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(var(--column-width), 1fr));
+  align-items: start;
   gap: var(--space-12);
   min-width: 0;
-  overflow-x: auto;
 }
-/* a column is never narrower than a tile's (DS-AGENT-001); on a desk's board one that holds nothing is a narrow strip
-   (`k-lanes-head--empty`) */
+/* a column is never narrower than a tile's (DS-AGENT-001) */
 .k-column {
-  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  width: var(--column-width);
   min-width: var(--column-width);
-  max-width: 100%;
   padding: 0 var(--space-8) var(--space-8);
   background: var(--column-fill);
   border-radius: var(--radius-panel);
@@ -1221,7 +1214,6 @@
   min-width: var(--target-min);
 }
 [data-size="phone"] .k-column {
-  width: 100%;
   min-width: 0;
 }
 /* a project's board on a desk: a lane is one row across the columns, its head once, as wide as the board */
@@ -1416,34 +1408,34 @@
   padding: 0;
   color: var(--ink);
   background: transparent;
-  border: var(--line-hair) solid var(--frame);
+  border: 0;
   border-radius: var(--radius-control);
 }
 .k-row {
   display: grid;
-  grid-template-columns: var(--space-64) var(--mark) minmax(0, 1fr) minmax(0, 1fr) auto var(
-      --space-48
-    );
+  grid-template-columns:
+    minmax(var(--space-64), max-content) var(--mark) minmax(0, 1fr) minmax(0, 1fr)
+    auto var(--space-48);
   align-items: center;
   gap: var(--space-12);
   min-height: var(--row-regular);
-  padding: 0 var(--space-8);
+  padding: var(--space-4) var(--space-8);
   border-bottom: var(--line-hair) solid var(--rule);
   font-variant-numeric: tabular-nums;
 }
 /* the clock's column is one width in every row of a list, so that its figures line up (DS-LIST-004) */
 .k-row-clock {
   width: var(--clock-width);
+  white-space: nowrap;
 }
 .k-row > * {
   min-width: 0;
+}
+/* a desk's row cuts its state alone, at one line, the cut declared (DS-LIST-002) */
+.k-row > [data-cut] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* a clock out of reach keeps its hatch beneath it, inside the row */
-.k-row > .k-row-clock {
-  overflow: visible;
 }
 .k-row-first,
 .k-row-second {
@@ -1463,9 +1455,17 @@
 /* on a phone a row is two lines, a regular row high (DS-LIST-002): its key and title, then its state, each cut at one line
    where it must be, the cut declared; the clock and the checklist end the second line, never cut and never wrapped */
 [data-size="phone"] .k-row-first {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
   grid-column: 2;
   grid-row: 1;
+}
+.k-row-first > [data-cut] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-size="phone"] .k-row-second {
   display: flex;
@@ -1493,6 +1493,7 @@
 }
 .k-row-end {
   flex: none;
+  margin-left: auto;
   white-space: nowrap;
 }
 
@@ -1742,13 +1743,30 @@
   min-height: 0;
   white-space: normal;
 }
+/* on a phone a press that holds a mark alone is a target of 44 by 44 px too (DS-KIT-008), and takes no more room in its line
+   than its mark: the target reaches past the mark on every side, over the room round it */
+[data-size="phone"] .k-link:has(> .k-mark--small:only-child) {
+  position: relative;
+  margin: calc((var(--mark-small) - var(--target-min)) / 2);
+}
+/* a press that unfolds is a button drawn as a link: the browser's own look for a button is taken off (DS-KIT-008) */
+button.k-link {
+  padding: 0;
+  background: none;
+  border: 0;
+}
 
 /* a run of facts breaks between its facts, and the separator at a break is not drawn: each fact carries the separator
-   before it, and the run is set back by a separator's width inside a box that clips, so that the separator that opens
-   each line falls outside it; a fact wider than its line wraps under its own first word */
+   before it, and the run is set back by a separator's width inside a box that clips at its start edge alone, so that the
+   separator that opens each line is not drawn, and a link's focus ring is; a fact wider than its line wraps under its own
+   first word */
 [data-facts] {
   display: block;
-  overflow: hidden;
+  min-width: 0;
+  clip-path: inset(
+    calc(-1 * var(--space-8)) calc(-1 * var(--space-8)) calc(-1 * var(--space-8))
+      calc(-1 * var(--space-4))
+  );
 }
 [data-facts] > span {
   display: flex;
@@ -1877,19 +1895,21 @@ h3,
 }
 .k-event > * {
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* a thought is cut at its line, the cut declared (DS-TRACE-001) */
+.k-event > [data-cut] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-[data-size="phone"] .k-event > * {
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .k-event--note {
-  grid-template-columns: var(--target-min) var(--mark) minmax(0, 1fr) auto;
+  grid-template-columns: calc(var(--target-min) + var(--space-8) + var(--mark)) minmax(0, 1fr) auto;
   min-height: var(--row-regular);
   border-bottom-color: var(--frame);
+}
+[data-size="phone"] .k-event--note {
+  grid-template-columns: var(--mark) minmax(0, 1fr) auto;
 }
 .k-event--thinking {
   color: var(--ink-muted);
@@ -1911,12 +1931,18 @@ h3,
   flex-direction: column;
   padding-left: var(--space-32);
 }
+[data-size="phone"] .k-event-fold:has(> .k-event) {
+  padding-left: 0;
+}
 .k-event-open {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
   padding: var(--space-8) var(--space-8) var(--space-12) var(--space-32);
   border-bottom: var(--line-hair) solid var(--rule);
+}
+[data-size="phone"] .k-event-open {
+  padding-left: var(--space-8);
 }
 /* its foot: at a desk one line, its facts apart by the separator; on a phone a fact to a line, the separators hidden */
 .k-event-foot {
@@ -1973,6 +1999,15 @@ h3,
   color: var(--terminal-ink);
   background: var(--terminal-fill);
   border-color: var(--terminal-muted);
+}
+/* on a dark plate the focus ring takes the plate's ink, since `ring` is the plate's own colour in light (DS-KEYS-001) */
+.k-terminal :focus-visible,
+.k-terminal .is-focus {
+  outline-color: var(--terminal-ink);
+}
+.k-force :focus-visible,
+.k-force .is-focus {
+  outline-color: var(--banner-ink);
 }
 .k-diff {
   display: flex;
@@ -2184,6 +2219,7 @@ h3,
   border-radius: var(--radius-plate);
 }
 [data-size="phone"] .k-sheet {
+  width: 100%;
   border-bottom: 0;
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;
 }
@@ -2253,9 +2289,9 @@ h3,
 .k-two {
   display: inline-flex;
   align-self: flex-start;
+  min-width: 0;
   border: var(--line-regular) solid var(--ink);
   border-radius: var(--radius-control);
-  overflow: hidden;
 }
 .k-two-side {
   display: inline-flex;
@@ -2370,6 +2406,11 @@ h3,
 }
 [data-size="phone"] .k-outcome-line {
   grid-template-columns: var(--target-min) auto minmax(0, 1fr);
+}
+[data-size="phone"] .k-outcome-what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-size="phone"] .k-outcome-meta {
   grid-column: 3;

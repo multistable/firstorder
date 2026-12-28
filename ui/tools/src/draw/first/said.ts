@@ -21,7 +21,7 @@ export function facts(said: readonly string[], link = false): string {
   if (said.length < 2) {
     return said.join("");
   }
-  // a run that holds a link keeps room under its line for the link's underline, which the clipping box would cut
+  // a run that holds a link keeps the room under its line that the signed boards draw
   return `<span data-facts${link ? ' style="padding-bottom: var(--space-4)"' : ""}><span>${said.map((one) => `<span><span data-sep aria-hidden="true">·</span><span>${one}</span></span>`).join("")}</span></span>`;
 }
 
