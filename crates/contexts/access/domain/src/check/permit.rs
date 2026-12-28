@@ -85,7 +85,7 @@ impl Permit {
 /// The step of a check: the four that it takes, in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// The caller and the resource are of one organisation, and the caller may see the resource at all.
+    /// The caller and the resource are of one organisation, and the caller may see the resource, or is given the very permission that is asked by a relation to a card that is hidden from them.
     Organisation,
     /// The caller's credential allows the permission.
     Ceiling,

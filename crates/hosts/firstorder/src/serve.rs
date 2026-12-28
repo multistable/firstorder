@@ -162,7 +162,7 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds, and runs the engine's loop beside, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
+/// Serves what `ready` holds, and runs the engine's loop beside, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most, and then ends them; it ends the engine's loop after its beat in flight, which it waits for as long again at most, and then ends.
 ///
 /// It calls `stops` only once it serves: the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
 ///
@@ -241,7 +241,7 @@ fn stores(
     }
 }
 
-/// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells as a log line; then ends the loop after its beat in flight, which it waits for `bound` at most, and says a stand-by that this last beat told. Taking the lease is not said.
+/// Runs `engine`'s loop beside `server` until the server ends, or `cut` does, saying to `saying` each time the engine begins to stand by, and writing each failure that it tells, and each card that it passed over, as a log line; then ends the loop after its beat in flight, which it waits for `bound` at most, and says a stand-by that this last beat told. Taking the lease is not said.
 ///
 /// # Errors
 ///

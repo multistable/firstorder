@@ -23,6 +23,8 @@ pub(crate) enum Call {
     Advance(LeaseNumber, CardId),
     /// `keep_failure` of the card, for the lease.
     Keep(LeaseNumber, CardId),
+    /// `give_back`, for the lease.
+    GiveBack(LeaseNumber),
 }
 
 impl Call {
@@ -35,7 +37,8 @@ impl Call {
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Advance(_, _)
-            | Self::Keep(_, _) => false,
+            | Self::Keep(_, _)
+            | Self::GiveBack(_) => false,
         }
     }
 
@@ -48,7 +51,8 @@ impl Call {
             | Self::Working
             | Self::Due(_)
             | Self::Advance(_, _)
-            | Self::Keep(_, _) => false,
+            | Self::Keep(_, _)
+            | Self::GiveBack(_) => false,
         }
     }
 
@@ -61,6 +65,21 @@ impl Call {
             | Self::Working
             | Self::Follow(_, _)
             | Self::Due(_)
+            | Self::Keep(_, _)
+            | Self::GiveBack(_) => false,
+        }
+    }
+
+    /// Returns whether the call is a `give_back`.
+    pub(crate) const fn is_give_back(self) -> bool {
+        match self {
+            Self::GiveBack(_) => true,
+            Self::Hold(_)
+            | Self::Renew(_)
+            | Self::Working
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _)
             | Self::Keep(_, _) => false,
         }
     }
@@ -74,7 +93,8 @@ impl Call {
             | Self::Working
             | Self::Follow(_, _)
             | Self::Due(_)
-            | Self::Advance(_, _) => false,
+            | Self::Advance(_, _)
+            | Self::GiveBack(_) => false,
         }
     }
 }
