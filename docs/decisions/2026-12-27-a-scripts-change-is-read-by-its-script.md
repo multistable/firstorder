@@ -8,6 +8,7 @@ Status: accepted
 - **Such a change can be too large to be read whole honestly.** One that changes a word everywhere is thousands of lines that say one thing. A reader of those tires, and misses faults.
 - **The script, its lists and a comparison decide every line of it.** The script says how a line changes, its lists say where and in what words, and a comparison shows that nothing else was written.
 - **It narrows [`2026-12-22-two-reads-for-what-judges-a-change-and-one-elsewhere.md`](2026-12-22-two-reads-for-what-judges-a-change-and-one-elsewhere.md),** which says that what a held path owes is as it was, two reads. The number of readers stays. This record says what a read is, for the lines that a script wrote.
+- **It narrows [`2026-12-20-the-merge-that-judges-a-record-is-gits-own.md`](2026-12-20-the-merge-that-judges-a-record-is-gits-own.md) too,** which says that a held path owes two comments from two readers, each of whom read the change whole. For the lines that a script wrote, what each of them read is the script and its lists.
 
 ## Decision
 
