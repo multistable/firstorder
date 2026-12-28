@@ -4,9 +4,9 @@
 use super::queries::{queries, server, stored};
 use crate::tree::{Tree, unread};
 
-/// A migration or a folder of descriptions that cannot be read is a failure that names it, and never one of the server or of the crate as a whole.
+/// A migration or a description that cannot be read, or the folder of either, is a failure that names it, and never one of the server or of the crate as a whole.
 ///
-/// Scenario: the check runs over a crate that keeps descriptions and has migrations, while nobody may open one of its migrations, then their folder, then the folder of its descriptions.
+/// Scenario: the check runs over a crate that keeps descriptions and has migrations, while nobody may open one of its migrations, then their folder, then one of its descriptions, then their folder.
 ///
 /// Expected behavior:
 /// - each run exits 2, with no finding, and says in one line that the file, or the folder, cannot be read, by its path from the root.
@@ -21,6 +21,7 @@ fn a_migration_or_a_description_that_cannot_be_read_is_named() {
     let paths = [
         "crates/store/migrations/2_card.sql",
         "crates/store/migrations",
+        "crates/store/.sqlx/query-same.json",
         "crates/store/.sqlx",
     ];
 
