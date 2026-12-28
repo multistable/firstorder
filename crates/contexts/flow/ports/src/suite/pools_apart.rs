@@ -58,10 +58,10 @@ pub async fn one_pools_id_is_kept_in_each_of_two_organisations_apart<S: Stores>(
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of the pools' side, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme` and `beta` each keep the pool `main`. `acme`'s store is handed a unit of `beta` for each of its five calls, then a unit bound to none for each: to keep the pool `other`, to lock `main`, to keep its active runner (of a pool), to lock the organisation's row and to keep a pause. None of the units took a lock, so that two of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's pools `main` and `other` and its pause are read.
+/// Scenario: `acme` and `beta` each keep the pool `main`. `acme`'s store is handed a unit of `beta` for each of its six calls, then a unit bound to none for each: to keep the pool `other`, to lock `main`, to keep its active runner (of a pool), to keep it with none, to lock the organisation's row and to keep a pause. None of the units took a lock, so that three of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's pools `main` and `other` and its pause are read.
 ///
 /// Expected behavior:
-/// - each of the ten calls is `Misused` of [`NOT_THE_POOLS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the twelve calls is `Misused` of [`NOT_THE_POOLS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - neither organisation has a pool `other`, an active runner (of a pool) or a pause.
 ///
 /// # Panics
@@ -84,6 +84,7 @@ pub async fn a_unit_that_is_not_the_pools_organisations_is_misused<S: Stores>(st
             .keep_active(theirs().await, &id, &ours, at(1, 0))
             .await
             .err(),
+        pools.keep_none_active(theirs().await, &id).await.err(),
         pools.lock_organisation(theirs().await).await.err(),
         pools.keep_pause(theirs().await, Some(&pause)).await.err(),
         pools.keep_pool(none().await, &other).await.err(),
@@ -92,6 +93,7 @@ pub async fn a_unit_that_is_not_the_pools_organisations_is_misused<S: Stores>(st
             .keep_active(none().await, &id, &ours, at(1, 0))
             .await
             .err(),
+        pools.keep_none_active(none().await, &id).await.err(),
         pools.lock_organisation(none().await).await.err(),
         pools.keep_pause(none().await, Some(&pause)).await.err(),
     ];
@@ -105,7 +107,7 @@ pub async fn a_unit_that_is_not_the_pools_organisations_is_misused<S: Stores>(st
     }
 
     let refused = Some(Failure::Misused(NOT_THE_POOLS_ORGANISATIONS));
-    assert_eq!(met.to_vec(), vec![refused; 10]);
+    assert_eq!(met.to_vec(), vec![refused; 12]);
     let main = KeptPool {
         pool: by_token("main", 1),
         active: None,
@@ -115,7 +117,7 @@ pub async fn a_unit_that_is_not_the_pools_organisations_is_misused<S: Stores>(st
 
 /// A call of the pools' side out of the unit's order is `Misused`, and the order that the port states is not.
 ///
-/// Scenario: the pools `main` and `spare` are kept. Fresh units each make one call without the lock that it needs: a runner (of a pool) kept as `main`'s active one with no pool locked, and with `spare` alone locked; one kept as that of the pool `none`, which is not kept, after its lock; and a pause kept without the organisation's row. Fresh units then each take two locks out of order: `spare` then `main`, and the organisation's row, then `main`, or then a new pool. Last, one unit locks `main`, `spare` and the organisation's row, and keeps `main`'s active runner (of a pool) and a pause.
+/// Scenario: the pools `main` and `spare` are kept. Fresh units each make one call without the lock that it needs: a runner (of a pool) kept as `main`'s active one with no pool locked, and with `spare` alone locked; one kept as that of the pool `none`, which is not kept, after its lock; `main` kept with no active one, and then `none`, in the same three ways; and a pause kept without the organisation's row. Fresh units then each take two locks out of order: `spare` then `main`, and the organisation's row, then `main`, or then a new pool. Last, one unit locks `main`, `spare` and the organisation's row, and keeps `main`'s active runner (of a pool), `spare` with none, and a pause.
 ///
 /// Expected behavior:
 /// - each call out of order is `Misused`;
@@ -154,6 +156,12 @@ pub async fn a_call_of_the_pools_out_of_order_is_misused<S: Stores>(stores: &S) 
             .keep_active(with(&none).await, &none, &one, at(1, 0))
             .await
             .err(),
+        pools.keep_none_active(begun().await, &main).await.err(),
+        pools
+            .keep_none_active(with(&spare).await, &main)
+            .await
+            .err(),
+        pools.keep_none_active(with(&none).await, &none).await.err(),
         pools.keep_pause(begun().await, Some(&pause)).await.err(),
         pools.lock_pool(with(&spare).await, &main).await.err(),
         pools.lock_pool(with_row().await, &main).await.err(),
@@ -169,9 +177,13 @@ pub async fn a_call_of_the_pools_out_of_order_is_misused<S: Stores>(stores: &S) 
         pools.keep_active(unit, &main, &one, at(1, 0)).await,
         "keep_active",
     );
+    let unit = sure(
+        pools.keep_none_active(unit, &spare).await,
+        "keep_none_active",
+    );
     let unit = sure(pools.keep_pause(unit, Some(&pause)).await, "keep_pause");
     stores.finish(unit).await;
 
     let cases: Vec<_> = met.iter().map(|met| case(met.as_ref())).collect();
-    assert_eq!(cases, [Some("Misused"); 7], "{met:?}");
+    assert_eq!(cases, [Some("Misused"); 10], "{met:?}");
 }
