@@ -7,6 +7,7 @@ use std::net::TcpListener;
 use crate::tree::Tree;
 
 mod unpacked;
+mod whole;
 mod whose;
 
 /// A member whose check runs the tool `pinned`, which names what it finds.

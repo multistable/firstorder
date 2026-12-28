@@ -8,9 +8,17 @@
 # - `url` is where the release's archive is, and it holds the `version`.
 # - `sha256` is of the archive's bytes. An archive of other bytes is not unpacked.
 # - `program` is the tool in the archive, named from the archive's top. It is the one file
-#   that is taken out: no other entry of the archive is written. An archive whose address
-#   ends in `.zip` is read by `unzip`, and any other by `tar`, as gzip's.
+#   that is taken out, but in a row that gives a `tree`: no other entry of the archive is
+#   written. An archive whose address ends in `.zip` is read by `unzip`, and any other by
+#   `tar`, as gzip's.
 # - `program_sha256` is of that program's bytes, which are read before each use.
+# - `tree` is for a program that reads the files beside it. The folder that it stands in is
+#   then taken out whole, and nothing beside that folder, and is held to this one digest,
+#   at the install and before each use. It is the SHA-256 of a text: for each file of the
+#   folder, at any depth, in the order of the bytes of their paths, `<mode> <SHA-256> <path>`
+#   and a zero byte. The path is from that folder; the mode is `755` for a file that the
+#   archive lets its owner run, and `644` for any other, as the install sets it. A folder
+#   that holds a link is refused.
 # - `member` is the one member whose checks run it, where no other's do: a run that owes
 #   none of that member's checks does not ask for it. A tool without it is asked for by
 #   every run.

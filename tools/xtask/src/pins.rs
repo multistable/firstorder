@@ -2,13 +2,18 @@
 //! The tools that the checks run and that no lock file holds: what `tools.toml` says of each, and where the checkout's own copy is; and the images whose containers `verify` starts, each by the digest of its index.
 
 use std::ffi::OsString;
+use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use serde::Deserialize;
 
 use crate::finding::Failure;
 use crate::tool::at_once;
+
+mod whole;
+
+pub(crate) use whole::settle;
 
 /// The file, from the repository's root.
 pub(crate) const FILE: &str = "tools/xtask/tools.toml";
@@ -93,6 +98,8 @@ pub(crate) struct Tool {
     pub(crate) program: String,
     /// The SHA-256 of that program's bytes.
     pub(crate) program_sha256: String,
+    /// The digest of the folder that the program stands in, as [`whole`] works it out, where that folder is installed whole.
+    tree: Option<String>,
     /// The one member whose checks run it, where no other's do.
     member: Option<String>,
 }
@@ -107,29 +114,79 @@ impl Tool {
     pub(crate) fn absence(&self, root: &Path) -> Option<String> {
         let link = bin(root).join(&self.name);
         let held = link.read_link().is_ok_and(|at| at == self.target()) && link.is_file();
-        let held = match sum(&link) {
+        let held = match self.unlike(&root.join(FOLDER).join(&self.sha256)) {
             _ if !held => false,
-            Ok(sum) => sum == self.program_sha256,
+            Ok(unlike) => unlike.is_none(),
             Err(why) => return Some(why),
         };
         let Self { name, version, .. } = self;
         (!held).then(|| format!("`{FOLDER}` does not hold `{name}` {version}, which `{FILE}` pins"))
     }
+
+    /// Returns the folder that is installed whole, named from the archive's top, and its digest, or nothing where the program alone is.
+    pub(crate) fn whole(&self) -> Option<(&str, &str)> {
+        let (folder, _) = self.program.rsplit_once('/')?;
+        Some((folder, self.tree.as_deref()?))
+    }
+
+    /// Returns what of `files`, the folder that holds what was taken out of its archive, is not as the row pins it, or nothing where all of it is; or why it cannot be read.
+    pub(crate) fn unlike(&self, files: &Path) -> Result<Option<String>, String> {
+        let Self {
+            program,
+            program_sha256,
+            ..
+        } = self;
+        let other = |what: &str, key: &str| {
+            format!("the {what} of its archive is not the one that `{key}` pins")
+        };
+        let other_program = || other(&format!("`{program}`"), "program_sha256");
+        let Some((folder, tree)) = self.whole() else {
+            let held = sum(&files.join(program))? == *program_sha256;
+            return Ok((!held).then(other_program));
+        };
+        let held = whole::held(&files.join(folder))?;
+        let name = program.rsplit('/').next().unwrap_or_default();
+        if !held.iter().any(|file| file.is(name, program_sha256)) {
+            return Ok(Some(other_program()));
+        }
+        let whole = whole::digest(&held)? == tree;
+        Ok((!whole).then(|| other(&format!("folder `{folder}`"), "tree")))
+    }
 }
 
 /// Returns the SHA-256 of a file, or why it cannot be read.
 pub(crate) fn sum(file: &Path) -> Result<String, String> {
+    let what = format!("`{}`", file.display());
+    sums(&what, &[file.to_owned()], b"").map(|sums| sums.concat())
+}
+
+/// Returns the SHA-256 of each of `files`, in their order, or why `what`, which they are, cannot be read. The file `-` is the text `given`.
+fn sums(what: &str, files: &[PathBuf], given: &[u8]) -> Result<Vec<String>, String> {
     let [program, words @ ..] = SUM;
-    let fails = |why: &str| format!("`{program}` cannot read `{}`: {why}", file.display());
-    let said = Command::new(program).args(words).arg(file).output();
-    let said = said.map_err(|error| fails(&error.to_string()))?;
+    let fails = |why: &str| format!("`{program}` cannot read {what}: {why}");
+    let failed = |error: std::io::Error| fails(&error.to_string());
+    let mut summing = Command::new(program);
+    summing.args(words).args(files).stdin(Stdio::piped());
+    let mut summing = summing
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    // It reads the whole text before it prints, and its input ends where this handle does.
+    let gave = summing
+        .stdin
+        .take()
+        .map_or(Ok(()), |mut input| input.write_all(given));
+    let said = summing.wait_with_output().map_err(failed)?;
+    gave.map_err(failed)?;
     let text = String::from_utf8_lossy(&said.stdout);
-    let sum = text
-        .split_whitespace()
-        .next()
-        .filter(|_| said.status.success());
-    sum.map(str::to_owned)
-        .ok_or_else(|| fails(String::from_utf8_lossy(&said.stderr).trim()))
+    let sum = |line: &str| line.split_whitespace().next().map(str::to_owned);
+    let sums: Vec<String> = text.lines().filter_map(sum).collect();
+    if said.status.success() && sums.len() == files.len() {
+        Ok(sums)
+    } else {
+        Err(fails(String::from_utf8_lossy(&said.stderr).trim()))
+    }
 }
 
 /// Returns the folder that holds a link to each program.
@@ -196,6 +253,12 @@ pub(crate) fn tools(root: &Path) -> Result<Vec<Tool>, Failure> {
     if let Some(Tool { name, program, .. }) = all.iter().find(|tool| !within(&tool.program)) {
         return Err(wrong(&format!(
             "the program `{program}` of `{name}` is not a path of plain names within its archive's folder: name it from the archive's top, with no `.` or `..` part, no part that begins with `-`, and none of `*`, `?`, `[` and `\\`"
+        )));
+    }
+    let top = |tool: &&Tool| tool.tree.is_some() && tool.whole().is_none();
+    if let Some(Tool { name, program, .. }) = all.iter().find(top) {
+        return Err(wrong(&format!(
+            "`{name}` gives a `tree`, and its program `{program}` stands in no folder of its archive"
         )));
     }
     // The rows of one tool share one version, so that every machine runs the same release, and a reader of the file may take any row's.
