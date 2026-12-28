@@ -200,7 +200,10 @@ impl Folder {
     ///
     /// The word goes first, as a removal sends it. A supervisor opens the words before it starts anything, so one that reads them ends all that it started, and what it is about to start. An end by its number, just as it starts the program, would leave the program running with nobody to end it: so that is for a supervisor that reads no words, or that the word did not end.
     fn undone(&self, started: Pid, wait: Duration) -> bool {
-        let heard = matches!(self.say(Word::Kill), Ok(Heard::BySupervisor));
+        let heard = match self.say(Word::Kill) {
+            Ok(Heard::BySupervisor) => true,
+            Ok(Heard::ByNobody) | Err(_) => false,
+        };
         let ended = heard && self.gone(wait) == Ok(true);
         // Where the runner ignores the ends of its children, the machine collects one as it ends, and its number may then be another's. So this one is ended only where the machine says that it runs still, and is a child: on Linux, a moment is left to such a runner between that answer and the signal.
         if waitpid(started, Some(WaitPidFlag::WNOHANG)) == Ok(WaitStatus::StillAlive) {

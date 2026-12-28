@@ -102,10 +102,10 @@ fn a_start_whose_answer_is_late_leaves_nothing_running() {
 ///
 /// Scenario: a launcher starts a claim under a supervisor that starts the attempt's program and does not answer, and that then ends, or stays and opens no words, or stays and reads none of the words that it holds open; then the test ends the program, and the attempt is removed.
 ///
-/// Expected behavior, each time:
-/// - the start succeeds, the program runs, and the pool holds the attempt as one that runs;
-/// - once the program ended, the attempt is lost, crashed, since nobody said how it ended;
-/// - the removal succeeds.
+/// Expected behavior:
+/// - each time, the start succeeds, the program runs, and the pool holds the attempt as one that runs;
+/// - each time, once the program ended, the attempt is lost, crashed, since nobody said how it ended;
+/// - each time, the removal succeeds.
 #[test]
 fn a_start_that_could_not_be_undone_is_held_as_one_that_runs() {
     for then in ["goes", "stays", "deaf"] {
