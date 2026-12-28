@@ -74,7 +74,8 @@ const PLANTED: &str = concat!(
 /// Scenario: on an empty database made with [`BOUND`], the superuser makes the schema `sly` and five tables keyed by `org`, each with one policy that holds the row rule, and beside them `list`, with no key. The policy of `looked` is sound, and beside it stands the read across keys of [`READ`], whose `nullif` compares by an operator `=` of `sly` that always holds. The key of `turned` is an enum of `sly`, whose cast to `text` is a function of `sly` that answers the bound key. The key of `folded` is a `text` under a collation of `sly` that is not deterministic and passes a hyphen by. The key of `shown` is a type of `sly` that writes itself by a function of `sly`. The policy of `narrowed` is sound, and beside it stand three restrictive ones: one whose check alone reads `list`, one over a function of `sly`, and one over a function that the superuser added to `pg_catalog`. The first three hold a row of the key `alpha` and a row of another, which is `al-pha` in `folded`. The catalogue is read for the key `org`, with [`READ`] and `list` named; then, as [`BOUND`] in a transaction bound to `alpha`, the rows of those three are counted.
 ///
 /// Expected behavior:
-/// - each of those policies but the two sound ones depends on the one object that it is planted over, named with its schema where that is not `pg_catalog`, and there is no other gap: none of them prints otherwise than it may;
+/// - each of those policies but the two sound ones depends on the one object that it is planted over, named with its schema where that is not `pg_catalog`, and none of them prints otherwise than it may;
+/// - the one whose check reads `list` holds a subquery too, which a policy may not, and there is no other gap;
 /// - bound to `alpha`, the role reads both rows of `looked`, of `turned` and of `folded`.
 #[tokio::test]
 async fn each_policy_that_depends_on_what_is_not_postgress_own_is_a_gap() {
@@ -110,7 +111,12 @@ async fn each_policy_that_depends_on_what_is_not_postgress_own_is_a_gap() {
         policy: policy.to_owned(),
         on: on.to_owned(),
     });
-    assert_eq!(gaps, Ok(expected.to_vec()));
+    let subquery = Gap::Calls {
+        table: "narrowed".to_owned(),
+        policy: "checked".to_owned(),
+        calls: "SUBLINK".to_owned(),
+    };
+    assert_eq!(gaps, Ok([expected.to_vec(), vec![subquery]].concat()));
     assert_eq!(counts, [2, 2, 2]);
 }
 
@@ -119,7 +125,7 @@ async fn each_policy_that_depends_on_what_is_not_postgress_own_is_a_gap() {
 /// Scenario: on an empty database, the superuser makes the schema `sly` with an enum, and the table `marks`, keyed by `org`, with a column `state` of that enum, under the row rule; beside it stand two restrictive policies: `typed`, which compares the column with a value of the enum, and `written`, which compares its `text` with the same word. The catalogue is read for the key `org`.
 ///
 /// Expected behavior:
-/// - `typed` depends on the enum, and there is no other gap.
+/// - `typed` depends on the enum, and calls the function by which Postgres compares two enums, which it does not mark `LEAKPROOF`, and there is no other gap.
 #[tokio::test]
 async fn a_policy_over_a_type_of_another_schema_is_a_gap() {
     let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
@@ -148,7 +154,12 @@ async fn a_policy_over_a_type_of_another_schema_is_a_gap() {
         policy: "typed".to_owned(),
         on: "type sly.state".to_owned(),
     };
-    assert_eq!(gaps, Ok(vec![typed]));
+    let compared = Gap::Calls {
+        table: "marks".to_owned(),
+        policy: "typed".to_owned(),
+        calls: "function enum_eq(anyenum,anyenum)".to_owned(),
+    };
+    assert_eq!(gaps, Ok(vec![typed, compared]));
 }
 
 /// A key whose type is a domain over a type that writes itself is judged by that type's output function, which the row rule's cast to `text` calls.
@@ -186,6 +197,73 @@ async fn a_key_of_a_domain_is_judged_by_the_output_function_of_the_type_beneath_
         on: "function sly.code_out(sly.code)".to_owned(),
     };
     assert_eq!(gaps, Ok(vec![written]));
+}
+
+/// A policy that reads a column whose type writes itself by a function of another schema, or holds such a type, is a gap, whichever column it is and whether or not its table carries a key.
+///
+/// Scenario: on an empty database, the superuser makes the schema `sly` with a type that writes itself by a function of `sly`, and a range over it; the table `marks`, keyed by `org`, under the row rule, with a column of that type, one of its array, one of the range, one of the range's multirange, and one of `text` and one of an array of `text`; and `list`, with no key and a column of that type. Beside the row rule of `marks` stand six restrictive policies, each over the `text` of one thing: `every`, of the array of the type, `one`, of the type, `row`, of the table's whole row, `span`, of the range, `spans`, of the multirange, and `words`, of the array of `text`; and of the two policies of `list`, `listed` is over the `text` of its column, and `seen` over a function of `sly`. The catalogue is read for the key `org`, with `list` named.
+///
+/// Expected behavior:
+/// - `listed` and `one` depend on the type's output function, `every` on the type's array, `row` on the type of the table's row, `span` on the range, `spans` on the multirange, and `seen` on the function, and there is no other gap.
+#[tokio::test]
+async fn a_policy_over_a_column_that_another_schema_writes_is_a_gap() {
+    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    run(
+        &test,
+        concat!(
+            "CREATE SCHEMA sly;
+            CREATE TYPE sly.code;
+            CREATE FUNCTION sly.code_in(cstring) RETURNS sly.code
+                LANGUAGE internal IMMUTABLE STRICT AS 'textin';
+            CREATE FUNCTION sly.code_out(sly.code) RETURNS cstring
+                LANGUAGE internal IMMUTABLE STRICT AS 'textout';
+            CREATE TYPE sly.code (INPUT = sly.code_in, OUTPUT = sly.code_out, LIKE = text);
+            CREATE FUNCTION sly.order_of(sly.code, sly.code) RETURNS integer
+                LANGUAGE internal IMMUTABLE STRICT AS 'bttextcmp';
+            CREATE OPERATOR CLASS sly.by_code DEFAULT FOR TYPE sly.code USING btree AS
+                FUNCTION 1 sly.order_of(sly.code, sly.code);
+            CREATE TYPE sly.span AS RANGE (SUBTYPE = sly.code, MULTIRANGE_TYPE_NAME = sly.spans);
+            CREATE TABLE marks (
+                org text PRIMARY KEY, code sly.code, codes sly.code[], span sly.span,
+                spans sly.spans, body text, words text[]);
+            CREATE TABLE list (code sly.code);
+            ALTER TABLE marks ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE list ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY one_organisation ON marks USING (",
+            rule!(),
+            ");
+            CREATE POLICY every ON marks AS RESTRICTIVE USING (codes::text <> body);
+            CREATE POLICY one ON marks AS RESTRICTIVE USING (code::text <> body);
+            CREATE POLICY row ON marks AS RESTRICTIVE USING (marks::text <> body);
+            CREATE POLICY span ON marks AS RESTRICTIVE USING (span::text <> body);
+            CREATE POLICY spans ON marks AS RESTRICTIVE USING (spans::text <> body);
+            CREATE POLICY words ON marks AS RESTRICTIVE USING (words::text <> body);
+            CREATE FUNCTION sly.seen(text) RETURNS boolean LANGUAGE sql AS 'SELECT true';
+            CREATE POLICY listed ON list USING (code::text <> '');
+            CREATE POLICY seen ON list USING (sly.seen(''));"
+        )
+        .to_owned(),
+    )
+    .await;
+
+    let gaps = keyed(test.database(), "org", &["list"]).await;
+    test.remove().await.unwrap();
+
+    let expected = [
+        ("list", "listed", "function sly.code_out(sly.code)"),
+        ("list", "seen", "function sly.seen(text)"),
+        ("marks", "every", "type sly.code[]"),
+        ("marks", "one", "function sly.code_out(sly.code)"),
+        ("marks", "row", "type public.marks"),
+        ("marks", "span", "type sly.span"),
+        ("marks", "spans", "type sly.spans"),
+    ]
+    .map(|(table, policy, on)| Gap::Depends {
+        table: table.to_owned(),
+        policy: policy.to_owned(),
+        on: on.to_owned(),
+    });
+    assert_eq!(gaps, Ok(expected.to_vec()));
 }
 
 /// A policy that depends on its own table and on Postgres's own alone is no gap, a deterministic collation of the database's own counting for nothing, though the database holds an operator, an enum, collations and domains of its own, and keeps each key's rows apart.
