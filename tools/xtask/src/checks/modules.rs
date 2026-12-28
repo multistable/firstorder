@@ -33,6 +33,9 @@ const SETTINGS: &str = "tools/xtask/tflint.hcl";
 /// What to do about a fault that Terraform names, which it says no fix for.
 const MEND: &str = "Mend the module as Terraform says";
 
+/// What to do about a fault that Terraform names as it initialises a module: one of the module's, or a Terraform provider that the checks cannot install.
+const UNREADY: &str = "Mend the module as Terraform says, and where it cannot install a Terraform provider, as `cargo xtask explain TF-001` says";
+
 /// What to do about a fault that a rule of tflint names.
 const LINTED: &str = "Change the module as `cargo xtask explain {code}` says";
 
@@ -281,35 +284,29 @@ fn planned(
             "-json",
             &providers,
         ];
-        let told = judged(sealed, module, &init, "terraform/init")?;
+        let told = judged(sealed, module, &init, ("terraform/init", UNREADY))?;
         if !told.is_empty() {
             found.extend(told);
             continue;
         }
         let words = [command, "-json", "-no-color"];
-        found.extend(judged(
-            sealed,
-            module,
-            &words,
-            &format!("terraform/{command}"),
-        )?);
+        let rule = format!("terraform/{command}");
+        found.extend(judged(sealed, module, &words, (&rule, MEND))?);
     }
     Ok(found)
 }
 
-/// Runs Terraform with `words` in `module`'s folder, and returns a finding under `rule` for each error and warning that it names, at its file from the root.
+/// Runs Terraform with `words` in `module`'s folder, and returns a finding under `rule`, with `fix`, for each error and warning that it names, at its file from the root.
 fn judged(
     sealed: &Sealed,
     module: &Module,
     words: &[&str],
-    rule: &str,
+    (rule, fix): (&str, &str),
 ) -> Result<Vec<Finding>, Failure> {
     let ended = sealed.terraform(Over::Whole, module, words)?;
     let read = |printed: &crate::tool::Printed| terraform::read(&printed.stdout, rule);
     let told = reports::of(read, ("terraform", words), &ended)?;
-    let found = told
-        .into_iter()
-        .map(|told| said(told, &module.folder, MEND));
+    let found = told.into_iter().map(|told| said(told, &module.folder, fix));
     Ok(found.collect())
 }
 
