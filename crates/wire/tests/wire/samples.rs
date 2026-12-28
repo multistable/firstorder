@@ -10,8 +10,8 @@ use firstorder_wire::board::{
     CardView, Command, Committed, Drifted, PolicyNumber, Receipt, Replayed,
 };
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
-    WorkOrder,
+    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, GoneArrival, RegisterCall, RetireCall,
+    ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
 };
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::Entry;
@@ -214,6 +214,16 @@ fn pool_calls() -> Vec<Value> {
     .concat()
 }
 
+/// Returns each sample of the bodies of an attempt's arrivals.
+fn arrivals() -> Vec<Value> {
+    [
+        json_of(ClaimedArrival::samples()),
+        json_of(GoneArrival::samples()),
+        json_of(ReturnArrival::samples()),
+    ]
+    .concat()
+}
+
 /// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
 fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let bad_policy = Problems::samples()
@@ -280,6 +290,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),
+        ("contracts/attempt-arrivals.json", arrivals()),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),
