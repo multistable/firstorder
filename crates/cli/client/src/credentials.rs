@@ -10,6 +10,7 @@ use wire::access::OrganisationId;
 use wire::{Code, Credentials, organisation_of};
 
 use crate::call::Stop;
+use crate::shell::quoted;
 
 /// The variable of the program's environment that holds the server's address, as `http://<host>:<port>`.
 pub const URL_VARIABLE: &str = "FIRSTORDER_URL";
@@ -212,7 +213,8 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 "The credentials file at `{path}` may be read or written by others than its owner, so it is not read."
             ),
             &format!(
-                "Let its owner alone read and write it, as `chmod 600 {path}`, and write a new token where others may have read it."
+                "Let its owner alone read and write it, as `chmod 600 {}`, and write a new token where others may have read it.",
+                quoted(&path)
             ),
         )),
         Filed::Unread { path, why } => Err(Stop::new(

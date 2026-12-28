@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `up` refuses, and what it does not: an organisation that is there and is not this person's, a folder in no repository, and a user whose name no address can hold.
+//! What `up` refuses, and what it does not: an organisation that is there and is not this person's, a folder in no repository, a user whose name no address can hold, and a credentials file that it cannot use or write.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 
 use pg::TestDatabase;
 use serde_json::{Value, json};
 
+use super::credentials::{ONE_TOKEN, written};
 use super::{Folder, SCHEMA, brought_up, empty, kept};
+use crate::calls::made_up;
 use crate::organisations::log;
 use crate::policy::folder;
 use crate::running::{Running, ended};
@@ -14,6 +17,13 @@ use crate::schema::admitted;
 use crate::serve::organisation::{served_from, unowned};
 use crate::serve::{LOCAL, VARIABLE};
 use crate::unreached::NOWHERE;
+
+/// The statement that fails unless the database keeps no token.
+const NO_TOKEN: &str = "DO $$ BEGIN
+    IF EXISTS (SELECT FROM tokens) THEN
+        RAISE EXCEPTION 'the database keeps a token';
+    END IF;
+END $$";
 
 /// Runs `up` in `folder` by `user` on `test`, which refuses it, and returns its status and its one line, which its contract admits.
 fn refused(test: &TestDatabase, folder: &Folder, user: &str) -> (Option<i32>, Value) {
@@ -30,11 +40,12 @@ fn refused(test: &TestDatabase, folder: &Folder, user: &str) -> (Option<i32>, Va
     (output.status.code(), answer)
 }
 
-/// An organisation that is there already, whose admin is not the person who runs `up`, is refused before anything is served: one that another person made, and one that `serve` made, which gives nobody a grant, though it names this person first.
+/// An organisation that is there already, whose admin is not the person who runs `up`, is refused before anything is served, and that person is given no token: one that another person made, and one that `serve` made, which gives nobody a grant, though it names this person first.
 ///
-/// Scenario: `ada` runs `up` on an empty database, and then `grace` does; and on another database, `serve` takes a policy whose owner is `ada@localhost`, and then `ada` runs `up`.
+/// Scenario: `ada` runs `up` on an empty database, and then `grace` does, with the same credentials file; and on another database, `serve` takes a policy whose owner is `ada@localhost`, and then `ada` runs `up`.
 ///
 /// Expected behavior:
+/// - the credentials file is as ada's first run left it, after `grace`'s run and after ada's second; the first database keeps one token, and the second none;
 /// - each is refused `already_exists`, exit 4, with one line, whose details give the database, the organisation and the person;
 /// - its message says that the person is not the organisation's admin, and its fix to name a new database, or, where another user's `up` made the organisation, to run it as that user.
 #[tokio::test]
@@ -46,14 +57,22 @@ async fn an_organisation_of_another_person_is_refused() {
     let people = people.replace("grace@example.com", "ada@localhost");
     fs::write(owned.join("people.toml"), people).unwrap();
 
+    let file = || fs::read_to_string(repository.credentials()).unwrap();
     brought_up(&theirs, &repository, "ada");
+    let before = file();
     let by_another = refused(&theirs, &repository, "grace");
+    let after_another = file();
     served_from(&served, &owned);
     let by_serve = refused(&served, &repository, "ada");
+    let after_serve = file();
+    let tokens = [theirs.kept(ONE_TOKEN).await, served.kept(NO_TOKEN).await];
     let names = [theirs.name().to_owned(), served.name().to_owned()];
     theirs.remove().await.unwrap();
     served.remove().await.unwrap();
 
+    assert!(after_another == before, "grace's run wrote the file");
+    assert!(after_serve == before, "ada's second run wrote the file");
+    assert_eq!(tokens, [Ok(()), Ok(())]);
     let runs = [(by_another, "grace@localhost"), (by_serve, "ada@localhost")];
     for (((exit, answer), person), name) in runs.into_iter().zip(names) {
         let error = &answer["error"];
@@ -271,4 +290,103 @@ fn a_user_whose_name_no_address_can_hold_is_refused() {
             assert_eq!(answer["fix"], "Set `USER` to a name of letters and digits.");
         }
     }
+}
+
+/// A credentials file that `up` cannot use is refused before the database is opened, by what is wrong with it, and nothing that it holds is said.
+///
+/// Scenario: `up` is run on a database that no server answers, in a home whose path holds a space: with no `HOME`; with a file that its group may read; with a file that holds a marked word and is no credentials file; with a folder in the file's place; and with a file in the place of the file's folder.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, with one next step: to set `HOME`; to let the owner alone read and write the file, by a command that quotes its path, or to move it away where others may have read it; for the next two, to move it away; and, for the last, whose path cannot be reached, to make its folder one that this user may read and write in;
+/// - the details of all but the first give the file's path;
+/// - no answer holds the token or the marked word.
+#[test]
+fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
+    let folder = Folder::repository("not usable");
+    let file = folder.credentials();
+    let shown = file.display().to_string();
+    let run = |home: bool| {
+        let mut command = folder.up("ada");
+        command.env(VARIABLE, NOWHERE);
+        if !home {
+            command.env_remove("HOME");
+        }
+        ended(&mut command)
+    };
+    let token = made_up(LOCAL);
+
+    let homeless = run(false);
+    let credentials = format!("url = \"http://127.0.0.1:1\"\ntoken = \"{token}\"\n");
+    written(&folder, &credentials, 0o640);
+    let open = run(true);
+    written(&folder, "url = \"Tapirwords\n", 0o600);
+    let other = run(true);
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
+    let unread = run(true);
+    let within = file.parent().unwrap();
+    fs::remove_dir_all(within).unwrap();
+    fs::write(within, "").unwrap();
+    let unreached = run(true);
+
+    let at = json!({ "path": shown });
+    let chmod = format!(
+        "Let its owner alone read and write it, as `chmod 600 '{shown}'`, or move it away where others may have read it, so that `up` keeps another token, and run `up` again."
+    );
+    for ((exit, answer), details, fix) in [
+        (homeless, Value::Null, "Set `HOME` to your own folder."),
+        (open, at.clone(), &chmod),
+        (other, at.clone(), "Move it away, and run `up` again."),
+        (unread, at.clone(), "Move it away, and run `up` again."),
+        (
+            unreached,
+            at,
+            "Make its folder one that this user may read and write in, and run `up` again.",
+        ),
+    ] {
+        assert!(admitted(SCHEMA, &answer), "{answer}");
+        assert_eq!((exit, &answer["error"]["code"]), (Some(2), &json!("usage")));
+        assert_eq!(answer["error"]["details"], details, "{answer}");
+        assert_eq!(answer["fix"], fix);
+        let said = answer.to_string();
+        assert!(!said.contains(&token) && !said.contains("Tapirwords"));
+    }
+}
+
+/// A credentials file that cannot be written is refused, stays as it was, and no token is kept.
+///
+/// Scenario: `ada`'s credentials file holds a made-up server's credentials, and a folder stands where the next file is written before it takes the file's name; she runs `up` on an empty database.
+///
+/// Expected behavior:
+/// - it is refused `usage`, exit 2, with the file's path, and a fix that says to make its folder one that she may write in;
+/// - the file is as it was, and the answer holds nothing of its token;
+/// - the database keeps no token.
+#[tokio::test]
+async fn a_file_that_cannot_be_written_is_refused_and_no_token_is_kept() {
+    let test = empty().await;
+    let folder = Folder::repository("unwritten");
+    let token = made_up("acme");
+    let before = format!("url = \"http://127.0.0.1:1\"\ntoken = \"{token}\"\n");
+    written(&folder, &before, 0o600);
+    let file = folder.credentials();
+    fs::create_dir(file.with_extension("toml.part")).unwrap();
+
+    let (exit, answer) = refused(&test, &folder, "ada");
+    let left = fs::read_to_string(&file).unwrap();
+    let none = test.kept(NO_TOKEN).await;
+    test.remove().await.unwrap();
+
+    assert_eq!((exit, &answer["error"]["code"]), (Some(2), &json!("usage")));
+    assert_eq!(
+        answer["error"]["details"],
+        json!({ "path": file.display().to_string() })
+    );
+    assert_eq!(
+        answer["fix"],
+        "Make its folder one that this user may read and write in, and run `up` again."
+    );
+    assert!(!answer.to_string().contains("fo_laptop_"));
+    assert!(left == before, "the file is as it was");
+    assert_eq!(none, Ok(()));
 }
