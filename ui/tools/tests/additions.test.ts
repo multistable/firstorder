@@ -3,19 +3,19 @@
 // phone value under the phone's scope (DS-SHAPE-004), an addition that reads design tokens alone
 // (DS-SHAPE-001), and a part of the additions that a board draws with no post-it naming it
 // (DS-BOARD-004).
-import { readFileSync } from "node:fs";
-
+import { parse } from "postcss";
 import { expect, test } from "vitest";
 
 import { rawValues } from "../src/additions.ts";
-import { ADDITION } from "../src/boards.ts";
+import { ADDITION, namesOf } from "../src/boards.ts";
+import { ADDITIONS_FILE, KIT_FILE } from "../src/files.ts";
 import { PHONE, tokensCss } from "../src/sheet.ts";
 import { board, faultsOf } from "./helpers/board.ts";
+import { committed, committedTable } from "./helpers/repository.ts";
 import { family, small, tableOf } from "./helpers/small.ts";
 
-const DESIGN = new URL("../../design-system/", import.meta.url);
-const ADDITIONS = readFileSync(new URL("components/additions.css", DESIGN), "utf8");
-const COMMITTED = tableOf(readFileSync(new URL("foundations/tokens.json", DESIGN), "utf8"));
+const ADDITIONS = committed(ADDITIONS_FILE);
+const COMMITTED = committedTable();
 
 /** Returns the block of a sheet under the phone's scope, or nothing. */
 function phoneBlock(sheet: string): string | undefined {
@@ -33,17 +33,29 @@ function phoneLines(table: typeof COMMITTED): string[] {
 }
 
 /**
- * Returns whether every class `k-` that a selector names is the kit's, and it names one at least. A
- * part of the kit inside the frame's bar (`header.line`), which the kit does not draw, is the bar's,
- * as `header.line .k-input` is.
+ * Returns each selector of a sheet whose every class `k-` is the kit's, and that names one at least.
+ * Two are passed over, since each says how an element is drawn where it stands: a rule that opens
+ * with an element's name, as `a.k-tab` does, and a part of the kit inside the frame's bar
+ * (`header.line`), which the kit does not draw.
  */
-function kitsAlone(selector: string, kitParts: ReadonlySet<string | undefined>): boolean {
-  const parts = [...selector.matchAll(/\.(k-[a-z0-9-]+)/gu)].map(([, name]) => name ?? "");
-  return (
-    parts.length > 0 &&
-    parts.every((name) => kitParts.has(name)) &&
-    !selector.includes("header.line")
-  );
+function kitsAlone(sheet: string, kitParts: ReadonlySet<string>): string[] {
+  const found: string[] = [];
+  parse(sheet).walkRules(({ selector: whole, selectors }) => {
+    const judged = /^[.[]/u.test(whole) ? selectors : [];
+    found.push(
+      ...judged.filter((selector) => {
+        const parts = [...namesOf(`${selector} {}`).classes].filter((name) =>
+          name.startsWith("k-"),
+        );
+        return (
+          parts.length > 0 &&
+          parts.every((name) => kitParts.has(name)) &&
+          !selector.includes("header.line")
+        );
+      }),
+    );
+  });
+  return found;
 }
 
 /**
@@ -69,14 +81,14 @@ test("a size's phone value is written under the phone's scope", () => {
     },
   });
   const held = phoneLines(COMMITTED);
-  const committed = phoneBlock(tokensCss(COMMITTED));
+  const block = phoneBlock(tokensCss(COMMITTED));
 
   expect(phoneBlock(tokensCss(tableOf(sized)))).toBe(`${PHONE} {\n  --target-min: 44px;\n}`);
   expect(phoneBlock(tokensCss(tableOf(small({ spacing: family(["space-4", "4px"]) }))))).toBe(
     undefined,
   );
-  expect(committed).toBeDefined();
-  expect(held.filter((line) => !String(committed).includes(line))).toEqual([]);
+  expect(block).toBeDefined();
+  expect(held.filter((line) => !String(block).includes(line))).toEqual([]);
   expect(held).toEqual(
     expect.arrayContaining(["--target-min: 44px;", "--field-text: 16px;", "--field-height: 48px;"]),
   );
@@ -120,26 +132,29 @@ test("an addition reads design tokens alone", () => {
  *
  * Scenario: a board draws the addition `k-tile`, the kit's `k-chip`, and the kit's `k-input` and
  * `k-off-why`, which `additions.css` names only inside its own `k-force`, with no post-it; then the
- * same board with a post-it that names `k-tile`.
+ * same board with a post-it that names `k-tile`. A planted sheet has a rule on `k-tile` with a comma
+ * inside its brackets, and a rule of two selectors: the kit's `k-input` inside `k-force`, and the
+ * kit's `k-chip` alone, with a comma inside its brackets too.
  *
  * Expected behavior:
  * - the first is refused once, at the line that names `k-tile`, as an addition no post-it names;
  *   a part of the kit that the additions name is no addition, and `additions.css` names no kit
  *   part but inside a part of its own;
- * - the second has no fault.
+ * - the second has no fault;
+ * - of the planted sheet, the chip's selector is found, whole, and no other.
  */
 test("a part of the additions that no post-it names is refused", () => {
   const drawn =
     '<div class="k-tile"><span class="k-chip">working</span><input class="k-input"><span class="k-off-why">why</span></div>';
   const named = `<div class="postit"><b>${ADDITION}</b>k-tile: a piece's tile</div>`;
-  const kit = readFileSync(new URL("components/kit.css", DESIGN), "utf8");
-  const kitParts = new Set([...kit.matchAll(/\.(k-[a-z0-9-]+)/gu)].map(([, name]) => name));
-  const alone = ADDITIONS.split("\n")
-    .filter((line) => /^[.[]/u.test(line))
-    .flatMap((line) => line.slice(0, line.indexOf("{")).split(","))
-    .filter((selector) => kitsAlone(selector, kitParts));
+  const kitParts = namesOf(committed(KIT_FILE)).classes;
+  const planted = [
+    ".k-tile:is(.k-tile--quiet, .k-tile--out) { gap: 0; }",
+    ".k-force .k-input, .k-chip:is(.k-input, .k-off-why) { gap: 0; }",
+  ].join("\n");
 
-  expect(alone).toEqual([]);
+  expect(kitsAlone(ADDITIONS, kitParts)).toEqual([]);
+  expect(kitsAlone(planted, kitParts)).toEqual([".k-chip:is(.k-input, .k-off-why)"]);
   expect(faultsOf(board("", drawn))).toEqual([
     ["board-addition", 10, "the part `k-tile` is an addition, and no post-it names it"],
   ]);

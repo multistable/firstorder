@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An empty list of ranges outside, which a policy reads as everywhere.
+# Helm says: at '/sessions/outside': minItems: got 0, want 1
+sessions:
+  outside: []

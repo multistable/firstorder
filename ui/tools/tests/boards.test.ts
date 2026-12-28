@@ -4,14 +4,12 @@
 // and parts planted in a small board is refused at its line, by its design rule, CSS that a parser
 // cannot read is refused at its line, and the program says each fault and how it exits. The values
 // that a board's CSS gives are `values.test.ts`'s.
-import { readFileSync } from "node:fs";
-
 import { expect, test } from "vitest";
 
 import { ADDITION, boardFaults, MENDS } from "../src/boards.ts";
-import { boards, GENERATED } from "../src/files.ts";
+import { boards, CANVAS, GENERATED, TABLE_FILE } from "../src/files.ts";
 import { board, faultsOf, SMALL, SYSTEM, where } from "./helpers/board.ts";
-import { holding, ROOT, run, TABLE, taking } from "./helpers/repository.ts";
+import { committed, holding, ROOT, run, taking } from "./helpers/repository.ts";
 
 /**
  * Every board of every canvas is drawn on the system.
@@ -31,7 +29,7 @@ test("every committed board is drawn on the system", () => {
   );
 
   // 18, 20 and 21 draw the frame, a short form and what is in force; 19 draws what is set aside
-  expect(found.filter(({ path }) => path.includes("/canvases/additions/"))).toHaveLength(24);
+  expect(found.filter(({ path }) => path.startsWith(`${CANVAS}/`))).toHaveLength(24);
   expect(faults).toEqual([]);
 });
 
@@ -288,8 +286,8 @@ function preview(width: number, height: number): string {
 /** Runs the check `boards` in a small repository of one board: how it exits, and its lines. */
 function lint(text: string): [number | null, string[]] {
   const root = holding({
-    [TABLE]: readFileSync(new URL(TABLE, ROOT), "utf8"),
-    [GENERATED.sheet]: readFileSync(new URL(GENERATED.sheet, ROOT), "utf8"),
+    [TABLE_FILE]: committed(TABLE_FILE),
+    [GENERATED.sheet]: committed(GENERATED.sheet),
     [SMALL]: text,
   });
   taking(root, "boards.ts");

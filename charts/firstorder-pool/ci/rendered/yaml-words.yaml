@@ -1,4 +1,24 @@
 ---
+# Source: firstorder-pool/templates/namespace.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The sessions' namespace: where the pool's runner is to make a Job for each attempt, and where
+# nothing else of the chart runs. The cluster refuses a pod in it that is not under the `restricted`
+# profile of its pod standards, as the version named here has it, so that an upgrade of the cluster
+# changes nothing of what is refused.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: "null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: sessions
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.33
+
+---
 # Source: firstorder-pool/templates/networkpolicy-runner.yaml
 # SPDX-License-Identifier: Apache-2.0
 # What the pool's runner reaches, and that nothing reaches it. The policy names both ways, so that
@@ -55,11 +75,145 @@ spec:
           protocol: TCP
 
 ---
+# Source: firstorder-pool/templates/networkpolicy-sessions.yaml
+# SPDX-License-Identifier: Apache-2.0
+# What a session's pod reaches, and that nothing reaches it. The policy selects every pod of the
+# sessions' namespace, by no label, so that a pod is under it whatever its labels say. It names both
+# ways, so that a pod reaches nothing that the policy does not name.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firstorder-pool-sessions
+  namespace: "null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: sessions
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+  annotations:
+    # Helm leaves this policy where it is, so that no pod here loses it before the namespace's own
+    # removal takes it. So its name must not change: helm would leave the old one in force beside a
+    # new one, and network policies add up.
+    helm.sh/resource-policy: keep
+spec:
+  podSelector: {}
+  # No rule of `ingress`: nothing reaches a session's pod, not even another session's.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # The cluster's resolver of names.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              "kubernetes.io/metadata.name": "kube-system"
+              "no": "null"
+          podSelector:
+            matchLabels:
+              "k8s-app": "kube-dns"
+              "true": "yes"
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # What a session calls outside, over HTTPS. The schema refuses a range that holds the node's
+    # metadata address, 169.254.169.254.
+    - to:
+        - ipBlock:
+            cidr: "0.0.0.0/0"
+            except:
+              - "10.0.0.0/8"
+              - "100.64.0.0/10"
+              - "169.254.0.0/16"
+              - "172.16.0.0/12"
+              - "192.168.0.0/16"
+      ports:
+        - port: 443
+          protocol: TCP
+    # The one address at which EKS Pod Identity hands a pod the cloud role of its own service
+    # account. It is no value, since it has one answer. It is not the node's metadata address, which
+    # hands out the node's role, and which no rule here names.
+    - to:
+        - ipBlock:
+            cidr: 169.254.170.23/32
+      ports:
+        - port: 80
+          protocol: TCP
+
+---
+# Source: firstorder-pool/templates/resourcequota.yaml
+# SPDX-License-Identifier: Apache-2.0
+# What the sessions' namespace holds at once, at the most. The processor and the memory are each
+# held twice, as what the pods ask for and as their limits, so that the cluster refuses a pod that
+# gives no limit of either.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: firstorder-pool-sessions
+  namespace: "null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: sessions
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+spec:
+  hard:
+    # Every Job that is there, one that ended among them, until it is removed.
+    count/jobs.batch: "20"
+    # Every pod that has not ended.
+    pods: "2"
+    requests.cpu: "2"
+    limits.cpu: "2"
+    requests.memory: "8Gi"
+    limits.memory: "8Gi"
+
+---
+# Source: firstorder-pool/templates/serviceaccount-sessions.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The service account of one kind of session, so that a cloud role can be given to that kind alone.
+# It holds no right in the cluster, and mounts no token of the cluster's API into a pod that does
+# not ask for one.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: firstorder-pool-build
+  namespace: "null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: build
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+automountServiceAccountToken: false
+
+---
+# Source: firstorder-pool/templates/serviceaccount-sessions.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The service account of one kind of session, so that a cloud role can be given to that kind alone.
+# It holds no right in the cluster, and mounts no token of the cluster's API into a pod that does
+# not ask for one.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: firstorder-pool-investigate
+  namespace: "null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: investigate
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+automountServiceAccountToken: false
+
+---
 # Source: firstorder-pool/templates/serviceaccount.yaml
 # SPDX-License-Identifier: Apache-2.0
 # The service account of the pool's runner, by which the cluster and the control plane know it. It
 # mounts no token of the cluster's API into a pod that does not ask for one: the pod of the pool's
-# runner asks. The chart gives it no right in the cluster: `README.md` says what follows.
+# runner asks. `role-runner.yaml` holds its rights, all of them in the sessions' namespace.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -71,6 +225,72 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: firstorder-pool-0.0.0
 automountServiceAccountToken: false
+
+---
+# Source: firstorder-pool/templates/role-runner.yaml
+# SPDX-License-Identifier: Apache-2.0
+# What the pool's runner may do by the cluster's API: these verbs, in the sessions' namespace, and
+# nothing in any other, its own among them. `README.md` says why each verb is given, and what a
+# runner that was taken over could do with it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: firstorder-pool-runner
+  namespace: "null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: runner
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+rules:
+  # Start an attempt, say which the pool holds, see one gone, and remove one.
+  - apiGroups:
+      - batch
+    resources:
+      - jobs
+    verbs:
+      - create
+      - get
+      - list
+      - delete
+  # Say how an attempt's pod ended.
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - list
+  # Hand an attempt its work order and its token. A Secret is neither read back nor removed: one
+  # that names its Job as its owner goes with it.
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - create
+
+---
+# Source: firstorder-pool/templates/role-runner.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: firstorder-pool-runner
+  namespace: "null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: runner
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: firstorder-pool-runner
+subjects:
+  - kind: ServiceAccount
+    name: firstorder-pool-runner
+    namespace: "namespace-of-the-release"
 
 ---
 # Source: firstorder-pool/templates/deployment-runner.yaml
@@ -111,7 +331,7 @@ spec:
     spec:
       serviceAccountName: firstorder-pool-runner
       # The token of the cluster's API, by which the pool's runner is to make a Job for each
-      # attempt. The chart gives the service account no right yet, so the token makes none.
+      # attempt, in the sessions' namespace: `role-runner.yaml` holds its rights.
       automountServiceAccountToken: true
       enableServiceLinks: false
       securityContext:
@@ -130,6 +350,8 @@ spec:
             - "no"
             - --pool
             - "on"
+            - --namespace
+            - "null"
             - --pool-token
             - /etc/firstorder/identity/pool-token
             - --order-key
