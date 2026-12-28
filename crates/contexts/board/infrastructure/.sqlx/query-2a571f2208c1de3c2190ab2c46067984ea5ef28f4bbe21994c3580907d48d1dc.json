@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO objects (org, collection, id, generation, manager) VALUES ($1, $2, $3, $4, $5)\n        ON CONFLICT (org, collection, id)\n        DO UPDATE SET generation = EXCLUDED.generation, manager = EXCLUDED.manager",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a571f2208c1de3c2190ab2c46067984ea5ef28f4bbe21994c3580907d48d1dc"
+}
