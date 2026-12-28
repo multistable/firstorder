@@ -41,7 +41,13 @@ impl Job {
 }
 
 /// The names of the files whose change makes the advisories due, wherever they stand.
-const DEPENDENCIES: [&str; 4] = ["Cargo.toml", "Cargo.lock", "deny.toml", "pnpm-lock.yaml"];
+const DEPENDENCIES: [&str; 5] = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "deny.toml",
+    "pnpm-lock.yaml",
+    "uv.lock",
+];
 
 /// What `verify` runs.
 #[derive(PartialEq, Eq)]

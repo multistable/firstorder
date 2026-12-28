@@ -334,8 +334,8 @@ jobs:
           target/release/firstorder describe
 
   # The advisories need the network and change with no commit here: on `main`,
-  # each night, and when a change touches a `Cargo.toml`, `Cargo.lock`, the policy or
-  # one of pnpm's locks.
+  # each night, and when a change touches a `Cargo.toml`, `Cargo.lock`, the policy, or
+  # a lock of pnpm's or of uv's.
   advisories:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' advisories ') }}
@@ -366,6 +366,23 @@ jobs:
           for lock in $locks; do
             echo "$lock"
             pnpm --dir "$(dirname "$lock")" audit --audit-level info || status=1
+          done
+          exit "$status"
+      # uv asks OSV, at api.osv.dev, about every package that a lock names, whatever its
+      # group, its system or its Python, and reads the lock as it stands: that it is up
+      # to date is the check `python/install`'s to say. It fails for an advisory of any
+      # severity, and where OSV gives no answer. A package that the index calls
+      # deprecated, archived or quarantined is printed and does not fail the step: uv
+      # has no flag for it.
+      - name: Advisories about the packages of uv's locks
+        if: ${{ !cancelled() }}
+        run: |
+          locks=$(git ls-files ':(glob)**/uv.lock')
+          [ -n "$locks" ] || { echo "::error title=advisories::git lists no uv.lock, so no advisory was read"; exit 1; }
+          status=0
+          for lock in $locks; do
+            echo "$lock"
+            target/tools/bin/uv audit --directory "$(dirname "$lock")" --frozen || status=1
           done
           exit "$status"
 
