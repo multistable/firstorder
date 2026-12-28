@@ -3,7 +3,7 @@
 //!
 //! **Whether something of the attempt runs is told by the lock on its output,** and never by a process's number, which the machine gives to another once its process ended. The launcher locks the output before the folder can be seen, hands it to the attempt's supervisor, and closes its own: so the lock lasts for as long as any process holds that output, whatever became of the runner, and the machine itself frees it once none does. A supervisor that still reads the words says the same, where something put another file in the output's place.
 //!
-//! **What is read here stands where the attempt's program can reach,** though the program's own folder is another. So it is opened without waiting and without following a link, and only a plain file is believed: anything else costs that attempt what it would have said, and no other attempt anything. A program that reaches out of its folder on purpose can still hide that it runs, or leave a false word of how it ended, which only a sandbox stops.
+//! **What is read here stands where the attempt's program can reach,** though the program's own folder is another. So it is opened without waiting and without following a link, and only a plain file is believed: what a program leaves in the place of its ending costs that attempt what it would have said of how it ended, and no other attempt anything. But a launcher for a machine is no boundary against a program that runs as the runner's own user, which only a sandbox is. One that reaches out of the folder that it works in, on purpose, can hide that it runs; leave a false word of how it ended; keep itself from being removed, which holds the whole pool back until a person ends it; or put a file in the pool's place, which fails the list of what the pool holds until a person removes it.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -50,7 +50,7 @@ pub enum Process {
 impl Process {
     /// Returns how the attempt stands, by what became of its process.
     ///
-    /// Only a program that exited with 0 ended well. One that went with no word of how it ended is lost as one that crashed is: the machine cannot tell the two apart, and to say that it ended would hand its loss to nobody. A machine never says that an attempt was preempted, or could not reach the program.
+    /// Only a program that exited with 0 ended well. One that went with no word of how it ended is lost as one that crashed is: the machine cannot tell the two apart, and a runner returns no loss of one that is said to have ended. A machine never says that an attempt was preempted, or could not reach the program.
     pub(super) const fn standing(self) -> Standing {
         match self {
             Self::NeverBegan => Standing::Lost(ReturnedLoss::NeverStarted),
