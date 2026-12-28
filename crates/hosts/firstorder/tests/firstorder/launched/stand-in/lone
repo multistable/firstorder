@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# What a launcher for a machine starts for an attempt in the tests, `launched/`, that ask of
+# one process alone, and end it by its number. In the folder that its first argument names it
+# leaves `out`, the same file as its output, and writes to the queue `numbers` its own number
+# and its parent's, once it began. It ends by itself after a minute.
+ln -f ../out "$1/out"
+: >begun
+echo "$$ $PPID" >"$1/numbers"
+exec sleep 60

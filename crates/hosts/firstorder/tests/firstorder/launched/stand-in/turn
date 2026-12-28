@@ -1,0 +1,92 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# What the launcher for a machine starts for an attempt in its tests, `launched/mod.rs`: it
+# stands in for a turn. It is started in the folder `work` of the attempt's, and writes down
+# what it was given in a folder named as the attempt's is, under its first argument: the order
+# and the token, its environment, a line of `starts`, and `out`, the same file as its output,
+# whose lock the tests read there once the attempt's own folder is gone. Then it says that it
+# began: by the file `begun` in the folder that it works in, and by a line of the queue `begun`.
+#
+# Its second argument says how it ends:
+#   stays     where the tests end it, by its queue `end`, which says `well` or `crashed`, and
+#             not when it is asked to
+#   asked     as soon as it is asked to, once it wrote that down in `asked`
+#   leaves    as `asked`, and leaves a process that is told of no request, and whose output is
+#             its queue `child`
+#   starts    not when it is asked to, and starts one process after another meanwhile
+#   stops     not when it is asked to, and the machine stops its group meanwhile, as it does
+#             where one of the group reads a terminal that is not in front of it
+#   replaces  as `stays`, and puts another file in the place of its output
+#   unheard   with 0, at once, and takes the words of its attempt away
+#   links     with 0, at once, and leaves a link to `victim` where its supervisor writes next
+#   killed    by a signal, at once
+#   signal-N  by the signal of the number N, at once, whether it has a name or none
+#   a number  with that status, at once
+#
+# It ends its own group after a minute, so that a test that is ended at its limit leaves
+# nothing behind for longer.
+#
+# It is a file of the repository, and no test writes it: on Linux, a file that a thread
+# writes and then runs is refused as a program ("Text file busy") where another thread of
+# the process started a program as it was written, which holds it open until it runs.
+# Waits to be asked to end. A shell looks at a request between two commands, and one that comes
+# just before it blocks for long is seen by nobody: so it blocks for a second at most.
+until_asked() {
+    while :; do sleep 1; done
+}
+attempt=${PWD%/work}
+name=${attempt##*/}
+kept=$1/$name
+mkdir -p "$kept"
+cp order token "$kept"
+env >"$kept/environment"
+ln -f ../out "$kept/out"
+for queue in end child; do
+    [ -p "$kept/$queue" ] || mkfifo "$kept/$queue"
+done
+# Held open before the tests are told that it began: what is written to a queue that
+# nothing holds is lost. Opened to be written too, it opens at once, and has no end.
+exec 3<>"$kept/end"
+# What keeps the minute ignores each signal from its first moment, since it is started by a
+# shell that does: one that came before a trap of its own would end it, and nothing else would.
+trap '' TERM TTIN
+(sleep 60; kill -KILL 0) &
+trap - TERM TTIN
+case $2 in
+    stays | starts | stops | replaces) trap : TERM ;;
+    asked | leaves) trap 'echo yes >"$kept/asked"; exit 0' TERM ;;
+esac
+case $2 in
+    replaces) rm ../out && echo another >../out ;;
+    unheard) rm ../words ;;
+    links) echo mine >"$kept/victim" && ln -s "$kept/victim" ../ended.new ;;
+esac
+echo started >>"$kept/starts"
+: >begun
+echo "$name" 1<>"$1/begun"
+case $2 in
+    stays | replaces)
+        # A request that comes meanwhile ends the reading at most, which then begins again.
+        until read -r how <&3; do :; done
+        [ "$how" = well ]
+        exit
+        ;;
+    asked) until_asked ;;
+    leaves)
+        (trap '' TERM; echo here; exec sleep 60) >"$kept/child" 2>&1 &
+        until_asked
+        ;;
+    starts)
+        # As many as a removal's wait and its end meet, and no more, whatever goes wrong.
+        for _ in $(seq 300); do sleep 60 & done
+        wait
+        ;;
+    stops)
+        kill -TTIN 0
+        until read -r _ <&3; do :; done
+        ;;
+    unheard | links) ;;
+    killed) kill -KILL $$ ;;
+    signal-*) kill "-${2#signal-}" $$ ;;
+    *) exit "$2" ;;
+esac
