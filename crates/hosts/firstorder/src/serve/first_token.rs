@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-use access_application::{First, Token, TokenType};
+use access_application::{First, Token, TokenType, When, owners};
 use board_application::{Store, Unkept};
 use cli::{Refused, SERVE};
 use pg::Address;
@@ -46,7 +46,9 @@ where
         token: token.written().to_owned(),
     };
     written(file, &credentials)?;
-    match board_application::first_token(board, access, people, id, &token).await {
+    let owners = owners(people);
+    match board_application::first_token(board, access, &owners, When::NoneIsLive, id, &token).await
+    {
         Ok(First::Kept(_)) => Ok(()),
         Ok(First::Held) => removed(file),
         Ok(First::NoOwner) => {
@@ -72,7 +74,7 @@ where
     }
 }
 
-/// The refusal `away` where the database at `address` went as the first token's unit was being kept: whether the token was kept is not known, and `file`, which holds it, is left, since a token that is kept and that nobody holds would keep any other first token out until it ends.
+/// The refusal `away` where the database at `address` went as the first token's unit was being kept: whether the token was kept is not known, and `file`, which holds it, is left, since a token that is kept and that nobody holds would keep out any other that `serve` is asked for, until it ends.
 fn unknown(file: &Path, address: &Address) -> Box<Refused> {
     let shown = file.display();
     Refused::new(

@@ -72,14 +72,14 @@ fn read_and_create() -> Vec<Met> {
             "GET",
             card.clone(),
             String::new(),
-            "Call with a live token of ours: today the first token alone, which `serve --first-token` writes, with the server's address, for the first owner.",
+            "Call with a live token of ours: today the one that `up` writes to the credentials file of whoever runs it, or the one that `serve --first-token` writes for the first owner, each with the server's address.",
         ),
         (
             "token_ended",
             "GET",
             card.clone(),
             String::new(),
-            "Call with a token of ours that has not ended: today a new first token, which `serve --first-token` writes for the first owner once no owner holds a live one.",
+            "Call with a token of ours that has not ended: today the one that `up`, run again, writes in place of its own that ended, or a new one that `serve --first-token` writes for the first owner once no owner holds a live one.",
         ),
         (
             "no_organisation",

@@ -12,7 +12,7 @@ use crate::suite::Stores;
 use crate::suite::given::{
     board, card, case, created, instant, kept_policy, note, policy, sure, written,
 };
-use crate::{Failure, KeptReceipt, Store};
+use crate::{Busy, Failure, KeptReceipt, Store};
 
 pub use held::{
     a_kept_command_of_a_known_name_that_does_not_read_is_unknown,
@@ -127,7 +127,7 @@ pub async fn a_second_unit_of_a_key_waits_for_its_lock_and_reads_the_first_units
         .await;
 
     sure(finished, "finish");
-    assert_eq!(busy, Some(Failure::Busy));
+    assert_eq!(busy, Some(Failure::Busy(Busy::NotGiven)));
     assert_eq!(
         sure(read, "receipt")
             .1

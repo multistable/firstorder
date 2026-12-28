@@ -18,11 +18,14 @@ use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::{Empty, bound_to};
 use board_ports::{Line, Store as _};
 use flow_application::{
-    Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once, hold_lease,
+    Engine as _, Failure, Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once,
+    hold_lease,
 };
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore,
 };
+use flow_processes::{Beat, Worked};
+use landing_application::testing::Scripted;
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::access::OrganisationId;
@@ -80,6 +83,7 @@ impl Both {
     async fn keep(&self, files: &BTreeMap<String, String>) -> PolicyNumber {
         let board = BoardStore::new(self.bound());
         let unit = board.begin().await.unwrap();
+        let unit = board.lock_policy(unit).await.unwrap();
         let (unit, number) = board.keep_policy(unit, files).await.unwrap();
         board.finish(unit).await.unwrap();
         number
@@ -174,14 +178,19 @@ impl Both {
 
     /// Writes `lines`, each on a card that the board holds, in a unit at `seconds`.
     async fn written(&self, seconds: u32, lines: &[Line]) {
+        let unit = self.writing(seconds, lines).await;
+        self.board(seconds).finish(unit).await.unwrap();
+    }
+
+    /// Writes `lines` as [`Both::written`] does, and returns the unit, which holds the head of the organisation's log until it is finished.
+    async fn writing(&self, seconds: u32, lines: &[Line]) -> Transaction {
         let board = self.board(seconds);
         let mut cards: Vec<CardId> = lines.iter().filter_map(|line| line.card).collect();
         cards.sort_unstable();
         cards.dedup();
         let unit = self.locked(seconds, &cards).await;
         let (unit, _) = board.now(unit).await.unwrap();
-        let (unit, _) = board.append(unit, lines).await.unwrap();
-        board.finish(unit).await.unwrap();
+        board.append(unit, lines).await.unwrap().0
     }
 
     /// Begins a unit at `seconds` that locks `cards`, given in the order of their ids, and returns it: it holds their locks until it is finished.
@@ -198,6 +207,21 @@ impl Both {
     async fn due(&self, seconds: u32) -> Vec<CardId> {
         let limit = NonZeroU16::new(MANY).unwrap();
         self.flow().due(at(seconds), limit).await.unwrap()
+    }
+}
+
+/// Returns what the engine did in each organisation, in order, in the beat that answered `beaten`.
+fn each(beaten: Result<Beat, Failure>) -> Vec<(OrganisationId, Worked)> {
+    match beaten.unwrap() {
+        Beat::Held {
+            lease: _,
+            worked,
+            unrenewed: _,
+        } => worked
+            .into_iter()
+            .map(|(organisation, did)| (organisation, did.unwrap()))
+            .collect(),
+        Beat::StandsBy => panic!("the engine stood by"),
     }
 }
 
@@ -296,6 +320,29 @@ async fn an_engine_whose_lease_ran_out_and_was_claimed_has_none() {
     assert!(other.number > first.number, "{other:?} after {first:?}");
     assert_eq!(held, None);
     both.remove().await;
+}
+
+/// The renewal that a beat asks for renews the engine's lease while it stands, and claims none once it ran out, though no other engine has one.
+///
+/// Scenario: an engine claims a lease at 0 s; it renews it at 30 s, and again at 80 s, after its renewed end; an engine with no lease holds at 80 s.
+///
+/// Expected behavior:
+/// - at 30 s, the lease lasts until 75 s;
+/// - at 80 s, the renewal answers none, and the other engine claims a lease, so that the renewal claimed none.
+#[tokio::test]
+async fn a_renewal_alone_claims_no_lease_once_the_last_ran_out() {
+    let both = Both::create().await;
+    let forge = Scripted::default();
+    let number = both.hold(0, None).await.unwrap().number;
+
+    let renewed = both.engine(30, &forge).renew(number).await;
+    let late = both.engine(80, &forge).renew(number).await;
+    let claimed = both.hold(80, None).await;
+    both.remove().await;
+
+    assert_eq!(renewed, Ok(Some(lasting(number, 30))));
+    assert_eq!(late, Ok(None));
+    assert!(claimed.unwrap().number > number, "{claimed:?}");
 }
 
 /// Each line followed makes its card due at the time of the unit that follows it, and the place moves past it, so that the next call follows none of it again.

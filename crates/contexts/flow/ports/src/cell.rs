@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cell's side of the store: the engine's lease, claimed and renewed bound to no organisation, and what it reads of every organisation at once, the engine's places and which organisations hold cards that are due.
+//! The cell's side of the store: the engine's lease, claimed, renewed and given back bound to no organisation, and what it reads of every organisation at once, the engine's places and which organisations hold cards that are due.
 
 use std::future::Future;
 
@@ -10,11 +10,11 @@ use wire::board::Seq;
 
 use crate::Failure;
 
-/// The flow's store of the whole cell, bound to no organisation: what claims and renews the engine's lease, which no organisation owns, and what reads, of every organisation of the cell at once, the engine's place and whether it holds a card that is due. It writes no organisation's place or due time, and reads none of an organisation's but those two.
+/// The flow's store of the whole cell, bound to no organisation: what claims, renews and gives back the engine's lease, which no organisation owns, and what reads, of every organisation of the cell at once, the engine's place and whether it holds a card that is due. It writes no organisation's place or due time, and reads none of an organisation's but those two.
 ///
 /// Each call runs in a transaction of its own, bound to no organisation: no caller hands it a unit, so that no organisation's unit claims the lease through it, and none of its reads runs inside an organisation's unit. A call that succeeds has kept its transaction, and one that fails has dropped it, but that a connection lost while the transaction finishes leaves it unknown whether it was kept. Its reads read only what a unit kept.
 ///
-/// [`Cell::claim`] and [`Cell::renew`] take the fleet's lock, which an organisation's [`Store::fence`](crate::Store::fence) takes too, and read their transaction's one time after it, so that a call that waited for the lock reads the time after its wait. A store keeps a time to the microsecond, and a call that reads its time, where that is before 24 November 4714 BC, 00:00:00 UTC, fails with [`Failure::Misused`], and keeps nothing.
+/// [`Cell::claim`], [`Cell::renew`] and [`Cell::give_back`] take the fleet's lock, which an organisation's [`Store::fence`](crate::Store::fence) takes too, and read their transaction's one time after it, so that a call that waited for the lock reads the time after its wait. A store keeps a time to the microsecond, and a call that reads its time, where that is before 24 November 4714 BC, 00:00:00 UTC, fails with [`Failure::Misused`], and keeps nothing.
 pub trait Cell: Send + Sync {
     /// Claims the lease where the last ran out, by the call's time: its number is greater than every number that a claim was given before, kept or not, and is never given again; it lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time. None where the last still stands.
     ///
@@ -32,6 +32,13 @@ pub trait Cell: Send + Sync {
         &self,
         number: LeaseNumber,
     ) -> impl Future<Output = Result<Option<Time>, Failure>> + Send;
+
+    /// Gives back the lease numbered `number`, so that another engine claims one without waiting for its end: where it is the last that a kept unit claimed and has not run out by the call's time, it runs out at that time. It keeps its number, so a unit is fenced for it until another is claimed, and the next claim's number is greater. Where it ran out by then, or where it is not the last claimed, nothing changes; the answer does not say so, since no caller would act on it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Cell::claim`] fails, but that what [`Failure::Lost`] may leave unknown is whether the lease was given back. One that was not stands until it runs out.
+    fn give_back(&self, number: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send;
 
     /// Returns the engine's place in each organisation's feed where it has followed a line there, one for each such organisation, by ascending id. An organisation whose place stands at none is not among them.
     ///

@@ -3,11 +3,12 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use toml::Table;
 
 use super::places;
+use crate::tree::ROOT;
 
 /// A rule, by its name, with the globs of its scope: the override that switches it on, or the `files` of its rule's file; none where it holds wherever its tool judges.
 type Named = (String, Vec<String>);
@@ -29,8 +30,8 @@ enum Linter {
 /// - each such rule has its folder, and there are such rules.
 #[test]
 fn every_rule_that_oxlint_switches_on_by_name_has_a_planted_fault() {
-    let root = root();
-    let settings = read(&root, ".oxlintrc.jsonc");
+    let root = Path::new(ROOT);
+    let settings = read(root, ".oxlintrc.jsonc");
     let mut globs = Vec::new();
     let named = settings.lines().filter_map(|line| {
         if let Some(files) = line.trim().strip_prefix("\"files\": [") {
@@ -43,7 +44,7 @@ fn every_rule_that_oxlint_switches_on_by_name_has_a_planted_fault() {
     let named: Vec<Named> = named.collect();
 
     assert_eq!(
-        without_a_fault(&root, Linter::Oxlint, &named),
+        without_a_fault(root, Linter::Oxlint, &named),
         Vec::<String>::new()
     );
     assert!(named.len() > 5, "{named:?}");
@@ -57,14 +58,14 @@ fn every_rule_that_oxlint_switches_on_by_name_has_a_planted_fault() {
 /// - each such rule has its folder, and there are such rules.
 #[test]
 fn every_rule_of_ours_that_reads_typescript_has_a_planted_fault() {
-    let root = root();
-    let ids = ours(&root, "tsx")
+    let root = Path::new(ROOT);
+    let ids = ours(root, "tsx")
         .into_iter()
         .map(|(id, _)| (id, Vec::new()));
     let ids: Vec<Named> = ids.collect();
 
     assert_eq!(
-        without_a_fault(&root, Linter::Oxlint, &ids),
+        without_a_fault(root, Linter::Oxlint, &ids),
         Vec::<String>::new()
     );
     assert!(ids.len() > 5, "{ids:?}");
@@ -78,8 +79,8 @@ fn every_rule_of_ours_that_reads_typescript_has_a_planted_fault() {
 /// - each such rule has its folder, and the three of the design system's stylesheets are among them.
 #[test]
 fn every_rule_of_ours_that_reads_css_has_a_planted_fault() {
-    let root = root();
-    let ids = ours(&root, "css")
+    let root = Path::new(ROOT);
+    let ids = ours(root, "css")
         .into_iter()
         .map(|(id, text)| (id, scoped(&text)));
     let ids: Vec<Named> = ids.collect();
@@ -90,7 +91,7 @@ fn every_rule_of_ours_that_reads_css_has_a_planted_fault() {
     ];
 
     assert_eq!(
-        without_a_fault(&root, Linter::AstGrep, &ids),
+        without_a_fault(root, Linter::AstGrep, &ids),
         Vec::<String>::new()
     );
     assert!(
@@ -182,11 +183,6 @@ fn a_stylesheet_rule_is_paired_with_the_folders_that_ast_grep_scans() {
 
     assert_eq!(scanned, ["unscoped"]);
     assert_eq!(unscanned, ["type-floor", "unscoped"]);
-}
-
-/// The root of this repository.
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// Returns what a file of the repository at `root` holds.

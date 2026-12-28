@@ -11,7 +11,7 @@ use crate::policy::Email;
 /// What `up` answers once a signal stops it: what it said as it began to serve.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Up {
-    /// The address that it listened on, as a host and a port: the loopback's, on the port that the system chose.
+    /// The address that it listened on, as a host and a port: the loopback's, on the port that the credentials file held for its database, or on one that the system chose where the file held none or that one could not be had.
     pub listened: String,
     /// The organisation that it made, or found there with this person as its admin.
     pub organisation: OrganisationId,

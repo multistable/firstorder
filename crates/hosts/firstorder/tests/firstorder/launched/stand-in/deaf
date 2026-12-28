@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Becomes the program that its second argument names, given the arguments after it, which then
+# ignores from its first moment the signal that the first argument names, as `CHLD`. What
+# starts a runner can have it do so, and the tests, `launched/signals.rs`, have a runner that
+# does. It is no shell, since a shell keeps to itself what it was told of the ends of its
+# children, and a program that takes its place does not ignore them.
+import os
+import signal
+import sys
+
+signal.signal(signal.Signals["SIG" + sys.argv[1]], signal.SIG_IGN)
+os.execv(sys.argv[2], sys.argv[2:])

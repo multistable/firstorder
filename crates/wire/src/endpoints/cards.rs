@@ -41,7 +41,11 @@ pub(super) const CARDS: &[Endpoint] = &[
     Endpoint {
         address: CREATE_AT,
         query: &[],
-        ..asking("create", Permission::CardCreate, "Creates a new card.")
+        ..asking(
+            "create",
+            Permission::CardCreate,
+            "Creates a new card. It asks `card.take` too where it takes the card, and for each tag that it names what adding that tag asks.",
+        )
     },
     asking(
         "edit",
@@ -109,12 +113,12 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "tag",
         Permission::CardTag,
-        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`.",
+        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
     ),
     asking(
         "untag",
         Permission::CardTag,
-        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`.",
+        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
     ),
     asking(
         "link",
@@ -139,7 +143,11 @@ pub(super) const CARDS: &[Endpoint] = &[
         Asks::Connector,
         "Confirms that an ask reached its addressee.",
     ),
-    asking("check", Permission::CardCheck, "Sets the state of a check."),
+    asking(
+        "check",
+        Permission::CardCheck,
+        "Sets the state of a check. The check `signoff` asks `card.signoff` in place of `card.check`.",
+    ),
     asking("waive", Permission::CardWaive, "Waives a check."),
     Endpoint {
         collection: "cards",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The tools that the checks run and that no lock file holds: what `tools.toml` says of each, and where the checkout's own copy is; and the images whose containers a run starts, each by the digest of its index.
+//! The tools that the checks run and that no lock file holds: what `tools.toml` says of each, and where the checkout's own copy is; and the images whose containers `verify` starts, each by the digest of its index.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -38,7 +38,7 @@ struct Tools {
     image: Vec<Image>,
 }
 
-/// An image whose container a run starts. One row serves every machine: the digest is of its index, which names an image for each.
+/// An image whose container `verify` starts. One row serves every machine: the digest is of its index, which names an image for each.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Image {
@@ -153,7 +153,7 @@ fn read(root: &Path) -> Result<Tools, Failure> {
     }
 }
 
-/// Whether `address` holds `version` whole at one place at least. An empty version is held nowhere, and one that stands beside a digit, or beside a dot and a digit, on either side, is a part of another version there. It does not see a release's suffix after the version, such as `-rc.1`: the archive's SHA-256 holds that.
+/// Whether `address` holds `version` whole at one place at least. An empty version is held nowhere, and one that stands beside a digit, or beside a dot and a digit, on either side, is a part of another version there. It does not see a suffix after the version: a release's, such as `-rc.1`, one with no hyphen, as in `1.2.3rc1`, and a build's number after a hyphen, as in `1.2.3-1`, or after `_` or `+` pass too, and the archive's SHA-256 holds what is fetched.
 fn holds(address: &str, version: &str) -> bool {
     let digit = |next: Option<char>| next.is_some_and(|next| next.is_ascii_digit());
     let whole = |(at, _): (usize, &str)| {

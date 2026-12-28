@@ -175,7 +175,8 @@ fn a_file_that_the_formatter_would_change_is_refused() {
 /// Scenario: the output names a variable that the module does not declare.
 ///
 /// Expected behavior:
-/// - the findings are `terraform/validate`'s at the output's value, with Terraform's words, and `terraform/test`'s at the same line.
+/// - the findings are `terraform/validate`'s at the output's value, with Terraform's words, and `terraform/test`'s at the same line;
+/// - the fix of each is to mend the module as Terraform says, and no more, since the module was initialised.
 #[test]
 fn a_module_that_does_not_validate_is_refused() {
     let tree = moduled("modules-validate", |tree| {
@@ -201,6 +202,11 @@ fn a_module_that_does_not_validate_is_refused() {
         found[1].contains("Reference to undeclared input variable"),
         "{found:?}"
     );
+    for check in ["validate", "test"] {
+        let said = tree.xtask(&format!("modules {check}")).out;
+        let fix = " — fix: Mend the module as Terraform says.\n";
+        assert!(said.ends_with(fix), "{said}");
+    }
 }
 
 /// A module that tflint refuses is refused by the rule of tflint that names it, and by no other check.

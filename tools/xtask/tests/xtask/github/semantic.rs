@@ -7,6 +7,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::tree::ROOT;
+
 mod steps;
 
 /// The workflow that holds the key, from the root.
@@ -185,7 +187,7 @@ fn faults_of_the_download(workflow: &Value, lock: &str) -> Vec<String> {
 
 /// Returns each file of YAML of this repository's `.github/`, by its path from the root, with its text.
 fn of_the_repository() -> BTreeMap<String, String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = Path::new(ROOT);
     let mut folders = vec![root.join(".github")];
     let mut files = BTreeMap::new();
     while let Some(folder) = folders.pop() {
@@ -197,7 +199,7 @@ fn of_the_repository() -> BTreeMap<String, String> {
             if path.is_dir() {
                 folders.push(path);
             } else if yaml {
-                let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
+                let name = path.strip_prefix(root).unwrap().to_str().unwrap();
                 files.insert(name.to_owned(), fs::read_to_string(&path).unwrap());
             }
         }
@@ -218,8 +220,7 @@ fn the_key_reaches_one_step_alone() {
 
     assert!(files.len() > 1, "{:?}", files.keys());
     assert_eq!(faults_of_the_key(&files), Vec::<String>::new());
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let lock = fs::read_to_string(root.join(LOCK)).unwrap();
+    let lock = fs::read_to_string(format!("{ROOT}/{LOCK}")).unwrap();
     let workflow = serde_saphyr::from_str(&files[WORKFLOW]).unwrap();
     assert_eq!(
         faults_of_the_download(&workflow, &lock),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The least time that Postgres keeps: a due time at it is kept, and one before it is refused where it is given, never kept and then read as `Corrupt`; so are a claim and a renewal whose time is before it.
+//! The least time that Postgres keeps: a due time at it is kept, and one before it is refused where it is given, never kept and then read as `Corrupt`; so are a claim, a renewal and a give-back whose time is before it.
 
 use std::num::NonZeroU16;
 
@@ -91,5 +91,25 @@ async fn a_claim_and_a_renewal_in_a_unit_before_the_least_are_misused() {
     for each in [claim, renewal] {
         assert!(matches!(each, Some(Failure::Misused(_))), "{each:?}");
     }
+    assert_eq!(until, Some(at(46, 0)));
+}
+
+/// A give-back whose time is before the least that Postgres keeps is `Misused`, and keeps nothing.
+///
+/// Scenario: the cell's side claims a lease at 0 s. At one microsecond before 24 November 4714 BC, 00:00:00 UTC, it gives the lease back; it then renews it at 1 s.
+///
+/// Expected behavior:
+/// - the give-back is `Misused`;
+/// - the lease still stands: the renewal makes it last until 46 s.
+#[tokio::test]
+async fn a_give_back_in_a_unit_before_the_least_is_misused() {
+    let empty = Empty::create().await.unwrap();
+    let number = empty.cell(at(0, 0)).claim().await.unwrap().unwrap().number;
+
+    let early = empty.cell(time(LEAST - 1)).give_back(number).await;
+    let until = empty.cell(at(1, 0)).renew(number).await.unwrap();
+    empty.remove().await.unwrap();
+
+    assert!(matches!(early, Err(Failure::Misused(_))), "{early:?}");
     assert_eq!(until, Some(at(46, 0)));
 }

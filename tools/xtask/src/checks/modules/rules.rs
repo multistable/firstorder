@@ -4,13 +4,13 @@
 //! What a module calls, what its tests run and what its lock names are read from its files by a parser of Terraform's language ([`source`]), and a file that it refuses is a finding of the rule that would read it, so that none passes unread. What it requires is Terraform's own answer, `terraform providers`, of a copy of the module with no lock, once Terraform has installed the modules that it calls from their folders.
 
 use std::fs;
-use std::io;
 use std::path::Path;
 
 use super::source::{self, Block, Unread, Value};
 use super::{Listed, Module, Over, Sealed};
 use crate::finding::{Failure, Finding, sentence};
 use crate::registry;
+use crate::tool::unreadable;
 
 /// The name of a module's lock.
 pub(super) const LOCK: &str = ".terraform.lock.hcl";
@@ -267,12 +267,6 @@ fn locks(lock: &str) -> Vec<String> {
 /// Returns the text of `file`, from the root.
 fn read(root: &Path, file: &str) -> Result<String, Failure> {
     fs::read_to_string(root.join(file)).map_err(|error| unreadable(file, &error))
-}
-
-/// Returns the failure of a run that cannot read `file`, from the root, as the machine's `error` says.
-pub(super) fn unreadable(file: &str, error: &io::Error) -> Failure {
-    let what = format!("`{file}` cannot be read: {error}");
-    Failure::new("xtask", &what, "see that it can be read")
 }
 
 /// Returns a finding of `rule` at `place`.

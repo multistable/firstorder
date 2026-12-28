@@ -6,16 +6,17 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_infrastructure::PostgresStore;
 use board_ports::{
-    Chained, Facts, Failure, Followed, KeptPolicy, KeptReceipt, Line, Locking, Read, Replay, Store,
-    Wanted,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
+    PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::log::Entry;
+use wire::object::Id;
 
 /// How [`Lossy`] ends a unit that it is asked to finish.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Ends {
+pub(crate) enum Ends {
     /// It keeps the unit, then answers that the connection went.
     KeptThenLost,
     /// It drops the unit, then answers that the connection went.
@@ -25,11 +26,11 @@ pub(super) enum Ends {
 }
 
 /// The board's store on Postgres, but for [`Store::finish`], which ends the unit as `ends` says.
-pub(super) struct Lossy {
+pub(crate) struct Lossy {
     /// The store that every other call passes to.
-    pub(super) store: PostgresStore,
+    pub(crate) store: PostgresStore,
     /// How it ends a unit.
-    pub(super) ends: Ends,
+    pub(crate) ends: Ends,
 }
 
 impl Store for Lossy {
@@ -133,6 +134,10 @@ impl Store for Lossy {
             .await
     }
 
+    async fn lock_policy(&self, unit: Self::Unit) -> Result<Self::Unit, Failure> {
+        self.store.lock_policy(unit).await
+    }
+
     async fn keep_policy(
         &self,
         unit: Self::Unit,
@@ -143,6 +148,25 @@ impl Store for Lossy {
 
     async fn policy(&self, unit: Self::Unit) -> Result<(Self::Unit, Option<KeptPolicy>), Failure> {
         self.store.policy(unit).await
+    }
+
+    async fn policy_and_object(
+        &self,
+        unit: Self::Unit,
+        collection: &str,
+        id: &Id,
+    ) -> Result<(Self::Unit, Option<PolicyAndObject>), Failure> {
+        self.store.policy_and_object(unit, collection, id).await
+    }
+
+    async fn keep_object(
+        &self,
+        unit: Self::Unit,
+        collection: &str,
+        id: &Id,
+        object: &KeptObject,
+    ) -> Result<Self::Unit, Failure> {
+        self.store.keep_object(unit, collection, id, object).await
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {

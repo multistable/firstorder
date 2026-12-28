@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The loop: one beat a tick, what it tells across beats, a failed beat among them, and its stop.
+//! The loop: one beat a tick, what it tells across beats, a failed beat and a step that panics among them, its stop, and the lease that it gives back as its last act.
 
 use std::future::{poll_fn, ready};
 use std::task::Poll;
@@ -10,7 +10,9 @@ use tokio::time::timeout;
 use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, Told, run};
 use flow_application::Failure;
 
-use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, not_advanced};
+use crate::stand_in::{
+    BUSY, Call, Part, StandIn, Step, acme, card, lease, not_advanced, organisation,
+};
 use crate::ticking::Ticking;
 
 /// The loop tells once that it stands by, however many beats it stands by, and each failed advance each time; each beat holds the lease that the last one held.
@@ -65,7 +67,7 @@ async fn the_loop_tells_once_that_it_stands_by_and_each_failed_advance_each_time
 ///
 /// Expected behavior:
 /// - the loop tells each of the five failures, the last three with their organisation, and nothing more;
-/// - each failed beat ends at its failure, and the first and the seventh advance card 1.
+/// - each failed beat ends at its failure, and the first and the seventh advance card 1; the loop's last call then gives lease 1 back.
 #[tokio::test]
 async fn a_failed_beat_ends_and_is_told_each_time() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None).failing_in(&[
@@ -136,8 +138,72 @@ async fn a_failed_beat_ends_and_is_told_each_time() {
             follow,
             due,
             advance,
+            Call::GiveBack(number),
         ]
     );
+}
+
+/// A step that panics ends neither its beat, for the organisations after its own, nor the loop: the next beat comes at the next tick, and works in every organisation again.
+///
+/// Scenario: an engine holding lease 1 loops for two beats, with cards 1 and 2 due in `acme` and card 3 in `beta`; the advance of card 1 panics in each.
+///
+/// Expected behavior:
+/// - the engine follows in `acme`, then in `beta`, in each of the two beats, and advances the three cards in each;
+/// - the loop tells the failed advance of card 1, `panicked`, twice, once a beat, and nothing more.
+#[tokio::test]
+async fn a_step_that_panics_ends_neither_its_beat_nor_the_loop() {
+    let beta = organisation("beta");
+    let engine = StandIn::among([
+        (acme(), vec![card(1), card(2)]),
+        (beta.clone(), vec![card(3)]),
+    ])
+    .panicking_at(Part::Advance, card(1));
+    let mut ticks = Ticking::only(2);
+    let stop = ticks.stop();
+    let mut told = Vec::new();
+
+    run(&engine, &mut ticks, stop, |said| told.push(said)).await;
+
+    assert_eq!(engine.followed(), [acme(), beta.clone(), acme(), beta]);
+    let advanced: Vec<Call> = engine
+        .calls()
+        .into_iter()
+        .filter(|call| call.is_advance())
+        .collect();
+    let each = [1, 2, 3].map(|n| Call::Advance(lease(1).number, card(n)));
+    assert_eq!(advanced, [each, each].concat());
+    let panicked = Told::NotAdvanced {
+        organisation: acme(),
+        card: card(1),
+        why: not_advanced(Failure::Panicked),
+    };
+    assert_eq!(told, [panicked.clone(), panicked]);
+}
+
+/// The loop ends once it is told to, though its next tick has come already: a stop goes before a tick.
+///
+/// Scenario: on the runtime's paused clock, an engine holding lease 1 loops on four ticks that come at once, then one that never comes; the stop comes in its second beat; the loop is given a minute.
+///
+/// Expected behavior:
+/// - the loop ends within the minute, having begun two beats.
+#[tokio::test(start_paused = true)]
+async fn the_loop_ends_at_its_stop_though_its_next_tick_has_come() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None);
+    let stop = poll_fn(|_| {
+        if engine.beats() >= 2 {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    });
+
+    let ended = timeout(
+        Duration::from_secs(60),
+        run(&engine, &mut Ticking::only(4), stop, |_| {}),
+    )
+    .await;
+
+    assert_eq!((ended, engine.beats()), (Ok(()), 2));
 }
 
 /// The loop tells that it stands by each time it begins to: a second time, after it held the lease between.
@@ -253,4 +319,101 @@ async fn a_stop_cuts_the_wait_for_the_next_tick_short() {
 
     assert_eq!(ended, Ok(()));
     assert_eq!(engine.beats(), 1);
+}
+
+/// The loop's last act gives back the lease that its last beat left it, once, after the beat in flight has ended, so that another engine claims one at once.
+///
+/// Scenario: an engine loops on ticks that come at once; its holds answer lease 1, then lease 2; cards 1 and 2 are due; the stop comes as soon as the second beat has advanced card 1. Another engine, holding lease 1 with nothing due, loops for two beats, and its second's hold fails.
+///
+/// Expected behavior:
+/// - the first engine's calls end with the advance of card 2 for lease 2, then lease 2 given back, and no other call gives a lease back;
+/// - the second's end with its failed hold, then lease 1 given back, which may still stand.
+#[tokio::test]
+async fn the_loop_gives_its_lease_back_once_as_its_last_act() {
+    let engine = StandIn::new(&[Some(lease(1)), Some(lease(2))], &[card(1), card(2)], None);
+    let (first, second) = (lease(1).number, lease(2).number);
+    let stop = poll_fn(|_| {
+        if engine.calls().contains(&Call::Advance(second, card(1))) {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    });
+    let failing = StandIn::new(&[Some(lease(1))], &[], None).failing_in(&[None, Some(Step::Hold)]);
+    let mut ticks = Ticking::only(2);
+    let stop_failing = ticks.stop();
+
+    run(&engine, &mut Ticking::always(), stop, |_| {}).await;
+    run(&failing, &mut ticks, stop_failing, |_| {}).await;
+
+    let last = [Call::Advance(second, card(2)), Call::GiveBack(second)];
+    assert!(engine.calls().ends_with(&last), "{:?}", engine.calls());
+    assert_eq!(given_back(&engine), [last[1]]);
+    let last = [Call::Hold(Some(first)), Call::GiveBack(first)];
+    assert!(failing.calls().ends_with(&last), "{:?}", failing.calls());
+    assert_eq!(given_back(&failing), [last[1]]);
+}
+
+/// Returns the calls that gave a lease back, in order.
+fn given_back(engine: &StandIn) -> Vec<Call> {
+    let calls = engine.calls().into_iter();
+    calls.filter(|call| call.is_give_back()).collect()
+}
+
+/// An engine that has no lease as its loop ends gives none back: one that stands by, whether or not it held a lease before, and one that found its lease gone in its last beat.
+///
+/// Scenario: on the runtime's paused clock, three engines loop for two beats each: the first stands by in both; the second holds lease 1, then stands by; the third holds lease 1, and the advance of card 1 takes ten seconds in each beat, after which a renewal answers none.
+///
+/// Expected behavior:
+/// - each loop ends having begun its two beats, and none makes a call that gives a lease back.
+#[tokio::test(start_paused = true)]
+async fn an_engine_that_has_no_lease_gives_none_back() {
+    let engines = [
+        StandIn::new(&[None], &[], None),
+        StandIn::new(&[Some(lease(1)), None], &[], None),
+        StandIn::new(&[Some(lease(1))], &[card(1), card(2)], None)
+            .taking(card(1), 10)
+            .renewing(Ok(None)),
+    ];
+
+    for engine in engines {
+        let mut ticks = Ticking::only(2);
+        let stop = ticks.stop();
+
+        run(&engine, &mut ticks, stop, |_| {}).await;
+
+        assert_eq!(engine.beats(), 2);
+        assert_eq!(given_back(&engine), [], "{:?}", engine.calls());
+    }
+}
+
+/// A give-back that fails is told once, the last that the loop tells, and is not tried again: the loop ends.
+///
+/// Scenario: on the runtime's paused clock, an engine holding lease 1 loops for one beat, in which the advance of card 1 passes it over; the give-back of its lease finds the flow's store busy; the loop is given a minute.
+///
+/// Expected behavior:
+/// - the loop ends within the minute, having given the lease back once;
+/// - it tells the card passed over, then the failure of the give-back, and nothing more.
+#[tokio::test(start_paused = true)]
+async fn a_give_back_that_fails_is_told_once_and_not_tried_again() {
+    let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
+        .passing_over(card(1))
+        .not_giving_back(BUSY);
+    let mut told = Vec::new();
+
+    let ended = timeout(
+        Duration::from_secs(60),
+        run(&engine, &mut Ticking::always(), ready(()), |said| {
+            told.push(said);
+        }),
+    )
+    .await;
+
+    assert_eq!(ended, Ok(()));
+    assert_eq!(given_back(&engine), [Call::GiveBack(lease(1).number)]);
+    let passed = Told::PassedOver {
+        organisation: acme(),
+        card: card(1),
+    };
+    assert_eq!(told, [passed, Told::NotGivenBack(BUSY)]);
 }

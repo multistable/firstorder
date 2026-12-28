@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's loop: a beat each tick that it is handed, until it is stopped, and what a person reads of it.
+//! The engine's loop: a beat each tick that it is handed, until it is stopped, then its lease given back, and what a person reads of it.
 
 use std::future::Future;
 use std::pin::pin;
 
-use flow_application::{Engine, Failed, Failure};
+use flow_application::{Advanced, Engine, Failed, Failure};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
 use crate::beat::{Beat, NotAdvanced, Worked, beat};
+use crate::holding::Unrenewed;
 use crate::portion::Rotation;
 use crate::ticks::Ticks;
 
@@ -26,6 +27,13 @@ pub enum Told {
         /// The failure, and what the engine kept of it.
         why: NotAdvanced,
     },
+    /// The organisation's card was passed over, since another unit held its lock, or since the head of the organisation's log was busy as a card before it was advanced: told each time. It is no failure, and the card is met again at a later beat.
+    PassedOver {
+        /// The organisation.
+        organisation: OrganisationId,
+        /// The card.
+        card: CardId,
+    },
     /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it: told each time. The other organisations' portions went on, and the next beat tries again.
     NotWorked {
         /// The organisation.
@@ -33,7 +41,7 @@ pub enum Told {
         /// The failure.
         failure: Failure,
     },
-    /// The beat failed, as given, before any organisation's portion: told each time, and the next beat tries again.
+    /// The beat failed, as given, before any organisation's portion, or as it renewed its lease, after which it took up nothing more: told each time, and the next beat tries again.
     Failed(Failure),
     /// The forge itself failed the reading of the pulls of the organisation's card, as given, and the engine asks it nothing until its rest ends: told once a rest.
     NotRead {
@@ -44,9 +52,11 @@ pub enum Told {
         /// Why the reading failed.
         failed: Failed,
     },
+    /// The engine's lease was not given back as the loop ended, for the failure given: told once, the last that the loop tells. The loop does not try again, and another engine claims a lease once this one runs out.
+    NotGivenBack(Failure),
 }
 
-/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. A stop ends the loop after the beat in flight, and before the next. The engine gives no lease back: another engine claims one once it runs out.
+/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. A stop ends the loop after the beat in flight, and before the next. Then, as its last act, the engine gives back the lease that its last beat left it, so that another engine claims one at once; one that has none, as where it stands by, gives none back. A give-back that fails is told, and not tried again: another engine then claims a lease once this one runs out.
 pub async fn run<E: Engine>(
     engine: &E,
     ticks: &mut impl Ticks,
@@ -67,23 +77,37 @@ pub async fn run<E: Engine>(
                     tell(Told::StandsBy);
                 }
             }
-            Ok(Beat::Held { lease: _, worked }) => {
+            Ok(Beat::Held {
+                lease: _,
+                worked,
+                unrenewed,
+            }) => {
                 standing_by = false;
                 for (organisation, did) in worked {
                     tell_work(&organisation, did, &mut tell);
+                }
+                match unrenewed {
+                    Some(Unrenewed::Failed(failure)) => tell(Told::Failed(failure)),
+                    // The next beat claims a lease, or tells that the engine stands by.
+                    Some(Unrenewed::Gone) | None => {}
                 }
             }
             Err(failure) => tell(Told::Failed(failure)),
         }
         tokio::select! {
             biased;
-            () = &mut stop => return,
+            () = &mut stop => break,
             () = ticks.tick() => {}
         }
     }
+    if let Some(number) = mine
+        && let Err(failure) = engine.give_back(number).await
+    {
+        tell(Told::NotGivenBack(failure));
+    }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the reading that began the forge's rest and each failed advance, or the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
     did: Result<Worked, Failure>,
@@ -107,12 +131,26 @@ fn tell_work(
         });
     }
     for (card, answer) in worked.advanced {
-        if let Err(why) = answer {
-            tell(Told::NotAdvanced {
+        match answer {
+            Err(why) => tell(Told::NotAdvanced {
                 organisation: organisation.clone(),
                 card,
                 why,
-            });
+            }),
+            Ok(Advanced::PassedOver) => tell(Told::PassedOver {
+                organisation: organisation.clone(),
+                card,
+            }),
+            Ok(
+                Advanced::Moved { to: _, why: _ }
+                | Advanced::Waits { until: _ }
+                | Advanced::Retired
+                | Advanced::Left { step: _, why: _ }
+                | Advanced::Newer { kind: _, v: _ }
+                | Advanced::Unjudged
+                | Advanced::Superseded
+                | Advanced::Overtaken,
+            ) => {}
         }
     }
 }
