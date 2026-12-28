@@ -109,6 +109,7 @@ fn a_server_is_ended_by_sigint_and_waited_for() {
 ///
 /// Expected behavior:
 /// - one cluster is made in all, and the file stands in it;
+/// - the second server is given that cluster by its whole path, with its links resolved, by which a later start knows it again;
 /// - the data folder holds the cluster and the two files of the locks, and nothing else.
 #[test]
 fn a_second_start_takes_the_cluster_that_stands() {
@@ -121,6 +122,9 @@ fn a_second_start_takes_the_cluster_that_stands() {
     let ran = test.lines("ran").unwrap();
     assert_eq!(ran.iter().filter(|line| *line == "initdb").count(), 1);
     assert_eq!(test.lines("data/pgdata/kept").unwrap(), ["kept"]);
+    let cluster = test.resolved("data/pgdata").unwrap();
+    let words = test.lines("postgres.words").unwrap();
+    assert_eq!(words[..2], ["-D".to_owned(), cluster.display().to_string()]);
     let mut names: Vec<_> = test
         .data()
         .unwrap()

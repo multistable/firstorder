@@ -16,7 +16,7 @@ use std::thread::JoinHandle;
 use serde_json::Value;
 
 use crate::finding::Failure;
-use crate::tool::asked;
+use crate::tool::{asked, unheld};
 
 mod container;
 mod left;
@@ -272,14 +272,7 @@ fn started(place: (&Path, &OsStr), limits: Limits) -> Server {
 
 /// Returns the checkout's lock, [`LOCK`], once no other run holds it; and says, while another does, that this one waits.
 fn locked(root: &Path) -> Result<File, Failure> {
-    let unlocked = |error: std::io::Error| {
-        let what = format!("`{LOCK}` cannot be locked: {error}");
-        Failure::new(
-            "xtask",
-            &what,
-            "make `target/xtask` a folder that can be written to",
-        )
-    };
+    let unlocked = |error: std::io::Error| unheld(&format!("the lock `{LOCK}`"), &error);
     let path = root.join(LOCK);
     let made = path.parent().map_or(Ok(()), fs::create_dir_all);
     let file = made.and_then(|()| {
