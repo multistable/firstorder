@@ -317,12 +317,12 @@ fn a_people_file_that_says_no_person_is_refused() {
     assert_eq!(nobody, People { person: Vec::new() });
 }
 
-/// An email address is published as a text that is not empty, under one sentence, and is written as its text, so that a contract that holds one says no more than that.
+/// An email address is published as a text that is not empty, described by its whole rule, and is written as its text, so that a reader of a contract knows what an address is.
 ///
 /// Scenario: the definition that a contract holds of an email address is made as the address is written and as it is read; and `Ada@example.com` is read and written.
 ///
 /// Expected behavior:
-/// - each definition holds its type, its least length of 1 and the one sentence that describes it, and nothing else;
+/// - each definition holds its type, its least length of 1 and the description that says the rule, and nothing else;
 /// - the address is written as the plain text `Ada@example.com`.
 #[test]
 fn an_email_address_is_published_as_a_text_that_is_not_empty() {
@@ -337,7 +337,7 @@ fn an_email_address_is_published_as_a_text_that_is_not_empty() {
             Some(&json!({
                 "type": "string",
                 "minLength": 1,
-                "description": "A person's email address, by which the policy names them.",
+                "description": "A person's email address: a name, one `@` and a place, with no white space and no control character. The case of its letters is kept as it is written. The place needs no dot, so that `ada@localhost` is one.",
             })),
             "{:?}",
             generator.contract()
