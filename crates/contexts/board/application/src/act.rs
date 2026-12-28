@@ -21,7 +21,17 @@ use crate::named::{self, Makes};
 
 pub use turn::TurnLine;
 
-/// What the platform acts on a card, in a unit that a context above opened. It holds no command that a caller sends, which [`commit`](crate::commit) alone takes.
+/// What the platform acts on a card, in a unit that a context above opened. It holds no command that a caller sends, which [`commit`](crate::commit) alone takes, so an act that carries one cannot be written:
+///
+/// ```compile_fail,E0599
+/// use firstorder_board_application::{Act, Card};
+/// use wire::access::Caller;
+/// use wire::board::Command;
+///
+/// fn acted<'a>(card: Option<&'a Card>, command: &'a Command, caller: &'a Caller) -> Act<'a> {
+///     Act::Sent { card, command, caller }
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub enum Act<'a> {
     /// One of the platform's own commands, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor.
