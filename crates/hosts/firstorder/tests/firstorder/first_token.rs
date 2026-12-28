@@ -131,7 +131,8 @@ async fn a_token_of_an_admin_by_a_grant_alone_keeps_no_first_token_from_the_owne
     let unit = local(&test).begin().await.unwrap();
     let (unit, admins) = store.live(unit, slice::from_ref(&ada)).await.unwrap();
     let (unit, before) = store.live(unit, slice::from_ref(&grace())).await.unwrap();
-    drop(unit);
+    // The unit holds the organisation's lock, which `serve` asks for: a drop would give it back only once this test waits.
+    unit.finish().await.unwrap();
     let policy = folder("served first token by an admin", "OPS", "grace@example.com");
     let file = place("by an admin").join("credentials.toml");
     let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
