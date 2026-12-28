@@ -25,7 +25,6 @@ mod serve;
 mod serving {
     pub(crate) mod up;
 }
-mod shell;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod words;

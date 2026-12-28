@@ -16,7 +16,7 @@ use wire::object::Id;
 
 /// How [`Lossy`] ends a unit that it is asked to finish.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Ends {
+pub(crate) enum Ends {
     /// It keeps the unit, then answers that the connection went.
     KeptThenLost,
     /// It drops the unit, then answers that the connection went.
@@ -26,11 +26,11 @@ pub(super) enum Ends {
 }
 
 /// The board's store on Postgres, but for [`Store::finish`], which ends the unit as `ends` says.
-pub(super) struct Lossy {
+pub(crate) struct Lossy {
     /// The store that every other call passes to.
-    pub(super) store: PostgresStore,
+    pub(crate) store: PostgresStore,
     /// How it ends a unit.
-    pub(super) ends: Ends,
+    pub(crate) ends: Ends,
 }
 
 impl Store for Lossy {

@@ -44,7 +44,7 @@ export interface Answered {
  */
 export interface Up {
   /**
-   * The address that it listened on, as a host and a port: the loopback's, on the port that the system chose.
+   * The address that it listened on, as a host and a port: the loopback's, on the port that the credentials file held for its database, or on one that the system chose where the file held none or that one could not be had.
    */
   listened: string;
   /**

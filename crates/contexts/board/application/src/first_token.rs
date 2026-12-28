@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The first token, kept whole in one unit of the board's store, which access's use case writes in.
 
-use access_application::{First, Token};
+use access_application::{Email, First, Token, When};
 use board_ports::{Failure, Store};
 use wire::board::ActorId;
-use wire::policy::People;
 
 use crate::in_force::access_failed;
 
@@ -17,7 +16,7 @@ pub enum Unkept {
     Unknown,
 }
 
-/// Keeps `token` for the first owner that `people` lists, where no owner holds a token that has not ended, in one unit of `board`, which it begins, in which it asks access's [`access_application::first_token`] with `access` and `id`, and which it finishes where the token is kept. It answers what access's use case did; where an owner holds a token, or the policy names no owner, the unit wrote nothing, and is dropped.
+/// Keeps `token` for the first of `addresses`, `when` as it says, in one unit of `board`, which it begins, in which it asks access's [`access_application::first_token`] with `access` and `id`, and which it finishes where the token is kept. It answers what access's use case did; where that kept none, the unit wrote nothing, and is dropped.
 ///
 /// # Errors
 ///
@@ -25,7 +24,8 @@ pub enum Unkept {
 pub async fn first_token<S, A>(
     board: &S,
     access: &A,
-    people: &People,
+    addresses: &[Email],
+    when: When,
     id: ActorId,
     token: &Token,
 ) -> Result<First, Unkept>
@@ -34,7 +34,7 @@ where
     A: access_application::Store<Unit = S::Unit>,
 {
     let unit = board.begin().await.map_err(Unkept::Failed)?;
-    let (unit, first) = access_application::first_token(access, unit, people, id, token)
+    let (unit, first) = access_application::first_token(access, unit, addresses, when, id, token)
         .await
         .map_err(|failure| Unkept::Failed(access_failed(failure)))?;
     match first {

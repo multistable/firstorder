@@ -29,7 +29,7 @@ const ARCHIVES: [&str; 11] = [
 /// Expected behavior:
 /// - the clean one exits 0;
 /// - the second names each file but the ignored one, at its line, and no finding says the token;
-/// - the last exits 2, since the scan did not find what was planted for it, and says that the scanner ended as one that found nothing does.
+/// - the last exits 2, since the scan did not find what was planted for it, and says how the scanner ended, as one that found nothing does, and what its exit says.
 #[test]
 fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -82,7 +82,7 @@ fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
     assert_eq!((blind.exit, blind.out.as_str()), (Some(2), ""));
     let why = "It did not find the token that was planted for it";
     assert!(blind.err.contains(why), "{}", blind.err);
-    let ended = "It ended with exit status: 0. ";
+    let ended = "It ended with exit status: 0; 1 says that it found a secret or broke off, and 0 that it did neither. ";
     assert!(blind.err.contains(ended), "{}", blind.err);
 }
 
@@ -91,7 +91,7 @@ fn a_secret_is_found_and_a_blind_scan_is_not_trusted() {
 /// Scenario: a repository whose files are clean, and the scanner's settings pass over one path: the copy that is planted last, by its place after the files.
 ///
 /// Expected behavior:
-/// - the scan exits 2, with no finding, and says in one line which form it did not find the token in, how the scanner ended, and what to do.
+/// - the scan exits 2, with no finding, and says in one line which form it did not find the token in, how the scanner ended and what its exit says, and what to do.
 #[test]
 fn a_scan_that_reads_no_file_of_one_form_is_not_trusted() {
     let tree = Tree::new("one-form", "");
@@ -112,14 +112,14 @@ fn a_scan_that_reads_no_file_of_one_form_is_not_trusted() {
 
     let said = tree.xtask("secrets");
 
-    let failed = "tool `betterleaks` failed: It did not find the token that was planted for it in a file such as `a.zip`, so it cannot be trusted. It ended with exit status: 1. — fix: See what `tools/xtask/betterleaks.toml` and the version of `betterleaks` pass over.\n";
+    let failed = "tool `betterleaks` failed: It did not find the token that was planted for it in a file such as `a.zip`, so it cannot be trusted. It ended with exit status: 1; 1 says that it found a secret or broke off, and 0 that it did neither. — fix: See what `tools/xtask/betterleaks.toml` and the version of `betterleaks` pass over.\n";
     assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
     assert_eq!(said.err, failed);
 }
 
 /// No token that is planted is one that the scanner passes over by chance.
 ///
-/// Scenario: a scanner stands in for the real one, and names each file that holds a planted token, but one whose token holds an `l`, in either case: the letter that both `false` and `null` hold, and the scanner's own filter passes over a token that holds the one or ends in the other.
+/// Scenario: a scanner stands in for the real one, and names each file that holds a planted token, but one whose token holds an `l`, in either case: the letter that both `false` and `null` hold, and the scanner's own filter passes over a token that holds the one or ends in the other. So it holds a token to the letters that it is drawn from, and not to the filter: one of another word is seen by whoever reads it again where the scanner's pin moves.
 ///
 /// Expected behavior:
 /// - the scan finds every token that it planted, and exits 0.
@@ -147,6 +147,117 @@ echo ']'
     let said = tree.xtask("secrets");
 
     assert_eq!(said.exit, Some(0), "{}", said.err);
+}
+
+/// A file that cannot be read is told apart from a copy that cannot be written: only the second blames the folder that holds the copies.
+///
+/// Scenario: a repository holds `a.txt`, in a commit that a remote lacks. The files are scanned where nobody may read `a.txt`; where the run may write no byte into any file, by the system's limit on a file's size; and where a file stands in the place of `target/xtask`. Then the commit is scanned as a push where nobody may read what git keeps of `a.txt`.
+///
+/// Expected behavior:
+/// - each run exits 2, with no finding;
+/// - the first says in one line that `a.txt` cannot be read, with the machine's words, and to see that it can be;
+/// - the next two each say in one line that `target/xtask` cannot hold the copy, with the machine's words, and to make it a folder that can be written to;
+/// - the last says that git failed, and to see that the commits are there, and blames neither.
+#[test]
+fn a_file_that_cannot_be_read_is_told_apart_from_a_copy_that_cannot_be_written() {
+    let tree = Tree::new("uncopied", "");
+    tree.write(".gitignore", "/target/\n");
+    tree.write("a.txt", "a\n");
+    // The signal of the limit is passed over, so that the write itself fails.
+    tree.write(
+        "full.sh",
+        "trap '' XFSZ\nulimit -f 0\nexec \"$1\" secrets\n",
+    );
+    tree.run("git init --quiet");
+    tree.run("git add .");
+    tree.run("git commit --quiet --message one");
+    let blob = tree.run("git rev-parse HEAD:a.txt").out;
+    let (folder, name) = blob.trim().split_at(2);
+    let kept = format!(".git/objects/{folder}/{name}");
+
+    tree.run("chmod 000 a.txt");
+    let unread = tree.xtask("secrets");
+    tree.run("chmod 644 a.txt");
+    let unwritten = tree.run(&format!("sh full.sh {}", env!("CARGO_BIN_EXE_xtask")));
+    tree.run("rm -r target");
+    tree.write("target/xtask", "");
+    let unmade = tree.xtask("secrets");
+    tree.run("rm -r target");
+    tree.run(&format!("chmod 000 {kept}"));
+    let unpushed = tree.xtask("secrets --pushed far HEAD");
+
+    let failed = |why: &str| (Some(2), "", format!("tool `xtask` failed: {why}\n"));
+    let unheld = |why: &str| {
+        failed(&format!(
+            "`target/xtask` cannot hold a copy of the files that are scanned: {why}. — fix: Make `target/xtask` a folder that can be written to."
+        ))
+    };
+    assert_eq!(
+        (unread.exit, unread.out.as_str(), unread.err),
+        failed(
+            "`a.txt` cannot be read: Permission denied (os error 13). — fix: See that it can be read."
+        )
+    );
+    assert_eq!(
+        (unwritten.exit, unwritten.out.as_str(), unwritten.err),
+        unheld("File too large (os error 27)")
+    );
+    assert_eq!(
+        (unmade.exit, unmade.out.as_str(), unmade.err),
+        unheld("File exists (os error 17)")
+    );
+    assert_eq!((unpushed.exit, unpushed.out.as_str()), (Some(2), ""));
+    let err = unpushed.err;
+    assert!(err.starts_with("tool `git` failed: "), "{err}");
+    let fix = " — fix: See that the commits are there.\n";
+    assert!(err.ends_with(fix), "{err}");
+    assert_eq!(err.matches(" — fix: ").count(), 1, "{err}");
+}
+
+/// Where the scanner prints no report, the failure says how it ended, and nothing of what it wrote to standard error, which might quote a file.
+///
+/// Scenario: a scanner stands in for the real one: it writes a line of a file to standard error, prints nothing on standard output, and exits 3.
+///
+/// Expected behavior:
+/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand with the repository's own settings, and not the line of the file.
+#[test]
+fn what_a_scanner_with_no_report_wrote_is_not_said() {
+    let tree = Tree::new("unreported", "");
+    tree.write(".gitignore", "/target/\n/betterleaks\n");
+    tree.write(
+        "betterleaks",
+        "#!/bin/sh\necho 'a line of a file' >&2\nexit 3\n",
+    );
+    tree.run("chmod +x betterleaks");
+    tree.run("git init --quiet");
+
+    let said = tree.xtask("secrets");
+
+    let failed = "tool `betterleaks` failed: It ended with exit status: 3, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks dir --config tools/xtask/betterleaks.toml --redact` by hand, and correct what stops it.\n";
+    assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+    assert_eq!(said.err, failed);
+}
+
+/// Where the scanner's report is cut short, the failure says how it ended, and nothing of the report, which might quote a file.
+///
+/// Scenario: a scanner stands in for the real one: it prints a report that breaks off inside a line of a file, and exits 1.
+///
+/// Expected behavior:
+/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand, and nothing of the report.
+#[test]
+fn a_report_that_is_cut_short_is_not_said() {
+    let tree = Tree::new("cut-short", "");
+    tree.write(".gitignore", "/target/\n/betterleaks\n");
+    let scanner = "#!/bin/sh\nprintf '[{\"Match\": \"a line of a file'\nexit 1\n";
+    tree.write("betterleaks", scanner);
+    tree.run("chmod +x betterleaks");
+    tree.run("git init --quiet");
+
+    let said = tree.xtask("secrets");
+
+    let failed = "tool `betterleaks` failed: It ended with exit status: 1, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks dir --config tools/xtask/betterleaks.toml --redact` by hand, and correct what stops it.\n";
+    assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
+    assert_eq!(said.err, failed);
 }
 
 /// The copies that are scanned are closed to others, and go where the scan ends early.
