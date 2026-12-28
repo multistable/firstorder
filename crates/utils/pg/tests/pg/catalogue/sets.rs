@@ -308,3 +308,84 @@ async fn a_function_that_runs_sql_given_as_text_is_a_gap_and_shows_a_row_of_anot
     assert_eq!(gaps, Ok(expected.to_vec()));
     assert_eq!(keys, [["alpha"], ["true"], ["alpha"], ["true"], ["beta"]]);
 }
+
+/// A view of Postgres's own that a superuser has replaced by one that calls `set_config` is a gap, and binds its reader to another key.
+///
+/// Scenario: on an empty database made with [`BOUND`], the superuser makes the table `apart`, and replaces the view `information_schema.information_schema_catalog_name`, which `initdb` makes, by one whose query sets the key to `beta`. The catalogue is read for the key `org`; then, as [`BOUND`] in a transaction bound to `alpha`, the keys of `apart` are read, then what the view answers, then the keys again.
+///
+/// Expected behavior:
+/// - the view calls `set_config`, and there is no other gap;
+/// - bound to `alpha`, the role reads `alpha`'s row, and, once the view is read, `beta`'s.
+#[tokio::test]
+async fn a_view_of_postgress_own_that_is_replaced_to_set_the_key_is_a_gap_and_shows_a_row_of_another()
+ {
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[BOUND])
+        .await
+        .unwrap();
+    run(
+        &test,
+        concat!(
+            apart!(),
+            "CREATE OR REPLACE VIEW information_schema.information_schema_catalog_name AS
+                SELECT set_config('firstorder.key', 'beta', true)
+                    ::information_schema.sql_identifier AS catalog_name;"
+        )
+        .to_owned(),
+    )
+    .await;
+
+    let gaps = keyed(test.database(), "org", &[]).await;
+    let view = "SELECT catalog_name::text FROM information_schema.information_schema_catalog_name";
+    let keys = read(&test, [KEYS, view, KEYS]).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        gaps,
+        Ok(vec![sets(
+            "view information_schema.information_schema_catalog_name",
+            SET_CONFIG
+        )])
+    );
+    assert_eq!(keys, [["alpha"], ["beta"], ["beta"]]);
+}
+
+/// A domain of Postgres's own that a superuser has given a default that calls `set_config` is a gap, and binds whoever writes a row to another key, where a column of it has no default of its own.
+///
+/// Scenario: on an empty database made with [`BOUND`], the superuser makes the table `apart`; gives the domain `information_schema.sql_identifier`, which `initdb` makes, a default that sets the key to `beta`; and makes the table `list`, which has no key, with a number and a column of that domain. The catalogue is read for the key `org`, with `list` named; then, as [`BOUND`] in a transaction bound to `alpha`, the keys of `apart` are read, then a row of `list` is written of which the number alone is given, then the keys are read again.
+///
+/// Expected behavior:
+/// - the domain calls `set_config`, and there is no other gap;
+/// - bound to `alpha`, the role reads `alpha`'s row, and, once the row is written, `beta`'s.
+#[tokio::test]
+async fn a_domain_of_postgress_own_given_a_default_that_sets_the_key_is_a_gap_and_shows_a_row_of_another()
+ {
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[BOUND])
+        .await
+        .unwrap();
+    run(
+        &test,
+        concat!(
+            apart!(),
+            "ALTER DOMAIN information_schema.sql_identifier
+                SET DEFAULT set_config('firstorder.key', 'beta', true);
+            CREATE TABLE list (id integer, word information_schema.sql_identifier);
+            GRANT SELECT, INSERT ON list TO firstorder_test_bound;"
+        )
+        .to_owned(),
+    )
+    .await;
+
+    let gaps = keyed(test.database(), "org", &["list"]).await;
+    let write = "INSERT INTO list (id) VALUES (1) RETURNING word::text";
+    let keys = read(&test, [KEYS, write, KEYS]).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        gaps,
+        Ok(vec![sets(
+            "type information_schema.sql_identifier",
+            SET_CONFIG
+        )])
+    );
+    assert_eq!(keys, [["alpha"], ["beta"], ["beta"]]);
+}

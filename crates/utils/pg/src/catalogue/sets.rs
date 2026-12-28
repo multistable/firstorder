@@ -9,9 +9,8 @@ use crate::Bound;
 /// Each object of the database that sets the setting `$1`, or may, as [`Gap::Sets`] says, as Postgres describes it, with what it sets it by: the word `SET`, or the function that it calls, each once.
 ///
 /// - Postgres keeps a function's `SET` clause as the setting's name, `=` and the value. It finds a setting by its name in any case, and keeps the name in the case in which its session first met it, so the two names are compared in one case, by the locale `C`. Every function is read for its clause, Postgres's own among them, since a superuser can give one of those a clause.
-/// - What Postgres keeps as a tree is read for what it calls: a view's query, a materialized view's among them; a function's body, where it is written as SQL and not as a string, and the defaults of its arguments, which a call runs where it leaves an argument out; a column's default, or its generated expression; and a domain's default. The text of a tree names the function of a call as `:funcid`, and an operator as `:opno`, each between two spaces and with its oid between two. It writes a space inside a name with a backslash before it, and a constant's value as numbers, so that no text of the tree reads as a call.
+/// - What Postgres keeps as a tree is read for what it calls: a view's query, a materialized view's among them; a function's body, where it is written as SQL and not as a string, and the defaults of its arguments, which a call runs where it leaves an argument out; a column's default, or its generated expression; and a domain's default. Postgres's own are read as every other, since a superuser can replace a view or a function of its own, and give one of its domains a default. The text of a tree names the function of a call as `:funcid`, and an operator as `:opno`, each between two spaces and with its oid between two. It writes a space inside a name with a backslash before it, and a constant's value as numbers, so that no text of the tree reads as a call.
 /// - The functions of Postgres's own that may set the key are `set_config`, and those that run SQL given as text. No mark of its catalogue tells them from the others, so they are listed. `query_to_xmlschema`, which writes the shape of a query's answer and does not run it, is none of them.
-/// - 16384 is the first oid that a server gives once `initdb` has made it, and what Postgres itself made is not read for its calls.
 const SETS: &str = r#"
     WITH setters (oid) AS (
         SELECT unnest(ARRAY['set_config(text,text,boolean)',
@@ -39,7 +38,6 @@ const SETS: &str = r#"
     SELECT pg_describe_object(t.class, t.oid, 0),
         pg_describe_object('pg_proc'::regclass, m.setter, 0)
     FROM trees t JOIN marks m ON position(m.mark IN t.tree) > 0
-    WHERE t.oid >= 16384
     UNION
     SELECT pg_describe_object('pg_proc'::regclass, f.oid, 0), 'SET'
     FROM pg_proc f CROSS JOIN LATERAL unnest(f.proconfig) AS c (entry)

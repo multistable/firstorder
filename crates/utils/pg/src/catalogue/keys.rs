@@ -17,7 +17,7 @@ use crate::{Database, Failure};
 /// And these are out of its reach:
 /// - a function that runs with its caller's rights and sets the key in a body that Postgres keeps as a text of the function's own language, which the check does not judge;
 /// - a setting of the key that a connection opens with, as one that the database or its role was given (`ALTER DATABASE … SET`), under which a transaction that binds itself to no key is bound to that one: the server's own file and the connection's options may give it too, so that only the connection can say it;
-/// - a function of Postgres's own that a superuser has marked `LEAKPROOF`, or has replaced: the check takes Postgres's word for what is its own and for how it is marked.
+/// - a function of Postgres's own that a superuser has marked `LEAKPROOF`, or has replaced, other than by a body that sets the key and that Postgres keeps as a tree, which [`Gap::Sets`] names: the check takes Postgres's word for what is its own and for how it is marked.
 ///
 /// The caller hands the database as its tables' owner, as a context's test of its tables does: the catalogue holds the same for every role, and the owner reaches all that the check names.
 ///
