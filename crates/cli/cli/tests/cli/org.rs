@@ -122,6 +122,7 @@ fn migrate_hands_on_the_roles_and_the_organisations_of_its_file() {
 ///
 /// Expected behavior:
 /// - it is refused `invalid`, exit 6, with a problem at each of the four, by its place in the list;
+/// - the admin's problem says what an email address is, as a policy's does;
 /// - the part is asked nothing.
 #[test]
 fn a_file_of_organisations_that_does_not_read_is_refused_with_each_problem() {
@@ -134,6 +135,10 @@ fn a_file_of_organisations_that_does_not_read_is_refused_with_each_problem() {
         .map(|problem| problem["pointer"].as_str().unwrap_or_default())
         .collect();
     assert_eq!(pointers, ["/1/id", "/2/admin", "/3", "/4/id"], "{said}");
+    assert_eq!(
+        problems[1]["message"],
+        "A person's email address is a name, one `@` and a place, with no white space, as `name@example.com`."
+    );
     assert_eq!(asked, [""; 0]);
 }
 

@@ -67,13 +67,5 @@ pub(super) const ID: Written = Written {
 /// A person's address, as a word of a line.
 pub(super) const ADDRESS: Written = Written {
     as_written: "name@example.com",
-    reads: |word| address(word).is_some(),
+    reads: |word| word.parse::<Email>().is_ok(),
 };
-
-/// Returns the email address that `text` writes: something, one `@` and something, with no space; none where it writes none. It is what the chart's schema holds an admin's address to.
-pub(super) fn address(text: &str) -> Option<Email> {
-    let (name, place) = text.split_once('@')?;
-    let whole = !name.is_empty() && !place.is_empty() && !place.contains('@');
-    let read = whole && !text.contains(char::is_whitespace);
-    read.then(|| text.parse().ok()).flatten()
-}
