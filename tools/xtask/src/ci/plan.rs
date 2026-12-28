@@ -41,7 +41,7 @@ impl Job {
 }
 
 /// The names of the files whose change makes the advisories due, wherever they stand.
-const DEPENDENCIES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "deny.toml"];
+const DEPENDENCIES: [&str; 4] = ["Cargo.toml", "Cargo.lock", "deny.toml", "pnpm-lock.yaml"];
 
 /// What `verify` runs.
 #[derive(PartialEq, Eq)]
@@ -234,7 +234,7 @@ pub(super) fn files(root: &Path, base: &str, head: &str) -> Result<Vec<String>, 
     Ok(files.map(str::to_owned).collect())
 }
 
-/// Returns what the change between `base` and `head` owes: what [`owed::of`] says of it, with the advisories where it changes a manifest, the lock or the policy of the dependencies.
+/// Returns what the change between `base` and `head` owes: what [`owed::of`] says of it, with the advisories where it changes a file that [`DEPENDENCIES`] names.
 fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     let files = files(root, base, head)?;
     let mut jobs = BTreeSet::from([Job::Verify, Job::Program]);
