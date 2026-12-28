@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A number of Jobs written as a string.
+# Helm says: at '/sessions/quota/jobs': got string, want integer
+sessions:
+  quota:
+    jobs: "20"

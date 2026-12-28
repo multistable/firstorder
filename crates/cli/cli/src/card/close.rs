@@ -8,7 +8,7 @@ use wire::{Effect, Envelope, Level};
 use crate::answers::{Answer, Program, misread};
 use crate::card::{EXPECTED, Made, Sending, named, names};
 use crate::commands::Command;
-use crate::words::{Choice, Flag, Form, Given, Need, Place, Places, Unread};
+use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread};
 
 /// A card ended, on the server. A reopen takes it to working or intake, whichever role it left; a move back to its role puts it back, but may give an engineer to a card that had none, and no command takes them away.
 pub(crate) const CARD_CLOSE: Command = Command {
@@ -26,10 +26,7 @@ pub(crate) const CARD_CLOSE: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag {
-                need: Need::Required,
-                ..Flag::one_of("--how", HOW)
-            },
+            Flag::one_of("--how", HOW).required(),
             Flag::valued("--words").withheld(),
             EXPECTED,
             Flag::valued("--key"),

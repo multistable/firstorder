@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM attempts WHERE org = $1 AND card = $2 AND turn = $3 AND runner IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "789db5ae64acdc1e79c47074ddd6e412e334613e2569eae252108ec63520ff32"
+}

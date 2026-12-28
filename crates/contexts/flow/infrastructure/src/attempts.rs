@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The attempts' side of the store on Postgres: each attempt that is offered, claimed, or asked to go and not yet gone, with its work order, each call in a unit of the board's store of the organisation.
+
+use std::num::NonZeroU32;
+
+use flow_domain::{Attempt, KeptAttempt};
+use flow_ports::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS};
+use pg::{Bound, Failure as Postgres, Transaction};
+use wire::Time;
+use wire::board::CardId;
+use wire::flow::{AttemptNumber, AttemptRef, TurnNumber, WorkOrder};
+
+use crate::columns::{time, written};
+use crate::failures::{of, read};
+use crate::steps::{ATTEMPTS, fenced};
+
+/// How often `lock_attempts` reads a card's attempts at most. It answers once two reads in a row name the same, so the third is the last that may.
+const READS: u8 = 3;
+
+/// The code by which Postgres says that it ended a transaction to break a deadlock.
+const DEADLOCK_DETECTED: &str = "40P01";
+
+/// The flow's store of the attempts of an organisation's turns on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to. Every statement names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows.
+pub struct PostgresAttempts {
+    /// The database, bound to the store's organisation by its id as its key.
+    database: Bound,
+}
+
+impl PostgresAttempts {
+    /// Returns the store of the attempts of the organisation that `database` is bound to, by its id as its key. It is built from a bound database alone: one bound to none is refused as it is built.
+    ///
+    /// ```compile_fail,E0308
+    /// fn built(database: pg::Database) -> firstorder_flow_infrastructure::PostgresAttempts {
+    ///     firstorder_flow_infrastructure::PostgresAttempts::new(database)
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn new(database: Bound) -> Self {
+        Self { database }
+    }
+
+    /// Returns the store's organisation's id, as its key, where `unit` is bound to it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] of [`NOT_THE_ATTEMPTS_ORGANISATIONS`] where `unit` is bound to no organisation, or to another.
+    fn ours(&self, unit: &Transaction) -> Result<&str, Failure> {
+        if !self.database.binds(unit) {
+            return Err(Failure::Misused(NOT_THE_ATTEMPTS_ORGANISATIONS));
+        }
+        Ok(self.database.key().as_str())
+    }
+}
+
+impl Attempts for PostgresAttempts {
+    type Unit = Transaction;
+
+    async fn lock_attempts(
+        &self,
+        mut unit: Transaction,
+        card: CardId,
+    ) -> Result<(Transaction, Vec<KeptAttempt>), Failure> {
+        let org = self.ours(&unit)?;
+        unit.take(ATTEMPTS, card.as_uuid().as_bytes())
+            .map_err(|_| {
+                Failure::Misused(
+                    "The lock of a card's attempts came after a lock or a time that comes after it.",
+                )
+            })?;
+        let mut before = None;
+        for _ in 0..READS {
+            sqlx::query_scalar!(
+                "SELECT turn FROM attempts WHERE org = $1 AND card = $2 ORDER BY turn FOR UPDATE",
+                org,
+                card.as_uuid()
+            )
+            .fetch_all(unit.connection())
+            .await
+            .map_err(|error| tied(&error))?;
+            // The attempts are read in a statement after the lock's, so that a unit that waited
+            // for the lock reads the attempts that the unit before it kept. One that it offered
+            // is not locked yet, so the unit locks and reads again.
+            let kept = of_card(&mut unit, org, card).await?;
+            let named: Vec<_> = kept.iter().map(|kept| kept.attempt).collect();
+            if before.as_ref() == Some(&named) {
+                return Ok((unit, kept));
+            }
+            before = Some(named);
+        }
+        Err(Failure::Busy)
+    }
+
+    async fn keep_offer(
+        &self,
+        mut unit: Transaction,
+        order: &WorkOrder,
+        at: Time,
+    ) -> Result<Option<Transaction>, Failure> {
+        let org = self.ours(&unit)?;
+        if order.org.as_str() != org {
+            return Err(Failure::Misused(
+                "`keep_offer` came with a work order of another organisation than the store's.",
+            ));
+        }
+        locked(
+            &unit,
+            order.card,
+            "`keep_offer` came in a unit that has not locked the card's attempts.",
+        )?;
+        fenced(&unit, "`keep_offer` came in a unit that was not fenced.")?;
+        let at = written(at)?;
+        let unwritten = |_| Failure::Corrupt("A work order does not write.".to_owned());
+        let text = serde_json::to_string(order).map_err(unwritten)?;
+        // A kind is a text, one that this program does not know too.
+        let kind = serde_json::to_value(&order.kind).map_err(unwritten)?;
+        let kept = sqlx::query!(
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::text::json,
+                timestamptz 'epoch' + $8::bigint * interval '1 second' + $9::bigint * interval '1 microsecond')
+            ON CONFLICT (org, card, turn) DO NOTHING",
+            org,
+            order.card.as_uuid(),
+            i64::from(order.turn.get().get()),
+            i64::from(order.attempt.get().get()),
+            kind.as_str(),
+            order.pool.as_str(),
+            text,
+            at.seconds,
+            at.micros
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        Ok((kept.rows_affected() > 0).then_some(unit))
+    }
+
+    async fn remove_offer(
+        &self,
+        mut unit: Transaction,
+        card: CardId,
+        turn: TurnNumber,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        locked(
+            &unit,
+            card,
+            "`remove_offer` came in a unit that has not locked the card's attempts.",
+        )?;
+        fenced(&unit, "`remove_offer` came in a unit that was not fenced.")?;
+        let removed = sqlx::query!(
+            "DELETE FROM attempts WHERE org = $1 AND card = $2 AND turn = $3 AND runner IS NULL",
+            org,
+            card.as_uuid(),
+            i64::from(turn.get().get())
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        if removed.rows_affected() == 0 {
+            return Err(Failure::Misused(
+                "`remove_offer` came for a turn of which the store keeps no attempt that no pool claimed.",
+            ));
+        }
+        Ok(unit)
+    }
+
+    async fn keep_stopped(
+        &self,
+        mut unit: Transaction,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        locked(
+            &unit,
+            card,
+            "`keep_stopped` came in a unit that has not locked the card's attempts.",
+        )?;
+        fenced(&unit, "`keep_stopped` came in a unit that was not fenced.")?;
+        let since = written(since)?;
+        let stopped = sqlx::query!(
+            "UPDATE attempts
+            SET stopped_at = timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond'
+            WHERE org = $1 AND card = $2 AND turn = $3 AND runner IS NOT NULL",
+            org,
+            card.as_uuid(),
+            i64::from(turn.get().get()),
+            since.seconds,
+            since.micros
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        if stopped.rows_affected() == 0 {
+            return Err(Failure::Misused(
+                "`keep_stopped` came for a turn of which the store keeps no attempt that a pool claimed.",
+            ));
+        }
+        Ok(unit)
+    }
+}
+
+/// Reads the driver's `error` of the statement that locks a card's attempts as the store's: a deadlock is [`Failure::Busy`], and every other failure is read as anywhere.
+fn tied(error: &sqlx::Error) -> Failure {
+    let failure = Postgres::of(error);
+    // A unit that locks again holds the rows of its first lock, and so takes the rows out of
+    // their order by turn: it can wait for a unit that waits for it. Postgres ends either of the
+    // two, the one that is at its first lock too, and a new unit may succeed. No other statement
+    // locks out of order, so a deadlock anywhere else means that a unit broke the order, and is
+    // read as anywhere.
+    if let Postgres::Reported {
+        code: Some(code),
+        words: _,
+    } = &failure
+        && code == DEADLOCK_DETECTED
+    {
+        return Failure::Busy;
+    }
+    read(failure)
+}
+
+/// Reads the attempts of `card` that the organisation `org` keeps, by their turn, and locks none.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn of_card(
+    unit: &mut Transaction,
+    org: &str,
+    card: CardId,
+) -> Result<Vec<KeptAttempt>, Failure> {
+    let rows = sqlx::query!(
+        r#"SELECT turn, attempt, runner IS NOT NULL AS "claimed!", lapsed_at IS NOT NULL AS "lapsed!",
+            (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped
+        FROM attempts WHERE org = $1 AND card = $2 ORDER BY turn"#,
+        org,
+        card.as_uuid()
+    )
+    .fetch_all(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    let mut kept = Vec::new();
+    for row in rows {
+        let is = if !row.claimed {
+            Attempt::Offered
+        } else if row.lapsed || row.stopped.is_some() {
+            Attempt::Leaving
+        } else {
+            Attempt::Claimed
+        };
+        kept.push(KeptAttempt {
+            attempt: AttemptRef {
+                card,
+                turn: TurnNumber::new(number(card, row.turn)?),
+                attempt: AttemptNumber::new(number(card, row.attempt)?),
+            },
+            is,
+            stopped: row.stopped.map(time).transpose()?,
+        });
+    }
+    Ok(kept)
+}
+
+/// Answers whether `unit` has locked the attempts of `card`, and [`Failure::Misused`] with `misused` where it has not.
+fn locked(unit: &Transaction, card: CardId, misused: &'static str) -> Result<(), Failure> {
+    if unit.taken(ATTEMPTS, card.as_uuid().as_bytes()) {
+        return Ok(());
+    }
+    Err(Failure::Misused(misused))
+}
+
+/// Returns the number of a turn or of an attempt that a row of `card` holds as `number`.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it numbers none: below 1, or past what a number holds.
+fn number(card: CardId, number: i64) -> Result<NonZeroU32, Failure> {
+    u32::try_from(number)
+        .ok()
+        .and_then(NonZeroU32::new)
+        .ok_or_else(|| {
+            Failure::Corrupt(format!(
+                "An attempt of the card `{card}` keeps the number {number}, which numbers no turn and no attempt."
+            ))
+        })
+}

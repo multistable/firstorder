@@ -1414,6 +1414,7 @@ dependencies = [
  "firstorder-pg",
  "firstorder-wire",
  "jiff",
+ "serde_json",
  "sqlx",
  "tokio",
  "uuid",

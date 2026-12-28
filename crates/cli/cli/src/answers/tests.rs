@@ -9,7 +9,7 @@ use wire::{Effect, Envelope, Level, Saying};
 use super::{Answer, after, answered, sayer, taken};
 use crate::commands::{COMMANDS, Command};
 use crate::testing::{describe_action, program, words};
-use crate::words::{Flag, Form, Need, Place, Places, Takes, Values};
+use crate::words::{Flag, Form, Place, Places, Takes, Values};
 
 /// A command that no list of the program holds: `dev planted`, which takes one word and `--flag` with its value, and answers the word and the flag's value.
 const PLANTED: Command = Command {
@@ -377,11 +377,7 @@ fn a_flag_that_stands_alone_given_a_value_is_refused_with_the_fix_that_gives_it_
         given: "and at most `--yes`",
         form: Form {
             places: Places::These(&[]),
-            flags: &[Flag {
-                name: "--yes",
-                takes: Takes::Nothing,
-                need: Need::Optional,
-            }],
+            flags: &[Flag::alone("--yes")],
             either: None,
         },
         run: |_, _, _, _| Answer::of(&Envelope::answered("firstorder dev alone", (), Vec::new())),

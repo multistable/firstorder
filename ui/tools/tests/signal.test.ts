@@ -4,22 +4,15 @@
 // A design token carries the signal when it resolves, by its aliases, to the colour of `signal` or
 // of `signal-text` in a theme; which design tokens those are is read from `tokens.json`, never
 // listed here.
-import { readFileSync } from "node:fs";
-
 import { parse } from "postcss";
 import { expect, test } from "vitest";
 
-import { joinedKit } from "../src/files.ts";
 import { resolve, type Table, THEMES } from "../src/table.ts";
 import { nameOf, reads, valuesOf } from "../src/values.ts";
-import { tableOf } from "./helpers/small.ts";
+import { committedKit, committedTable } from "./helpers/repository.ts";
 
-const DESIGN = new URL("../../design-system/", import.meta.url);
-const TABLE = tableOf(readFileSync(new URL("foundations/tokens.json", DESIGN), "utf8"));
-const KIT = joinedKit(
-  readFileSync(new URL("components/kit.css", DESIGN), "utf8"),
-  readFileSync(new URL("components/additions.css", DESIGN), "utf8"),
-);
+const TABLE = committedTable();
+const KIT = committedKit();
 
 /**
  * A selector of a part for a person: one that waits for a person, the count of them (a lit
