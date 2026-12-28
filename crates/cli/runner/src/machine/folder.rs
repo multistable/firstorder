@@ -7,10 +7,12 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
+use std::fs::{self, DirBuilder, File, Metadata, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, PipeReader, Read as _, Write as _};
 use std::os::fd::{AsFd as _, AsRawFd as _};
-use std::os::unix::fs::{DirBuilderExt as _, FileTypeExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::{
+    DirBuilderExt as _, FileTypeExt as _, MetadataExt as _, OpenOptionsExt as _,
+};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
@@ -155,7 +157,7 @@ impl Folder {
 
     /// Starts the attempt's supervisor, the program at `supervisor`, with the locked `out` as its output, for it to start `program`, and returns once the program runs.
     ///
-    /// Where the supervisor did not say in time that it does, or went and said nothing, the start is undone. One that could not be undone took effect and does not fail: something of the attempt runs, so the attempt is held as one that runs, and is lost as crashed where nobody is left to say how it ended.
+    /// Where the supervisor did not say in time that it does, or went and said nothing, the start is undone. One that could not be undone took effect and does not fail: something of the attempt runs, so the attempt is held as one that runs, and is lost as crashed where nobody is left to say how it ended. Nor does one fail where its output is not in its place any more: what runs may hold it still, unseen, so it is not said that nothing does.
     ///
     /// # Errors
     ///
@@ -170,6 +172,7 @@ impl Folder {
         let unbegun = |why: &dyn std::fmt::Display| {
             failed("An attempt's program did not begin", &self.path, why)
         };
+        let made = out.metadata().map_err(|error| unbegun(&error))?;
         let (started, answers) = self
             .supervised(supervisor, program, &out)
             .map_err(|error| {
@@ -184,16 +187,33 @@ impl Folder {
                 let _ = thread::Builder::new().spawn(move || collect(started));
                 return Ok(());
             }
-            Ok(said) if said.is_empty() => {
-                fs::read_to_string(self.path.join(OUT)).unwrap_or_default()
-            }
+            Ok(said) if said.is_empty() => self.output(),
             Ok(said) => said,
             Err(error) => error.to_string(),
         };
-        if !self.undone(started, waits.gone) {
+        if !self.undone(started, waits.gone) || !self.stands(&made) {
             return Ok(());
         }
         Err(unbegun(&why.trim_end().trim_end_matches('.')))
+    }
+
+    /// Returns the beginning of what was written to the attempt's output, or nothing where no plain file stands in its place, or it cannot be read.
+    fn output(&self) -> String {
+        let mut written = Vec::new();
+        if let Ok(Some(out)) = plain(&self.path.join(OUT)) {
+            let _ = out.take(LONGEST_REASON).read_to_end(&mut written);
+        }
+        String::from_utf8_lossy(&written).into_owned()
+    }
+
+    /// Returns whether the file `made` stands in the place of the attempt's output still, so that its lock tells of what runs. No other file has its number while a process holds it.
+    fn stands(&self, made: &Metadata) -> bool {
+        let Ok(Some(there)) = plain(&self.path.join(OUT)) else {
+            return false;
+        };
+        there
+            .metadata()
+            .is_ok_and(|there| (there.dev(), there.ino()) == (made.dev(), made.ino()))
     }
 
     /// Ends what the supervisor `started` began, and that supervisor, and returns whether nothing of the attempt is seen to run then, as [`Self::gone`] sees it: where that could not be told, something may. It waits `wait` for each of the two ways to end it.
@@ -382,6 +402,9 @@ enum Heard {
     /// Nobody: no supervisor of the attempt reads them.
     ByNobody,
 }
+
+/// The most that is read of an attempt's output for why its program did not begin, in bytes.
+const LONGEST_REASON: u64 = 4096;
 
 /// How what an attempt's program can reach is opened: without waiting for the other end of a pipe, and without following a link.
 const UNWAITING: OFlag = OFlag::O_NONBLOCK.union(OFlag::O_NOFOLLOW);

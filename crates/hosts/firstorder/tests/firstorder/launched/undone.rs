@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a start leaves where the attempt's supervisor did not say in time that the program runs: nothing that runs where the start failed, and an attempt that is held as one that runs where the start could not be undone.
 
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::{BufRead as _, Write as _};
 use std::os::unix::fs::symlink;
 use std::path::Path;
+use std::sync::mpsc;
+use std::thread;
 use std::time::Duration;
 
 use nix::sys::signal::{Signal, kill};
@@ -150,4 +152,49 @@ fn a_supervisor_that_goes_and_started_nothing_fails_the_start() {
 
     assert!(start.is_err(), "a start that failed says so");
     assert_eq!(fs::read_dir(pool.place()).unwrap().count(), 0);
+}
+
+/// A start whose attempt put a queue in its output's place comes to its end, and does not say that it failed while the program runs.
+///
+/// Scenario: a launcher starts a claim under a supervisor that starts the attempt's program, puts a named pipe that nobody writes to in the place of the output, and ends without an answer; the test waits for the start for ten seconds at most, and then ends the program.
+///
+/// Expected behavior:
+/// - the start is answered within that time, and succeeds;
+/// - the program runs then, and the pool holds the attempt.
+#[test]
+fn a_start_over_a_queue_in_the_outputs_place_is_answered_and_does_not_fail() {
+    let pool = OnThisMachine::staying("queue");
+    let (mut program, mut numbers) = pool.lone(attempt(1));
+    program.environment.push(("THEN".into(), "swaps".into()));
+    let supervisor = Path::new(STAND_INS).join("careless");
+    let waits = Waits {
+        start: NEVER,
+        grace: NEVER,
+        gone: BRIEF,
+    };
+    let launcher = pool.under(supervisor.to_str().unwrap(), program, waits);
+    let (tell, told) = mpsc::channel();
+    thread::spawn(move || {
+        let start = launcher.start(&claim(attempt(1)));
+        let _ = tell.send((start, launcher.held()));
+    });
+    let mut line = String::new();
+    numbers.read_line(&mut line).unwrap();
+    let (program, _) = line.split_once(' ').unwrap();
+
+    let answered = told.recv_timeout(LONG);
+
+    if answered.is_err() {
+        // What reads the queue is freed by one that opens it to be written, and closes it.
+        let out = pool.folder(attempt(1)).join("out");
+        drop(OpenOptions::new().read(true).write(true).open(out));
+        let _ = told.recv_timeout(LONG);
+    }
+    let runs = pool.runs(attempt(1));
+    end(&pool, Pid::from_raw(program.parse().unwrap()));
+    let (start, listed) = answered.expect("the start is answered in time");
+    assert_eq!(start, Ok(()));
+    assert!(runs, "the program runs");
+    let listed: Vec<_> = listed.unwrap().iter().map(|held| held.attempt).collect();
+    assert_eq!(listed, [attempt(1)]);
 }
