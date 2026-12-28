@@ -8,7 +8,7 @@ use runner::PoolCalls;
 use runner::suite::{attempt, claim};
 use runner::testing::ProgramOfAPool;
 use wire::Sample;
-use wire::flow::{ClaimAnswer, ClaimCall, Claims, Loss, ReturnCall, ReturnedLoss};
+use wire::flow::{ClaimAnswer, ClaimCall, Claims, ReturnCall, ReturnedLoss};
 
 /// What the two are told of the attempt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,7 +119,7 @@ impl Flow {
                 return None;
             }
             Told::Return => {
-                self.becomes(is.returned(Loss::Crashed));
+                self.becomes(is.returned(ReturnedLoss::Crashed));
                 return None;
             }
             Told::Named => self.listing = Listing::Listed,
