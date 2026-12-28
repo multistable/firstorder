@@ -93,7 +93,7 @@ fn not_signed_in() -> (u16, Value, Value) {
             "retryable": false,
         }),
         json!(
-            "Call with a live token of ours: today the one that `up` writes to the credentials file of whoever runs it, or the one that `serve --first-token` writes for the first owner, each with the server's address."
+            "Call with a live token of ours: on this machine's own server the one that `up` writes to the credentials file of whoever runs it, with the server's address; of any other server it is a person's to give: ask whoever runs the server for a token."
         ),
     )
 }

@@ -21,7 +21,7 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::{MethodFilter, on};
 use board_application::{
-    Store, access, bearer, caller, card_named, commit, judging, token_at, view,
+    Sender, Sent, Store, access, bearer, caller, card_named, commit, judging, token_at, view,
 };
 use wire::access::OrganisationId;
 use wire::board::{CardId, Command};
@@ -181,19 +181,16 @@ async fn created<S: Store, A: access::Store>(
         let create =
             wire::endpoints::create(&args).map_err(|why| not_the_arguments("create", &why))?;
         let judging = judging(&stores.board, &stores.access).await?;
-        let caller = caller(bearer, &judging);
-        Ok::<_, Stop>(
-            commit(
-                &stores.board,
-                &judging,
-                create.id,
-                &Command::Create(create),
-                &caller,
-                &key,
-                None,
-            )
-            .await?,
-        )
+        let sender = Sender {
+            caller: &caller(bearer, &judging),
+        };
+        let sent = Sent {
+            card: create.id,
+            command: &Command::Create(create),
+            key: &key,
+            expect: None,
+        };
+        Ok::<_, Stop>(commit(&stores.board, &judging, &sender, &sent).await?)
     };
     match work.await {
         Ok(committed) => answered("create", committed),
@@ -221,12 +218,19 @@ async fn sent<S: Store, A: access::Store>(
         let command =
             wire::endpoints::read(&name, &args).map_err(|why| not_the_arguments(&name, &why))?;
         let judging = judging(&stores.board, &stores.access).await?;
-        let caller = caller(bearer, &judging);
-        let id = match card.parse::<CardId>() {
-            Ok(id) => id,
-            Err(_) => card_named(&stores.board, &judging, &card).await?.id,
+        let sender = Sender {
+            caller: &caller(bearer, &judging),
         };
-        Ok::<_, Stop>(commit(&stores.board, &judging, id, &command, &caller, &key, expect).await?)
+        let sent = Sent {
+            card: match card.parse::<CardId>() {
+                Ok(id) => id,
+                Err(_) => card_named(&stores.board, &judging, &card).await?.id,
+            },
+            command: &command,
+            key: &key,
+            expect,
+        };
+        Ok::<_, Stop>(commit(&stores.board, &judging, &sender, &sent).await?)
     };
     match work.await {
         Ok(committed) => answered(&name, committed),

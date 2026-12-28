@@ -51,7 +51,15 @@
       },
       "required": [
         "address"
-      ]
+      ],
+      "dependentRequired": {
+        "organisation": [
+          "person"
+        ],
+        "person": [
+          "organisation"
+        ]
+      }
     },
     "Saying.standing_by": {
       "type": "object"
