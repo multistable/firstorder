@@ -51,7 +51,7 @@ const STEPS: readonly Entry[] = [
 ];
 
 /** A failed command opened in place: its terminal, whose lines scroll inside it, and the difference of its edit; no foot. */
-function opened(phone: boolean): string {
+function opened(): string {
   const lines = [
     "test sessions::backfill::keeps_expiry ... FAILED",
     "  left: 2026-12-24T13:51:07Z",
@@ -64,7 +64,7 @@ function opened(phone: boolean): string {
     )
     .join("");
   const terminal = `<div class="k-terminal" style="overflow-x: auto"><div class="k-terminal-head k-mono-s"><span>$ make test-sessions</span><span><b>exit\u00A01</b></span></div><button class="k-button k-button--small k-button--quiet k-terminal-more" type="button">212 lines before</button>${lines}</div>`;
-  return `<div class="k-event-open"${phone ? ' style="padding-left: var(--space-8)"' : ""}>${terminal}</div>`;
+  return `<div class="k-event-open">${terminal}</div>`;
 }
 
 /** Board 12a: a piece's stream, in Activity and on the trace. */
@@ -82,20 +82,19 @@ export function traceBoard(): Board {
       ),
     ].join(""),
   );
-  const trace = everywhere((width) => {
-    const phone = width <= PHONE;
-    return [
+  const trace = everywhere(() =>
+    [
       zone(),
       named(
         "the trace: each note a head in bold, what the agent did under it in its fold; a mark only on a failure, the bare X; a thought by its first words, dimmed and cut",
-        `<div class="col"><div class="row" style="justify-content: space-between">${switchNow(true)}${followNow(0)}</div><div class="k-trace">${noteNow("Reading the migration's tables", "13:02", { trace: true, folds: true, open: true, phone })}${foldNow(READING, phone)}${noteNow("Writing the backfill", "13:51", { trace: true, folds: true, open: true, phone })}${foldNow(WRITING, phone)}</div></div>`,
+        `<div class="col"><div class="row" style="justify-content: space-between">${switchNow(true)}${followNow(0)}</div><div class="k-trace">${noteNow("Reading the migration's tables", "13:02", { trace: true, folds: true, open: true })}${foldNow(READING)}${noteNow("Writing the backfill", "13:51", { trace: true, folds: true, open: true })}${foldNow(WRITING)}</div></div>`,
       ),
       named(
         "a failed command opened in place: its terminal, its lines kept and scrolled inside it; no foot",
-        `<div class="k-trace">${callNow({ verb: "ran", object: "make test-sessions", ended: "failed", took: "48 s", at: "13:52" })}${opened(phone)}</div>`,
+        `<div class="k-trace">${callNow({ verb: "ran", object: "make test-sessions", ended: "failed", took: "48 s", at: "13:52" })}${opened()}</div>`,
       ),
-    ].join("");
-  });
+    ].join(""),
+  );
   return {
     file: "12a-trace.dc.html",
     title: "12a · A piece's stream: Activity and the trace",

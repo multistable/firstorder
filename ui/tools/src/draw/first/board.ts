@@ -107,9 +107,7 @@ export function rowNow(piece: Piece, viewer: string): string {
   const words = said.mine ? `<b>${esc(text)}</b>` : esc(text);
   const key = idsHeld(piece.key);
   const age = esc(ageOf(piece));
-  const cut =
-    "flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap";
-  const first = `<span class="k-row-first k-text-m"><span style="display: flex; align-items: baseline; gap: var(--space-8)"><span data-cut="1" title="${esc(`${piece.key} · ${piece.title}`)}" style="${cut}"><span class="k-mono-key">${key}</span>\u00A0· ${esc(piece.title)}</span><span class="k-mono-s k-row-end" style="margin-left: auto">${age}</span></span></span>`;
+  const first = `<span class="k-row-first k-text-m"><span data-cut="1" title="${esc(`${piece.key} · ${piece.title}`)}"><span class="k-mono-key">${key}</span>\u00A0· ${esc(piece.title)}</span><span class="k-mono-s k-row-end">${age}</span></span>`;
   const second = `<span class="k-row-second k-text-s"><span class="k-text-s${tone}">${words}</span></span>`;
   const shape = said.mark === "" ? '<span aria-hidden="true"></span>' : said.mark;
   return `<li class="k-row"><span class="k-mono-key k-row-wide">${key}</span>${shape}<span class="k-text-m k-row-wide"><a class="k-link" href="#piece">${esc(piece.title)}</a></span><span class="k-text-s k-row-wide${tone}" data-cut="1" title="${esc(text)}" style="text-align: left">${words}</span><span class="k-mono-s k-row-wide k-row-clock">${age}</span>${personMark(piece.who.person)}${first}${second}</li>`;

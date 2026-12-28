@@ -84,33 +84,21 @@ const REVISION_CHANGES: readonly (readonly ["+" | "−", string])[] = [
 ];
 
 /** Returns what the planner worked, opened under its press: its notes, each with its calls, as a piece's trace draws them. */
-function plannerWork(phone: boolean): string {
+function plannerWork(): string {
+  const opened = { trace: true, folds: true, open: true };
   return [
-    noteNow("Reading the words since revision 3", "13:05", {
-      trace: true,
-      folds: true,
-      open: true,
-      phone,
-    }),
-    foldNow([callNow({ verb: "read", object: "3 comments", at: "13:05" })], phone),
-    noteNow("Reading what landed since revision 3", "13:12", {
-      trace: true,
-      folds: true,
-      open: true,
-      phone,
-    }),
-    foldNow(
-      [
-        callNow({ verb: "read", object: `${PIECES.sessionIndex.key}'s pull request`, at: "13:12" }),
-        thoughtNow(
-          "The reports still read the old column, so the new table cannot be read alone before January.",
-          "13:16",
-        ),
-      ],
-      phone,
-    ),
-    noteNow("Writing revision 4", "13:30", { trace: true, folds: true, open: true, phone }),
-    foldNow([callNow({ verb: "handed in", object: "revision 4", at: "13:39" })], phone),
+    noteNow("Reading the words since revision 3", "13:05", opened),
+    foldNow([callNow({ verb: "read", object: "3 comments", at: "13:05" })]),
+    noteNow("Reading what landed since revision 3", "13:12", opened),
+    foldNow([
+      callNow({ verb: "read", object: `${PIECES.sessionIndex.key}'s pull request`, at: "13:12" }),
+      thoughtNow(
+        "The reports still read the old column, so the new table cannot be read alone before January.",
+        "13:16",
+      ),
+    ]),
+    noteNow("Writing revision 4", "13:30", opened),
+    foldNow([callNow({ verb: "handed in", object: "revision 4", at: "13:39" })]),
   ].join("");
 }
 
@@ -286,7 +274,7 @@ export function commentsBoard(): Board {
     const piece = PIECES.atWork;
     const sent = `<div class="k-trace">${commentNow({ who: "AM", name: PEOPLE.AM, at: "13:59", words: "Keep the old column's writes until the release after.", reaches: "reached the agent at 13:59" })}${commentNow({ who: "AM", name: PEOPLE.AM, at: "14:20", words: "Run the backfill at the peak hour's rate.", reaches: "not yet reached" })}</div>${commentBoxNow("Your words reach the agent before it acts again.", phone)}`;
     const answered = `<div class="k-trace">${dayNow("Today")}${answeredNow("Keep the old column until the reports move?", PEOPLE.AM, "11:30", "Keep it: the reports still read it, and they move in January.")}</div>`;
-    const work = `<div class="k-trace">${commentNow({ who: "P", agent: true, name: "The planner", at: "13:40", words: `Revision 4 reads the new table only once the reports move, which drops ${PIECES.justStarted.key}.`, worked: { took: "35 min", open: `<div class="k-trace">${plannerWork(phone)}</div>` } })}</div>`;
+    const work = `<div class="k-trace">${commentNow({ who: "P", agent: true, name: "The planner", at: "13:40", words: `Revision 4 reads the new table only once the reports move, which drops ${PIECES.justStarted.key}.`, worked: { took: "35 min", open: `<div class="k-trace">${plannerWork()}</div>` } })}</div>`;
     const closedPlan = `<div class="k-trace">${commentNow({ who: "P", agent: true, name: "The planner", at: "15:30", words: "Every session is read from the new table. Next time I would price the pieces that a revision adds." })}${planLineNow("The plan closed", "15:30", false)}</div>`;
     const closedPiece = `${closedPieceHeadNow({ project: "Orchard", plan: PLANS.signIn.name, key: PIECES.sessionIndex.key, title: PIECES.sessionIndex.title, how: "Landed", when: "22 Dec 15:10", phone })}${commentBoxNow(null, phone)}`;
     return [

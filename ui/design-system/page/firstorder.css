@@ -1456,9 +1456,17 @@
 /* on a phone a row is two lines, a regular row high (DS-LIST-002): its key and title, then its state, each cut at one line
    where it must be, the cut declared; the clock and the checklist end the second line, never cut and never wrapped */
 [data-size="phone"] .k-row-first {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
   grid-column: 2;
   grid-row: 1;
+}
+.k-row-first > [data-cut] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-size="phone"] .k-row-second {
   display: flex;
@@ -1486,6 +1494,7 @@
 }
 .k-row-end {
   flex: none;
+  margin-left: auto;
   white-space: nowrap;
 }
 
@@ -1881,19 +1890,21 @@ h3,
 }
 .k-event > * {
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* a thought is cut at its line, the cut declared (DS-TRACE-001) */
+.k-event > [data-cut] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-[data-size="phone"] .k-event > * {
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .k-event--note {
-  grid-template-columns: var(--target-min) var(--mark) minmax(0, 1fr) auto;
+  grid-template-columns: calc(var(--target-min) + var(--space-8) + var(--mark)) minmax(0, 1fr) auto;
   min-height: var(--row-regular);
   border-bottom-color: var(--frame);
+}
+[data-size="phone"] .k-event--note {
+  grid-template-columns: var(--mark) minmax(0, 1fr) auto;
 }
 .k-event--thinking {
   color: var(--ink-muted);
@@ -1915,12 +1926,18 @@ h3,
   flex-direction: column;
   padding-left: var(--space-32);
 }
+[data-size="phone"] .k-event-fold:has(> .k-event) {
+  padding-left: 0;
+}
 .k-event-open {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
   padding: var(--space-8) var(--space-8) var(--space-12) var(--space-32);
   border-bottom: var(--line-hair) solid var(--rule);
+}
+[data-size="phone"] .k-event-open {
+  padding-left: var(--space-8);
 }
 /* its foot: at a desk one line, its facts apart by the separator; on a phone a fact to a line, the separators hidden */
 .k-event-foot {
