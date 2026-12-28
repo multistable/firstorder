@@ -89,8 +89,7 @@ fn land(root: &Path, asked: &Asked) -> Result<Result<String, Vec<Finding>>, Fail
             pull.changed_files,
         ));
     }
-    let judging =
-        hook::held(root).map_err(|why| Failure::new("xtask", &why, "mend it on `main`"))?;
+    let judging = hook::held(root, "mend it on `main`")?;
     // A moved file owes both its places.
     let names = files.iter().flat_map(|file| {
         ["filename", "previous_filename"]

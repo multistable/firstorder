@@ -4,12 +4,15 @@
 //! The frame is from <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Error, ErrorKind};
 use std::path::Path;
 
 use serde::Deserialize;
 
+use crate::checks::tree::there;
 use crate::checks::workspace::{self, Crate, Part};
 use crate::finding::{Failure, Finding, sentence};
+use crate::tool::unreadable;
 
 /// The map's file, from the root.
 const FILE: &str = "crates/map.toml";
@@ -97,9 +100,13 @@ enum Place<'a> {
 
 /// Returns each fault of the workspace against the map.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
-    let unread = |error: std::io::Error| {
-        let what = format!("`{FILE}` cannot be read: {error}");
-        Failure::new("xtask", &what, "put the map back")
+    let unread = |error: Error| {
+        if error.kind() == ErrorKind::NotFound {
+            let what = format!("`{FILE}` cannot be read: {error}");
+            Failure::new("xtask", &what, "put the map back")
+        } else {
+            unreadable(FILE, &error)
+        }
     };
     let text = std::fs::read_to_string(root.join(FILE)).map_err(unread)?;
     let wrong = |what: &str| {
@@ -117,41 +124,49 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let crates = workspace::crates(root)?;
     let members: BTreeSet<&str> = crates.iter().map(|one| one.folder.as_str()).collect();
     let mut found = swapped(root);
-    found.extend(unlisted(root, &members));
+    found.extend(unlisted(root, &members)?);
     found.extend(crates.iter().flat_map(|one| map.faults(one, &members)));
     Ok(found)
 }
 
 /// Returns a finding for each crate below `crates/` that is no member of the workspace, `members`: no check builds it, tests it or holds it to the map, and cargo does not say so.
-fn unlisted(root: &Path, members: &BTreeSet<&str>) -> Vec<Finding> {
+fn unlisted(root: &Path, members: &BTreeSet<&str>) -> Result<Vec<Finding>, Failure> {
     let mut folders = Vec::new();
     let mut unread = vec![root.join("crates")];
     while let Some(folder) = unread.pop() {
-        let Ok(entries) = std::fs::read_dir(&folder) else {
-            continue;
+        let place = folder.strip_prefix(root).unwrap_or(&folder);
+        let place = place.to_string_lossy().into_owned();
+        let entries = match std::fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => return Err(unreadable(&place, &error)),
         };
-        for entry in entries.flatten() {
+        for entry in entries {
+            let entry = entry.map_err(|error| unreadable(&place, &error))?;
             let path = entry.path();
             let name = entry.file_name();
-            let skipped = name == "target" || name.to_string_lossy().starts_with('.');
-            if path.is_dir() && !skipped {
+            let shown = name.to_string_lossy();
+            if name == "target" || shown.starts_with('.') {
+                continue;
+            }
+            let held = there(&path, &format!("{place}/{shown}"))?;
+            if held.is_some_and(|held| held.is_dir()) {
                 unread.push(path);
             } else if name == "Cargo.toml" {
-                let place = folder.strip_prefix(root).unwrap_or(&folder);
-                folders.push(place.to_string_lossy().into_owned());
+                folders.push(place.clone());
             }
         }
     }
     folders.sort();
-    folders
+    let strays = folders
         .into_iter()
         .filter(|folder| !members.contains(folder.as_str()))
         .map(|folder| {
             let what = "the crate is no member of the workspace, so no check builds it, tests it or holds it to the map";
             let fix = "add its folder to `members` of the root `Cargo.toml`, or take the crate away";
             finding(&format!("{folder}/Cargo.toml"), 1, "MAP-002", what, fix)
-        })
-        .collect()
+        });
+    Ok(strays.collect())
 }
 
 /// Returns a finding for each table of the root manifest that puts another crate in the place of one.

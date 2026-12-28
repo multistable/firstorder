@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy of a namespace that the chart makes and renders no workload in, whose pods something else makes: that there is one, that it selects every pod there, and what it lets in and out.
 
-use super::found;
+use super::{found, unowned};
 use crate::checks::charts::NAMESPACE;
 
 /// A rendered copy that holds the rule: a runner with its policy, in the release's namespace; and a namespace that the chart makes, with the one policy of every pod there, let out at the resolver's port and at 443.
@@ -48,10 +48,7 @@ fn at(copy: &str, at: &str, what: &str) -> (u32, String) {
 
 /// Returns the finding, at the line of `copy` that holds `mark`, that the policy `name` is of no workload's pods.
 fn nobodys(copy: &str, mark: &str, name: &str) -> (u32, String) {
-    let said = format!(
-        "The network policy `{name}` holds in its pod selector the labels of no pod template of a Deployment or a Job in its namespace, exactly."
-    );
-    at(copy, mark, &said)
+    at(copy, mark, &unowned(name))
 }
 
 /// Returns the finding, at the namespace that `copy` makes, `name`, that no policy there is of every pod.

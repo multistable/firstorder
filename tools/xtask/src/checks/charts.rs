@@ -91,21 +91,26 @@ pub(crate) fn check(root: &Path, asked: Charts) -> Result<Vec<Finding>, Failure>
 
 /// Returns each chart, in the order of its name.
 fn charts(root: &Path) -> Result<Vec<Chart>, Failure> {
-    let named = folders(root, CHARTS)?.into_iter();
-    let charts = named.filter(|name| root.join(CHARTS).join(name).join("Chart.yaml").is_file());
-    let charts = charts.map(|name| Chart {
-        folder: format!("{CHARTS}/{name}"),
-        name,
-    });
-    Ok(charts.collect())
+    let mut charts = Vec::new();
+    for name in folders(root, CHARTS)? {
+        let folder = format!("{CHARTS}/{name}");
+        let own = format!("{folder}/Chart.yaml");
+        if tree::there(&root.join(&own), &own)?.is_some_and(|own| own.is_file()) {
+            charts.push(Chart { folder, name });
+        }
+    }
+    Ok(charts)
 }
 
 /// Returns the name of each folder in `folder`, from the root, in order; none where it is not there.
 fn folders(root: &Path, folder: &str) -> Result<Vec<String>, Failure> {
-    let mut names: Vec<String> = listed(root, folder)?
-        .into_iter()
-        .filter(|name| root.join(folder).join(name).is_dir())
-        .collect();
+    let mut names = Vec::new();
+    for name in listed(root, folder)? {
+        let path = format!("{folder}/{name}");
+        if tree::there(&root.join(&path), &path)?.is_some_and(|there| there.is_dir()) {
+            names.push(name);
+        }
+    }
     names.sort();
     Ok(names)
 }
