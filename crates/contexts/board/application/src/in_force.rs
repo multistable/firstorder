@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use access_application::{Email, admins, roles};
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
-use board_ports::{Failure, Store};
+use board_ports::{Busy, Failure, Store};
 use wire::access::Role as PersonRole;
 use wire::board::{ActorId, PolicyNumber, TagName};
 use wire::policy::{self, People, Policy, Requirement, Tag};
@@ -88,7 +88,7 @@ pub async fn still_in_force<S: Store>(
 #[must_use]
 pub fn access_failed(failure: access_application::Failure) -> Failure {
     match failure {
-        access_application::Failure::Busy => Failure::Busy,
+        access_application::Failure::Busy => Failure::Busy(Busy::NotGiven),
         access_application::Failure::Lost => Failure::Lost,
         access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
         access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),

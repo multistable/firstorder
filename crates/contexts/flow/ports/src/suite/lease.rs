@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the lease, which the cell's side claims and renews: one engine has it at a time, it is claimed only once the last has run out and renewed only before it does, its number is never given twice, and a unit of an engine whose lease another claimed keeps nothing.
+//! The clauses of the lease, which the cell's side claims, renews and gives back: one engine has it at a time, it is claimed only once the last has run out, or was given back, and renewed only before it does, its number is never given twice, and a unit of an engine whose lease another claimed keeps nothing.
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    at, card, case, claimed, engine, fenced, kept, lease, past, renewed, seq, sure,
+    at, card, case, claimed, engine, fenced, given_back, kept, lease, past, renewed, seq, sure,
 };
 use crate::{Cell, Store};
 
@@ -52,6 +52,65 @@ pub async fn a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_
     assert_eq!(too_late, None);
     assert!(third.number > second.number, "{third:?} after {second:?}");
     assert_eq!(third.until, at(189, 999_999));
+}
+
+/// A lease given back runs out at the time of the unit that gives it back, so that another engine claims one at once, under a greater number.
+///
+/// Scenario: the cell's side claims a lease at 0 s, and gives it back at 10 s. It then claims a lease at 9.999999 s; a unit at 10 s is fenced for the lease given back, which is renewed at 10 s; and the cell's side claims a lease at 10 s.
+///
+/// Expected behavior:
+/// - the claim at 9.999999 s gives none, since the lease stood until 10 s;
+/// - the fence is given, since the lease given back keeps its number and is still the last that was claimed;
+/// - the lease given back is renewed by none;
+/// - the claim at 10 s gives a lease of a greater number than the first, until 55 s.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_lease_given_back_is_claimed_at_once_under_a_greater_number<S: Stores>(stores: &S) {
+    let first = engine(stores, at(0, 0)).await;
+    given_back(stores, at(10, 0), first).await;
+
+    let before = claimed(stores, at(9, 999_999)).await;
+    let unit = stores.begin(at(10, 0)).await;
+    let fence = stores.store().fence(unit, first).await.err();
+    let renewal = renewed(stores, at(10, 0), first).await;
+    let second = sure(claimed(stores, at(10, 0)).await.ok_or("none"), "claim");
+
+    assert_eq!(before, None);
+    assert_eq!(fence, None);
+    assert_eq!(renewal, None);
+    assert!(second.number > first, "{second:?} after {first:?}");
+    assert_eq!(second.until, at(55, 0));
+}
+
+/// Giving back a lease changes nothing where another engine claimed one since, or where it ran out: the other's stands as it did, and one that ran out did so when it did.
+///
+/// Scenario: the cell's side claims a lease at 0 s, which runs out at 45 s, and a second at 45 s, until 90 s. The first is given back at 50 s, and the cell's side claims a lease at 50 s. The second is given back at 100 s, once it has run out, and the cell's side claims a lease at 95 s.
+///
+/// Expected behavior:
+/// - the claim at 50 s gives none: the second lease still stands;
+/// - the claim at 95 s gives a lease of a greater number than the second: the second ran out at 90 s, and not at 100 s.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn giving_back_a_lease_that_another_claimed_since_or_that_ran_out_changes_nothing<
+    S: Stores,
+>(
+    stores: &S,
+) {
+    let first = engine(stores, at(0, 0)).await;
+    let second = engine(stores, at(45, 0)).await;
+
+    given_back(stores, at(50, 0), first).await;
+    let beside = claimed(stores, at(50, 0)).await;
+    given_back(stores, at(100, 0), second).await;
+    let third = claimed(stores, at(95, 0)).await;
+
+    assert_eq!(beside, None);
+    let third = third.map(|lease| lease.number);
+    assert!(third > Some(second), "{third:?} after {second:?}");
 }
 
 /// A lease's number is never given twice: a claim that is not kept gives its number to no one, and supersedes no one.

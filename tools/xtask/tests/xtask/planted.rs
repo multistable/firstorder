@@ -11,7 +11,7 @@ use std::path::Path;
 use serde_json::Value;
 use toml::Table;
 
-use crate::tree::{Said, Tree};
+use crate::tree::{ROOT, Said, Tree};
 
 mod built;
 #[cfg(test)]
@@ -193,8 +193,7 @@ fn each_planted_fault_is_refused_by_its_own_rule_alone() {
 /// - the second exits 1, with the error at its line.
 #[test]
 fn a_checkout_is_not_judged_by_what_another_built() {
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let members = std::fs::read_to_string(here.join("members.toml")).unwrap();
+    let members = std::fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
     let members: Table = toml::from_str(&members).unwrap();
     let run = members["member"]["crates"]["check"]["clippy"]["run"]
         .as_str()
@@ -400,7 +399,8 @@ fn begin(tree: &Tree) {
 fn every_lint_of_the_workspace_has_a_planted_fault() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let read = |path: &str| std::fs::read_to_string(here.join(path)).unwrap();
-    let manifest: Table = toml::from_str(&read("../../Cargo.toml")).unwrap();
+    let manifest = std::fs::read_to_string(format!("{ROOT}/Cargo.toml")).unwrap();
+    let manifest: Table = toml::from_str(&manifest).unwrap();
     let whole = read("planted/crates/utils/planted/Cargo.toml")
         + &read("planted/crates/utils/planted/src/lib.rs");
     let lints = manifest["workspace"]["lints"].as_table().unwrap();

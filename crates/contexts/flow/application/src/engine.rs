@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, reads which organisations have work and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine follows, looks and advances. Neither holds a policy: each advance reads the one in force.
+//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, renews it and gives it back, reads which organisations have work and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine follows, looks and advances. Neither holds a policy: each advance reads the one in force.
 
 use std::future::Future;
 use std::num::NonZeroU16;
@@ -13,7 +13,7 @@ use wire::board::{ActorId, CardId, LinkAdded};
 
 use crate::{
     Advanced, Failing, Failure, Following, Look, Reading, advance, cards_due, follow_once,
-    hold_lease, keep_failure, look, organisations_with_work,
+    give_back_lease, hold_lease, keep_failure, look, organisations_with_work, renew_lease,
 };
 
 /// The engine's use cases of the whole cell, as one value that holds what they run on: the loop calls it, and knows no store. What the engine does in an organisation goes through the value that [`Engine::in_organisation`] gives of that one, so that no call mixes two organisations' stores.
@@ -30,6 +30,23 @@ pub trait Engine: Send + Sync {
         &self,
         mine: Option<LeaseNumber>,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send;
+
+    /// Renews the engine's lease numbered `lease`, as [`renew_lease`](crate::renew_lease) does, and claims none. None where it no longer stands.
+    ///
+    /// # Errors
+    ///
+    /// As [`renew_lease`](crate::renew_lease) fails.
+    fn renew(
+        &self,
+        lease: LeaseNumber,
+    ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send;
+
+    /// Gives back the engine's lease numbered `lease`, as [`give_back_lease`](crate::give_back_lease) does.
+    ///
+    /// # Errors
+    ///
+    /// As [`give_back_lease`](crate::give_back_lease) fails.
+    fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send;
 
     /// Returns each organisation of the cell that has work, once, by ascending id, as [`organisations_with_work`](crate::organisations_with_work) does.
     ///
@@ -144,6 +161,17 @@ where
         mine: Option<LeaseNumber>,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
         hold_lease(&self.flow, mine)
+    }
+
+    fn renew(
+        &self,
+        lease: LeaseNumber,
+    ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
+        renew_lease(&self.flow, lease)
+    }
+
+    fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send {
+        give_back_lease(&self.flow, lease)
     }
 
     fn organisations_with_work(

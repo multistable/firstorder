@@ -4,8 +4,8 @@
 use std::num::NonZeroU16;
 
 use board_application::{
-    Act, Card, Decision, Gate as BoardGate, Judging, Locking, Read, Store, access, act, begin,
-    finish, gate, in_effect, lines, lock_if_free, now, platform_moves_open, read_judging,
+    Act, Busy, Card, Decision, Gate as BoardGate, Judging, Locking, Read, Store, access, act,
+    begin, finish, gate, in_effect, lines, lock_if_free, now, platform_moves_open, read_judging,
     still_in_force,
 };
 use flow_domain::{
@@ -58,7 +58,7 @@ pub enum Advanced {
     Superseded,
     /// A policy was kept after each of the advance's two reads of the policy in force, before its unit read it as the last kept, so it acted by neither: nothing was kept, and the card stays due as it was, for the next beat.
     Overtaken,
-    /// Another unit holds the card's lock, for which the engine does not wait: nothing was kept, and the card stays due, and failing since, as it was, for a later beat. It is no failure, and the loop tells nobody of it, so no log line says it: a card that is passed over at every beat shows only by its due time, which stands still.
+    /// Another unit holds the card's lock, for which the engine does not wait; or, where the loop answers it, another unit held the head of the organisation's log as an earlier card of the beat was advanced, and the loop never came to this one. Nothing was kept, and the card stays due, and failing since, as it was, for a later beat. It is no failure, and the loop tells it each time, apart from the failures.
     PassedOver,
 }
 
@@ -77,7 +77,7 @@ pub enum Unable {
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names; and [`Failure::Refused`] where the board refuses a move that it offered in the same unit, which it cannot while its offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept, as [`Store::finish`] says.
+/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for, as a line is written on the card; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names; and [`Failure::Refused`] where the board refuses a move that it offered in the same unit, which it cannot while its offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept, as [`Store::finish`] says.
 pub async fn advance<B, F, A>(
     board: &B,
     flow: &F,
@@ -122,9 +122,7 @@ where
                 found: owed,
                 actor: platform,
             };
-            let (unit, acted) = act(board, unit, &judging, found)
-                .await
-                .map_err(Failure::Board)?;
+            let (unit, acted) = act(board, unit, &judging, found).await.map_err(unwritten)?;
             let acted = acted.map_err(Failure::Refused)?;
             let run = acted.entries.iter().fold(run, fold);
             (unit, acted.card.map_or(held, Box::new), run)
@@ -145,7 +143,7 @@ where
             };
             let (unit, acted) = act(board, unit, &judging, moving)
                 .await
-                .map_err(Failure::Board)?;
+                .map_err(unwritten)?;
             acted.map_err(Failure::Refused)?;
             (unit, read, Advanced::Moved { to, why })
         }
@@ -168,6 +166,18 @@ where
         .map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(advanced)
+}
+
+/// Returns the failure of an act on the card whose lock the unit holds, `failure`: a busy store is a busy head of the organisation's log, since the unit has its connection and the card's lock already, and the head's is the one lock that an act still waits for.
+fn unwritten(failure: board_application::Failure) -> Failure {
+    match failure {
+        board_application::Failure::Busy(Busy::NotGiven) => Failure::HeadBusy,
+        failure @ (board_application::Failure::Busy(Busy::NumberTaken)
+        | board_application::Failure::Lost
+        | board_application::Failure::Raced
+        | board_application::Failure::Misused(_)
+        | board_application::Failure::Corrupt(_)) => Failure::Board(failure),
+    }
 }
 
 /// The card that the lock read, or the answer of one that this program reads nothing of.

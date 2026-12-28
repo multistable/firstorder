@@ -27,7 +27,12 @@ fn read(captured: &Captured) -> Vec<Value> {
 
 /// Hands each of `told` to the engine's log lines under the program's logger, filtered by its default, and returns what each answered and each log line that it wrote, as [`logged`] reads it.
 fn written(told_each: &[Told]) -> (Vec<Option<Saying>>, Vec<Value>) {
-    let captured = Captured::by(|kept| subscriber(filter(None).0, kept));
+    written_at(None, told_each)
+}
+
+/// Does as [`written`] does, under the logger filtered as `given` says, or by its default where it says nothing.
+fn written_at(given: Option<&str>, told_each: &[Told]) -> (Vec<Option<Saying>>, Vec<Value>) {
+    let captured = Captured::by(|kept| subscriber(filter(given.map(OsString::from)).0, kept));
     let answered = told_each.iter().map(told).collect();
     (answered, read(&captured))
 }
@@ -149,10 +154,10 @@ const CARD: &str = "00000000-0000-0000-0000-000000000001";
 
 /// The engine's log line names a failure by its event and its code, and an organisation and a card each by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
 ///
-/// Scenario: the engine's loop tells that its beat met the board's store lost, that an organisation's portion met it lost, that the advance of a card there met the flow's store busy, whose keeping found the lease another's, and that it stands by.
+/// Scenario: the engine's loop tells that its beat met the board's store lost, that an organisation's portion met it lost, that the advance of a card there met the flow's store busy, whose keeping found the lease another's, that its lease was not given back since the flow's store was lost, and that it stands by.
 ///
 /// Expected behavior:
-/// - the first three are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code; `engine.portion` that `failed` with the organisation's id, as `org`, and the code; and `engine.advance` that `failed` with both ids and the code;
+/// - the first four are a log line each at `warn` of the program's own target: `engine.beat` that `failed` with the failure's code; `engine.portion` that `failed` with the organisation's id, as `org`, and the code; `engine.advance` that `failed` with both ids and the code; and `engine.give_back` that `failed` with the code;
 /// - standing by writes no log line, and answers the saying that the engine stands by.
 #[test]
 fn the_engines_line_names_the_failures_code_alone() {
@@ -168,18 +173,20 @@ fn the_engines_line_names_the_failures_code_alone() {
             card,
             why: busy(Ok(Failing::Superseded)),
         },
+        Told::NotGivenBack(flow_application::Failure::Flow(flow_ports::Failure::Lost)),
         Told::StandsBy,
     ];
 
     let (answered, lines) = written(&told);
 
-    assert_eq!(answered, [None, None, None, Some(Saying::StandingBy)]);
+    assert_eq!(answered, [None, None, None, None, Some(Saying::StandingBy)]);
     assert_eq!(
         lines,
         [
             engine("engine.beat", None, None, "board_lost"),
             engine("engine.portion", Some(ORG), None, "board_lost"),
             engine("engine.advance", Some(ORG), Some(card), "flow_busy"),
+            engine("engine.give_back", None, None, "flow_lost"),
         ]
     );
 }
@@ -224,6 +231,36 @@ fn a_failing_cards_line_says_since_when_or_why_that_was_not_kept() {
             said("unkept", "board_lost"),
         ]
     );
+}
+
+/// A card that the engine passed over is one log line at `info`, which names the organisation and the card each by its id, and no failure; the default writes none.
+///
+/// Scenario: the engine's loop tells that it passed over a card, once under the logger's default and once where its variable asks for `info`.
+///
+/// Expected behavior:
+/// - at the default, nothing is written;
+/// - at `info`, one log line at `info` of the program's own target: `engine.advance`, whose outcome is `passed_over`, with both ids, no code and nothing else;
+/// - neither is anything that the program says to its caller.
+#[test]
+fn a_card_passed_over_is_one_line_that_names_no_failure() {
+    let told = [Told::PassedOver {
+        organisation: ORG.parse().unwrap(),
+        card: CardId::from_str(CARD).unwrap(),
+    }];
+
+    let default = written(&told);
+    let asked = written_at(Some("info"), &told);
+
+    assert_eq!(default, (vec![None], vec![]));
+    let line = json!({
+        "level": "INFO",
+        "event": "engine.advance",
+        "outcome": "passed_over",
+        "org": ORG,
+        "card": CARD,
+        "target": ENGINE,
+    });
+    assert_eq!(asked, (vec![None], vec![line]));
 }
 
 /// The log line of a reading that the forge itself failed follows a failed beat's: it names the organisation and the card each by its id and the failure by its code, and nothing that the forge said, nor the time that it named.

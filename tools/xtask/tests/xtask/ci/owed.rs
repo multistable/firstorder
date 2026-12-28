@@ -125,8 +125,7 @@ fn a_crate_s_manifest_owes_every_crate() {
 #[test]
 fn the_tool_s_tests_owe_each_member_that_runs_a_part_of_them() {
     let tree = repository("owed-tool");
-    let members = concat!(env!("CARGO_MANIFEST_DIR"), "/../../members.toml");
-    tree.write("members.toml", &std::fs::read_to_string(members).unwrap());
+    tree.takes("members.toml", "members.toml");
     let manifest = |name: &str| {
         format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
     };

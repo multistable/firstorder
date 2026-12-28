@@ -3,9 +3,9 @@
 
 use std::num::NonZeroU64;
 
-use firstorder_flow_processes::{Beat, NotAdvanced, Worked};
+use firstorder_flow_processes::{Beat, NotAdvanced, Unrenewed, Worked};
 use flow_application::testing::found;
-use flow_application::{Failing, Failure, Lease, LeaseNumber};
+use flow_application::{Advanced, Failing, Failure, Lease, LeaseNumber};
 use serde_json::json;
 use wire::Time;
 use wire::access::OrganisationId;
@@ -22,15 +22,35 @@ pub(crate) fn acme() -> OrganisationId {
     organisation("acme")
 }
 
-/// Returns what the engine did in each organisation, in order, in the beat that answered `beaten`.
-pub(crate) fn each(
-    beaten: Result<Beat, Failure>,
-) -> Vec<(OrganisationId, Result<Worked, Failure>)> {
+/// What the engine did in each organisation of a beat, in order.
+pub(crate) type Each = Vec<(OrganisationId, Result<Worked, Failure>)>;
+
+/// What the advance of each card of an organisation's portion answered, in order.
+pub(crate) type Answers = Vec<(CardId, Result<Advanced, NotAdvanced>)>;
+
+/// Returns the lease that the beat that answered `beaten` held, what the engine did in each organisation, in order, and why the lease could not be renewed, where it could not.
+pub(crate) fn held(beaten: Result<Beat, Failure>) -> (Lease, Each, Option<Unrenewed>) {
     match beaten {
-        Ok(Beat::Held { lease: _, worked }) => worked,
+        Ok(Beat::Held {
+            lease,
+            worked,
+            unrenewed,
+        }) => (lease, worked, unrenewed),
         Ok(Beat::StandsBy) => panic!("the engine stood by"),
         Err(failure) => panic!("the beat failed: {failure:?}"),
     }
+}
+
+/// Returns what the engine did in each organisation, in order, in the beat that answered `beaten`.
+pub(crate) fn each(beaten: Result<Beat, Failure>) -> Each {
+    held(beaten).1
+}
+
+/// Returns each organisation that had a portion of the beat that answered `beaten`, in order, with what the advance of each of its cards answered.
+pub(crate) fn advanced(beaten: Result<Beat, Failure>) -> Vec<(OrganisationId, Answers)> {
+    let each = each(beaten).into_iter();
+    each.map(|(organisation, did)| (organisation, did.unwrap().advanced))
+        .collect()
 }
 
 /// Returns what the engine did in the one organisation that had a portion of the beat that answered `beaten`.

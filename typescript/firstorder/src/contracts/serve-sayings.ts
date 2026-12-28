@@ -8,7 +8,7 @@
 export type OrganisationId = string;
 
 /**
- * A person's email address, by which the policy names them.
+ * A person's email address: a name, one `@` and a place, with no white space and no control character. The case of its letters is kept as it is written. The place needs no dot, so that `ada@localhost` is one.
  */
 export type Email = string;
 
@@ -21,7 +21,7 @@ export interface Saying {
 
 export interface SayingListening {
   /**
-   * The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`, or none, as `up` is.
+   * The address that it listens on, as a host and a port, in the form that `--listen` takes: the one that it was given, or the port that the system chose where it was given `0`; and, of `up`, which is given none, the port that the credentials file holds for its database, or one that the system chose where the file holds none or that one cannot be had.
    */
   address: string;
   /**

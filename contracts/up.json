@@ -60,7 +60,7 @@
       "properties": {
         "listened": {
           "type": "string",
-          "description": "The address that it listened on, as a host and a port: the loopback's, on the port that the system chose."
+          "description": "The address that it listened on, as a host and a port: the loopback's, on the port that the credentials file held for its database, or on one that the system chose where the file held none or that one could not be had."
         },
         "organisation": {
           "$ref": "#/$defs/OrganisationId",
@@ -86,7 +86,7 @@
     "Email": {
       "type": "string",
       "minLength": 1,
-      "description": "A person's email address, by which the policy names them."
+      "description": "A person's email address: a name, one `@` and a place, with no white space and no control character. The case of its letters is kept as it is written. The place needs no dot, so that `ada@localhost` is one."
     },
     "NextAction": {
       "type": "object",
