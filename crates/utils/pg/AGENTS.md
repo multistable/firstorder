@@ -17,7 +17,7 @@ The crate `pg/`, the package `firstorder-pg`, of the row `utils`, whose [hub](..
 
 - [`src/address.rs`](src/address.rs): `Address`. [`src/tls.rs`](src/tls.rs): whom a connection over TLS believes. [`src/database.rs`](src/database.rs): `Database`, the connections, their clock and the role they log in as. [`src/bound.rs`](src/bound.rs): `Bound`. [`src/key.rs`](src/key.rs): `Key`, and `NoKey`. [`src/timeouts.rs`](src/timeouts.rs): `Timeouts`.
 - [`src/transaction.rs`](src/transaction.rs): `Transaction`, and `Isolation`. [`src/transaction/span.rs`](src/transaction/span.rs): its span. [`src/failure.rs`](src/failure.rs): `Failure`, and `Reading`.
-- [`src/migrations.rs`](src/migrations.rs): `migrate` and `fits`, of a context's migrations, and `Unmigrated`.
+- [`src/migrations.rs`](src/migrations.rs): `migrate`, `fits` and `Unmigrated`, of a context's migrations; `made_roles`.
 - [`src/catalogue.rs`](src/catalogue.rs): the catalogue check, `catalogue` and `Flaw`, `keyed` and `Gap`, `keyed_across` and `Across`.
 - [`src/test_database.rs`](src/test_database.rs): `TestDatabase`, and the reading of the tests' server. [`src/store_database.rs`](src/store_database.rs): `StoreDatabase`, and `DatabaseRole`. [`src/test_server.rs`](src/test_server.rs): `TestServer`.
 
@@ -43,7 +43,7 @@ Owns:
 - **time (of a transaction)**: its one time, the server's or a test's, as [`Transaction::time`](src/transaction.rs) says.
 - **outcome (of a transaction)**: how it ended, as its span says: `kept`; `dropped`, unfinished; `failed`, not begun, bound or finished; or `unknown`, its commit asked and not answered.
 
-Reads from Postgres: database, schema and search path, connection, transaction, lock, role, setting (a session's or a transaction's value, as `SET` gives it), superuser, isolation and read only (a transaction's, which its methods set), timeout, a failure's code, and, as the catalogue check reads them, policy (of a table, as `CREATE POLICY` makes it; never board's policy), view and materialized view, domain (as `CREATE DOMAIN` makes it), function, operator, operator class, collation, unique index, exclusion constraint, foreign key, foreign table, rewrite rule (as `CREATE RULE` makes it) and trigger (of a table), in Postgres's own sense. Reads from the driver, sqlx: migration, one of a context's files of SQL, numbered, that a history runs once.
+Reads from Postgres: database, schema and search path, connection, transaction, lock, role, setting (a session's or a transaction's value, as `SET` gives it), superuser, isolation and read only (a transaction's, which its methods set), timeout, a failure's code, and, as the catalogue check reads them, policy (of a table, as `CREATE POLICY` makes it; never board's policy), view and materialized view, domain (as `CREATE DOMAIN` makes it), function, operator, operator class, collation, unique index, exclusion constraint, foreign key, foreign table, rewrite rule (as `CREATE RULE` makes it), trigger and default, in Postgres's own sense. Reads from the driver, sqlx: migration, one of a context's files of SQL, numbered, that a history runs once.
 
 Never says: lane; ledger.
 
