@@ -78,6 +78,7 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
             base,
         } => {
             let owed = plan::owed(root, event, between.as_ref())?;
+            // It owes everything where it cannot read the base's plan.
             let owed = match base {
                 Some(file) => owed.with(
                     plan::Plan::of(&std::fs::read_to_string(file).unwrap_or_default()),
@@ -99,12 +100,9 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
             between: (base, head),
         } => Ok((owed::of(root, base, head)?.print(), 0)),
         Ci::Rules { live } => {
-            let fails =
-                |why: String| Failure::new("xtask", &why, "see that the rules were read whole");
             let named = read(root, rules::FILE)?;
             let live = read(Path::new(""), live)?;
-            let found = rules::judge(&named, &live, &registry::fix(rules::RULE)?).map_err(fails)?;
-            printed(&found)
+            printed(&rules::judge(&named, &live, &registry::fix(rules::RULE)?)?)
         }
         Ci::Verdict { due, jobs } => {
             let fails = |why: String| {
@@ -115,6 +113,7 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
                 )
             };
             let listed = read(Path::new(""), jobs)?;
+            // Without the workflow's text, a finding loses its line number alone.
             let workflow = std::fs::read_to_string(root.join(WORKFLOW)).unwrap_or_default();
             let found = verdict::judge(due, &listed, &workflow).map_err(fails)?;
             printed(&found)

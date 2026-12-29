@@ -7,7 +7,7 @@ use std::process::Command;
 use serde_json::Value;
 
 use crate::finding::Failure;
-use crate::tool::inside;
+use crate::tool::{inside, unreadable};
 
 /// A crate of the workspace.
 pub(crate) struct Crate {
@@ -85,10 +85,11 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
     let packages = of("packages");
     let packages = packages.as_array().into_iter().flatten();
     let mut all: Vec<Crate> = packages
-        .map(|package| {
+        .map(|package| -> Result<Crate, Failure> {
             let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
             let path = below(&text(&package["manifest_path"]));
-            let manifest = std::fs::read_to_string(root.join(&path)).unwrap_or_default();
+            let manifest = std::fs::read_to_string(root.join(&path))
+                .map_err(|error| unreadable(&path, &error))?;
             let name = text(&package["name"]);
             let dependencies = package["dependencies"].as_array().into_iter().flatten();
             let imports = dependencies.filter_map(|one| {
@@ -104,7 +105,7 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
                     part,
                 })
             });
-            Crate {
+            Ok(Crate {
                 folder: path.trim_end_matches("/Cargo.toml").to_owned(),
                 imports: {
                     // A crate that is both a dependency and a dev-dependency is one import, the code's, at the first line that names it for the code and under that line's name.
@@ -122,9 +123,9 @@ pub(crate) fn crates(root: &Path) -> Result<Vec<Crate>, Failure> {
                 named_at: line(&manifest, |table| table == "package", "name"),
                 name,
                 manifest,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     all.sort_by(|a, b| a.folder.cmp(&b.folder));
     Ok(all)
 }

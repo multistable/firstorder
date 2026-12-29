@@ -6,7 +6,6 @@
 mod shell;
 mod words;
 
-use std::fmt::Display;
 use std::io::{self, ErrorKind, Read as _, Write};
 use std::path::Path;
 
@@ -168,17 +167,21 @@ fn stopped() -> Option<Value> {
     Some(told("Stop", &text))
 }
 
-/// Returns the files and the folders that judge a change, as [`DOOR`] lists them from the root. Where that file is not there, is no text or does not parse, the failure's fix is `mend`.
+/// Returns the files and the folders that judge a change, as [`DOOR`] lists them from the root. Where that file is not there, or is not of its form, the failure's fix is `mend`.
 pub(crate) fn held(root: &Path, mend: &str) -> Result<Vec<String>, Failure> {
-    let wrong = |why: &dyn Display| Failure::new("xtask", &format!("`{DOOR}`: {why}"), mend);
-    let text = std::fs::read_to_string(root.join(DOOR)).map_err(|error| {
-        if [ErrorKind::NotFound, ErrorKind::InvalidData].contains(&error.kind()) {
-            wrong(&error)
+    let unread = |error: io::Error| {
+        if error.kind() == ErrorKind::NotFound {
+            Failure::new("xtask", &format!("`{DOOR}`: {error}"), mend)
+        } else if error.kind() == ErrorKind::InvalidData {
+            // Bytes that are no text are the file's own fault, so the fix is the caller's here too.
+            tool::malformed(DOOR, &error, mend)
         } else {
             tool::unreadable(DOOR, &error)
         }
-    })?;
-    let door = toml::from_str::<Door>(&text).map_err(|error| wrong(&error))?;
+    };
+    let text = std::fs::read_to_string(root.join(DOOR)).map_err(unread)?;
+    let door =
+        toml::from_str::<Door>(&text).map_err(|error| tool::malformed(DOOR, &error, mend))?;
     Ok(door.held)
 }
 

@@ -28,7 +28,14 @@ pub struct PostgresAttempts {
 }
 
 impl PostgresAttempts {
-    /// Returns the store of the attempts of the organisation that `database` is bound to, by its id as its key. It is built from a bound database alone: one bound to none is refused as it is built.
+    /// Returns the store of the attempts of the organisation that `database` is bound to, by its id as its key. It is built from a bound database alone: one bound to none is refused as it is built. Of these two, the first compiles, since it binds the database first, and the second, which does not, is refused:
+    ///
+    /// ```
+    /// fn built(database: pg::Database) -> firstorder_flow_infrastructure::PostgresAttempts {
+    ///     let database = pg::Bound::new(database, pg::Key::read("acme").unwrap());
+    ///     firstorder_flow_infrastructure::PostgresAttempts::new(database)
+    /// }
+    /// ```
     ///
     /// ```compile_fail,E0308
     /// fn built(database: pg::Database) -> firstorder_flow_infrastructure::PostgresAttempts {

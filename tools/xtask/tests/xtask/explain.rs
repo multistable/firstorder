@@ -6,7 +6,7 @@ use std::path::Path;
 
 use toml::{Table, Value};
 
-use crate::tree::{ROOT, Tree};
+use crate::tree::{ROOT, Tree, unread};
 
 mod cases;
 mod generators;
@@ -190,6 +190,35 @@ fn a_design_rule_is_explained_from_the_design_systems_index() {
         "{}",
         lint.out
     );
+}
+
+/// A file of the design system that cannot be read is a failure of what reads it, and of no other rule.
+///
+/// Scenario: with an index of the design rules and a leaf of it, a design rule is asked for while nobody may open the leaf, and then the index; and while nobody may open the index, the list is asked for, and a rule of ours.
+///
+/// Expected behavior:
+/// - the design rule exits 2 each time, prints nothing, and says in one line that the file cannot be read, and to see that it can be;
+/// - the list holds ours, says the same of the index, and exits 2;
+/// - the rule of ours is said, and exits 0.
+#[test]
+fn a_design_rule_whose_file_cannot_be_read_is_not_explained() {
+    let tree = Tree::new("explain-unread", "");
+    let [index, leaf] =
+        ["design-rules.md", "foundations/range.md"].map(|file| format!("ui/design-system/{file}"));
+    tree.write(&index, include_str!("design-rules.md"));
+    tree.write(&leaf, "### DS-RANGE-001 A value\n");
+    let asked = |file: &str, line: &str| tree.closed(file, || tree.xtask(line)).whole();
+
+    let said = [&leaf, &index].map(|file| asked(file, "explain DS-RANGE-001"));
+    let (exit, listed, err) = asked(&index, "explain");
+    let ours = asked(&index, "explain NAME-005");
+
+    assert_eq!(said, [unread(&leaf), unread(&index)]);
+    let (_, _, line) = unread(&index);
+    assert_eq!((exit, err), (Some(2), line));
+    assert!(listed.contains("\ncargo xtask explain NAME-005  # "));
+    assert_eq!((ours.0, ours.2), (Some(0), String::new()));
+    assert!(ours.1.starts_with("[NAME-005] "), "{}", ours.1);
 }
 
 /// A design rule's heading is the line that opens with `### ` and its id, outside a fence of code, as the design system's generator reads its leaves.
