@@ -14,9 +14,11 @@ use client::{Filed, Reach, Stop, found};
 use firstorder_cli::{COMMANDS, Command, Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
-use wire::{Code, Effect, Envelope, Sample};
+use wire::{Code, Effect, Envelope, Level, Sample};
 
-use firstorder_cli::testing::{answered_json, describe_action, next_lines, program, words};
+use firstorder_cli::testing::{
+    answered_json, describe_action, next_lines, program, shell_words, words,
+};
 
 /// Returns the server that answers `answers`, in their order, each body with `usage` as what the client says where it is no envelope.
 fn recording(answers: Vec<Result<Vec<u8>, Box<Stop>>>) -> Answering {
@@ -45,6 +47,119 @@ pub(super) fn answered(line: &str, server: &Answering) -> (u8, Value) {
         ..program()
     };
     answered_json(&program, &words(line), std::io::empty()).unwrap()
+}
+
+/// Holds that each of `lines`, a line that sends a command to the card `ABC-1`, sends what it says, by one call, and prints it. Beside a line stand the board's command that it sends, the key and the revision that go with it, and the arguments that it prints. Each line runs against a server of its own, which answers what a command committed; it exits 0, offers `card show` of the card first, and says back no word of a card, each of which holds `Secret`.
+fn assert_sends<L: AsRef<str>>(
+    lines: impl IntoIterator<Item = (L, Value, (&'static str, Value), Value)>,
+) {
+    for (line, command, (key, expect), args) in lines {
+        let line = line.as_ref();
+        let server = recording(vec![Ok(answering(Committed::sample()))]);
+
+        let (exit, said) = answered(line, &server);
+
+        let call = json!({"card": "ABC-1", "command": command, "key": key, "expect": expect});
+        assert_eq!(server.calls(), [call], "{line}");
+        assert_eq!((exit, &said["args"]), (0, &args), "{line}");
+        assert_eq!(first(&said), "firstorder card show ABC-1", "{line}");
+        assert!(!said.to_string().contains("Secret"), "{line}: {said}");
+    }
+}
+
+/// The sentence that refuses a key that is none, whose fix is [`ANOTHER_KEY`].
+const NO_KEY: &str = "A command's key is 1 to 255 characters of visible ASCII, from `!` to `~`.";
+
+/// What to do about a key that is none.
+const ANOTHER_KEY: &str =
+    "Give `--key` a key that an earlier run printed, or leave it out to make a new one.";
+
+/// The roles that a card may be moved to, in the order of the board's columns.
+const ROLES: [&str; 9] = [
+    "intake",
+    "waiting_for_yes",
+    "waiting_to_start",
+    "working",
+    "needs_person",
+    "awaiting_signoff",
+    "landing",
+    "done",
+    "dropped",
+];
+
+/// What a line that is refused before any call prints of its refusal, each part whole.
+#[derive(Clone)]
+struct RefusedLine {
+    /// The status that it exits with, and the refusal's code.
+    status: (u8, &'static str),
+    /// The refusal's sentence.
+    message: String,
+    /// The facts of the refusal; null where it gives none.
+    details: Value,
+    /// What to do about it.
+    fix: String,
+    /// The arguments printed; null where the line's form does not take it, and so prints none.
+    args: Value,
+}
+
+impl RefusedLine {
+    /// Returns a line refused with the exit status and the code of `status`, by the sentence `message` and with `fix`, with no details and no argument printed.
+    fn new(status: (u8, &'static str), message: &str, fix: &str) -> Self {
+        Self {
+            status,
+            message: message.to_owned(),
+            details: Value::Null,
+            fix: fix.to_owned(),
+            args: Value::Null,
+        }
+    }
+
+    /// Returns a line whose form does not take the value of `flag`, which `command` takes written `how`, as a caller finds one `found`, a clause of the fix with its comma, or nothing.
+    fn unwritten(command: &str, flag: &str, how: &str, found: &str) -> Self {
+        let message = format!("This line gives `{flag}` a value that is not written `{how}`.");
+        let fix = format!("Give `{command}` each `{flag}` written `{how}`{found}.");
+        Self::new((2, "usage"), &message, &fix).detailing(json!({"argument": flag, "written": how}))
+    }
+
+    /// Returns this line with `details` as the facts of its refusal.
+    fn detailing(self, details: Value) -> Self {
+        Self { details, ..self }
+    }
+
+    /// Returns this line with `args` as the arguments that it prints.
+    fn printing(self, args: Value) -> Self {
+        Self { args, ..self }
+    }
+}
+
+/// Holds that each of `lines`, written as a caller types it in a shell, is refused before any call, as what stands beside it says, each part whole. Each offers `describe` alone, since no repeat mends it, and says back no value that may be a secret, each of which holds `s3cret` or `Secret`.
+fn assert_refused_before_any_call<L: AsRef<str>>(
+    lines: impl IntoIterator<Item = (L, RefusedLine)>,
+) {
+    for (line, refused) in lines {
+        let line = line.as_ref();
+        let server = recording(Vec::new());
+        let program = Program {
+            transport: &server,
+            ..program()
+        };
+
+        let given = shell_words(line).unwrap();
+        let (exit, said) = answered_json(&program, &given, std::io::empty()).unwrap();
+
+        assert_eq!(server.calls(), Vec::<Value>::new(), "{line}");
+        let error = &said["error"];
+        let (status, code) = refused.status;
+        assert_eq!((exit, &error["code"]), (status, &json!(code)), "{line}");
+        assert_eq!(error["message"], refused.message, "{line}");
+        assert_eq!(error["details"], refused.details, "{line}");
+        assert_eq!(said["fix"], refused.fix, "{line}");
+        assert_eq!(said["args"], refused.args, "{line}");
+        assert_eq!(next_lines(&said), ["firstorder describe"], "{line}");
+        for secret in ["s3cret", "Secret"] {
+            assert!(!said.to_string().contains(secret), "{line}: {said}");
+        }
+    }
 }
 
 /// `card create` creates the card whose id its key makes, under that key, by one call, and prints what the create wrote, whole, as the server wrote it, with its id and its key.
@@ -121,66 +236,66 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
 
 /// A line whose words do not read is refused before any call: a role, a revision expected and an id that are none are each a wrong line, `usage`, and a key that is none is `bad_key`; and its fix says where to find what the line should give.
 ///
-/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card, `card link ABC-1 --kind pull` with no target, `card move` expecting the revision 0, `card link` expecting `+2`, `card move` citing the comment `7`, and `card link ABC-1` to the card `7`, run against a server that answers nothing.
+/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card, `card link ABC-1 --kind pull` with no target, `card move` expecting the revision 0, `card link` expecting `+2`, `card move` citing the comment `7`, and `card link ABC-1` to the card `7`, each run against a server that answers nothing.
 ///
 /// Expected behavior:
-/// - the key is refused `bad_key`, exit 6, and each other line `usage`, exit 2;
-/// - the key's fix says to give `--key` a key that an earlier run printed; each revision's says that it is a whole number from 1, and the comment's and the card's that each is a UUID, and which part of which card's view gives it;
-/// - each of these offers `describe` alone, and none the same line, which no repeat mends;
+/// - the key is refused `bad_key`, exit 6, and prints the line's arguments, the key among them; each other line is `usage`, exit 2, with the facts of its refusal, and prints none;
+/// - the role's fix sends to the roles, which the facts give; the card's and the target's say what to give; the key's says to give `--key` a key that an earlier run printed; each revision's says that it is a whole number from 1, and the comment's and the other card's that each is a UUID, and which part of which card's view gives it;
+/// - each offers `describe` alone, and none the same line, which no repeat mends;
 /// - no call is made.
 #[test]
 fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
-    let server = recording(Vec::new());
-    let key = "Give `--key` a key that an earlier run printed, or leave it out to make a new one.";
-    let moved = "Give `card move` each `--expect` written `a whole number from 1`, as `card show` of the card gives it under `revision`.";
-    let linked = "Give `card link` each `--expect` written `a whole number from 1`, as `card show` of the card gives it under `revision`.";
-    let cites = "Give `card move` each `--cites` written `a UUID`, as `card show` of the card gives it under `comments`.";
-    let other = "Give `card link` each `--card` written `a UUID`, as `card show` of the card to link to gives it under `id`.";
-    let lines = [
-        ("card move ABC-1 sideways", "usage", 2, None),
+    let usage = |message, fix| RefusedLine::new((2, "usage"), message, fix);
+    let revision = |command| {
+        let found = ", as `card show` of the card gives it under `revision`";
+        RefusedLine::unwritten(command, "--expect", "a whole number from 1", found)
+    };
+    let id = |command, flag, found| RefusedLine::unwritten(command, flag, "a UUID", found);
+
+    assert_refused_before_any_call([
+        (
+            "card move ABC-1 sideways",
+            usage(
+                "This line gives `role` a value that `card move` does not take for it.",
+                "Give `card move` one of the values of `role` that the refusal's details list under `valid`.",
+            )
+            .detailing(json!({"argument": "role", "valid": ROLES})),
+        ),
         (
             "card move ABC-1 working --key café",
-            "bad_key",
-            6,
-            Some(key),
+            RefusedLine::new((6, "bad_key"), NO_KEY, ANOTHER_KEY)
+                .printing(json!({"card": "ABC-1", "to": "working", "key": "café"})),
         ),
-        ("card show", "usage", 2, None),
-        ("card link ABC-1 --kind pull", "usage", 2, None),
         (
-            "card move ABC-1 working --expect 0",
-            "usage",
-            2,
-            Some(moved),
+            "card show",
+            usage(
+                "This line gives `card show` 0 words by place, a number that it does not take.",
+                "Give `card show` and one card.",
+            )
+            .detailing(json!({"places": 0})),
         ),
+        (
+            "card link ABC-1 --kind pull",
+            usage(
+                "This line gives `card link` neither `--card` nor `--address`, and it takes one of them.",
+                "Give `card link` either `--card` or `--address`, with its value, and not both.",
+            )
+            .detailing(json!({"flags": ["--card", "--address"]})),
+        ),
+        ("card move ABC-1 working --expect 0", revision("card move")),
         (
             "card link ABC-1 --kind pull --address example/widgets#12 --expect +2",
-            "usage",
-            2,
-            Some(linked),
+            revision("card link"),
         ),
-        ("card move ABC-1 done --cites 7", "usage", 2, Some(cites)),
+        (
+            "card move ABC-1 done --cites 7",
+            id("card move", "--cites", ", as `card show` of the card gives it under `comments`"),
+        ),
         (
             "card link ABC-1 --kind duplicate --card 7",
-            "usage",
-            2,
-            Some(other),
+            id("card link", "--card", ", as `card show` of the card to link to gives it under `id`"),
         ),
-    ];
-
-    for (line, code, status, fix) in lines {
-        let (exit, said) = answered(line, &server);
-
-        assert_eq!(
-            (exit, said["error"]["code"].as_str()),
-            (status, Some(code)),
-            "{line}"
-        );
-        if let Some(fix) = fix {
-            assert_eq!(said["fix"], fix, "{line}");
-            assert_eq!(next_lines(&said), ["firstorder describe"], "{line}");
-        }
-    }
-    assert_eq!(server.calls(), Vec::<Value>::new());
+    ]);
 }
 
 /// An answer that is no envelope, as a proxy's page, is refused as the client says of it, and none of it is printed.
@@ -431,22 +546,35 @@ fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
     );
 }
 
-/// What a card command writes cannot be undone: no later command always puts it back whole. No command of the list takes a card away; a link taken away is added again under another id; a tag may give its card a type, which an untag leaves, and one that a card carried plain may, added again, take effects; and a move may accept, decline or withdraw its card or give it an engineer, which a move back leaves standing. An edit may give a card its first type, and an assignment its first engineer, and no command takes either away; a hand back gives a card to the program alone, and a take to its caller alone, whoever held it before; a reopen takes a closed card to working or intake, whichever role it left, and a move back to its role puts it back, but may give an engineer to a card that had none; a card closed again after a reopen is closed at a new time; a piece is a card of its own once split off, and nothing joins it to its card again; and an ask stays on its card once put, and is settled for good once answered or withdrawn. The program's test of a served card shows the edit's, and where a reopen takes a closed card.
+/// Each command that changes a card declares that it writes, and destroys nothing, since a later command can add again what it takes away; and that it reaches nothing outside the program's own. Those of the marks on a card, but `card link`, of its asks and of its pieces are met first by one person on a real repository.
 ///
-/// Scenario: each command of the list whose words open with `card`, and whose effect is not that it reads, is read for whether it declares that it can be undone.
+/// Scenario: each command of the list whose words open with `card`, but `card show`, is read for what its entry declares.
 ///
 /// Expected behavior:
-/// - there is one at least;
-/// - each declares that what it does cannot be undone.
+/// - each declares that it writes, and that it reaches nothing outside;
+/// - `card tag`, `card untag`, `card unlink`, `card ask`, `card withdraw-ask`, `card answer` and `card split` are among them, each of the level 1.
 #[test]
-fn what_a_card_command_writes_cannot_be_undone() {
-    let writing: Vec<&Command> = COMMANDS
+fn a_command_that_changes_a_card_declares_that_it_writes_and_reaches_nothing_outside() {
+    let changing: Vec<&Command> = COMMANDS
         .iter()
-        .filter(|command| command.words.starts_with("card ") && command.effect != Effect::Reads)
+        .filter(|command| command.words.starts_with("card ") && command.words != "card show")
         .collect();
 
-    assert!(!writing.is_empty());
-    for command in writing {
-        assert!(!command.reversible, "{}", command.words);
+    for command in &changing {
+        let declared = (command.effect, command.external);
+        assert_eq!(declared, (Effect::Writes, false), "{}", command.words);
+    }
+    for words in [
+        "card tag",
+        "card untag",
+        "card unlink",
+        "card ask",
+        "card withdraw-ask",
+        "card answer",
+        "card split",
+    ] {
+        let command = changing.iter().find(|command| command.words == words);
+        let level = command.map(|command| command.level);
+        assert_eq!(level, Some(Level::One), "{words}");
     }
 }
