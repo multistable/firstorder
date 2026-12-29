@@ -15,6 +15,8 @@ pub(crate) enum Call {
     Renew(LeaseNumber),
     /// `organisations_with_work`.
     Working,
+    /// `take`, for the lease.
+    Take(LeaseNumber),
     /// `follow`, for the lease, at most the lines given.
     Follow(LeaseNumber, NonZeroU16),
     /// `due`, at most the cards given.
@@ -34,6 +36,7 @@ impl Call {
             Self::Hold(_) => true,
             Self::Renew(_)
             | Self::Working
+            | Self::Take(_)
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Advance(_, _)
@@ -49,6 +52,7 @@ impl Call {
             Self::Hold(_)
             | Self::Renew(_)
             | Self::Working
+            | Self::Take(_)
             | Self::Due(_)
             | Self::Advance(_, _)
             | Self::Keep(_, _)
@@ -63,6 +67,7 @@ impl Call {
             Self::Hold(_)
             | Self::Renew(_)
             | Self::Working
+            | Self::Take(_)
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Keep(_, _)
@@ -77,6 +82,7 @@ impl Call {
             Self::Hold(_)
             | Self::Renew(_)
             | Self::Working
+            | Self::Take(_)
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Advance(_, _)
@@ -91,6 +97,7 @@ impl Call {
             Self::Hold(_)
             | Self::Renew(_)
             | Self::Working
+            | Self::Take(_)
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Advance(_, _)
