@@ -26,7 +26,7 @@ pub const LONGEST_WAIT_SECONDS: u32 = 30;
 
 /// The four calls of one organisation's pools, as one value that holds what they run on: an endpoint calls it, and knows no store. Each names its pool by its id, and is answered none where the organisation has no pool of that id.
 ///
-/// Each fails with [`Failure::Board`] where the board's store or its inbox does, and with [`Failure::Flow`] where the flow's does. Nothing of the call is kept then, but where the store was lost as a unit was finished, which leaves it unknown: the same call may be made again.
+/// Each fails with [`Failure::Board`] where the board's store or its inbox does, and with [`Failure::Flow`] where the flow's does. Nothing is kept then of the judging that failed, but where the store was lost as a unit was finished, which leaves it unknown; and what an earlier judging of the same call kept, of a `claim` that waited, stands, which harms nothing, since the inbox keeps one arrival of each kind for an attempt. So the same call may be made again.
 pub trait PoolCalls: Send + Sync {
     /// Takes `call`, a `register` of the pool `id`, as [`register`](crate::register) does.
     ///
@@ -45,7 +45,7 @@ pub trait PoolCalls: Send + Sync {
     ///
     /// # Errors
     ///
-    /// As every call fails, and [`Failure::NoToken`] where no attempt token could be drawn, with nothing kept.
+    /// As every call fails, and [`Failure::NoToken`] where no attempt token could be drawn: nothing is kept of the judging that drew none, and what an earlier judging of the same call kept stands, as at every failure.
     fn claim(
         &self,
         id: &Id,
