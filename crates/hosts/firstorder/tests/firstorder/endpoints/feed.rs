@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The pages of the feed, as `serve` answers them: to each caller the lines of its own organisation that it may read, from the place that its query names, and a refusal where the query holds what the endpoint does not read.
+//! The pages of the feed, as `serve` answers them: to each caller the lines of its own organisation that it may read, after the line that its query names, and a refusal where the query holds what the endpoint does not read.
 
 use serde_json::{Value, json};
 
@@ -40,9 +40,9 @@ fn told((status, page): &(u16, Value), last: &[u64]) -> Vec<u64> {
         .collect()
 }
 
-/// A page of the feed gives each caller the lines of its own organisation that it may read, one object of JSON a line, from the line that its query names, or of one card.
+/// A page of the feed gives each caller the lines of its own organisation that it may read, one object of JSON a line, after the line that its query names, or of one card.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, so that its log holds its making and its first admin's grant; the organisation `beta` is made there, with a live token of its own; a card of one id is created in each. Then `local`'s feed is read by its first admin, whole, after its second line, of the card alone, and after the place that the end of the whole page says; whole by a laptop of `alan@example.com`, the policy's reporter; and by `beta`'s token; and `beta`'s by its own token and by `local`'s.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, so that its log holds its making and its first admin's grant; the organisation `beta` is made there, with a live token of its own; a card of one id is created in each. Then `local`'s feed is read by its first admin, whole, after its second line, of the card alone, and after the line that the end of the whole page says; whole by a laptop of `alan@example.com`, the policy's reporter; and by `beta`'s token; and `beta`'s by its own token and by `local`'s.
 ///
 /// Expected behavior:
 /// - the first admin reads the making, the grant and the card's lines; after the second, and of the card, the card's lines alone;
