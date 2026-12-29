@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or the code of the failure to keep it, and never by what a store or the forge said; an arrival of a kind that the program does not take, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; and each card passed over is one, by its `event`, its organisation and its card, with no code.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or the code of the failure to keep it, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; and each card passed over is one, by its `event`, its organisation and its card, with no code.
 
 use flow_application::{Failing, read_code};
 use flow_processes::{NotTaken, Told};

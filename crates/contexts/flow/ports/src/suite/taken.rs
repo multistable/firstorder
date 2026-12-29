@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clause of what the engine has taken: how far it has taken each organisation's arrivals.
+//! The clauses of what the engine has taken: how far it has taken each organisation's arrivals, and the attempt that it removes once it is known to be gone.
+
+use flow_domain::Attempt;
+use wire::flow::AttemptRef;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, at, card, case, engine, fenced_in, kept_in, organisation, seq, sure, taken,
+    ORGANISATION, OTHER, at, attempts_in, card, case, engine, fenced_in, kept_in, offer, order,
+    organisation, ready, seq, sure, taken, turn,
 };
-use crate::{Cell, Place, Store};
+use crate::{Attempts, Cell, Place, Store};
 
 /// How far the engine has taken an organisation's arrivals is kept beside how far it has followed its log, each moving without the other; it moves only forward, in a fenced unit, and is each organisation's own; and a unit dropped keeps nothing of it.
 ///
@@ -67,4 +71,90 @@ pub async fn what_the_engine_has_taken_moves_only_forward_beside_what_it_followe
     );
     assert_eq!(read, [Some(taken(2)), Some(taken(7))]);
     assert_eq!(line, None);
+}
+
+/// A claimed attempt that is known to be gone is removed, by its card, its turn and its number, whether or not it was stopped, and the turn's next is then kept; an attempt of another number, one that no pool claimed, and another organisation's stay, and a unit dropped removes none.
+///
+/// Scenario: `acme` and `beta` each keep as offered the attempt 1 of their card 1's turns 1 and 2, and a pool of each claims that of their turn 1. Units of `acme` at 2 s are asked to remove the attempt 2 of the turn 1, and the attempt 1 of the turn 2; one that has not locked the card's attempts, and one that is not fenced, the attempt 1 of the turn 1; and one removes that and is dropped. A unit at 3 s stops it, and one at 4 s removes it and keeps the attempt 2 of the turn as offered. The card 1's attempts are read before that last unit, and in each organisation after it.
+///
+/// Expected behavior:
+/// - each of the first four is `Misused`;
+/// - before the last unit `acme` has its two, the first leaving; after it, the attempt 2 of the turn 1 and the attempt 1 of the turn 2, each offered;
+/// - `beta`'s are as they were: claimed, and offered.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_attempt_that_is_gone_is_removed_by_its_number<S: Stores>(stores: &S) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    let attempts = stores.attempts_of(&acme);
+    let number = engine(stores, at(0, 0)).await;
+    for id in [&acme, &beta] {
+        for n in [1, 2] {
+            let order = order(id.as_str(), 1, n, 1);
+            assert!(offer(stores, id, number, at(1, 0), &order).await);
+        }
+        stores.take_attempt(id, card(1), turn(1)).await;
+    }
+    let named = |n, a| -> AttemptRef { order(ORGANISATION, 1, n, a).attempt_ref() };
+    let whole = |seconds| ready(stores, &acme, at(seconds, 0), number, card(1));
+
+    let mut met = Vec::new();
+    for (n, a) in [(1, 2), (2, 1)] {
+        met.push(
+            attempts
+                .remove_gone(whole(2).await, named(n, a))
+                .await
+                .err(),
+        );
+    }
+    let unlocked = fenced_in(stores, &acme, at(2, 0), number).await;
+    met.push(attempts.remove_gone(unlocked, named(1, 1)).await.err());
+    let unit = stores.begin_in(acme.clone(), at(2, 0)).await;
+    let (unfenced, _) = sure(attempts.lock_attempts(unit, card(1)).await, "lock_attempts");
+    met.push(attempts.remove_gone(unfenced, named(1, 1)).await.err());
+    let removed = attempts.remove_gone(whole(2).await, named(1, 1)).await;
+    drop(sure(removed, "remove_gone"));
+    let stopped = attempts
+        .keep_stopped(whole(3).await, card(1), turn(1), at(3, 0))
+        .await;
+    stores.finish(sure(stopped, "keep_stopped")).await;
+    let mut read = vec![attempts_in(stores, &acme, card(1)).await];
+    let removed = attempts.remove_gone(whole(4).await, named(1, 1)).await;
+    let next = order(ORGANISATION, 1, 1, 2);
+    let offered = attempts
+        .keep_offer(sure(removed, "remove_gone"), &next, at(4, 0))
+        .await;
+    let unit = sure(
+        sure(offered, "keep_offer").ok_or("kept already"),
+        "keep_offer",
+    );
+    stores.finish(unit).await;
+    for id in [&acme, &beta] {
+        read.push(attempts_in(stores, id, card(1)).await);
+    }
+
+    let cases: Vec<_> = met.iter().map(|met| case(met.as_ref())).collect();
+    assert_eq!(cases, [Some("Misused"); 4], "{met:?}");
+    let said: Vec<Vec<_>> = read
+        .iter()
+        .map(|kept| kept.iter().map(|kept| (kept.attempt, kept.is)).collect())
+        .collect();
+    assert_eq!(
+        said,
+        [
+            [
+                (named(1, 1), Attempt::Leaving),
+                (named(2, 1), Attempt::Offered)
+            ],
+            [
+                (named(1, 2), Attempt::Offered),
+                (named(2, 1), Attempt::Offered)
+            ],
+            [
+                (named(1, 1), Attempt::Claimed),
+                (named(2, 1), Attempt::Offered)
+            ],
+        ]
+    );
 }
