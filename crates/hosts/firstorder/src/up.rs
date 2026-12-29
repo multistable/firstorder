@@ -33,8 +33,8 @@ const ROLES: DatabaseRoles<'static> = DatabaseRoles {
     platform: "firstorder_engine",
 };
 
-/// The two timeouts that `up` gives each role that it makes, as the role's own settings: a lock waited for 5 s, and a transaction left idle for 10 s, at most, so that a server that froze in mid-transaction holds nobody up for long.
-const TIMEOUTS: Timeouts = Timeouts {
+/// The two timeouts that `up` gives each role that it makes, as the role's own settings: a lock waited for 5 s, and a transaction left idle for 10 s, at most, so that a server that froze in mid-transaction holds nobody up for long. A refusal's fix that has a person give a role these limits writes them from here.
+pub(crate) const TIMEOUTS: Timeouts = Timeouts {
     lock: Duration::from_secs(5),
     idle: Duration::from_secs(10),
 };

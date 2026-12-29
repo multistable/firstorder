@@ -22,12 +22,13 @@ fn owns(table: &str) -> Flaw {
 }
 
 /// Returns each reason that a part's database is not ready, for the role `front_role`, with why, as the refusal says it, and what a person does about it: what `serve`'s fix opens with, and the whole of `up`'s but its last sentence.
-fn reasons() -> [(Unready, &'static str, &'static str, &'static str); 7] {
+fn reasons() -> [(Unready, &'static str, &'static str, &'static str); 8] {
     let role = || ROLE.to_owned();
     let named =
         "Name as the address's user the role that `migrate` granted the front's rights to, which ";
     let key = "Take `firstorder.key` out of the address, and out of the settings of the role and of the database.";
-    let limit = "Take `lock_timeout` out of the address, and out of the role's settings in this database, and give the role a limit, as `ALTER ROLE front_role SET lock_timeout = '10s'` does.";
+    let lock = "Take `lock_timeout` out of the address, and out of the role's settings in this database, and give the role a limit, as `ALTER ROLE front_role SET lock_timeout = '5s'` does.";
+    let idle = "Take `idle_in_transaction_session_timeout` out of the address, and out of the role's settings in this database, and give the role a limit, as `ALTER ROLE front_role SET idle_in_transaction_session_timeout = '10s'` does.";
     [
         (
             Unready::Switched {
@@ -76,8 +77,16 @@ fn reasons() -> [(Unready, &'static str, &'static str, &'static str); 7] {
                 setting: "lock_timeout",
             },
             "`lock_timeout` is off, so that nothing ends such a wait",
-            limit,
-            limit,
+            lock,
+            lock,
+        ),
+        (
+            Unready::Unlimited {
+                setting: "idle_in_transaction_session_timeout",
+            },
+            "`idle_in_transaction_session_timeout` is off, so that nothing ends such a wait",
+            idle,
+            idle,
         ),
     ]
 }
@@ -88,7 +97,8 @@ fn reasons() -> [(Unready, &'static str, &'static str, &'static str); 7] {
 ///
 /// Expected behavior:
 /// - each is `usage`, and its details give the database by its host and its name, the part, the role and each reason, as the message says it, the same for both commands;
-/// - each fix says what a person of that command does about that reason, and then to run that command again.
+/// - each fix says what a person of that command does about that reason, and then to run that command again;
+/// - the fix of a wait for a lock that is off gives the role 5 s, and that of an idle transaction's 10 s, the limits that `up` gives each.
 #[test]
 fn each_reason_is_said_with_what_a_person_does() {
     let address = Address::read("postgresql://keeper@db.example/served").unwrap();
@@ -148,6 +158,64 @@ fn reasons_that_read_alike_are_said_once() {
         "{fix}"
     );
     assert_eq!(fix.matches("give the role a limit").count(), 2, "{fix}");
+}
+
+/// Where a part's connections are switched to a role that a row rule does not bind, a person is told to end the switch, and not to change that role, since the part then runs as the role that it logs in as.
+///
+/// Scenario: the front, which logs in as `front_role`, is refused for being switched to the role `stronger`, which is a superuser and owns a table, and for its wait for a lock, which is off; for `serve` and then for `up`.
+///
+/// Expected behavior:
+/// - each refusal says all four reasons;
+/// - each fix says, whole, what ends the switch, then to give `front_role` its limit, since the wait is its own setting, and then to run that command again: nothing of `stronger`.
+#[test]
+fn a_switch_to_a_role_that_passes_a_row_rule_by_is_mended_by_its_end_alone() {
+    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
+    let stronger = || "stronger".to_owned();
+    let reasons = [
+        Unready::Switched {
+            login: ROLE.to_owned(),
+            role: stronger(),
+        },
+        Unready::Passes(Flaw::Superuser { role: stronger() }),
+        Unready::Passes(Flaw::Owns {
+            role: stronger(),
+            table: "cards".to_owned(),
+        }),
+        Unready::Unlimited {
+            setting: "lock_timeout",
+        },
+    ];
+
+    let [serve, up] = [OpenedBy::Serve, OpenedBy::Up]
+        .map(|by| parts(&unserved(&reasons, "front", ROLE, &address, by)));
+
+    for (_, message, _, details) in [&serve, &up] {
+        assert_eq!(
+            details["reasons"],
+            json!([
+                "its connections log in as `front_role` and are switched to `stronger`, and one statement switches them back",
+                "`stronger` is a superuser, whom no row rule binds",
+                "`stronger` owns tables of the database, whose row rules do not bind it",
+                "`lock_timeout` is off, so that nothing ends such a wait",
+            ]),
+            "{message}"
+        );
+    }
+    let limit = "Take `lock_timeout` out of the address, and out of the role's settings in this database, and give the role a limit, as `ALTER ROLE front_role SET lock_timeout = '5s'` does.";
+    let (_, _, fix, _) = serve;
+    assert_eq!(
+        fix,
+        format!(
+            "Name the front's own role as the user of the address, and have neither the address nor a setting switch to another. {limit} Then run `serve` again."
+        )
+    );
+    let (_, _, fix, _) = up;
+    assert_eq!(
+        fix,
+        format!(
+            "Take the setting `role`, which switches the connections to another role, out of the address, and out of the settings of the role `front_role` and of the database. {limit} Then run `up` again."
+        )
+    );
 }
 
 /// Neither part starts on a database that is not ready for it, however its address is wrong: it says no line, and is refused with its own name, its role and why.
