@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The app's pages in their states, as `pnpm --dir ui/app run states` builds them: which there are, and
 // how each is opened.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { type Browser, built, confined, open, ORIGIN } from "../browser.ts";
 import type { Opened } from "./draw.ts";
@@ -23,14 +23,41 @@ export function fileOf({ name }: State): string {
   return `${PAGES}${name.split("/")[0] ?? ""}/states.tsx`;
 }
 
+/** The whole of what the `page.ts` of a page that is not built yet exports. */
+const NOT_BUILT = /^export const \w+: Page = UNBUILT;$/u;
+
 /**
- * Returns each file of states on the disk that gives no state of the list, whatever its ending, so
- * that a page is never left unheld by a list that is short of it.
+ * Whether a page is built, by the text of its file: it is, unless the one line that opens with
+ * `export` gives `UNBUILT`. So a page written in any other way is taken as built.
+ */
+function isBuilt(text: string): boolean {
+  const [given = "", ...others] = text.match(/^export\b.*$/gmu) ?? [];
+  return others.length > 0 || !NOT_BUILT.test(given);
+}
+
+/** Returns the folder of a file under the folder of the pages. */
+function folderOf(file: string): string {
+  return file.split("/")[0] ?? "";
+}
+
+/**
+ * Returns what gives no state of the list, so that a page is never left unheld by a list that is
+ * short of it: each file of states on the disk, whatever its ending, and the file of each page that
+ * is built and has no file of states.
  */
 export function unlisted(root: URL, states: readonly State[]): string[] {
   const listed = new Set(states.map((state) => fileOf(state)));
-  return readdirSync(new URL(PAGES, root), { recursive: true, encoding: "utf8" })
-    .filter((file) => /^[^/]+\/states\.\w+$/u.test(file))
+  const pages = new URL(PAGES, root);
+  const files = readdirSync(pages, { recursive: true, encoding: "utf8" });
+  const given = files.filter((file) => /^[^/]+\/states\.\w+$/u.test(file));
+  const folders = new Set(given.map((file) => folderOf(file)));
+  const bare = files.filter(
+    (file) =>
+      /^[^/]+\/page\.\w+$/u.test(file) &&
+      !folders.has(folderOf(file)) &&
+      isBuilt(readFileSync(new URL(file, pages), "utf8")),
+  );
+  return [...given, ...bare]
     .map((file) => `${PAGES}${file}`)
     .filter((file) => !listed.has(file))
     .toSorted();
