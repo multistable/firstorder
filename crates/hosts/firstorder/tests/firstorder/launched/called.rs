@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use board_infrastructure::PostgresStore;
-use board_ports::Store as _;
+use board_ports::{ArrivalKind, Inbox as _, Store as _};
 use client::{Server, Stop};
 use flow_application::{Attempts as _, LeaseNumber, Offering, Store as _, offer};
 use flow_infrastructure::PostgresAttempts;
@@ -16,10 +16,12 @@ use runner::testing::LauncherInMemory;
 use runner::{
     Finished, Launcher as _, ProgramCalls as _, ProgramOverHttp, Runner, Unanswered, Went, Word,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use wire::board::Seconds;
-use wire::flow::{AttemptRef, RegisterCall, WorkOrder};
-use wire::{Code, Envelope, Refusal, Sample as _};
+use wire::flow::{
+    AttemptRef, ClaimedArrival, GoneArrival, Loss, RegisterCall, ReturnArrival, WorkOrder,
+};
+use wire::{Code, Envelope, Open, Refusal, Sample as _};
 
 use super::pool::OnThisMachine;
 use crate::calls::{LONG_AGO, made_up, served};
@@ -114,24 +116,28 @@ async fn offered(test: &TestDatabase, order: &WorkOrder) {
     }
 }
 
-/// Returns how many attempts of `order`'s card the program that serves on `test` has.
-async fn kept(test: &TestDatabase, order: &WorkOrder) -> usize {
+/// Returns each arrival that `local`'s inbox holds on `test` and no engine took, in order, by its kind and its body.
+async fn told(test: &TestDatabase) -> Vec<(Open<ArrivalKind>, Value)> {
     let board = PostgresStore::new(local(test));
-    let unit = board.begin().await.unwrap();
-    let (unit, _) = board.lock(unit, order.card).await.unwrap();
-    let attempts = PostgresAttempts::new(local(test));
-    let (_, kept) = attempts.lock_attempts(unit, order.card).await.unwrap();
-    kept.len()
+    let (mut unit, mut past, mut held) = (board.begin().await.unwrap(), None, Vec::new());
+    loop {
+        let (after, arrival) = board.next_arrival(unit, past).await.unwrap();
+        let Some(arrival) = arrival else {
+            return held;
+        };
+        (unit, past) = (after, Some(arrival.number));
+        held.push((arrival.kind, serde_json::from_str(&arrival.body).unwrap()));
+    }
 }
 
 /// A runner registers with a program that serves, claims the attempt that is offered, starts it from its order and its token, hands it back once it crashed, and retires, each by a call over HTTP with its pool's token.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database, with a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool. A runner runs over the launcher for a machine; once its first round is over, the program of the attempt that it started crashes; it goes round again, and is then had to retire.
+/// Scenario: the program serves the organisation `local`, made on an empty test database, with a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool, of a card that the board does not hold, so that no engine takes what arrives for it. A runner runs over the launcher for a machine; once its first round is over, the program of the attempt that it started crashes; it goes round again, and is then had to retire.
 ///
 /// Expected behavior:
 /// - the attempt was started once, from the order that was offered, and from a token;
 /// - the call that registered it and both rounds went well, and it ended as retired;
-/// - the pool holds nothing then, and the program has the attempt no more.
+/// - the pool holds nothing then, and the program was told three things of the attempt: that `runner-1` claimed it for the pool; that it was returned, crashed; and, by the `claim` after that, which names it no more, that it is gone, vanished.
 #[tokio::test]
 async fn a_runner_works_a_pool_of_a_program_that_serves() {
     let test = fresh().await;
@@ -170,7 +176,7 @@ async fn a_runner_works_a_pool_of_a_program_that_serves() {
             }
         },
     );
-    let left = kept(&test, &order).await;
+    let arrived = told(&test).await;
     drop(server);
     test.remove().await.unwrap();
 
@@ -180,7 +186,33 @@ async fn a_runner_works_a_pool_of_a_program_that_serves() {
     assert_ne!(json!(attempt_token), json!(""));
     assert_eq!(machine.started(attempt), 1);
     assert_eq!(machine.launcher().held().unwrap(), []);
-    assert_eq!(left, 0);
+    let claimed = ClaimedArrival {
+        card: order.card,
+        turn: order.turn,
+        attempt: order.attempt,
+        pool: POOL.parse().unwrap(),
+        runner: "runner-1".parse().unwrap(),
+    };
+    let returned = ReturnArrival {
+        card: order.card,
+        turn: order.turn,
+        attempt: order.attempt,
+        how: Open::Known(Loss::Crashed),
+    };
+    let gone = GoneArrival {
+        card: order.card,
+        turn: order.turn,
+        attempt: order.attempt,
+        how: Some(Open::Known(Loss::Vanished)),
+    };
+    assert_eq!(
+        arrived,
+        [
+            (Open::Known(ArrivalKind::Claimed), json!(claimed)),
+            (Open::Known(ArrivalKind::Return), json!(returned)),
+            (Open::Known(ArrivalKind::Gone), json!(gone)),
+        ]
+    );
 }
 
 /// A refusal of the program's that the same call would meet again ends a runner at once, and what ended it holds the program's own code and its own fix.
