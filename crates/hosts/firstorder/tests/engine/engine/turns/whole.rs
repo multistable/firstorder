@@ -112,6 +112,7 @@ impl Program {
                 Taking::Nothing => break,
                 taking @ (Taking::Unknown(_)
                 | Taking::PassedOver(_)
+                | Taking::Newer(_)
                 | Taking::Superseded
                 | Taking::Overtaken) => panic!("an arrival was not taken: {taking:?}"),
             }

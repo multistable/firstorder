@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a caller may do to a card: the sort of caller, as the command table of `docs/spec/board.md` names it, and the guards that hold for an agent's turn. Access says who the caller is and what its token may send at all.
+//! What a caller may do to a card: the sort of caller, as the command table of `docs/spec/board.md` names it, and the guards that hold for an agent's turn. Access says who the caller is, and what they may send, which is asked first.
 //!
 //! The commands that a build's or an investigation's turn may send are the lists of those built-in kinds of session, held here until access reads the policy's list for each kind. The guards of a turn stay here.
 
