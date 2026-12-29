@@ -164,6 +164,7 @@ fn tell_work(
             Ok(
                 Advanced::Moved { to: _, why: _ }
                 | Advanced::Waits { until: _ }
+                | Advanced::Turned(_)
                 | Advanced::Retired
                 | Advanced::Left { step: _, why: _ }
                 | Advanced::Newer { kind: _, v: _ }

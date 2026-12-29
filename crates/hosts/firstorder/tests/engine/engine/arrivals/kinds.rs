@@ -94,7 +94,7 @@ fn loss(a: u32, how: impl Into<Open<Loss>>) -> Event {
 }
 
 /// Returns the line of the end of the turn whose attempt `a` ended it as `how` says, having spent nothing that is known.
-fn end(a: u32, how: Ending) -> Event {
+pub(in crate::engine) fn end(a: u32, how: Ending) -> Event {
     Event::TurnEnded(TurnEnded {
         turn: TurnNumber::FIRST,
         attempt: attempt(a),

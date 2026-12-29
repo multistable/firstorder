@@ -2,8 +2,8 @@
 //! The engine takes what arrived for an attempt: the next arrival of an organisation's inbox, in one unit with the lines that it owes the card's log.
 
 use board_application::{
-    Act, ArrivalKind, ArrivalNumber, Card, Inbox, Judging, KeptArrival, TurnLine, access, act,
-    begin, finish, lines, next_arrival, now, read_judging, still_in_force, take_arrival,
+    ArrivalKind, ArrivalNumber, Card, Inbox, Judging, KeptArrival, TurnLine, access, begin, finish,
+    lines, next_arrival, now, read_judging, still_in_force, take_arrival,
 };
 use flow_domain::{
     Afterwards, Attempt, GoneLine, LeaseNumber, Run, Step, Turn, claim_line, fold, gone_line,
@@ -14,7 +14,8 @@ use wire::Open;
 use wire::board::{ActorId, CardId, PlatformCommand, Why};
 use wire::flow::{AttemptClaimed, AttemptRef, ClaimedArrival, GoneArrival, Loss, ReturnArrival};
 
-use super::{Locked, free, locked, situation, unwritten};
+use super::stepping::{moved, told as line_told};
+use super::{Locked, free, locked, situation};
 use crate::Failure;
 
 /// What one taking did.
@@ -46,7 +47,7 @@ enum Told {
 
 /// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, as the platform's actor `platform`. In one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
 ///
-/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered. What it spent is given as not known, since nothing tells the program yet.
+/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where it writes nothing, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go. What it had spent is not known, since nothing tells the program yet: a loss names none, and a turn's end counts nothing for it.
 ///
 /// An arrival that is not taken, for whatever reason, is the next at the next look: none is skipped.
 ///
@@ -102,7 +103,7 @@ where
     let (unit, entries) = lines(board, unit, card).await.map_err(Failure::Board)?;
     let run = entries.iter().fold(Run::default(), fold);
     // An arrival is taken at the unit's time, and before the log's head is locked.
-    let (unit, _) = now(board, unit).await.map_err(Failure::Board)?;
+    let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let unit = take_arrival(board, unit, number).await;
     let mut unit = unit.map_err(Failure::Board)?;
     let gone = match &told {
@@ -111,12 +112,18 @@ where
             .any(|kept| kept.attempt == attempt && kept.is != Attempt::Offered),
         Told::Claimed(_) => false,
     };
-    if let Some(line) = owed(&run.turn, attempt, told) {
+    let line = owed(&run.turn, attempt, told);
+    let unmarked = gone && line.is_none();
+    if let Some(line) = line {
         unit = written(board, unit, &judging, platform, &held, run, line).await?;
     }
     if gone {
         let removed = attempts.remove_gone(unit, attempt).await;
         unit = removed.map_err(Failure::Flow)?;
+    }
+    if unmarked {
+        let due = flow.keep_due(unit, card, Some(at)).await;
+        unit = due.map_err(Failure::Flow)?;
     }
     let unit = flow.take_to(unit, last).await.map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
@@ -242,20 +249,14 @@ async fn written<B: Inbox>(
     run: Run,
     line: TurnLine,
 ) -> Result<B::Unit, Failure> {
-    let turn = Act::Turn {
-        card,
-        lines: &[line],
-        actor: platform,
-    };
-    let (unit, acted) = act(board, unit, judging, turn).await.map_err(unwritten)?;
-    let acted = acted.map_err(Failure::Refused)?;
-    let Some(card) = acted.card else {
+    let (unit, card, entries) = line_told(board, unit, judging, platform, card, line).await?;
+    let Some(card) = card else {
         return Ok(unit);
     };
     let Some(situation) = situation(&card, judging) else {
         return Ok(unit);
     };
-    let run = acted.entries.iter().fold(run, fold);
+    let run = entries.iter().fold(run, fold);
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let to = match next_step(&run, &situation, at) {
         Step::Move {
@@ -276,15 +277,7 @@ async fn written<B: Inbox>(
         | Step::Retire
         | Step::Begin(_) => return Ok(unit),
     };
-    let moving = Act::Platform {
-        card: &card,
-        command: PlatformCommand::Move {
-            to,
-            why: Why::Begun,
-        },
-        actor: platform,
-    };
-    let (unit, moved) = act(board, unit, judging, moving).await.map_err(unwritten)?;
-    moved.map_err(Failure::Refused)?;
-    Ok(unit)
+    let why = Why::Begun;
+    let command = PlatformCommand::Move { to, why };
+    moved(board, unit, judging, platform, &card, command).await
 }

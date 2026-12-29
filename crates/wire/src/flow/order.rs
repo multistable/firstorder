@@ -56,6 +56,11 @@ pub struct WorkOrder {
 #[serde(try_from = "u16")]
 pub struct OrderVersion(#[schemars(range(min = 1, max = 1))] u16);
 
+impl OrderVersion {
+    /// The shape that this program writes.
+    pub const WRITTEN: Self = Self(1);
+}
+
 impl TryFrom<u16> for OrderVersion {
     type Error = Refusal;
 
