@@ -14,6 +14,7 @@ mod order;
 mod pools;
 mod pools_apart;
 mod stores;
+mod taken;
 mod waits;
 
 pub use apart::{
@@ -25,6 +26,7 @@ pub use apart::{
 pub use attempts::{
     a_second_unit_waits_for_the_lock_of_a_cards_attempts,
     a_stopped_attempt_stands_and_says_since_when, a_turn_has_one_attempt_at_a_time,
+    an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_paused,
 };
 pub use attempts_apart::{
     a_call_of_the_attempts_out_of_order_is_misused,
@@ -68,6 +70,10 @@ pub use pools_apart::{
     one_pools_id_is_kept_in_each_of_two_organisations_apart,
 };
 pub use stores::Stores;
+pub use taken::{
+    an_attempt_that_is_gone_is_removed_by_its_number,
+    what_the_engine_has_taken_moves_only_forward_beside_what_it_followed,
+};
 pub use waits::{
     a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers,
     a_second_fence_waits_for_the_first_and_reads_what_it_kept,

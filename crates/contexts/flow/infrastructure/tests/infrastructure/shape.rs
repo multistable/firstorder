@@ -10,11 +10,11 @@ use crate::empty::Empty;
 
 /// The flow's migrations run once on a database, in a history of their own; a history that holds a later migration, which a newer release ran, fits them, and one whose migration has changed since it ran is `Corrupt`.
 ///
-/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 8 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
+/// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 10 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
 ///
 /// Expected behavior:
-/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1 to 7, each once;
-/// - the run after the migration 8 succeeds, and the history holds the migrations 1 to 8, each once;
+/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1 to 9, each once;
+/// - the run after the migration 10 succeeds, and the history holds the migrations 1 to 10, each once;
 /// - the last is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
 async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt() {
@@ -37,9 +37,9 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
     empty.remove().await.unwrap();
 
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
     assert_eq!(beside, Ok(()));
-    assert_eq!(with_later, [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(with_later, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     assert_eq!(
         changed,
         Err(Failure::Corrupt(
@@ -106,7 +106,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
 }
 
 /// A run of the flow's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -151,7 +151,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(held, 0);
     assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
 }
 
 /// The fleet's row missing is `Corrupt`, for a claim, a renewal, a give-back and a fence alike.
@@ -178,12 +178,13 @@ async fn the_fleets_row_missing_is_corrupt() {
     }
 }
 
-/// A value that does not read as its type is `Corrupt`: a place that is no line's number, a lease's number below 1, and a due time, or since when a card has failed, past what a time holds.
+/// A value that does not read as its type is `Corrupt`: a place that is no line's number, or no arrival's, a lease's number below 1, and a due time, or since when a card has failed, past what a time holds.
 ///
-/// Scenario: the cell's side claims a lease at 0 s. In a transaction of the suite's organisation, as the platform's database role, the engine's place is set by hand to −1 and the card 1's due time, and since when it has failed, to the year 20000. A unit of the lease reads the place, another the due time and a third since when the card has failed, and the cell's side reads every place. Then the sequence of the leases is set by hand to give −1 next, and the cell's side at 100 s claims the lease.
+/// Scenario: the cell's side claims a lease at 0 s. In a transaction of the suite's organisation, as the platform's database role, the engine's place is set by hand to −1, and what it has taken in `beta` to −2, and the card 1's due time, and since when it has failed, to the year 20000. A unit of the lease reads the place, another the due time and a third since when the card has failed, and the cell's side reads every place; a unit of `beta` reads what is taken. Then the sequence of the leases is set by hand to give −1 next, and the cell's side at 100 s claims the lease.
 ///
 /// Expected behavior:
 /// - the place is `Corrupt`, saying that −1 is no line's number, as the unit reads it and as the cell's side reads it;
+/// - what is taken is `Corrupt`, saying that −2 is no arrival's number;
 /// - the due time, as `due_at` reads it, and since when the card has failed, as `failing_since` does, are each `Corrupt`, saying that it is past what a time holds;
 /// - the claim is `Corrupt`, saying that −1 numbers no lease.
 #[tokio::test]
@@ -200,6 +201,17 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
         .await
         .unwrap();
 
+    empty
+        .kept_in(
+            "beta",
+            "INSERT INTO places (org, followed, taken) VALUES ('beta', 0, -2)",
+        )
+        .await
+        .unwrap();
+
+    let beta = "beta".parse().unwrap();
+    let unit = empty.begin_in(beta, at(1, 0)).await;
+    let taken = empty.store_of(&"beta".parse().unwrap()).taken(unit).await;
     let unit = empty.begin(at(1, 0)).await;
     let unit = store.fence(unit, number).await.unwrap();
     let place = store.place(unit).await.err();
@@ -221,6 +233,12 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
         "The engine's place, -1, is no line's number.".to_owned(),
     ));
     assert_eq!((&place, &places), (&no_line, &no_line));
+    assert_eq!(
+        taken.map(|(_, taken)| taken),
+        Err(Failure::Corrupt(
+            "The last arrival taken, -2, is no arrival's number.".to_owned()
+        ))
+    );
     let past = Some(Failure::Corrupt(
         "A time that the store keeps, 568971820800000000 µs since 1970, is past what a time holds."
             .to_owned(),

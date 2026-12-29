@@ -150,46 +150,50 @@ fn the_ways_to_close_a_card_and_its_priorities_are_those_of_the_contract() {
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
-/// A line whose own values the leaf does not read is refused before any call, with what to give in their place, and says none of them back.
+/// A line whose own values do not read is refused before any call, with what to give in their place, and says none of them back.
 ///
 /// Scenario: `card edit ABC-1` with no field to change, and with an empty type; and `card assign ABC-1` to the engineer and to the owner `s3cret`, which is no id, each run against a server that answers nothing.
 ///
 /// Expected behavior:
 /// - the edit of nothing is refused `usage`, exit 2, and its fix names the four flags; the empty type `bad_ref`, exit 6, and its fix names `--type`;
-/// - each actor is refused `bad_ref`, exit 6, by a sentence that names the flag alone, and its fix names the flag and where a card view gives such an id;
-/// - each prints its card, offers `describe` alone, and holds no `s3cret`;
+/// - each actor is refused `usage`, exit 2, by a sentence that names the flag alone, and its fix names the flag and where a card view gives such an id;
+/// - each offers `describe` alone, and holds no `s3cret`; the two edits, which their form takes, print their card;
 /// - no call is made.
 #[test]
 fn a_value_that_a_command_to_the_card_itself_does_not_read_is_refused_before_any_call() {
     let server = recording(Vec::new());
-    let lines: [(&[&str], _, _, _); 4] = [
+    let lines: [(&[&str], _, _, _, _); 4] = [
         (
             &["card", "edit", "ABC-1"],
             (2, "usage"),
             "The line gives nothing to change.",
             "Give `card edit` one at least of `--title`, `--body`, `--type` and `--priority`, each with its new value.",
+            json!("ABC-1"),
         ),
         (
             &["card", "edit", "ABC-1", "--type", ""],
             (6, "bad_ref"),
             "A card's type is never empty.",
             "Give `--type` the name of a type of card, as `bug`, or leave it out.",
+            json!("ABC-1"),
         ),
         (
             &["card", "assign", "ABC-1", "--engineer", "s3cret"],
-            (6, "bad_ref"),
-            "The value of `--engineer` is no actor's id: an id is a UUID.",
-            "Give `--engineer` the id of an engineer, as the view of a card that they answer for gives it under `engineer`.",
+            (2, "usage"),
+            "This line gives `--engineer` a value that is not written `a UUID`.",
+            "Give `card assign` each `--engineer` written `a UUID`, as `card show` of a card that they answer for gives it under `engineer`.",
+            Value::Null,
         ),
         (
             &["card", "assign", "ABC-1", "--owner", "s3cret"],
-            (6, "bad_ref"),
-            "The value of `--owner` is no actor's id: an id is a UUID.",
-            "Give `--owner` the id of a person, as the view of a card that they own gives it under `owner`.",
+            (2, "usage"),
+            "This line gives `--owner` a value that is not written `a UUID`.",
+            "Give `card assign` each `--owner` written `a UUID`, as `card show` of a card that they own gives it under `owner`.",
+            Value::Null,
         ),
     ];
 
-    for (line, (status, code), message, fix) in lines {
+    for (line, (status, code), message, fix, card) in lines {
         let program = Program {
             transport: &server,
             ..program()
@@ -201,7 +205,7 @@ fn a_value_that_a_command_to_the_card_itself_does_not_read_is_refused_before_any
         assert_eq!((exit, &error["code"]), (status, &json!(code)), "{line:?}");
         assert_eq!(error["message"], message, "{line:?}");
         assert_eq!(said["fix"], fix, "{line:?}");
-        assert_eq!(said["args"]["card"], "ABC-1", "{line:?}");
+        assert_eq!(said["args"]["card"], card, "{line:?}");
         assert_eq!(next_lines(&said), ["firstorder describe"], "{line:?}");
         assert!(!said.to_string().contains("s3cret"), "{line:?}: {said}");
     }

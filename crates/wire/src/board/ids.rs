@@ -12,6 +12,9 @@ use uuid::Uuid;
 
 use crate::{Code, Refusal};
 
+/// An id that is a UUID, of whichever sort: what a reader of a word asks of a type before it says that such a word is a UUID, which no name and no slug is.
+pub trait UuidId: FromStr<Err = Refusal> {}
+
 /// Declares an id: a UUID of one sort, which `parse` reads, `numbered` makes from a number for the samples and the tests, `of_bytes` builds for a caller that makes its own, and `from_uuid` and `as_uuid` give a store its column's value both ways.
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident, $sort:literal) => {
@@ -45,6 +48,8 @@ macro_rules! id {
                 self.0
             }
         }
+
+        impl $crate::board::UuidId for $name {}
 
         impl FromStr for $name {
             type Err = Refusal;
@@ -230,7 +235,7 @@ name!(
 name!(
     /// The key of one option of an ask, which an answer names.
     OptionKey,
-    "option's key"
+    "key of an option"
 );
 
 slug_id!(

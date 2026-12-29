@@ -11,8 +11,8 @@ use wire::log::Entry;
 use wire::object::Id;
 
 use crate::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, PolicyAndObject,
-    Read, Replay, Wanted,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Paged,
+    PolicyAndObject, Read, Replay, Wanted,
 };
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
@@ -24,7 +24,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, its order among them, and writes nothing.
 ///
-/// The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::follow`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
+/// The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::follow`], [`Store::page`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
     /// A unit of the store. Another context's store that names the same unit writes in it, so that what it keeps is kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
     type Unit: Send;
@@ -238,6 +238,18 @@ pub trait Store: Send + Sync {
         after: Option<Seq>,
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Followed, Failure>> + Send;
+
+    /// Returns the lines after `after`, from the first where it is absent, of the whole log, or of `card` alone where it is given, in `seq` order and at most `limit` of them, each with its board, outside any unit: what a page of the feed is made from. It answers only lines whose unit was kept, as [`Store::follow`] does, and none of a card that the store does not hold. Who may read a line is the caller's to judge.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows, or a line's board, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn page(
+        &self,
+        after: Option<Seq>,
+        card: Option<CardId>,
+        limit: NonZeroU16,
+    ) -> impl Future<Output = Result<Vec<Paged>, Failure>> + Send;
 
     /// Returns the run of the organisation's lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, each as its row keeps it, with its digests and its salt, outside any unit: what the check of the log's chain takes, [`Chained::verify`]. A line of a kind that this program does not know is there as any other. A row that does not read as a line ends the run, which names it, and is never passed over. A caller that reads the log a part at a time asks for the lines after the tip that the part before reached; and one that asks whether a line was taken from the log's end compares the last tip with the head that [`Store::follow`] answers.
     ///

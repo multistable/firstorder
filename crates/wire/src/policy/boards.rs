@@ -28,12 +28,20 @@ pub struct Board {
     /// Whether the board is left out of the lists that show every board. Absent where it is shown.
     #[serde(default)]
     pub hidden: bool,
+    /// Whether the board is open to the whole organisation. Absent where it is. A command of a person or an extension on a closed one is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; no read is judged by it yet.
+    #[serde(default = "open")]
+    pub open: bool,
     /// The board's columns, each with its name and its role (of a column).
     pub columns: Vec<Column>,
     /// The types of card that the board takes, each with what the board says of it.
     pub types: BTreeMap<CardType, Type>,
     /// How many whole days after its close a card may be taken back into work; a day is 24 hours.
     pub reopen_within_days: u32,
+}
+
+/// Returns what a board is that does not say whether it is open: open.
+const fn open() -> bool {
+    true
 }
 
 /// A column of a board: the name that the install gives it, and what it means to the program.
@@ -79,6 +87,7 @@ impl Sample for Boards {
                 id: BoardId::named("main"),
                 prefix: Prefix::named("FO"),
                 hidden: false,
+                open: true,
                 columns: columns.into(),
                 types: types.into(),
                 reopen_within_days: 14,

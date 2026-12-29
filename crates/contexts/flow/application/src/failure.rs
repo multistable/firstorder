@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or the engine has no actor to act by, or a claim no attempt token, or a card's step panicked.
+//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or the engine has no actor to act by, or a claim no attempt token, or a card's step or the taking of an arrival panicked.
 
 use landing_application::Failed;
 use wire::Refusal;
 use wire::board::CardId;
+
+#[cfg(test)]
+mod tests;
 
 /// Why a use case of the flow did not do what it was asked: each case of a store's failure carries it as it is, but a busy head of the log, which is a case of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,7 +17,7 @@ pub enum Failure {
     HeadBusy,
     /// The flow's store failed.
     Flow(flow_ports::Failure),
-    /// The flow's store holds a due time for a card that the board does not hold.
+    /// The flow's store holds a due time for a card that the board does not hold, or an arrival names one.
     NoSuchCard(CardId),
     /// The board refused the platform's move that it offered on the card in the same unit: the offer and the board's decision disagree. Out of reach while board's offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move.
     Refused(Box<Refusal>),
@@ -22,11 +25,36 @@ pub enum Failure {
     NoActor,
     /// A `claim` has no attempt token to hand: the program could draw no bytes at random to write one from.
     NoToken,
-    /// A card's step panicked: the look at it, the reading of its pulls or its advance. The engine's loop answers it, where it caught the panic; no use case does. The unit that the step held then keeps nothing, but where the panic came once the database was asked to keep it, which leaves it unknown whether the unit was kept.
+    /// A card's step panicked, the look at it, the reading of its pulls or its advance, or the taking of an arrival did. The engine's loop answers it, where it caught the panic; no use case does. The unit that the step or the taking held then keeps nothing, but where the panic came once the database was asked to keep it, which leaves it unknown whether the unit was kept.
     Panicked,
 }
 
 impl Failure {
+    /// Returns whether the same call, made again, may succeed: a store was busy, or was lost, and says nothing of what was asked. One that is lost as its unit was finished may have kept it.
+    #[must_use]
+    pub const fn may_pass(&self) -> bool {
+        match self {
+            Self::Board(failure) => match failure {
+                board_application::Failure::Busy(_) | board_application::Failure::Lost => true,
+                board_application::Failure::Raced
+                | board_application::Failure::Misused(_)
+                | board_application::Failure::Corrupt(_) => false,
+            },
+            Self::HeadBusy => true,
+            Self::Flow(failure) => match failure {
+                flow_ports::Failure::Busy | flow_ports::Failure::Lost => true,
+                flow_ports::Failure::Superseded
+                | flow_ports::Failure::Misused(_)
+                | flow_ports::Failure::Corrupt(_) => false,
+            },
+            Self::NoSuchCard(_)
+            | Self::Refused(_)
+            | Self::NoActor
+            | Self::NoToken
+            | Self::Panicked => false,
+        }
+    }
+
     /// Returns the failure's code, a word that names its case, the store's case within it: what a line about the failure says of it.
     #[must_use]
     pub const fn code(&self) -> &'static str {

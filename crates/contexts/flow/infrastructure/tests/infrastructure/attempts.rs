@@ -266,7 +266,7 @@ async fn an_attempts_row_that_does_not_read_is_corrupt() {
 
 /// A lock of a card's attempts whose every read names other attempts than the one before is busy after its third read, and one whose third read names the same as its second answers it.
 ///
-/// Scenario: the attempts 1 of a card's turns 1 and 2 are made by hand. The store's unit is asked to lock them, while transactions of the test's own hold a turn's attempt each, one after another, the turns 1, 2, 1 and 2: once the unit waits for one, the next takes its turn's attempt, and the one waited for removes its own, makes the next attempt of its turn and is kept. The same is done of another card, with a fifth that holds the turn 1's.
+/// Scenario: the attempts 1 of a card's turns 1 and 2 are made by hand. The store's unit is asked to lock them, while transactions of the test's own hold a turn's attempt each, one after another, the turns 1, 2, 1 and 2: once the unit waits for one, the next takes its turn's attempt, and the one waited for removes its own, makes the next attempt of its turn and is kept. A wait is read from the server's table of locks, so that one whose lock was just let go is never taken for the next. The same is done of another card, with a fifth that holds the turn 1's.
 ///
 /// Expected behavior:
 /// - with four, the first read finds the attempts 2, and the second and the third the attempts 3, which the unit answers;
@@ -287,7 +287,7 @@ async fn a_lock_whose_attempts_change_at_each_read_is_busy_after_the_third() {
         let (locked, ()) = empty
             .both(attempts.lock_attempts(unit, card(n)), async {
                 for (place, turn) in turns.iter().enumerate() {
-                    empty.waiting().await;
+                    waiting_are(&empty, 1).await;
                     let next = match turns.get(place + 1) {
                         Some(next) => Some(holding(&empty, card(n), *next).await),
                         None => None,

@@ -280,7 +280,7 @@ fn a_change_cannot_narrow_its_own_plan() {
             "due=verify\nwhole=maybe\nmembers=crates\n",
         ),
         (
-            "ci-every-member",
+            "ci-every-member-of-base",
             "due=verify render advisories\nwhole=no\nmembers=book crates lib site\n",
         ),
     ] {

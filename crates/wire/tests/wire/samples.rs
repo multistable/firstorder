@@ -11,7 +11,7 @@ use firstorder_wire::flow::{
     ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
 };
 use firstorder_wire::landing::ForgeAnswers;
-use firstorder_wire::log::Entry;
+use firstorder_wire::log::{Entry, FeedLine};
 use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
 use firstorder_wire::policy::{self, Checked};
 use firstorder_wire::{
@@ -189,11 +189,20 @@ fn plain<R: Sample + Serialize>(path: &'static str) -> (&'static str, Vec<Value>
     (path, envelopes(R::samples(), vec![usage()]))
 }
 
-/// Returns what `serve` answers once it has stopped listening.
-fn served() -> Served {
-    Served {
-        listened: "127.0.0.1:7171".to_owned(),
-    }
+/// Returns what `serve` answers once it has stopped: where it listened, and nothing where it ran the engine alone.
+fn served() -> Vec<Served> {
+    [Some("127.0.0.1:7171".to_owned()), None]
+        .map(|listened| Served { listened })
+        .to_vec()
+}
+
+/// Returns each sample line of the feed, beside a refusal.
+fn feed() -> Vec<Value> {
+    [
+        json_of(FeedLine::samples()),
+        envelopes(Vec::<FeedLine>::new(), vec![usage()]),
+    ]
+    .concat()
 }
 
 /// Returns each sample of what a pool's four calls take and answer.
@@ -255,14 +264,12 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(Checked::samples(), bad_policy),
         ),
         ("contracts/receipt.json", json_of(Receipt::samples())),
-        (
-            "contracts/serve.json",
-            envelopes(vec![served()], vec![usage()]),
-        ),
+        ("contracts/serve.json", envelopes(served(), vec![usage()])),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
         plain::<CardView>("contracts/card-view.json"),
         plain::<Committed>("contracts/committed.json"),
+        ("contracts/feed.json", feed()),
         (
             "contracts/doctor-replay.json",
             envelopes(Replayed::samples(), drifted),

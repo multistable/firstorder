@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine that `serve` runs beside its endpoints, for every organisation of its database: its value, which holds the cell's side of the board's store and of the flow's, and what gives its parts in one organisation. It takes no policy: each advance reads the one in force.
+//! The engine that `serve` runs, beside its endpoints or alone, for every organisation of its database: its value, which holds the cell's side of the board's store and of the flow's, and what gives its parts in one organisation. It takes no policy: each advance reads the one in force.
 
 use std::sync::Arc;
 
@@ -26,6 +26,7 @@ impl flow_application::Organisations for Organisations {
     type Parts = EngineParts<
         PostgresStore,
         flow_infrastructure::PostgresStore,
+        flow_infrastructure::PostgresAttempts,
         access_infrastructure::PostgresStore,
     >;
 
@@ -40,9 +41,11 @@ impl flow_application::Organisations for Organisations {
             .map_err(Failure::Board)?;
         Ok(EngineParts {
             board,
-            flow: flow_infrastructure::PostgresStore::new(bound),
+            flow: flow_infrastructure::PostgresStore::new(bound.clone()),
+            attempts: flow_infrastructure::PostgresAttempts::new(bound),
             access,
             landing: Arc::clone(&self.landing),
+            organisation: organisation.clone(),
             actor,
         })
     }

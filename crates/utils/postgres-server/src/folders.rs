@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The folders that a server is started in, each its caller's to give; where a machine keeps the one that every caller shares; and what the path of a socket may be.
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// The folders of one server. Its caller gives each, and the crate finds none itself.
@@ -20,15 +19,15 @@ pub struct Folders {
 pub fn cache_folder(
     program: &str,
     system: &str,
-    cache_home: Option<OsString>,
-    home: Option<OsString>,
+    cache_home: Option<&Path>,
+    home: Option<&Path>,
 ) -> Option<PathBuf> {
-    let set = |folder: OsString| Some(PathBuf::from(folder)).filter(|folder| folder.is_absolute());
-    let home = home.and_then(set);
+    let set = |folder: &&Path| folder.is_absolute();
+    let home = home.filter(set);
     let caches = match system {
         "macos" => home?.join("Library/Caches"),
-        _ => match cache_home.and_then(set) {
-            Some(caches) => caches,
+        _ => match cache_home.filter(set) {
+            Some(caches) => caches.to_owned(),
             None => home?.join(".cache"),
         },
     };

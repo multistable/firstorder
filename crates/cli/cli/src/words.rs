@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one reader of the words that follow a command's own: its words by place, and its flags, each once, from the command's closed list and in any order, before its places or after them. A flag takes a value or stands alone, a line may have to give it, or to give it together with another, and a form may take one of two flags and never both. A word by place or a flag's value may be held to a declared choice, or to the way that it is written. A line that the form does not take is read as why not, with the closest flags or the valid values as data.
+//! The one reader of the words that follow a command's own: its words by place, and its flags, each once, from the command's closed list and in any order, before its places or after them. A flag takes a value or stands alone, a line may have to give it, or to give it together with another, or never beside one value of another, and a form may take one of two flags and never both. A word by place or a flag's value may be held to a declared choice, or to the way that it is written. A line that the form does not take is read as why not, with the closest flags or the valid values as data.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -28,9 +28,11 @@ pub(crate) struct Choice {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Written {
     /// How such a word is written, as a refusal says it: `owner/name#number`.
-    pub(crate) as_written: &'static str,
+    pub(crate) how: &'static str,
     /// Whether a word is written so.
     pub(crate) reads: fn(&str) -> bool,
+    /// Where a caller finds one, as a fix says it after how it is written: `as … gives it`; none where a caller needs no more than how it is written.
+    pub(crate) found: Option<&'static str>,
 }
 
 /// What a word by place, or a flag's value, may be.
@@ -40,11 +42,9 @@ pub(crate) enum Values {
     Any,
     /// Any text, which the command's leaf reads and the program never says back, as a card's words and a database's address: [`Command::args`](crate::Command::args) leaves it out, and [`Command::again`](crate::Command::again) writes a placeholder for it.
     Withheld,
-    /// Any text, which the command's leaf reads as a value of its own, as an id or a revision, and refuses where it does not read; whether it does, this says, by the leaf's own reader. One that does not is no such value, and may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
-    Read(fn(&str) -> bool),
     /// One value of a declared choice.
     OneOf(Choice),
-    /// A word written as it says, which the form holds it to and refuses any other. One that is not written so may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
+    /// A word written as it says, as an id or a revision, which the form holds it to and refuses any other. One that is not written so may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
     Written(Written),
 }
 
@@ -53,15 +53,14 @@ impl Values {
     pub(crate) const fn withheld(self) -> bool {
         match self {
             Self::Withheld => true,
-            Self::Any | Self::Read(_) | Self::OneOf(_) | Self::Written(_) => false,
+            Self::Any | Self::OneOf(_) | Self::Written(_) => false,
         }
     }
 
-    /// Returns whether the program says `word`, given as such a value, back: one that it does not withhold, and that reads where the leaf reads it or the form holds it to how it is written.
+    /// Returns whether the program says `word`, given as such a value, back: one that it does not withhold, and that is written as the form holds it to be.
     pub(crate) fn says_back(self, word: &str) -> bool {
         match self {
             Self::Withheld => false,
-            Self::Read(reads) => reads(word),
             Self::Written(written) => (written.reads)(word),
             Self::Any | Self::OneOf(_) => true,
         }
@@ -158,6 +157,8 @@ pub(crate) struct Flag {
     required: bool,
     /// The flag that a line gives together with it, or gives neither.
     together: Option<&'static str>,
+    /// The other flag, and the value of it, with which no line gives this one.
+    barred: Option<(&'static str, &'static str)>,
 }
 
 impl Flag {
@@ -168,6 +169,7 @@ impl Flag {
             takes: Takes::Value(Values::Any),
             required: false,
             together: None,
+            barred: None,
         }
     }
 
@@ -207,14 +209,6 @@ impl Flag {
     pub(crate) const fn withheld(self) -> Self {
         Self {
             takes: Takes::Value(Values::Withheld),
-            ..self
-        }
-    }
-
-    /// Returns this flag with a value that the command's leaf reads as `reads` says, and that the program says back only where it reads.
-    pub(crate) const fn read_by(self, reads: fn(&str) -> bool) -> Self {
-        Self {
-            takes: Takes::Value(Values::Read(reads)),
             ..self
         }
     }
@@ -318,7 +312,7 @@ pub(crate) enum Chosen<'a> {
 ///
 /// # Errors
 ///
-/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, one of two that go together given alone, neither or both of its either, or fewer or more words by place than it takes.
+/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, one of two that go together given alone, one that another's value bars, neither or both of its either, or fewer or more words by place than it takes.
 pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a>, Unread> {
     let words: Vec<&str> = words
         .iter()
@@ -384,6 +378,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
         return Err(Unread::Missing(flag.name));
     }
     form.held_together(given_at_all)?;
+    form.held_apart(&given)?;
     if let Some(either) = form.either {
         match (given_at_all(either.one), given_at_all(either.other)) {
             (false, false) => return Err(Unread::Neither(either)),
@@ -446,7 +441,7 @@ fn untaken(form: &Form, word: &str) -> Unread {
 /// A value outside its choice, with each value of the choice; or one not written as it must be, with how it is.
 fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
     match values {
-        Values::Any | Values::Withheld | Values::Read(_) => Ok(()),
+        Values::Any | Values::Withheld => Ok(()),
         Values::OneOf(choice) => {
             let valid = (choice.valid)();
             if valid.iter().any(|value| value == word) {

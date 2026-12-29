@@ -79,7 +79,7 @@ pub(crate) fn serving(test: &TestDatabase, environment: &[(&str, &str)]) -> (Run
 /// Keeps on `test`, which a program has brought to access's shape, a laptop's token of the organisation `local`, for the policy's reporter, `alan@example.com`, made on 1 January 2001, so that it has ended; returns its text, as a request shows it.
 pub(crate) async fn ended_token(test: &TestDatabase) -> String {
     let at = local(test).fixed(LONG_AGO);
-    kept_token(&at, LOCAL, "alan@example.com").await
+    kept_token_of(&at, LOCAL, "alan@example.com", &[7; 32]).await
 }
 
 /// Returns the text of a laptop's token of the organisation `org` that no test keeps: its checksum is right, so that only a store tells it from one that is kept.
@@ -120,10 +120,15 @@ pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
 
 /// Keeps a laptop's token of the organisation `org`, to which `bound` is bound, for the person of `address`, made at the time of the unit that `bound` begins; returns its text, as a request shows it.
 pub(crate) async fn kept_token(bound: &Bound, org: &str, address: &str) -> String {
+    kept_token_of(bound, org, address, &[9; 32]).await
+}
+
+/// Keeps a laptop's token as [`kept_token`] does, made of `bytes`, so that a test keeps two that differ.
+async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]) -> String {
     let organisation: OrganisationId = org.parse().unwrap();
     let store = access_infrastructure::PostgresStore::new(bound.clone());
     let address = Email::read(&policy::Email::from_str(address).unwrap());
-    let token = Token::made(TokenType::Laptop, &organisation, &[9; 32]);
+    let token = Token::made(TokenType::Laptop, &organisation, bytes);
     let unit = bound.begin().await.unwrap();
     let (unit, _) = store.live(unit, slice::from_ref(&address)).await.unwrap();
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
@@ -137,7 +142,7 @@ pub(crate) async fn kept_token(bound: &Bound, org: &str, address: &str) -> Strin
 }
 
 /// Returns an empty folder of its own for the files of the test `name`.
-fn place(name: &str) -> PathBuf {
+pub(crate) fn place(name: &str) -> PathBuf {
     let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("firstorder-endpoints")
         .join(name);

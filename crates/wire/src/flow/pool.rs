@@ -171,6 +171,18 @@ impl HandedClaim {
     }
 }
 
+impl WorkOrder {
+    /// Returns the attempt that the order is of.
+    #[must_use]
+    pub const fn attempt_ref(&self) -> AttemptRef {
+        AttemptRef {
+            card: self.card,
+            turn: self.turn,
+            attempt: self.attempt,
+        }
+    }
+}
+
 /// A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. Which bytes of an order a signature covers is not settled, so nothing may be signed over an order's bytes yet. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]

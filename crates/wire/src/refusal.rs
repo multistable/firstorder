@@ -35,6 +35,8 @@ pub enum Code {
     NoTag,
     /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said.
     NoOrganisation,
+    /// The address names no pool that its organisation has: it is another's, none has that id, or the text is no id. Which it was is never said.
+    NoPool,
     /// The tag cannot stand beside a tag that the card already has.
     TagConflict,
     /// A hold on the card stops what was asked.
@@ -87,6 +89,8 @@ pub enum Code {
     NotYours,
     /// Only a person may ask this, never an agent.
     PersonOnly,
+    /// No grant or relation gives the caller what was asked, or their credential does not hold it, whoever they are; `details` names the permission, the step that refused and the roles whose holders can grant it.
+    NotPermitted,
     /// No one may waive this check: continuous integration, a sign-off or an approval.
     NeverWaivable,
     /// The actor named, or the author of the cited words, is no engineer of the policy.
@@ -113,6 +117,8 @@ pub enum Code {
     BadRef,
     /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. The message says which, and what to send instead.
     BadRequest,
+    /// A text of the request's body holds a NUL character, which the program's store keeps in no text.
+    HoldsNul,
     /// The command is given no key, or one that is not a key: 1 to 255 characters of visible ASCII.
     BadKey,
     /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
@@ -177,6 +183,7 @@ impl Code {
         Self::NoCheck,
         Self::NoTag,
         Self::NoOrganisation,
+        Self::NoPool,
         Self::TagConflict,
         Self::Held,
         Self::AlreadySettled,
@@ -203,6 +210,7 @@ impl Code {
         Self::TokenEnded,
         Self::NotYours,
         Self::PersonOnly,
+        Self::NotPermitted,
         Self::NeverWaivable,
         Self::NotAnEngineer,
         Self::NotAnOwner,
@@ -216,6 +224,7 @@ impl Code {
         Self::TooLong,
         Self::BadRef,
         Self::BadRequest,
+        Self::HoldsNul,
         Self::BadKey,
         Self::NotACase,
         Self::UnknownRule,
@@ -254,7 +263,8 @@ impl Code {
             | Self::NoLink
             | Self::NoCheck
             | Self::NoTag
-            | Self::NoOrganisation => Class::NotFound,
+            | Self::NoOrganisation
+            | Self::NoPool => Class::NotFound,
             Self::TagConflict
             | Self::Held
             | Self::AlreadySettled
@@ -283,6 +293,7 @@ impl Code {
             Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,
             Self::NotYours
             | Self::PersonOnly
+            | Self::NotPermitted
             | Self::NeverWaivable
             | Self::NotAnEngineer
             | Self::NotAnOwner
@@ -296,6 +307,7 @@ impl Code {
             | Self::TooLong
             | Self::BadRef
             | Self::BadRequest
+            | Self::HoldsNul
             | Self::BadKey
             | Self::NotACase
             | Self::UnknownRule

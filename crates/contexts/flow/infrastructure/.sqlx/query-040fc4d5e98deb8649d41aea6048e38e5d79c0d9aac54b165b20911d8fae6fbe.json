@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT org, followed FROM places ORDER BY org",
+  "query": "SELECT org, followed, taken FROM places ORDER BY org",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "followed"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "taken",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "taken"
+          }
+        }
       }
     ],
     "parameters": {
@@ -31,8 +42,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "4bd162b7d5a8e2261b973a80115397d6fe05a8ecdc6248312870c25dd4b07c61"
+  "hash": "040fc4d5e98deb8649d41aea6048e38e5d79c0d9aac54b165b20911d8fae6fbe"
 }

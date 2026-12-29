@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head and the newest number of its inbox, where its transaction is bound to none; each database role is refused what it is not granted, the history of migrations among it; the callers' keep the kinds of the board's own commands, and a grant's two, alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told; and, in `grants`, each database role is granted what its calls need and nothing else.
+//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head and the newest number of its inbox, where its transaction is bound to none; each database role is refused what it is not granted, a change of the history of migrations among it; the callers' keep the kinds of the board's own commands, and a grant's two, alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told; and, in `grants`, each database role is granted what its calls need and nothing else.
 
 mod grants;
 
@@ -241,13 +241,13 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
     assert_eq!(refused.get(PLATFORM), None);
 }
 
-/// Each of the board's database roles is refused, as a right not held, what it is not granted: the platform's, a board's lock, a read of the boards, the receipts, the links or the objects, and a policy's keeping, an object's, a receipt's and a card's, which its calls never make; and either, the history of migrations, which the migrations' database role alone writes, and a card's deletion, which no call makes.
+/// Each of the board's database roles is refused, as a right not held, what it is not granted: the platform's, a board's lock, a read of the boards, the receipts, the links or the objects, and a policy's keeping, an object's, a receipt's and a card's, which its calls never make; and either, a change of the history of migrations, which the migrations' database role alone writes, and a card's deletion, which no call makes.
 ///
-/// Scenario: on an empty database of the board's shape, the store of `test` as the platform's database role locks the board `main`; in transactions bound to `test`, the platform's reads the boards, the receipts, the links and the objects, and keeps a policy, an object, a receipt and a card by hand; then each database role reads the history, and deletes the cards.
+/// Scenario: on an empty database of the board's shape, the store of `test` as the platform's database role locks the board `main`; in transactions bound to `test`, the platform's reads the boards, the receipts, the links and the objects, and keeps a policy, an object, a receipt and a card by hand; then each database role deletes the history's rows, and the cards.
 ///
 /// Expected behavior:
 /// - the board's lock is `Corrupt`, with the code of a right not held, `42501`;
-/// - each read and each keeping by hand, each read of the history and each deletion is refused with that code.
+/// - each read and each keeping by hand, each deletion is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
     let empty = Empty::create().await.unwrap();
@@ -276,7 +276,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     for (_, taken) in ROLES {
         let database = empty.as_role(taken);
         for statement in [
-            format!("SELECT FROM {HISTORY}"),
+            format!("DELETE FROM {HISTORY}"),
             "DELETE FROM cards".to_owned(),
         ] {
             refusals.push(refusal(bound_to(database.clone(), &test), statement).await);

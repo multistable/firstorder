@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the flow's two database roles: the row rule on the tables that carry an organisation, which neither passes by, and which the platform's alone reads across, bound to none; what each is granted, and nothing else; what each is refused, the history of migrations among it; and a run of the migrations not told both of their names, which is refused, and the store's manifest and its migrations, which say the keys that a run is told.
+//! What only Postgres shows of the flow's two database roles: the row rule on the tables that carry an organisation, which neither passes by, and which the platform's alone reads across, bound to none; what each is granted, and nothing else; what each is refused, a change of the history of migrations among it; and a run of the migrations not told both of their names, which is refused, and the store's manifest and its migrations, which say the keys that a run is told.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
@@ -16,96 +16,7 @@ use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 
 use crate::empty::{DatabaseRole, Empty, bound};
-
-/// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 30] = [
-    // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
-    // `keep_claim`, which reads the work order; and `keep_listed`, which finds each attempt.
-    (TestDatabase::ROLES.callers, "attempts", "SELECT"),
-    // `keep_claim` and `keep_listed`, which keep when a claim was last heard of.
-    (TestDatabase::ROLES.callers, "attempts.heard_at", "UPDATE"),
-    // `keep_listed`, which keeps that a call listed an attempt.
-    (TestDatabase::ROLES.callers, "attempts.listed", "UPDATE"),
-    // `keep_claim`, which names the runner that claimed an attempt; and the locks of
-    // `lock_claims` and `lock_offers`, which ask one of the three.
-    (TestDatabase::ROLES.callers, "attempts.runner", "UPDATE"),
-    // `keep_pool`, `lock_organisation` and `share_organisation`, which make the
-    // organisation's row where there is none.
-    (TestDatabase::ROLES.callers, "organisation_flow", "INSERT"),
-    // `lock_organisation` and `share_organisation`, which read the pause.
-    (TestDatabase::ROLES.callers, "organisation_flow", "SELECT"),
-    // `keep_pause`, which keeps the three values of a pause, or clears them; and the two
-    // locks of the row, which ask one of them.
-    (
-        TestDatabase::ROLES.callers,
-        "organisation_flow.paused_by",
-        "UPDATE",
-    ),
-    (
-        TestDatabase::ROLES.callers,
-        "organisation_flow.paused_since",
-        "UPDATE",
-    ),
-    (
-        TestDatabase::ROLES.callers,
-        "organisation_flow.paused_why",
-        "UPDATE",
-    ),
-    // `keep_pool`, which makes a pool.
-    (TestDatabase::ROLES.callers, "pools", "INSERT"),
-    // `lock_pool`, which reads it.
-    (TestDatabase::ROLES.callers, "pools", "SELECT"),
-    // `keep_active` and `keep_none_active`, which move it; and `lock_pool`'s lock, which
-    // asks it.
-    (TestDatabase::ROLES.callers, "pools.active", "UPDATE"),
-    // `keep_active`, which makes a runner's row as it first registers.
-    (TestDatabase::ROLES.callers, "runners", "INSERT"),
-    // `keep_active`, whose insert reads the row that it finds, and `keep_heard`, which
-    // finds a runner's.
-    (TestDatabase::ROLES.callers, "runners", "SELECT"),
-    // `keep_active`, which keeps what a runner that registers again says, and
-    // `keep_heard`, what one that is heard does.
-    (TestDatabase::ROLES.callers, "runners.build", "UPDATE"),
-    (TestDatabase::ROLES.callers, "runners.heard_at", "UPDATE"),
-    (TestDatabase::ROLES.callers, "runners.version", "UPDATE"),
-    // `remove_offer`, which removes an offer.
-    (TestDatabase::ROLES.platform, "attempts", "DELETE"),
-    // `keep_offer`, which makes an attempt's row.
-    (TestDatabase::ROLES.platform, "attempts", "INSERT"),
-    // `lock_attempts`, which reads a card's; and the other three, which find a turn's.
-    (TestDatabase::ROLES.platform, "attempts", "SELECT"),
-    // `keep_stopped`, which writes it; and `lock_attempts`'s lock, which asks it.
-    (
-        TestDatabase::ROLES.platform,
-        "attempts.stopped_at",
-        "UPDATE",
-    ),
-    // The cell's `claim`, `renew` and `give_back`, and `fence`, which read the fleet's row
-    // under its lock.
-    (TestDatabase::ROLES.platform, "fleet", "SELECT"),
-    // The cell's `claim`, `renew` and `give_back`, which write the lease into it; and its
-    // lock, which asks it.
-    (TestDatabase::ROLES.platform, "fleet", "UPDATE"),
-    // The cell's `claim`, which draws the lease's number.
-    (TestDatabase::ROLES.platform, "leases", "USAGE"),
-    // `mark_due`, which makes an organisation's place where it has none.
-    (TestDatabase::ROLES.platform, "places", "INSERT"),
-    // `place`, which reads it under its lock; `mark_due`, which reads it as it moves it;
-    // and the cell's `places`, which reads every organisation's.
-    (TestDatabase::ROLES.platform, "places", "SELECT"),
-    // `mark_due`, which moves it; and `place`'s lock, which asks it.
-    (TestDatabase::ROLES.platform, "places", "UPDATE"),
-    // `mark_due`, `keep_due` and `keep_failing`, which make a card's due time where it
-    // has none.
-    (TestDatabase::ROLES.platform, "runs", "INSERT"),
-    // `due_at` and `due`, which read it; `failing_since`, which reads since when the card
-    // has failed; `mark_due`, which reads the due time as it moves it; and the cell's
-    // `organisations_due`, which reads every organisation's.
-    (TestDatabase::ROLES.platform, "runs", "SELECT"),
-    // `mark_due`, `keep_due` and `keep_failing`, which move it, the last two with since
-    // when the card has failed.
-    (TestDatabase::ROLES.platform, "runs", "UPDATE"),
-];
+use crate::granted::GRANTED;
 
 /// Returns the organisation's id `text`.
 fn id(text: &str) -> OrganisationId {
@@ -202,13 +113,13 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them, every call of the attempts' side that writes, though it may lock a card's attempts, and what no call makes, a change of a pool's slots and its removal, and of an attempt, its work order; the platform's, every call of the pools' side that needs no other first, and what no call makes, a due time's removal, and a change of an attempt's work order or of its runner (of a pool); and either, the history of migrations, which the migrations' database role alone writes.
+/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them, every call of the attempts' side that writes, though it may lock a card's attempts, and what no call makes, a change of a pool's slots and its removal, and of an attempt, its work order; the platform's, every call of the pools' side that needs no other first, and what no call makes, a due time's removal, and a change of an attempt's work order or of its runner (of a pool); and either, a change of the history of migrations, which the migrations' database role alone writes.
 ///
-/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role is fenced for the lease 1 in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, renews the lease 1, gives it back, reads every place and reads which organisations hold cards due; a unit of `acme`'s attempts' side as the callers' database role locks a card's; the store of `acme`'s pools as the platform's database role keeps a pool, locks one, and locks the organisation's row, each in a unit; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`, and changes the work orders of its attempts and their runners, each in one, and the callers' changes the slots of `acme`'s pools and deletes them, and makes, stops, lapses and deletes an attempt, and changes its work order, each in one; then the callers' database role and the platform's each read the history.
+/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role is fenced for the lease 1 in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, renews the lease 1, gives it back, reads every place and reads which organisations hold cards due; a unit of `acme`'s attempts' side as the callers' database role locks a card's; the store of `acme`'s pools as the platform's database role keeps a pool, locks one, and locks the organisation's row, each in a unit; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`, and changes the work orders of its attempts and their runners, each in one, and the callers' changes the slots of `acme`'s pools and deletes them, and makes, stops, lapses and deletes an attempt, and changes its work order, each in one; then the callers' database role and the platform's each delete the history's rows.
 ///
 /// Expected behavior:
 /// - each of the callers' seven calls of the store and of the cell's side, and of the platform's three, is `Corrupt`, with the code of a right not held, `42501`, and the lock of a card's attempts finds none;
-/// - each statement by hand, and each read of the history, is refused with that code.
+/// - each statement by hand, on the history among them, is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
     let empty = Empty::create().await.unwrap();
@@ -265,11 +176,11 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         refused.push(written.err());
     }
     for role in [callers, empty.served().clone()] {
-        let mut reading = role.begin().await.unwrap();
-        let read = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
-            .execute(reading.connection())
+        let mut writing = role.begin().await.unwrap();
+        let written = sqlx::query(AssertSqlSafe(format!("DELETE FROM {HISTORY}")))
+            .execute(writing.connection())
             .await;
-        refused.push(read.err());
+        refused.push(written.err());
     }
     empty.remove().await.unwrap();
     let refused: Vec<Option<String>> = refused

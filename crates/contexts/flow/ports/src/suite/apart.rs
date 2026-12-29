@@ -5,7 +5,7 @@ use std::num::NonZeroU16;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, at, card, case, engine, fenced_in, kept_in, organisation, seq, sure,
+    ORGANISATION, OTHER, at, card, case, engine, fenced_in, kept_in, organisation, seq, sure, taken,
 };
 use crate::{Failure, NOT_ITS_ORGANISATIONS, Store};
 
@@ -160,10 +160,10 @@ pub async fn a_place_made_before_any_line_is_none_until_its_first_move<S: Stores
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: a lease is claimed at 0 s. `acme`'s store is handed units of `beta` at 1 s, one for each call: to be fenced for the lease and to make the place, each a unit that nothing fenced; and to read the place, to make the card 1 due through the line 1, to read when the card 1 is due and to keep it due, and to read since when it has failed and to keep it so, each a unit that `beta`'s store fenced for the lease. It is then handed units bound to none, one for each of the same eight calls; these cannot be fenced, so that each call after the fence would refuse one for its order too, were its organisation not asked first. Last, each organisation reads its place and when its card 1 is due, fenced for the lease claimed at 0 s.
+/// Scenario: a lease is claimed at 0 s. `acme`'s store is handed units of `beta` at 1 s, one for each call: to be fenced for the lease, to make the place and to read what is taken, each a unit that nothing fenced; and to read the place, to keep the arrival 1 as the last taken, to make the card 1 due through the line 1, to read when the card 1 is due and to keep it due, and to read since when it has failed and to keep it so, each a unit that `beta`'s store fenced for the lease. It is then handed units bound to none, one for each of the same ten calls; these cannot be fenced, so that each call after the fence would refuse one for its order too, were its organisation not asked first. Last, each organisation reads its place and when its card 1 is due, fenced for the lease claimed at 0 s.
 ///
 /// Expected behavior:
-/// - each of the sixteen calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the twenty calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - each organisation's place is none, and its card 1 due at no time, and the lease claimed at 0 s is still the last claimed.
 ///
 /// # Panics
@@ -175,12 +175,15 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     let number = engine(stores, at(0, 0)).await;
     let other = stores.begin_in(beta.clone(), at(1, 0)).await;
     let unfenced = stores.begin_in(beta.clone(), at(1, 0)).await;
+    let reading = stores.begin_in(beta.clone(), at(1, 0)).await;
     let fenced = || fenced_in(stores, &beta, at(1, 0), number);
 
     let mut met = vec![
         store.fence(other, number).await.err(),
         store.make_place(unfenced).await.err(),
+        store.taken(reading).await.err(),
         store.place(fenced().await).await.err(),
+        store.take_to(fenced().await, taken(1)).await.err(),
         store
             .mark_due(fenced().await, &[card(1)], at(1, 0), seq(1))
             .await
@@ -199,7 +202,9 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     met.extend([
         store.fence(stores.unbound().await, number).await.err(),
         store.make_place(stores.unbound().await).await.err(),
+        store.taken(stores.unbound().await).await.err(),
         store.place(stores.unbound().await).await.err(),
+        store.take_to(stores.unbound().await, taken(1)).await.err(),
         store
             .mark_due(stores.unbound().await, &[card(1)], at(1, 0), seq(1))
             .await
@@ -222,6 +227,6 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     let in_beta = kept_in(stores, &beta, at(2, 0), number, &[card(1)]).await;
 
     let refused = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 16]);
+    assert_eq!(met, vec![refused; 20]);
     assert_eq!((in_acme, in_beta), ((None, vec![None]), (None, vec![None])));
 }

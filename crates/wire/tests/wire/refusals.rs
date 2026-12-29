@@ -22,6 +22,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::NoCheck, "no_check", "not_found"),
     (Code::NoTag, "no_tag", "not_found"),
     (Code::NoOrganisation, "no_organisation", "not_found"),
+    (Code::NoPool, "no_pool", "not_found"),
     (Code::TagConflict, "tag_conflict", "conflict"),
     (Code::Held, "held", "conflict"),
     (Code::AlreadySettled, "already_settled", "conflict"),
@@ -43,6 +44,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::DatabaseDown, "database_down", "conflict"),
     (Code::NotYours, "not_yours", "forbidden"),
     (Code::PersonOnly, "person_only", "forbidden"),
+    (Code::NotPermitted, "not_permitted", "forbidden"),
     (Code::NeverWaivable, "never_waivable", "forbidden"),
     (Code::NotAnEngineer, "not_an_engineer", "forbidden"),
     (Code::NotAnOwner, "not_an_owner", "forbidden"),
@@ -55,6 +57,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::TooLong, "too_long", "invalid"),
     (Code::BadRef, "bad_ref", "invalid"),
     (Code::BadRequest, "bad_request", "invalid"),
+    (Code::HoldsNul, "holds_nul", "invalid"),
     (Code::BadKey, "bad_key", "invalid"),
     (Code::NewerCard, "newer_card", "conflict"),
     (Code::NotSignedIn, "not_signed_in", "unauthenticated"),
@@ -354,7 +357,7 @@ fn a_code_is_printed_as_it_is_published() {
 /// Scenario: the definitions `Refusal`, `Code` and `Class` of each contract that the crate writes, but the refusal's own, are read.
 ///
 /// Expected behavior:
-/// - the eleven contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
+/// - the sixteen contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
 /// - no other contract holds any of the three.
 #[test]
 fn each_contract_refers_to_the_one_refusal() {
@@ -398,6 +401,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/up.json",
             "contracts/card-view.json",
             "contracts/committed.json",
+            "contracts/feed.json",
             "contracts/doctor-replay.json",
             "contracts/migrate.json",
             "contracts/org-create.json",

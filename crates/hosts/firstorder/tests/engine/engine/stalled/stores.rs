@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stores of an engine that stops at a call: each passes every call to the real one, and the calls of all of them are counted by one stall, which has the engine wait at the call that the test named.
 //!
-//! Three stores are wrapped, the board's, the flow's and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not: a beat calls each once, for a read, and the instants before that read and after it are those of the wrapped calls that come before it and after it.
+//! Four stores are wrapped, the board's, the flow's, that of the attempts and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not: a beat calls each once, for a read, and the instants before that read and after it are those of the wrapped calls that come before it and after it.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -12,16 +12,19 @@ use access_infrastructure::PostgresStore as AccessStore;
 use board_application::Read;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{
-    Chained, Facts, Failure as Board, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    PolicyAndObject, Replay, Wanted,
+    Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
+    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Replay, Wanted,
 };
-use flow_application::{EngineParts, Failure, Lease, LeaseNumber, Organisations};
-use flow_infrastructure::PostgresStore as FlowStore;
+use flow_application::{
+    EngineParts, Failure, KeptAttempt, Lease, LeaseNumber, OfferTo, Organisations, Place, Taken,
+};
+use flow_infrastructure::{PostgresAttempts, PostgresStore as FlowStore};
 use flow_ports::Failure as Flow;
 use tokio::sync::Notify;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
+use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
 use wire::log::Entry;
 use wire::object::Id;
 
@@ -259,6 +262,16 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
         self.stall.through("follow", acting).await
     }
 
+    async fn page(
+        &self,
+        after: Option<Seq>,
+        card: Option<CardId>,
+        limit: NonZeroU16,
+    ) -> Result<Vec<Paged>, Board> {
+        let acting = self.store.page(after, card, limit);
+        self.stall.through("page", acting).await
+    }
+
     async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Board> {
         let acting = self.store.chained(after, limit);
         self.stall.through("chained", acting).await
@@ -269,8 +282,92 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
     }
 }
 
+impl<S: board_ports::Inbox> board_ports::Inbox for Stalled<S> {
+    async fn keep_arrivals(&self, unit: S::Unit, arrivals: &[Arrival]) -> Result<S::Unit, Board> {
+        let acting = self.store.keep_arrivals(unit, arrivals);
+        self.stall.through("keep_arrivals", acting).await
+    }
+
+    async fn next_arrival(
+        &self,
+        unit: S::Unit,
+        past: Option<ArrivalNumber>,
+    ) -> Result<(S::Unit, Option<KeptArrival>), Board> {
+        let acting = self.store.next_arrival(unit, past);
+        self.stall.through("next_arrival", acting).await
+    }
+
+    async fn take_arrival(&self, unit: S::Unit, number: ArrivalNumber) -> Result<S::Unit, Board> {
+        let acting = self.store.take_arrival(unit, number);
+        self.stall.through("take_arrival", acting).await
+    }
+}
+
+impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
+    type Unit = S::Unit;
+
+    async fn lock_attempts(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+    ) -> Result<(S::Unit, Vec<KeptAttempt>), Flow> {
+        let acting = self.store.lock_attempts(unit, card);
+        self.stall.through("lock_attempts", acting).await
+    }
+
+    async fn offer_to(&self, unit: S::Unit) -> Result<(S::Unit, OfferTo), Flow> {
+        let acting = self.store.offer_to(unit);
+        self.stall.through("offer_to", acting).await
+    }
+
+    async fn keep_offer(
+        &self,
+        unit: S::Unit,
+        order: &WorkOrder,
+        at: Time,
+    ) -> Result<Option<S::Unit>, Flow> {
+        let acting = self.store.keep_offer(unit, order, at);
+        self.stall.through("keep_offer", acting).await
+    }
+
+    async fn remove_offer(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        turn: TurnNumber,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.remove_offer(unit, card, turn);
+        self.stall.through("remove_offer", acting).await
+    }
+
+    async fn remove_gone(&self, unit: S::Unit, attempt: AttemptRef) -> Result<S::Unit, Flow> {
+        let acting = self.store.remove_gone(unit, attempt);
+        self.stall.through("remove_gone", acting).await
+    }
+
+    async fn keep_stopped(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.keep_stopped(unit, card, turn, since);
+        self.stall.through("keep_stopped", acting).await
+    }
+}
+
 impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
     type Unit = S::Unit;
+
+    async fn taken(&self, unit: S::Unit) -> Result<(S::Unit, Option<Taken>), Flow> {
+        self.stall.through("taken", self.store.taken(unit)).await
+    }
+
+    async fn take_to(&self, unit: S::Unit, last: Taken) -> Result<S::Unit, Flow> {
+        let acting = self.store.take_to(unit, last);
+        self.stall.through("take_to", acting).await
+    }
 
     async fn fence(&self, unit: S::Unit, number: LeaseNumber) -> Result<S::Unit, Flow> {
         let acting = self.store.fence(unit, number);
@@ -351,7 +448,7 @@ impl<S: flow_ports::Cell> flow_ports::Cell for Stalled<S> {
         self.stall.through("give_back", acting).await
     }
 
-    async fn places(&self) -> Result<Vec<(OrganisationId, Seq)>, Flow> {
+    async fn places(&self) -> Result<Vec<(OrganisationId, Place)>, Flow> {
         self.stall.through("places", self.store.places()).await
     }
 
@@ -362,17 +459,24 @@ impl<S: flow_ports::Cell> flow_ports::Cell for Stalled<S> {
 }
 
 impl Organisations for Stalled<Within<'_>> {
-    type Parts = EngineParts<Stalled<BoardStore>, Stalled<FlowStore>, AccessStore>;
+    type Parts = EngineParts<
+        Stalled<BoardStore>,
+        Stalled<FlowStore>,
+        Stalled<PostgresAttempts>,
+        AccessStore,
+    >;
 
-    /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store and the flow's among them are wrapped.
+    /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store, the flow's and that of the attempts among them are wrapped.
     async fn parts(&self, organisation: &OrganisationId) -> Result<Self::Parts, Failure> {
         let acting = self.store.parts(organisation);
         let parts = self.stall.through("parts", acting).await?;
         Ok(EngineParts {
             board: self.stall.over(parts.board),
             flow: self.stall.over(parts.flow),
+            attempts: self.stall.over(parts.attempts),
             access: parts.access,
             landing: parts.landing,
+            organisation: parts.organisation,
             actor: parts.actor,
         })
     }
