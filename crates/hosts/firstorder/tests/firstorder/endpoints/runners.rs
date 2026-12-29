@@ -4,7 +4,6 @@
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 
-use access_application::{Bearer, Store as _, Token, TokenType};
 use flow_application::{Making, Pool, Proof, Slots, make_pool};
 use pg::Bound;
 use serde_json::{Value, json};
@@ -12,8 +11,8 @@ use wire::Sample as _;
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 
 use crate::calls::{
-    BETA, CARD, ENDPOINTS, LONG_AGO, beta, by, cards_of, create, http, pairs, parsed, read, served,
-    settings_of,
+    BETA, CARD, ENDPOINTS, LONG_AGO, beta, by, cards_of, create, feed_of, http, kept_for_a_pool,
+    pairs, parsed, read, served, settings_of,
 };
 use crate::policy::folder;
 use crate::running::WAIT;
@@ -51,15 +50,9 @@ pub(super) async fn pool(bound: &Bound, id: &str) {
     }
 }
 
-/// Keeps for the pool `pool` of the organisation `org`, to which `bound` is bound, a token whose random bytes are each `byte`, made at the time of the unit that `bound` begins; returns its text, as a request shows it.
+/// Keeps a pool's token as [`kept_for_a_pool`] does, and returns its text, as a request shows it.
 pub(super) async fn token(bound: &Bound, org: &str, pool: &str, byte: u8) -> String {
-    let token = Token::made(TokenType::Pool, &org.parse().unwrap(), &[byte; 32]);
-    let store = access_infrastructure::PostgresStore::new(bound.clone());
-    let whose = Bearer::Pool(pool.parse().unwrap());
-    let unit = bound.begin().await.unwrap();
-    let (unit, _) = store.live(unit, &[]).await.unwrap();
-    let unit = store.keep_token(unit, &token.hash(), &whose).await.unwrap();
-    unit.finish().await.unwrap();
+    let token = kept_for_a_pool(bound, org, pool, byte).await;
     token.written().to_owned()
 }
 
@@ -98,12 +91,12 @@ fn refused((status, answer): &(u16, Value)) -> (u16, &str) {
 
 /// The endpoints of a pool's runner are opened by a live token of that pool alone, and such a token opens no other endpoint.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created; the pools `main` and `other` are made there, each with a live token, and `main` with one that has ended; the organisation `beta` is made, with a pool `main` and a live token of it. The four calls of `local`'s pool `main` are made with no token, by the first token of `local`, which is a laptop's, by `main`'s that has ended, by `other`'s, by that of `beta`'s `main`, and by `main`'s own. Then `main`'s own token creates a card, comments on the card 1, reads it, and reads the settings. Last, `local` is marked removed by hand, and the four calls are made by `main`'s own token again.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created; the pools `main` and `other` are made there, each with a live token, and `main` with one that has ended; the organisation `beta` is made, with a pool `main` and a live token of it. The four calls of `local`'s pool `main` are made with no token, by the first token of `local`, which is a laptop's, by `main`'s that has ended, by `other`'s, by that of `beta`'s `main`, and by `main`'s own. Then `main`'s own token creates a card, comments on the card 1, reads it, reads the feed, and reads the settings. Last, `local` is marked removed by hand, and the four calls are made by `main`'s own token again.
 ///
 /// Expected behavior:
 /// - the calls of the first two are 401 `not_signed_in`, of the third 401 `token_ended`, of the fourth 404 `no_pool`, and of the fifth 404 `no_organisation`, each a refusal that the calls' contract admits;
 /// - `main`'s own are answered 200, each as the contract defines its call's answer;
-/// - `main`'s token is 401 `not_signed_in` at each of the four other endpoints, and at its own once `local` is removed.
+/// - `main`'s token is 401 `not_signed_in` at each of the five other addresses, and at its own once `local` is removed.
 #[tokio::test]
 async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
     let test = fresh().await;
@@ -142,6 +135,7 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
             &comment.to_string(),
         ),
         read(listen, &own, CARD),
+        feed_of(LOCAL, listen, &own, ""),
         settings_of(LOCAL, listen, &own),
     ];
     test.kept("UPDATE organisations SET removed = made WHERE id = 'local'")
@@ -174,9 +168,9 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
         assert_eq!(*status, 200, "{answer}");
         assert!(defined(POOL_RUNNER, name, answer), "{name}: {answer}");
     }
-    let signed_out = [(401, "not_signed_in"); 4];
-    assert_eq!(elsewhere.each_ref().map(refused), signed_out);
-    assert_eq!(removed.each_ref().map(refused), signed_out);
+    let signed_out = (401, "not_signed_in");
+    assert_eq!(elsewhere.each_ref().map(refused), [signed_out; 5]);
+    assert_eq!(removed.each_ref().map(refused), [signed_out; 4]);
 }
 
 /// A `claim` that waits is answered as the program is told to stop, so that a stop waits for no pool's runner (of a pool), and the runner makes the call again of the program that comes after.

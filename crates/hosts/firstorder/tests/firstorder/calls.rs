@@ -144,18 +144,25 @@ async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]
     token.written().to_owned()
 }
 
+/// Keeps for the pool `pool` of the organisation `org`, to which `bound` is bound, a token whose random bytes are each `byte`, made at the time of the unit that `bound` begins, and returns it.
+pub(crate) async fn kept_for_a_pool(bound: &Bound, org: &str, pool: &str, byte: u8) -> Token {
+    let store = access_infrastructure::PostgresStore::new(bound.clone());
+    let token = Token::made(TokenType::Pool, &org.parse().unwrap(), &[byte; 32]);
+    let whose = Bearer::Pool(pool.parse().unwrap());
+    let unit = bound.begin().await.unwrap();
+    let (unit, _) = store.live(unit, &[]).await.unwrap();
+    let unit = store.keep_token(unit, &token.hash(), &whose).await.unwrap();
+    unit.finish().await.unwrap();
+    token
+}
+
 /// Keeps on `test`, which a program has brought to access's shape, a live token of the organisation `local` for its pool `main`, of which nothing else is kept, and holds that access finds it live and that pool's; returns its text, as a request shows it.
 pub(crate) async fn pools_token(test: &TestDatabase) -> String {
     let bound = local(test);
-    let store = access_infrastructure::PostgresStore::new(bound.clone());
-    let token = Token::made(TokenType::Pool, &LOCAL.parse().unwrap(), &[10; 32]);
-    let main = Bearer::Pool("main".parse().unwrap());
-    let unit = bound.begin().await.unwrap();
-    let (unit, _) = store.live(unit, &[]).await.unwrap();
-    let unit = store.keep_token(unit, &token.hash(), &main).await.unwrap();
-    unit.finish().await.unwrap();
+    let token = kept_for_a_pool(&bound, LOCAL, "main", 10).await;
+    let store = access_infrastructure::PostgresStore::new(bound);
     let found = store.token(&token.hash()).await.unwrap();
-    assert_eq!(found, Found::Live(main));
+    assert_eq!(found, Found::Live(Bearer::Pool("main".parse().unwrap())));
     token.written().to_owned()
 }
 

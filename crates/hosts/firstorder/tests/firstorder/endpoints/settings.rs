@@ -30,9 +30,9 @@ fn answered(etag: &str, spec: &Value, defaults: &Value) -> Value {
     })
 }
 
-/// Whoever shows a live token of an organisation reads its settings, what it wrote and each value in force that it left out, and reads no other's.
+/// Whoever shows a laptop's live token of an organisation reads its settings, what it wrote and each value in force that it left out, and reads no other's.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy with no `settings.toml` and with a first token; the organisation `beta` is made there, whose `settings.toml` gives a name and two working days, with a live token of its own; each token reads its own organisation's settings, and then the other's.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy with no `settings.toml` and with a first token; the organisation `beta` is made there, whose `settings.toml` gives a name and two working days, with a laptop's live token of its own; each token reads its own organisation's settings, and then the other's.
 ///
 /// Expected behavior:
 /// - both answers are 200, are admitted by the contract, and are what this test writes out: `local`'s spec is empty, and its four defaults are the program's, its id its name; `beta`'s spec holds the two that it wrote, and its defaults the other two; each etag is the digest that `shasum` gives of the object's canonical text;
