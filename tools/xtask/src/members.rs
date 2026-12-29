@@ -10,10 +10,10 @@ use toml::Table;
 use crate::reports::Report;
 
 use crate::finding::Failure;
-use crate::tool::{malformed, unreadable};
+use crate::tool::{CORRECT, malformed, unreadable};
 
 /// The file's name.
-const FILE: &str = "members.toml";
+pub(crate) const FILE: &str = "members.toml";
 
 /// The whole file.
 #[derive(Deserialize)]
@@ -137,7 +137,7 @@ pub(crate) fn stray() -> Option<Failure> {
 fn read(root: &Path) -> Result<Members, Failure> {
     let text =
         std::fs::read_to_string(root.join(FILE)).map_err(|error| unreadable(FILE, &error))?;
-    toml::from_str(&text).map_err(|error| malformed(FILE, &error, "correct the file"))
+    toml::from_str(&text).map_err(|error| malformed(FILE, &error, CORRECT))
 }
 
 /// Returns the members that the file in `root` lists.

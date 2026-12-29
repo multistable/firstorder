@@ -4,16 +4,13 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use super::{CORRECT, Kind, Tree, finding, folder_of, hub_of, markdown};
+use super::{Kind, Tree, finding, folder_of, hub_of, markdown};
 use crate::finding::{Failure, Finding};
-use crate::registry::design;
-use crate::tool::{malformed, unreadable};
+use crate::registry::{FILE as RULES, design};
+use crate::tool::{CORRECT, malformed, unreadable};
 
 /// The rule.
 const RULE: &str = "GUIDE-001";
-
-/// The file that lists the rules, from the root.
-const RULES: &str = "tools/xtask/rules.toml";
 
 /// Returns a finding for each link that leads nowhere or outside, each rule id that is no rule, and each hub that no link reaches.
 pub(super) fn check(root: &Path, tree: &Tree) -> Result<Vec<Finding>, Failure> {

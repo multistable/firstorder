@@ -273,9 +273,44 @@ fn a_crate_stands_where_the_map_puts_it() {
     assert_eq!((exit, found), (Some(1), owed));
 }
 
-/// A map that says what its form has no place for, or names what it does not list, is a finding, and no import is judged by it.
+/// A map that is not of its form is a failure, and never a finding, as if a crate were at fault.
 ///
-/// Scenario: the map is planted with one fault at a time: a key that is none, a layer that names a row that is none, a row and a context that may import what stands above them, a context that is listed with nothing said of it, and a layer whose tests may import a name that is no layer: first one that the map does not list, then a row.
+/// Scenario: a workspace holds one crate in its place. The map is a table that never closes; and then it is this repository's with a key that is none.
+///
+/// Expected behavior:
+/// - each run exits 2, with no finding, and says in one line that the map is not of its form, with the parser's words, and to correct it as its comments say.
+#[test]
+fn a_map_of_a_wrong_form_is_a_failure() {
+    let tree = workspace(
+        "map-wrong",
+        &[("crates/wire", manifest("firstorder-wire", &[]))],
+    );
+    let map = tree.read("crates/map.toml");
+    let right = "reaches = [\"application\"]";
+    assert!(map.contains(right));
+    let wrong = [
+        ("[open\n".to_owned(), "TOML parse error at line 1, "),
+        (
+            map.replacen(right, "reach = []", 1),
+            "unknown field `reach`",
+        ),
+    ];
+    for (text, why) in wrong {
+        tree.write("crates/map.toml", &text);
+
+        let (exit, out, err) = tree.xtask("map").whole();
+
+        assert_eq!((exit, out.as_str()), (Some(2), ""), "{err}");
+        let opening = "tool `xtask` failed: `crates/map.toml` is not of its form: ";
+        assert!(err.starts_with(opening) && err.contains(why), "{err}");
+        let fix = " — fix: Correct the file, whose comments say its form.\n";
+        assert!(err.ends_with(fix), "{err}");
+    }
+}
+
+/// A map that is of its form and names what it does not list, or what stands above, is a finding, and no import is judged by it.
+///
+/// Scenario: the map is planted with one fault at a time: a layer that names a row that is none, a row and a context that may import what stands above them, a context that is listed with nothing said of it, and a layer whose tests may import a name that is no layer: first one that the map does not list, then a row.
 ///
 /// Expected behavior:
 /// - each is one finding of `map`, which names the word.
@@ -288,11 +323,6 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
     assert_eq!(tree.xtask("map").exit, Some(0));
     let map = tree.read("crates/map.toml");
     let faults = [
-        (
-            "reaches = [\"application\"]",
-            "reach = []",
-            "unknown field `reach`",
-        ),
         (
             "\"utils/objects\", \"utils/pg\",",
             "\"utils/objects\", \"helpers/pg\",",

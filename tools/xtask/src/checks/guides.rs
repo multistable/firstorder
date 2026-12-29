@@ -26,7 +26,7 @@ use serde::Deserialize;
 
 use crate::checks::tree;
 use crate::finding::{Failure, Finding};
-use crate::tool::{malformed, unreadable};
+use crate::tool::{CORRECT, malformed, unreadable};
 
 pub(crate) use hubs::write;
 
@@ -114,9 +114,6 @@ struct Guide {
     /// What it is.
     kind: Kind,
 }
-
-/// What to do about a file that the checks read and that is not of its form.
-const CORRECT: &str = "correct the file";
 
 /// The tree as the checks read it: the files that git holds, the guides among them, and the settings.
 struct Tree {
