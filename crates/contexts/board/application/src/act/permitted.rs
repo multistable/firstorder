@@ -239,7 +239,7 @@ fn resource(checking: &Checking<'_>, card: Option<&Card>) -> Result<Resource, Bo
 }
 
 /// Returns the board `id` as the check reads it: open to its organisation, as every board is, since no policy closes one.
-fn open(id: &BoardId) -> Board {
+pub(crate) fn open(id: &BoardId) -> Board {
     Board {
         id: id.clone(),
         open: true,

@@ -11,7 +11,7 @@ use crate::access::{Migrated, OrgCreated, OrganisationId, Organisations, Permiss
 use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
-use crate::log::Entry;
+use crate::log::{Entry, FeedAnswer};
 use crate::object::{BoardSpec, Object, SettingsSpec};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
@@ -106,6 +106,7 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/committed.json",
             text: written(answered::<Committed>()),
         },
+        Generated::of("contracts/feed.json", feed()),
         Generated {
             path: "contracts/doctor-replay.json",
             text: written(replayed()),
@@ -196,6 +197,13 @@ fn answered<R: JsonSchema>() -> Map<String, Value> {
     let mut root = schema::<Envelope<R>>();
     open_within(&mut root, "Target", "form", "locator");
     open_inside(&mut root, "Holder", "who");
+    own_bounded(&mut root);
+    said(root, KEPT)
+}
+
+/// Returns the schema of what a request for the feed is answered: one line of a page, or a refusal alone; every definition bounded but the envelope's scalar, as [`own_bounded`] says.
+fn feed() -> Map<String, Value> {
+    let mut root = schema::<FeedAnswer>();
     own_bounded(&mut root);
     said(root, KEPT)
 }

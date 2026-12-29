@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door answers of a card: the card found by its id or its key, outside any unit, and its view under the policy in force; and the card that a command is sent to.
+//! What a door answers of a card: the card found by its id or its key, outside any unit, and its view under the policy in force; and the card that a command is sent to. In `feed`, what it answers of the feed, whose private words are shown by the view's own rule.
+
+mod feed;
 
 use access_application::Grants;
 use board_domain::{Ask, Card, Comment, Gate, Settled, Standing};
@@ -15,6 +17,8 @@ use crate::failed::before_finish;
 use crate::in_force::access_failed;
 use crate::judging::{Judging, gate};
 use crate::lookups;
+
+pub use feed::feed;
 
 /// Returns the card that `named` names, by its id or its key, folded from its lines outside any unit, under `judging`.
 ///
@@ -163,25 +167,14 @@ fn words(card: &Card, reader: ActorId) -> (Vec<published::CommentView>, Vec<publ
         .comments
         .iter()
         .map(|(id, comment)| {
-            let said = Said {
-                author: comment.author,
-                to: &comment.to,
-                private: comment.private,
-            };
-            comment_view(*id, comment.clone(), said.read_by(card, reader))
+            let words = Said::comment(comment).read_by(card, reader);
+            comment_view(*id, comment.clone(), words)
         })
         .collect();
     let asks = card
         .asks
         .values()
-        .map(|ask| {
-            let said = Said {
-                author: ask.asker,
-                to: &ask.put.to,
-                private: ask.put.private,
-            };
-            ask_view(ask.clone(), said.read_by(card, reader))
-        })
+        .map(|ask| ask_view(ask.clone(), Said::ask(ask).read_by(card, reader)))
         .collect();
     (comments, asks)
 }
@@ -205,7 +198,25 @@ struct Said<'a> {
     private: bool,
 }
 
-impl Said<'_> {
+impl<'a> Said<'a> {
+    /// Returns the words of `comment`.
+    const fn comment(comment: &'a Comment) -> Self {
+        Self {
+            author: comment.author,
+            to: &comment.to,
+            private: comment.private,
+        }
+    }
+
+    /// Returns the words of `ask`: its question and options, its answer, and why it was withdrawn.
+    const fn ask(ask: &'a Ask) -> Self {
+        Self {
+            author: ask.asker,
+            to: &ask.put.to,
+            private: ask.put.private,
+        }
+    }
+
     /// Returns whether `reader` is shown the words on `card`: words that are not private, to every reader; private words, to their author and whom they are for alone, and to no one else, the reporters of the cards closed as duplicates among them, whom the card alone does not name.
     fn read_by(&self, card: &Card, reader: ActorId) -> Words {
         if !self.private || self.author == reader || card.addresses(self.to, reader) {
