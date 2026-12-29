@@ -13,7 +13,7 @@ use wire::policy::Policy;
 use wire::{Code, Problem, Refusal, Saying, Served, Up};
 
 use crate::{
-    AddressRead, Addresses, Asked, DevRead, DoctorReplay, Granted, Judgements, KeptWith, Keys,
+    AddressRead, Addresses, Asked, DevRead, DevReplay, Granted, Judgements, KeptWith, Keys,
     Operate, Program, Refused, Ruled, Rules, Serve, Serving, Start, Uncreated, run,
 };
 
@@ -128,15 +128,15 @@ impl Keys for OneKey {
     }
 }
 
-/// A replay that no test of the command line reaches but those of `doctor --replay`, which give their own. Reached, it refuses with `bug`.
+/// A replay that no test of the command line reaches but those of `dev replay`, which give their own. Reached, it refuses with `bug`.
 pub struct NoReplay;
 
-impl DoctorReplay for NoReplay {
+impl DevReplay for NoReplay {
     fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
         Err(Refused::new(
             Code::Bug,
             "No test of the command line replays.",
-            "Replay with a stand-in of the test of `doctor --replay`.",
+            "Replay with a stand-in of the test of `dev replay`.",
         ))
     }
 }
@@ -277,7 +277,7 @@ pub fn program() -> Program<'static> {
         serve: &NoServer,
         up: &NoStart,
         dev_read: &NoDevRead,
-        doctor_replay: &NoReplay,
+        dev_replay: &NoReplay,
         operate: &NoOperate,
         transport: &NoCalls,
         keys: &OneKey,

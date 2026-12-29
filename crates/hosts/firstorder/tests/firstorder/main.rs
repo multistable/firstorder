@@ -13,9 +13,11 @@ mod cards;
 mod cases;
 #[cfg(test)]
 mod database;
-mod doctor;
 #[cfg(test)]
 mod endpoints;
+#[cfg(test)]
+#[path = "../shared/handed.rs"]
+mod handed;
 #[cfg(test)]
 mod killed;
 #[cfg(test)]
@@ -35,6 +37,7 @@ mod quiet;
 mod read;
 #[cfg(test)]
 mod refusals;
+mod replay;
 #[cfg(test)]
 mod running;
 #[cfg(test)]
@@ -134,7 +137,6 @@ fn the_program_with_no_word_lists_its_groups() {
             (&json!("up"), &json!(0)),
             (&json!("card"), &json!(0)),
             (&json!("dev"), &json!(3)),
-            (&json!("doctor --replay"), &json!(3)),
             (&json!("migrate"), &json!(3)),
             (&json!("org"), &json!(3)),
             (&json!("policy"), &json!(3)),

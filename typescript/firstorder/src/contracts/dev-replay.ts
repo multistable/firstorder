@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Written from `contracts/doctor-replay.json`, and never by hand, by:
+// Written from `contracts/dev-replay.json`, and never by hand, by:
 //     pnpm --dir typescript/firstorder run generate
 
 import type * as refusal from "./refusal.ts";
@@ -41,7 +41,7 @@ export interface Answered {
 }
 
 /**
- * What `doctor --replay` answers of a log whose every card folds as kept: how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
+ * What `dev replay` answers of a log whose every card folds as kept: how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
  */
 export interface Replayed {
   /**

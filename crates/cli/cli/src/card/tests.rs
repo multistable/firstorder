@@ -103,7 +103,7 @@ fn the_line_to_run_again_holds_what_was_typed_and_no_words_of_a_card() {
     assert!(!said.to_string().contains("Secret"), "{said}");
 }
 
-/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its either where it takes one: each value a UUID of its own, counted down from the last, which no sample of the published language holds and every id and name of it reads, but a choice's, its first value; `--expect`'s and `--after-seconds`'s, a whole number; and `--options`'s, a list of one option whose text is such a UUID.
+/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its either where it takes one: each value a UUID of its own, counted down from the last, which no sample of the published language holds and every id and name of it reads, but a choice's, its first value; `--expect`'s and `--after-seconds`'s, a whole number; `--options`'s, a list of one option whose text is such a UUID; and `--pieces`'s, a list of one piece whose title is one.
 fn whole(command: &Command) -> Vec<String> {
     let mut made = u128::MAX;
     let mut value = |values: Values| match values {
@@ -140,6 +140,10 @@ fn whole(command: &Command) -> Vec<String> {
                     Takes::Value(values) if flag.name == "--options" => {
                         let options = json!([{"key": "one", "text": value(values)}]);
                         format!("{line} --options '{options}'")
+                    }
+                    Takes::Value(values) if flag.name == "--pieces" => {
+                        let pieces = json!([{"title": value(values)}]);
+                        format!("{line} --pieces '{pieces}'")
                     }
                     Takes::Value(values) => format!("{line} {} {}", flag.name, value(values)),
                 };

@@ -24,7 +24,7 @@ use crate::organisations::{files, last_and_first, log, policy_kept};
 use crate::policy::folder;
 use crate::running::{Running, program};
 use crate::schema::admitted;
-use crate::serve::{LOCAL, SAYINGS, VARIABLE, asked, local, stopped};
+use crate::serve::{LOCAL, SAYINGS, VARIABLE, WAITS, asked, local, stopped};
 
 /// The schema of `up`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../../contracts/up.json");
@@ -33,7 +33,7 @@ const SCHEMA: &str = include_str!("../../../../../../contracts/up.json");
 const CHART: &str = include_str!("../../../../../../charts/firstorder/values.yaml");
 
 /// A folder of a test's own, outside every repository but one that the test makes in it. Dropped, it is removed.
-struct Folder(PathBuf);
+pub(crate) struct Folder(PathBuf);
 
 impl Folder {
     /// Makes the empty folder of the test `name`.
@@ -45,14 +45,14 @@ impl Folder {
     }
 
     /// Makes the folder of the test `name` a repository, by an empty `.git`, and returns it.
-    fn repository(name: &str) -> Self {
+    pub(crate) fn repository(name: &str) -> Self {
         let folder = Self::new(name);
         fs::create_dir_all(folder.0.join(".git")).unwrap();
         folder
     }
 
     /// Returns `up` of the built program, run in a folder below this one by the user `user`, whose home is a folder below it too.
-    fn up(&self, user: &str) -> Command {
+    pub(crate) fn up(&self, user: &str) -> Command {
         let below = self.0.join("below");
         fs::create_dir_all(&below).unwrap();
         let mut command = program(&["up"]);
@@ -76,11 +76,9 @@ impl Drop for Folder {
 }
 
 /// Makes an empty test database whose server holds the two roles that `up` names, since the role that its address names may make none.
-async fn empty() -> TestDatabase {
+pub(crate) async fn empty() -> TestDatabase {
     let roles = ["firstorder_front", "firstorder_engine"];
-    TestDatabase::create_with(TestDatabase::TIMEOUTS, &roles)
-        .await
-        .unwrap()
+    TestDatabase::create_with(WAITS, &roles).await.unwrap()
 }
 
 /// Runs `up` in `folder` by `user` on `test` until it serves, asks whether it is ready, and stops it: returns the line that it said, the status of its readiness and its answer, which its contract admits.

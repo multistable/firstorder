@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A piece · Stopped by the platform · 390 · light</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/firstorder/firstorder.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body { margin: 0; }
+ul { margin: 0; padding: 0; list-style: none; }
+a { color: inherit; text-decoration: none; }
+.sheet { display: flex; flex-direction: column; gap: var(--space-24); padding: var(--space-24) var(--space-32) var(--space-48); }
+[data-size='phone'] .sheet { gap: var(--space-16); padding: var(--space-16) var(--space-16) var(--space-32); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); min-width: 0; }
+.col { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
+.cell { flex: 1 1 0; min-width: 0; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-16); }
+[data-size='phone'] .grid { grid-template-columns: minmax(0, 1fr); }
+.line { padding: var(--space-12) var(--space-32); border-bottom: var(--line-regular) solid var(--rule); background: var(--surface); }
+[data-size='phone'] .line { padding: var(--space-8) var(--space-16); }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); min-width: 0; }
+form.col { max-width: var(--sheet-width); }
+.k-board { text-wrap-style: pretty; }
+h1, h2, h3, .k-caption, .head > .note, .k-measure > span, .k-row > span, li.col > span, li.col > p, .row > span, .k-problem-head, .k-problem-title, [data-facts] > span > span > span:last-child { text-wrap-style: balance; }
+[data-facts] { display: block; overflow: hidden; }
+[data-facts] > span { display: flex; flex-wrap: wrap; align-items: baseline; margin-left: calc(-1 * var(--space-12)); }
+[data-facts] > span > span { display: flex; align-items: baseline; min-width: 0; }
+[data-facts] > span > span > span:last-child { min-width: 0; }
+[data-facts] [data-sep] { flex: none; width: var(--space-12); text-align: center; }
+[data-mark='inline'] .k-mark { display: inline-block; vertical-align: middle; }
+span.k-out { display: inline-block; }
+span.k-inline.k-out { display: inline-flex; }
+.k-row-end > span.k-out { padding-bottom: var(--space-4); margin-bottom: calc(-1 * var(--space-4)); }
+a.k-tab { display: inline-flex; align-items: center; }
+.k-tab[aria-current='page'] { color: var(--ink); text-decoration-line: underline; text-decoration-thickness: var(--line-regular); text-underline-offset: var(--space-4); }
+header.line > .row { flex-wrap: nowrap; }
+[data-size='phone'] header.line > .row { gap: var(--space-4); }
+[data-size='phone'] header.line > .row > .k-tab { padding-inline: var(--space-8); }
+header.line .k-input { flex: none; display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-12); width: var(--tile-width); height: var(--control-small); padding-right: var(--space-4); text-align: left; cursor: pointer; }
+.note { color: var(--ink-muted); margin: 0; }
+.now { margin: 0; }
+.postit { display: flex; flex-direction: column; gap: var(--space-8); margin: var(--space-24) var(--space-32); padding: var(--space-16);
+  background: var(--surface); color: var(--ink); border: var(--line-regular) dashed var(--frame); border-radius: var(--radius-control); }
+</style>
+</helmet>
+<div class="k-board" data-theme="light" data-size="phone" data-lit="yes">
+<header class="line col"><span class="row"><span class="k-mono-title">Quillmoor</span><span class="cell"></span><button class="k-tab" type="button">Search</button><a class="k-tab" href="#page-settings">Settings</a><span class="k-who"><span class="k-who-person k-mono-s">PL</span></span></span><nav class="k-tabs" aria-label="Places"><a class="k-tab" href="#page-overview" aria-selected="false">Overview</a><a class="k-tab" href="#page-projects" aria-selected="true">Projects</a></nav></header><main class="sheet"><header class="col"><nav aria-label="Where it stands"><p class="k-text-s now"><a class="k-link" href="#page-project/storefront">Storefront</a><span class="note" aria-hidden="true"> › </span><span class="k-mono-key"><span class="k-mono">STO-19</span></span></p></nav><div class="row" style="justify-content: space-between; align-items: flex-start; flex-wrap: nowrap"><h1 class="k-display-m now" style="min-width: 0">Import the old orders</h1><div class="row" style="flex: none; flex-wrap: nowrap"><a class="k-link k-text-m" href="#acts" aria-haspopup="menu" aria-expanded="false">More</a></div></div></header><ul class="k-items"><li class="k-item"><svg class="k-mark k-tone-person" viewBox="0 0 16 16" aria-hidden="true"><path class="d" d="M8 1.2 L14.8 8 L8 14.8 L1.2 8 Z"/></svg><div class="k-item-body"><div class="k-text-m"><span data-facts><span><span><span data-sep aria-hidden="true">·</span><span><b>Your word</b></span></span><span><span data-sep aria-hidden="true">·</span><span><span class="note">4 h 35 min</span></span></span></span></span></div><p class="k-text-s now">It opened a connection to the production orders database, which its brief does not name.</p></div><div class="k-item-acts"><button class="k-button k-button--quiet" type="button">Clear it</button><button class="k-button k-button--quiet" type="button">Close it</button></div></li></ul><p class="k-text-m now">Import the orders of the old shop from its export, orders-2019-2024.csv, into the store's orders table, each with its buyer and its lines. <a class="k-link" href="#brief" aria-expanded="false">more</a></p><dl class="row now" style="column-gap: var(--space-24)"><div class="col" style="gap: 0"><dt class="k-text-s note">Owner</dt><dd class="k-text-m now">Priya Lund</dd></div><div class="col" style="gap: 0"><dt class="k-text-s note">Engineer</dt><dd class="k-text-m now">Priya Lund</dd></div><div class="col" style="gap: 0"><dt class="k-text-s note">Money</dt><dd class="k-text-m now">$19 of $60</dd></div></dl><section class="col" aria-label="The work"><div class="col"><span class="k-two" role="group" aria-label="The work"><button class="k-two-side" type="button" aria-pressed="true"><svg class="k-mark k-tone-settled k-mark--small" viewBox="0 0 16 16" aria-hidden="true"><path class="s" d="M2.5 8.5 L6.2 12 L13.5 4"/></svg>Activity</button><button class="k-two-side" type="button" aria-pressed="false">Trace</button></span></div><div class="col"><p class="now"><a class="k-link k-text-s" href="#earlier">earlier</a></p><div class="k-trace"><div class="k-event"><span></span><span class="k-text-m"><b>Comparing the totals by month</b></span><span class="k-mono-s note">09:30</span></div><div class="k-event"><span></span><span class="k-text-m"><b>Finding the three months whose totals differ</b></span><span class="k-mono-s note">09:43</span></div><div class="k-event"><span></span><span class="k-text-s">The platform stopped it</span><span class="k-mono-s note">09:45</span></div></div></div><div class="k-comment-box"><label class="k-field"><textarea class="k-input k-input--multi" rows="2" aria-label="Comment on STO-19"></textarea></label><span class="row" style="justify-content: flex-end"><span class="k-field-help cell">Your words reach the agent when it is cleared.</span><button class="k-button k-button--quiet" type="button">Send</button></span></div></section></main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 390, "height": 913}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

@@ -31,12 +31,12 @@ ignores:
   # Binding to the organisation that `serve` or `up` makes as it starts. The host binds here, in `serve.rs`, in `serve/engine.rs` and in `org.rs`, and nowhere else.
   - "crates/hosts/firstorder/src/database.rs"
   # An operator's command: it opens the database, reads whether the board's history fits, and binds it, by `database.rs`, to that one organisation.
-  - "crates/hosts/firstorder/src/doctor.rs"
+  - "crates/hosts/firstorder/src/replay.rs"
   # The database's tables, brought to the program's by each context's migrations, and read for whether they fit.
   - "crates/hosts/firstorder/src/tables.rs"
   # An operator's commands on the whole cell: `migrate`; `org create`, whose organisation is there to be bound to only afterwards; and `org list`.
   - "crates/hosts/firstorder/src/org.rs"
-  # `up`: it opens the database, has its roles, its tables and its organisation made, and hands it to the server. It binds none itself: `database.rs` does.
+  # `up`: it opens the database to have its roles, its tables and its organisation made, and once more for each of the server's two parts, as that part's own role, and hands those two to the server. It binds none itself: `database.rs` does.
   - "crates/hosts/firstorder/src/up.rs"
   # The tests, and what they are helped by.
   - "crates/contexts/{access,board}/infrastructure/src/testing.rs"

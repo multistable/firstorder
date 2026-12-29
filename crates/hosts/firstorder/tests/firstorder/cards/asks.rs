@@ -5,8 +5,10 @@ use serde_json::{Value, json};
 
 use super::served::commanded;
 use crate::calls::served;
+use crate::organisations::log;
 use crate::policy::folder;
-use crate::serve::fresh;
+use crate::refusals::A_PERSON;
+use crate::serve::{LOCAL, fresh};
 
 /// Returns the words of a line that asks the card's reporter whether to keep a column, after its card: private, with the options `keep`, recommended, and `drop`, with `default` as its default after 600 seconds, and each thing else that `card ask` takes of an ask.
 fn whole(default: &str) -> [&str; 19] {
@@ -113,16 +115,17 @@ async fn an_ask_is_put_on_a_served_card_and_withdrawn() {
     }
 }
 
-/// An answer is a person's own act, so every answer is refused to a laptop's token, its owner's own among them: one to a question by the board, since access's check lets it through, and one that accepts, signs off or judges a trial by the check, for the permission of that act.
+/// A laptop's token answers a question put to its person, which settles it, by a line that says that it came by a laptop; and an answer that accepts, signs off or judges a trial, each a person's own act, is refused to it by access's check, for the permission of that act.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with its owner's first token, a laptop's; `card create` makes a card, which the owner reports; `card ask` puts an ask of each kind to the reporter, and `card answer` answers each with words; `card show` reads the card after them.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with its owner's first token, a laptop's; `card create` makes a card, which the owner reports; `card ask` puts an ask of each kind to the reporter, and `card answer` answers each with words; `card show` reads the card after them, and the log is read.
 ///
 /// Expected behavior:
-/// - each answer is refused `person_only`, exit 4, by the sentence written here, and each but the question's says the permission, `card.accept`, `card.signoff` or `card.verdict`;
-/// - each fix says to leave it to a person, with `describe` alone to run next, and no answer holds the answer's words;
-/// - the four asks stand open.
+/// - the question's answer exits 0, and the log's one line of an answer came by a laptop, and is of the actor who created the card;
+/// - each other answer is refused `person_only`, exit 4, by the check's sentence, for `card.accept`, `card.signoff` and `card.verdict`, and its fix says to leave it to a person and that a laptop answers a question, with `describe` alone to run next;
+/// - no answer holds the answer's words;
+/// - the question stands settled as `answered`, and the three others open.
 #[tokio::test]
-async fn an_answer_to_an_ask_is_refused_to_a_laptop() {
+async fn a_laptops_answer_settles_a_question_and_no_other_ask() {
     let test = fresh().await;
     let policy = folder("commands answers", "OPS", "grace@example.com");
     let server = served(&test, &policy, "commands answers", &[]);
@@ -140,40 +143,54 @@ async fn an_answer_to_an_ask_is_refused_to_a_laptop() {
     });
     let shown = commanded(&server, &["card", "show", card]).1;
     drop(server);
+    let lines = log(&test, &LOCAL.parse().unwrap()).await;
     test.remove().await.unwrap();
 
-    let own = |permission: &str| {
-        let message = format!(
-            "Only a person may do this, never an agent: `{permission}` is a person's own act."
-        );
-        (json!(permission), message)
+    let [question, others @ ..] = &answers;
+    assert_eq!(question.0, Some(0), "{}", question.1);
+    let by = |kind: &str| -> Vec<Value> {
+        let lines = lines.iter().map(|line| json!(line));
+        let of_kind = lines.filter(|line| line["kind"] == kind);
+        of_kind
+            .map(|line| json!([line["via"], line["actor"]]))
+            .collect()
     };
-    let expected = [
-        (
-            Value::Null,
-            "Only a person may answer an ask, never an agent.".to_owned(),
-        ),
-        own("card.accept"),
-        own("card.signoff"),
-        own("card.verdict"),
-    ];
-    for ((exit, said), (permission, message)) in answers.iter().zip(expected) {
+    assert_eq!(by("ask.answered").len(), 1, "{lines:?}");
+    assert_eq!(by("ask.answered")[0][0], "laptop", "{lines:?}");
+    assert_eq!(by("ask.answered"), by("card.created"), "{lines:?}");
+
+    let permissions = ["card.accept", "card.signoff", "card.verdict"];
+    for ((exit, said), permission) in others.iter().zip(permissions) {
         let error = &said["error"];
         let code = &error["code"];
         assert_eq!((*exit, code), (Some(4), &json!("person_only")), "{said}");
         assert_eq!(error["details"]["permission"], permission, "{said}");
-        assert_eq!(error["message"], message, "{said}");
         assert_eq!(
-            said["fix"],
-            "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them.",
+            error["message"],
+            format!(
+                "Only a person may do this, never an agent: `{permission}` is a person's own act."
+            ),
             "{said}"
         );
+        assert_eq!(said["fix"], A_PERSON, "{said}");
         let next = said["next_actions"].as_array().unwrap();
         let next: Vec<&Value> = next.iter().map(|action| &action["command"]).collect();
         assert_eq!(next, ["firstorder describe"], "{said}");
+    }
+    for (_, said) in &answers {
         assert!(!said.to_string().contains("Agreed"), "{said}");
     }
     let asks = shown["result"]["asks"].as_array().unwrap();
-    let settled: Vec<&Value> = asks.iter().map(|ask| &ask["settled"]).collect();
-    assert_eq!(settled, [&Value::Null; 4], "{shown}");
+    let mut settled: Vec<(Option<&str>, Option<&str>)> = asks
+        .iter()
+        .map(|ask| (ask["put"]["kind"].as_str(), ask["settled"].as_str()))
+        .collect();
+    settled.sort_unstable();
+    let expected = [
+        (Some("acceptance"), None),
+        (Some("question"), Some("answered")),
+        (Some("signoff"), None),
+        (Some("trial"), None),
+    ];
+    assert_eq!(settled, expected, "{shown}");
 }

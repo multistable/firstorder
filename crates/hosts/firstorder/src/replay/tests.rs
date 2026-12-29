@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The replay that `doctor --replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it, and one that cannot be reached.
+//! The replay that `dev replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it, and one that cannot be reached.
 
 use std::num::NonZeroU16;
 
@@ -17,7 +17,7 @@ use crate::handed::address;
 use crate::refused::parts;
 use crate::unreached::NOWHERE;
 
-/// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each, in the organisation that `up` makes, whose rows `doctor --replay` reads.
+/// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each, in the organisation that `up` makes, whose rows `dev replay` reads.
 async fn two_cards() -> Empty {
     let empty = Empty::create().await.unwrap();
     let store = PostgresStore::new(local(empty.database()).unwrap());
@@ -38,7 +38,7 @@ async fn two_cards() -> Empty {
 async fn a_log_that_folds_as_kept_answers_its_counts() {
     let empty = two_cards().await;
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -61,7 +61,7 @@ async fn a_card_changed_by_hand_is_named_by_its_id() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -84,7 +84,7 @@ async fn a_card_whose_row_is_gone_and_whose_lines_remain_is_named_by_its_id() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -111,7 +111,7 @@ async fn the_replay_answers_where_every_transaction_only_reads() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -137,7 +137,7 @@ async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
     };
     empty.write_in(&local_id().unwrap(), newer).await.unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -160,7 +160,7 @@ async fn the_boards() -> Vec<i64> {
 ///
 /// Expected behavior:
 /// - the refusal is `usage`, whose message says that the database keeps none of the board's history and that each of the board's migrations has not run, by its number, the last after an `and`, and whose details name the database and those numbers;
-/// - its fix says to name the database that `serve` serves on, that `migrate` brings a database to the program's tables, and that `doctor --replay` writes nothing;
+/// - its fix says to name the database that `serve` serves on, that `migrate` brings a database to the program's tables, and that `dev replay` writes nothing;
 /// - the database holds no table after it.
 #[tokio::test]
 async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_is_made() {
@@ -169,7 +169,7 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
     let first: Vec<String> = first.iter().map(i64::to_string).collect();
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     let untouched = empty
         .kept(
             "DO $$ BEGIN
@@ -195,18 +195,18 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
     assert!(details["database"].is_string(), "{details}");
     assert_eq!(
         fix,
-        "Name the database that `serve` serves on: `migrate` brings a database to the program's tables, and `doctor --replay` writes nothing."
+        "Name the database that `serve` serves on: `migrate` brings a database to the program's tables, and `dev replay` writes nothing."
     );
     assert_eq!(untouched, Ok(()));
 }
 
-/// A database whose history lacks a migration of the board's is the program's, which an earlier program brought where it is: it is refused `usage`, naming the migration, with a fix that says that `migrate` brings it to the program's tables unless it refuses it, and that `doctor --replay` writes nothing, and it is left as it was.
+/// A database whose history lacks a migration of the board's is the program's, which an earlier program brought where it is: it is refused `usage`, naming the migration, with a fix that says that `migrate` brings it to the program's tables unless it refuses it, and that `dev replay` writes nothing, and it is left as it was.
 ///
 /// Scenario: two cards are created on a database of the board's shape, and its history is listed; the history's row of the migration 3 is taken out by hand, and the database is replayed; then its history is listed again.
 ///
 /// Expected behavior:
 /// - the refusal is `usage`, whose message says that the database is behind this program's tables and that the board's migration 3 has not run, and whose details name the database and the migrations `[3]`;
-/// - its fix says that this program's `migrate` brings the database to the program's tables, unless it refuses it, that its refusal then says what to do, and that `doctor --replay` writes nothing, and names no other database;
+/// - its fix says that this program's `migrate` brings the database to the program's tables, unless it refuses it, that its refusal then says what to do, and that `dev replay` writes nothing, and names no other database;
 /// - the history still lists every migration that it listed but the 3.
 #[tokio::test]
 async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refused() {
@@ -215,7 +215,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
     held.retain(|version| *version != 3);
     empty.take_out_the_migration(3).await.unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     let after = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
@@ -232,27 +232,24 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
     assert!(details["database"].is_string(), "{details}");
     assert_eq!(
         fix,
-        "This program's `migrate` brings the database to the program's tables, unless it refuses the database, and its refusal then says what to do. `doctor --replay` writes nothing: run `doctor --replay` again once `migrate` has run on the database."
+        "This program's `migrate` brings the database to the program's tables, unless it refuses the database, and its refusal then says what to do. `dev replay` writes nothing: run `dev replay` again once `migrate` has run on the database."
     );
     assert_eq!(after, held);
 }
 
-/// A database that cannot be reached is `away`, and its fix says to run `doctor --replay` again.
+/// A database that cannot be reached is `away`, and its fix says to run `dev replay` again.
 ///
 /// Scenario: a database whose socket's folder does not exist is replayed.
 ///
 /// Expected behavior:
-/// - the refusal is `away`, whose fix names `doctor --replay`, and whose details name the database by its socket's folder and its name.
+/// - the refusal is `away`, whose fix names `dev replay`, and whose details name the database by its socket's folder and its name.
 #[tokio::test]
 async fn a_replay_whose_database_cannot_be_reached_is_away_and_offered_again() {
-    let refused = replayed(NOWHERE, TestDatabase::TIMEOUTS)
-        .await
-        .err()
-        .unwrap();
+    let refused = replayed(NOWHERE).await.err().unwrap();
 
     let (code, _, fix, details) = parts(&refused);
     assert_eq!(code, Code::Away);
-    assert!(fix.contains("run `doctor --replay` again"), "{fix}");
+    assert!(fix.contains("run `dev replay` again"), "{fix}");
     assert_eq!(
         details,
         json!({"database": "/firstorder-no-such-folder/firstorder"})

@@ -1662,6 +1662,52 @@
         }
       }
     },
+    "/v1/orgs/{org}/feed": {
+      "get": {
+        "operationId": "feed.read",
+        "description": "Reads a page of the feed: the organisation's log, in its order, as the caller may read it, 500 lines at most and then the page's end, whose `after` is the line after which the next page begins, whatever this one held. A line of a board is read by whoever holds the permission on that board; the organisation's own lines are read by its administrators, but the making of the organisation, which every member reads, and no guest. A line that the caller may not read is passed over, and nothing but numbers says so: one who may read none is answered a page with no item, and is not refused.",
+        "security": [
+          {
+            "token": [
+              "board.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/after"
+          },
+          {
+            "$ref": "#/components/parameters/of-card"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked: lines, each one object of the shape, ended by a line feed.",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "feed.json#/$defs/FeedLine"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "feed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/settings": {
       "get": {
         "operationId": "settings.read",
@@ -1745,13 +1791,31 @@
           "minimum": 1,
           "maximum": 4294967295
         }
+      },
+      "after": {
+        "name": "after",
+        "in": "query",
+        "required": false,
+        "description": "The line after which the page begins, by its `seq`: the `after` of the page before, which its end holds. Without it the page begins at the log's first line.",
+        "schema": {
+          "$ref": "feed.json#/$defs/Seq"
+        }
+      },
+      "of-card": {
+        "name": "card",
+        "in": "query",
+        "required": false,
+        "description": "The one card whose lines the page holds, by its id. Without it the page is of the whole log.",
+        "schema": {
+          "$ref": "feed.json#/$defs/CardId"
+        }
       }
     },
     "securitySchemes": {
       "token": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and no read is yet: `docs/spec/access.md` says what else judges who may act on a card."
+        "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and of the reads the feed's alone is yet, line by line: `docs/spec/access.md` says what else judges who may act on a card."
       }
     }
   }

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A piece · Close, its second step · 1440 · light</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/firstorder/firstorder.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body { margin: 0; }
+ul { margin: 0; padding: 0; list-style: none; }
+a { color: inherit; text-decoration: none; }
+.sheet { display: flex; flex-direction: column; gap: var(--space-24); padding: var(--space-24) var(--space-32) var(--space-48); }
+[data-size='phone'] .sheet { gap: var(--space-16); padding: var(--space-16) var(--space-16) var(--space-32); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); min-width: 0; }
+.col { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
+.cell { flex: 1 1 0; min-width: 0; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-16); }
+[data-size='phone'] .grid { grid-template-columns: minmax(0, 1fr); }
+.line { padding: var(--space-12) var(--space-32); border-bottom: var(--line-regular) solid var(--rule); background: var(--surface); }
+[data-size='phone'] .line { padding: var(--space-8) var(--space-16); }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); min-width: 0; }
+form.col { max-width: var(--sheet-width); }
+.k-board { text-wrap-style: pretty; }
+h1, h2, h3, .k-caption, .head > .note, .k-measure > span, .k-row > span, li.col > span, li.col > p, .row > span, .k-problem-head, .k-problem-title, [data-facts] > span > span > span:last-child { text-wrap-style: balance; }
+[data-facts] { display: block; overflow: hidden; }
+[data-facts] > span { display: flex; flex-wrap: wrap; align-items: baseline; margin-left: calc(-1 * var(--space-12)); }
+[data-facts] > span > span { display: flex; align-items: baseline; min-width: 0; }
+[data-facts] > span > span > span:last-child { min-width: 0; }
+[data-facts] [data-sep] { flex: none; width: var(--space-12); text-align: center; }
+[data-mark='inline'] .k-mark { display: inline-block; vertical-align: middle; }
+span.k-out { display: inline-block; }
+span.k-inline.k-out { display: inline-flex; }
+.k-row-end > span.k-out { padding-bottom: var(--space-4); margin-bottom: calc(-1 * var(--space-4)); }
+a.k-tab { display: inline-flex; align-items: center; }
+.k-tab[aria-current='page'] { color: var(--ink); text-decoration-line: underline; text-decoration-thickness: var(--line-regular); text-underline-offset: var(--space-4); }
+header.line > .row { flex-wrap: nowrap; }
+[data-size='phone'] header.line > .row { gap: var(--space-4); }
+[data-size='phone'] header.line > .row > .k-tab { padding-inline: var(--space-8); }
+header.line .k-input { flex: none; display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-12); width: var(--tile-width); height: var(--control-small); padding-right: var(--space-4); text-align: left; cursor: pointer; }
+.note { color: var(--ink-muted); margin: 0; }
+.now { margin: 0; }
+.postit { display: flex; flex-direction: column; gap: var(--space-8); margin: var(--space-24) var(--space-32); padding: var(--space-16);
+  background: var(--surface); color: var(--ink); border: var(--line-regular) dashed var(--frame); border-radius: var(--radius-control); }
+</style>
+</helmet>
+<div class="k-board" data-theme="light" data-size="desk" data-lit="no">
+<header class="line col"><span class="row"><span class="k-mono-title">Quillmoor</span><span class="cell"></span><button class="k-input" type="button" aria-keyshortcuts="Meta+K"><span class="note">Search</span><kbd class="k-kbd">⌘K</kbd></button><a class="k-tab" href="#page-settings">Settings</a><span class="k-who"><span class="k-who-person k-mono-s">TR</span></span></span><nav class="k-tabs" aria-label="Places"><a class="k-tab" href="#page-overview" aria-selected="false">Overview</a><a class="k-tab" href="#page-projects" aria-selected="true">Projects</a></nav></header><main class="sheet"><div class="col" data-screen style="height: calc(var(--space-64) * 11 + var(--space-16) + var(--space-4)); gap: var(--space-24)"><div class="col" style="flex: none"><header class="col"><nav aria-label="Where it stands"><p class="k-text-s now"><a class="k-link" href="#page-project/platform">Platform</a><span class="note" aria-hidden="true"> › </span><a class="k-link" href="#page-plan/PLT-7">Move to Postgres 17</a><span class="note" aria-hidden="true"> › </span><span class="k-mono-key"><span class="k-mono">PLT-28</span></span></p></nav><div class="row" style="justify-content: space-between; align-items: flex-start; flex-wrap: nowrap"><h1 class="k-display-l now" style="min-width: 0">Move the billing store</h1><div class="row" style="flex: none; flex-wrap: nowrap"><button class="k-button k-button--quiet k-button--small" type="button">Pause</button><button class="k-button k-button--quiet k-button--small" type="button">Take over</button><button class="k-button k-button--quiet k-button--small" type="button" aria-haspopup="menu" aria-expanded="false">More</button></div></div><p class="row" style="column-gap: var(--space-8); row-gap: 0"><span class="k-inline k-text-m"><svg class="k-mark k-tone-running k-mark--small" viewBox="0 0 16 16" aria-hidden="true"><rect class="s" x="2" y="2" width="12" height="12"/><rect class="n" x="2" y="2" width="6" height="12"/></svg>Working · Rehearsing the lock plan on staging</span><span class="row" style="gap: var(--space-4); flex-wrap: nowrap"><span class="k-text-s note">4 of 7 steps done</span><a class="k-link" href="#steps" aria-expanded="false" aria-label="Show its 7 steps"><svg class="k-mark k-tone-settled k-mark--small" viewBox="0 0 16 16" aria-hidden="true"><path class="s" d="M6 4 L10 8 L6 12"/></svg></a></span></p></header></div><div class="grid" style="flex: 1; min-height: 0"><div class="col" style="grid-column: span 2; min-height: 0"><div class="col" style="flex: none"><div class="k-preview" role="group" aria-label="Close"><p class="k-text-m now"><b>Closing ends its agent's work; Reopen brings it back.</b></p><div class="k-field"><label class="k-field-label k-text-s" for="close-why">Why, if you wish to say</label><textarea class="k-input k-input--multi" id="close-why" rows="2"></textarea></div><div class="k-preview-acts"><button class="k-button k-button--stop k-button--small" type="button">Close</button><button class="k-button k-button--quiet k-button--small" type="button">Cancel</button></div></div><p class="k-text-m now">Move the billing service's writes from its Postgres 15 primary to billing-17, the 17 replica that already follows it. <a class="k-link" href="#brief" aria-expanded="false">more</a></p></div><section class="col" style="flex: 1; min-height: 0" aria-label="The work"><div class="head"><span class="k-two" role="group" aria-label="The work"><button class="k-two-side" type="button" aria-pressed="true"><svg class="k-mark k-tone-settled k-mark--small" viewBox="0 0 16 16" aria-hidden="true"><path class="s" d="M2.5 8.5 L6.2 12 L13.5 4"/></svg>Activity</button><button class="k-two-side" type="button" aria-pressed="false">Trace</button></span></div><div class="col"><p class="now"><a class="k-link k-text-s" href="#earlier">earlier</a></p><div class="k-trace"><article class="k-comment"><span class="k-who"><span class="k-who-person k-mono-s">TR</span></span><div class="col"><div class="k-comment-head"><span class="k-text-s"><b>Tomás Reyes</b></span><span class="k-mono-s note">13:59</span></div><p class="k-text-m now">Keep 15's last invoice number in the pull request's note, so the undo can set it back.</p><span class="k-text-s k-comment-reaches">reached the agent at 13:59</span></div></article><div class="k-event"><span></span><span class="k-text-m"><b>Ending any write that would hold the switch</b></span><span class="k-mono-s note">13:59</span></div><div class="k-event k-event--running"><svg class="k-mark k-tone-running k-mark--small" viewBox="0 0 16 16" aria-hidden="true"><rect class="s" x="2" y="2" width="12" height="12"/><rect class="n" x="2" y="2" width="6" height="12"/></svg><span class="k-text-m"><b>Rehearsing the lock plan on staging</b></span><span class="k-mono-s note">14:02</span></div></div></div><div class="k-comment-box"><label class="k-field"><textarea class="k-input k-input--multi" rows="2" aria-label="Comment on PLT-28"></textarea></label><span class="row" style="justify-content: flex-end"><span class="k-field-help cell">Your words reach the agent before it acts again.</span><button class="k-button k-button--quiet k-button--small" type="button">Send</button></span></div></section></div><aside class="col"><table class="k-table k-table--regular k-table--wrap"><colgroup><col style="width: calc(var(--space-64) + var(--space-48))"><col></colgroup><tbody><tr><th scope="row"><span class="k-text-s note">Owner</span></th><td><span class="k-text-s">Mira Okafor</span></td></tr><tr><th scope="row"><span class="k-text-s note">Engineer</span></th><td><span class="k-text-s">Jun Hale</span></td></tr><tr><th scope="row"><span class="k-text-s note">Money</span></th><td><span class="k-text-s">$54 of $120</span></td></tr></tbody></table><section class="col"><h2 class="k-caption now">Checks</h2><table class="k-table k-table--regular k-table--wrap"><colgroup><col><col style="width: calc(var(--space-64) + var(--space-24))"></colgroup><tbody><tr><td><span class="k-inline k-text-s">the billing tests on 17</span></td><td><span class="k-text-s">passed</span></td></tr><tr><td><span class="k-inline k-text-s">billing read-only under a minute</span></td><td><span class="k-text-s">running</span></td></tr><tr><td><span class="k-inline k-text-s">billing answers on 17 with its replication lag under a minute at peak</span></td><td><span class="k-text-s">pending</span></td></tr></tbody></table></section></aside></div></div></main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
