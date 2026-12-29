@@ -1,6 +1,6 @@
 # Who secures what
 
-Who secures what in each way of running firstorder, as the design divides it. firstorder has no release yet, and none of these shapes runs today: this document states what the design commits each side to, and nothing in it is a control that a build has. [`threat-model.md`](threat-model.md) says what each shape is, and what a build does today.
+Who secures what in each way of running firstorder, as the design divides it. firstorder has no release yet, and none of these shapes runs today: this document states what the design commits each side to, and nothing in it is a control that a build has, but the test over every endpoint with another organisation's token, which this repository holds and the threat model names under [Built today](threat-model.md#built-today), beside what a build does. [`threat-model.md`](threat-model.md) says what each shape is, and what a build does today.
 
 ## By shape
 
