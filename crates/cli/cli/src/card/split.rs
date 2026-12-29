@@ -15,7 +15,7 @@ use crate::words::{Flag, Form, Given, Place, Places, Unread};
 /// A card split into pieces, on the server. No command takes a piece back into its card.
 pub(crate) const CARD_SPLIT: Command = Command {
     words: "card split",
-    says: "Split the card named after these words, by its id or the card's key, into new cards: make one for each piece of `--pieces`, a JSON list of objects of a `title`, in their order, each of an id that is made from the command's key and printed under `cards`, and standing where the card stands, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the split wrote. The card stays open beside its pieces, and no command joins them to it again.",
+    says: "Split the card named after these words, by its id or the card's key, into new cards: make one for each piece of `--pieces`, a JSON list of objects of a `title`, in their order, each of an id that is made from the command's key and printed under `cards`, and standing where the card stands, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the split wrote. Only an open card is split, and none in a role that waits for a yes. The card stays open beside its pieces, and no command joins them to it again.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
