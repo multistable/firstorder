@@ -9,7 +9,7 @@ use crate::serve::{LOCAL, fresh, local};
 
 /// A command to a card that is hidden from its caller is answered as one to a card that is not there: by its id, in the words of an id that no card has, and by its key, in those of a key that no card has.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, by which its first admin creates a card; a laptop's token is kept for Alan, whom the policy does not list; by it, he comments on the card by its id and by its key, and on two that no card has, an id and a key.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, by which its first admin creates a card; a laptop's token is kept for Rosa, whom the policy does not list; by it, the card is commented on by its id and by its key, and so are two that no card has, an id and a key.
 ///
 /// Expected behavior:
 /// - each is answered 404, `no_card`;
@@ -32,7 +32,7 @@ async fn a_hidden_card_named_by_its_key_is_answered_as_a_key_that_no_card_has() 
         .as_str()
         .unwrap_or_default()
         .to_owned();
-    let alan = kept_token(&local(&test), LOCAL, "alan@example.com").await;
+    let rosa = kept_token(&local(&test), LOCAL, "rosa@example.com").await;
     let words = json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Me too." });
     let missing = key.replace("-1", "-99");
 
@@ -43,7 +43,7 @@ async fn a_hidden_card_named_by_its_key_is_answered_as_a_key_that_no_card_has() 
             server.listen,
             "POST",
             &format!("{}/{card}/comment", cards_of(LOCAL)),
-            &pairs(&by(&alan, Some(&sent))),
+            &pairs(&by(&rosa, Some(&sent))),
             &words.to_string(),
         )
     });

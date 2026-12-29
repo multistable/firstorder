@@ -63,7 +63,8 @@ async fn taken(
     caller: &Caller,
     id: &str,
 ) -> Result<Committed, Box<Refusal>> {
-    let made = json!({ "id": id, "title": "Export the log", "board": "main", "take": true });
+    let made =
+        json!({ "id": id, "title": "Export the log", "board": "main", "tags": [], "take": true });
     let command: Command =
         serde_json::from_value(json!({ "command": "create", "args": made })).unwrap();
     let sender = Sender {
