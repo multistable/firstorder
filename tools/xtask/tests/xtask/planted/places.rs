@@ -18,7 +18,7 @@ const PLACES: [(&str, &str, &[&str]); 10] = [
     ("ui/kit", "ui/packages/kit/src/planted", &[]),
     // An import of the kit's sources by a path through pnpm's own folder.
     ("ui/tools", "ui/tools/src/planted", &[]),
-    // An import of the kit's sources by a path that leaves the app, which has no `rootDir`, and one of a package that its manifest does not name.
+    // An import of the kit's sources by a path that leaves the app, which has no `rootDir`, one of a package that its manifest does not name, and one of a module of code for what it does.
     ("ui/app", "ui/app/src/planted", &[]),
     // A stylesheet of the design system's parts, which the rules of ours that read CSS read.
     ("css", "ui/design-system/components/planted", &[]),
