@@ -32,7 +32,7 @@ mod words;
 pub use answers::{LOG_VARIABLE, Program, run, takes};
 pub use card::Keys;
 pub use cases::{Ruled, Rules};
-pub use commands::{COMMANDS, Command, DOCTOR_REPLAY, SERVE};
+pub use commands::{COMMANDS, Command, DEV_REPLAY, SERVE};
 pub use database::{AddressRead, Addresses, DATABASE_VARIABLE};
 pub use org::create::ORG_CREATE;
 pub use org::list::ORG_LIST;
@@ -41,6 +41,6 @@ pub use org::operate::{Asked, FirstToken, Granted, KeptWith, Operate, Uncreated}
 pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
-pub use replay::DoctorReplay;
+pub use replay::DevReplay;
 pub use serve::{Part, Serve, Serving};
 pub use serving::up::{Start, UP};

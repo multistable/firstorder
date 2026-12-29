@@ -118,7 +118,7 @@ fn a_word_that_every_command_says_tells_them_apart_by_little() {
 /// - `crd` finds three commands of `card`, and the same three before `--policy`, since a flag names no command; `crad shwo` finds `card show` first;
 /// - each of the four typed with no space finds its command first;
 /// - `card shwo policy` finds what `card shwo` finds, since no command has a third word;
-/// - `docter --replay` finds `doctor --replay` alone;
+/// - `docter --replay` finds `dev replay` alone, by its flag;
 /// - `card crate --body policy` finds `card create` first, and nothing of `policy`;
 /// - `forge` finds none, since no command's own word is more alike to it than the bound, and `org` stands exactly at it; before `--read` it finds `dev read` alone, and before `--body` none, since the first flag alone is read.
 #[test]
@@ -147,10 +147,7 @@ fn a_misspelt_group_finds_its_commands() {
         let close = nearest(COMMANDS, &[joined]);
         assert_eq!(close.first(), Some(&words), "{joined}: {close:?}");
     }
-    assert_eq!(
-        nearest(COMMANDS, &["docter", "--replay"]),
-        ["doctor --replay"]
-    );
+    assert_eq!(nearest(COMMANDS, &["docter", "--replay"]), ["dev replay"]);
     assert_eq!(created[0], "card create");
     assert!(!created.contains(&"policy check"), "{created:?}");
     assert_eq!(nearest(COMMANDS, &["forge"]), Vec::<&str>::new());

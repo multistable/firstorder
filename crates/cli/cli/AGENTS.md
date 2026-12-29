@@ -33,9 +33,9 @@ Owns:
 - **`search`**: the command that lists those that fit an **intent**, a caller's aim, best first.
 - **`dev cases`**: the command that answers each case of standard input by its rule.
 - **`dev read`**: the command that asks the forge for each pull named, as `read.rs` says.
-- **`doctor --replay`**: the command that replays the board's log, writing nothing.
+- **`dev replay`**: the command that replays the board's log, writing nothing.
 - **commands of organisations**: `migrate`, `org create` and `org list`, each as its sentence says.
-- **`DevRead`, `Serve`, `Start`, `Addresses`, `DoctorReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
+- **`DevRead`, `Serve`, `Start`, `Addresses`, `DevReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
 - **`policy check`**: the command that reads a folder's policy, as its sentence and `policy::held` say whole.
 - **`serve`**: the command that runs one `Part`, as its sentence says whole.
 - **`up`**: the command that brings the program up on one machine and serves it, as its sentence says whole.

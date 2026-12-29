@@ -17,7 +17,7 @@ use crate::describe::{self, describe};
 use crate::org::operate::Operate;
 use crate::policy::Judgements;
 use crate::read::DevRead;
-use crate::replay::DoctorReplay;
+use crate::replay::DevReplay;
 use crate::serve::Serve;
 use crate::serving::up::Start;
 use crate::words::{Form, Unread, asks_help, reading};
@@ -51,8 +51,8 @@ pub struct Program<'a> {
     pub up: &'a dyn Start,
     /// What `dev read` asks for the pulls that it names.
     pub dev_read: &'a dyn DevRead,
-    /// What `doctor --replay` replays the board's log with.
-    pub doctor_replay: &'a dyn DoctorReplay,
+    /// What `dev replay` replays the board's log with.
+    pub dev_replay: &'a dyn DevReplay,
     /// What `migrate`, `org create` and `org list` work on a database with.
     pub operate: &'a dyn Operate,
     /// What carries the card commands' calls to the server.

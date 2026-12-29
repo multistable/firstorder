@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `doctor --replay`: every card of the board folded from its lines, on one database, and compared with the card as kept.
+//! `dev replay`: every card of the board folded from its lines, on one database, and compared with the card as kept.
 //!
-//! This crate reads the database's address, as `serve` reads it, and refuses what it gets wrong before anything connects. It knows no database: the [`DoctorReplay`] that it is handed replays the log and hands back what it found, and this leaf answers it, or refuses it `drifted` where a card as kept differs from the fold of its lines.
+//! This crate reads the database's address, as `serve` reads it, and refuses what it gets wrong before anything connects. It knows no database: the [`DevReplay`] that it is handed replays the log and hands back what it found, and this leaf answers it, or refuses it `drifted` where a card as kept differs from the fold of its lines.
 
 use wire::Envelope;
 use wire::board::{CardId, Replayed, drifted};
 
-use crate::commands::DOCTOR_REPLAY;
+use crate::commands::DEV_REPLAY;
 use crate::database::{Addresses, answered};
 use crate::refused::Refused;
 use crate::words::Given;
@@ -14,8 +14,8 @@ use crate::words::Given;
 /// What to do first about a replay that found a card that drifted. No command mends one.
 const DRIFTED: &str = "Stop acting on the cards that `details.drifted` names, and report this refusal whole, with the line that ran it.";
 
-/// The part that the program hands `doctor --replay`, which the host fills: it replays the board's log on a database, and writes nothing.
-pub trait DoctorReplay {
+/// The part that the program hands `dev replay`, which the host fills: it replays the board's log on a database, and writes nothing.
+pub trait DevReplay {
     /// Folds every card of the board from its lines on the database whose address is `database`, which the program's reader read, compares each fold with the card as kept, and answers what it found: how much it folded, and each card as kept that differs from the fold of its lines, by id, in the order of their ids. It writes nothing.
     ///
     /// # Errors
@@ -24,18 +24,18 @@ pub trait DoctorReplay {
     fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>>;
 }
 
-/// Answers `doctor --replay` with what its form read of the words after its own: what the replay found, where no card drifted; the refusal `drifted`, which names each card that did; or the refusal that says why it did not replay. A line whose address is wrong is refused before anything connects.
+/// Answers `dev replay` with what its form read of the words after its own: what the replay found, where no card drifted; the refusal `drifted`, which names each card that did; or the refusal that says why it did not replay. A line whose address is wrong is refused before anything connects.
 pub(crate) fn answer(
-    doctor: &dyn DoctorReplay,
+    replays: &dyn DevReplay,
     named: &dyn Addresses,
     given: &Given<'_>,
 ) -> Envelope<Replayed> {
     let replay = |database: &str| {
-        let (replayed, cards) = doctor.replay(database)?;
+        let (replayed, cards) = replays.replay(database)?;
         match drifted(replayed, &cards) {
             None => Ok(replayed),
             Some(refusal) => Err(Refused::of(refusal, DRIFTED)),
         }
     };
-    answered(&DOCTOR_REPLAY, named, given, replay, |_| Vec::new())
+    answered(&DEV_REPLAY, named, given, replay, |_| Vec::new())
 }

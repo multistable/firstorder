@@ -261,7 +261,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<CardView>("contracts/card-view.json"),
         plain::<Committed>("contracts/committed.json"),
         (
-            "contracts/doctor-replay.json",
+            "contracts/dev-replay.json",
             envelopes(Replayed::samples(), drifted),
         ),
         plain::<Migrated>("contracts/migrate.json"),
