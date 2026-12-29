@@ -25,7 +25,7 @@ export function finding(path: string, title: string, says: string, help: string,
   return `::error ${at}::${said(says)}%0A  help: ${said(help)}`;
 }
 
-/** Says a line of what a program found or did: `draw.ts` and `render.ts` say each of theirs by it. */
+/** Says a line of what a program found or did: `boards.ts`, `draw.ts`, `generate.ts`, `render.ts` and `screens.ts` say each of theirs by it. */
 export function say(line: string): void {
   // oxlint-disable-next-line eslint/no-console -- programs alone call it, and the line is what they say
   console.log(line);

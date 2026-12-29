@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `up` does, each step once: a Postgres of the program's own where no database is named, and on it, or on the database that is, the two database roles and the tables, the organisation of this machine with the person who runs it as its first admin, that person's credential in their credentials file, and then the server that `serve` runs, on the loopback. Each step finds what an earlier run did, and does the rest, so that a run that was ended at any of them is mended by the next.
+//! What `up` does, each step once: a Postgres of the program's own where no database is named, and on it, or on the database that is, the two database roles, which log in as the program's two parts, and the tables, the organisation of this machine with the person who runs it as its first admin, that person's credential in their credentials file, and then the server's two parts, each on the database as its own role, on the loopback. Each step finds what an earlier run did, and does the rest, so that a run that was ended at any of them is mended by the next.
 
 mod credentials;
 mod own;
@@ -8,6 +8,7 @@ use std::ffi::OsString;
 use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use access_application::{Email, Store as _, admins};
 use board_application::MadeWhole;
@@ -15,21 +16,27 @@ use cli::{Asked, Refused, Start};
 use landing_application::Landing;
 use own::Starts;
 pub(crate) use own::{Homes, start};
-use pg::{Address, Database, DatabaseRoles};
+use pg::{Address, Database, DatabaseRoles, Timeouts};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use wire::{Saying, Up, Whom, policy};
 
 use crate::machine::runtime;
 use crate::org::{HOLDS_A_POLICY, KEPT, REMOVED, made, taken};
-use crate::refusals::{unkept, unmade, unopened};
-use crate::serve::{Ready, Server, Settings, run, signals};
+use crate::refusals::{OpenedBy, unkept, unlet, unmade, unnamed, unopened};
+use crate::serve::{ENGINE, FRONT, Ready, Server, Settings, opened, run, signals};
 use crate::tables;
 
 /// The two database roles that `up` makes where the server holds none and that its migrations grant to, by the names that the chart gives them, so that a database of one machine and a cell's hold the same grants.
 const ROLES: DatabaseRoles<'static> = DatabaseRoles {
     callers: "firstorder_front",
     platform: "firstorder_engine",
+};
+
+/// The two timeouts that `up` gives each role that it makes, as the role's own settings: a lock waited for 5 s, and a transaction left idle for 10 s, at most, so that a server that froze in mid-transaction holds nobody up for long. A refusal's fix that has a person give a role these limits writes them from here.
+pub(crate) const TIMEOUTS: Timeouts = Timeouts {
+    lock: Duration::from_secs(5),
+    idle: Duration::from_secs(10),
 };
 
 /// The machine that `up` runs on, with what the program's environment and its composition gave it.
@@ -94,6 +101,7 @@ impl Machine<'_> {
             file,
             landing: Landing::new(runtime.block_on(async { self.server.forge.forge() })?),
             settings: self.server.settings,
+            roles: ROLES,
         };
         if let Some(address) = named {
             return runtime.block_on(async {
@@ -132,26 +140,40 @@ struct Steps<'a> {
     landing: Landing,
     /// What the program sets of `serve`.
     settings: Settings,
+    /// The two database roles that the parts log in as: [`ROLES`] in the program, a test's own in a test.
+    roles: DatabaseRoles<'a>,
 }
 
 impl Steps<'_> {
-    /// Makes on the database at `address` each thing that it lacks, listens on the loopback, and leaves the person their credential; and returns what is ready to be served, and what `up` answers once it was.
+    /// Makes on the database at `address`, as the role that it names, each thing that it lacks, opens it for each part as the part's own role, at that address with no more than its user changed, listens on the loopback, and leaves the person their credential; and returns what is ready to be served, and what `up` answers once it was. An address that names no database is refused before anything is opened or made.
     ///
     /// # Errors
     ///
-    /// What [`unopened`], [`prepared`], [`administered`] and [`reachable`] refuse.
+    /// What [`unnamed`], [`unopened`], [`prepared`], [`opened`], [`unlet`], [`administered`] and [`reachable`] refuse.
     async fn done(self, address: &Address) -> Result<(Ready, Up), Box<Refused>> {
-        let command = cli::UP.words;
+        let command = OpenedBy::Up.command();
         let Self {
             asked,
             file,
             landing,
             settings,
+            roles,
         } = self;
-        let database = Database::open(address, settings.timeouts)
+        let own = |role| {
+            let own = address.with_user(role);
+            own.map_err(|unread| unnamed(unread, address, command))
+        };
+        let (callers, platform) = (own(roles.callers)?, own(roles.platform)?);
+        let database = Database::open(address)
             .await
             .map_err(|failure| unopened(&failure, address, command))?;
-        prepared(&database, ROLES, address, command).await?;
+        prepared(&database, roles, address, command).await?;
+        let part = async |part: &str, role: &str, own: &Address| {
+            let refused = |failure: &pg::Failure| unlet(failure, own, role, roles, command);
+            opened(own, part, OpenedBy::Up, refused).await
+        };
+        let front = part(FRONT, roles.callers, &callers).await?;
+        let engine = part(ENGINE, roles.platform, &platform).await?;
         administered(&database, &asked, address, command).await?;
         let (socket, listened) = reachable(&database, &asked, file, address, command).await?;
         let listened = listened.to_string();
@@ -165,7 +187,8 @@ impl Steps<'_> {
                     person: admin.clone(),
                 }),
             },
-            database,
+            front,
+            engine,
             landing,
             settings,
         };
@@ -213,7 +236,7 @@ fn person(users: &[Option<OsString>; 2]) -> Result<policy::Email, Box<Refused>> 
         })
 }
 
-/// Makes on `database`, which `address` names, for `command`, the two roles `roles` where its server lacks them, each of which may log in and waits as the program's own connections do, and then the program's tables, whose migrations grant to both and so come after.
+/// Makes on `database`, which `address` names, for `command`, the two roles `roles` where its server lacks them, each of which logs in with [`TIMEOUTS`] as its own settings, and then the program's tables, whose migrations grant to both and so come after.
 ///
 /// # Errors
 ///
@@ -224,7 +247,7 @@ async fn prepared(
     address: &Address,
     command: &str,
 ) -> Result<(), Box<Refused>> {
-    pg::made_roles(database, roles, crate::serve::SETTINGS.timeouts)
+    pg::made_roles(database, roles, TIMEOUTS)
         .await
         .map_err(|failure| unmade(failure, roles, address, command))?;
     tables::migrated(database, roles, address, command).await

@@ -4,7 +4,7 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 39] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 40] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order; and `keep_listed`, which finds each attempt.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
@@ -39,8 +39,9 @@ pub(crate) const GRANTED: [(&str, &str, &str); 39] = [
         "organisation_flow.paused_why",
         "UPDATE",
     ),
-    // The read of what the engine has taken, by its organisation: `taken`, as a call of a
-    // pool's is to make it, to learn that what it told was acted on.
+    // The read of what the engine has taken, by its organisation: `taken`. No call of a
+    // pool's makes it yet; and the number passes an arrival that was set aside too, so it
+    // does not show by itself that what a call told was acted on.
     (TestDatabase::ROLES.callers, "places.org", "SELECT"),
     (TestDatabase::ROLES.callers, "places.taken", "SELECT"),
     // `keep_pool`, which makes a pool.
@@ -64,8 +65,10 @@ pub(crate) const GRANTED: [(&str, &str, &str); 39] = [
     (TestDatabase::ROLES.platform, "attempts", "DELETE"),
     // `keep_offer`, which makes an attempt's row.
     (TestDatabase::ROLES.platform, "attempts", "INSERT"),
-    // `lock_attempts`, which reads a card's; and the other four, which find a turn's.
+    // `lock_attempts`, which reads a card's; and the other five, which find a turn's.
     (TestDatabase::ROLES.platform, "attempts", "SELECT"),
+    // `keep_lapsed`, which writes when a claim lapsed.
+    (TestDatabase::ROLES.platform, "attempts.lapsed_at", "UPDATE"),
     // `keep_stopped`, which writes it; and `lock_attempts`'s lock, which asks it.
     (
         TestDatabase::ROLES.platform,
@@ -93,13 +96,15 @@ pub(crate) const GRANTED: [(&str, &str, &str); 39] = [
         "organisation_flow.paused_since",
         "SELECT",
     ),
-    // `mark_due` and `take_to`, which make an organisation's place where it has none.
+    // `mark_due`, `take_to` and `count_failure`, which make an organisation's place where it
+    // has none.
     (TestDatabase::ROLES.platform, "places", "INSERT"),
     // `place`, which reads it under its lock; `taken`, which reads what is taken;
-    // `mark_due` and `take_to`, which read each as they move it;
+    // `mark_due`, `take_to` and `count_failure`, which read each as they move it;
     // and the cell's `places`, which reads every organisation's.
     (TestDatabase::ROLES.platform, "places", "SELECT"),
-    // `mark_due` and `take_to`, which move it; and `place`'s lock, which asks it.
+    // `mark_due`, `take_to` and `count_failure`, which move it; and `place`'s lock, which
+    // asks it.
     (TestDatabase::ROLES.platform, "places", "UPDATE"),
     // `offer_to`, which reads the organisation's first pool made.
     (TestDatabase::ROLES.platform, "pools.id", "SELECT"),

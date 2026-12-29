@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an endpoint answers: the envelope that every command answers, with the HTTP status of its refusal's class, or 200 for a result.
+//! What an endpoint answers: the envelope that every command answers, with the HTTP status of its refusal's class, or 200 for a result; or lines, for a page of the feed.
 
 use axum::body::Body;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
 use serde::Serialize;
-use wire::endpoints::Method;
+use wire::endpoints::{LINES, Method};
+use wire::log::FeedLine;
 use wire::{Code, Envelope, Open, Refusal};
 
 /// A request's refusal, with what to do about it where the step that refused it says.
@@ -45,21 +46,42 @@ pub(crate) fn refused(command: &str, method: Method, stop: Stop) -> Response {
     )
 }
 
+/// Returns the answer that is `page`, a page of the feed: 200, and each line as one object of JSON, ended by a line feed.
+pub(crate) fn lines(page: &[FeedLine]) -> Response {
+    let mut text = Vec::new();
+    for line in page {
+        if serde_json::to_writer(&mut text, line).is_err() {
+            return unwritten();
+        }
+        text.push(b'\n');
+    }
+    response(StatusCode::OK, LINES, text)
+}
+
 /// Returns `envelope` as JSON, with `status`.
 fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response {
-    let (status, text) = match serde_json::to_vec(envelope) {
-        Ok(text) => (status, text),
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            br#"{"ok":false,"command":"","error":{"code":"bug","class":"bug","message":"The answer did not write as JSON.","retryable":false},"next_actions":[]}"#.to_vec(),
-        ),
-    };
+    match serde_json::to_vec(envelope) {
+        Ok(text) => response(status, JSON, text),
+        Err(_) => unwritten(),
+    }
+}
+
+/// Returns the answer that stands for one that did not write as JSON: a `bug`, written here by hand.
+fn unwritten() -> Response {
+    let text = br#"{"ok":false,"command":"","error":{"code":"bug","class":"bug","message":"The answer did not write as JSON.","retryable":false},"next_actions":[]}"#;
+    response(StatusCode::INTERNAL_SERVER_ERROR, JSON, text.to_vec())
+}
+
+/// The media type of an answer that is one object of JSON.
+const JSON: &str = "application/json";
+
+/// Returns the answer of `status` whose body is `text`, of the media type `media`.
+fn response(status: StatusCode, media: &'static str, text: Vec<u8>) -> Response {
     let mut response = Response::new(Body::from(text));
     *response.status_mut() = status;
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        header::HeaderValue::from_static("application/json"),
-    );
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(media));
     response
 }
 
@@ -74,7 +96,7 @@ const NO_ENDPOINT: &str =
 pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
 
 /// The fix of a refusal that only a person's own session may lift, which this door never serves.
-const A_PERSON: &str = "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them.";
+const A_PERSON: &str = "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
 
 /// The fix of `no_comment`.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";
@@ -157,7 +179,7 @@ const BAD_REQUEST: (&str, &str) = (
     "Name the card by its id or by its key.",
 );
 
-/// The fixes of `busy`: where a command is sent, and where a card or an organisation's settings are read.
+/// The fixes of `busy`: where a command is sent, and where a card, a page of the feed or an organisation's settings are read.
 const BUSY: (&str, &str) = (
     "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
     "Send the same request again once the store answers.",
@@ -256,7 +278,7 @@ const fn known(code: Code, method: Method) -> &'static str {
     }
 }
 
-/// Returns `sent`, the fix where an endpoint of `method` takes a command and its key, or `read`, where it reads: a card, or an organisation's settings.
+/// Returns `sent`, the fix where an endpoint of `method` takes a command and its key, or `read`, where it reads: a card, a page of the feed, or an organisation's settings.
 const fn by_method(method: Method, sent: &'static str, read: &'static str) -> &'static str {
     match method {
         Method::Post => sent,

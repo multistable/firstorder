@@ -3,12 +3,6 @@
 
 use std::time::Duration;
 
-/// The setting of Postgres that bounds how long a statement waits for a lock.
-pub(crate) const LOCK: &str = "lock_timeout";
-
-/// The setting of Postgres that bounds how long a transaction may sit idle.
-pub(crate) const IDLE: &str = "idle_in_transaction_session_timeout";
-
 /// How long a connection waits for a lock, and how long one of its transactions may sit idle, as its caller gives them. Each is written to Postgres in whole milliseconds, rounded up from its nanoseconds, and Postgres reads zero alone as no limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timeouts {
@@ -19,11 +13,17 @@ pub struct Timeouts {
 }
 
 impl Timeouts {
+    /// The setting of Postgres that bounds how long a statement waits for a lock.
+    pub const LOCK: &str = "lock_timeout";
+
+    /// The setting of Postgres that bounds how long a transaction may sit idle.
+    pub const IDLE: &str = "idle_in_transaction_session_timeout";
+
     /// Returns the two settings, by their names in Postgres.
     pub(crate) fn settings(self) -> [(&'static str, String); 2] {
         [
-            (LOCK, milliseconds(self.lock)),
-            (IDLE, milliseconds(self.idle)),
+            (Self::LOCK, milliseconds(self.lock)),
+            (Self::IDLE, milliseconds(self.idle)),
         ]
     }
 }

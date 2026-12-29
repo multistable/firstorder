@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `card answer`: an ask on a card answered, by its id, with an option, words or both, under the run's key, expecting the card's revision where it is given, as the server answers it. The server refuses it to every laptop's token: the leaf sends it, and says what the server says.
+//! `card answer`: an ask on a card answered, by its id, with an option, words or both, under the run's key, expecting the card's revision where it is given, as the server answers it. A laptop's token answers a question wherever its person may, and the server refuses it an acceptance, a sign-off and a trial's verdict: the leaf sends each, and says what the server says.
 
 use client::Read;
 use wire::board::{Committed, OptionKey};
@@ -14,7 +14,7 @@ use crate::words::{Flag, Form, Given, Place, Places, Unread};
 /// An ask on a card answered, on the server. An answer settles its ask, and no command opens a settled ask again.
 pub(crate) const CARD_ANSWER: Command = Command {
     words: "card answer",
-    says: "Answer an ask on the card named after these words, by its id or the card's key: settle the ask of `--ask`, by its id, with the option whose key is that of `--option`, with the words of `--words`, or with both, which a person alone may, in a session of their own, and never an agent or a laptop's token, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the answer wrote.",
+    says: "Answer an ask on the card named after these words, by its id or the card's key: settle the ask of `--ask`, by its id, with the option whose key is that of `--option`, with the words of `--words`, or with both, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the answer wrote. A laptop's token answers an ask of the kind `question`, wherever its person may; an acceptance, a sign-off and a trial's verdict are each a person's own act, in a session of their own, and are refused to it.",
     effect: Effect::Writes,
     reversible: false,
     external: false,

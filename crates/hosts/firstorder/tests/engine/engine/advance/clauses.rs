@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate, and a card that the board reads closed in an open role; and the policy that judges an advance and the platform's command that it sends, the one that the advance's unit reads as the last kept, though it was kept after the engine's value was built, or after the engine read the policy.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Mutex;
 
@@ -21,7 +21,9 @@ use wire::flow::{CardHandedOn, Ending, TurnNumber};
 use wire::log::Event;
 
 use super::super::{Both, line};
-use super::{UNREAD, accepted, investigation, left_first, left_investigation, platform, unheld};
+use super::{
+    UNREAD, accepted, elsewhere, investigation, left_first, left_investigation, platform, unheld,
+};
 use crate::policy::{policy, typed};
 
 /// Returns a person's move of `card` from intake into working, by their own right.
@@ -34,17 +36,6 @@ fn into_working(card: CardId) -> Line {
             grounds: Grounds::Own,
         }),
     )
-}
-
-/// Returns the files of the tests' policy, but that its one board is `ot`, and not the board of the tests' cards.
-fn elsewhere() -> BTreeMap<String, String> {
-    let mut files = policy();
-    let board = files["board.toml"].replace(
-        "id = \"fo\"\nprefix = \"FO\"",
-        "id = \"ot\"\nprefix = \"OT\"",
-    );
-    files.insert("board.toml".to_owned(), board);
-    files
 }
 
 /// A closed card that owes nothing is retired, and due at no time, after the move that closed it made it due.
@@ -183,12 +174,13 @@ async fn a_card_whose_board_the_policy_no_longer_states_is_unjudged_and_due_at_n
 
 /// A card whose turn ended lost is handed on once: by a line that says why, and by the platform's move to a person where the board offers it.
 ///
-/// Scenario: an engine claims a lease at 0 s; two cards that the program holds are created in intake at 5 s, and a person moves the second into working at 6 s; the program's investigation of each starts and ends lost at 7 s; the engine advances each at 10 s and again at 11 s.
+/// Scenario: an engine claims a lease at 0 s; two cards that the program holds are created in intake at 5 s, and a person moves the second into working at 6 s; the program's investigation of each starts and ends lost at 7 s; the engine follows the log at 8 s, and advances each at 10 s and again at 11 s.
 ///
 /// Expected behavior:
 /// - each card's first advance hands it on, as the end of turn 1 owes;
 /// - the first card gains the line `card.handed_on` alone, which says that its turn was lost; the second gains the same line, and then the platform's move from working to needing a person;
-/// - each second advance waits for a line (of the log), and writes none.
+/// - each second advance waits for a line (of the log), and writes none;
+/// - each card was due by 8 s, and is due at no time after each of its advances.
 #[tokio::test]
 async fn a_lost_turns_card_is_handed_on_once_and_moves_where_the_board_offers_it() {
     let mut both = Both::create().await;
@@ -198,13 +190,16 @@ async fn a_lost_turns_card_is_handed_on_once_and_moves_where_the_board_offers_it
     for card in &cards {
         both.written(7, &investigation(*card, Ending::Lost)).await;
     }
+    both.follow(8, lease, 10).await;
+    let due = both.due(8).await;
 
-    let mut answers = Vec::new();
+    let (mut answers, mut kept) = (Vec::new(), Vec::new());
     let mut wrote = Vec::new();
     for card in &cards {
         let before = both.entries(*card).await.len();
         for seconds in [10, 11] {
             answers.push(both.advance_unread(seconds, lease, *card).await);
+            kept.push(both.failing(lease, *card).await.1);
         }
         let entries = both.entries(*card).await.into_iter().skip(before);
         wrote.push(entries.map(|entry| entry.event).collect::<Vec<_>>());
@@ -226,6 +221,7 @@ async fn a_lost_turns_card_is_handed_on_once_and_moves_where_the_board_offers_it
         grounds: Grounds::Platform(Why::HandedOn.into()),
     });
     assert_eq!(wrote, [vec![line.clone()], vec![line, moved]]);
+    assert_eq!((due, kept), (cards, vec![None; 4]));
 }
 
 /// A card that carries a tag whose hold stops turns waits for a line (of the log), at no time, where it would otherwise begin a turn.

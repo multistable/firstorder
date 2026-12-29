@@ -19,7 +19,7 @@ mod receipt;
 mod role;
 mod tag;
 
-/// What `doctor --replay` answers, and its refusal. Its file stands in `src/board/replay/`, for the reason that the views' do.
+/// What `dev replay` answers, and its refusal. Its file stands in `src/board/replay/`, for the reason that the views' do.
 mod replay {
     mod replayed;
 

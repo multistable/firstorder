@@ -3,13 +3,19 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::endpoints::{Asks, EXPECT, Endpoint, KEY, LIMIT, Method, Query, Shape, Takes, declared};
+use crate::endpoints::{
+    AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, Method, OF_CARD, Query, Shape,
+    Takes, declared,
+};
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
 const VERSION: &str = "v1";
 
 /// The one security scheme, under which each endpoint lists the permission that it asks.
 const SCHEME: &str = "token";
+
+/// The media type of a body, and of an answer, that is one object of JSON.
+const JSON: &str = "application/json";
 
 /// Returns the document: a path for each endpoint of the table, in its order, the parameters that they share, and how a caller shows who they are.
 pub(super) fn api() -> Value {
@@ -41,7 +47,7 @@ pub(super) fn api() -> Value {
                 SCHEME: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and no read is yet: `docs/spec/access.md` says what else judges who may act on a card.",
+                    "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and of the reads a card's, and the feed's, line by line; the settings' is not yet: `docs/spec/access.md` says what else judges who may act on a card.",
                 },
             },
         },
@@ -74,18 +80,25 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
             Some(json!({
                 "description": format!("The command's arguments, in {LIMIT} bytes at most: a longer body is refused before it is read whole."),
                 "required": true,
-                "content": content(shape),
+                "content": content(JSON, shape),
             }))
         }
     };
     names.extend(endpoint.query.iter().map(|name| match name {
         Query::Expect => "expect",
+        Query::After => "after",
+        Query::OfCard => "of-card",
     }));
-    let answer = |definition| {
-        content(Shape {
-            contract: endpoint.answers,
-            definition,
-        })
+    let own = |definition| Shape {
+        contract: endpoint.answers.contract(),
+        definition,
+    };
+    let (did, result) = match endpoint.answers {
+        Answers::Envelope(_) => ("It did what was asked.", content(JSON, own("Answered"))),
+        Answers::Lines(shape) => (
+            "It did what was asked: lines, each one object of the shape, ended by a line feed.",
+            content(LINES, shape),
+        ),
     };
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
@@ -106,26 +119,26 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         "responses".to_owned(),
         json!({
             "200": {
-                "description": "It did what was asked.",
-                "content": answer("Answered"),
+                "description": did,
+                "content": result,
             },
             "default": {
                 "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
-                "content": answer("Refused"),
+                "content": content(JSON, own("Refused")),
             },
         }),
     );
     operation
 }
 
-/// Returns a body of JSON that `shape` is the shape of, by a reference to it.
-fn content(shape: Shape) -> Value {
+/// Returns a body of the media type `media` that `shape` is the shape of, by a reference to it.
+fn content(media: &str, shape: Shape) -> Value {
     let Shape {
         contract,
         definition,
     } = shape;
     json!({
-        "application/json": {
+        media: {
             "schema": { "$ref": format!("{contract}#/$defs/{definition}") },
         },
     })
@@ -161,6 +174,20 @@ fn parameters() -> Value {
             "required": false,
             "description": "The revision of the card that the caller read. The command is refused `stale` where the card is at another.",
             "schema": { "type": "integer", "minimum": 1, "maximum": u32::MAX },
+        },
+        "after": {
+            "name": AFTER,
+            "in": "query",
+            "required": false,
+            "description": "The line after which the page begins, by its `seq`: the `after` of the page before, which its end holds. Without it the page begins at the log's first line.",
+            "schema": { "$ref": "feed.json#/$defs/Seq" },
+        },
+        "of-card": {
+            "name": OF_CARD,
+            "in": "query",
+            "required": false,
+            "description": "The one card whose lines the page holds, by its id. Without it the page is of the whole log.",
+            "schema": { "$ref": "feed.json#/$defs/CardId" },
         },
     })
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The use cases of a turn's attempt: one offered, and one stopped, each in a unit of the board's store that the test begins, fences and finishes, as the engine is to do.
+//! The use cases of a turn's attempt: one offered, and one stopped, each in a unit of the board's store that the test begins, fences and finishes, as the engine does with its own.
 
 use std::sync::Mutex;
 
@@ -69,6 +69,16 @@ impl Attempts for Noted {
         since: Time,
     ) -> Result<Unit, Failure> {
         self.real.keep_stopped(unit, card, turn, since).await
+    }
+
+    async fn keep_lapsed(
+        &self,
+        unit: Unit,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> Result<Unit, Failure> {
+        self.real.keep_lapsed(unit, card, turn, since).await
     }
 }
 

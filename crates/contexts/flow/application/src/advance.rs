@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The engine advances a card that is due: it writes what the beat's reading of its pulls owes the card's log, takes the one step that the flow decides of the card, where nothing holds it back, and keeps when the card is next due.
 
+mod aside;
 mod ordering;
 mod stepping;
 mod taking;
@@ -26,6 +27,7 @@ use wire::policy::Stops;
 use crate::look::due_links;
 use crate::{EngineParts, Failure, Reading};
 
+pub use aside::keep_untaken;
 pub use taking::{Taking, take_once};
 
 use stepping::Stepping;
@@ -47,7 +49,7 @@ pub enum Advanced {
     },
     /// The card is closed and owes nothing: its run is retired, and the card is due at no time, whatever its links.
     Retired,
-    /// The step was one of the card's turn, and was taken, as this says: the card is due at the time for its read, where a link of it is still due one, or at no time, since the step's own line makes it due again; but once the next attempt of a turn is offered, which writes no line, it is due as a wait is.
+    /// The step was one of the card's turn, and was taken, as this says: the card is due at the time for its read, where a link of it is still due one, or at no time, since the step's own line makes it due again; but once the next attempt of a turn is offered, or its claim lapsed, which write no line, it is due as a wait is.
     Turned(Turned),
     /// Something holds the step back: it wrote no line of its own and changed nothing more of the card, which keeps the lines of the reading, and is due at the time for its read, where a link of it is still due one, or at no time.
     Left {
@@ -80,6 +82,8 @@ pub enum Turned {
     Began(AttemptRef),
     /// The turn that runs goes on with this attempt, its next, which is offered: the one before is known to be gone.
     Offered(AttemptRef),
+    /// The claim of this attempt, which its pool was last heard to hold fifteen minutes ago or more, lapsed: the attempt is asked to go.
+    Lapsed(AttemptRef),
     /// The turn is stopping: this attempt of it, which a pool claimed, is asked to go.
     Stopping(AttemptRef),
     /// The turn whose attempt this is ended, stopped or past its limit.
@@ -101,7 +105,7 @@ pub enum Unable {
 
 /// Advances `card` for the engine whose lease is numbered `lease`, on `parts`, those of the card's organisation, as its platform's actor, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that access keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit that reads that policy as the last kept, the policy and the unit read once more where another was kept between the two, and fenced for that lease, with what the beat read of its pulls, `reading`, it locks the card and the card's attempts, folds every line of it into its run, writes the state that the reading owes the card's log of each link that the unit finds due a read and that the reading reached, as the platform's, and folds those lines too; fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where nothing holds it back. Where a link of the card is still due a read once those lines are folded, the card has a time for its read, as [`next_read`] says. A move of the platform's is sent as the platform's command, in the unit, on the card as the lines of the reading left it, and the card is due at the time for its read; a wait is due at the earlier of its own time and the time for its read; a retired run is due at no time, whatever its links; and any other step, taken or held back, is due at the time for its read. Each is due at no time where it has neither. One step a unit: a move's own line makes the card due again, and the next advance takes the next step. Where a policy was kept again between the second read and its unit, it acts by none, keeps nothing, and answers [`Advanced::Overtaken`]: the card stays due for the next beat. Where another unit holds the card's lock, it waits for none, keeps nothing, and answers [`Advanced::PassedOver`].
 ///
-/// A turn begins with the offer of its first attempt, and goes on with that of its next once the one before is known to be gone, each with its work order, to the pool that [`Attempts::offer_to`] says. A stop withdraws an offer that no pool claimed, which ends the turn, and asks a claimed attempt to go; the turn's limit ends it whatever became of its attempts; and a turn that ended lost or at its limit hands its card on. What holds the beginning of a turn back leaves it, and is answered so: [`Unable`] says which.
+/// A turn begins with the offer of its first attempt, and goes on with that of its next once the one before is known to be gone, each with its work order, to the pool that [`Attempts::offer_to`] says. A claim that was not heard of for fifteen minutes lapses, which no line says: a card whose attempt a pool holds is due when that claim would lapse, and the look there marks it, or waits on where the claim was heard of since. A stop withdraws an offer that no pool claimed, which ends the turn, and asks a claimed attempt to go; the turn's limit ends it whatever became of its attempts; and a turn that ended lost or at its limit hands its card on. What holds the beginning of a turn back leaves it, and is answered so: [`Unable`] says which.
 ///
 /// A card moves into working for `begun` as its turn's first claim is taken, in the unit of that claim, as [`take_once`] says; where it did not then, as where the board did not offer the move, it does here once the board does.
 ///
@@ -204,7 +208,7 @@ enum Locked {
     Left(Advanced),
 }
 
-/// Returns the policy in force, read as a door reads it, and a unit begun that reads it as the last kept, so that the advance acts by the policy that its unit holds. Where a policy was kept between the read and the unit, the unit is dropped and both are read once more; none where one was kept again between the second read and its unit, and the advance acts by neither.
+/// Returns the policy in force, read as a door reads it, and a unit begun that reads it as the last kept, so that an advance, or a taking, acts by the policy that its unit holds. Where a policy was kept between the read and the unit, the unit is dropped and both are read once more; none where one was kept again between the second read and its unit, and its caller acts by neither. The policy is read outside the unit, so that the unit never asks the store for a second connection while it holds its first.
 ///
 /// # Errors
 ///
@@ -249,7 +253,7 @@ async fn free<B: Store>(
 fn locked(read: Option<Read>, card: CardId) -> Result<Locked, Failure> {
     match read {
         None => Err(Failure::NoSuchCard(card)),
-        Some(Read::Newer { kind, v }) => Ok(Locked::Left(Advanced::Newer { kind, v })),
+        Some(Read::Newer { board: _, kind, v }) => Ok(Locked::Left(Advanced::Newer { kind, v })),
         Some(Read::Card(held)) => Ok(Locked::Card(held)),
     }
 }

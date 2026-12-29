@@ -7,5 +7,5 @@
     // from disk and import no source of theirs by its path.
     "rootDir": "."
   },
-  "include": ["generate.ts", "boards.ts", "draw.ts", "render.ts", "src", "tests"]
+  "include": ["generate.ts", "boards.ts", "draw.ts", "render.ts", "screens.ts", "src", "tests"]
 }

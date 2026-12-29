@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A command that its caller may send, by access's check (of a permission): what the board tells the check of the command's card, and what it answers where the check refuses.
 //!
-//! The check comes after the refusals that a turn's own guard gives and before anything is said of the card, its revision and a newer program's line among it, so that a card or a board that is hidden from the caller is answered as one that is not there.
+//! The check comes after the refusals that a turn's own guard gives and before anything is said of the card, its revision and a newer program's line among it, so that a card or a board that is hidden from the caller is answered as one that is not there. In `asking`, what the check says of a caller beside: whether they read a card, and whether they hold one permission on a board.
+
+pub(crate) mod asking;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use access_application::{Asker, Board, Failure, Grants, Missing, Refused, Relation, Resource};
-use access_application::{Card as Checked, Step, Target};
+use access_application::{
+    Asker, Board, Card as Checked, Failure, Grants, Missing, Refused, Relation, Resource, Target,
+};
 use board_domain::{Asked, Author, Card, Standing, asked, decide, guard};
 use board_ports::{Facts, Read};
 use wire::access::{Caller, OrganisationId, Permission};
 use wire::board::{ActorId, BoardId, CardId, Command, Holder, SIGNOFF};
 use wire::{Code, Open, Refusal, Time};
 
+use crate::commit::Sender;
 use crate::judging::Judging;
 use crate::named::{self, Makes};
+use asking::{Asking, told_newer};
 
 /// A command that the check permitted its caller, or that a connector sends by the door of its own: the one thing of a caller's that a unit's body takes. Its fields are its file's alone, whose one function makes it, so that no command reaches the body unchecked.
 #[derive(Clone, Copy, Debug)]
@@ -86,7 +91,7 @@ enum Door {
 
 /// Returns the command of `checking` where its caller may send it, or its refusal, asking the check on the grants that `unit` reads by `access`.
 ///
-/// In this order: a card that the store does not hold is `no_card`; a turn is held by its guard; then the check is asked for each permission that [`asked`] names, on the card, or for a create on its board. What a connector alone sends asks no permission, and any other caller of it is refused `not_yours`; and an answer to an ask of a sort that this program does not know is refused `newer_card`: each once the check says that the card is not hidden from its caller. A card that holds a newer program's line is `newer_card` to whoever [`sees_newer`] lets see it, and `no_card` to anyone else.
+/// In this order: a card that the store does not hold is `no_card`; a turn is held by its guard; then the check is asked for each permission that [`asked`] names, on the card, or for a create on its board. What a connector alone sends asks no permission, and any other caller of it is refused `not_yours`; and an answer to an ask of a sort that this program does not know is refused `newer_card`: each once the check says that the card is not hidden from its caller. A card that holds a newer program's line is `newer_card` to whoever [`told_newer`] says is told of it, and `no_card` to anyone else.
 ///
 /// # Errors
 ///
@@ -107,10 +112,22 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
         now: _,
     } = checking;
     let newer = newer(read);
-    if let (Some(refusal), Makes::Nothing | Makes::Pieces(_)) = (&newer, named::makes(command)) {
-        let (unit, seen) =
-            sees_newer(access, unit, judging, (organisation, caller), Some(id)).await?;
-        let refusal = if seen { refusal.clone() } else { no_card() };
+    if let (Some(refusal), Some(read), Makes::Nothing | Makes::Pieces(_)) =
+        (&newer, read, named::makes(command))
+    {
+        let asking = Asking {
+            judging,
+            sender: Sender {
+                organisation,
+                caller,
+            },
+        };
+        let (unit, judged) = asking.reads(access, unit, read, Some(id)).await?;
+        let refusal = if told_newer(&judged) {
+            refusal.clone()
+        } else {
+            no_card()
+        };
         return Ok((unit, Err(refusal)));
     }
     let card = card(read);
@@ -159,62 +176,11 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
     Ok((unit, answer))
 }
 
-/// Returns whether `caller`, of `organisation`, may see a card that holds a newer program's line, asking the check on the grants that `unit` reads by `access`. Such a card says neither its board nor who anyone is to it, so it is hidden from whoever may not read the cards of every board that the policy states: a guest, who sees the cards that they reported alone, an extension, and whoever holds nothing on a closed board among them. A turn sees its own card, by the card's id, `id`, which a card found by its key does not say.
-///
-/// # Errors
-///
-/// Access's failure, as its calls say.
-pub(crate) async fn sees_newer<Unit, G: Grants<Unit>>(
-    access: &G,
-    mut unit: Unit,
-    judging: &Judging,
-    (organisation, caller): (&OrganisationId, &Caller),
-    id: Option<CardId>,
-) -> Result<(Unit, bool), Failure> {
-    let asker = Asker {
-        organisation,
-        caller,
-        listed: &judging.listed,
-        cites: None,
-        board: None,
-    };
-    for board in &judging.boards {
-        let board = as_checked(&board.id, judging);
-        let (permission, target) = match id {
-            Some(id) => {
-                let relations = Vec::new();
-                let card = Checked {
-                    board,
-                    id,
-                    relations,
-                };
-                (Permission::CardRead, Target::Card(card))
-            }
-            None => (Permission::BoardRead, Target::Board(board)),
-        };
-        let resource = Resource {
-            organisation: organisation.clone(),
-            target,
-        };
-        let (read, judged) =
-            access_application::permitted(access, unit, &asker, &[permission], &resource).await?;
-        unit = read;
-        let hidden = judged.is_err_and(|refused| match refused.step {
-            Step::Organisation | Step::Given => true,
-            Step::Ceiling | Step::Personal => false,
-        });
-        if hidden {
-            return Ok((unit, false));
-        }
-    }
-    Ok((unit, true))
-}
-
 /// Returns what the command of `checking`, sent to `card`, is checked on: for a create, the board that it names; and for any other, its card, with who each person is to it.
 ///
 /// # Errors
 ///
-/// `no_card` where the store holds no card that a command but a create is sent to; what the guard of a turn refuses; `bad_ref` as [`named::board`] says; and `newer_card` where the card of a turn that creates holds a newer program's line, since its board is not known.
+/// `no_card` where the store holds no card that a command but a create is sent to; what the guard of a turn refuses; `bad_ref` as [`named::board`] says; and `newer_card` where the card of a turn that creates holds a newer program's line, on which this program decides nothing.
 fn resource(checking: &Checking<'_>, card: Option<&Card>) -> Result<Resource, Box<Refusal>> {
     let target = match (named::makes(checking.command), card) {
         (Makes::Card(create), _) => {
@@ -247,12 +213,8 @@ pub(crate) fn as_checked(id: &BoardId, judging: &Judging) -> Board {
     }
 }
 
-/// Returns who each person is to `card`, for `command`, which `actor` sends: its reporter, its owner, its engineer and the person who holds it, and `actor` as an addressee where the board's own rule says that what the command answers was put to them. For an answer that is the ask that it names, by [`Card::addresses`]; for the check `signoff`, the card's engineer; and any other command answers nothing, so that nobody is an addressee for it.
+/// Returns who each person is to `card`, for `command`, which `actor` sends: what [`persons`] says, and `actor` as an addressee where the board's own rule says that what the command answers was put to them. For an answer that is the ask that it names, by [`Card::addresses`]; for the check `signoff`, the card's engineer; and any other command answers nothing, so that nobody is an addressee for it.
 fn relations(card: &Card, command: &Command, actor: ActorId) -> Vec<(ActorId, Relation)> {
-    let holder = match &card.holder {
-        Open::Known(Holder::Person { actor }) => Some(*actor),
-        Open::Known(Holder::Program | Holder::NoOne) | Open::Unknown(_) => None,
-    };
     let mut put = false;
     if let Command::Answer(answer) = command {
         let ask = card.asks.get(&answer.ask);
@@ -261,12 +223,22 @@ fn relations(card: &Card, command: &Command, actor: ActorId) -> Vec<(ActorId, Re
     if let Command::Check(check) = command {
         put = check.check.as_str() == SIGNOFF && card.engineer == Some(actor);
     }
+    let mut relations = persons(card);
+    relations.extend(put.then_some((actor, Relation::Addressee)));
+    relations
+}
+
+/// Returns who each person is to `card`, whatever is asked of it: its reporter, its owner, its engineer and the person who holds it.
+fn persons(card: &Card) -> Vec<(ActorId, Relation)> {
+    let holder = match &card.holder {
+        Open::Known(Holder::Person { actor }) => Some(*actor),
+        Open::Known(Holder::Program | Holder::NoOne) | Open::Unknown(_) => None,
+    };
     [
         (Some(card.reporter), Relation::Reporter),
         (Some(card.owner), Relation::Owner),
         (card.engineer, Relation::Engineer),
         (holder, Relation::Holder),
-        (put.then_some(actor), Relation::Addressee),
     ]
     .into_iter()
     .filter_map(|(person, relation)| Some((person?, relation)))
@@ -297,14 +269,19 @@ const fn door(caller: &Caller) -> Door {
 pub(crate) fn card(read: Option<&Read>) -> Option<&Card> {
     match read {
         Some(Read::Card(card)) => Some(card),
-        Some(Read::Newer { kind: _, v: _ }) | None => None,
+        Some(Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => None,
     }
 }
 
 /// Refuses a card that holds a line that a newer program wrote, on which this program decides nothing; none where `read` holds no such line.
 fn newer(read: Option<&Read>) -> Option<Box<Refusal>> {
     match read {
-        Some(Read::Newer { kind, v }) => Some(Box::new(Refusal::new(
+        Some(Read::Newer { board: _, kind, v }) => Some(Box::new(Refusal::new(
             Code::NewerCard,
             &format!(
                 "The card holds a line of the kind `{kind}` in its shape {v}, which a newer program wrote: this program decides nothing on it."

@@ -12,12 +12,12 @@
 // licences once it is taken; so is each reason that the contrast pairs are refused, read once the
 // fonts are there, and then a kit or additions that a parser cannot read, at their line.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, isAbsolute, normalize } from "node:path/posix";
+import { basename, dirname, isAbsolute, normalize } from "node:path/posix";
 
 import { format, resolveConfig } from "prettier";
 
 import type { ArtifactSources } from "./artifact.ts";
-import { system, type System } from "./boards.ts";
+import { namesOf, SHEET, system, type System } from "./boards.ts";
 import { pairs } from "./contrast.ts";
 import { leaf, LEAF_FOLDERS, type Leaf, type Repository } from "./leaves.ts";
 import {
@@ -173,6 +173,22 @@ export function drawnWith(root: URL): Drawn {
   const additions = textOf(root, ADDITIONS_FILE) ?? "";
   const kit = textOf(root, KIT_FILE) ?? "";
   return { kind: "drawn", system: system(sheet, taken.table, additions, kit) };
+}
+
+/** The record of a sign-off, which a canvas of signed screens carries beside its boards. */
+const SIGN_OFF = "sign-off.md";
+
+/**
+ * Returns what a board of signed screens is judged by, or nothing for a board of another canvas: the
+ * names that the sheet beside it holds, which was signed off with it, and the same type scale.
+ */
+export function signedWith(root: URL, board: string, drawn: System): System | undefined {
+  const canvas = dirname(board);
+  if (textOf(root, `${canvas}/${SIGN_OFF}`) === undefined) {
+    return undefined;
+  }
+  const sheet = textOf(root, `${canvas}/${SHEET}`) ?? "";
+  return { ...drawn, ...namesOf(sheet) };
 }
 
 /** The leaf of how a board is drawn, which the Design System artifact takes as its readme. */

@@ -170,7 +170,9 @@ impl Both {
         );
         let read = match read.unwrap() {
             Some(Read::Card(read)) => read,
-            Some(Read::Newer { kind, v }) => panic!("the card holds a newer line: {kind} {v}"),
+            Some(Read::Newer { board: _, kind, v }) => {
+                panic!("the card holds a newer line: {kind} {v}")
+            }
             None => panic!("the board does not hold the card"),
         };
         Kept {

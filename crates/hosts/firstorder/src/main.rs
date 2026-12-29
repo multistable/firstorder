@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `doctor --replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `dev replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
 
 mod card;
 mod cases;
 mod credentials;
 mod database;
-mod doctor;
 mod logging;
 mod machine;
 mod org;
 mod policy;
 mod read;
 mod refusals;
+mod replay;
 mod serve;
 mod tables;
 mod up;
@@ -94,16 +94,6 @@ fn main() -> std::io::Result<ExitCode> {
     Ok(ExitCode::from(exit))
 }
 
-/// What `doctor --replay` replays with: the database's connections set as `serve`'s are.
-const DOCTOR: doctor::Doctor = doctor::Doctor {
-    timeouts: serve::SETTINGS.timeouts,
-};
-
-/// What `migrate`, `org create` and `org list` work on a database with: its connections set as `serve`'s are.
-const OPERATOR: org::Operator = org::Operator {
-    timeouts: serve::SETTINGS.timeouts,
-};
-
 /// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and `transport`, which the program's environment fills, and of its own rules, judgements, replay and keys. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
 pub(crate) fn program<'a>(
     database: &'a database::Reader,
@@ -118,8 +108,8 @@ pub(crate) fn program<'a>(
         serve: machine.server,
         up: machine,
         dev_read: &machine.server.forge,
-        doctor_replay: &DOCTOR,
-        operate: &OPERATOR,
+        dev_replay: &replay::Replayer,
+        operate: &org::Operator,
         transport,
         keys: &card::Fresh,
     }

@@ -5,7 +5,7 @@ use std::num::NonZeroU64;
 
 use wire::board::Seq;
 
-/// The number of the last arrival that the engine took in an organisation's inbox. Board numbers the arrivals; the store keeps the number as it is given.
+/// The number of the last arrival that the engine took, or set aside, in an organisation's inbox. Board numbers the arrivals; the store keeps the number as it is given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Taken(NonZeroU64);
 
@@ -28,6 +28,6 @@ impl Taken {
 pub struct Place {
     /// The `seq` of the last line (of the log) that the engine followed. None where it has followed none.
     pub followed: Option<Seq>,
-    /// The last arrival that the engine took. None where it has taken none.
+    /// The last arrival that the engine took, or set aside. None where there is none.
     pub taken: Option<Taken>,
 }

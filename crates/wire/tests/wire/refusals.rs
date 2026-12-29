@@ -357,7 +357,7 @@ fn a_code_is_printed_as_it_is_published() {
 /// Scenario: the definitions `Refusal`, `Code` and `Class` of each contract that the crate writes, but the refusal's own, are read.
 ///
 /// Expected behavior:
-/// - the sixteen contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
+/// - the seventeen contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
 /// - no other contract holds any of the three.
 #[test]
 fn each_contract_refers_to_the_one_refusal() {
@@ -402,10 +402,11 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/card-view.json",
             "contracts/committed.json",
             "contracts/feed.json",
-            "contracts/doctor-replay.json",
+            "contracts/dev-replay.json",
             "contracts/migrate.json",
             "contracts/org-create.json",
             "contracts/org-list.json",
+            "contracts/permission-list.json",
             "contracts/settings.json",
         ]
     );

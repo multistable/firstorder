@@ -7,7 +7,9 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::access::{Migrated, OrgCreated, OrganisationId, Organisations, Permission};
+use crate::access::{
+    Migrated, OrgCreated, OrganisationId, Organisations, Permission, PublishedPermission,
+};
 use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
@@ -15,7 +17,7 @@ use crate::log::{Entry, FeedAnswer};
 use crate::object::{BoardSpec, Object, SettingsSpec};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
-use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Served, Up};
+use crate::{CaseAnswers, Description, Envelope, Listing, Page, Problems, Saying, Served, Up};
 
 mod api;
 mod bounds;
@@ -98,17 +100,11 @@ pub fn generated() -> Vec<Generated> {
             text: written(sayings()),
         },
         Generated::of("contracts/up.json", answered::<Up>()),
-        Generated {
-            path: "contracts/card-view.json",
-            text: written(answered::<CardView>()),
-        },
-        Generated {
-            path: "contracts/committed.json",
-            text: written(answered::<Committed>()),
-        },
+        Generated::of("contracts/card-view.json", answered::<CardView>()),
+        Generated::of("contracts/committed.json", answered::<Committed>()),
         Generated::of("contracts/feed.json", feed()),
         Generated {
-            path: "contracts/doctor-replay.json",
+            path: "contracts/dev-replay.json",
             text: written(replayed()),
         },
         Generated::of("contracts/migrate.json", answered::<Migrated>()),
@@ -116,6 +112,10 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/org-list.json", answered::<Organisations>()),
         Generated::of("contracts/organisation-id.json", schema::<OrganisationId>()),
         Generated::of("contracts/permissions.json", permissions()),
+        Generated::of(
+            "contracts/permission-list.json",
+            answered::<Page<PublishedPermission>>(),
+        ),
     ];
     files.extend(objects());
     files.extend([
@@ -277,7 +277,7 @@ fn checked() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `doctor --replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
+/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
     detailed(&mut root, "drifted", "Drifted", schema::<Drifted>());

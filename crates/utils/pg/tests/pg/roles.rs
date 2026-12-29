@@ -252,12 +252,7 @@ fn own(test: &TestDatabase) -> [String; 2] {
 
 /// Runs `statement` as the superuser of `test`, in a transaction that it keeps.
 async fn ran(test: &TestDatabase, statement: String) {
-    let mut writing = test.superuser().begin().await.unwrap();
-    sqlx::raw_sql(AssertSqlSafe(statement))
-        .execute(writing.connection())
-        .await
-        .unwrap();
-    writing.finish().await.unwrap();
+    test.administered(statement).await.unwrap();
 }
 
 /// A role that the server holds: its name, whether it may log in, whether it may make a database, whether it has a password, and its own settings, whatever the database.

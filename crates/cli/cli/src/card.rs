@@ -16,11 +16,11 @@ pub(crate) mod create;
 pub(crate) mod edit;
 pub(crate) mod edit_comment;
 pub(crate) mod hand_back;
-pub(crate) mod link;
 pub(crate) mod marks;
 pub(crate) mod moves;
 pub(crate) mod reopen;
 pub(crate) mod show;
+pub(crate) mod split;
 pub(crate) mod take;
 pub(crate) mod withdraw_comment;
 
@@ -29,13 +29,14 @@ use std::num::NonZeroU32;
 
 use client::{Client, Read, Stop};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use wire::board::{Addressee, AskId, CommandKey, CommentId, Committed, Role, UuidId};
 use wire::{Code, Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
 use crate::answers::{Program, misread};
-use crate::card::link::CARD_LINK;
+use crate::card::marks::link::CARD_LINK;
 use crate::card::moves::CARD_MOVE;
 use crate::card::show::CARD_SHOW;
 use crate::commands::Command;
@@ -156,11 +157,19 @@ pub(crate) fn private(
         Some(Addressee::Everyone) | None => Err(Refused::usage(
             "The line gives `--private` to words that are for everyone on the card.",
             &format!(
-                "Give `{}` `--to` with whom alone the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
+                "Give `{}` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
                 command.words
             ),
         )),
     }
+}
+
+/// Returns what the objects of the JSON list that `word`, a flag's value, writes are, each read as a `T`, in their order; none where it writes no list, or one that holds anything but objects that `T` reads.
+///
+/// It reads `word` twice. The first reading holds each member of the list to be an object, since a derived reader takes a list too, as its fields in their order. The second is `T`'s own, of the text and not of the first's objects, which keep the last value alone of a name that is written twice: `T`'s derived reader refuses a field given twice, so that neither of its two values is lost.
+pub(crate) fn objects<T: DeserializeOwned>(word: &str) -> Option<Vec<T>> {
+    serde_json::from_str::<Vec<Map<String, Value>>>(word).ok()?;
+    serde_json::from_str(word).ok()
 }
 
 /// Returns the name of each of `set`, the values of a set of the published language that lists none itself, in their order.

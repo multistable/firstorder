@@ -13,7 +13,7 @@ use crate::answers::{Answer, PROGRAM, Program, misread, search};
 use crate::org::{create::ORG_CREATE, list::ORG_LIST, migrate::MIGRATE};
 use crate::serving::up::UP;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
-use crate::{card, cases, describe, doctor, policy, read, serve};
+use crate::{card, cases, describe, permission, policy, read, replay, serve};
 
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that serves says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
@@ -170,17 +170,18 @@ pub const COMMANDS: &[Command] = &[
     SEARCH,
     DEV_CASES,
     DEV_READ,
-    DOCTOR_REPLAY,
+    DEV_REPLAY,
     MIGRATE,
     ORG_CREATE,
     ORG_LIST,
+    PERMISSION_LIST,
     POLICY_CHECK,
     SERVE,
     UP,
     card::create::CARD_CREATE,
     card::show::CARD_SHOW,
     card::moves::CARD_MOVE,
-    card::link::CARD_LINK,
+    card::marks::link::CARD_LINK,
     card::edit::CARD_EDIT,
     card::comment::CARD_COMMENT,
     card::edit_comment::CARD_EDIT_COMMENT,
@@ -190,6 +191,7 @@ pub const COMMANDS: &[Command] = &[
     card::assign::CARD_ASSIGN,
     card::close::CARD_CLOSE,
     card::reopen::CARD_REOPEN,
+    card::split::CARD_SPLIT,
     card::marks::tag::CARD_TAG,
     card::marks::untag::CARD_UNTAG,
     card::marks::unlink::CARD_UNLINK,
@@ -286,16 +288,16 @@ pub(crate) const DEV_READ: Command = Command {
 };
 
 /// The board's log replayed, and each card's fold compared with the card as kept. The host's replay names it by its words.
-pub const DOCTOR_REPLAY: Command = Command {
-    words: "doctor --replay",
+pub const DEV_REPLAY: Command = Command {
+    words: "dev replay",
     says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs.",
     effect: Effect::Reads,
     reversible: true,
     external: false,
     level: Level::Three,
     examples: &[
-        "doctor --replay",
-        "doctor --replay --database postgresql://db.example/firstorder",
+        "dev replay",
+        "dev replay --database postgresql://db.example/firstorder",
     ],
     given: "and at most `--database` with its address",
     form: Form {
@@ -304,12 +306,26 @@ pub const DOCTOR_REPLAY: Command = Command {
         either: None,
     },
     run: |program, given, _, _| {
-        Answer::of(&doctor::answer(
-            program.doctor_replay,
-            program.database,
-            given,
-        ))
+        Answer::of(&replay::answer(program.dev_replay, program.database, given))
     },
+};
+
+/// The permissions that the program publishes. Who owns what the program does for a whole organisation reads them, to say what a role may do, so its level is the policy's.
+pub(crate) const PERMISSION_LIST: Command = Command {
+    words: "permission list",
+    says: "List the permissions that the program publishes, in the published order, as many as `--limit` says, and at most 100 where it is left out: each with whether only a person's own act may do it, whether it changes the organisation's configuration and whether a relation to a card may give it; it does not say which of them you hold.",
+    effect: Effect::Reads,
+    reversible: true,
+    external: false,
+    level: Level::Three,
+    examples: &["permission list", "permission list --limit 10"],
+    given: "and at most `--limit` with a whole number from 1 to 100",
+    form: Form {
+        places: Places::These(&[]),
+        flags: &[Flag::written("--limit", permission::LIMIT)],
+        either: None,
+    },
+    run: |_, given, _, _| Answer::of(&permission::answer(given)),
 };
 
 /// The policy in a folder, read and judged. Its level is `org create`'s, which offers it where the policy that it is given does not hold.
@@ -330,24 +346,24 @@ pub(crate) const POLICY_CHECK: Command = Command {
     run: |program, given, _, _| Answer::of(&policy::answer(program.judgements, given)),
 };
 
-/// The API, served until a signal stops it, and the engine beside, or one of the two parts alone. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs the same server.
+/// One of the program's two parts, the front, which serves the API, or the engine, run until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `dev replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs both parts.
 pub const SERVE: Command = Command {
     words: "serve",
-    says: "Serve the API on the database that `--database` or `FIRSTORDER_DATABASE` names, for each organisation that it keeps, and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, or its engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and say the address that it listened on. With `--part front` it serves the API alone, with no engine beside; with `--part engine` it runs the engine alone, which listens nowhere, so that its first line says that the engine beats and its answer says no address. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",
+    says: "Run one of the program's two parts on the database that `--database` or `FIRSTORDER_DATABASE` names, as the database role that the address logs in as: with `--part front` the front, which serves the API for each organisation that the database keeps, and with `--part engine` the engine, which listens nowhere; `up` runs both on one machine. It says on a line of its own, once it serves, where the front listens or that the engine beats, and on another each time the engine begins to stand by while another program's holds the lease, until a signal stops it, or the engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and its answer says the address that the front listened on, and none of the engine. A role that passes the program's row rule by, or whose waits for a lock or in an idle transaction have no limit, is refused before anything is served. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
     reversible: false,
     external: true,
     level: Level::Three,
     examples: &[
-        "serve",
-        "serve --listen 127.0.0.1:0",
+        "serve --part front",
+        "serve --part front --listen 127.0.0.1:0",
         "serve --part engine --database postgresql://db.example/firstorder",
     ],
-    given: "and at most `--part` with the one part to run, `--listen` with its address, but beside `--part engine`, and `--database` with its own",
+    given: "and `--part` with the part to run, and at most `--listen` with its address, but beside `--part engine`, and `--database` with its own",
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::one_of("--part", serve::PART),
+            serve::PART,
             Flag::written("--listen", serve::ADDRESS).not_with("--part", serve::ENGINE),
             Flag::valued("--database").withheld(),
         ],

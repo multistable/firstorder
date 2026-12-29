@@ -22,99 +22,29 @@
 //
 // It exits 1 on a fault of a board that is not known, an entry of the list that names more than
 // there is, a plant that is not found, or a stale height. Under `target/render/` it writes each
-// board's picture, the picture's slices in `slices/`, and all that it found in `findings.json`. It
-// takes no other word: given one, it writes nothing and exits 1.
-import { cpSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+// board's picture, the picture's slices in `slices/`, and all that it found in `findings.json`. A
+// picture that the browser refuses is asked for once more, as `src/render/picture.ts` says; where it
+// is refused again the run stops, names the board, says no finding, and exits 1. It takes no other
+// word: given one, it writes nothing and exits 1.
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { argv, exit } from "node:process";
-import { fileURLToPath } from "node:url";
 
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
-
+import { type Browser, confined, open, started } from "./src/browser.ts";
 import { heightFor, HEIGHTS_FILE, measured, moved } from "./src/draw/heights.ts";
 import { boards, CANVAS, textOf } from "./src/files.ts";
 import { finding, say } from "./src/findings.ts";
 import { inspect, type Inspected, MEND, mendOf, PATTERNS, WINDOW } from "./src/render/inspect.ts";
 import { entries, type Found, judged, KNOWN_FILE } from "./src/render/known.ts";
+import { pictured } from "./src/render/picture.ts";
 import { copies, missed, PLANTED_BOARD } from "./src/render/planted.ts";
 
 const ROOT = new URL("../../", import.meta.url);
 /** Where the program writes its pictures and what it found. */
 const OUT = new URL("target/render/", ROOT);
-/** The browser, as the tools' installer links it. */
-const BROWSER = "target/tools/bin/chrome-headless-shell";
-/** The height of each slice of a board's picture, for a reader who cannot open one so tall. */
-const SLICE = 1600;
 /** How many of a board's faults are said; `findings.json` holds them all. */
 const SAID = 12;
 /** How long the addresses planted in a board are waited for, in milliseconds; then they are not caught. */
 const PATIENCE = 5000;
-
-/** Starts the pinned browser, or stops the program where it is not installed. */
-async function started(): Promise<Browser> {
-  const link = new URL(BROWSER, ROOT);
-  if (!existsSync(link)) {
-    throw new Error(`\`${BROWSER}\` does not exist: run \`cargo xtask doctor --install\``);
-  }
-  const browser = await chromium.launch({
-    executablePath: realpathSync(link),
-    args: ["--font-render-hinting=none"],
-  });
-  return browser;
-}
-
-/**
- * Starts a context whose pages are given files alone, a window that a page opens among them: any
- * other request is refused, a web socket is closed before it reaches anything, and no service worker
- * starts. Each address refused is told. A socket of a worker's own is neither closed nor told.
- */
-async function confined(
-  browser: Browser,
-  tell: (address: string) => void,
-): Promise<BrowserContext> {
-  const context = await browser.newContext({
-    viewport: WINDOW,
-    deviceScaleFactor: 1,
-    serviceWorkers: "block",
-  });
-  await context.route(/^(?!file:)/u, async (route) => {
-    await route.abort();
-    tell(route.request().url());
-  });
-  await context.routeWebSocket(/^wss?:/u, async (socket) => {
-    await socket.close();
-    tell(socket.url());
-  });
-  return context;
-}
-
-/** Opens a board in a page of its own width, its faces loaded. */
-async function open(context: BrowserContext, board: URL): Promise<Page> {
-  const page = await context.newPage();
-  await page.goto(board.href);
-  await page.evaluate(async () => {
-    // a face that does not load is told by its status, which the page's own look reads
-    await Promise.allSettled(
-      [...document.fonts].map(async (face) => {
-        await face.load();
-      }),
-    );
-    await document.fonts.ready;
-  });
-  return page;
-}
-
-/** Takes the picture of a board, whole and in slices, each named by the board. */
-async function pictured(page: Page, name: string, shown: number): Promise<void> {
-  const picture = fileURLToPath(new URL(`${name}.png`, OUT));
-  await page.screenshot({ path: picture, fullPage: true });
-  for (let part = 1; (part - 1) * SLICE < shown; part += 1) {
-    const y = (part - 1) * SLICE;
-    const path = fileURLToPath(new URL(`slices/${name}-${part}.png`, OUT));
-    const clip = { x: 0, y, width: WINDOW.width, height: Math.min(SLICE, shown - y) };
-    // oxlint-disable-next-line eslint/no-await-in-loop -- a page takes one picture at a time
-    await page.screenshot({ path, fullPage: true, clip });
-  }
-}
 
 /** What a board is opened for: the name of its picture, where one is taken, and the addresses planted in it. */
 interface Look {
@@ -134,16 +64,19 @@ async function inspected(
 ): Promise<Inspected> {
   const asked: string[] = [];
   const heard = Promise.withResolvers<void>();
-  const context = await confined(browser, (address) => {
-    asked.push(address);
-    if (asks.every((one) => asked.includes(one))) {
-      heard.resolve();
-    }
+  const context = await confined(browser, {
+    viewport: WINDOW,
+    tell: (address) => {
+      asked.push(address);
+      if (asks.every((one) => asked.includes(one))) {
+        heard.resolve();
+      }
+    },
   });
-  const page = await open(context, board);
+  const page = await open(context, board.href);
   const seen = await page.evaluate(inspect, PATTERNS);
   if (name !== undefined) {
-    await pictured(page, name, Math.min(seen.needed, seen.drawn));
+    await pictured(page, OUT, name, Math.min(seen.needed, seen.drawn));
   }
   if (asks.length > 0) {
     await Promise.race([heard.promise, page.waitForTimeout(PATIENCE)]);
@@ -211,7 +144,7 @@ async function main(words: readonly string[]): Promise<number> {
     throw new Error("give nothing, which writes the heights, or `--check`");
   }
   const list = entries(textOf(ROOT, KNOWN_FILE) ?? "");
-  const browser = await started();
+  const browser = await started(ROOT);
   const heights: Record<string, number> = {};
   const faults: Record<string, readonly string[]> = {};
   const seen: Found[] = [];

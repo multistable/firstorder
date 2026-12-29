@@ -3,7 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use firstorder_wire::access::{Migrated, OrgCreated, OrganisationId, Organisations, Permission};
+use firstorder_wire::access::{
+    Migrated, OrgCreated, OrganisationId, Organisations, Permission, PublishedPermission,
+};
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use firstorder_wire::flow::{
@@ -15,8 +17,8 @@ use firstorder_wire::log::{Entry, FeedLine};
 use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
 use firstorder_wire::policy::{self, Checked};
 use firstorder_wire::{
-    CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Param,
-    Problems, Raised, Refusal, Sample, Saying, Scalar, Served, Up, generated,
+    CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
+    Param, Problems, Raised, Refusal, Sample, Saying, Scalar, Served, Up, generated,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -271,7 +273,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<Committed>("contracts/committed.json"),
         ("contracts/feed.json", feed()),
         (
-            "contracts/doctor-replay.json",
+            "contracts/dev-replay.json",
             envelopes(Replayed::samples(), drifted),
         ),
         plain::<Migrated>("contracts/migrate.json"),
@@ -282,6 +284,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             json_of(["organisation".parse::<OrganisationId>().unwrap()]),
         ),
         ("contracts/permissions.json", json_of(Permission::ALL)),
+        plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         (
             "contracts/boards.json",
             json_of(Object::<BoardSpec>::samples()),
