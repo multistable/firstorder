@@ -21,15 +21,15 @@ pub(crate) struct Stop {
     /// The refusal.
     refusal: Box<Refusal>,
     /// What to do about it, which never says its sentence again.
-    fix: &'static str,
+    fix: String,
 }
 
 impl Stop {
     /// Returns the refusal of `code` that `message` words, with its `fix`.
-    fn new(code: Code, message: &str, fix: &'static str) -> Self {
+    fn new(code: Code, message: &str, fix: &str) -> Self {
         Self {
             refusal: Box::new(Refusal::new(code, message)),
-            fix,
+            fix: fix.to_owned(),
         }
     }
 }
@@ -46,12 +46,14 @@ pub(crate) const fn filter(method: Method) -> MethodFilter {
 ///
 /// # Errors
 ///
-/// `bad_request` where the body is past the limit, or did not arrive whole.
+/// `bad_request` where the body is past the limit, or did not arrive whole, with a fix that says the limit.
 pub(crate) async fn body(body: Body) -> Result<Bytes, Stop> {
     to_bytes(body, LIMIT).await.map_err(|_| {
-        bad_request(&format!(
-            "The body was not read whole: it holds more than {LIMIT} bytes, the most that this endpoint reads, or did not arrive whole."
-        ))
+        Stop::new(
+            Code::BadRequest,
+            &format!("The body was not read whole: it holds more than {LIMIT} bytes, the most that this endpoint reads, or did not arrive whole."),
+            &format!("Send a body of {LIMIT} bytes at most, whole."),
+        )
     })
 }
 
@@ -120,7 +122,7 @@ pub(crate) fn refused(name: &str, stop: &Stop) -> Response {
     let refusal = Refusal::clone(&stop.refusal);
     written(
         status,
-        &Envelope::<()>::refused(name, refusal, stop.fix, Vec::new()),
+        &Envelope::<()>::refused(name, refusal, &stop.fix, Vec::new()),
     )
 }
 
@@ -160,7 +162,7 @@ pub(crate) fn bug(message: &str) -> Stop {
     )
 }
 
-/// The refusal of a body that is not the call's, which `message` words.
+/// The refusal of a body that was read whole and is not the call's, which `message` words.
 fn bad_request(message: &str) -> Stop {
     Stop::new(
         Code::BadRequest,
