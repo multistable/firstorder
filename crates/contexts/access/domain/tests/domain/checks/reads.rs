@@ -5,7 +5,7 @@ use firstorder_access_domain::check::{At, Grant, check};
 use firstorder_access_domain::{DefaultRole, Relation};
 use wire::access::Permission;
 
-use crate::checks::{actor, asking, at_board, card, closed, grant, open, person};
+use super::{actor, asking, at_board, card, closed, grant, open, person};
 
 /// The relations of the golden file's answers, in its order: none, and then each.
 const RELATIONS: [Option<Relation>; 6] = [

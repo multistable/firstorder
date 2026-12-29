@@ -108,7 +108,7 @@ const fn asking<'a>(judging: &'a Judging, sender: &Sender<'a>) -> Asking<'a> {
 
 /// Returns the view of the card that `named` names, by its id or its key, as `sender` reads it under `judging`, where the check says that they read it, as it judges a command to it: they hold `card.read` on it, by a grant or by who they are to it, on the grants that a unit of its own reads by `access`, which writes nothing and locks nothing. A card that they may not read is answered in the words of one that is not there, whatever it holds.
 ///
-/// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that [`Said::read_by`] withholds. Beside each title, body, comment and ask whose words it shows, it says whether they hold hidden text.
+/// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that `sender` neither wrote nor is whom they are for, where they hold no `private.read` on the card's board. Beside each title, body, comment and ask whose words it shows, it says whether they hold hidden text.
 ///
 /// # Errors
 ///
