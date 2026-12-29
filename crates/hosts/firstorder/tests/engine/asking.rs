@@ -31,17 +31,16 @@ pub(crate) fn address(org: &str, pool: &str, name: &str) -> String {
     format!("/v1/orgs/{org}/pools/{pool}/runner/{name}")
 }
 
-/// Sends `body` to `path` at `listen`, and returns the connection, on which the answer comes.
+/// Sends `body` to `path` at `listen`, and returns the connection, on which the answer comes. The request is written whole, by one call: a server that refuses its address reads no body, and one that closed on a part that came later would reset the connection, its answer unread.
 pub(crate) fn sent(listen: SocketAddr, path: &str, body: &str) -> TcpStream {
     let mut stream = TcpStream::connect(listen).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     stream.set_write_timeout(Some(WAIT)).unwrap();
-    write!(
-        stream,
+    let request = format!(
         "POST {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
-    )
-    .unwrap();
+    );
+    stream.write_all(request.as_bytes()).unwrap();
     stream
 }
 

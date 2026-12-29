@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of what the engine has taken: how far it has taken each organisation's arrivals, and the attempt that it removes once it is known to be gone.
+//! The clauses of what the engine has taken: how far it has taken each organisation's arrivals, how often it failed to take one, and the attempt that it removes once it is known to be gone.
 
 use flow_domain::Attempt;
 use wire::flow::AttemptRef;
@@ -71,6 +71,50 @@ pub async fn what_the_engine_has_taken_moves_only_forward_beside_what_it_followe
     );
     assert_eq!(read, [Some(taken(2)), Some(taken(7))]);
     assert_eq!(line, None);
+}
+
+/// The failures of one arrival are counted one after another, and another arrival's begin at one again; the count is each organisation's own, moves nothing that is taken or followed, and a unit dropped counts none.
+///
+/// Scenario: a lease is claimed at 0 s. Units of `acme` count a failure of the arrival 2 twice, once more in a unit that is dropped, and once more; then one of the arrival 3, and one of the arrival 2 again. One of `beta` counts one of its arrival 2. A unit of `acme` that nothing fenced counts one. The cell's side reads every place.
+///
+/// Expected behavior:
+/// - `acme`'s counts are 1, 2, 3 in the unit dropped, 3 again, then 1, and 1; and `beta`'s is 1;
+/// - the unit that is not fenced is `Misused`;
+/// - no organisation has a place.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn the_failures_of_one_arrival_are_counted_until_another_fails<S: Stores>(stores: &S) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    let number = engine(stores, at(0, 0)).await;
+
+    let mut counts = Vec::new();
+    for (id, n, kept) in [
+        (&acme, 2, true),
+        (&acme, 2, true),
+        (&acme, 2, false),
+        (&acme, 2, true),
+        (&beta, 2, true),
+        (&acme, 3, true),
+        (&acme, 2, true),
+    ] {
+        let unit = fenced_in(stores, id, at(1, 0), number).await;
+        let counted = stores.store_of(id).count_failure(unit, taken(n)).await;
+        let (unit, count) = sure(counted, "count_failure");
+        counts.push(count);
+        if kept {
+            stores.finish(unit).await;
+        }
+    }
+    let unfenced = stores.begin_in(acme.clone(), at(2, 0)).await;
+    let store = stores.store_of(&acme);
+    let misused = store.count_failure(unfenced, taken(2)).await.err();
+    let places = sure(stores.cell(at(3, 0)).places().await, "places");
+
+    assert_eq!(counts, [1, 2, 3, 3, 1, 1, 1]);
+    assert_eq!(case(misused.as_ref()), Some("Misused"), "{misused:?}");
+    assert_eq!(places, []);
 }
 
 /// A claimed attempt that is known to be gone is removed, by its card, its turn and its number, whether or not it was stopped, and the turn's next is then kept; an attempt of another number, one that no pool claimed, and another organisation's stay, and a unit dropped removes none.

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine takes the step that the flow decides of a card: it moves the card, or offers its turn's attempt, stops the turn, ends it at its limit and hands the card on, each with the line that it is, in the unit that locked the card and its attempts and is fenced.
+//! The engine takes the step that the flow decides of a card: it moves the card, or offers its turn's attempt, stops the turn, ends it at its limit and hands the card on, each with the line that it is, or marks that a claim lapsed, in the unit that locked the card and its attempts and is fenced.
 
 use board_application::{Act, Card, Judging, Store, TurnLine, act, platform_moves_open};
 use flow_domain::{
     Attempt, Begin, KeptAttempt, LoggedAttempt, Phase, Run, Running, Step, StopLine, Turn,
-    limit_line, start_line, stop_line,
+    lapses_at, limit_line, start_line, stop_line,
 };
 use flow_ports::{Attempts, Failure as Flow, OfferTo};
 use wire::board::{ActorId, PlatformCommand, Why};
@@ -57,7 +57,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
                 (unit, Advanced::Moved { to, why })
             }
             Step::Wait { until } => {
-                let (unit, advanced) = self.wait(unit, until).await?;
+                let (unit, until, advanced) = self.wait(unit, until).await?;
                 return Ok((unit, earliest(until, read), advanced));
             }
             Step::Retire => return Ok((unit, None, Advanced::Retired)),
@@ -95,24 +95,46 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
         Ok((unit, Advanced::Turned(Turned::Began(attempt))))
     }
 
-    /// Waits until `until`; and, where the turn that runs goes on with an attempt that is not offered yet, since the one before it is gone, offers that one. No line says so: the loss before it does. Where the offer goes nowhere, the card waits as its step says.
+    /// Waits until `until`, or until a claim of the card's lapses, as [`Stepping::heard`] says; and, where the turn that runs goes on with an attempt that is not offered yet, since the one before it is gone, offers that one. No line says so: the loss before it does. Where the offer goes nowhere, the card waits as its step says. It returns until when the card waits too.
     async fn wait(
         &self,
         unit: B::Unit,
         until: Option<Time>,
-    ) -> Result<(B::Unit, Advanced), Failure> {
-        let waits = Advanced::Waits { until };
+    ) -> Result<(B::Unit, Option<Time>, Advanced), Failure> {
         let Some(running) = self.owes_an_offer() else {
-            return Ok((unit, waits));
+            return self.heard(unit, until).await;
         };
         let attempt = self.named(running.turn, running.attempt);
         let session = self.run.sessions.get(&running.session);
         let kind = session.ok_or_else(apart)?.kind.clone();
         let offered = Offered::next(attempt, running, kind, self.at);
         Ok(match self.offer(unit, offered).await? {
-            (unit, None) => (unit, Advanced::Turned(Turned::Offered(attempt))),
-            (unit, Some(_)) => (unit, waits),
+            (unit, None) => (unit, until, Advanced::Turned(Turned::Offered(attempt))),
+            (unit, Some(_)) => (unit, until, Advanced::Waits { until }),
         })
+    }
+
+    /// Looks at the claim of the card's attempt that nothing asked to go, where a pool holds one: the card waits until it lapses, counted from when it was last heard of, or until `until` where that is sooner, so that each look finds a claim that was heard of since and waits on; and one that has lapsed is marked so, which asks its attempt to go. No line says that: its loss does, once it is known to be gone.
+    async fn heard(
+        &self,
+        unit: B::Unit,
+        until: Option<Time>,
+    ) -> Result<(B::Unit, Option<Time>, Advanced), Failure> {
+        let claimed = self.kept.iter().find_map(|kept| match kept.is {
+            Attempt::Claimed | Attempt::Started => Some((kept.attempt, lapses_at(kept.heard?))),
+            Attempt::Offered | Attempt::Leaving => None,
+        });
+        let until = match claimed {
+            Some((attempt, end)) if end <= self.at => {
+                let attempts = &self.parts.attempts;
+                let kept = attempts.keep_lapsed(unit, attempt.card, attempt.turn, self.at);
+                let unit = kept.await.map_err(Failure::Flow)?;
+                return Ok((unit, until, Advanced::Turned(Turned::Lapsed(attempt))));
+            }
+            Some((_, end)) => earliest(Some(end), until),
+            None => until,
+        };
+        Ok((unit, until, Advanced::Waits { until }))
     }
 
     /// Returns the turn that runs, where it is going, its attempt is offered as the log has it, and no attempt of the card is kept.
@@ -165,6 +187,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
         let unoffered = KeptAttempt {
             attempt,
             is: Attempt::Offered,
+            heard: None,
             stopped: None,
         };
         let line = stop_line(running, kept.unwrap_or(&unoffered)).ok_or_else(apart)?;

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO places AS kept (org, followed, failing, failures) VALUES ($1, 0, $2, 1)\n        ON CONFLICT (org) DO UPDATE SET failing = EXCLUDED.failing,\n            failures = CASE WHEN kept.failing = EXCLUDED.failing THEN kept.failures + 1 ELSE 1 END\n        RETURNING failures",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "failures",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "failures"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a98ffc56a6b09dbc52fc54d5500e3bb0d2fa3efa8992c5dc3bffb4f430c513c4"
+}
