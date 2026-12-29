@@ -4,6 +4,7 @@
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr as _;
 
+use board_domain::Card;
 use board_domain::chain::LineDigest;
 use board_ports::{Failure, Read};
 use jiff::Timestamp;
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::{CardCreated, Seq, Via};
+use wire::board::{BoardId, CardCreated, Seq, Via};
 use wire::log::{Entry, Event};
 
 use crate::failures::of;
@@ -123,17 +124,40 @@ pub(crate) const fn creation(event: &Event) -> Option<&CardCreated> {
     None
 }
 
-/// Folds `rows`, a card's lines in the order of its revisions, into the card that the store reads, or into the first line that this program cannot read.
+/// What a card's lines fold into, by themselves.
+pub(crate) enum Folded {
+    /// The card.
+    Card(Box<Card>),
+    /// Nothing: this line, the first that this program cannot read, is among them.
+    Newer {
+        /// Its kind.
+        kind: String,
+        /// The shape of its kind that it was written in.
+        v: NonZeroU16,
+    },
+}
+
+/// Folds `rows`, the lines of the card `card` in the order of its revisions, into the card that the store reads, or into the first line that this program cannot read, with `board`, the board that the card's row holds.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or where the lines make no card.
-pub(crate) fn fold(card: Uuid, rows: Vec<Row>) -> Result<Read, Failure> {
-    folded(rows)?.ok_or_else(|| {
-        Failure::Corrupt(format!(
+/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, where the lines make no card, or where `board` is no board's id.
+pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Failure> {
+    match folded(rows)? {
+        Some(Folded::Card(card)) => Ok(Read::Card(card)),
+        Some(Folded::Newer { kind, v }) => Ok(Read::Newer {
+            board: BoardId::from_str(board).map_err(|_| {
+                Failure::Corrupt(format!(
+                    "The card `{card}` is kept on the board `{board}`, which is no board's id."
+                ))
+            })?,
+            kind,
+            v,
+        }),
+        None => Err(Failure::Corrupt(format!(
             "The card `{card}` is kept, and no line of the log creates it."
-        ))
-    })
+        ))),
+    }
 }
 
 /// Folds `rows`, a card's lines in the order of its revisions, as [`fold`] does. None where they make no card.
@@ -141,15 +165,15 @@ pub(crate) fn fold(card: Uuid, rows: Vec<Row>) -> Result<Read, Failure> {
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read.
-pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Read>, Failure> {
+pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
     let mut entries = Vec::with_capacity(rows.len());
     for row in rows {
         match readable(row)? {
             Readable::Entry(entry) => entries.push(*entry),
-            Readable::Newer { kind, v } => return Ok(Some(Read::Newer { kind, v })),
+            Readable::Newer { kind, v } => return Ok(Some(Folded::Newer { kind, v })),
         }
     }
-    Ok(board_domain::replay(&entries).map(|folded| Read::Card(Box::new(folded))))
+    Ok(board_domain::replay(&entries).map(|folded| Folded::Card(Box::new(folded))))
 }
 
 /// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole, or absent from a line that names no card.

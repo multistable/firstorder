@@ -4,10 +4,10 @@
 mod order;
 
 use std::collections::BTreeSet;
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU32};
 
 use wire::Sample as _;
-use wire::board::Seq;
+use wire::board::{BoardId, CardId, Seq};
 use wire::log::Event;
 
 use crate::suite::given::{
@@ -15,7 +15,7 @@ use crate::suite::given::{
     policy, read, sure, written,
 };
 use crate::suite::{ByHand, Stores};
-use crate::{Fed, Followed, Read, Replay, Store};
+use crate::{Fed, Followed, Locking, Read, Replay, Store};
 
 pub use order::a_call_out_of_the_units_order_is_misused;
 
@@ -93,13 +93,13 @@ pub async fn a_unit_dropped_or_failed_writes_nothing<S: Stores>(stores: &S) {
     assert_eq!(read(&store, card(1)).await, fold);
 }
 
-/// A card that holds a line of a kind, or of a shape of its kind, that this program does not know reads as the first such line, through `lock` and `read_card`; a follower is passed the line with its place, and a replay counts the card and leaves it unfolded.
+/// A card that holds a line of a kind, or of a shape of its kind, that this program does not know reads as the first such line, with the board that the store keeps of the card, through `lock`, `lock_if_free`, `read_card` and `read_numbered`; a follower is passed the line with its place, and a replay counts the card and leaves it unfolded.
 ///
-/// Scenario: three cards are created and noted; a line of the kind `card.unknown` in its first shape is written by hand on the first card, and one of `note.added` in its second shape on the second; each card is locked and read, the log is followed from its start, and replayed.
+/// Scenario: three cards are created and noted, the first and the third on `main` and the second on `side`; a line of the kind `card.unknown` in its first shape is written by hand on the first card, and one of `note.added` in its second shape on the second; each card is read in each of the four ways, the log is followed from its start, and replayed.
 ///
 /// Expected behavior:
-/// - through `lock` and `read_card` alike, the first reads as `Newer` with the kind `card.unknown` and the shape 1, and the second as `Newer` with the kind `note.added` and the shape 2;
-/// - the third card, with no such line, reads as a card of revision 2;
+/// - in the four ways alike, the first reads as `Newer` with the board `main`, the kind `card.unknown` and the shape 1, and the second as `Newer` with the board `side`, the kind `note.added` and the shape 2;
+/// - the third card, with no such line, reads as a card of revision 2 in each;
 /// - the follower reads the six lines that `append` returned, then the 7th line, passed as `Newer` on the first card, and the 8th, on the second;
 /// - the replay reads 8 lines, folds the third card, counts the two others as newer, and finds no drift.
 ///
@@ -112,15 +112,13 @@ pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_pas
     stores: &S,
 ) {
     let store = stores.store();
-    let main = board("main");
-    kept_policy(&store, &policy(&["main"])).await;
-    let cards = [card(1), card(2), card(3)];
-    let lines: Vec<_> = cards
-        .iter()
-        .zip(1..)
-        .flat_map(|(each, number)| [created(*each, &main, number), note(*each, "noted")])
-        .collect();
-    let entries = written(&store, Some(&main), &cards, &lines).await;
+    let (main, side) = (board("main"), board("side"));
+    kept_policy(&store, &policy(&["main", "side"])).await;
+    let mut entries = Vec::new();
+    for (each, on, number) in [(1, &main, 1), (3, &main, 2), (2, &side, 1)] {
+        let made = [created(card(each), on, number), note(card(each), "noted")];
+        entries.extend(written(&store, Some(on), &[card(each)], &made).await);
+    }
     let second = NonZeroU16::MIN.saturating_add(1);
     stores
         .write_by_hand(ByHand::Line {
@@ -137,10 +135,12 @@ pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_pas
         })
         .await;
     let unknown = Read::Newer {
+        board: main.clone(),
         kind: "card.unknown".to_owned(),
         v: NonZeroU16::MIN,
     };
     let newer_note = Read::Newer {
+        board: side.clone(),
         kind: "note.added".to_owned(),
         v: second,
     };
@@ -158,18 +158,16 @@ pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_pas
         v: second,
     });
 
-    assert_eq!(locked(&store, card(1)).await, Some(unknown.clone()));
-    assert_eq!(read(&store, card(1)).await, Some(unknown));
-    assert_eq!(locked(&store, card(2)).await, Some(newer_note.clone()));
-    assert_eq!(read(&store, card(2)).await, Some(newer_note));
-    assert_eq!(
-        super::given::revision(locked(&store, card(3)).await.as_ref()),
-        Some(2)
-    );
-    assert_eq!(
-        super::given::revision(read(&store, card(3)).await.as_ref()),
-        Some(2)
-    );
+    let [first, noted, third] = [(1, &main, 1), (2, &side, 1), (3, &main, 2)]
+        .map(|(each, on, number)| each_way(&store, card(each), on, number));
+    assert_eq!(first.await, vec![Some(unknown); 4]);
+    assert_eq!(noted.await, vec![Some(newer_note); 4]);
+    let revisions: Vec<_> = third
+        .await
+        .iter()
+        .map(|read| super::given::revision(read.as_ref()))
+        .collect();
+    assert_eq!(revisions, [Some(2); 4]);
     assert_eq!(followed(&store).await, passed);
     assert_eq!(
         sure(store.replay().await, "replay"),
@@ -180,6 +178,27 @@ pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_pas
             drifted: Vec::new()
         }
     );
+}
+
+/// Returns `card`, numbered `number` on `on`, as each of the store's four reads of a card reads it: `lock`, `lock_if_free`, `read_card` and `read_numbered`.
+async fn each_way<S: Store>(
+    store: &S,
+    card: CardId,
+    on: &BoardId,
+    number: u32,
+) -> Vec<Option<Read>> {
+    let unit = sure(store.begin().await, "begin");
+    let free = match sure(store.lock_if_free(unit, card).await, "lock_if_free") {
+        Locking::Locked(_, read) => Some(read),
+        Locking::Elsewhere(_) | Locking::NoCard(_) => None,
+    };
+    let number = sure(NonZeroU32::new(number).ok_or("zero"), "a number");
+    vec![
+        locked(store, card).await,
+        free,
+        read(store, card).await,
+        sure(store.read_numbered(on, number).await, "read_numbered"),
+    ]
 }
 
 /// A unit appends a line that names no card, as a line about the organisation does, beside a card's: it takes the next `seq` and the log's chain as any line does, and moves no card's revision.

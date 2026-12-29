@@ -157,7 +157,7 @@ pub(crate) fn private(
         Some(Addressee::Everyone) | None => Err(Refused::usage(
             "The line gives `--private` to words that are for everyone on the card.",
             &format!(
-                "Give `{}` `--to` with whom alone the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
+                "Give `{}` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
                 command.words
             ),
         )),

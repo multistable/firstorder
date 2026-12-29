@@ -10,7 +10,7 @@ use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::{DatabaseRole, Empty};
 use board_ports::Line;
 use board_ports::suite::{ByHand, Stores as _, created_on};
-use firstorder_board_application::{Fed, Judging, Sender, Store, card_named, feed, follow, view};
+use firstorder_board_application::{Fed, Judging, Sender, Store, feed, follow};
 use serde_json::{Value, json};
 use wire::access::{
     At, Caller, Connector, GrantGiven, GrantRevoked, Kind, OrgCreated, Role, Surface, Turn,
@@ -22,7 +22,9 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Refusal, Sample};
 
-use crate::given::{Granted, ORGANISATION, board, card, comment_id, first_owner, judging, kept};
+use crate::given::{
+    self, Granted, ORGANISATION, board, card, comment_id, first_owner, judging, kept,
+};
 
 /// The boards of every policy here.
 const BOARDS: [&str; 2] = ["main", "other"];
@@ -235,33 +237,31 @@ fn viewed(view: &CardView, entry: &Value) -> Option<bool> {
 
 /// Private words are left out of the feed as a view of their card leaves them out: the line stands, with who wrote it, when and for whom, and without its words, for each reader to whom the view would not show them.
 ///
-/// Scenario: the card 1 is created on `main` with a comment for everyone, one for its reporter alone, written again, and two asks of its engineer alone, one answered and one withdrawn. Four engineers of the board read the feed, and view the card: the writer, the card's reporter, its engineer, and one who is nobody to it.
+/// Scenario: the card 1 is created on `main` with a comment for everyone, one for its reporter alone, written again, and two asks of its engineer alone, one answered and one withdrawn. Four whom the policy lists as reporters, who hold no `private.read`, read the feed, and view the card: the writer, the card's reporter, its engineer, and one who is nobody to it; and so does the policy's first owner, who is nobody to it and holds every permission.
 ///
 /// Expected behavior:
 /// - for each reader and each of the seven lines, the line holds its payload where, and only where, the view shows the words of its comment or its ask;
-/// - the writer is told each line whole; the reporter not the asks' four; the engineer not the comment's two; and the last none of the six;
+/// - the writer is told each line whole; the reporter not the asks' four; the engineer not the comment's two; whoever is nobody to it none of the six; and the first owner each line whole;
 /// - a line without its words is what the log holds of it but its payload, and `to`, whom the words are for;
-/// - what the last is told holds no private word.
+/// - what whoever is nobody to it is told holds no private word.
 #[tokio::test]
 async fn private_words_are_left_out_of_the_feed_as_a_view_leaves_them_out() {
     let empty = kept(&BOARDS).await;
     let store = empty.store();
     created_on(&store, &board("main"), card(1), 1, &words()).await;
     let readers = [WRITER, REPORTER, ENGINEER, OTHER];
-    let judging = listing(&readers);
+    let mut judging = listing(&[]);
+    let listed = readers.map(|actor| (actor, Role::Reporter));
+    judging.listed.extend(listed);
     let nobody = Granted::default();
     let whole = log(&store).await;
-    let folded = card_named(&store, &judging, &card(1).to_string())
-        .await
-        .unwrap();
+    let named = card(1).to_string();
 
     let mut withheld = Vec::new();
-    for actor in readers {
-        let caller = on_page(actor, Role::Engineer);
-        let page = read(&store, (&nobody, &judging), &caller, None, None)
-            .await
-            .unwrap();
-        let view = view(folded.clone(), &judging, &caller).unwrap();
+    for (actor, role) in listed.into_iter().chain([(first_owner(), Role::Owner)]) {
+        let (caller, by) = (on_page(actor, role), (&nobody, &judging));
+        let page = read(&store, by, &caller, None, None).await.unwrap();
+        let view = given::viewed(&store, by, &named, &caller).await.unwrap();
         let mut without = Vec::new();
         for (line, entry) in page.iter().zip(&whole).skip(1) {
             let shown = line["item"].get("payload").is_some();
@@ -291,7 +291,13 @@ async fn private_words_are_left_out_of_the_feed_as_a_view_leaves_them_out() {
 
     assert_eq!(
         withheld,
-        [vec![], vec![5, 6, 7, 8], vec![3, 4], vec![3, 4, 5, 6, 7, 8]]
+        [
+            vec![],
+            vec![5, 6, 7, 8],
+            vec![3, 4],
+            vec![3, 4, 5, 6, 7, 8],
+            vec![]
+        ]
     );
 }
 
