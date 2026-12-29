@@ -5,13 +5,13 @@ use serde_json::{Value, json};
 use wire::endpoints::EXPECT;
 
 use super::code;
-use crate::calls::{CARD, First, OTHER, by, create, ended_token, http, pairs, served};
+use crate::calls::{CARD, OTHER, by, create, ended_token, http, pairs, served};
 use crate::policy::folder;
 use crate::serve::fresh;
 
 /// Each refusal that a request meets today answers its own code's fix, true for the first owner's laptop that meets it, and a read's fix asks for no key.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created, and asked, by its laptop, a question that it then withdraws; a token of the reporter's that has ended is kept; then the requests of [`met`] are sent, the first by no token and the second by the ended one, the rest by the first token.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created, and asked, by its laptop, a question that it then withdraws; a token of the reporter's that has ended is kept; then the requests of [`met`] are sent, the first by no token and the second by the ended one, the rest by the first token.
 ///
 /// Expected behavior:
 /// - each answers the code and the fix that [`met`] gives it.
@@ -19,8 +19,8 @@ use crate::serve::fresh;
 async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
     let test = fresh().await;
     let policy = folder("endpoints fixes", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "fixes", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "fixes", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
     let ended = ended_token(&test).await;
     create(listen, &token, "create-1", CARD, "fo", "Export the log");

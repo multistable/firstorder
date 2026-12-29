@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use wire::endpoints::{EXPECT, LIMIT};
 
 use crate::calls::{
-    BETA, CARD, COMMITTED, First, OTHER, answer, by, create, http, pairs, read, read_in, served,
+    BETA, CARD, COMMITTED, OTHER, answer, by, create, http, pairs, read, read_in, served,
 };
 use crate::policy::folder;
 use crate::running::WAIT;
@@ -72,7 +72,7 @@ pub(crate) fn each_class(listen: SocketAddr, token: &str) -> [(u16, Value); 10] 
 
 /// Each refusal answers the HTTP status of its class, in an envelope that the contract admits, whatever endpoint refuses it, and a path that no endpoint reads among them.
 ///
-/// Scenario: the program serves on an empty test database and the card 1 is created; then are sent: a call with no token; a read of a card that no one created; a command that this program does not know; a comment with no key; a key given again with another command; a path that no endpoint holds; a method that its path does not take; a read and a comment whose `{card}` is no text of UTF-8 once its percent-encoding is read; a read of the card 1 at the address of the organisation `beta`, by the token of `local`.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token and the card 1 is created; then are sent: a call with no token; a read of a card that no one created; a command that this program does not know; a comment with no key; a key given again with another command; a path that no endpoint holds; a method that its path does not take; a read and a comment whose `{card}` is no text of UTF-8 once its percent-encoding is read; a read of the card 1 at the address of the organisation `beta`, by the token of `local`.
 ///
 /// Expected behavior:
 /// - they answer 401 `not_signed_in`, 404 `no_card`, 422 `bad_request`, 422 `bad_key`, 409 `key_reused`, 422 `bad_request` for each of the next four, and 404 `no_organisation`, each with a fix;
@@ -81,8 +81,8 @@ pub(crate) fn each_class(listen: SocketAddr, token: &str) -> [(u16, Value); 10] 
 async fn each_refusal_answers_its_classs_status() {
     let test = fresh().await;
     let policy = folder("endpoints statuses", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "statuses", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "statuses", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
     let answers = each_class(listen, &token);
     drop(server);
@@ -178,7 +178,7 @@ pub(crate) fn two_steps(listen: SocketAddr, token: &str) -> [(u16, Value); 14] {
 
 /// A request that breaks two steps at once is refused by the step that comes first, in the order of the endpoint's reading: the path, the token, the organisation, the command's name, its key, its query, its body, and then the board.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; then are sent: a comment, with no token, to a `{card}` that is no text of UTF-8, and one, with no token, to an `{org}` that is none; with no token, a read at the address of the organisation `beta`, which there is none of; by the first token, which is `local`'s, a command that the program does not know, at the address of `beta`, with no key; with no token, a read of a card that no one created, a read of a name that is no card, and a create with no key; a command that the program does not know, by the first token, with no key; a comment by it with no key and a body that is no JSON; a create and a comment by it, each with no key and a stated length past the limit, and no body; a comment by it with no key, whose query expects the revision 0, which is none, and a body that is no JSON; a comment by it, under a key, whose query expects the revision 0, which is none, and a body that is no JSON; a comment by it, under a key, of a body that is not a comment's arguments, to a card that no one created.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; then are sent: a comment, with no token, to a `{card}` that is no text of UTF-8, and one, with no token, to an `{org}` that is none; with no token, a read at the address of the organisation `beta`, which there is none of; by the first token, which is `local`'s, a command that the program does not know, at the address of `beta`, with no key; with no token, a read of a card that no one created, a read of a name that is no card, and a create with no key; a command that the program does not know, by the first token, with no key; a comment by it with no key and a body that is no JSON; a create and a comment by it, each with no key and a stated length past the limit, and no body; a comment by it with no key, whose query expects the revision 0, which is none, and a body that is no JSON; a comment by it, under a key, whose query expects the revision 0, which is none, and a body that is no JSON; a comment by it, under a key, of a body that is not a comment's arguments, to a card that no one created.
 ///
 /// Expected behavior:
 /// - each is refused by its first step: `bad_request`, twice, that no endpoint reads the path; `not_signed_in` at an organisation that is not the caller's, where no token says who the caller is; `no_organisation` before the command's name is read; `not_signed_in` for each of the three with no token at `local`, so that a caller with no token learns nothing of which cards exist; `bad_request` that the program knows no such command; `bad_key`, four times, before the query or any byte of the body is read; `bad_request` that the query expects no revision, before the body is read; `bad_request` that the body is not the comment's arguments.
@@ -186,8 +186,8 @@ pub(crate) fn two_steps(listen: SocketAddr, token: &str) -> [(u16, Value); 14] {
 async fn a_request_that_breaks_two_steps_is_refused_by_the_first() {
     let test = fresh().await;
     let policy = folder("endpoints order", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "order", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "order", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
     let answers = two_steps(listen, &token);
     drop(server);

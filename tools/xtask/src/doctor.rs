@@ -9,6 +9,7 @@ use std::process::Command;
 
 use crate::UNJUDGED;
 use crate::asked::Doctor;
+use crate::checks::tree;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::pins::{self, FILE, FOLDER, INSTALL, Tool};
 use crate::tool::at_once;
@@ -41,6 +42,7 @@ pub(crate) fn run(asked: Doctor, out: &mut impl Write, err: &mut impl Write) -> 
         .map(|tool| format!("{} {}", tool.name, tool.version));
     let held = held.collect::<Vec<_>>().join(", ");
     // An image is pulled by the run that starts its container, so it is named here and never looked for.
+    // The file was read for the tools just above, and what is wrong with it was said there.
     let images = pins::images(&root).unwrap_or_default();
     let images = images
         .iter()
@@ -68,7 +70,7 @@ pub(crate) fn lacking(root: &Path) -> Vec<Finding> {
         message: sentence(message),
         fix: sentence(fix),
     };
-    // A file that cannot be read is said by `doctor` itself.
+    // Where `tools.toml` cannot be read, `doctor` has said so before it asks this. `hook start`, which asks it too, says nothing of it, since `verify` and `doctor` say the fault.
     let tools = pins::tools(root).unwrap_or_default();
     let absent = tools.iter().filter_map(|tool| tool.absence(root));
     let mut found: Vec<Finding> = absent
@@ -120,20 +122,28 @@ fn hooked(root: &Path) -> Result<(), Failure> {
         );
     };
     let hooks = Path::new(&folder).join("hooks");
-    let own = hooks.join("pre-push.local").exists();
-    let listed = fs::read_dir(&hooks).into_iter().flatten().flatten();
-    // Git runs a hook that is a file, or a link to one, and can be run: no folder, no dangling link and no other file.
-    let runs = |file: &fs::DirEntry| {
-        let data = fs::metadata(file.path());
-        data.is_ok_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0)
+    let there = |at: &Path| tree::there(at, &at.display().to_string());
+    let unread = |error: io::Error| tool::unreadable(&hooks.display().to_string(), &error);
+    let gone = [io::ErrorKind::NotFound, io::ErrorKind::NotADirectory];
+    // A clone may have no such folder, or a file in its place, which holds no hook. One that cannot be read may hold a hook that git would no longer run.
+    let listed = match fs::read_dir(&hooks) {
+        Ok(listed) => listed.collect::<Result<Vec<_>, _>>().map_err(unread)?,
+        Err(error) if gone.contains(&error.kind()) => Vec::new(),
+        Err(error) => return Err(unread(error)),
     };
-    let mut others: Vec<String> = listed
-        .filter(runs)
-        .map(|file| file.file_name().to_string_lossy().into_owned())
-        .filter(|name| {
-            !name.ends_with(".sample") && name != "pre-push.local" && !(own && name == "pre-push")
-        })
-        .collect();
+    let own = there(&hooks.join("pre-push.local"))?.is_some();
+    let mut others = Vec::new();
+    for file in listed {
+        let name = file.file_name().to_string_lossy().into_owned();
+        // Git runs a hook that is a file, or a link to one, and can be run: no folder, no dangling link and no other file.
+        let runs = there(&file.path())?
+            .is_some_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0);
+        let stays =
+            name.ends_with(".sample") || name == "pre-push.local" || (own && name == "pre-push");
+        if runs && !stays {
+            others.push(name);
+        }
+    }
     others.sort();
     if !others.is_empty() {
         let what = format!(
@@ -161,7 +171,7 @@ fn hooked(root: &Path) -> Result<(), Failure> {
     }
 }
 
-/// Returns each worktree of the clone that has no `HOOK`.
+/// Returns each worktree of the clone that has no `HOOK`. One whose folder cannot be read is among them: git, which runs the hook from there, could not read it either.
 fn hookless(root: &Path) -> Vec<String> {
     let listed = git(root, &["worktree", "list", "--porcelain"]).unwrap_or_default();
     let trees = listed.split("\n\n").filter(|tree| {
@@ -200,9 +210,9 @@ const PACKAGES: &str = "install";
 
 /// Runs each member's check [`PACKAGES`], with the pinned tools first on `PATH`: so the store of packages holds what each lock names, and a check or a test that installs offline finds it there. Returns the first failure.
 ///
-/// Where no member owes that check, it runs nothing, and asks for no tool: a repository without members, or whose `members.toml` does not read, has no packages to put in place, and `verify` names what is wrong with the file.
+/// Where no member owes that check, it runs nothing, and asks for no tool: a repository without members, or whose `members.toml` cannot be read or is not of its form, has no packages to put in place, and `verify` names what is wrong with the file.
 fn packages(root: &Path) -> Result<(), Failure> {
-    let listed = members::chosen(root, None).unwrap_or_default();
+    let listed = members::all(root).unwrap_or_default();
     let installs: Vec<(String, &members::Check)> = listed
         .iter()
         .flat_map(|(member, listed)| {

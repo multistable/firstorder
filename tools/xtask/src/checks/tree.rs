@@ -70,3 +70,13 @@ pub(crate) fn there(at: &Path, path: &str) -> Result<Option<Metadata>, Failure> 
         Err(error) => Err(unreadable(path, &error)),
     }
 }
+
+/// Returns the text of the file `path`, from the root, or none where no file stands there, as [`there`] says it. One that stands there and cannot be read is a failure, and never an empty text.
+pub(crate) fn text(root: &Path, path: &str) -> Result<Option<String>, Failure> {
+    let at = root.join(path);
+    if !there(&at, path)?.is_some_and(|there| there.is_file()) {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(at).map_err(|error| unreadable(path, &error))?;
+    Ok(Some(text))
+}

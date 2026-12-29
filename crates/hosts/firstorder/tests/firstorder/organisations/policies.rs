@@ -15,25 +15,14 @@ use wire::access::GrantId;
 use wire::board::ActorId;
 use wire::policy::{self, default_policy};
 
-use super::{ACME, ORG_CREATE, acme, answered, empty, listed, log, migrate};
+use super::{ACME, ORG_CREATE, acme, answered, files, listed, log, migrate};
 use crate::policy::folder;
+use crate::serve::fresh;
 
 /// Returns the number and the files of the last policy that `board` keeps; none where it keeps none.
 async fn last(board: &PostgresStore) -> Option<(u32, BTreeMap<String, String>)> {
     let (_, kept) = board.policy(board.begin().await.unwrap()).await.unwrap();
     kept.map(|kept| (kept.number.get().get(), kept.files))
-}
-
-/// Returns the text of each file of the folder at `path`, under its name.
-fn files(path: &PathBuf) -> BTreeMap<String, String> {
-    fs::read_dir(path)
-        .unwrap()
-        .map(|entry| {
-            let entry = entry.unwrap();
-            let text = fs::read_to_string(entry.path()).unwrap();
-            (entry.file_name().into_string().unwrap(), text)
-        })
-        .collect()
 }
 
 /// Returns the making of `acme`, with the default policy alone.
@@ -61,7 +50,7 @@ fn making() -> Making {
 /// - the log holds two lines, each judged under the policy 1.
 #[tokio::test]
 async fn a_folders_policy_follows_the_default_as_the_second() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "folder", &[]);
     let policy = folder("org create folder", "OPS", "grace@example.com");
     let board = PostgresStore::new(bound(test.database().clone(), &acme()));
@@ -92,7 +81,7 @@ async fn a_folders_policy_follows_the_default_as_the_second() {
 /// - the log holds the two lines of the making alone.
 #[tokio::test]
 async fn a_folder_that_holds_the_default_policy_keeps_nothing_more() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "default", &[]);
     let policy = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("firstorder-default-policy");
     fs::create_dir_all(&policy).unwrap();
@@ -124,7 +113,7 @@ async fn a_folder_that_holds_the_default_policy_keeps_nothing_more() {
 /// - the policy kept is the number 1, the made-up one; the log is empty, and `org list` lists nothing.
 #[tokio::test]
 async fn a_policy_that_is_being_kept_first_refuses_the_making() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "policy first", &[]);
     let texts = files(&folder("kept first", "OPS", "grace@example.com"));
     let organisation = bound(test.database().clone(), &acme());
@@ -164,7 +153,7 @@ async fn a_policy_that_is_being_kept_first_refuses_the_making() {
 /// - `org list` lists `acme`, and its log holds its two lines.
 #[tokio::test]
 async fn a_policy_kept_while_an_organisation_is_made_follows_its_own() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "making first", &[]);
     let texts = files(&folder("kept second", "OPS", "grace@example.com"));
     let organisation = bound(test.database().clone(), &acme());

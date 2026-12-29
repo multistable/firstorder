@@ -1,6 +1,6 @@
 What the work is, and what people decided about it.
 
-The context `board`, in five crates, `firstorder-board-<folder>`, which the map lists. This hub speaks for each. Its two ports are its store's, which the map earns: [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): `Store`, of one organisation, with its inbox, `Inbox`, on the same units, which [meets reason 3 too](../../../docs/decisions/2026-12-23-postgres-is-the-one-store-on-every-machine.md), and `Cell`, its cell's side, bound to no organisation, each of whose two calls is a unit of its own. Its words and laws are its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
+The context `board`, in five crates, `firstorder-board-<folder>`, which the map lists. This hub speaks for each. Its three ports are its store's, which the map earns: [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md): `Store`, of one organisation, which [meets reason 3 too](../../../docs/decisions/2026-12-23-postgres-is-the-one-store-on-every-machine.md), `Cell`, its cell's side, bound to no organisation, each of whose two calls is a unit of its own, and `Inbox`, its organisation's inbox, which writes in the store's own units. Its words and laws are its page's: [`docs/spec/board.md`](../../../docs/spec/board.md).
 
 ## Rules
 

@@ -27,11 +27,11 @@ cargo xtask map [--format text|json|github]
     prints each crate and each import of the workspace that `crates/map.toml` refuses
     exit 0: none; 1: at least one; 2: cargo, the map or a folder below `crates/` cannot be read
 cargo xtask shape [--format text|json|github]
-    prints each folder that holds too many files of code, and each crate that does not take the workspace's lints
+    prints each folder that holds too many files of code, each crate that does not take the workspace's lints, and each example that must not compile with no twin beside it that does
     exit 0: none; 1: at least one; 2: cargo, git or a file that it judges cannot be read
 cargo xtask tests [--format text|json|github]
     prints each test that the change since `origin/main` removes or loosens, unless a commit of it says why
-    exit 0: none; 1: at least one; 2: git cannot say the change
+    exit 0: none; 1: at least one; 2: git cannot say the change, or a file that holds tests, or a planted fault, cannot be read
 cargo xtask schemas [--format text|json|github]
     prints each way in which a schema of `contracts/` no longer says what it did at `origin/main`
     exit 0: none; 1: at least one; 2: git cannot say the change, or a contract cannot be read
@@ -45,7 +45,7 @@ cargo xtask charts lint|values|rendered|manifests [--format text|json|github]
 cargo xtask charts rendered --write
     holds each chart of `charts/` with no cluster: `lint` to `helm lint`; `values` to its schema of values, which closes every object, and to the values under `ci/refused/` that it must refuse; `rendered` to the rendered copy under `ci/rendered/` of what it renders with each file of its values, and each network policy of it to the workload whose pods it selects, or to the namespace that the chart makes for pods of another's making, every one of which it selects; and `manifests` each manifest of those rendered copies to the strict schema of its kind, kept under `tools/xtask/kubernetes/` for each version of Kubernetes
     --write    writes each rendered copy as the chart renders it now, and says which it wrote
-    exit 0: none, or written; 1: at least one; 2: helm or kubeconform failed, a chart does not render, or a folder of `charts/` cannot be read
+    exit 0: none, or written; 1: at least one, and in `rendered` what helm cannot read is one, in helm's words; 2: helm or kubeconform failed, a chart does not render with `--write`, or what the tool reads itself cannot be read: a folder of `charts/`, a schema of values, a file of refused values or a rendered copy
 cargo xtask modules layout|rules|lint|validate|test [--format text|json|github]
     holds each module of `terraform/` with no cloud and no registry: `layout` to `terraform fmt`; `rules` to the rules of ours that read a module; `lint` to tflint, with `tools/xtask/tflint.hcl`; `validate` to `terraform validate`; and `test` to its own tests, which plan
     exit 0: none; 1: at least one; 2: Terraform or tflint failed, or a file of `terraform/` cannot be read
@@ -90,7 +90,7 @@ cargo xtask hook start|shell|edit|stop
     exit 0: what is printed carries the answer
 cargo xtask explain [<rule>]
     prints what a rule holds, why, and what to do, for a rule as a finding names it; with no rule, lists those of `tools/xtask/rules.toml`
-    exit 0: it is printed; 2: nothing names the rule";
+    exit 0: it is printed; 2: nothing names the rule, or the design system's index or a leaf of it cannot be read";
 
 /// What the words ask for.
 pub(crate) enum Asked {

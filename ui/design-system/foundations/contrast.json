@@ -98,14 +98,6 @@
     },
     {
       "text": "ink",
-      "beside": "group-head-fill"
-    },
-    {
-      "text": "ink-muted",
-      "beside": "group-head-fill"
-    },
-    {
-      "text": "ink",
       "beside": "range-band"
     },
     {
@@ -249,12 +241,6 @@
       "draws": "the line from an engineer to their agent"
     },
     {
-      "mark": "group-head-edge",
-      "beside": "group-head-fill",
-      "need": 3,
-      "draws": "a group's head's edge"
-    },
-    {
       "mark": "range-edge",
       "beside": "surface",
       "need": 3,
@@ -330,7 +316,7 @@
       "mark": "signal",
       "beside": "tile-fill",
       "need": 0,
-      "draws": "an amber fill on a tile, or an item's amber bar: its dark edge carries it (DS-COLOUR-005)"
+      "draws": "an amber fill on a tile: its dark edge carries it (DS-COLOUR-005)"
     },
     {
       "mark": "link-line",

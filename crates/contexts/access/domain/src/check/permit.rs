@@ -22,19 +22,22 @@ pub enum Allowed {
 
 /// What the check hands a command where its caller may act: who, which permission, on what, and what allowed it.
 ///
-/// Only the check makes one: no code outside it can build a permit, so no command that takes one runs unchecked.
+/// Only the check makes one: no code outside it can build a permit, so no command that takes one runs unchecked. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
+///
+/// ```
+/// use firstorder_access_domain::check::Permit;
+///
+/// fn given(one: Permit) -> Permit {
+///     one
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
-/// use firstorder_access_domain::check::{Allowed, Permit, Resource, Target};
-/// use wire::access::Permission;
+/// use firstorder_access_domain::check::Permit;
 ///
-/// let forged = Permit {
-///     actor: "6f9619ff-8b86-4011-b42d-00c04fc964ff".parse().unwrap(),
-///     cited: None,
-///     permission: Permission::CardAccept,
-///     resource: Resource { organisation: "acme".parse().unwrap(), target: Target::Organisation },
-///     allowed: Allowed::Kind,
-/// };
+/// fn given(one: Permit) -> Permit {
+///     Permit { ..one }
+/// }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Permit {

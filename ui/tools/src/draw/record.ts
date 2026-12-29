@@ -114,20 +114,16 @@ export const RECORD: readonly Closed[] = [
   },
 ];
 
-/** Returns how many of Orchard's pieces are done and how many were dropped, over its plans and outside them, for the one quiet line that opens its board. */
-export function closedCounts(): { readonly done: number; readonly dropped: number } {
-  const plans = Object.values(PLANS);
-  return {
-    done: plans.reduce((sum, { done }) => sum + done, 0),
-    dropped: plans.reduce((sum, { dropped }) => sum + dropped, 0),
-  };
+/** Returns how many of Orchard's pieces are done, over its plans and outside them. */
+export function doneCount(): number {
+  return Object.values(PLANS).reduce((sum, { done }) => sum + done, 0);
 }
 
 /**
- * Returns how many lines the record of what closed holds, of a plan or of the whole project: a line
- * for each piece done or dropped, and two for each landing reverted, the landing's and the revert's.
+ * Returns how many lines the record of what closed holds of a plan: a line for each piece done or
+ * dropped, and two for each landing reverted, the landing's and the revert's.
  */
-export function recordLength(plan?: PlanKey): number {
-  const plans = plan === undefined ? Object.values(PLANS) : [PLANS[plan]];
-  return plans.reduce((sum, { done, dropped, reverted }) => sum + done + dropped + 2 * reverted, 0);
+export function recordLength(plan: PlanKey): number {
+  const { done, dropped, reverted } = PLANS[plan];
+  return done + dropped + 2 * reverted;
 }

@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`.
+
+mod standing;
+
+use std::net::SocketAddr;
+
+use flow_application::Failure;
+use serde_json::{Value, json};
+use wire::Sample as _;
+use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
+
+use crate::asking::{WAIT, address, post, sent};
+use standing::{Does, WORDS, stood};
+
+/// The most bytes of a body that an endpoint reads.
+const LIMIT: usize = 262_144;
+
+/// Returns each of the four calls by its name, with a body that it takes.
+fn calls() -> [(&'static str, Value); 4] {
+    [
+        ("register", json!(RegisterCall::samples()[0])),
+        ("claim", json!(ClaimCall::samples()[0])),
+        ("return", json!(ReturnCall::samples()[0])),
+        ("retire", json!(RetireCall::samples()[0])),
+    ]
+}
+
+/// Makes the call `name` of `local`'s pool `main` at `listen`, with `body`, and returns the status and the JSON that it answers.
+fn main_pool(listen: SocketAddr, name: &str, body: &str) -> (u16, Value) {
+    post(listen, &address("local", "main", name), body)
+}
+
+/// Returns the status of a refusal, its code, and whether the call may be made again, of `answered`.
+fn refusal((status, answer): &(u16, Value)) -> (u16, Value, Value) {
+    let error = &answer["error"];
+    (*status, error["code"].clone(), error["retryable"].clone())
+}
+
+/// Each endpoint hands its call on whole, for the organisation and the pool that its address names, and answers what the call is answered, in the envelope that every command answers.
+///
+/// Scenario: each of the four calls is made of `local`'s pool `main`, over a stand-in that answers each.
+///
+/// Expected behavior:
+/// - each is 200, with the call's name and its answer as the result: that it was taken, the attempts to remove, or to retire;
+/// - the stand-in was asked each once, with the body as it was sent.
+#[tokio::test]
+async fn each_call_is_handed_on_whole_and_answered_in_the_envelope() {
+    let (answers, asked) = stood(Does::Answers, |listen, said| {
+        let answers = calls().map(|(name, body)| main_pool(listen, name, &body.to_string()));
+        (answers, said.try_iter().collect::<Vec<_>>())
+    })
+    .await;
+
+    let named = &calls()[1].1["attempts"];
+    let results = [
+        ("register", json!({})),
+        (
+            "claim",
+            json!({ "claims": [], "stopped": named, "lapsed": [] }),
+        ),
+        ("return", json!({ "retire": true })),
+        ("retire", json!({})),
+    ];
+    let expected = results.map(|(name, result)| {
+        let answer = json!({ "ok": true, "command": name, "result": result, "next_actions": [] });
+        (200, answer)
+    });
+    assert_eq!(answers, expected);
+    let handed = calls().map(|(name, body)| json!(["local", "main", name, body]));
+    assert_eq!(asked, handed);
+}
+
+/// An address that names no pool that its organisation has is refused in the same words, whether another organisation has a pool of that id, none has, or a part of the address is no id, so that no answer says which.
+///
+/// Scenario: each of the four calls is made of the pool `main` of `beta`, which `local` has and `beta` has not; of a pool `other`, which none has; and at addresses whose organisation or whose pool is no id: a space, a NUL character, and a byte that is no text.
+///
+/// Expected behavior:
+/// - each is 404 `no_pool`, with one sentence and one fix;
+/// - the calls of the first two addresses alone are handed on.
+#[tokio::test]
+async fn a_pool_that_the_organisation_has_not_is_refused_in_the_same_words() {
+    let addresses = [
+        ("beta", "main"),
+        ("local", "other"),
+        ("local", "%20"),
+        ("local", "%00"),
+        ("local", "%FF"),
+        ("%20", "main"),
+        ("%FF", "main"),
+    ];
+    let (answers, asked) = stood(Does::Answers, move |listen, said| {
+        let answers = calls().map(|(name, body)| {
+            addresses.map(|(org, pool)| post(listen, &address(org, pool, name), &body.to_string()))
+        });
+        (answers, said.try_iter().count())
+    })
+    .await;
+
+    let expected = calls().map(|(name, _)| {
+        let answer = json!({
+            "ok": false,
+            "command": name,
+            "error": {
+                "code": "no_pool",
+                "class": "not_found",
+                "message": "The address names no pool that its organisation has.",
+                "retryable": false,
+            },
+            "fix": "Call with the id of a pool that the organisation has.",
+            "next_actions": [],
+        });
+        [(); 7].map(|()| (404, answer.clone()))
+    });
+    assert_eq!(answers, expected);
+    assert_eq!(asked, 8);
+}
+
+/// A body that holds a NUL character in any text is refused with a code of its own before the call is handed on, since the store would refuse the text as its own failure.
+///
+/// Scenario: each of the four calls is made with a NUL character in its runner's id; in a text of a list, in a field that the call does not know; and in the name of such a field.
+///
+/// Expected behavior:
+/// - each is 422 `holds_nul`, which is not to be made again as it is;
+/// - none is handed on.
+#[tokio::test]
+async fn a_body_that_holds_a_nul_is_refused_before_the_call_is_handed_on() {
+    let spoilt = [
+        ("runner", json!("runner\0one")),
+        ("newer", json!([{ "deep": ["a\0b"] }])),
+        ("ne\0wer", json!(1)),
+    ];
+    let (answers, asked) = stood(Does::Answers, move |listen, said| {
+        let answers = calls().map(|(name, body)| {
+            spoilt.clone().map(|(field, value)| {
+                let mut body = body.clone();
+                body[field] = value;
+                refusal(&main_pool(listen, name, &body.to_string()))
+            })
+        });
+        (answers, said.try_iter().count())
+    })
+    .await;
+
+    let refused = || (422, json!("holds_nul"), json!(false));
+    assert_eq!(answers, [(); 4].map(|()| [(); 3].map(|()| refused())));
+    assert_eq!(asked, 0);
+}
+
+/// A body that is not the call's is refused before the call is handed on: one that is no JSON, one that lacks what the call takes, and one past the most that an endpoint reads.
+///
+/// Scenario: each of the four calls is made with the words `no JSON`; with an empty object; with a body that it takes and spaces after it up to the limit; and with one space more.
+///
+/// Expected behavior:
+/// - the third alone is answered and handed on;
+/// - each other is 422 `bad_request`, which is not to be made again as it is.
+#[tokio::test]
+async fn a_body_that_is_not_the_calls_is_refused_before_the_call_is_handed_on() {
+    let (answers, asked) = stood(Does::Answers, |listen, said| {
+        let answers = calls().map(|(name, body)| {
+            let body = body.to_string();
+            let filled = body.clone() + &" ".repeat(LIMIT - body.len());
+            [
+                "no JSON".to_owned(),
+                "{}".to_owned(),
+                filled.clone(),
+                filled + " ",
+            ]
+            .map(|body| refusal(&main_pool(listen, name, &body)))
+        });
+        (answers, said.try_iter().count())
+    })
+    .await;
+
+    let refused = || (422, json!("bad_request"), json!(false));
+    let taken = (200, Value::Null, Value::Null);
+    let each = [refused(), refused(), taken, refused()];
+    assert_eq!(answers, [(); 4].map(|()| each.clone()));
+    assert_eq!(asked, 4);
+}
+
+/// A call that fails is answered so that its runner (of a pool) makes it again where the failure may pass, and as the program's own failure otherwise, which says its code and nothing more.
+///
+/// Scenario: each of the four calls is made over a stand-in whose store is busy; then over one that could draw no attempt token.
+///
+/// Expected behavior:
+/// - over the first, each is 503 `busy`, which may be made again;
+/// - over the second, each is 500 `bug`, which may not, and whose sentence says `no_token`.
+#[tokio::test]
+async fn a_busy_store_is_answered_so_that_the_call_is_made_again() {
+    let mut answers = Vec::new();
+    for failure in [Failure::HeadBusy, Failure::NoToken] {
+        let answered = stood(Does::Fails(failure), |listen, _| {
+            calls().map(|(name, body)| main_pool(listen, name, &body.to_string()))
+        });
+        answers.push(answered.await);
+    }
+
+    let expected = [("busy", 503, true), ("bug", 500, false)]
+        .map(|(code, status, again)| [(); 4].map(|()| (status, json!(code), json!(again))));
+    for (answers, expected) in answers.iter().zip(expected) {
+        assert_eq!(answers.each_ref().map(refusal), expected);
+    }
+    for (_, answer) in &answers[1] {
+        assert_eq!(
+            answer["error"]["message"],
+            "The call was not answered: it failed as `no_token`."
+        );
+    }
+}
+
+/// A call whose work panics is answered as the program's own failure, and nothing of the panic's words, which may hold a value from outside, reaches its caller.
+///
+/// Scenario: each of the four calls is made over a stand-in that panics with marked words.
+///
+/// Expected behavior:
+/// - each is 500 `bug`, whose sentence says that the call's work panicked, and the marked words are nowhere in it.
+#[tokio::test]
+async fn a_call_whose_work_panics_is_answered_a_bug_with_none_of_its_words() {
+    let answers = stood(Does::Panics, |listen, _| {
+        calls().map(|(name, body)| main_pool(listen, name, &body.to_string()))
+    })
+    .await;
+
+    for answer in answers {
+        assert_eq!(refusal(&answer), (500, json!("bug"), json!(false)));
+        let message = &answer.1["error"]["message"];
+        assert_eq!(message, "The call's work did not end: it panicked.");
+        assert!(!answer.1.to_string().contains(WORDS), "{}", answer.1);
+    }
+}
+
+/// A call ends with its caller: a `claim` that waits is given up once its runner (of a pool) is gone, since the attempts that it named may be its pool's no longer.
+///
+/// Scenario: a `claim` is made over a stand-in that never ends it, and its connection is closed once the stand-in was asked.
+///
+/// Expected behavior:
+/// - the stand-in's work on the call is given up.
+#[tokio::test]
+async fn a_claim_that_waits_is_given_up_once_its_caller_is_gone() {
+    let after = stood(Does::Waits, |listen, said| {
+        let (name, body) = &calls()[1];
+        let waiting = sent(listen, &address("local", "main", name), &body.to_string());
+        said.recv_timeout(WAIT).unwrap();
+        drop(waiting);
+        said.recv_timeout(WAIT)
+    })
+    .await;
+
+    assert_eq!(after, Ok(json!("given up")));
+}

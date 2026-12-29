@@ -36,28 +36,11 @@ DS-SHAPE-001 takes each space from the 8 px unit, in steps of 4 to 64 px, and ea
 ## The additions' departures
 
 - `.k-meter--person .k-meter-value`: an amber fill edged in 1 px (`line-hair`), where DS-COLOUR-005 asks 2 px. The mark is 4 px wide, and two edges of 2 px would leave no amber between them.
-- `.k-item--leads`: its left edge is `item-person-edge`, near black in both themes, where DS-SHAPE-001 says amber. The part is set aside for the first release, and no board draws it.
 - `[data-size='phone'] .k-row`: 6 px of padding above and below (`calc(var(--space-4) * 1.5)`), where DS-SHAPE-001 asks a step of 4, 8, 12 or more. A phone's row is 64 px high, and 8 px above and below would take a row of two lines past it. The 6 px is what a row that grew by a line keeps above its first line and below its last.
-- `.k-tile-live-part`: two lines of state, the wait with its amber diamond, then the turn's lamp and its live line, where DS-AGENT-001 asks one line of state, and DS-STATE-003 the diamond "and not the lamp", then the agent's note. No board draws it.
-- `.k-row-second > [data-cut]`: a phone row's state cut at one line, where DS-LIST-002 asks that it wrap and is "never cut". The sheet's comments say both, and no board draws the cut.
 - `.k-two`: the edge that its two sides share is lost from a side's focus ring, where DS-KEYS-001 asks a ring 3 px wide, for 3 : 1 against every surface that it meets. With the keyboard on the side that is not pressed, that edge of the ring lies on the pressed side's fill, and `ring` and `tab-on-fill` are one ink in each theme, 1 : 1. With the keyboard on the first side, the second is painted over it. No board draws the control in focus.
 - `[data-facts]`: a box that clips 4 px outside its start edge (`space-4`), to hide the separator that would open a line, where the focus ring reaches 5 px out. The first link of a line shows 2 px of its ring there, where DS-KEYS-001 asks 3. No board draws one in focus.
 - `.k-link` round a mark alone, as the chevron that folds an agent's steps: at a desk it is as large as its mark, 12 by 12 px (`mark-small`), where DS-SHAPE-003 asks 24 by 24 px of every control but a link in words. Boards 12a and 12b draw it.
-- `.k-comment--summary`: a fill of `surface`, an edge of 2 px (`line-regular`) and padding, where DS-COMMENT-002 asks that a planner's summary stand "on no panel". No board draws it.
-- `.k-preview-list` and `.k-preview-working`: in an act's preview, a list of what it would close, and a piece of that list whose turn runs, where DS-KIT-006, by its letter, asks one sentence, a box for a reason where one is taken, the act and Cancel. No board draws either.
-
-Board 19 sets the parts below aside for the first release, as it does `.k-item--leads`. Their classes stay in the sheet, each in a form that its design rule leaves out, and no board draws one but `.k-force`.
-
-- `.k-lanes`, `.k-lane` and the parts named after them: a lane for each plan, and an empty column as a strip, 80 px wide at the least (`strip-width`), where DS-LIST-001 says "The board has no lanes" and asks that no column be narrower than a tile's least width.
-- `.k-pager`: a phone's one column between two arrows, where DS-LIST-001 asks one line of four presses above it.
-- `.k-board-closed`: a quiet line that counts the done and the dropped, where DS-LIST-001 asks one quiet link that counts what landed.
-- `.k-group-head` and `.k-group-row`: a group's head that stays in view (`position: sticky`) and holds a fold, and a sub-group's head (`.k-group-head--sub`), where DS-LIST-002 says that a head "neither folds nor stays in view" and that a table has no sub-group.
-- `.k-force`: a banner on a dark fill (`banner-fill`), where DS-ATTN-002 asks a quiet line under the bar. Boards 11 and 16 draw it.
-- `.k-event-foot` and `.k-event-sep`: a foot under a step opened in place, where DS-TRACE-001 asks that detail open "with no foot".
-- `.k-boundary`: a line across the trace, 1 px at a turn and 2 px at a session (`.k-boundary--session`), where DS-TRACE-002 asks "no line where a turn or a session begins or ends".
-- `.k-checklist`: a box edged in 2 px (`line-regular`) that stays in view (`position: sticky`), where DS-TRACE-005 asks that the checklist stand folded under the piece's head.
-- `.k-outcomes-head`: a caption over the list of what closed, where DS-TRACK-005 says that the list has none.
-- `.k-outcome-taught`: a second line under a close, what the piece taught, where DS-TRACK-005, by its letter, asks that a piece's close be one line.
+- `.k-force`: a banner on a dark fill (`banner-fill`), where DS-ATTN-002 asks a quiet line under the bar. The part is set aside for the first release, and boards 11 and 16 draw it.
 
 ## Board 16's earlier forms
 

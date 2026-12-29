@@ -81,7 +81,7 @@ impl From<ArrivalNumber> for i64 {
     }
 }
 
-/// What an arrival tells, from a set that may grow: a reader keeps a kind that a newer program wrote as [`Open::Unknown`].
+/// What an arrival tells, from a set that may grow: a reader keeps a kind that a newer program wrote as [`Open::Unknown`]. Its words are flow's, in the sense of flow's page, `docs/spec/flow.md`: a pool, its claim of an attempt, an attempt that is gone, and a return.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ArrivalKind {
     /// A pool claimed an attempt.

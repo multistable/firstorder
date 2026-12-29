@@ -106,10 +106,6 @@
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --lane-edge: var(--rule);
-  --group-head-fill: var(--surface);
-  --group-head-edge: var(--frame);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -186,10 +182,6 @@
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --lane-edge: var(--rule);
-  --group-head-fill: var(--surface);
-  --group-head-edge: var(--frame);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -242,7 +234,6 @@
   --avatar: 20px;
   --tile-width: 272px;
   --column-width: 288px;
-  --strip-width: 80px;
   --meter: 120px;
   --chart: 96px;
   --field-text: 14px;

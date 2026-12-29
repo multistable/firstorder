@@ -17,7 +17,13 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 ///
 /// What a caller writes, it writes in a unit of the board's store of the same organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
-/// The lease is no organisation's, so no call here claims it, renews it or gives it back: the cell's side does, [`Cell`](crate::Cell), in a unit of its own.
+/// The lease is no organisation's, so no call here claims it, renews it or gives it back: the cell's side does, [`Cell`](crate::Cell), in a unit of its own. Of these two, the first compiles, since a store has the call `place`, and the second, which claims the lease, is refused:
+///
+/// ```
+/// async fn placed<S: firstorder_flow_ports::Store>(store: &S, unit: S::Unit) {
+///     let _ = store.place(unit).await;
+/// }
+/// ```
 ///
 /// ```compile_fail,E0599
 /// async fn claimed<S: firstorder_flow_ports::Store>(store: &S, unit: S::Unit) {

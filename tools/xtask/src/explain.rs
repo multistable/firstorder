@@ -7,11 +7,13 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::UNJUDGED;
+use crate::checks::tree;
 use crate::finding::{Failure, Finding, Form, sentence};
 use crate::members;
 use crate::registry::design::{self, INDEX};
 use crate::registry::judged::{self, Scope};
 use crate::registry::{self, Entry};
+use crate::tool::malformed;
 
 /// Each tool's prefix of a rule's name in a finding, and where the tool explains `{rule}`. The first that fits counts. The last two are the names of a fault that the tool gives none.
 const TOOLS: [(&str, &str); 22] = [
@@ -114,21 +116,21 @@ pub(crate) fn run(
     let rules = match registry::rules() {
         Ok(rules) => rules,
         Err(error) => {
-            let why = format!("`tools/xtask/rules.toml` is not of its form: {error}");
-            let failure = Failure::new("xtask", &why, "correct the file");
+            let failure = malformed(registry::FILE, &error, "correct the file");
             return writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED);
         }
     };
-    let designs: Designs =
-        members::root().and_then(|root| design::rules(&root).map(|rules| (rules, root)));
     let Some(asked) = asked else {
         for (id, entry) in &rules {
             writeln!(out, "cargo xtask explain {id}  # {}", entry.rule)?;
         }
-        return listed(&designs, out, err);
+        return listed(out, err);
     };
     if design::is_id(asked) {
-        return designed(asked, &designs, out, err);
+        return match designed(asked) {
+            Ok(said) => writeln!(out, "{}", said.print(Form::Text)?).map(|()| 0),
+            Err(failure) => writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED),
+        };
     }
     let named = |(id, entry): &&(String, Entry)| id == asked || entry.shows(asked);
     let own = rules.iter().find(named);
@@ -189,8 +191,20 @@ fn said(id: &str, entry: &Entry) -> Finding {
 /// The design rules that the index lists, with the root that it was read from, or why there are none.
 type Designs = Result<(Vec<design::Rule>, PathBuf), String>;
 
-/// Lists the design rules after ours, each as the command that explains it, or says on `err` why there are none to list. Returns the exit, 0.
-fn listed(designs: &Designs, out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
+/// Returns the design rules of the checkout, or the failure of an index that cannot be read.
+fn designs() -> Result<Designs, Failure> {
+    match members::root() {
+        Ok(root) => Ok(design::rules(&root)?.map(|rules| (rules, root))),
+        Err(why) => Ok(Err(why)),
+    }
+}
+
+/// Lists the design rules after ours, each as the command that explains it, or says on `err` why there are none to list. Returns the exit: 0, or 2 where their index cannot be read.
+fn listed(out: &mut impl Write, err: &mut impl Write) -> io::Result<u8> {
+    let designs = match designs() {
+        Ok(designs) => designs,
+        Err(failure) => return writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED),
+    };
     match designs {
         Ok((rules, _)) => {
             for rule in rules {
@@ -207,32 +221,22 @@ fn listed(designs: &Designs, out: &mut impl Write, err: &mut impl Write) -> io::
     Ok(0)
 }
 
-/// Prints the design rule `asked` from the index. Returns the exit: 0, or 2 where the checkout holds no index, or the index no such rule.
-fn designed(
-    asked: &str,
-    designs: &Designs,
-    out: &mut impl Write,
-    err: &mut impl Write,
-) -> io::Result<u8> {
-    let failure = match designs {
-        Ok((rules, root)) => match rules.iter().find(|rule| rule.id == asked) {
-            Some(rule) => {
-                return writeln!(out, "{}", design_said(root, rule).print(Form::Text)?).map(|()| 0);
-            }
-            None => Failure::new(
-                "xtask",
-                &format!("`{INDEX}` lists no design rule `{asked}`"),
-                "give a design rule by the id that its leaf gives it, or run `cargo xtask explain`, which lists them",
-            ),
-        },
-        Err(why) => Failure::new("xtask", why, design::FIX),
+/// Returns the design rule `asked` from the index as a finding of it, or the failure of a checkout that holds no index, of an index that lists no such rule, or of a file of the two that cannot be read.
+fn designed(asked: &str) -> Result<Finding, Failure> {
+    let (rules, root) = designs()?.map_err(|why| Failure::new("xtask", &why, design::FIX))?;
+    let Some(rule) = rules.iter().find(|rule| rule.id == asked) else {
+        return Err(Failure::new(
+            "xtask",
+            &format!("`{INDEX}` lists no design rule `{asked}`"),
+            "give a design rule by the id that its leaf gives it, or run `cargo xtask explain`, which lists them",
+        ));
     };
-    writeln!(err, "{}", failure.print(Form::Text)).map(|()| UNJUDGED)
+    design_said(&root, rule)
 }
 
-/// Returns a design rule as a finding of it, at the line of its heading in its leaf: what holds, and what holds it, which may be a reader alone.
-fn design_said(root: &Path, rule: &design::Rule) -> Finding {
-    let leaf = std::fs::read_to_string(root.join(&rule.leaf)).unwrap_or_default();
+/// Returns a design rule as a finding of it, at the line of its heading in its leaf: what holds, and what holds it, which may be a reader alone. A leaf that is not there has no line, so the rule is said at the first.
+fn design_said(root: &Path, rule: &design::Rule) -> Result<Finding, Failure> {
+    let leaf = tree::text(root, &rule.leaf)?.unwrap_or_default();
     // The rule's own heading, `### <id>` outside a fence of code, as the generator reads a leaf; the first line that names it only where no heading does, since another rule's heading, a paragraph or a fence may cite it above.
     let heading = |line: &str| {
         let after = line
@@ -247,7 +251,7 @@ fn design_said(root: &Path, rule: &design::Rule) -> Finding {
         .position(|(line, &fenced)| !fenced && heading(line));
     let line = own.or_else(|| leaf.lines().position(|line| line.contains(&rule.id)));
     let what = rule.what.trim_end_matches('.');
-    Finding {
+    Ok(Finding {
         path: rule.leaf.clone(),
         line: line.map_or(1, |above| u32::try_from(above + 1).unwrap_or(u32::MAX)),
         rule: rule.id.clone(),
@@ -255,7 +259,7 @@ fn design_said(root: &Path, rule: &design::Rule) -> Finding {
         fix: sentence(
             "do as its leaf says, which says why; a design rule is changed in its leaf, and `pnpm --dir ui run gen` writes the index from it",
         ),
-    }
+    })
 }
 
 /// Returns, for each line of a leaf, whether it stands in a fence of code, its opening and closing lines with it, as the design system's generator reads one: a fence opens at up to three spaces and three backticks or tildes or more, closes at a line of its own character alone at least as long, and one that never closes runs to the end.
