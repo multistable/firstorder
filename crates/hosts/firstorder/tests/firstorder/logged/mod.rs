@@ -22,12 +22,13 @@ mod shared;
 
 pub(crate) use shared::{engine, logged, ours};
 
-/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, of the portion of one in the organisation `local`, or of a lease that it could not give back: the board's store's, or the flow's.
+/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, of the portion of one in the organisation `local`, of the taking of what arrived there, or of a lease that it could not give back: the board's store's, or the flow's.
 pub(crate) fn lost(line: &str) -> bool {
     let line = logged(line);
     ["board_lost", "flow_lost"].iter().any(|code| {
         line == engine("engine.beat", None, None, code)
             || line == engine("engine.portion", Some(LOCAL), None, code)
+            || line == engine("engine.take", Some(LOCAL), None, code)
             || line == engine("engine.give_back", None, None, code)
     })
 }
@@ -87,7 +88,7 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
 
 /// At a bare level, the program writes no log line of a dependency, so nothing that its database's address gave the database's driver reaches standard error.
 ///
-/// Scenario: `doctor --replay` is run on the address of a socket's folder that does not exist, which gives the driver a parameter that it does not know, once with `FIRSTORDER_LOG` at `warn` and once at `trace`.
+/// Scenario: `dev replay` is run on the address of a socket's folder that does not exist, which gives the driver a parameter that it does not know, once with `FIRSTORDER_LOG` at `warn` and once at `trace`.
 ///
 /// Expected behavior:
 /// - each is refused `away`, its one line of standard output;
@@ -95,7 +96,7 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
 #[test]
 fn a_bare_level_writes_nothing_that_a_dependency_was_given() {
     let run = |level: &str| {
-        let mut command = program(&["doctor", "--replay"]);
+        let mut command = program(&["dev", "replay"]);
         command.env(
             cli::DATABASE_VARIABLE,
             "postgres:///replayed?host=/firstorder-no-such-folder&colour=unasked",
