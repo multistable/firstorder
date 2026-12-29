@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // The colours that the app writes raw, where it is to read a design token: in its stylesheets, and
-// in the `style` of what a page draws. A raw colour may equal its token's in light, so neither the
-// picture nor the computed colours tell it.
+// in what a page writes for itself: a `style`, a `<style>`, an attribute of SVG. A raw colour may
+// equal its token's in light, so neither the picture nor the computed colours tell it, and in dark no
+// board says what a colour is to be.
 import { readdirSync, readFileSync } from "node:fs";
 
 import { parse } from "postcss";
 
 import { colours, valuesOf } from "../values.ts";
 import type { Found } from "./compare.ts";
+import type { Written } from "./look.ts";
 
 /** The app's own code. */
 const APP = "ui/app/src/";
@@ -26,12 +28,12 @@ export function rawColours(
   return found;
 }
 
-/** Returns a finding for each colour that a page writes raw in a `style`. */
-export function rawStyles(styles: readonly string[]): Found[] {
-  return styles.flatMap((style) =>
-    rawColours(style).map(({ property, colour }) => ({
+/** Returns a finding for each colour that a page writes raw for itself. */
+export function rawStyles(styles: readonly Written[]): Found[] {
+  return styles.flatMap(({ where, css }) =>
+    rawColours(css).map(({ property, colour }) => ({
       title: "screen-raw" as const,
-      says: `\`${property}\` is written raw in a \`style\`, ${colour}`,
+      says: `\`${property}\` is written raw in ${where}, ${colour}`,
     })),
   );
 }

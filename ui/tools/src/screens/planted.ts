@@ -14,6 +14,8 @@ export const PLANTED_BOARD = "piece-26-brief-1440-light.dc.html";
 export interface Plant {
   readonly fault: string;
   readonly plant: () => void;
+  /** The theme that it is planted in, light where none is given. */
+  readonly theme?: "dark";
   readonly title: Title;
   readonly names: string;
 }
@@ -146,6 +148,17 @@ export const PLANTS: readonly Plant[] = [
     },
     title: "screen-raw",
     names: "`color` is written raw",
+  },
+  {
+    fault: "a colour that a page writes in a `<style>` of its own, in dark",
+    plant: () => {
+      const style = document.createElement("style");
+      style.textContent = "button.k-button--person { background: rgb(255 154 1); }";
+      document.querySelector(".k-board")?.append(style);
+    },
+    theme: "dark",
+    title: "screen-raw",
+    names: "`background` is written raw in a `<style>`",
   },
   {
     fault: "a departure that the list does not name",

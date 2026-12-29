@@ -8,7 +8,7 @@ The web pages that the program serves: the app.
 - **A board that cannot be built as it is drawn goes back to the maintainer with both pictures,** and neither the board nor the page is bent to pass. Held by review.
 - **A page's markup departs from its board's only as the list in [`departures.ts`](../tools/src/screens/departures.ts) says,** each departure with the rule that asks for it, and shown to the maintainer before it is added. Held by the same command, which refuses any other.
 - **A page is built in its own folder, and writes in no other page's:** its `page.ts` says how it is drawn, and its `states.tsx` in which states it is held to a board. The table names every page already, so that building one leaves the table as it is. Held by review.
-- **A colour is read from a design token, never written raw,** in a stylesheet or in a `style`, so that dark follows by itself. Held by the same command.
+- **A colour is read from a design token, never written raw,** in a stylesheet, a `style`, a `<style>` or an attribute, so that dark follows by itself. Held by the same command.
 - **The app imports another package by its name, never by a path that leaves `ui/app/`.** It has no `rootDir`, since the kit and the TypeScript client publish their sources, which `rootDir` would refuse. Held by oxlint's `no-restricted-imports`, shown by the planted faults of `tools/xtask/planted/ui/app/`.
 - **A state's invented data is never served:** `index.html` starts the pages, `states.html` the states, and only the first is built into the bundle. Held by review.
 

@@ -69,15 +69,18 @@ async function proved(browser: Browser, blank: Page, file: string): Promise<stri
 /** Plants each fault in a board that has none. Returns a finding for each that is not refused by its own. */
 async function planted(browser: Browser, blank: Page): Promise<string[]> {
   const signed = await draw(browser, asSigned(ROOT, PLANTED_BOARD));
-  const faultless = await draw(browser, asPage(ROOT, PLANTED_BOARD, "light"));
-  const before = await beside(blank, signed, faultless);
+  const [light, dark] = await Promise.all([
+    draw(browser, asPage(ROOT, PLANTED_BOARD, "light")),
+    draw(browser, asPage(ROOT, PLANTED_BOARD, "dark")),
+  ]);
+  const before = [...(await beside(blank, signed, light)), ...(await beside(blank, signed, dark))];
   const wrong =
     before.length > 0
       ? [said(PLANTED, "screen-check", `with no fault planted, found: ${brief(before)}`)]
       : [];
-  for (const { fault, plant, title, names } of PLANTS) {
+  for (const { fault, plant, theme = "light", title, names } of PLANTS) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- one plant at a time, each said in its order
-    const page = await draw(browser, asPage(ROOT, PLANTED_BOARD, "light", plant));
+    const page = await draw(browser, asPage(ROOT, PLANTED_BOARD, theme, plant));
     // oxlint-disable-next-line eslint/no-await-in-loop -- as above
     const found = await beside(blank, signed, page);
     const caught = found.find((one) => one.title === title && one.says.includes(names));
@@ -86,7 +89,7 @@ async function planted(browser: Browser, blank: Page): Promise<string[]> {
     } else {
       const picture = found.find((one) => one.title === "screen-picture")?.says;
       say(
-        `screens: planted, ${fault}: ${title}, ${caught.says} (${picture ?? "no pixel differs"})`,
+        `screens: planted, ${fault}: ${title}, ${caught.says} (${picture ?? (theme === "dark" ? "no picture is compared" : "no pixel differs")})`,
       );
     }
   }

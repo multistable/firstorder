@@ -109,10 +109,12 @@ test("every departure of the list is one that a signed board makes", () => {
  * A colour written raw is told by its file and its line, though it draws what the token does.
  *
  * Scenario: the app's code holds a stylesheet that reads a token, then writes a colour by its digits
- * and one by its name; and a page writes a colour in a `style`, beside one that reads a token.
+ * and one by its name; and a page writes a colour in a `style`, in a `<style>` and in an attribute,
+ * beside a `style` that reads a token.
  *
  * Expected behavior:
- * - each raw colour is a finding with its property, and the sheet's with their lines;
+ * - each raw colour is a finding with its property, the sheet's with their lines, and the page's with
+ *   where it writes them;
  * - no token is found.
  */
 test("a colour written raw in the app is said, and a token is not", () => {
@@ -120,7 +122,12 @@ test("a colour written raw in the app is said, and a token is not", () => {
   const root = rooted(holding({ "ui/app/src/shell/frame.css": sheet }));
 
   const sheets = rawSheets(root).map(({ path, line, says }) => [path, line, says.split(",")[0]]);
-  const styles = rawStyles(["gap: var(--space-4)", "color: rgb(1 1 1)"]);
+  const styles = rawStyles([
+    { where: "a `style`", css: "color: var(--ink)" },
+    { where: "a `style`", css: "color: rgb(1 1 1)" },
+    { where: "a `<style>`", css: "p { color: var(--ink); background: rgb(1 1 1); }" },
+    { where: "an attribute", css: "fill: red" },
+  ]);
 
   expect(sheets).toEqual([
     ["ui/app/src/shell/frame.css", 3, "`background` is written raw"],
@@ -128,5 +135,7 @@ test("a colour written raw in the app is said, and a token is not", () => {
   ]);
   expect(styles.map(({ title, says }) => [title, says.split(",")[0]])).toEqual([
     ["screen-raw", "`color` is written raw in a `style`"],
+    ["screen-raw", "`background` is written raw in a `<style>`"],
+    ["screen-raw", "`fill` is written raw in an attribute"],
   ]);
 });

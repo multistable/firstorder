@@ -32,12 +32,18 @@ export interface Part {
   readonly colours: Readonly<Record<string, string>>;
 }
 
-/** What is drawn: the theme that it is drawn in, its words and its parts, in the document's order, and each `style` written in it. */
+/** CSS that the page writes for itself, past the files that it links: where it writes it, and what. */
+export interface Written {
+  readonly where: "a `style`" | "a `<style>`" | "an attribute";
+  readonly css: string;
+}
+
+/** What is drawn: the theme that it is drawn in, its words and its parts, in the document's order, and the CSS that it writes for itself. */
 export interface Seen {
   readonly theme: string;
   readonly words: readonly Word[];
   readonly parts: readonly Part[];
-  readonly styles: readonly string[];
+  readonly styles: readonly Written[];
 }
 
 /** Runs in the page: says what is drawn in it, or nothing where it holds no `.k-board`. */
@@ -138,8 +144,23 @@ export function look(): Seen | undefined {
     const texts = (node.textContent ?? "").split(/[ \t\n\r\f]+/u).filter((text) => text !== "");
     words.push(...texts.map((text) => ({ text, part })));
   }
-  const styles = [root, ...root.querySelectorAll("[style]")].map(
-    (element) => element.getAttribute("style") ?? "",
-  );
+  // as the browser holds them, so that a rule that a script put there is read too
+  const sheets = [...document.styleSheets]
+    .filter(({ ownerNode }) => ownerNode?.nodeName.toLowerCase() === "style")
+    .concat(document.adoptedStyleSheets);
+  const styles: Written[] = sheets.map(({ cssRules }) => ({
+    where: "a `<style>`",
+    css: [...cssRules].map(({ cssText }) => cssText).join("\n"),
+  }));
+  for (const element of document.querySelectorAll("[style]")) {
+    styles.push({ where: "a `style`", css: element.getAttribute("style") ?? "" });
+  }
+  // the attributes of SVG that give a colour
+  for (const name of "fill stroke color stop-color flood-color lighting-color".split(" ")) {
+    for (const element of document.querySelectorAll(`svg[${name}], svg [${name}]`)) {
+      const css = `${name}: ${element.getAttribute(name) ?? ""}`;
+      styles.push({ where: "an attribute", css });
+    }
+  }
   return { theme: root.dataset["theme"] ?? "", words, parts, styles };
 }
