@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The refusals of the commands that open the database: why it could not be opened, why a part of the server does not run on it as the database role that it logs in as, why its stores did not do what they were asked, and the refusal `away`, each with what a caller does about it. Every other refusal is made by the makers of [`Refused`].
+//! The refusals of the commands that open the database: why it could not be opened, why its address serves no other role, why a part of the server does not run on it as the database role that it logs in as, why its stores did not do what they were asked, and the refusal `away`, each with what a caller does about it. Every other refusal is made by the makers of [`Refused`].
 
 use board_application::{Busy, Failure, access_failed};
 use board_infrastructure::NotMigrated;
 use cli::Refused;
-use pg::{Address, Bound, DatabaseRoles, Flaw, Reading, Unready};
+use pg::{Address, Bound, DatabaseRoles, Flaw, Reading, Unread, Unready};
 use serde_json::Value;
 use wire::Code;
 
@@ -44,6 +44,20 @@ pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) 
         )),
     };
     unopened.told([database])
+}
+
+/// Refuses for `command`, as `usage`, to log in at `address` as each of the program's two database roles, for `unread`, which [`Address::with_user`] gave: the address names no database, as the details show, which hold it as it is written.
+pub(crate) fn unnamed(unread: Unread, address: &Address, command: &str) -> Box<Refused> {
+    let fix = unread.fix().unwrap_or(
+        "Give the database's address, as `postgresql://<user>@<host>:<port>/<database>`.",
+    );
+    let refused = Refused::usage(
+        &format!(
+            "The database at `{address}` was not opened, since the program's two roles are to log in there. {unread}"
+        ),
+        &format!("{fix} Then run `{command}` again."),
+    );
+    refused.told([("database", Value::from(address.to_string()))])
 }
 
 /// Reads why the database at `address` did not open for a part of `command` that logs in as `role`, one of the program's two database roles `roles`: a login that the server refuses, by Postgres's codes of the class 28, `usage`, with the role and that code, and a fix that has both log in as the address's own role does; any other failure as [`unopened`] reads it. The fix writes a placeholder for the password, and never the address's.

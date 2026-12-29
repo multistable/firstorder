@@ -143,7 +143,8 @@ async fn each_of_the_two_roles_logs_in_over_the_socket() {
 
     let address = Address::read(server.address()).unwrap();
     for role in [callers, platform] {
-        let own = Database::open(&address.with_user(role)).await.unwrap();
+        let own = address.with_user(role).unwrap();
+        let own = Database::open(&own).await.unwrap();
         assert_eq!(own.role(), role);
         assert_eq!(pg::unready(&own).await, Ok(vec![]), "{role}");
     }
