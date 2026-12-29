@@ -31,7 +31,7 @@ ignores:
   # Binding to the organisation that `serve` or `up` makes as it starts. The host binds here, in `serve.rs`, in `serve/engine.rs` and in `org.rs`, and nowhere else.
   - "crates/hosts/firstorder/src/database.rs"
   # An operator's command: it opens the database, reads whether the board's history fits, and binds it, by `database.rs`, to that one organisation.
-  - "crates/hosts/firstorder/src/doctor.rs"
+  - "crates/hosts/firstorder/src/replay.rs"
   # The database's tables, brought to the program's by each context's migrations, and read for whether they fit.
   - "crates/hosts/firstorder/src/tables.rs"
   # An operator's commands on the whole cell: `migrate`; `org create`, whose organisation is there to be bound to only afterwards; and `org list`.
