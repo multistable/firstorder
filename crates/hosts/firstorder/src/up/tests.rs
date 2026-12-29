@@ -26,7 +26,7 @@ use crate::tables::tests::undigested;
 /// Scenario: the making of the two roles fails with Postgres's code for a right that is not held, `42501`; then as `Busy`; then as `Lost`; then with another code.
 ///
 /// Expected behavior:
-/// - the first is `usage`, whose details name the database and the two roles, and whose fix is to have the server's administrator make whichever is missing;
+/// - the first is `usage`, whose details name the database and the two roles, and whose fix is to have the server's administrator make whichever is missing, with the three statements that make a role as `up` does and give it a password, with a placeholder for the role and for the password;
 /// - the others are `busy`, `away` and `bug`.
 #[test]
 fn roles_that_could_not_be_made_are_refused_by_why() {
@@ -44,7 +44,7 @@ fn roles_that_could_not_be_made_are_refused_by_why() {
     assert_eq!(code, Code::Usage);
     assert_eq!(
         fix,
-        "Have the server's administrator make whichever of the two roles that the details name is missing, then run `up` again."
+        "Have the server's administrator make whichever of the two roles that the details name is missing, so that it logs in as the role that the address names does, with its password in the place of `<password>`, and with a limit to each of its two waits: `CREATE ROLE <role> LOGIN PASSWORD '<password>'`, `ALTER ROLE <role> SET lock_timeout = '5s'` and `ALTER ROLE <role> SET idle_in_transaction_session_timeout = '10s'`; then run `up` again."
     );
     assert_eq!(
         details,

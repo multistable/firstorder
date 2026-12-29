@@ -8,6 +8,9 @@ use pg::{Address, Bound, DatabaseRoles, Flaw, Reading, Unread, Unready};
 use serde_json::Value;
 use wire::Code;
 
+/// Postgres's code for a right that the role that asks does not hold.
+const LACKS_A_RIGHT: &str = "42501";
+
 /// Which command a part of the server is opened for: it says who chose the role that the part logs in as, and so what a person does where that role may not serve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OpenedBy {
@@ -79,7 +82,7 @@ pub(crate) fn unnamed(unread: Unread, address: &Address, command: &str) -> Box<R
     refused.told([("database", Value::from(address.to_string()))])
 }
 
-/// Reads why the database at `address` did not open for a part of `command` that logs in as `role`, one of the program's two database roles `roles`: a login that the server refuses, by Postgres's codes of the class 28, `usage`, with the role and that code, and a fix that has both log in as the address's own role does; any other failure as [`unopened`] reads it. The fix writes a placeholder for the password, and never the address's.
+/// Reads why the database at `address` did not open for a part of `command` that logs in as `role`, one of the program's two database roles `roles`: a login that the server refuses, by Postgres's codes of the class 28, `usage`, with the role and that code, and a fix that has both log in as the address's own role does; a login that lacks a right there, by the code `42501`, as that to connect to the database, which its owner may have taken from every role, `usage` with the same two, and a fix that gives both that right; any other failure as [`unopened`] reads it. That code says no more, and Postgres gives it too for a setting of the address that a role may not make, so the fix says what to do where both may connect. The first fix writes a placeholder for the password, and never the address's.
 pub(crate) fn unlet(
     failure: &pg::Failure,
     address: &Address,
@@ -94,20 +97,33 @@ pub(crate) fn unlet(
     else {
         return unopened(failure, address, command);
     };
-    if !code.starts_with("28") {
+    let (kept_from, fix) = if code.starts_with("28") {
+        let statements = roles
+            .told()
+            .map(|(_, name)| format!("`ALTER ROLE {name} LOGIN PASSWORD '<password>'`"))
+            .join(" and ");
+        (
+            "log in",
+            format!(
+                "Have the server's administrator let the program's two roles log in as the role that the address names does, with its password in the place of `<password>`: {statements}; then run `{command}` again."
+            ),
+        )
+    } else if code == LACKS_A_RIGHT {
+        let both = roles.told().map(|(_, name)| name).join(", ");
+        (
+            "connect to it",
+            format!(
+                "Have the server's administrator let the program's two roles connect to the database, as `GRANT CONNECT ON DATABASE <database> TO {both}` does, or, where both may, take out of the address the setting that the server does not let them make; then run `{command}` again."
+            ),
+        )
+    } else {
         return unopened(failure, address, command);
-    }
-    let statements = roles
-        .told()
-        .map(|(_, name)| format!("`ALTER ROLE {name} LOGIN PASSWORD '<password>'`"))
-        .join(" and ");
+    };
     let refused = Refused::usage(
         &format!(
-            "The server of the database at `{address}` did not let the role `{role}` log in, which a part of the program logs in as. {failure}"
+            "The server of the database at `{address}` did not let the role `{role}` {kept_from}, which a part of the program logs in as. {failure}"
         ),
-        &format!(
-            "Have the server's administrator let the program's two roles log in as the role that the address names does, with its password in the place of `<password>`: {statements}; then run `{command}` again."
-        ),
+        &fix,
     );
     refused.told([
         ("database", Value::from(address.to_string())),
@@ -313,7 +329,7 @@ pub(crate) fn unkept(
     unstored(access_failed(failure), address, doing, command)
 }
 
-/// Reads why the two database roles `roles` were not made for `command` on the server of the database at `address`: one is missing and the role that the address names may make none, by Postgres's code for a right that is not held, `usage`, with the two, since the server's administrator can make them; and any other failure as [`unasked`] reads it.
+/// Reads why the two database roles `roles` were not made for `command` on the server of the database at `address`: one is missing and the role that the address names may make none, by Postgres's code for a right that is not held, `usage`, with the two, since the server's administrator can make them, and what each is made with, as `up` makes one, and with a password; and any other failure as [`unasked`] reads it.
 pub(crate) fn unmade(
     failure: pg::Failure,
     roles: DatabaseRoles<'_>,
@@ -321,13 +337,14 @@ pub(crate) fn unmade(
     command: &str,
 ) -> Box<Refused> {
     let names = roles.told().map(|(_, name)| name);
-    if matches!(&failure, pg::Failure::Reported { code: Some(code), words: _ } if code == "42501") {
+    if matches!(&failure, pg::Failure::Reported { code: Some(code), words: _ } if code == LACKS_A_RIGHT)
+    {
         let refused = Refused::usage(
             &format!(
                 "The server of the database at `{address}` lacks one of the program's two database roles, and the role that the address names may make none."
             ),
             &format!(
-                "Have the server's administrator make whichever of the two roles that the details name is missing, then run `{command}` again."
+                "Have the server's administrator make whichever of the two roles that the details name is missing, so that it logs in as the role that the address names does, with its password in the place of `<password>`, and with a limit to each of its two waits: `CREATE ROLE <role> LOGIN PASSWORD '<password>'`, `ALTER ROLE <role> SET lock_timeout = '5s'` and `ALTER ROLE <role> SET idle_in_transaction_session_timeout = '10s'`; then run `{command}` again."
             ),
         );
         return refused.told([

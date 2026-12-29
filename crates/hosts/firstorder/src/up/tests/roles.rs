@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `up` says, by its own steps, of a role that a part logs in as and that may not serve, each reason planted on a database of the tests' server: `up` names the two roles itself, so a person mends the role, and no address.
+//! What `up` says, by its own steps, of a role that a part logs in as and that may not serve, or may not connect to the database, each reason planted on a database of the tests' server: `up` names the two roles itself, so a person mends the role, and no address.
 
 use pg::{Address, DatabaseRoles, TestDatabase};
 use serde_json::json;
@@ -126,4 +126,59 @@ async fn a_role_that_may_not_serve_is_refused_by_up_with_what_ends_that() {
         assert_eq!(details["reasons"], json!([why]), "{message}");
         assert_eq!(fix, format!("{mend} Then run `up` again."));
     }
+}
+
+/// A role that may log in, and lacks the right to connect to the database, is refused by its own name and not as the address's user, who was let in; and the grant that the fix says lets both roles in.
+///
+/// Scenario: the tests' superuser takes from every role the right to connect to a test database; `up`'s steps are taken for the tests' two roles by the address of the migrations' database role, which owns the database and so may connect still; the superuser then grants the two that right, as the fix says, and each begins a transaction there.
+///
+/// Expected behavior:
+/// - `up` is refused `usage`, whose message and details name the first of the two roles, and whose details give the database and Postgres's code for a right that is not held, `42501`, and nothing else;
+/// - its fix holds the one statement that grants both roles the right, with a placeholder for the database, and then says to run `up` again;
+/// - no credentials file is made;
+/// - after the grant each of the two is let in.
+#[tokio::test]
+async fn a_role_that_may_not_connect_to_the_database_is_refused_with_the_grant() {
+    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
+        .await
+        .unwrap();
+    let name = test.name().to_owned();
+    test.administered(format!("REVOKE CONNECT ON DATABASE {name} FROM PUBLIC"))
+        .await
+        .unwrap();
+    let given = Address::read(&address(&test)).unwrap();
+    let file = std::env::temp_dir().join(format!("firstorder-up-{name}.toml"));
+
+    let ended = steps(&file, TestDatabase::ROLES).done(&given).await;
+    test.administered(format!(
+        "GRANT CONNECT ON DATABASE {name} TO {callers}, {platform}"
+    ))
+    .await
+    .unwrap();
+    let mut let_in = Vec::new();
+    for role in [callers, platform] {
+        let begun = test.as_role(role).unwrap().begin().await;
+        let_in.push(begun.map(drop));
+    }
+    test.remove().await.unwrap();
+
+    let (code, message, fix, details) = parts(&ended.err().unwrap());
+    assert_eq!(code, Code::Usage, "{message}");
+    let said = "did not let the role `firstorder_test_callers` connect to it, which a part of the program logs in as.";
+    assert!(message.contains(said), "{message}");
+    assert_eq!(
+        details,
+        json!({
+            "database": given.to_string(),
+            "role": callers,
+            "postgres_code": "42501",
+        })
+    );
+    assert_eq!(
+        fix,
+        "Have the server's administrator let the program's two roles connect to the database, as `GRANT CONNECT ON DATABASE <database> TO firstorder_test_callers, firstorder_test_platform` does, or, where both may, take out of the address the setting that the server does not let them make; then run `up` again."
+    );
+    assert!(!file.exists());
+    assert_eq!(let_in, [Ok(()), Ok(())]);
 }
