@@ -157,12 +157,14 @@ async fn returns(
     }
 }
 
-/// Returns what the pool `main` claimed, as the store keeps it.
+/// Returns what the pool `main` claimed, as the store keeps it, once the unit that locked it to read it has ended.
 async fn held(both: &Both) -> Vec<ClaimedAttempt> {
-    let (pools, main) = (both.pools(), POOL.parse().unwrap());
-    let unit = both.board(9).begin().await.unwrap();
+    let (board, pools, main) = (both.board(9), both.pools(), POOL.parse().unwrap());
+    let unit = board.begin().await.unwrap();
     let (unit, _) = pools.lock_pool(unit, &main).await.unwrap();
-    pools.lock_claims(unit, &main).await.unwrap().1
+    let (unit, claims) = pools.lock_claims(unit, &main).await.unwrap();
+    board.finish(unit).await.unwrap();
+    claims
 }
 
 /// Returns what [`HEARD`] reads.
