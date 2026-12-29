@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the card commands take from the machine: the credentials file, where the program looks for it, read only where its owner alone may read it; and the keys, made of the system's randomness.
 
-use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
@@ -9,22 +8,19 @@ use std::path::{Path, PathBuf};
 
 use cli::Refused;
 use client::{Filed, Reach};
-use wire::Credentials;
 use wire::board::CommandKey;
+use wire::{Credentials, CredentialsFile};
 
-use crate::machine::random;
+use crate::machine::{Homes, random};
 
-/// Returns where the program looks for the credentials file: `credentials.toml` in the folder `firstorder` of `config`, the value of `XDG_CONFIG_HOME`, else of `.config` in `home`, the value of `HOME`; none where neither is set. A relative `XDG_CONFIG_HOME` is read as unset, as the specification of the base folders says.
-pub(crate) fn place(config: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
-    let config = config
-        .map(PathBuf::from)
-        .filter(|config| config.is_absolute());
-    let home = home.filter(|home| !home.is_empty()).map(PathBuf::from);
-    let folder = config.or_else(|| home.map(|home| home.join(".config")))?;
+/// Returns where the program looks for the credentials file: `credentials.toml` in the folder `firstorder` of the person's folder of settings, else of `.config` in their own; none where `homes` names neither.
+pub(crate) fn place(homes: &Homes) -> Option<PathBuf> {
+    let under_home = || homes.home.as_ref().map(|home| home.join(".config"));
+    let folder = homes.config.clone().or_else(under_home)?;
     Some(folder.join("firstorder").join("credentials.toml"))
 }
 
-/// Returns the credentials file at `path`, as the program finds it: missing, open to others than its owner and so not read, not read, with whether anything can be reached there, or read.
+/// Returns the credentials file at `path`, as the program finds it: missing, open to others than its owner and so not read, not read, with whether anything can be reached there, read whole, or read in its first credentials alone. This is the one reading of the file: a card command takes the first credentials of what it answers, and `up` all of them.
 pub(crate) fn filed(path: Option<&Path>) -> Filed {
     let Some(path) = path else {
         return Filed::Missing(None);
@@ -48,20 +44,26 @@ pub(crate) fn filed(path: Option<&Path>) -> Filed {
     if mode & 0o077 != 0 {
         return Filed::Open(shown);
     }
-    let read = fs::read_to_string(path)
-        .map_err(|error| format!("{error}."))
-        .and_then(|text| {
-            toml::from_str::<Credentials>(&text)
-                .map_err(|_| "it holds no `url` and `token`, as `up` writes them.".to_owned())
-        });
-    match read {
-        Ok(credentials) => Filed::Read {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            return Filed::Unread {
+                path: Reach::Reached(shown),
+                why: format!("{error}."),
+            };
+        }
+    };
+    if let Ok(credentials) = toml::from_str::<CredentialsFile>(&text) {
+        return Filed::Read {
             path: shown,
             credentials,
-        },
-        Err(why) => Filed::Unread {
+        };
+    }
+    match toml::from_str::<Credentials>(&text) {
+        Ok(first) => Filed::FirstAlone { path: shown, first },
+        Err(_) => Filed::Unread {
             path: Reach::Reached(shown),
-            why,
+            why: "it holds no `url` and `token`, as `up` writes them.".to_owned(),
         },
     }
 }

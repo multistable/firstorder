@@ -68,20 +68,13 @@ fn main() -> std::io::Result<ExitCode> {
         },
         settings: serve::SETTINGS,
     };
+    let homes = machine::Homes::read(std::env::var_os);
     let machine = up::Machine {
         server: &server,
         folder: std::env::current_dir().unwrap_or_default(),
         users: ["USER", "LOGNAME"].map(std::env::var_os),
-        credentials: card::place(
-            std::env::var_os("XDG_CONFIG_HOME"),
-            std::env::var_os("HOME"),
-        ),
-        homes: up::Homes {
-            home: std::env::var_os("HOME"),
-            data: std::env::var_os("XDG_DATA_HOME"),
-            cache: std::env::var_os("XDG_CACHE_HOME"),
-            runtime: std::env::var_os("XDG_RUNTIME_DIR"),
-        },
+        credentials: card::place(&homes),
+        homes,
         starts: &up::start,
     };
     let called = client::Http::new(

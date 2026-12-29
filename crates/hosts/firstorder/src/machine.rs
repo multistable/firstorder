@@ -1,10 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the host takes from the machine that it runs on, each in one place: a runtime for the parts that wait on a socket, and the bytes that the host itself draws at random, with the ids made of them. Each is refused `bug` where the machine does not give it. The salts of the log's lines are drawn elsewhere, by the board's store as it appends each line.
+//! What the host takes from the machine that it runs on, each in one place: a runtime for the parts that wait on a socket, and the bytes that the host itself draws at random, with the ids made of them, each refused `bug` where the machine does not give it; and the folders of the person who runs the program, each of which may be missing. The salts of the log's lines are drawn elsewhere, by the board's store as it appends each line.
 
+use std::ffi::OsString;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use cli::Refused;
 use tokio::runtime::{Builder, Runtime};
+
+/// The folders of the person who runs the program, as the variables of its environment name them. Each is a path from the root: a variable that is not set, is empty or holds a relative path names none, as the specification of the base folders says of its own, so that no file of theirs is looked for below the working folder. [`Homes::read`] makes the value, and nothing else reads those variables.
+#[derive(Default)]
+pub(crate) struct Homes {
+    /// The person's own folder, of `HOME`.
+    pub(crate) home: Option<PathBuf>,
+    /// The folder of their settings, of `XDG_CONFIG_HOME`.
+    pub(crate) config: Option<PathBuf>,
+    /// The folder of their data, of `XDG_DATA_HOME`, which macOS has no use for, as it has none for the next two.
+    pub(crate) data: Option<PathBuf>,
+    /// The folder of their caches, of `XDG_CACHE_HOME`.
+    pub(crate) cache: Option<PathBuf>,
+    /// The folder of what runs for them, of `XDG_RUNTIME_DIR`.
+    pub(crate) runtime: Option<PathBuf>,
+}
+
+impl Homes {
+    /// Reads the folders from the environment, of which `variable` gives the value of the variable that it is asked.
+    pub(crate) fn read(variable: impl Fn(&'static str) -> Option<OsString>) -> Self {
+        let named = |name| {
+            let folder = variable(name).map(PathBuf::from);
+            folder.filter(|folder| folder.is_absolute())
+        };
+        Self {
+            home: named("HOME"),
+            config: named("XDG_CONFIG_HOME"),
+            data: named("XDG_DATA_HOME"),
+            cache: named("XDG_CACHE_HOME"),
+            runtime: named("XDG_RUNTIME_DIR"),
+        }
+    }
+}
 
 /// Returns the runtime that `builder` makes, with every driver that it has.
 ///
