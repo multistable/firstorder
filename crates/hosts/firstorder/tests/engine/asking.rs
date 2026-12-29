@@ -37,7 +37,7 @@ pub(crate) fn address(org: &str, pool: &str, name: &str) -> String {
     format!("/v1/orgs/{org}/pools/{pool}/runner/{name}")
 }
 
-/// Sends to `path` at `listen` the head of a request that shows `shown`, where that is a text, and holds the lines `more`; and `body` after it. Returns the connection, on which the answer comes.
+/// Sends to `path` at `listen` the head of a request that shows `shown`, where that is a text, and holds the lines `more`; and `body` after it, all in one write: a server that refuses by the head alone closes the connection, and what is written after that resets it, and the answer is lost. Returns the connection, on which the answer comes.
 fn begun(listen: SocketAddr, path: &str, shown: Option<&str>, more: &str, body: &str) -> TcpStream {
     let mut stream = TcpStream::connect(listen).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
@@ -45,11 +45,10 @@ fn begun(listen: SocketAddr, path: &str, shown: Option<&str>, more: &str, body: 
     let shown = shown.map_or_else(String::new, |shown| {
         format!("Authorization: Bearer {shown}\r\n")
     });
-    write!(
-        stream,
+    let request = format!(
         "POST {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\n{shown}{more}\r\n{body}"
-    )
-    .unwrap();
+    );
+    stream.write_all(request.as_bytes()).unwrap();
     stream
 }
 
