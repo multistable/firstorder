@@ -87,8 +87,8 @@ SPDX-License-Identifier = "Apache-2.0"
 # bf926c90881c7c9d5a20e63e66336813ee27bfca: the workspace of `ui/`, its design system, its
 # kit and its tools, taken whole and adapted. The files that carry no licence line of their
 # own are licensed here: the manifests, the tables of JSON, and the boards, which are kept
-# byte for byte. The app's manifest, its settings and its start follow kinegraph's at
-# d1a52937264487fa8b878aa7bfc4850872d1b854, as `ui/ORIGIN.md` says.
+# byte for byte. The app's manifest, its settings, its start and its test of the program
+# follow kinegraph's at d1a52937264487fa8b878aa7bfc4850872d1b854, as `ui/ORIGIN.md` says.
 [[annotations]]
 path = "ui/**"
 precedence = "aggregate"
