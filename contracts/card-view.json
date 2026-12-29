@@ -489,7 +489,7 @@
         },
         "body": {
           "type": "string",
-          "description": "Its words, as last written. Absent where they are private, and the reader neither wrote them nor is whom they are for."
+          "description": "Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board."
         },
         "body_hides": {
           "type": "boolean",
@@ -517,7 +517,7 @@
         "revision",
         "standing"
       ],
-      "description": "A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them nor is whom they are for."
+      "description": "A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board."
     },
     "CommentId": {
       "type": "string",
@@ -638,7 +638,7 @@
         },
         "put": {
           "$ref": "#/$defs/AskPut",
-          "description": "The ask, as it was put. Absent where it is private, and the reader neither asked it nor is whom it is for."
+          "description": "The ask, as it was put. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board."
         },
         "put_hides": {
           "type": "boolean",
@@ -667,7 +667,7 @@
         "private",
         "asker"
       ],
-      "description": "An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it nor is whom it is for."
+      "description": "An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board."
     },
     "AskId": {
       "type": "string",

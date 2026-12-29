@@ -193,6 +193,11 @@ pub(crate) fn platform(card: &Card, to: Role, why: Why) -> Act<'_> {
 pub(crate) fn folded(read: Option<Read>) -> Card {
     match read {
         Some(Read::Card(card)) => *card,
-        Some(Read::Newer { kind: _, v: _ }) | None => panic!("the card is kept, and read"),
+        Some(Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => panic!("the card is kept, and read"),
     }
 }

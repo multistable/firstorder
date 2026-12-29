@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door answers of a card: the card found by its id or its key, outside any unit, and its view under the policy in force; and the card that a command is sent to. In `feed`, what it answers of the feed, whose private words are shown by the view's own rule.
+//! What a door answers of a card: the card found by its id or its key, and its view under the policy in force, to whoever may read it; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, whose private words are shown by that one rule.
 
 mod feed;
 
-use access_application::Grants;
+use std::num::NonZeroU16;
+
+use access_application::{Grants, Target};
 use board_domain::{Ask, Card, Comment, Gate, Settled, Standing};
 use board_ports::{Failure, Read, Store};
 use hidden_text::hides;
-use wire::access::Caller;
+use wire::access::Permission;
 use wire::board::{self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId};
 use wire::{Code, Open, Refusal};
 
-use crate::act::permitted::sees_newer;
+use crate::act::permitted::as_checked;
+use crate::act::permitted::asking::{Asking, told_newer};
 use crate::commit::{Addressed, Sender, nameless};
 use crate::failed::before_finish;
 use crate::in_force::access_failed;
@@ -20,46 +23,50 @@ use crate::lookups;
 
 pub use feed::feed;
 
-/// Returns the card that `named` names, by its id or its key, folded from its lines outside any unit, under `judging`.
+/// Returns the card that `named` names, by its id or its key, as the store reads it outside any unit, under `judging`; none where no card has it.
 ///
 /// # Errors
 ///
-/// `bad_ref` where `named` is neither an id nor a key; `no_card` where no card has it; `newer_card` where the card holds a line that a newer program wrote; and `busy` or `bug` where the store failed, as a read before a unit's end answers.
-pub async fn card_named<S: Store>(
+/// `bad_ref` where `named` is neither an id nor a key; and `busy` or `bug` where the store failed, as a read before a unit's end answers.
+async fn found<S: Store>(
     store: &S,
     judging: &Judging,
     named: &str,
-) -> Result<Card, Box<Refusal>> {
-    let failed = |failure: Failure| Box::new(before_finish(failure));
-    let read = if let Ok(id) = named.parse::<CardId>() {
-        store.read_card(id).await.map_err(failed)?
+) -> Result<Option<Read>, Box<Refusal>> {
+    if let Ok(id) = named.parse::<CardId>() {
+        store.read_card(id).await.map_err(failed)
     } else if let Ok(key) = named.parse::<CardKey>() {
-        lookups::card(store, judging, &key).await.map_err(failed)?
+        lookups::card(store, judging, &key).await.map_err(failed)
     } else {
-        return Err(Box::new(Refusal::new(
+        Err(Box::new(Refusal::new(
             Code::BadRef,
             &format!(
                 "`{named}` names no card: a card is named by its id, a UUID, or by its key, its board's prefix in capitals, `-` and its number from 1."
             ),
-        )));
-    };
-    match read {
-        None => Err(nameless(named)),
-        Some(Read::Newer { kind, v }) => Err(Box::new(Refusal::new(
-            Code::NewerCard,
-            &format!(
-                "The card `{named}` holds a line, `{kind}` of version {v}, that a newer program wrote, and this one does not read it."
-            ),
-        ))),
-        Some(Read::Card(card)) => Ok(*card),
+        )))
     }
 }
 
-/// Returns the card that `sender` names for a command, by its id or its key, `named`. A key that no card has is no refusal here, so that a command to it is answered as one to a card that is hidden: by its key's receipt first, and else by a `no_card` that its key keeps. The key of a card that holds a line that a newer program wrote is one that no card has, but to a sender who may see the card, by the grants that a unit of its own reads by `access`.
+/// Answers a failure of a store that a read met: `busy` or `bug`, as before a unit's end.
+fn failed(failure: Failure) -> Box<Refusal> {
+    Box::new(before_finish(failure))
+}
+
+/// Refuses the card that `named` names, which holds a line of the kind `kind` in its shape `v` that a newer program wrote.
+fn newer_card(named: &str, kind: &str, v: NonZeroU16) -> Box<Refusal> {
+    Box::new(Refusal::new(
+        Code::NewerCard,
+        &format!(
+            "The card `{named}` holds a line, `{kind}` of version {v}, that a newer program wrote, and this one does not read it."
+        ),
+    ))
+}
+
+/// Returns the card that `sender` names for a command, by its id or its key, `named`. A key that no card has is no refusal here, so that a command to it is answered as one to a card that is hidden: by its key's receipt first, and else by a `no_card` that its key keeps. The key of a card that holds a line that a newer program wrote is one that no card has, but to a sender who reads the cards of its board, by the grants that a unit of its own reads by `access`.
 ///
 /// # Errors
 ///
-/// `bad_ref` where `named` is neither an id nor a key; `newer_card` where the card holds such a line and `sender` may see it; and `busy` or `bug` where a store failed, as a read before a unit's end answers.
+/// `bad_ref` where `named` is neither an id nor a key; `newer_card` where the card holds such a line and `sender` reads its board's cards; and `busy` or `bug` where a store failed, as a read before a unit's end answers.
 pub async fn card_addressed<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -70,42 +77,99 @@ pub async fn card_addressed<S: Store, A: Grants<S::Unit>>(
     if let Ok(id) = named.parse::<CardId>() {
         return Ok(Addressed::Id(id));
     }
-    let card = match card_named(store, judging, named).await {
-        Ok(card) => Some(card.id),
-        Err(refusal) if refusal.code() == Code::NoCard => None,
-        Err(refusal) if refusal.code() == Code::NewerCard => {
-            let failed = |failure: Failure| Box::new(before_finish(failure));
+    let read = found(store, judging, named).await?;
+    let card = match &read {
+        None => None,
+        Some(Read::Card(card)) => Some(card.id),
+        Some(newer @ Read::Newer { board: _, kind, v }) => {
             let unit = store.begin().await.map_err(failed)?;
-            let who = (sender.organisation, sender.caller);
             // The unit wrote nothing, and is dropped.
-            let (_, seen) = sees_newer(access, unit, judging, who, None)
+            let (_, judged) = asking(judging, sender)
+                .reads(access, unit, newer, None)
                 .await
                 .map_err(|failure| failed(access_failed(failure)))?;
-            if seen {
-                return Err(refusal);
+            if told_newer(&judged) {
+                return Err(newer_card(named, kind, *v));
             }
             None
         }
-        Err(refusal) => return Err(refusal),
     };
     let key = named.parse::<CardKey>().map_err(Box::new)?;
     Ok(Addressed::Key { key, card })
 }
 
-/// Returns the view of `card` under `judging`, as `caller` reads it: all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the words of each comment and ask that are private and that `caller` neither wrote nor is whom they are for. Beside each title, body, comment and ask whose words it shows, it says whether they hold hidden text.
+/// Returns what asks the check of `sender` for a read, under `judging`, as [`Asking`] says.
+const fn asking<'a>(judging: &'a Judging, sender: &Sender<'a>) -> Asking<'a> {
+    Asking {
+        judging,
+        sender: *sender,
+    }
+}
+
+/// Returns the view of the card that `named` names, by its id or its key, as `sender` reads it under `judging`, where the check says that they read it, as it judges a command to it: they hold `card.read` on it, by a grant or by who they are to it, on the grants that a unit of its own reads by `access`, which writes nothing and locks nothing. A card that they may not read is answered in the words of one that is not there, whatever it holds.
+///
+/// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that [`Said::read_by`] withholds. Beside each title, body, comment and ask whose words it shows, it says whether they hold hidden text.
 ///
 /// # Errors
 ///
-/// `bug` where the policy states no board of the card's, since each card's board was stated when it was created.
-pub fn view(card: Card, judging: &Judging, caller: &Caller) -> Result<CardView, Box<Refusal>> {
+/// `bad_ref` where `named` is neither an id nor a key; `no_card` where no card has it, and where `sender` may not read the card that has it; `newer_card` where they may, and the card holds a line that a newer program wrote; and `busy` or `bug` where a store failed, as a read before a unit's end answers, or where the policy does not state the card's board, since each card's board was stated when it was created.
+pub async fn view<S: Store, A: Grants<S::Unit>>(
+    store: &S,
+    access: &A,
+    judging: &Judging,
+    sender: &Sender<'_>,
+    named: &str,
+) -> Result<CardView, Box<Refusal>> {
+    let Some(read) = found(store, judging, named).await? else {
+        return Err(nameless(named));
+    };
+    let asking = asking(judging, sender);
+    let met = |failure| failed(access_failed(failure));
+    let unit = store.begin().await.map_err(failed)?;
+    let by_id = named.parse::<CardId>().ok();
+    let (unit, judged) = asking
+        .reads(access, unit, &read, by_id)
+        .await
+        .map_err(met)?;
+    if judged.is_err() {
+        return Err(nameless(named));
+    }
+    let card = match read {
+        Read::Card(card) => *card,
+        Read::Newer { board: _, kind, v } => return Err(newer_card(named, &kind, v)),
+    };
+    let mut reader = Reader {
+        actor: *sender.caller.actor(),
+        private: false,
+    };
+    // Asked only where the card holds words that hang on it, since each refusal of the check
+    // is a line of the program's log.
+    if withholds(&card, reader) {
+        let board = Target::Board(as_checked(&card.board, judging));
+        // The unit wrote nothing, and is dropped.
+        let (_, judged) = asking
+            .holds(access, unit, Permission::PrivateRead, board)
+            .await
+            .map_err(met)?;
+        reader.private = judged.is_ok();
+    }
+    viewed(card, judging, reader)
+}
+
+/// Returns the view of `card` under `judging`, as `reader`, who may read it, is shown it.
+///
+/// # Errors
+///
+/// `bug` where the policy states no board of the card's.
+fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box<Refusal>> {
     let Some(board) = judging.board(&card.board) else {
-        return Err(Box::new(before_finish(Failure::Corrupt(format!(
+        return Err(failed(Failure::Corrupt(format!(
             "The card `{}` is on the board `{}`, which the policy in force does not state.",
             card.id, card.board
-        )))));
+        ))));
     };
     let key = CardKey::of(&board.prefix, card.number);
-    let (comments, asks) = words(&card, *caller.actor());
+    let (comments, asks) = words(&card, reader);
     let gate = gate(&card, judging).map(|gate| {
         match gate {
             Gate::Gated => published::Gate::Gated,
@@ -161,8 +225,17 @@ pub fn view(card: Card, judging: &Judging, caller: &Caller) -> Result<CardView, 
     })
 }
 
+/// Returns whether `card` holds words that `reader` is not shown.
+fn withholds(card: &Card, reader: Reader) -> bool {
+    let comments = card.comments.values().map(Said::comment);
+    let asks = card.asks.values().map(Said::ask);
+    comments
+        .chain(asks)
+        .any(|said| said.read_by(card, reader) == Words::Withheld)
+}
+
 /// Returns the views of the comments and of the asks on `card`, as `reader` is shown them.
-fn words(card: &Card, reader: ActorId) -> (Vec<published::CommentView>, Vec<published::AskView>) {
+fn words(card: &Card, reader: Reader) -> (Vec<published::CommentView>, Vec<published::AskView>) {
     let comments = card
         .comments
         .iter()
@@ -188,13 +261,22 @@ enum Words {
     Withheld,
 }
 
+/// Whoever reads a card, as far as its private words ask.
+#[derive(Clone, Copy, Debug)]
+struct Reader {
+    /// Who they are.
+    actor: ActorId,
+    /// Whether they hold `private.read` on the card's board.
+    private: bool,
+}
+
 /// Words on a card, by who wrote them and for whom.
 struct Said<'a> {
     /// Who wrote them.
     author: ActorId,
     /// Whom they are for.
     to: &'a Open<Addressee>,
-    /// Whether they are for that person alone.
+    /// Whether they are private.
     private: bool,
 }
 
@@ -217,9 +299,10 @@ impl<'a> Said<'a> {
         }
     }
 
-    /// Returns whether `reader` is shown the words on `card`: words that are not private, to every reader; private words, to their author and whom they are for alone, and to no one else, the reporters of the cards closed as duplicates among them, whom the card alone does not name.
-    fn read_by(&self, card: &Card, reader: ActorId) -> Words {
-        if !self.private || self.author == reader || card.addresses(self.to, reader) {
+    /// Returns whether `reader`, who reads `card`, is shown the words on it. It is the one place that decides it, for the card's view and for the feed's lines: words that are not private, to every reader; private words, to their author, to whom they are for, and to whoever holds `private.read` on the card's board; and to no one else, the reporters of the cards closed as duplicates among them, whom the card alone does not name.
+    fn read_by(&self, card: &Card, reader: Reader) -> Words {
+        let theirs = self.author == reader.actor || card.addresses(self.to, reader.actor);
+        if !self.private || theirs || reader.private {
             Words::Shown
         } else {
             Words::Withheld

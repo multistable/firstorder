@@ -114,7 +114,7 @@ pub struct ClosedView {
     pub how: Option<Open<Closing>>,
 }
 
-/// A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them nor is whom they are for.
+/// A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommentView {
     /// Its id.
@@ -132,7 +132,7 @@ pub struct CommentView {
     pub to: Open<Addressee>,
     /// Whether it is for that person alone.
     pub private: bool,
-    /// Its words, as last written. Absent where they are private, and the reader neither wrote them nor is whom they are for.
+    /// Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
     /// Whether its words hold hidden text. Absent where they hold none, where they are left out, and from the answer of an earlier program, which did not say.
@@ -157,7 +157,7 @@ pub enum Standing {
 
 impl Grows for Standing {}
 
-/// An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it nor is whom it is for.
+/// An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AskView {
     /// Its id.
@@ -166,7 +166,7 @@ pub struct AskView {
     pub to: Open<Addressee>,
     /// Whether it is for that person alone.
     pub private: bool,
-    /// The ask, as it was put. Absent where it is private, and the reader neither asked it nor is whom it is for.
+    /// The ask, as it was put. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub put: Option<AskPut>,
     /// Whether its question, or the key or the text of an option of it, holds hidden text. Absent where none does, where the ask as it was put is left out, and from the answer of an earlier program, which did not say.

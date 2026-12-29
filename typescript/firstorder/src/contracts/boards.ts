@@ -90,7 +90,7 @@ export interface BoardSpec {
    */
   hidden?: boolean;
   /**
-   * Whether the board is open to the whole organisation. A command of a person or an extension on a closed one is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; of the reads, the feed's alone is judged by it yet, line by line. Absent where the default board's word holds.
+   * Whether the board is open to the whole organisation. A command of a person or an extension on a closed one, and a read of a card there, is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; and the feed leaves its lines out for anyone else. Absent where the default board's word holds.
    */
   open?: boolean;
   /**
