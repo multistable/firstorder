@@ -66,7 +66,7 @@ impl From<Box<Refusal>> for Unwritten {
 ///
 /// # Errors
 ///
-/// `not_permitted` where the caller may not change the settings; `invalid` where the body does not read, where the policy that it would leave does not hold, or where it changes a fixed field, with each problem at its place in the body, or in another file of the policy; `managed_elsewhere` where another manager manages the settings; `stale` where they are not held at the etag that the write expects; `busy` where the store did not answer in time or its connection went, or the policy's people changed after `judging` was read; and `bug` where the store keeps no policy that reads, or the program broke a bound of its own.
+/// `not_permitted` where the caller may not change the settings; `invalid` where the body does not read, where the policy that it would leave does not hold, or where it changes a fixed field, with each problem at its place in the body, or in another file of the policy; `already_exists` where it asks to make the settings, which are always there; `managed_elsewhere` where another manager manages them; `stale` where they are not held at the etag that the write expects; `busy` where the policy's people changed after `judging` was read, or the store did not answer in time or its connection went before the unit finished, and nothing of the write was kept; `busy` too where the connection went, or did not answer in time, as the unit finished, which leaves it unknown whether the write was kept, so that its caller reads the settings again; and `bug` where the store keeps no policy that reads, or the program broke a bound of its own.
 pub async fn write_settings<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
