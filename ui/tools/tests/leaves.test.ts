@@ -253,7 +253,7 @@ test("a lint that is a rule holds a design rule", () => {
 });
 
 /** Returns the faults of a leaf whose one design rule is held as the words given say. */
-function held(holder: string): string[] {
+function faultsHeldBy(holder: string): string[] {
   return faultsOf(written(COVERS, [...RULE.slice(0, 4), `**Held by:** ${holder}`]));
 }
 
@@ -297,13 +297,17 @@ test("a check to come is named after a reader, or refused", () => {
   ];
 
   for (const check of checks) {
-    expect(held(`${first}; in the product, a reader, until ${check} of the ink.`)).toEqual([]);
-    expect(held(`a reader until ${check} of the ink.`)).toEqual([]);
-    expect(held(`${first}; in the product, ${check} of the ink.`)).toEqual(refused(check));
-    expect(held(`${first}; until ${check}, nothing.`)).toEqual(refused(check));
-    expect(held(`${check} of the ink; the rest, a reader.`)).toEqual(refused(check));
+    expect(faultsHeldBy(`${first}; in the product, a reader, until ${check} of the ink.`)).toEqual(
+      [],
+    );
+    expect(faultsHeldBy(`a reader until ${check} of the ink.`)).toEqual([]);
+    expect(faultsHeldBy(`${first}; in the product, ${check} of the ink.`)).toEqual(refused(check));
+    expect(faultsHeldBy(`${first}; until ${check}, nothing.`)).toEqual(refused(check));
+    expect(faultsHeldBy(`${check} of the ink; the rest, a reader.`)).toEqual(refused(check));
   }
-  expect(others.map(([holder]) => held(holder))).toEqual(others.map(([, faults]) => faults));
+  expect(others.map(([holder]) => faultsHeldBy(holder))).toEqual(
+    others.map(([, faults]) => faults),
+  );
 });
 
 /**
