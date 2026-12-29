@@ -152,12 +152,13 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
 
 /// A pool could claim while an offer (of an attempt) waits for it, of a kind of which it has a free slot, and its organisation is not paused; and each organisation's offers, slots and pause count for its own pool alone.
 ///
-/// Scenario: `acme` and `beta` each keep the pool `default`, with 1 slot of a build and none of an investigation, and `acme`'s has the runner `one` as its active one. Each organisation's `default`, and `acme`'s pool `spare`, which it does not keep, are asked for in turn: with no offer; once `beta` has an offer; once `acme` has one of an investigation, and one of a build for `spare`; once it has two of a build for `default`, of the cards 3 and 4; once a unit that is not kept claimed the card 3's, and once a unit that is kept did; and, with that claim in place, once `beta` is paused, and once it is resumed.
+/// Scenario: `acme` and `beta` each keep the pool `default`, with 1 slot of a build and none of an investigation, and `acme`'s has the runner `one` as its active one. Each organisation's `default`, and `acme`'s pool `spare`, which it does not keep, are asked for in turn: with no offer; once `beta` has an offer; once `acme` has one of an investigation, and one of a build for `spare`; once it has two of a build for `default`, of the cards 3 and 4; while a unit that is not kept claims the card 3's, which holds the pool's lock, and once it is dropped; while a unit that is kept claims it, and once it is kept; and, with that claim in place, once `beta` is paused, and once it is resumed.
 ///
 /// Expected behavior:
 /// - with no offer, none could claim;
 /// - `beta`'s could from its offer on, but for the time of its pause;
 /// - `acme`'s could from its two offers of a build, whatever the unit that is not kept did, until its one slot is taken;
+/// - each answer that is asked for while a unit is open is the one of before it, and waits for no lock of the unit's;
 /// - `spare` never could.
 ///
 /// # Panics
@@ -199,6 +200,7 @@ pub async fn a_pool_could_claim_an_offer_that_it_has_a_free_slot_for<S: Stores>(
         let unit = finding(stores, &acme, at(2, 0)).await;
         let claim = ours.keep_claim(unit, &id, named(&builds[0]), &one.id, at(2, 0));
         let (unit, _) = sure(claim.await, "keep_claim");
+        answered.push(could().await);
         if kept {
             stores.finish(unit).await;
         } else {
@@ -220,6 +222,8 @@ pub async fn a_pool_could_claim_an_offer_that_it_has_a_free_slot_for<S: Stores>(
             [false, false, false],
             [false, true, false],
             [false, true, false],
+            [true, true, false],
+            [true, true, false],
             [true, true, false],
             [true, true, false],
             [false, true, false],
