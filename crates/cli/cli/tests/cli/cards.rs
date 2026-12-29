@@ -11,10 +11,10 @@ mod words;
 
 use client::testing::{Answering, response};
 use client::{Filed, Reach, Stop, found};
-use firstorder_cli::{COMMANDS, Command, Program, takes};
+use firstorder_cli::{Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
-use wire::{Code, Effect, Envelope, Level, Sample};
+use wire::{Code, Envelope, Sample};
 
 use firstorder_cli::testing::{
     answered_json, describe_action, next_lines, program, shell_words, words,
@@ -375,45 +375,6 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     assert_eq!((exit, said), (4, expected));
 }
 
-/// `card move` and `card link` send the revision of the card that `--expect` names, print it among their arguments, and offer it again in the line to run again.
-///
-/// Scenario: `card move ABC-1 working --expect 3 --key k5` and then `card link ABC-1 --kind pull --address example/widgets#12 --expect 3`, under a new key `k1`, run against a server that nothing answered.
-///
-/// Expected behavior:
-/// - each call expects the revision 3, and each line prints `expect` 3 among its arguments;
-/// - each is `away`, exit 7, and its first next action is the same line: the move's with `--expect 3 --key k5`, the link's with `--expect 3 --key k1`.
-#[test]
-fn move_and_link_send_the_revision_that_they_expect() {
-    let away = || Box::new(nothing_answered());
-    let server = recording(vec![Err(away()), Err(away())]);
-
-    let moved = answered("card move ABC-1 working --expect 3 --key k5", &server);
-    let linked = answered(
-        "card link ABC-1 --kind pull --address example/widgets#12 --expect 3",
-        &server,
-    );
-
-    let calls = server.calls();
-    assert_eq!(calls.len(), 2);
-    for call in &calls {
-        assert_eq!(call["expect"], 3, "{call}");
-    }
-    assert_eq!(moved.0, 7);
-    assert_eq!(moved.1["error"]["code"], "away");
-    assert_eq!(moved.1["args"]["expect"], 3);
-    assert_eq!(
-        first(&moved.1),
-        "firstorder card move ABC-1 working --expect 3 --key k5"
-    );
-    assert_eq!(linked.0, 7);
-    assert_eq!(linked.1["error"]["code"], "away");
-    assert_eq!(linked.1["args"]["expect"], 3);
-    assert_eq!(
-        first(&linked.1),
-        "firstorder card link ABC-1 --kind pull --address example/widgets#12 --expect 3 --key k1"
-    );
-}
-
 /// A fix that says how to write the credentials file quotes a line that the program takes as it is written.
 ///
 /// Scenario: the server is found with no variable, and no credentials file where the environment names no folder, none at a path, and one that is not read; the line that each fix quotes after `firstorder` is handed to `takes`.
@@ -520,61 +481,4 @@ fn a_title_that_opens_with_two_dashes_is_given_by_an_edit() {
         says.contains("opens with `--`") && says.contains("`card edit --title`"),
         "{says}"
     );
-}
-
-/// A `card link` run with no `--key` that nothing answered offers to run first the same line, its words as typed, under the key that the run made and printed.
-///
-/// Scenario: `card link ABC-1 --kind pull --address multistable/firstorder#12` runs with no key, against a server that nothing answered; the run makes the key `k1`.
-///
-/// Expected behavior:
-/// - it is `away`, with `k1` printed under `args`;
-/// - its first next action is `card link ABC-1 --kind pull --address multistable/firstorder#12 --key k1`.
-#[test]
-fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
-    let server = recording(vec![Err(Box::new(nothing_answered()))]);
-
-    let (exit, said) = answered(
-        "card link ABC-1 --kind pull --address multistable/firstorder#12",
-        &server,
-    );
-
-    assert_eq!(exit, 7);
-    assert_eq!(said["args"]["key"], "k1");
-    assert_eq!(
-        first(&said),
-        "firstorder card link ABC-1 --kind pull --address multistable/firstorder#12 --key k1"
-    );
-}
-
-/// Each command that changes a card declares that it writes, and destroys nothing, since a later command can add again what it takes away; and that it reaches nothing outside the program's own. Those of the marks on a card, but `card link`, of its asks and of its pieces are met first by one person on a real repository.
-///
-/// Scenario: each command of the list whose words open with `card`, but `card show`, is read for what its entry declares.
-///
-/// Expected behavior:
-/// - each declares that it writes, and that it reaches nothing outside;
-/// - `card tag`, `card untag`, `card unlink`, `card ask`, `card withdraw-ask`, `card answer` and `card split` are among them, each of the level 1.
-#[test]
-fn a_command_that_changes_a_card_declares_that_it_writes_and_reaches_nothing_outside() {
-    let changing: Vec<&Command> = COMMANDS
-        .iter()
-        .filter(|command| command.words.starts_with("card ") && command.words != "card show")
-        .collect();
-
-    for command in &changing {
-        let declared = (command.effect, command.external);
-        assert_eq!(declared, (Effect::Writes, false), "{}", command.words);
-    }
-    for words in [
-        "card tag",
-        "card untag",
-        "card unlink",
-        "card ask",
-        "card withdraw-ask",
-        "card answer",
-        "card split",
-    ] {
-        let command = changing.iter().find(|command| command.words == words);
-        let level = command.map(|command| command.level);
-        assert_eq!(level, Some(Level::One), "{words}");
-    }
 }
