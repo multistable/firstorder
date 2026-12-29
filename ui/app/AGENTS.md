@@ -1,4 +1,4 @@
-The app's web pages, built into a bundle that no program embeds or serves yet.
+The app's web pages, built into a bundle that the program embeds and serves.
 
 `src/shell/` holds what every page shares, the table of addresses first; each page stands in a folder of its own under `src/pages/`. [`../AGENTS.md`](../AGENTS.md) states the workspace's rules and words, which join these.
 
@@ -19,7 +19,7 @@ The app's web pages, built into a bundle that no program embeds or serves yet.
 
 - `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it. `src/shell/layout.css`: the layout that the pages share, after the design system's sheet: what the signed boards styled for themselves.
 - `src/states/`: the start of `states.html`, which draws one state of one page, for the check alone.
-- `tests/`: what needs no browser. `browser/`: the built bundle in the pinned browser, which `screens` runs and `verify` does not.
+- `tests/`: what needs no browser. `browser/`: the built bundle in the pinned browser, which `screens` runs and `verify` does not; and the pages as the built program serves them, which CI alone runs.
 
 ## Language
 

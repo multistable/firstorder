@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The calls of the cards, each answered with the type that it asks for or with the refusal whole.
+//! The client, and the calls of the cards, each answered with the type that it asks for or with the refusal whole.
 
 use std::num::NonZeroU32;
 
@@ -31,7 +31,7 @@ impl<R> Serialize for Read<R> {
 #[derive(Clone, Copy)]
 pub struct Client<'a> {
     /// What carries each call.
-    transport: &'a dyn Transport,
+    pub(crate) transport: &'a dyn Transport,
 }
 
 impl<'a> Client<'a> {
