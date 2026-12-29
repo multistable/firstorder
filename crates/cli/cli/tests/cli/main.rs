@@ -8,19 +8,21 @@ mod cases;
 #[cfg(test)]
 mod census;
 #[cfg(test)]
-mod doctor;
-#[cfg(test)]
 mod help;
 #[cfg(test)]
 mod org;
 #[cfg(test)]
 mod org_create;
 #[cfg(test)]
+mod permission;
+#[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod read;
 #[cfg(test)]
 mod refused;
+#[cfg(test)]
+mod replay;
 #[cfg(test)]
 mod serve;
 #[cfg(test)]

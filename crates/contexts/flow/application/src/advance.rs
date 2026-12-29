@@ -208,7 +208,7 @@ enum Locked {
     Left(Advanced),
 }
 
-/// Returns the policy in force, read as a door reads it, and a unit begun that reads it as the last kept, so that the advance acts by the policy that its unit holds. Where a policy was kept between the read and the unit, the unit is dropped and both are read once more; none where one was kept again between the second read and its unit, and the advance acts by neither.
+/// Returns the policy in force, read as a door reads it, and a unit begun that reads it as the last kept, so that an advance, or a taking, acts by the policy that its unit holds. Where a policy was kept between the read and the unit, the unit is dropped and both are read once more; none where one was kept again between the second read and its unit, and its caller acts by neither. The policy is read outside the unit, so that the unit never asks the store for a second connection while it holds its first.
 ///
 /// # Errors
 ///
@@ -253,7 +253,7 @@ async fn free<B: Store>(
 fn locked(read: Option<Read>, card: CardId) -> Result<Locked, Failure> {
     match read {
         None => Err(Failure::NoSuchCard(card)),
-        Some(Read::Newer { kind, v }) => Ok(Locked::Left(Advanced::Newer { kind, v })),
+        Some(Read::Newer { board: _, kind, v }) => Ok(Locked::Left(Advanced::Newer { kind, v })),
         Some(Read::Card(held)) => Ok(Locked::Card(held)),
     }
 }

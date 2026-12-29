@@ -99,7 +99,8 @@ fn a_command_told_otherwise_than_its_form_is_refused() {
     let mut short = good["flags"].as_array().unwrap().clone();
     short.pop();
     let mut required = good["flags"].clone();
-    required[0]["required"] = json!(true);
+    let mut flags = required.as_array_mut().unwrap().iter_mut();
+    flags.find(|flag| flag["name"] == "--listen").unwrap()["required"] = json!(true);
     let place = json!([{"name": "folder", "required": true, "repeated": false}]);
     let either = json!({"name": "target", "one": "--listen", "other": "--database"});
     let planted = [

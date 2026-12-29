@@ -94,14 +94,15 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     );
 }
 
-/// A change to a file under `ui/`, where the design system's boards are, owes `render`, which draws them in a browser; no other change does, but one that owes everything.
+/// A change to a file under `ui/`, where the design system's boards and the app are, owes `render`, which draws them in a browser, and so does one to the TypeScript client's code, which the app is built with; no other change does, but one that owes everything.
 ///
-/// Scenario: a pull request changes pnpm's lock in `ui`; one a board; one takes a file out of `docs` and adds one to `ui`; one changes a file of `uix`, a folder that only begins as `ui` does; and one a folder `ui` that stands in `docs`.
+/// Scenario: a pull request changes pnpm's lock in `ui`; one a board; one takes a file out of `docs` and adds one to `ui`; one changes a file of `uix`, a folder that only begins as `ui` does; and one a folder `ui` that stands in `docs`. Two more change the client: a file of its code, and one of its tests.
 ///
 /// Expected behavior:
 /// - the lock owes `render`, and the advisories too, and the board `render` alone beside what every change owes;
 /// - the third owes `render`, and the tests of `docs`;
-/// - the last two owe no `render`.
+/// - the next two owe no `render`;
+/// - the client's code owes `render`, and its test does not.
 #[test]
 fn a_change_to_what_the_boards_are_drawn_from_owes_the_render() {
     assert_eq!(
@@ -131,6 +132,14 @@ fn a_change_to_what_the_boards_are_drawn_from_owes_the_render() {
     assert_eq!(
         planned("ci-ui-within", "docs/ui/a.md", None),
         "due=verify program\nwhole=no\nmembers=docs\ncrates=\n"
+    );
+    assert_eq!(
+        planned("ci-client", "typescript/firstorder/src/a.ts", None),
+        "due=verify program render\nwhole=no\nmembers=\ncrates=\n"
+    );
+    assert_eq!(
+        planned("ci-client-test", "typescript/firstorder/tests/a.ts", None),
+        "due=verify program\nwhole=no\nmembers=\ncrates=\n"
     );
 }
 

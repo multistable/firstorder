@@ -17,6 +17,9 @@ use crate::running::WAIT;
 use crate::schema::admitted;
 use crate::serve::fresh;
 
+/// The fix of `person_only`, whichever act of a person's own meets it: it leaves the act to a person, and says which ask a laptop answers.
+pub(crate) const A_PERSON: &str = "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
+
 /// Creates the card 1 by `token` at `listen`, and then sends the requests that `each_refusal_answers_its_classs_status` tells, in its order; returns what each answers.
 pub(crate) fn each_class(listen: SocketAddr, token: &str) -> [(u16, Value); 10] {
     create(listen, token, "create-1", CARD, "fo", "Export the log");

@@ -6,11 +6,11 @@
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{runners, settings};
+use super::{feed, runners, settings};
 use crate::access::Permission;
 
 /// The rows of the table, by the collection that they are of.
-const TABLE: &[&[Endpoint]] = &[CARDS, settings::ROWS, runners::ROWS];
+const TABLE: &[&[Endpoint]] = &[CARDS, feed::ROWS, settings::ROWS, runners::ROWS];
 
 /// Returns every endpoint of the table, each once, in the table's order.
 pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
@@ -20,7 +20,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`, `settings` or `pools`.
+    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings` or `pools`.
     pub collection: &'static str,
     /// What it does there: a command's name, `read`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
     pub act: &'static str,
@@ -32,8 +32,8 @@ pub struct Endpoint {
     pub query: &'static [Query],
     /// What it takes beside its path and its query.
     pub takes: Takes,
-    /// Its answer where it did what was asked. Where it did not, its answer is the definition [`REFUSED`] of the same contract.
-    pub answers: Shape,
+    /// What it answers where it did what was asked. Where it did not, its answer is the definition [`REFUSED`] of the same contract.
+    pub answers: Answers,
     /// What it does, in sentences that its contract publishes.
     pub says: &'static str,
 }
@@ -83,7 +83,7 @@ pub enum Method {
     Post,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and no read is yet: access's page says what else judges who may act. Each endpoint takes one type of token and no other: a pool's own where a pool's runner (of a pool) alone calls it, and a laptop's everywhere else.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and of the reads a card's, and the feed's, line by line; the settings' is not yet: access's page says what else judges who may act. Each endpoint takes one type of token and no other: a pool's own where a pool's runner (of a pool) alone calls it, and a laptop's everywhere else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
@@ -99,6 +99,10 @@ pub enum Asks {
 pub enum Query {
     /// [`EXPECT`](super::EXPECT): the revision of the card that the caller expects.
     Expect,
+    /// [`AFTER`](super::AFTER): the line of the log after which a page of the feed begins.
+    After,
+    /// [`OF_CARD`](super::OF_CARD): the card whose lines alone a page of the feed holds.
+    OfCard,
 }
 
 /// What an endpoint takes beside its path and its query.
@@ -111,6 +115,28 @@ pub enum Takes {
     /// A call of a pool's runner (of a pool): its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since a call made again is told apart by what it says.
     Call(Shape),
 }
+
+/// What an endpoint answers. Its refusal is the envelope's, one object of JSON, whichever its result is, and the contract publishes it as [`REFUSED`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answers {
+    /// The envelope of a result, one object of JSON, of this shape.
+    Envelope(Shape),
+    /// Lines, each one object of JSON, of [`LINES`]: each is of this shape.
+    Lines(Shape),
+}
+
+impl Answers {
+    /// Returns the contract that the answer is read by, as a file of `contracts/`.
+    #[must_use]
+    pub const fn contract(self) -> &'static str {
+        match self {
+            Self::Envelope(shape) | Self::Lines(shape) => shape.contract,
+        }
+    }
+}
+
+/// The media type of an answer that is lines: one object of JSON a line, each ended by a line feed.
+pub const LINES: &str = "application/x-ndjson";
 
 /// A shape that a contract publishes under a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

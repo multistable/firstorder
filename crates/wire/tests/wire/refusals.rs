@@ -402,10 +402,11 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/card-view.json",
             "contracts/committed.json",
             "contracts/feed.json",
-            "contracts/doctor-replay.json",
+            "contracts/dev-replay.json",
             "contracts/migrate.json",
             "contracts/org-create.json",
             "contracts/org-list.json",
+            "contracts/permission-list.json",
             "contracts/settings.json",
             "contracts/pool-runner.json",
         ]

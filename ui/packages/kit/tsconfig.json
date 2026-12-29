@@ -13,5 +13,5 @@
     // TypeScript client's, nor of any other package's, by its path.
     "rootDir": "."
   },
-  "include": ["src"]
+  "include": ["src", "tests"]
 }

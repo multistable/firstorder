@@ -9,7 +9,7 @@ use std::time::Duration;
 use flow_application::testing::Scripted;
 pub(crate) use flow_application::testing::pull;
 use flow_application::{
-    Advanced, Engine, Failing, Failure, Lease, LeaseNumber, Reading, Taken, Taking,
+    Advanced, ArrivalNumber, Engine, Failing, Failure, Lease, LeaseNumber, Reading, Taking,
 };
 use tokio::time;
 use wire::access::OrganisationId;
@@ -76,7 +76,7 @@ struct Script {
     /// What each taking answers, in order, each with how long it takes by that clock; one past them finds nothing left.
     arrivals: Mutex<VecDeque<(Result<Taking, Failure>, Duration)>>,
     /// What keeping that a taking failed answers: the arrival set aside, or none.
-    untaken: Result<Option<Taken>, Failure>,
+    untaken: Result<Option<ArrivalNumber>, Failure>,
     /// Whether every taking panics once it is polled.
     takings_panic: bool,
     /// The organisations that have work, each with the cards that its `due` answers, as many as it is asked for at most.
@@ -217,7 +217,7 @@ impl StandIn {
     }
 
     /// Returns the stand-in that answers `kept` where it is to keep that a taking failed.
-    pub(crate) fn untaken(self, kept: Result<Option<Taken>, Failure>) -> Self {
+    pub(crate) fn untaken(self, kept: Result<Option<ArrivalNumber>, Failure>) -> Self {
         self.scripted(|script| script.untaken = kept)
     }
 

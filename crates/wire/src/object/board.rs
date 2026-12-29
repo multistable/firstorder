@@ -36,7 +36,7 @@ pub struct BoardSpec {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub hidden: Option<bool>,
-    /// Whether the board is open to the whole organisation. A command of a person or an extension on a closed one is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; no read is judged by it yet. Absent where the default board's word holds.
+    /// Whether the board is open to the whole organisation. A person's or an extension's command on a closed one, or read of a card there, is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; and the feed leaves its lines out for anyone else. Absent where the default board's word holds.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub open: Option<bool>,

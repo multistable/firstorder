@@ -9,7 +9,6 @@ mod cases;
 mod commands;
 mod database;
 mod describe;
-mod doctor;
 /// The commands of those who run the program on a database: `migrate`, `org create` and `org list`, each a leaf's file in `src/org/`.
 mod org {
     pub(crate) mod create;
@@ -17,9 +16,11 @@ mod org {
     pub(crate) mod migrate;
     pub(crate) mod operate;
 }
+mod permission;
 mod policy;
 mod read;
 mod refused;
+mod replay;
 mod serve;
 /// The commands that serve, beside `serve`: `up`, whose leaf's file stands in `src/serving/`.
 mod serving {
@@ -32,9 +33,8 @@ mod words;
 pub use answers::{LOG_VARIABLE, Program, run, takes};
 pub use card::Keys;
 pub use cases::{Ruled, Rules};
-pub use commands::{COMMANDS, Command, DOCTOR_REPLAY, SERVE};
+pub use commands::{COMMANDS, Command, DEV_REPLAY, SERVE};
 pub use database::{AddressRead, Addresses, DATABASE_VARIABLE};
-pub use doctor::DoctorReplay;
 pub use org::create::ORG_CREATE;
 pub use org::list::ORG_LIST;
 pub use org::migrate::MIGRATE;
@@ -42,5 +42,6 @@ pub use org::operate::{Asked, FirstToken, Granted, KeptWith, Operate, Uncreated}
 pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
-pub use serve::{Parts, Serve, Serving};
+pub use replay::DevReplay;
+pub use serve::{Part, Serve, Serving};
 pub use serving::up::{Start, UP};

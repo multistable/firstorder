@@ -11,7 +11,7 @@ use cli::{
     Uncreated,
 };
 use flow_application::{Failure, Unmade};
-use pg::{Address, Bound, Database, DatabaseRoles, Timeouts, Transaction};
+use pg::{Address, Bound, Database, DatabaseRoles, Transaction};
 use serde_json::Value;
 use wire::Code;
 use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
@@ -24,11 +24,8 @@ use crate::tables;
 #[cfg(test)]
 mod tests;
 
-/// Those who run the program, with what its composition gives their commands.
-pub(crate) struct Operator {
-    /// What every connection to the database is set to: a lock waited for, and a transaction left idle, at most.
-    pub(crate) timeouts: Timeouts,
-}
+/// Those who run the program.
+pub(crate) struct Operator;
 
 impl Operator {
     /// Does `done` on the database whose address is `database`, opened for `command`, in a runtime of its own.
@@ -37,14 +34,13 @@ impl Operator {
     ///
     /// `bug` where the runtime does not start, or the address, which the command line read, does not read again; what [`unopened`] reads of a failure to open the database; and what `done` refuses.
     fn on<R, E: From<Box<Refused>>>(
-        &self,
         database: &str,
         command: &str,
         done: impl AsyncFnOnce(Database, &Address) -> Result<R, E>,
     ) -> Result<R, E> {
         runtime(tokio::runtime::Builder::new_current_thread())?.block_on(async {
             let address = crate::database::address(database)?;
-            let database = Database::open(&address, self.timeouts)
+            let database = Database::open(&address)
                 .await
                 .map_err(|failure| unopened(&failure, &address, command))?;
             done(database, &address).await
@@ -64,7 +60,7 @@ impl Operate for Operator {
             callers: granted.callers,
             platform: granted.platform,
         };
-        self.on(database, command, async |database, address| {
+        Self::on(database, command, async |database, address| {
             tables::migrated(&database, roles, address, command).await?;
             let mut migrated = Migrated::default();
             let fix = "Take the organisation out of the file of `--organisations`, or list it there by another id; then run `migrate` again.";
@@ -90,7 +86,7 @@ impl Operate for Operator {
         asked: &Asked,
         with: &KeptWith,
     ) -> Result<OrgCreated, Uncreated> {
-        self.on(database, ORG_CREATE.words, async |database, address| {
+        Self::on(database, ORG_CREATE.words, async |database, address| {
             created(&database, address, asked, with, PostgresStore::new).await
         })
     }
@@ -101,7 +97,7 @@ impl Operate for Operator {
         after: Option<&OrganisationId>,
     ) -> Result<Organisations, Box<Refused>> {
         let command = ORG_LIST.words;
-        self.on(database, command, async |database, address| {
+        Self::on(database, command, async |database, address| {
             tables::fitting(&database, address, command).await?;
             // One more than an answer holds, which says whether any is left after it.
             let limit = i64::try_from(Organisations::MOST).map_or(i64::MAX, |most| most + 1);

@@ -28,6 +28,10 @@ mod ids;
 #[cfg(test)]
 mod landing;
 #[cfg(test)]
+mod list {
+    mod page;
+}
+#[cfg(test)]
 mod map;
 #[cfg(test)]
 mod objects {
