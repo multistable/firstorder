@@ -144,8 +144,6 @@ export interface Outcome {
   /** The tracks of its pull requests, drawn when the line is open. */
   readonly tracks?: string;
   readonly open?: boolean;
-  /** On a plan's page, what the piece taught, a line beneath it, so that the page has one list of what closed. */
-  readonly taught?: string;
 }
 
 /** Returns what a revert reverts, in words: "reverts orchard-web #95, its landing of 18 Dec 16:40". */
@@ -156,8 +154,8 @@ function reverted(reverts: NonNullable<Outcome["reverts"]>): string {
 
 /**
  * Returns one line of what closed: its fold where it has tracks, its mark and how it closed, what
- * closed, and what a revert reverts; then its pull requests, who closed it and when; on a plan's
- * page what it taught beneath; its tracks folded beneath it (`k-outcome`, DS-TRACK-005).
+ * closed, and what a revert reverts; then its pull requests, who closed it and when; its tracks
+ * folded beneath it (`k-outcome`, DS-TRACK-005).
  */
 export function outcome(one: Outcome): string {
   const { glyph, tone } = CLOSES[one.close];
@@ -180,31 +178,12 @@ export function outcome(one: Outcome): string {
   const by =
     one.by === undefined ? "" : `<span class="k-text-s k-track-who">by ${esc(one.by)}</span>`;
   const meta = `<span class="k-outcome-meta">${pulls}${by}<span class="k-outcome-when k-mono-s">${esc(one.when)}</span></span>`;
-  const taught =
-    one.taught === undefined
-      ? ""
-      : `<p class="k-outcome-taught k-text-s"><span class="k-caption">taught</span> ${prose(one.taught)}</p>`;
   const line = `<div class="k-outcome-line">${fold}${mark(glyph, tone, "small")}<span class="k-outcome-what k-text-s"><b>${esc(one.close)}</b>${SEP}${key}${prose(one.what)}${plan}${reverts}</span>${meta}</div>`;
   const tracks =
     one.open === true && one.tracks !== undefined
       ? `<div class="k-outcome-tracks k-tracks">${one.tracks}</div>`
       : "";
-  return `<div class="k-outcome">${line}${taught}${tracks}</div>`;
-}
-
-/**
- * Returns a list of what closed under its one caption, "newest first", which counts nothing: its
- * newest lines, and where the record holds more than it draws, the kit's press "and N more", N
- * being how many lines it folds (`k-outcomes-more`, DS-TRACK-005). `total` is how many lines the
- * record holds, worked out from what closed; a record drawn whole passes none.
- */
-export function outcomes(lines: readonly Outcome[], total = lines.length): string {
-  const left = total - lines.length;
-  const more =
-    left <= 0
-      ? ""
-      : `<button class="k-button k-button--small k-button--quiet k-outcomes-more" type="button">and ${left} more</button>`;
-  return `<section class="k-outcomes"><p class="k-outcomes-head k-caption">newest first</p>${lines.map((one) => outcome(one)).join("")}${more}</section>`;
+  return `<div class="k-outcome">${line}${tracks}</div>`;
 }
 
 /**
