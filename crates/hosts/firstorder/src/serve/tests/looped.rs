@@ -8,7 +8,7 @@ use cli::Refused;
 use tokio::sync::{mpsc, oneshot};
 use wire::{Code, Saying};
 
-use super::super::beside;
+use super::super::{beside, ended};
 use super::{QUICK, WAIT, parts};
 
 /// A loop that ends by itself ends the program at once, as a fault, though a request is still being answered.
@@ -128,7 +128,7 @@ where
     };
     let ended = tokio::time::timeout(
         WAIT,
-        beside(server, pending(), engine, &mut saying, QUICK.stop),
+        beside(ended(server, pending()), engine, &mut saying, QUICK.stop),
     )
     .await
     .expect("the program ends");

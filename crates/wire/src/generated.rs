@@ -124,6 +124,7 @@ pub fn generated() -> Vec<Generated> {
         },
         Generated::of("contracts/work-order.json", pool::work_order()),
         Generated::of("contracts/pool-runner.json", pool::runner()),
+        Generated::of("contracts/attempt-arrivals.json", pool::arrivals()),
         Generated {
             path: "contracts/api.json",
             text: format!("{:#}\n", api::api()),

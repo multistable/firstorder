@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The pools' side of the store on Postgres: the pools, the runners (of a pool) that registered with each, the organisation's row, and the attempts that wait for a pool or that a pool claimed, each call in a unit of the board's store of the organisation.
+//! The pools' side of the store on Postgres: the pools, the runners (of a pool) that registered with each, the organisation's row, and the attempts that wait for a pool or that a pool claimed, each call but one in a unit of the board's store of the organisation: whether a pool could claim now is read in a transaction of its own.
 
 use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Proof, Runner, Slots};
 use flow_ports::{Failure, NOT_THE_POOLS_ORGANISATIONS, Pools};
@@ -317,6 +317,10 @@ impl Pools for PostgresPools {
         .await
         .map_err(|error| of(&error))?;
         Ok(unit)
+    }
+
+    async fn could_claim(&self, id: &Id) -> Result<bool, Failure> {
+        claims::could_claim(&self.database, id).await
     }
 }
 

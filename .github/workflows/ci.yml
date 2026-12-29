@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # The workflow that judges a change: `plan` says what the run owes, `verify`
 # runs every check that runs no test and the tests it owes, `program` builds
-# the program as a release builds it and runs it, `advisories` reads the
-# advisories about the dependencies, `rules` holds the rules of `main` to
+# the program as a release builds it and runs it, `render` draws the design
+# system's boards in the pinned browser and measures them, `advisories` reads
+# the advisories about the dependencies, `rules` holds the rules of `main` to
 # `.github/rules.toml`, and `ci-ok`, the one check that the repository
 # requires, answers for the run.
 #
@@ -342,6 +343,32 @@ jobs:
           cargo build --release --locked
           target/release/firstorder describe
 
+  # The boards of the design system, drawn in the browser that the repository pins: how
+  # each is laid out, its height against the one that the repository holds, and a planted
+  # fault for each kind that the render looks for. It is its own job, beside `verify`,
+  # since no check of `verify` starts a browser. It keeps nothing for a later run, and
+  # `doctor` fetches the browser from its maker each time.
+  render:
+    needs: plan
+    if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' render ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+      - name: The pinned tools, the browser among them
+        run: cargo xtask doctor --install
+      - name: Draw the boards, and measure them
+        run: |
+          export PATH="$PWD/target/tools/bin:$PATH"
+          pnpm --dir ui install --frozen-lockfile
+          pnpm --dir ui run render --check
+
   # The advisories need the network and change with no commit here: on `main`,
   # each night, and when a change touches a `Cargo.toml`, `Cargo.lock`, the policy, or
   # a lock of pnpm's or of uv's.
@@ -436,7 +463,7 @@ jobs:
         run: '"$RUNNER_TEMP/judge" ci rules --live "$RUNNER_TEMP/rules.json"'
 
   ci-ok:
-    needs: [plan, verify, program, advisories, rules]
+    needs: [plan, verify, program, render, advisories, rules]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

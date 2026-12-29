@@ -49,7 +49,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 | Standard output holds what a command answers: its answer, and before it only sayings; what is no part of it goes to standard error as log lines, through the one logger | OUT-001; LOG-001; `disallowed_methods`; the tests `describe_says_what_the_program_is` and `serve_answers_and_stops_on_a_signal` |
 | Every envelope holds the commands that can be run next, each a command of the list or a listing that the program takes, and a refusal offers at least one | the census; the test `another_line_is_refused_with_what_to_run` |
 | A command that follows something as it happens writes each line whole, stops at a bound that its caller gives, and says how it ended | review |
-| A command that serves says where it listens once it serves, and ends before it serves where that line does not go out | the tests `the_server_says_where_it_listens_once_its_signals_are_taken` and `a_server_whose_line_did_not_go_out_ends_before_it_serves` |
+| A command that serves says where it listens once it serves, or that its engine beats where it runs that alone, and ends before it does either where that line does not go out | the tests `the_server_says_where_it_listens_once_its_signals_are_taken`, `a_server_whose_line_did_not_go_out_ends_before_it_serves`, `the_engine_alone_says_that_it_beats_and_listens_nowhere` and `an_engine_alone_whose_line_did_not_go_out_ends_before_it_beats` |
 
 [`refusals-and-exits.md`](references/refusals-and-exits.md):
 

@@ -9,6 +9,7 @@ use crate::tree::{Tree, unread};
 mod endpoints;
 mod grown;
 mod namesakes;
+mod rendered;
 mod repeated;
 mod unfollowed;
 

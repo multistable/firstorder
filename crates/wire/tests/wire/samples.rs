@@ -7,8 +7,8 @@ use firstorder_wire::access::{Migrated, OrgCreated, OrganisationId, Organisation
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
-    WorkOrder,
+    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, GoneArrival, RegisterCall, RetireCall,
+    ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
 };
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::Entry;
@@ -189,11 +189,11 @@ fn plain<R: Sample + Serialize>(path: &'static str) -> (&'static str, Vec<Value>
     (path, envelopes(R::samples(), vec![usage()]))
 }
 
-/// Returns what `serve` answers once it has stopped listening.
-fn served() -> Served {
-    Served {
-        listened: "127.0.0.1:7171".to_owned(),
-    }
+/// Returns what `serve` answers once it has stopped: where it listened, and nothing where it ran the engine alone.
+fn served() -> Vec<Served> {
+    [Some("127.0.0.1:7171".to_owned()), None]
+        .map(|listened| Served { listened })
+        .to_vec()
 }
 
 /// Returns each sample of what a pool's four calls take and answer.
@@ -206,6 +206,16 @@ fn pool_calls() -> Vec<Value> {
         json_of(ReturnAnswer::samples()),
         json_of(RetireCall::samples()),
         json_of(Acknowledged::samples()),
+    ]
+    .concat()
+}
+
+/// Returns each sample of the bodies of an attempt's arrivals.
+fn arrivals() -> Vec<Value> {
+    [
+        json_of(ClaimedArrival::samples()),
+        json_of(GoneArrival::samples()),
+        json_of(ReturnArrival::samples()),
     ]
     .concat()
 }
@@ -245,10 +255,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(Checked::samples(), bad_policy),
         ),
         ("contracts/receipt.json", json_of(Receipt::samples())),
-        (
-            "contracts/serve.json",
-            envelopes(vec![served()], vec![usage()]),
-        ),
+        ("contracts/serve.json", envelopes(served(), vec![usage()])),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
         plain::<CardView>("contracts/card-view.json"),
@@ -276,6 +283,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),
+        ("contracts/attempt-arrivals.json", arrivals()),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),

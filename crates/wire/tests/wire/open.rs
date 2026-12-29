@@ -81,7 +81,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 4 such sets of its own, a command's effect among them, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 20, a grant's place written as a word among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, `up`, a committed command's answer, `doctor --replay`, `migrate`, `org create` and `org list` none, the card view's answer 15, `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; an organisation's settings 2: their manager, and the source of a default; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; and the API none, which refers to each shape in the contract that publishes it.
+/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 4 such sets of its own, a command's effect among them, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 20, a grant's place written as a word among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, `up`, a committed command's answer, `doctor --replay`, `migrate`, `org create` and `org list` none, the card view's answer 15, `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; an organisation's settings 2: their manager, and the source of a default; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; an attempt's arrivals 1, what took it; and the API none, which refers to each shape in the contract that publishes it.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -152,6 +152,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/plan.json", 2),
             ("contracts/work-order.json", 2),
             ("contracts/pool-runner.json", 0),
+            ("contracts/attempt-arrivals.json", 1),
             ("contracts/api.json", 0),
             ("contracts/refusal.json", 2)
         ]
@@ -250,6 +251,7 @@ fn a_roles_name_is_its_written_word_and_reads_back() {
 /// Expected behavior:
 /// - `serve`'s is written `{"said":"listening","address":"127.0.0.1:54321"}`, and `up`'s with the organisation `local` and the person `ada@localhost` after them, and the contract admits both;
 /// - the definition named for the case asks for the address alone, so that `serve`'s line is whole, and refuses an organisation with no person and a person with no organisation;
+/// - an engine's that runs alone is written `{"said":"beating"}`, and the contract admits it;
 /// - the contract admits the line of a case that it does not know, and refuses the line that says nothing under `said`.
 #[test]
 fn a_line_that_serve_says_is_sorted_by_what_it_says() {
@@ -285,6 +287,9 @@ fn a_line_that_serve_says_is_sorted_by_what_it_says() {
             "{line}"
         );
     }
+    let beating = serde_json::to_value(Saying::Beating).unwrap();
+    assert_eq!(beating, json!({"said": "beating"}));
+    assert!(admits(&root, &beating));
     assert!(admits(&root, &json!({"said": "standing_by"})));
     assert!(!admits(&root, &json!({"address": "127.0.0.1:54321"})));
 }
