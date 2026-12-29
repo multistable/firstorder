@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::slice;
 
-use access_domain::{Email, TokenType};
+use access_domain::{Bearer, Email};
 use wire::access::{GrantGiven, GrantId, OrganisationId};
 use wire::board::ActorId;
 
@@ -74,7 +74,7 @@ async fn asked_of_each<S: Store, B: Future<Output = S::Unit>>(
             .await
             .err(),
         store
-            .keep_token(begun().await, &hash, actor(1), TokenType::Laptop)
+            .keep_token(begun().await, &hash, &Bearer::Laptop(actor(1)))
             .await
             .err(),
         store.lock_grants(begun().await).await.err(),
@@ -213,13 +213,7 @@ pub async fn an_organisations_actors_and_tokens_are_not_found_under_another<S: S
     assert!(actors.is_empty(), "{actors:?}");
     assert!(!live, "no live token of Grace's in beta");
     assert_eq!(theirs, actor(2));
-    assert_eq!(
-        ours,
-        Found::Live {
-            actor: actor(1),
-            r#type: TokenType::Laptop
-        }
-    );
+    assert_eq!(ours, Found::Live(Bearer::Laptop(actor(1))));
     assert_eq!(in_acme.into_values().collect::<Vec<_>>(), [actor(1)]);
 }
 
@@ -272,7 +266,7 @@ pub async fn a_token_is_refused_for_the_platform_of_its_own_organisation<S: Stor
     let unit = stores.begin_in(organisation(OTHER), at(1, 0)).await;
     let (unit, _) = sure(beta.live(unit, slice::from_ref(&grace)).await, "live");
     let refused = beta
-        .keep_token(unit, &token(2).hash(), platform, TokenType::Laptop)
+        .keep_token(unit, &token(2).hash(), &Bearer::Laptop(platform))
         .await
         .err();
     let theirs = sure(beta.token(&token(2).hash()).await, "token");
@@ -282,13 +276,7 @@ pub async fn a_token_is_refused_for_the_platform_of_its_own_organisation<S: Stor
     assert_eq!(platform, actor(1));
     assert_eq!(case(refused.as_ref()), Some("Corrupt"));
     assert_eq!(theirs, Found::NotKept);
-    assert_eq!(
-        ours,
-        Found::Live {
-            actor: actor(1),
-            r#type: TokenType::Laptop
-        }
-    );
+    assert_eq!(ours, Found::Live(Bearer::Laptop(actor(1))));
 }
 
 /// A store is the one organisation's whose store it is, and no other's.

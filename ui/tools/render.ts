@@ -23,7 +23,7 @@
 // It exits 1 on a fault of a board that is not known, an entry of the list that names more than
 // there is, a plant that is not found, or a stale height. Under `target/render/` it writes each
 // board's picture, the picture's slices in `slices/`, and all that it found in `findings.json`. A
-// picture that the browser refuses is asked for once more, as `src/render/picture.ts` says; where it
+// picture that the browser refuses is asked for once more, as `src/browser/camera.ts` says; where it
 // is refused again the run stops, names the board, says no finding, and exits 1. It takes no other
 // word: given one, it writes nothing and exits 1.
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";

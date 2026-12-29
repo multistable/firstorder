@@ -1,31 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A token of ours: what a caller shows in order to act as an actor, written as `fo_`, its type, `_`, its organisation, `_`, 43 characters and a checksum of 6, so that a scan for leaked secrets knows one and tells it from random text; and its hash, by which alone a store keeps it.
+//! A token of ours: what a caller shows in order to act as an actor, or as a pool's runner, written as `fo_`, its type, `_`, its organisation, `_`, 43 characters and a checksum of 6, so that a scan for leaked secrets knows one and tells it from random text; its bearer, whom it was given to; and its hash, by which alone a store keeps it.
 
 use std::fmt::{self, Debug, Formatter};
 
 use wire::access::OrganisationId;
+use wire::board::ActorId;
+use wire::object::Id;
 
 use crate::drawn::{CHARACTERS, Digest, Drawn, url_safe};
 
 /// What every token opens with.
 const OPENING: &str = "fo_";
 
-/// The type (of a token): whom a token is given to, which says how long it lasts. A laptop's is the one type today.
+/// The type (of a token): whom a token is given to, which says how long it lasts, and which endpoints take it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TokenType {
     /// A person's own machine, which acts as that person: the type that the first token is.
     Laptop,
+    /// A pool, whose runner (of a pool) shows it: it acts as nobody.
+    Pool,
 }
 
 impl TokenType {
     /// Every type, in the order in which a token's text is read.
-    pub const ALL: [Self; 1] = [Self::Laptop];
+    pub const ALL: [Self; 2] = [Self::Laptop, Self::Pool];
 
     /// Returns the type's word, which a token's text and a store's row write.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::Laptop => "laptop",
+            Self::Pool => "pool",
         }
     }
 
@@ -35,11 +40,32 @@ impl TokenType {
         Self::ALL.into_iter().find(|each| each.word() == word)
     }
 
-    /// Returns how many seconds a token of the type lasts from when it is made: a laptop's, 30 days.
+    /// Returns how many seconds a token of the type lasts from when it is made: a laptop's, 30 days, and a pool's, 90.
     #[must_use]
     pub const fn lasts(self) -> u32 {
         match self {
             Self::Laptop => 30 * 24 * 60 * 60,
+            Self::Pool => 90 * 24 * 60 * 60,
+        }
+    }
+}
+
+/// The bearer (of a token): whom a token was given to, an actor or a pool, one case for each type, so that no token is of one type and of another's bearer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Bearer {
+    /// The person whose laptop shows it, by their actor.
+    Laptop(ActorId),
+    /// The pool whose runner (of a pool) shows it, by the pool's id.
+    Pool(Id),
+}
+
+impl Bearer {
+    /// Returns the type of a token that the bearer shows.
+    #[must_use]
+    pub const fn r#type(&self) -> TokenType {
+        match self {
+            Self::Laptop(_) => TokenType::Laptop,
+            Self::Pool(_) => TokenType::Pool,
         }
     }
 }

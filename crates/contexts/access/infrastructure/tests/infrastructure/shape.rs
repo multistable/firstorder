@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, a change of the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, a change of the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone, and is an actor's or a pool's as its type says; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::collections::BTreeSet;
 use std::slice;
 
-use access_domain::TokenType;
+use access_domain::Bearer;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Failure, Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
@@ -251,7 +251,7 @@ async fn the_store_keeps_no_token_but_its_hash() {
     let (unit, _) = store.live(unit, slice::from_ref(&owner)).await.unwrap();
     let (unit, kept) = store.actor(unit, &owner, actor(1)).await.unwrap();
     let unit = store
-        .keep_token(unit, &token(1).hash(), kept, TokenType::Laptop)
+        .keep_token(unit, &token(1).hash(), &Bearer::Laptop(kept))
         .await
         .unwrap();
     empty.finish(unit).await;
@@ -336,6 +336,82 @@ async fn a_tokens_row_takes_a_types_word_alone() {
     );
 }
 
+/// A token's row is an actor's or a pool's, as its type says, and never both or neither; one kept as the release before keeps it, naming no pool, is a laptop's; and one whose pool is no pool's id is corrupt.
+///
+/// Scenario: on a database of this release's tables, Grace's actor 1 is kept, then token rows are inserted by hand, each in a transaction of its own that is dropped: a laptop's with no actor and a pool, one with both, one with neither, a pool's with an actor and no pool, one with both and one with neither; then a laptop's that names no pool; and last a pool's in the organisation `acme`, whose pool is `Main`, is kept and read by the store.
+///
+/// Expected behavior:
+/// - the first six are refused by the check `tokens_kind_check`, with the code of a check that a row breaks, `23514`;
+/// - the seventh is taken;
+/// - the store's reading of the last is `Corrupt`.
+#[tokio::test]
+async fn a_tokens_row_is_an_actors_or_a_pools_as_its_type_says() {
+    let empty = Empty::create().await.unwrap();
+    let mut writing = empty.database().begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO actors (id, kind, email)
+        VALUES ('00000000-0000-0000-0000-000000000001', 'person', 'grace@example.com')",
+    )
+    .execute(writing.connection())
+    .await
+    .unwrap();
+    writing.finish().await.unwrap();
+    let grace = Some("00000000-0000-0000-0000-000000000001");
+    let mut met = Vec::new();
+    for (kind, actor, pool) in [
+        ("laptop", None, Some("main")),
+        ("laptop", grace, Some("main")),
+        ("laptop", None, None),
+        ("pool", grace, None),
+        ("pool", grace, Some("main")),
+        ("pool", None, None),
+        ("laptop", grace, None),
+    ] {
+        let mut writing = empty.database().begin().await.unwrap();
+        let error = sqlx::query(
+            "INSERT INTO tokens (hash, actor, pool, kind, made, ends)
+            VALUES (sha256('t'), $1::uuid, $2, $3, now(), now() + interval '1 day')",
+        )
+        .bind(actor)
+        .bind(pool)
+        .bind(kind)
+        .execute(writing.connection())
+        .await
+        .err();
+        met.push(error.map(|error| {
+            let error = error.into_database_error().unwrap();
+            let code = error.code().as_deref().map(ToOwned::to_owned);
+            (code, error.constraint().map(ToOwned::to_owned))
+        }));
+    }
+    let mut writing = empty.database().begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO tokens (org, hash, pool, kind, made, ends)
+        VALUES ('acme', $1, 'Main', 'pool', now(), now() + interval '1 day')",
+    )
+    .bind(&token(1).hash().bytes()[..])
+    .execute(writing.connection())
+    .await
+    .unwrap();
+    writing.finish().await.unwrap();
+    let read = empty.store().token(&token(1).hash()).await.err();
+    empty.remove().await.unwrap();
+
+    let refused = Some((
+        Some("23514".to_owned()),
+        Some("tokens_kind_check".to_owned()),
+    ));
+    let mut expected = vec![refused; 6];
+    expected.push(None);
+    assert_eq!(met, expected);
+    assert_eq!(
+        read,
+        Some(Failure::Corrupt(
+            "A token's pool, `Main`, does not read as a pool's id.".to_owned()
+        ))
+    );
+}
+
 /// An id or a token given again is corrupt with access's own sentence, which says that another row holds it, and not with the common reading's, which says that the rows break their bounds.
 ///
 /// Scenario: a unit keeps Grace's actor as the id 1 and her token 1; a later unit asks for Alan's actor with the id 1; another keeps Ada's actor as the id 2 and the token 1 for her.
@@ -353,7 +429,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
     let (unit, _) = store.live(unit, slice::from_ref(&grace)).await.unwrap();
     let (unit, kept) = store.actor(unit, &grace, actor(1)).await.unwrap();
     let unit = store
-        .keep_token(unit, &token(1).hash(), kept, TokenType::Laptop)
+        .keep_token(unit, &token(1).hash(), &Bearer::Laptop(kept))
         .await
         .unwrap();
     empty.finish(unit).await;
@@ -367,7 +443,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
     let (unit, _) = store.live(unit, slice::from_ref(&ada)).await.unwrap();
     let (unit, holder) = store.actor(unit, &ada, actor(2)).await.unwrap();
     let again = store
-        .keep_token(unit, &token(1).hash(), holder, TokenType::Laptop)
+        .keep_token(unit, &token(1).hash(), &Bearer::Laptop(holder))
         .await
         .err();
     empty.remove().await.unwrap();
