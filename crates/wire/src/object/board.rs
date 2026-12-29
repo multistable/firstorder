@@ -36,6 +36,10 @@ pub struct BoardSpec {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub hidden: Option<bool>,
+    /// Whether the board is open to the whole organisation. A command of a person or an extension on a closed one is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; no read is judged by it yet. Absent where the default board's word holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-default-from" = "binary"))]
+    pub open: Option<bool>,
     /// The board's columns, each with its name and its role (of a column). Absent where the default board's hold.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
@@ -95,6 +99,10 @@ impl BoardSpec {
             taken("hidden", Value::from(default.hidden));
             default.hidden
         });
+        let open = self.open.unwrap_or_else(|| {
+            taken("open", Value::from(default.open));
+            default.open
+        });
         let columns = self.columns.clone().unwrap_or_else(|| {
             taken("columns", written(&default.columns));
             default.columns.clone()
@@ -114,6 +122,7 @@ impl BoardSpec {
             id: BoardId::named(id.as_str()),
             prefix,
             hidden,
+            open,
             columns,
             types,
             reopen_within_days,
@@ -156,6 +165,7 @@ impl Sample for Object<BoardSpec> {
             BoardSpec {
                 prefix: Some(Prefix::named("CORE")),
                 hidden: None,
+                open: None,
                 columns: None,
                 types: None,
                 reopen_within_days: Some(7),

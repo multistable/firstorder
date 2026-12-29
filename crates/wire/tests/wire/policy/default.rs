@@ -60,6 +60,7 @@ fn the_default_policy_holds_one_board_no_person_and_paused() {
         id: "main".parse().unwrap(),
         prefix: "FO".to_owned().try_into().unwrap(),
         hidden: false,
+        open: true,
         columns,
         types: BTreeMap::from([
             ("change".parse().unwrap(), Type { gated: true }),
