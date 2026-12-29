@@ -84,7 +84,7 @@ pub(crate) fn page(query: Option<&str>) -> Result<(Option<Seq>, Option<CardId>),
                 "The feed's query {what}: it holds `{AFTER}`, with the number of a line, and `{OF_CARD}`, with a card's id, each at most once, and nothing else."
             ),
             &format!(
-                "Ask for the first page with no query; for the next, with `?{AFTER}=<seq>`, the `seq` of the last item that was read; and for one card's lines, with `{OF_CARD}=<id>`, the card's id and not its key."
+                "Ask for the first page with no query; for the next, with `?{AFTER}=<seq>`, the `after` of the last page's end; and for one card's lines, with `{OF_CARD}=<id>`, the card's id and not its key."
             ),
         )
     };

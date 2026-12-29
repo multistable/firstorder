@@ -162,7 +162,9 @@ async function* arriving<Line>(
  * Carries a call to the server once, and returns the lines that answered it, given one by one as
  * they arrive, the last of them the one that holds `end`; or the envelope of a refusal, whatever its
  * HTTP status. It fails with `Unanswered` where neither answered, and so does the reading of lines
- * that break off before their end: what was read of them stands, and a reader goes on from there.
+ * that break off before their end: what was read of them stands, and a reader goes on after the last
+ * of them. After a page that ended, a reader goes on from the `after` of its end, whatever the page
+ * held.
  */
 export async function lines<Line, Refused>(
   credentials: Credentials,

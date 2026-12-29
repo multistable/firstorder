@@ -57,11 +57,11 @@ function listening(
   });
 }
 
-/** The lines of a page of the feed: an item with a letter of two bytes, one of a later line, and the end. */
+/** The lines of a page of the feed: an item with a letter of two bytes, one of a later line, and the end, which says that the log was read past both. */
 const PAGE = [
   { item: { seq: 1, kind: "note.added", payload: { text: "Caf\u00E9" } } },
   { item: { seq: 4, kind: "card.moved" } },
-  { end: { why: "limit" } },
+  { end: { why: "limit", after: 9 } },
 ];
 
 /** Returns lines as a server writes them, each one object of JSON ended by a line feed. */

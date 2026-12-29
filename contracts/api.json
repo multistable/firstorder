@@ -1665,7 +1665,7 @@
     "/v1/orgs/{org}/feed": {
       "get": {
         "operationId": "feed.read",
-        "description": "Reads a page of the feed: the organisation's log, in its order, as the caller may read it, 500 lines at most and then the page's end. A line of a board is read by whoever holds the permission on that board; the organisation's own lines are read by its administrators, but the making of the organisation, which every member reads. A line that the caller may not read is passed over, and nothing says so: one who may read none is answered a page with no item, and is not refused.",
+        "description": "Reads a page of the feed: the organisation's log, in its order, as the caller may read it, 500 lines at most and then the page's end, whose `after` is where the next page begins, whatever this one held. A line of a board is read by whoever holds the permission on that board; the organisation's own lines are read by its administrators, but the making of the organisation, which every member reads, and no guest. A line that the caller may not read is passed over, and nothing says so: one who may read none is answered a page with no item, and is not refused.",
         "security": [
           {
             "token": [
@@ -1796,7 +1796,7 @@
         "name": "after",
         "in": "query",
         "required": false,
-        "description": "The line after which the page begins, by its `seq`: the last item's of the page before. Without it the page begins at the log's first line.",
+        "description": "The line after which the page begins, by its `seq`: the `after` of the page before, which its end holds. Without it the page begins at the log's first line.",
         "schema": {
           "$ref": "feed.json#/$defs/Seq"
         }

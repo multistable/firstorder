@@ -179,7 +179,7 @@ fn parameters() -> Value {
             "name": AFTER,
             "in": "query",
             "required": false,
-            "description": "The line after which the page begins, by its `seq`: the last item's of the page before. Without it the page begins at the log's first line.",
+            "description": "The line after which the page begins, by its `seq`: the `after` of the page before, which its end holds. Without it the page begins at the log's first line.",
             "schema": { "$ref": "feed.json#/$defs/Seq" },
         },
         "of-card": {

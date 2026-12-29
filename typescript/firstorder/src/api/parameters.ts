@@ -25,7 +25,7 @@ export interface Expect {
   expect?: number;
 }
 
-/** The line after which the page begins, by its `seq`: the last item's of the page before. Without it the page begins at the log's first line. */
+/** The line after which the page begins, by its `seq`: the `after` of the page before, which its end holds. Without it the page begins at the log's first line. */
 export interface After {
   after?: feed.Seq;
 }

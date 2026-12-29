@@ -21,13 +21,16 @@ fn created(org: &str, listen: std::net::SocketAddr, token: &str) -> Vec<u64> {
     serde_json::from_value(answer["result"]["seqs"].clone()).unwrap()
 }
 
-/// Returns the numbers of the lines that `page` holds, which each hold their payload, where it was answered 200, the contract admits each of its lines, and it ends for the reason `closed`.
-fn told((status, page): &(u16, Value)) -> Vec<u64> {
+/// Returns the numbers of the lines that `page` holds, which each hold their payload, where it was answered 200, the contract admits each of its lines, and it ends for the reason `closed`, having read the log as far as `last`, the number of its last line.
+fn told((status, page): &(u16, Value), last: &[u64]) -> Vec<u64> {
     assert_eq!(*status, 200, "{page}");
     let lines = page.as_array().unwrap();
     assert!(lines.iter().all(|line| admitted(FEED, line)), "{page}");
     let (end, items) = lines.split_last().unwrap();
-    assert_eq!(end, &json!({"end": {"why": "closed"}}));
+    assert_eq!(
+        end,
+        &json!({"end": {"why": "closed", "after": last.last()}})
+    );
     items
         .iter()
         .map(|line| {
@@ -39,11 +42,13 @@ fn told((status, page): &(u16, Value)) -> Vec<u64> {
 
 /// A page of the feed gives each caller the lines of its own organisation that it may read, one object of JSON a line, from the line that its query names, or of one card.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, so that its log holds its making and its first admin's grant; the organisation `beta` is made there, with a live token of its own; a card of one id is created in each. Then `local`'s feed is read by its first admin, whole, after its second line, and of the card alone; whole by a laptop of `alan@example.com`, the policy's reporter; and by `beta`'s token; and `beta`'s by its own token and by `local`'s.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, so that its log holds its making and its first admin's grant; the organisation `beta` is made there, with a live token of its own; a card of one id is created in each. Then `local`'s feed is read by its first admin, whole, after its second line, of the card alone, and after the place that the end of the whole page says; whole by a laptop of `alan@example.com`, the policy's reporter; and by `beta`'s token; and `beta`'s by its own token and by `local`'s.
 ///
 /// Expected behavior:
 /// - the first admin reads the making, the grant and the card's lines; after the second, and of the card, the card's lines alone;
+/// - after the end of the whole page, the first admin reads no line;
 /// - the reporter reads the making and the card's lines, and not the grant;
+/// - each page ends after the last line of its own organisation's log;
 /// - `beta`'s caller reads the lines that its own create wrote, the log's first, and no other;
 /// - each read of the other's feed is 404 `no_organisation`, in an envelope that the contract admits.
 #[tokio::test]
@@ -60,6 +65,9 @@ async fn a_page_of_the_feed_is_answered_in_lines_to_its_own_organisations_caller
     let whole = feed_of(LOCAL, listen, &admin, "");
     let after = feed_of(LOCAL, listen, &admin, "?after=2");
     let of_card = feed_of(LOCAL, listen, &admin, &format!("?card={CARD}"));
+    let end = whole.1.as_array().unwrap().last().unwrap();
+    let next = format!("?after={}", end["end"]["after"]);
+    let next = feed_of(LOCAL, listen, &admin, &next);
     let reporters = feed_of(LOCAL, listen, &reporter, "");
     let own = feed_of(BETA, listen, &theirs, "");
     let others = [
@@ -70,12 +78,13 @@ async fn a_page_of_the_feed_is_answered_in_lines_to_its_own_organisations_caller
     test.remove().await.unwrap();
 
     assert_eq!(card.first(), Some(&3));
-    assert_eq!(told(&whole), [&[1, 2], card.as_slice()].concat());
-    assert_eq!(told(&after), card);
-    assert_eq!(told(&of_card), card);
-    assert_eq!(told(&reporters), [&[1], card.as_slice()].concat());
+    assert_eq!(told(&whole, &card), [&[1, 2], card.as_slice()].concat());
+    assert_eq!(told(&after, &card), card);
+    assert_eq!(told(&of_card, &card), card);
+    assert_eq!(told(&next, &card), [0; 0]);
+    assert_eq!(told(&reporters, &card), [&[1], card.as_slice()].concat());
     assert_eq!(other.first(), Some(&1));
-    assert_eq!(told(&own), other);
+    assert_eq!(told(&own, &other), other);
     assert_eq!(whole.1[1]["item"]["kind"], "grant.given");
     for (status, answer) in &others {
         assert!(admitted(FEED, answer), "{answer}");
@@ -137,7 +146,7 @@ async fn a_query_that_the_feed_does_not_read_is_refused() {
         );
         assert_eq!(
             answer["fix"],
-            "Ask for the first page with no query; for the next, with `?after=<seq>`, the `seq` of the last item that was read; and for one card's lines, with `card=<id>`, the card's id and not its key.",
+            "Ask for the first page with no query; for the next, with `?after=<seq>`, the `after` of the last page's end; and for one card's lines, with `card=<id>`, the card's id and not its key.",
             "{query}"
         );
     }
