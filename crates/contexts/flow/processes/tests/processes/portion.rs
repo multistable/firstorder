@@ -58,6 +58,7 @@ async fn a_beat_is_divided_in_equal_parts_among_the_organisations_that_have_work
                 | Call::Renew(_)
                 | Call::Working
                 | Call::Take(_)
+                | Call::Untaken(_)
                 | Call::Advance(_, _)
                 | Call::Keep(_, _)
                 | Call::GiveBack(_) => false,
@@ -265,6 +266,7 @@ async fn a_portion_that_fails_stops_no_other_organisations() {
         .collect();
     let failed = NotWorked {
         taken: Vec::new(),
+        set_aside: None,
         failure: BUSY,
     };
     assert_eq!(

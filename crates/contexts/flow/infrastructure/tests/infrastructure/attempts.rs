@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine is designed to offer an attempt and to stop one; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, how often a lock reads them at most, and what it answers where two locks wait for each other.
+//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine is designed to offer an attempt, to stop one and to keep that a claim lapsed; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, how often a lock reads them at most, and what it answers where two locks wait for each other.
 
 use flow_domain::{Attempt, KeptAttempt};
 use flow_ports::suite::{self, Stores, at, card};
@@ -34,6 +34,28 @@ async fn a_stopped_attempt_stands_and_says_since_when() {
     let empty = Empty::create().await.unwrap();
     suite::a_stopped_attempt_stands_and_says_since_when(&empty).await;
     empty.remove().await.unwrap();
+}
+
+/// A claimed attempt whose claim lapsed stands, leaving, and is stopped at no time; and its row says when the claim lapsed.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role; then the rows are read by hand.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists;
+/// - the attempt that lapsed says that it did at 2 s and 7 µs, and the other says no time.
+#[tokio::test]
+async fn an_attempt_whose_claim_lapsed_stands_and_is_stopped_at_no_time() {
+    let empty = Empty::create().await.unwrap();
+    suite::an_attempt_whose_claim_lapsed_stands_and_is_stopped_at_no_time(&empty).await;
+    let lapsed = texts(
+        &empty,
+        "SELECT concat_ws(' ', turn, to_char(lapsed_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US'))
+        FROM attempts ORDER BY turn",
+    )
+    .await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(lapsed, ["1 10:00:02.000007", "2"]);
 }
 
 /// A unit that locks a card's attempts that another holds waits until the other ends, then reads what it kept, and holds what it reads; and it does not wait for a unit that holds another card's.

@@ -20,7 +20,7 @@ const AGAIN: &str = "UPDATE inbox SET key = number::text";
 
 impl Both {
     /// Keeps in the organisation's inbox that the attempt `a` of the card `n` is gone, taken as `how` says, or as its stopping turn asked.
-    async fn goes(&self, n: u32, a: u32, how: Option<Loss>) {
+    pub(in crate::engine) async fn goes(&self, n: u32, a: u32, how: Option<Loss>) {
         let AttemptRef {
             card,
             turn,
@@ -74,7 +74,7 @@ impl Both {
     }
 
     /// Returns each attempt that the store keeps of the card `n`, by its number, and where it stands.
-    async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
+    pub(super) async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
         let unit = self.locked(0, &[card(n)]).await;
         let (_, kept) = self.attempts().lock_attempts(unit, card(n)).await.unwrap();
         kept.iter()
@@ -84,7 +84,7 @@ impl Both {
 }
 
 /// Returns the line of the loss of the attempt `a`, taken as `how` says.
-fn loss(a: u32, how: impl Into<Open<Loss>>) -> Event {
+pub(in crate::engine) fn loss(a: u32, how: impl Into<Open<Loss>>) -> Event {
     Event::AttemptLost(AttemptLost {
         turn: TurnNumber::FIRST,
         attempt: attempt(a),
