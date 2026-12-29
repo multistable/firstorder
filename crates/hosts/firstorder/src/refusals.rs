@@ -156,7 +156,7 @@ pub(crate) fn unserved(
             | Unready::KeySet
             | Unready::Unlimited { setting: _ } => true,
         };
-        if needs_its_fix &&!fixes.contains(&fix) {
+        if needs_its_fix && !fixes.contains(&fix) {
             fixes.push(fix);
         }
     }
