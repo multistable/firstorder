@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+// How a page is held to its signed board, from what the browser says of both: the words in their
+// order, the parts, where each stands and its colours; and the departures, which stand in a list or
+// are refused. What the browser says of a page only a browser shows, and the check itself proves that
+// by its plants.
+import { expect, test } from "vitest";
+
+import { differences } from "../../src/screens/compare.ts";
+import type { Part, Seen } from "../../src/screens/look.ts";
+
+/** Returns a part of a page, with what is given of it. */
+function part(element: string, given: Partial<Part> = {}): Part {
+  return {
+    element,
+    classes: [],
+    attributes: {},
+    opens: "",
+    box: [0, 0, 1000, 1000],
+    inner: [0, 0, 1000, 1000],
+    colours: { color: "rgb(1, 1, 1)" },
+    ...given,
+  };
+}
+
+/** Returns what the browser says of a page that holds the parts, and the words, all in its first part. */
+function seen(parts: readonly Part[], words = "", theme = "light"): Seen {
+  const texts = words.split(" ").filter((text) => text !== "");
+  return { theme, parts, words: texts.map((text) => ({ text, part: 0 })), styles: [] };
+}
+
+/** Returns the findings of a page beside a board, each as `title: what it says`. */
+function found(board: Seen, page: Seen): string[] {
+  return differences(board, page).map(({ title, says }) => `${title}: ${says}`);
+}
+
+/**
+ * Words are held one by one in the board's order, whatever else moves.
+ *
+ * Scenario: a board says "one two three four" in a paragraph; and a page says the same, changes a
+ * word, lacks one, adds one, or says the first of them last.
+ *
+ * Expected behavior:
+ * - the same words are not found;
+ * - each other page has one finding, that says which words, and the part that holds them;
+ * - the word that moved is said to be out of its order, beside where the page says it.
+ */
+test("a word changed, lost, added or out of its order is said", () => {
+  const says = [
+    "one two three four",
+    "one two 3 four",
+    "one two four",
+    "one two and three four",
+    "two three four one",
+  ].map((words) => found(seen([part("p")], "one two three four"), seen([part("p")], words)));
+
+  expect(says).toEqual([
+    [],
+    ['screen-word: the board says "three", and the page "3", in <p>'],
+    ['screen-word: the page lacks "three", which the board has in <p>'],
+    ['screen-word: the page says "and" where the board does not, in <p>'],
+    [
+      'screen-word: out of its order: "one", which the board has in <p>',
+      'screen-word: the page says "one" where the board does not, in <p>',
+    ],
+  ]);
+});
+
+/**
+ * Parts are held by their markup, and one that differs shifts no other.
+ *
+ * Scenario: a board draws a heading, a mark and a button; and a page lacks the mark, or draws it
+ * twice, or gives the button another class.
+ *
+ * Expected behavior:
+ * - the missing mark and the second one are each one finding;
+ * - a part whose markup differs is said as the board has it and as the page has it.
+ */
+test("a part of the kit that is missing or added is said by its markup", () => {
+  const mark = part("svg", { classes: ["k-mark"] });
+  const button = part("button", { classes: ["k-button"], opens: "Send" });
+  const quiet = part("button", { classes: ["k-button", "k-button--quiet"], opens: "Send" });
+  const board = seen([part("h1"), mark, button]);
+
+  expect(found(board, seen([part("h1"), button]))).toEqual([
+    'screen-part: the page lacks <svg class="k-mark">',
+  ]);
+  expect(found(board, seen([part("h1"), mark, mark, button]))).toEqual([
+    'screen-part: the board does not have <svg class="k-mark">',
+  ]);
+  expect(found(board, seen([part("h1"), mark, quiet]))).toEqual([
+    'screen-part: the page lacks <button class="k-button"> "Send"',
+    'screen-part: the board does not have <button class="k-button k-button--quiet"> "Send"',
+  ]);
+});
+
+/**
+ * A part is held to its place to a hundredth of a px, and to each of its colours.
+ *
+ * Scenario: a page draws the board's paragraph one px to the right and half a px taller; then in a
+ * colour one step off, in light and in dark.
+ *
+ * Expected behavior:
+ * - the place is said in px, by each side that moved;
+ * - the colour is said with both values in light, and is not held in dark, which no board was signed in.
+ */
+test("a part that moved, or that is a colour one step off, is said", () => {
+  const board = seen([part("p")]);
+  const moved = part("p", { box: [100, 0, 1000, 1050] });
+  const tinted = part("p", { colours: { color: "rgb(1, 1, 2)" } });
+
+  expect(found(board, seen([moved]))).toEqual([
+    "screen-place: 1 px to the right, 0.5 px taller: <p>",
+  ]);
+  expect(found(board, seen([tinted]))).toEqual([
+    "screen-colour: `color` is rgb(1, 1, 2), and the board's rgb(1, 1, 1): <p>",
+  ]);
+  expect(found(board, seen([tinted], "", "dark"))).toEqual([]);
+});
+
+/**
+ * A departure is held as the list gives it, and one that the list does not name is refused.
+ *
+ * Scenario: a board draws a link that unfolds; and a page draws the button that the list asks for,
+ * whose own box is another, then that button with its words two px lower, then the board's link as it
+ * stands. Last, a board draws a plain link, and a page a button in its place.
+ *
+ * Expected behavior:
+ * - the button of the list is not found, whatever its own box, as long as its words stand alike;
+ * - each of the others is refused.
+ */
+test("a departure that the list names passes, and no other", () => {
+  const link = part("a", {
+    classes: ["k-link"],
+    attributes: { href: "#brief", "aria-expanded": "false" },
+  });
+  const button = part("button", {
+    classes: ["k-link"],
+    attributes: { "aria-expanded": "false" },
+    box: [0, -100, 1000, 1230],
+  });
+  const plain = part("a", { classes: ["k-link"], attributes: { href: "/" } });
+  const press = part("button", { classes: ["k-link"] });
+
+  expect(found(seen([link]), seen([button]))).toEqual([]);
+  expect(found(seen([link]), seen([{ ...button, inner: [0, 200, 1000, 1000] }]))).toEqual([
+    'screen-place: 2 px lower: <button class="k-link" aria-expanded="false">',
+  ]);
+  expect(found(seen([link]), seen([link]))).toEqual([
+    'screen-part: the page lacks <button class="k-link" aria-expanded="false">',
+    'screen-part: the board does not have <a class="k-link" aria-expanded="false" href>',
+  ]);
+  expect(found(seen([plain]), seen([press]))).toEqual([
+    'screen-part: the page lacks <a class="k-link" href>',
+    'screen-part: the board does not have <button class="k-link">',
+  ]);
+});

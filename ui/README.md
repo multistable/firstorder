@@ -8,13 +8,15 @@ kinegraph's design system and its tools, copied whole at `bf926c90` (Apache-2.0,
 
 The leaves name the render, `ui/tools/render.ts`, which `pnpm --dir ui run render` runs in the browser that `cargo xtask doctor --install` installs. It measures each board of the canvas `additions`, writes its height in `ui/tools/src/draw/heights.json`, from which `draw` takes it, and finds what a reader would: a part past its frame's right edge, a text cut that the kit does not declare cut, mono text that joins letters, an id or a figure broken across two lines, a phone's targets and fields. In each run it plants a fault of every kind that it looks for, and one that it does not find fails the run. Four classes, `k-lanes-head--empty`, `k-table--groups`, `k-event-foot` and `k-event-sep`, are drawn by no board today, so the checks of those parts rest on their plants alone, and a green run is no picture of them; none of the four is in the sheet either, and the plants of a strip bring its width themselves. With `--check` it writes no height, and names each that is stale: the job `render` of the workflow `ci` runs that. No check of the member starts a browser. The pictures of the boards are left in `target/render/`.
 
+`pnpm --dir ui run screens` builds the app, opens it in the same browser, and holds each state of each page to its signed board, as [`app/AGENTS.md`](app/AGENTS.md) says; the job `render` runs it too. Each run draws every signed board twice and plants a fault of every kind that it looks for. It also says which signed boards the design system's present sheet draws otherwise than the sheet that they were signed with, and fails for none of them.
+
 **A known fault** is one that the root's [`known.toml`](../known.toml) lists, until the boards are next signed off: the render finds it, says it with its reason, counts it in its last line, and does not fail for it. An entry's `rule` is `render/` and the words that open the fault, up to its measure (`render/overlap`, `render/phone-targets: a target of`; `render/phone-targets` alone, which opens two kinds of fault, names neither), its `path` the board, and its `count` how many the board has; the commit that adds one ends with `Known-Finding: <rule> <path> <reason>`. A board with more than its entry says shows them all, and fails; an entry that says more than the board has fails too, so a fault that is mended takes its entry out, or lowers its count, in the same change.
 
 ## Left behind, and why
 
 - **The graph.** firstorder draws no graph of modules: the leaf `patterns/graph.md` and its 9 rules (DS-GRAPH-001 to 009), the graph's 10 colours and `node-min-height`, the kit's graph parts (node, its ports and the graph's lines), and the one departure, `k-node--pending`.
 - **kinegraph's canvases** `system`, `run` and `runs`, with their sign-off records: they draw kinegraph's runs and graph; the canvas `additions` is this system's, and the tests that pinned the signed canvas now pin it.
-- **The page and the handbook**: kinegraph's `app`, its kit in React but the two files of its states' marks, and the script `handbook`.
+- **The pages and the handbook**: kinegraph's pages, of whose `app` the ground alone was taken, its kit in React but the two files of its states' marks, and the script `handbook`.
 
 ## The rules: 46 of kinegraph's, 84 here
 
