@@ -2,8 +2,8 @@
 //! What a runner's `claim` says: who calls, and what its pool holds, read again for each call.
 
 use firstorder_runner::Outcome;
-use firstorder_runner::testing::{Act, Call, Fault, LauncherInMemory, ProgramOfAPool};
-use wire::flow::{AttemptRef, ClaimCall};
+use firstorder_runner::testing::{Act, Call, Fault, LauncherInMemory, Play, ProgramOfAPool};
+use wire::flow::{AttemptRef, ClaimAnswer, ClaimCall, Claims};
 
 use crate::made::{attempt, claim, last_time, returns, runner};
 
@@ -77,9 +77,9 @@ fn a_pool_not_read_whole_sends_no_list() {
     assert_eq!(launcher.acts().len(), 1);
 }
 
-/// Where what the pool holds could not be read, no claim is started, since an attempt that the program no longer has may run there unnamed: the claim is handed out again.
+/// Where what the pool holds could not be read, no claim is started, though the answer hands one out, since an attempt that the program no longer has may run there unnamed; it is started once the pool can be read.
 ///
-/// Scenario: card 1's attempt is offered to a runner that cannot read what its pool holds; it goes round, and then can read it, and goes round again.
+/// Scenario: card 1's attempt is offered to a runner that cannot read what its pool holds; it goes round, and is answered with the claim of it all the same, which the program is not to hand to such a call; and then it can read its pool, and goes round again.
 ///
 /// Expected behavior:
 /// - the first round says why the pool was not read, starts nothing and returns nothing;
@@ -89,6 +89,11 @@ fn a_pool_not_read_starts_nothing_until_it_is() {
     let program = ProgramOfAPool::new(runner().id);
     let launcher = LauncherInMemory::default();
     program.offer(claim(1));
+    program.play(vec![Play::Return(Ok(ClaimAnswer::Claims(Claims {
+        claims: vec![claim(1)],
+        stopped: Vec::new(),
+        lapsed: Vec::new(),
+    })))]);
     launcher.fail_at(vec![Fault::Reading]);
 
     let unread = runner().round(&program, &launcher, last_time);

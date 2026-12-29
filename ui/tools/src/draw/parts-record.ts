@@ -208,15 +208,6 @@ export function outcomes(lines: readonly Outcome[], total = lines.length): strin
 }
 
 /**
- * Returns the one quiet line that opens a project's board: how many of its pieces are done and how
- * many were dropped, each with its role's mark, and where they are, since done and dropped are
- * never columns of a board (DS-LIST-001, `k-board-closed`).
- */
-export function boardClosed(done: number, dropped: number, where: string): string {
-  return `<p class="k-board-closed k-text-s">${mark(ROLES.done.glyph, "quiet", "small")}<span>${done} done</span>${mark(ROLES.dropped.glyph, "quiet", "small")}<span>${dropped} dropped${SEP}${where}</span></p>`;
-}
-
-/**
  * Returns a track's claim: a pull request whose text names the piece, which the piece's engineer
  * is asked whether to link (DS-TRACK-004). The question is amber, with the ask's diamond, since it
  * waits for a person; neither answer is recommended, so both are quiet, and none is taken by default.

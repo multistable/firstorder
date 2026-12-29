@@ -26,10 +26,10 @@ A refusal shows its message, its code and class in mono, its next action as the 
 **Why:** one wording, owned by the program: a refusal's code and message are fixed, and what varies has a key.
 **Held by:** a reader, until the unit test `refusal-as-written`.
 
-### DS-KIT-004 A piece's and a plan's head figures are dark plates
+### DS-KIT-004 A readout is a dark plate
 
-At the head of a piece or a plan, its role, the clock since its turn began, its checklist as done of total, its spend against its budget, and what waits for a person stand in 34 px mono on a dark plate, in both themes. What waits for a person lights its figures amber above 0.
-**Why:** a display reads as one in light and dark, and the head is read at a glance.
+A figure that a page gives a plate of its own stands in 34 px mono on it, dark in both themes; one that waits for a person lights amber above 0. No page of the first release draws one: a piece's and a plan's head say their facts in one quiet line.
+**Why:** a display reads as one in light and dark.
 **Held by:** the test "a readout's plate is darker than its figures, in both themes" in `ui/tools/tests/contrast.test.ts`; the test "every text pair holds 4.5 : 1 in both themes" in `ui/tools/tests/contrast.test.ts`; that a readout is drawn on the plate, a reader, until the unit test `readout-plate`.
 
 ### DS-KIT-005 The dial is decoration
@@ -52,7 +52,7 @@ A person's act is drawn at once where it was taken, marked sending, with a dashe
 
 ### DS-KIT-008 A link is ink, with a hair underline
 
-A link is an address in words: a piece's key, a plan's name, a pull request, a page of settings. It is ink, never the browser's blue, with a hair underline in `link-line` at rest that thickens to ink under the pointer; visited is the same, and focus is the ink ring (DS-KEYS-001). Where the reader already stands, it is no link: bold, no underline, and no press. On a banner it takes the banner's ink. On a phone a link that stands alone is a target of 44 by 44 px (DS-SHAPE-004); a link inside a sentence keeps the sentence's line, as WCAG 2.5.8 allows. A link goes somewhere and never acts: an act is a button.
+A link is an address in words: a piece's key, a plan's name, a pull request, a page of settings. It is ink, never the browser's blue, with a hair underline in `link-line` at rest that thickens to ink under the pointer; visited is the same, and focus is the ink ring (DS-KEYS-001). Where the reader already stands, it is no link: bold, no underline, and no press. On a banner it takes the banner's ink. On a phone a link that stands alone is a target of 44 by 44 px (DS-SHAPE-004); a link inside a sentence keeps the sentence's line, as WCAG 2.5.8 allows, and so does one that is itself a line of a list, an ask's name or a trail. A link goes somewhere and never acts: an act is a button. A press that only unfolds or opens something where it stands is a button too, drawn as a link: the same ink, the same underline and the same target.
 **Why:** a link must be found without colour (WCAG 1.4.1, the underline carries it); blue would be a fourth signal colour beside amber, blue for running and red; and a link that acts hides an act from its preview.
 **Held by:** the test "every text pair holds 4.5 : 1 in both themes" in `ui/tools/tests/contrast.test.ts`, of `link-ink` against the ground and the surface; the test "every mark that a person needs holds 3 : 1 in both themes" in `ui/tools/tests/contrast.test.ts`, of `link-line`; the rest, a reader. Drawn on the board `11-links`.
 
