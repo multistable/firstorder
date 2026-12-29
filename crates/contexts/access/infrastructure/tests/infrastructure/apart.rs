@@ -3,7 +3,7 @@
 
 use std::slice;
 
-use access_domain::TokenType;
+use access_domain::Bearer;
 use access_ports::suite::{Stores, actor, at, email, token};
 use access_ports::{Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
@@ -25,7 +25,7 @@ async fn kept(empty: &Empty, organisation: &str, address: &str, n: u8) {
     let (unit, _) = store.live(unit, slice::from_ref(&owner)).await.unwrap();
     let (unit, holder) = store.actor(unit, &owner, actor(n)).await.unwrap();
     let unit = store
-        .keep_token(unit, &token(n).hash(), holder, TokenType::Laptop)
+        .keep_token(unit, &token(n).hash(), &Bearer::Laptop(holder))
         .await
         .unwrap();
     empty.finish(unit).await;
@@ -158,13 +158,7 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
         .unwrap();
     made.remove().await.unwrap();
 
-    assert_eq!(
-        found,
-        Found::Live {
-            actor: actor(1),
-            r#type: TokenType::Laptop
-        }
-    );
+    assert_eq!(found, Found::Live(Bearer::Laptop(actor(1))));
     assert_eq!(actors.into_values().collect::<Vec<_>>(), [actor(1)]);
     assert_eq!(kept, actor(2));
     assert_eq!(other, Found::NotKept);

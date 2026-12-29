@@ -14,8 +14,10 @@
 // in a board that has none without them.
 //
 // Run from the repository's root as `pnpm --dir ui run screens`, which builds the app first. It takes
-// no word, writes nothing, and exits 1 on a finding, in the form that `src/findings.ts` writes. The
-// browser is `cargo xtask doctor --install`'s; nothing listens and nothing is fetched
+// no word, writes nothing, and exits 1 on a finding, in the form that `src/findings.ts` writes. A
+// picture that the browser refuses is asked for once more, as `src/browser/camera.ts` says; where it
+// is refused again the run stops, names the address that was drawn, says no finding, and exits 1.
+// The browser is `cargo xtask doctor --install`'s; nothing listens and nothing is fetched
 // (`src/browser.ts`).
 import { argv, exit } from "node:process";
 

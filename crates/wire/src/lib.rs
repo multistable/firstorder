@@ -29,6 +29,13 @@ pub mod log {
     pub use feed::{FeedAnswer, FeedEnd, FeedItem, FeedLine, FeedWhy};
 }
 
+/// The page that a list is answered in, whatever it lists. Its file stands in `src/list/`, and it has no file of its own, as the log has none.
+mod list {
+    mod page;
+
+    pub use page::Page;
+}
+
 /// Landing's shapes: a pull as the forge was read; a pull as found, or the failure (of the forge) that says why it was not found, which `dev read` answers; and the names that they are written in.
 ///
 /// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. A schema is written of the one that a line of the log carries, the commit that `pull.merged` names, and of what `dev read` answers. None is written of a pull as read: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
@@ -129,6 +136,7 @@ pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};
 pub use generated::{Generated, generated};
+pub use list::Page;
 pub use map::{Context, Layer, Row};
 pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};

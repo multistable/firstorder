@@ -5,7 +5,7 @@ use std::fs;
 use std::net::{SocketAddr, TcpListener};
 use std::os::unix::fs::PermissionsExt;
 
-use access_application::{Store as _, Token};
+use access_application::{Bearer, Store as _, Token};
 use access_domain::Email;
 use access_ports::Found;
 use cli::LOG_VARIABLE;
@@ -56,12 +56,8 @@ async fn ada(test: &TestDatabase) -> ActorId {
 }
 
 /// Returns whether `found` is a live token of `actor`, of the type `laptop`.
-fn live(found: Found, actor: ActorId) -> bool {
-    found
-        == Found::Live {
-            actor,
-            r#type: access_application::TokenType::Laptop,
-        }
+fn live(found: &Found, actor: ActorId) -> bool {
+    *found == Found::Live(Bearer::Laptop(actor))
 }
 
 /// Returns the address of the server that `credentials` name.
@@ -97,7 +93,7 @@ async fn the_credential_alone_reads_the_settings() {
     );
     signalled(&running, "TERM");
     let output = running.output();
-    let kept = live(found(&test, &file.first).await, ada(&test).await);
+    let kept = live(&found(&test, &file.first).await, ada(&test).await);
     test.remove().await.unwrap();
 
     assert_eq!(mode.mode() & 0o777, 0o600);
@@ -177,7 +173,7 @@ async fn another_persons_token_is_not_taken_for_ones_own() {
     written(&folder, &toml::to_string(&alan).unwrap(), 0o600);
     brought_up(&test, &folder, "ada");
     let after = held(&folder);
-    let kept = live(found(&test, &after.first).await, ada(&test).await);
+    let kept = live(&found(&test, &after.first).await, ada(&test).await);
     test.remove().await.unwrap();
 
     assert!(kept, "the token is live, ada's");
@@ -212,8 +208,8 @@ async fn a_second_live_token_of_ones_own_stays() {
     let after = held(&folder);
     let ada = ada(&test).await;
     let kept = [
-        live(found(&test, &first).await, ada),
-        live(found(&test, &second).await, ada),
+        live(&found(&test, &first).await, ada),
+        live(&found(&test, &second).await, ada),
     ];
     test.remove().await.unwrap();
 
@@ -244,7 +240,7 @@ async fn a_token_that_ended_is_replaced() {
     let ended = found(&test, &before.first).await;
     brought_up(&test, &folder, "ada");
     let after = held(&folder);
-    let kept = live(found(&test, &after.first).await, ada(&test).await);
+    let kept = live(&found(&test, &after.first).await, ada(&test).await);
     test.remove().await.unwrap();
 
     assert_eq!(ended, Found::Ended);
@@ -308,8 +304,8 @@ async fn a_file_that_is_gone_is_given_another_token() {
     let after = held(&folder);
     let ada = ada(&test).await;
     let kept = [
-        live(found(&test, &before.first).await, ada),
-        live(found(&test, &after.first).await, ada),
+        live(&found(&test, &before.first).await, ada),
+        live(&found(&test, &after.first).await, ada),
     ];
     test.remove().await.unwrap();
 
