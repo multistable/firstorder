@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `doctor --replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `dev replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
 
 mod card;
 mod cases;
 mod credentials;
 mod database;
-mod doctor;
 mod logging;
 mod machine;
 mod org;
 mod policy;
 mod read;
 mod refusals;
+mod replay;
 mod serve;
 mod tables;
 mod up;
@@ -108,7 +108,7 @@ pub(crate) fn program<'a>(
         serve: machine.server,
         up: machine,
         dev_read: &machine.server.forge,
-        doctor_replay: &doctor::Doctor,
+        dev_replay: &replay::Replayer,
         operate: &org::Operator,
         transport,
         keys: &card::Fresh,
