@@ -3,15 +3,13 @@
 
 use serde_json::json;
 
-use crate::calls::{
-    CARD, First, OTHER, by, cards_of, create, http, kept_token, pairs, read, served,
-};
+use crate::calls::{CARD, OTHER, by, cards_of, create, http, kept_token, pairs, read, served};
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
 
 /// A command to a card that is hidden from its caller is answered as one to a card that is not there: by its id, in the words of an id that no card has, and by its key, in those of a key that no card has.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token, by which its owner creates a card; a laptop's token is kept for Alan, whom the policy does not list; by it, he comments on the card by its id and by its key, and on two that no card has, an id and a key.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, by which its first admin creates a card; a laptop's token is kept for Alan, whom the policy does not list; by it, he comments on the card by its id and by its key, and on two that no card has, an id and a key.
 ///
 /// Expected behavior:
 /// - each is answered 404, `no_card`;
@@ -20,10 +18,16 @@ use crate::serve::{LOCAL, fresh, local};
 async fn a_hidden_card_named_by_its_key_is_answered_as_a_key_that_no_card_has() {
     let test = fresh().await;
     let policy = folder("cards hidden", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "cards hidden", First::Token, &[]);
-    let owner = server.token.clone().unwrap();
-    let (made, answer) = create(server.listen, &owner, "create-1", CARD, "fo", "The export");
-    let (_, view) = read(server.listen, &owner, CARD);
+    let server = served(&test, &policy, "cards hidden", &[]);
+    let (made, answer) = create(
+        server.listen,
+        &server.token,
+        "create-1",
+        CARD,
+        "fo",
+        "The export",
+    );
+    let (_, view) = read(server.listen, &server.token, CARD);
     let key = view["result"]["key"]
         .as_str()
         .unwrap_or_default()

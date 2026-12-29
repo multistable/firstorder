@@ -263,20 +263,20 @@ impl<'a> Case<'a> {
     }
 }
 
-/// Returns how the board's answer today and the check's differ, as the table says it.
-fn differ(today: &str, answer: &str) -> &'static str {
-    match (today, answer) {
+/// Returns how the answer of the board's own tables and the check's differ, as the table says it.
+fn differ(own: &str, answer: &str) -> &'static str {
+    match (own, answer) {
         ("ok", "ok") => "-",
         ("ok", _) => "the check refuses, the board allows",
         (_, "ok") => "the check allows, the board refuses",
-        (today, answer) if today == answer => "-",
+        (own, answer) if own == answer => "-",
         _ => "another code",
     }
 }
 
-/// The check answers every command, from every sort of caller, as the board's table of what each command asks says, so that where it and the board part is known before any command is judged by it.
+/// The check answers every command, from every sort of caller, as the board's table of what each command asks says, so that where it and the board's own tables part is written down.
 ///
-/// Scenario: the table is read by its path. Each of its lines names callers, what they are asked, and the board's answer today, under a case that says who the card's owner is, to whom its ask is put and whose words are cited; each caller asks the check for each permission of it, with the grants that the table's head states.
+/// Scenario: the table is read by its path. Each of its lines names callers, what they are asked, and the answer of the board's own tables, under a case that says who the card's owner is, to whom its ask is put and whose words are cited; each caller asks the check for each permission of it, with the grants that the table's head states.
 ///
 /// Expected behavior:
 /// - each line has five columns, and its fourth is the check's answer, `ok` or the code that its refusal has: `-` where no permission is asked, since a connector's door makes no check; `newer_card` where what is asked cannot be said; and `taken` for a turn on a card that a person holds, whose guard comes before the check;
@@ -299,7 +299,7 @@ fn the_check_answers_every_command_as_the_golden_file_says() {
         }
         let case = case.as_ref().unwrap();
         let columns: Vec<&str> = line.split(" | ").collect();
-        let [callers, asked, today, answer, how] = columns[..] else {
+        let [callers, asked, own, answer, how] = columns[..] else {
             panic!(
                 "a line of the case {:?} has no answer of the check: {line}",
                 case.name
@@ -310,12 +310,12 @@ fn the_check_answers_every_command_as_the_golden_file_says() {
                 "a connector alone" => ("-", "a door of its own"),
                 "unknown" => {
                     let answer = case.of_no_known_sort(name);
-                    (answer, differ(today, answer))
+                    (answer, differ(own, answer))
                 }
-                _ if today == "taken" => ("taken", "-"),
+                _ if own == "taken" => ("taken", "-"),
                 permissions => {
                     let answer = case.answers(name, permissions);
-                    (answer, differ(today, answer))
+                    (answer, differ(own, answer))
                 }
             };
             assert_eq!((answer, how), expected, "{}: {name}", case.name);

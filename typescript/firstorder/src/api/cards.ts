@@ -279,7 +279,7 @@ export function tag(
   });
 }
 
-/** Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. It asks the permission `card.tag`. */
+/** Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. It asks the permission `card.tag`. */
 export function untag(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,

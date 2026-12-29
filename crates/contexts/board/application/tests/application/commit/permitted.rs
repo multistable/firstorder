@@ -244,7 +244,9 @@ async fn a_grant_revoked_after_the_policy_was_read_gives_its_command_nothing() {
         .await
         .unwrap();
     let second = command("edit", &json!({ "title": "The export is whole" }));
-    let granted = door.commits(&grace, card(1), &edit(), "granted", None).await;
+    let granted = door
+        .commits(&grace, card(1), &edit(), "granted", None)
+        .await;
 
     let unit = door.store.begin().await.unwrap();
     let (holding, _) = door.store.lock(unit, card(1)).await.unwrap();

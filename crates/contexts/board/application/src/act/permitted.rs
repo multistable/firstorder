@@ -333,7 +333,9 @@ fn refusal(checking: &Checking<'_>, sent: Permitted<'_>, refused: &Refused) -> B
         Missing::OwnAct => (true, String::new()),
         Missing::Ceiling => (
             door(sent.caller) == Door::Laptop && permission.personal(),
-            format!("their credential does not hold `{permission}`, whatever its person is granted."),
+            format!(
+                "their credential does not hold `{permission}`, whatever its person is granted."
+            ),
         ),
         Missing::Resource
         | Missing::OwnCard

@@ -189,7 +189,7 @@ async fn kept<S: Store>(
 ) -> Result<Committed, Stop> {
     let receipt = match answer {
         Ok(entries) => Receipt::committed(committed(sent.card, read, &entries)),
-        Err(refusal) if [Code::Bug, Code::NewerCard].contains(&refusal.code()) => {
+        Err(refusal) if refusal.code() == Code::Bug || refusal.code() == Code::NewerCard => {
             return Err(Stop::Answer(refusal));
         }
         Err(refusal) => match Receipt::refused((*refusal).clone()) {
