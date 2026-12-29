@@ -312,8 +312,8 @@ async fn a_turn_that_cites_whoever_holds_nothing_on_a_closed_board_is_not_permit
     for n in [1, 2] {
         let build = Caller::Turn(turn(Kind::Build, n));
         let citing = json!({ "to": "dropped", "cites": comment_id(n) });
-        let dropping = command("move", &citing);
-        met.push(door.commits(&build, card(n), &dropping, "drop", None).await);
+        let (dropping, key) = (command("move", &citing), format!("drop-{n}"));
+        met.push(door.commits(&build, card(n), &dropping, &key, None).await);
     }
     empty.remove().await.unwrap();
 
