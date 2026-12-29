@@ -85,6 +85,19 @@ impl Addressed {
         }
     }
 
+    /// Returns whether a receipt of `answer` that the command's key holds, kept of the card `kept`, is one of this card. Of a key that no card has, only a `no_card` is: a command to it is never committed, and any other receipt under its own id is of a card that someone made under that id.
+    fn holds(&self, kept: CardId, answer: &Result<Committed, Box<Refusal>>) -> bool {
+        match (self, answer) {
+            (Self::Key { key: _, card: None }, Ok(_)) => false,
+            (Self::Key { key: _, card: None }, Err(refusal)) if refusal.code() != Code::NoCard => {
+                false
+            }
+            (Self::Id(_) | Self::Key { key: _, card: _ }, Ok(_) | Err(_)) => {
+                kept == self.holding(answer)
+            }
+        }
+    }
+
     /// Returns `refusal` as it is said of the card: a `no_card`, whose sentence speaks of an id, by the key where the card is named by one.
     fn said(&self, refusal: Box<Refusal>) -> Box<Refusal> {
         match self {
@@ -94,7 +107,7 @@ impl Addressed {
     }
 }
 
-/// Returns the own id of `key`, which stands for its card where the caller is told that there is none: the first 16 bytes of the sha256 of its text. No card is ever locked or read by it, since whoever makes a card may give it any id.
+/// Returns the own id of `key`, which stands for its card where the caller is told that there is none: the first 16 bytes of the sha256 of its text. Whoever makes a card may give it any id, this one too: so no card is ever locked or read by it, and a receipt kept under it is the key's only where it holds a `no_card`.
 fn own(key: &CardKey) -> CardId {
     let mut own = [0; 16];
     for (kept, byte) in own.iter_mut().zip(Sha256::digest(key.as_str())) {
@@ -242,8 +255,7 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
 /// The refusal that the key holds; and `key_reused` where it holds another command, or one to another card.
 fn again(kept: KeptReceipt, sent: &Sent<'_>) -> Result<Committed, Box<Refusal>> {
     let answer = kept.receipt.answer();
-    if kept.card == sent.card.holding(&answer) && kept.command == Open::Known(sent.command.clone())
-    {
+    if sent.card.holds(kept.card, &answer) && kept.command == Open::Known(sent.command.clone()) {
         return answer;
     }
     Err(Box::new(Refusal::new(
