@@ -84,9 +84,10 @@ fn engine(test: &TestDatabase) -> Serving {
     }
 }
 
-/// Runs both parts on `test`, each as its own of the tests' two database roles, as `up` runs them once its database is ready: listening on [`LOOPBACK`], until what `stops` gives ends, and saying each line to `saying`.
+/// Runs both parts on `test`, each as its own of the tests' two database roles, as `up` runs them once its database is ready: listening on [`LOOPBACK`], until what `stops` gives ends, stopping as `settings` say, and saying each line to `saying`.
 async fn both<F>(
     test: &TestDatabase,
+    settings: Settings,
     stops: impl FnOnce() -> Result<F, Box<Refused>>,
     saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Result<(), Box<Refused>>
@@ -101,7 +102,7 @@ where
         front: test.as_role(callers).unwrap(),
         engine: test.as_role(platform).unwrap(),
         landing: nowhere(),
-        settings: QUICK,
+        settings,
     };
     run(ready, stops, saying).await
 }
@@ -228,6 +229,7 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
         WAIT,
         both(
             &test,
+            QUICK,
             move || {
                 Ok(async move {
                     let _ = stopped.await;
@@ -399,7 +401,7 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
         true
     };
     let alone = served(front(&test), QUICK, || Ok(nowhere()), stops, &mut saying).await;
-    let together = both(&test, stops, &mut saying).await;
+    let together = both(&test, QUICK, stops, &mut saying).await;
     test.remove().await.unwrap();
 
     assert_eq!(said, [true, true]);
@@ -425,7 +427,7 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
     };
     let alone = served(front(&test), QUICK, || Ok(nowhere()), stops, &mut saying);
     let alone = tokio::time::timeout(WAIT, alone).await;
-    let together = tokio::time::timeout(WAIT, both(&test, stops, &mut saying)).await;
+    let together = tokio::time::timeout(WAIT, both(&test, QUICK, stops, &mut saying)).await;
     test.remove().await.unwrap();
 
     assert_eq!(said.len(), 2, "each says one line: {said:?}");

@@ -5,6 +5,9 @@ use landing_application::Failed;
 use wire::Refusal;
 use wire::board::CardId;
 
+#[cfg(test)]
+mod tests;
+
 /// Why a use case of the flow did not do what it was asked: each case of a store's failure carries it as it is, but a busy head of the log, which is a case of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -27,6 +30,31 @@ pub enum Failure {
 }
 
 impl Failure {
+    /// Returns whether the same call, made again, may succeed: a store was busy, or was lost, and says nothing of what was asked. One that is lost as its unit was finished may have kept it.
+    #[must_use]
+    pub const fn may_pass(&self) -> bool {
+        match self {
+            Self::Board(failure) => match failure {
+                board_application::Failure::Busy(_) | board_application::Failure::Lost => true,
+                board_application::Failure::Raced
+                | board_application::Failure::Misused(_)
+                | board_application::Failure::Corrupt(_) => false,
+            },
+            Self::HeadBusy => true,
+            Self::Flow(failure) => match failure {
+                flow_ports::Failure::Busy | flow_ports::Failure::Lost => true,
+                flow_ports::Failure::Superseded
+                | flow_ports::Failure::Misused(_)
+                | flow_ports::Failure::Corrupt(_) => false,
+            },
+            Self::NoSuchCard(_)
+            | Self::Refused(_)
+            | Self::NoActor
+            | Self::NoToken
+            | Self::Panicked => false,
+        }
+    }
+
     /// Returns the failure's code, a word that names its case, the store's case within it: what a line about the failure says of it.
     #[must_use]
     pub const fn code(&self) -> &'static str {

@@ -12,7 +12,7 @@ use crate::{Bound, Database, Failure, Reading, Timeouts, Transaction};
 /// The start of each setting under which a run of migrations tells them a role's name: the caller's key follows it.
 pub const TOLD: &str = "firstorder.";
 
-/// The names of the callers' database role and of the platform's, which a run of migrations is told together, each as [`TOLD`] and its key, under the keys that [`DatabaseRoles::told`] says. What each role may do is its caller's to say.
+/// The names of the callers' database role and of the platform's, which a run of migrations is told together, each as [`TOLD`] and its key, under the keys that [`DatabaseRoles::told`] says. What each role may do is its caller's to say, except the reading of the history, which a run gives each role that it is told.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DatabaseRoles<'a> {
     /// The callers' database role: the role under which a request for one key runs.
@@ -49,7 +49,7 @@ EXCEPTION WHEN insufficient_privilege THEN
     IF missing THEN RAISE; END IF;
 END $$";
 
-/// Makes each of the two roles of `roles` that the server of `database` does not hold, the callers' first, both in one transaction, so that a run of migrations can be told them and a program can log in as each: each may log in, waits as `timeouts` say by its own settings, and has no password and no right, but what the migrations then grant it. A role that the server holds already and that may log in is left as it is, with its rights and its settings, and asks no right of the role that `database` logs in as; one that may not is let log in and given `timeouts`, where that role may alter it, and is left as it is where it may not. Two makers of a missing role at once both end well, since the second waits for the first's transaction, as long as its connection waits for a lock; of two that at once let one role log in, Postgres may refuse the second, which ends well when it is run again.
+/// Makes each of the two roles of `roles` that the server of `database` does not hold, the callers' first, both in one transaction, so that a run of migrations can be told them and a program can log in as each: each may log in, waits as `timeouts` say by its own settings, and has no password and no right, but what a run of the migrations then grants it. A role that the server holds already and that may log in is left as it is, with its rights and its settings, and asks no right of the role that `database` logs in as; one that may not is let log in and given `timeouts`, where that role may alter it, and is left as it is where it may not. Two makers of a missing role at once both end well, since the second waits for the first's transaction, as long as its connection waits for a lock; of two that at once let one role log in, Postgres may refuse the second, which ends well when it is run again.
 ///
 /// # Errors
 ///

@@ -7,7 +7,7 @@ use std::fmt::{self, Debug, Formatter};
 use ureq::http::Uri;
 use ureq::http::uri::Scheme;
 use wire::access::OrganisationId;
-use wire::{Code, Credentials, organisation_of};
+use wire::{Code, Credentials, CredentialsFile, organisation_of};
 
 use crate::call::Stop;
 use crate::shell::quoted;
@@ -103,12 +103,19 @@ pub enum Filed {
         /// Why it was not read.
         why: String,
     },
-    /// The file at this path, read.
+    /// The file at this path, read whole.
     Read {
         /// Its path.
         path: String,
         /// What it holds.
-        credentials: Credentials,
+        credentials: CredentialsFile,
+    },
+    /// The file at this path, whose first credentials alone read: one of its `others` is no `url` and `token`.
+    FirstAlone {
+        /// Its path.
+        path: String,
+        /// Its first credentials.
+        first: Credentials,
     },
 }
 
@@ -130,11 +137,15 @@ impl Debug for Filed {
                 .debug_struct("Read")
                 .field("path", path)
                 .finish_non_exhaustive(),
+            Self::FirstAlone { path, first: _ } => formatter
+                .debug_struct("FirstAlone")
+                .field("path", path)
+                .finish_non_exhaustive(),
         }
     }
 }
 
-/// Returns the server that the command line calls, and the token that it calls with: from `url`, the value of [`URL_VARIABLE`], and `token`, that of [`TOKEN_VARIABLE`], where `url` is set; else from the credentials file, which `file` reads only then. Never one of each: where `url` is set the file is not read, and a token that only the file holds is not sent.
+/// Returns the server that the command line calls, and the token that it calls with: from `url`, the value of [`URL_VARIABLE`], and `token`, that of [`TOKEN_VARIABLE`], where `url` is set; else from the first credentials of the credentials file, which `file` reads only then. Never one of each: where `url` is set the file is not read, and a token that only the file holds is not sent.
 ///
 /// # Errors
 ///
@@ -152,9 +163,10 @@ pub fn found(
 
 /// Returns the server of `url`, the value of [`URL_VARIABLE`], called with `token`, that of [`TOKEN_VARIABLE`]; a token that only the credentials file holds never goes with that address, and no call goes with none, so a `url` with no `token` is refused.
 fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
-    let fix = format!(
-        "Set `{TOKEN_VARIABLE}` to a token of the server's, on one line, as the one that `up` writes to the credentials file of whoever runs it, or the one that was written to a file for an organisation's first admin as the organisation was made."
+    let set = format!(
+        "Set `{TOKEN_VARIABLE}` to a token of the server's, on one line, as the one that `up` writes to the credentials file of whoever runs it, or the one that was written to a file for an organisation's first admin as the organisation was made"
     );
+    let fix = format!("{set}.");
     let token = match token.filter(|token| !token.is_empty()) {
         Some(token) => token.into_string().map_err(|_| {
             Stop::new(
@@ -169,7 +181,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
                 "`{URL_VARIABLE}` is set and `{TOKEN_VARIABLE}` is not, and no call goes without a token."
             ),
             &format!(
-                "Set `{TOKEN_VARIABLE}` to a token of the server's, as the one that was written to a file for an organisation's first admin as the organisation was made, or unset `{URL_VARIABLE}`, and both are read from the credentials file, which `up` writes for whoever runs it."
+                "{set}; or unset `{URL_VARIABLE}`, and both are read from the credentials file."
             ),
         )),
     };
@@ -222,7 +234,7 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 "The credentials file at `{path}` may be read or written by others than its owner, so it is not read."
             ),
             &format!(
-                "Let its owner alone read and write it, as `chmod 600 {}`, and write a new token where others may have read it.",
+                "Let its owner alone read and write it, as `chmod 600 {}`; or, where others may have read it, move it away and run {WRITES}, which writes another, with another token.",
                 quoted(&path)
             ),
         )),
@@ -243,17 +255,21 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
                 &format!("Set `{URL_VARIABLE}` and `{TOKEN_VARIABLE}`, or {mend}"),
             ))
         }
-        Filed::Read { path, credentials } => {
+        Filed::Read {
+            path,
+            credentials: CredentialsFile { first, others: _ },
+        }
+        | Filed::FirstAlone { path, first } => {
             let whence = format!("the credentials file at `{path}`");
             let fix = write(&path);
             judged(
                 Held {
-                    value: &credentials.url,
+                    value: &first.url,
                     whence: &whence,
                     fix: &fix,
                 },
                 Held {
-                    value: Ok(credentials.token),
+                    value: Ok(first.token),
                     whence: &whence,
                     fix: &fix,
                 },

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made, or lets in by no password, and a log that an earlier release kept without digests. What `up` leaves on a database is held by the built program's tests, and what it does with a Postgres of its own by `machine`.
+//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made, or lets in by no password, an address that names no database, and a log that an earlier release kept without digests. What `up` leaves on a database is held by the built program's tests, and what it does with a Postgres of its own by `machine`.
 
 mod machine;
 
+use std::path::Path;
 use std::time::Duration;
 
 use cli::Asked;
@@ -101,6 +102,57 @@ const WORDLESS: DatabaseRoles<'static> = DatabaseRoles {
     platform: "firstorder_test_wordless_platform",
 };
 
+/// Returns `up`'s steps for the person `ada`, whose credentials file is `file`, with the two roles `roles`, and a forge that nothing listens for.
+fn steps<'a>(file: &'a Path, roles: DatabaseRoles<'a>) -> Steps<'a> {
+    Steps {
+        asked: Asked {
+            id: crate::database::local_id().ok().unwrap(),
+            admin: "ada@localhost".parse().unwrap(),
+        },
+        file,
+        landing: Landing::new(GitHub::new("http://127.0.0.1:1", None).unwrap()),
+        settings: SETTINGS,
+        roles,
+    }
+}
+
+/// An address that names no database is refused before anything is opened there, since Postgres takes the user's name for the database's, and each of the two roles would reach another.
+///
+/// Scenario: `up`'s steps are taken by two addresses of a socket that is not there, one that names no database, and one that gives it the empty name.
+///
+/// Expected behavior:
+/// - each is refused `usage`, and not `away`, as the opening of that database would be;
+/// - its message says that the address names no database, and what the two roles would reach;
+/// - its fix is to name the database in the address, and then to run `up` again;
+/// - its details hold the address as it is written, with no database's name.
+#[tokio::test]
+async fn an_address_that_names_no_database_is_refused_before_it_is_opened() {
+    for (given, written) in [
+        ("", "/firstorder-no-such-folder"),
+        ("&dbname=", "/firstorder-no-such-folder/"),
+    ] {
+        let text = format!("postgres://?host=/firstorder-no-such-folder&user=nobody{given}");
+        let address = Address::read(&text).unwrap();
+        let steps = steps(Path::new("/firstorder-no-such-folder/file"), ROLES);
+
+        let ended = steps.done(&address).await;
+
+        let (code, message, fix, details) = parts(&ended.err().unwrap());
+        assert_eq!(code, Code::Usage, "{message}");
+        assert_eq!(
+            message,
+            format!(
+                "The database at `{written}` was not opened, since the program's two roles are to log in there. The address names no database, so Postgres takes the user's name for the database's, and the same address with another user would reach another database."
+            )
+        );
+        assert_eq!(
+            fix,
+            "Name the database in the database's address, after its host, as `postgresql://<user>@<host>:<port>/<database>` does. Then run `up` again."
+        );
+        assert_eq!(details, json!({ "database": written }));
+    }
+}
+
 /// A named database whose server does not let the two roles log in as the address's own login does is refused before anything is served, with the role, the server's own reason, and what a person runs there.
 ///
 /// Scenario: on the tests' server, which asks for a password, the tests' superuser makes the two roles as `up` makes them, with none; `up`'s steps are then taken for them by the address of the migrations' database role.
@@ -122,16 +174,7 @@ async fn a_database_whose_two_roles_cannot_log_in_is_refused_with_its_fix() {
         .and_then(|(_, rest)| rest.split_once('@')?.0.split_once(':'))
         .map(|(_, shared)| shared.to_owned());
     let file = std::env::temp_dir().join(format!("firstorder-up-{}.toml", test.name()));
-    let steps = Steps {
-        asked: Asked {
-            id: crate::database::local_id().ok().unwrap(),
-            admin: "ada@localhost".parse().unwrap(),
-        },
-        file: &file,
-        landing: Landing::new(GitHub::new("http://127.0.0.1:1", None).unwrap()),
-        settings: SETTINGS,
-        roles: WORDLESS,
-    };
+    let steps = steps(&file, WORDLESS);
 
     let ended = steps.done(&Address::read(&given).unwrap()).await;
     let none = test

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reading of the tests' server, held here since no caller can show it: a test cannot unset the variable, as `set_var` is `unsafe` and the workspace forbids it, nor make a test database against another password.
+//! The reading of the tests' server, held here since no caller can show it: a test cannot unset the variable, as `set_var` is `unsafe` and the workspace forbids it, nor make a test database against another password. So is a login by an address that holds the server's password, since the crate hands that address to a program's environment alone.
 
 use std::ffi::OsString;
 use std::time::Duration;
 
+use sqlx::ConnectOptions as _;
 use uuid::Uuid;
 
 use super::{NotMade, PREFIX, TestDatabase, address, server};
-use crate::{Failure, Timeouts};
+use crate::{Address, Database, Failure, Timeouts};
 
 /// An unset variable and an empty one are both unset.
 ///
@@ -127,4 +128,41 @@ async fn a_test_database_whose_settings_are_refused_is_dropped() {
     };
     assert_eq!(code, "22023");
     assert_eq!(left, 0);
+}
+
+/// An address with another user keeps its password and its database, so that the other user logs in there by it.
+///
+/// Scenario: a test database is made with a named role, which has the server's own password, as each role of the tests has; its address, as the migrations' database role takes it, is read, given the named role as its user, and opened with that; a transaction there reads the role that its session logged in as, and its database.
+///
+/// Expected behavior:
+/// - both addresses hold a password;
+/// - the server lets the named role in, by the password that it checks;
+/// - the session logged in as the named role, to the test database.
+#[tokio::test]
+async fn an_address_with_another_user_logs_in_by_the_same_password() {
+    let role = "firstorder_test_bound";
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[role])
+        .await
+        .unwrap();
+    let given = Address::read(test.address.to_url_lossy().as_str()).unwrap();
+    let other = given.with_user(role).unwrap();
+
+    let opened = Database::open(&other).await;
+    let read: Result<(String, String), Failure> = match opened {
+        Ok(database) => {
+            let mut reading = database.begin().await.unwrap();
+            sqlx::query_as("SELECT session_user::text, current_database()::text")
+                .fetch_one(reading.connection())
+                .await
+                .map_err(|error| Failure::of(&error))
+        }
+        Err(failure) => Err(failure),
+    };
+    let name = test.name().to_owned();
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        (given.holds_password(), other.holds_password(), read),
+        (true, true, Ok((role.to_owned(), name)))
+    );
 }

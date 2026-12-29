@@ -18,10 +18,8 @@ const PHONE = [
   '<span class="k-mono-s" style="display:block;width:40px">a planted day, 3 Mar 09:05</span>',
   '<span class="k-text-s" style="display:block;width:min-content">a planted separator · bare</span>',
   '<div style="display:flex;flex-wrap:wrap;width:120px"><span class="k-mono-s">a planted figure</span><span class="k-mono-s">· its own box</span></div>',
-  // a group's row too narrow for its first two figures, so that they break where the line ends
-  '<table class="k-table k-table--groups" style="width:150px"><tbody><tr class="k-group-member"><td class="k-text-s">a planted group</td><td class="k-num"><span class="k-mono-s">5 pieces\u00A0·\u00A0</span></td><td class="k-num"><span class="k-mono-s">oldest 2 d</span></td><td class="k-num"><span class="k-mono-s">2 working\u00A0·\u00A0</span></td><td class="k-num"><span class="k-mono-s">$76 spent</span></td></tr></tbody></table>',
-  // a step's foot whose facts run on as one sentence
-  '<span class="k-mono-s k-event-foot" style="display:block"><span>a planted foot</span><span class="k-event-sep">\u00A0· </span><span>began 13:52:03 · 48.2 s</span><span class="k-event-sep">\u00A0· </span><span>1,840 tokens in, 260 out · $0.04</span></span>',
+  // a run of facts that is not set back by a separator's width, so that the separator which opens its line is drawn
+  '<span data-facts><span style="margin-left:0"><span><span data-sep style="width:auto">· a planted run</span></span></span></span>',
   // a key that a line breaks at its hyphen, in a sentence that does not hold it; and an id that the kit marks, let go
   '<span class="k-text-s" style="display:block;width:min-content">a planted key, in OR-129\'s change</span>',
   '<span class="k-text-s" style="display:block;width:min-content">a planted id, reverts <span class="k-mono" style="white-space:normal">quarry-api</span></span>',
@@ -34,19 +32,15 @@ const PHONE = [
   '<pre class="k-code k-mono-s" style="width:23ch;padding:0;text-wrap-style:auto">a planted command, OR-142</pre>',
   // a terminal's head whose command is not held, in a head that breaks it at its hyphen
   '<div class="k-terminal"><div class="k-terminal-head k-mono-s" style="width:min-content"><span>$ a planted head, test-sessions</span><span style="font-weight:700">exit 0</span></div></div>',
-  // an empty column's strip held to the token's width, whose name holds a word wider than the strip; the sheet has no
-  // such part and no such token, so this plant and the next bring the token
-  '<div class="k-lanes" style="--columns:1;--strip-width:80px"><header class="k-column-head k-lanes-head k-lanes-head--empty" style="min-width:0;width:var(--strip-width)"><h3 class="k-caption">a planted strip, unsurpassable</h3><span class="k-mono-s">0</span></header></div>',
-  // an empty column's strip narrower than the token
-  '<div class="k-lanes" style="--columns:1;--strip-width:80px"><header class="k-column-head k-lanes-head k-lanes-head--empty" style="min-width:0;width:40px"><h3 class="k-caption">a planted sliver</h3><span class="k-mono-s">0</span></header></div>',
-  // two strips of a board whose counts follow their names, of one line and of more
-  '<div class="k-lanes" style="--columns:2"><header class="k-column-head k-lanes-head k-lanes-head--empty"><h3 class="k-caption">a planted count</h3><span class="k-mono-s" style="margin-top:0">0</span></header><header class="k-column-head k-lanes-head k-lanes-head--empty"><h3 class="k-caption">a planted count, its name set in more lines</h3><span class="k-mono-s" style="margin-top:0">0</span></header></div>',
   // a phone's row whose two lines stand at its rules, far apart, as the grid's rows stretched them
-  '<div class="k-row" style="row-gap:var(--space-16);align-content:stretch"><span class="k-row-first k-text-m" data-cut="1" title="OR-138 · a planted pair">OR-138 · a planted pair</span><span class="k-row-second k-text-s"><span class="k-text-s" data-cut="1" title="needs a person">needs a person</span><span class="k-row-end">\u00A0· 2\u00A0h</span></span></div>',
+  '<div class="k-row" style="row-gap:var(--space-16);align-content:stretch"><span class="k-row-first k-text-m"><span data-cut="1" title="OR-138 · a planted pair">OR-138 · a planted pair</span><span class="k-mono-s k-row-end">2\u00A0h</span></span><span class="k-row-second k-text-s"><span class="k-text-s">needs a person</span></span></div>',
   // a phone's row whose first line, its key and title, wraps to a second line where it should give way
-  '<div class="k-row"><span class="k-row-first k-text-m" style="white-space:normal">OR-142 · a planted row, whose title runs on past its line and is not cut</span><span class="k-row-second k-text-s"><span class="k-text-s">working</span><span class="k-row-end">\u00A0· 4\u00A0min</span></span></div>',
-  // a phone's row whose clock, which ends its second line, is cut
-  '<div class="k-row"><span class="k-row-first k-text-m" data-cut="1" title="OR-150 · a planted end">OR-150 · a planted end</span><span class="k-row-second k-text-s"><span class="k-text-s">working</span><span class="k-row-end" style="max-width:24px;overflow:hidden">\u00A0· 4\u00A0min</span></span></div>',
+  '<div class="k-row"><span class="k-row-first k-text-m"><span>OR-142 · a planted row, whose title runs on past its line and is not cut</span><span class="k-mono-s k-row-end">4\u00A0min</span></span><span class="k-row-second k-text-s"><span class="k-text-s">working</span></span></div>',
+  // a phone's row whose age, which ends its first line, is cut; and one whose age runs past the row's edge, inside its frame
+  '<div class="k-row"><span class="k-row-first k-text-m"><span data-cut="1" title="OR-150 · a planted end">OR-150 · a planted end</span><span class="k-mono-s k-row-end" style="max-width:24px;overflow:hidden">4\u00A0min</span></span><span class="k-row-second k-text-s"><span class="k-text-s">working</span></span></div>',
+  '<div class="k-row" style="width:280px"><span class="k-row-first k-text-m"><span data-cut="1" title="OR-151 · a planted age">OR-151 · a planted age</span><span class="k-mono-s k-row-end" style="position:relative;left:48px">4\u00A0min</span></span><span class="k-row-second k-text-s"><span class="k-text-s">working</span></span></div>',
+  // a phone's row of two lines, whole and together, that is higher than a regular row
+  '<div class="k-row" style="min-height:80px"><span class="k-row-first k-text-m"><span data-cut="1" title="OR-152 · a planted height">OR-152 · a planted height</span><span class="k-mono-s k-row-end">4\u00A0min</span></span><span class="k-row-second k-text-s"><span class="k-text-s">working</span></span></div>',
   '<button style="width:30px;height:30px;padding:0">a planted target</button>',
   '<textarea style="font-size:14px">a planted field</textarea>',
   '<div style="display:flex"><span class="k-text-s">a planted overlap</span><span class="k-text-s" style="margin-left:-40px">laid over it</span></div>',
@@ -106,16 +100,13 @@ const FAULTS: readonly Plant[] = [
   ["a figure on two lines", "a planted day"],
   ['a line opens with a bare "·"', "a planted separator"],
   ['a line opens with a bare "·"', "· its own box"],
-  ["a grouped table's figures on a phone, not two to a line", "a planted group"],
-  ["a step's foot on a phone, not a fact to a line", "a planted foot"],
+  ['a line opens with a bare "·"', "· a planted run"],
   ['an id on two lines, "OR-129"', "a planted key"],
   ['an id on two lines, "quarry-api"', "quarry-api"],
   ["a phone's row, not two lines", "a planted row"],
-  ["a word wider than its strip", "a planted strip"],
   ['an id on two lines, "orchard-infra"', "a planted name"],
   ['an id on two lines, "OR-142"', "a planted command"],
   ['an id on two lines, "test-sessions"', "a planted head"],
-  ["a board's strips, their counts not on one line", "a planted count"],
   ["a phone's row, its lines nearer its rules than each other", "a planted pair"],
   ['an id on two lines, "orchard #96"', "orchard #96"],
   ["phone-targets: a target of", "a planted target"],
@@ -126,8 +117,9 @@ const FAULTS: readonly Plant[] = [
     'section.k-column "a planted column',
   ],
   ["cut off sideways, by an ellipsis that is not declared", "a planted ellipsis"],
-  ["a strip narrower than its token", "a planted sliver"],
   ["a phone's row, not two lines", "a planted end"],
+  ["a phone's row, not two lines", "a planted age"],
+  ["a phone's row, not two lines", "a planted height"],
   ["overlap", "a planted overlap"],
   ["fonts not loaded:", "a planted face"],
 ];

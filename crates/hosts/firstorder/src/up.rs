@@ -23,7 +23,7 @@ use wire::{Saying, Up, Whom, policy};
 
 use crate::machine::runtime;
 use crate::org::{HOLDS_A_POLICY, KEPT, REMOVED, made, taken};
-use crate::refusals::{unkept, unlet, unmade, unopened};
+use crate::refusals::{unkept, unlet, unmade, unnamed, unopened};
 use crate::serve::{ENGINE, FRONT, Ready, Server, Settings, opened, run, signals};
 use crate::tables;
 
@@ -145,11 +145,11 @@ struct Steps<'a> {
 }
 
 impl Steps<'_> {
-    /// Makes on the database at `address`, as the role that it names, each thing that it lacks, opens it for each part as the part's own role, at that address with no more than its user changed, listens on the loopback, and leaves the person their credential; and returns what is ready to be served, and what `up` answers once it was.
+    /// Makes on the database at `address`, as the role that it names, each thing that it lacks, opens it for each part as the part's own role, at that address with no more than its user changed, listens on the loopback, and leaves the person their credential; and returns what is ready to be served, and what `up` answers once it was. An address that names no database is refused before anything is opened or made.
     ///
     /// # Errors
     ///
-    /// What [`unopened`], [`prepared`], [`opened`], [`unlet`], [`administered`] and [`reachable`] refuse.
+    /// What [`unnamed`], [`unopened`], [`prepared`], [`opened`], [`unlet`], [`administered`] and [`reachable`] refuse.
     async fn done(self, address: &Address) -> Result<(Ready, Up), Box<Refused>> {
         let command = cli::UP.words;
         let Self {
@@ -159,17 +159,21 @@ impl Steps<'_> {
             settings,
             roles,
         } = self;
+        let own = |role| {
+            let own = address.with_user(role);
+            own.map_err(|unread| unnamed(unread, address, command))
+        };
+        let (callers, platform) = (own(roles.callers)?, own(roles.platform)?);
         let database = Database::open(address)
             .await
             .map_err(|failure| unopened(&failure, address, command))?;
         prepared(&database, roles, address, command).await?;
-        let part = async |part, role| {
-            let own = address.with_user(role);
-            let refused = |failure: &pg::Failure| unlet(failure, &own, role, roles, command);
-            opened(&own, part, command, refused).await
+        let part = async |part: &str, role: &str, own: &Address| {
+            let refused = |failure: &pg::Failure| unlet(failure, own, role, roles, command);
+            opened(own, part, command, refused).await
         };
-        let front = part(FRONT, roles.callers).await?;
-        let engine = part(ENGINE, roles.platform).await?;
+        let front = part(FRONT, roles.callers, &callers).await?;
+        let engine = part(ENGINE, roles.platform, &platform).await?;
         administered(&database, &asked, address, command).await?;
         let (socket, listened) = reachable(&database, &asked, file, address, command).await?;
         let listened = listened.to_string();
