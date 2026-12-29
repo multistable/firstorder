@@ -4,13 +4,13 @@
 use serde_json::{Value, json};
 
 use super::served::commanded;
-use crate::calls::{First, served};
+use crate::calls::served;
 use crate::policy::folder;
 use crate::serve::fresh;
 
 /// Each command that changes the card itself acts on a served card as its sentence says, and an edit back and a reopen do not put the card back whole.
 ///
-/// Scenario: the program serves, on an empty test database, a policy that lists an owner and no engineer, and writes the owner's first token; `card create` makes a card; `card edit` gives it a title, a type and a priority, and then its first title and priority again; `card take` takes it and `card hand-back` gives it back; `card assign` names the caller as its engineer, and then as its owner, which they are; `card close` closes it as answered, and `card reopen` opens it again. `card show` reads the card after each step that writes.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that lists an owner and no engineer and with that owner's first token; `card create` makes a card; `card edit` gives it a title, a type and a priority, and then its first title and priority again; `card take` takes it and `card hand-back` gives it back; `card assign` names the caller as its engineer, and then as its owner, which they are; `card close` closes it as answered, and `card reopen` opens it again. `card show` reads the card after each step that writes.
 ///
 /// Expected behavior:
 /// - the edit writes the three fields, and the second edit leaves the type;
@@ -21,7 +21,7 @@ use crate::serve::fresh;
 async fn each_command_to_the_card_itself_changes_a_served_card() {
     let test = fresh().await;
     let policy = folder("commands itself", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "commands itself", First::Token, &[]);
+    let server = served(&test, &policy, "commands itself", &[]);
     let create = ["card", "create", "Export", "--board", "fo"];
     let (_, created) = commanded(&server, &create);
     let card = created["args"]["card"]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The policy in force: the files that a program starts with, kept as the next policy where they differ from the last kept; and the last kept, read.
+//! The policy in force: a folder's files, kept as the next policy where they differ from the last kept; and the last kept, read.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use wire::policy::Policy;
 ///
 /// # Errors
 ///
-/// The store's failure; [`Failure::Corrupt`] where it keeps no policy, which the start keeps before it serves, or one that does not read.
+/// The store's failure; [`Failure::Corrupt`] where it keeps no policy, which the making of an organisation keeps, or one that does not read.
 pub(crate) async fn kept_last<S: Store>(store: &S) -> Result<(PolicyNumber, Policy), Failure> {
     let unit = store.begin().await?;
     let (unit, kept) = store.policy(unit).await?;
@@ -22,7 +22,7 @@ pub(crate) async fn kept_last<S: Store>(store: &S) -> Result<(PolicyNumber, Poli
 /// Returns the failure of a store that keeps no policy.
 pub(crate) fn none_kept() -> Failure {
     Failure::Corrupt(
-        "The store keeps no policy, which the program keeps before it serves.".to_owned(),
+        "The store keeps no policy, which the making of an organisation keeps.".to_owned(),
     )
 }
 

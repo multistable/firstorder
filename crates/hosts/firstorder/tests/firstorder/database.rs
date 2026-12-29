@@ -9,15 +9,14 @@ use std::thread;
 
 use serde_json::json;
 
-use crate::policy::folder;
 use crate::running::{WAIT, ended};
 use crate::schema::admitted;
-use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, fresh, on, serve};
+use crate::serve::{LOOPBACK, SCHEMA, VARIABLE, fresh, serve};
 use crate::unreached::NOWHERE;
 
 /// A database that cannot be reached is refused `away`, named by its socket's folder and its name alone; an address given as an argument stands over the variable.
 ///
-/// Scenario: the program serves a made-up policy that holds on an address given as `--database` whose socket's folder does not exist, with `FIRSTORDER_DATABASE` set to bytes that are no text.
+/// Scenario: the program serves on an address given as `--database` whose socket's folder does not exist, with `FIRSTORDER_DATABASE` set to bytes that are no text.
 ///
 /// Expected behavior:
 /// - it exits 7 with one line, which the committed schema admits: the refusal `away`, to be tried again;
@@ -25,9 +24,7 @@ use crate::unreached::NOWHERE;
 /// - it offers `serve` again first, as it ran, with the database as a placeholder, `<database>`, that it says.
 #[test]
 fn a_database_that_cannot_be_reached_is_away() {
-    let policy = folder("served away", "OPS", "grace@example.com");
-    let words = on(&policy, LOOPBACK);
-    let mut command = serve(&words.each_ref().map(String::as_str));
+    let mut command = serve(&["--listen", LOOPBACK]);
     command
         .args(["--database", NOWHERE])
         .env(VARIABLE, OsStr::from_bytes(&[0xff]));
@@ -51,10 +48,7 @@ fn a_database_that_cannot_be_reached_is_away() {
     let again = &answer["next_actions"][0];
     assert_eq!(
         again["command"],
-        json!(format!(
-            "firstorder serve --policy '{}' --listen {} --database <database>",
-            words[1], words[3]
-        ))
+        format!("firstorder serve --listen {LOOPBACK} --database <database>")
     );
     assert!(
         again["params"]["database"]["description"].is_string(),
@@ -65,7 +59,7 @@ fn a_database_that_cannot_be_reached_is_away() {
 
 /// An address whose user and password slipped out of place is refused `usage` before anything connects, given as an argument or held by the variable, and no line holds the password or the user, whether they slipped into the database's name, the host or a socket's folder, or came from `PGHOST`; nor does one whose parameter `password` is named in percent-encoding.
 ///
-/// Scenario: the program serves a made-up policy on each of seven addresses of a user `keeper` and a password `s3cret`: four whose `//` or `:` slipped, one with them percent-encoded with their `@` in the host's place, one with them in the parameter `host`, and one with them in a socket's folder; each given as `--database`, then held by `FIRSTORDER_DATABASE` (the percent-encoded ones hold the placeholder `xxxx` as their password, which the scan for secrets passes over); then on an address that names no host, where `PGHOST` holds them; then on an address given as `--database` whose parameter is named `pass%77ord`, with the placeholder `xxxx` that the scan for secrets passes over.
+/// Scenario: the program serves on each of seven addresses of a user `keeper` and a password `s3cret`: four whose `//` or `:` slipped, one with them percent-encoded with their `@` in the host's place, one with them in the parameter `host`, and one with them in a socket's folder; each given as `--database`, then held by `FIRSTORDER_DATABASE` (the percent-encoded ones hold the placeholder `xxxx` as their password, which the scan for secrets passes over); then on an address that names no host, where `PGHOST` holds them; then on an address given as `--database` whose parameter is named `pass%77ord`, with the placeholder `xxxx` that the scan for secrets passes over.
 ///
 /// Expected behavior:
 /// - each exits 2 with one line, which the committed schema admits: the refusal `usage`;
@@ -73,7 +67,6 @@ fn a_database_that_cannot_be_reached_is_away() {
 /// - no line holds `s3cret`, `xxxx` or `keeper`.
 #[test]
 fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
-    let policy = folder("served out of place", "OPS", "grace@example.com");
     let slipped = [
         "postgresql:keeper:s3cret@127.0.0.1:5433/served",
         "postgresql:/keeper:s3cret@127.0.0.1:5433/served",
@@ -85,19 +78,19 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
     ];
     let mut runs = Vec::new();
     for address in slipped {
-        let mut given = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+        let mut given = serve(&["--listen", LOOPBACK]);
         given.args(["--database", address]);
-        let mut held = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+        let mut held = serve(&["--listen", LOOPBACK]);
         held.env(VARIABLE, address);
         runs.push((ended(&mut given), "does not read"));
         runs.push((ended(&mut held), "does not read"));
     }
-    let mut hosted = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    let mut hosted = serve(&["--listen", LOOPBACK]);
     hosted
         .env(VARIABLE, "postgresql:///served")
         .env("PGHOST", "keeper:s3cret@127.0.0.1");
     runs.push((ended(&mut hosted), "does not read"));
-    let mut encoded = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    let mut encoded = serve(&["--listen", LOOPBACK]);
     encoded.args([
         "--database",
         "postgresql://keeper@db.example/served?pass%77ord=xxxx",
@@ -118,7 +111,7 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
 
 /// TLS that would not prove which server answers, asked for by an address, or by the environment's `PGSSLMODE` for an address that names no `sslmode`, is refused `usage` as the address is read, before anything connects; the refusal says which asked and what is missing, and its fix says how that one stops asking.
 ///
-/// Scenario: the program serves a made-up policy on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full` and no authority's certificate; then on an address held by the variable that names no `sslmode`, with `PGSSLMODE` set to `require`; then on that address with `PGSSLMODE` set to `prefer`, where no database answers.
+/// Scenario: the program serves on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full` and no authority's certificate; then on an address held by the variable that names no `sslmode`, with `PGSSLMODE` set to `require`; then on that address with `PGSSLMODE` set to `prefer`, where no database answers.
 ///
 /// Expected behavior:
 /// - the first three exit 2 with one line, which the committed schema admits: the refusal `usage`;
@@ -127,21 +120,20 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
 /// - the last is not refused for TLS: it reads, and is `away`.
 #[test]
 fn an_address_whose_tls_proves_no_server_is_refused_as_it_is_read() {
-    let policy = folder("served over tls", "OPS", "grace@example.com");
-    let mut given = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    let mut given = serve(&["--listen", LOOPBACK]);
     given.args([
         "--database",
         "postgresql://keeper@127.0.0.1:5433/served?sslmode=require",
     ]);
-    let mut held = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    let mut held = serve(&["--listen", LOOPBACK]);
     held.env(
         VARIABLE,
         "postgresql://keeper@127.0.0.1:5433/served?sslmode=verify-full",
     );
 
-    let mut asked = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    let mut asked = serve(&["--listen", LOOPBACK]);
     asked.env(VARIABLE, NOWHERE).env("PGSSLMODE", "require");
-    let mut fixed = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    let mut fixed = serve(&["--listen", LOOPBACK]);
     fixed.env(VARIABLE, NOWHERE).env("PGSSLMODE", "prefer");
 
     let runs = [
@@ -191,8 +183,7 @@ fn an_address_whose_tls_proves_no_server_is_refused_as_it_is_read() {
 #[tokio::test]
 async fn a_database_that_its_server_refuses_is_usage() {
     let test = fresh().await;
-    let policy = folder("served refused", "OPS", "grace@example.com");
-    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    let mut command = serve(&["--listen", LOOPBACK]);
     test.hand_to(&mut command, VARIABLE);
     let name = test.name().to_owned();
     test.remove().await.unwrap();
@@ -233,7 +224,7 @@ fn asks_for_gssapi(database: &TcpListener) -> std::io::Result<()> {
 
 /// A server that asks for a way to sign in that the driver lacks is refused `usage`, which says only what is known: the driver failed, and Postgres gave no code.
 ///
-/// Scenario: a test's socket on the loopback stands in for a Postgres server that asks for GSSAPI: it answers a request for TLS with `N`, and the program's first message with the request for GSSAPI; the program serves a made-up policy on a database at that socket.
+/// Scenario: a test's socket on the loopback stands in for a Postgres server that asks for GSSAPI: it answers a request for TLS with `N`, and the program's first message with the request for GSSAPI; the program serves on a database at that socket.
 ///
 /// Expected behavior:
 /// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, whose message says that the driver failed and Postgres gave no code, and not that Postgres had not answered;
@@ -241,11 +232,10 @@ fn asks_for_gssapi(database: &TcpListener) -> std::io::Result<()> {
 /// - its details give the database by its host and its name.
 #[test]
 fn a_server_that_asks_for_a_way_to_sign_in_that_the_driver_lacks_is_usage() {
-    let policy = folder("served by gssapi", "OPS", "grace@example.com");
     let database = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = database.local_addr().unwrap().port();
     thread::spawn(move || asks_for_gssapi(&database));
-    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    let mut command = serve(&["--listen", LOOPBACK]);
     command.env(
         VARIABLE,
         format!("postgresql://keeper@127.0.0.1:{port}/served"),

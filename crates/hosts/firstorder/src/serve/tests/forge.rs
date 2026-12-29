@@ -11,9 +11,9 @@ use super::super::Server;
 use super::{LOOPBACK, QUICK, fresh, heard, parts, serving};
 use crate::read::OnGitHub;
 
-/// With no token, `serve` builds the forge that its engine reads and asks it nothing, as it starts: a served program with no token, on a board with no pull, is an install that starts.
+/// With no token, `serve` builds the forge that its engine reads and asks it nothing, as it starts: a served program with no token, on a database with no organisation, is an install that starts.
 ///
-/// Scenario: the server, as the program composes it, with no `FIRSTORDER_FORGE_TOKEN` and its forge at the address of a listener of the test's own, which accepts nothing, serves an empty test database under a policy of one board; the line that says where it listens does not go out, so that it ends there, once its start is done.
+/// Scenario: the server, as the program composes it, with no `FIRSTORDER_FORGE_TOKEN` and its forge at the address of a listener of the test's own, which accepts nothing, serves a test database that holds no organisation; the line that says where it listens does not go out, so that it ends there, once its start is done.
 ///
 /// Expected behavior:
 /// - it says, once, where it listens, and ends refused `bug`, since that line did not go out;

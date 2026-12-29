@@ -2,13 +2,10 @@
 //! The samples: each field that a case may leave out left out by one of them, and none of any published root written with null.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroU32;
 
 use firstorder_wire::access::{Migrated, OrgCreated, OrganisationId, Organisations, Permission};
 use firstorder_wire::board::plan::Plan;
-use firstorder_wire::board::{
-    CardView, Command, Committed, Drifted, PolicyNumber, Receipt, Replayed,
-};
+use firstorder_wire::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
     WorkOrder,
@@ -196,7 +193,6 @@ fn plain<R: Sample + Serialize>(path: &'static str) -> (&'static str, Vec<Value>
 fn served() -> Served {
     Served {
         listened: "127.0.0.1:7171".to_owned(),
-        policy: PolicyNumber::new(NonZeroU32::MIN),
     }
 }
 

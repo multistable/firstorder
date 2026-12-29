@@ -20,11 +20,10 @@ use serde_json::{Value, json};
 use wire::access::{At, GrantGiven};
 use wire::policy::{self, default_policy};
 
-use crate::organisations::log;
+use crate::organisations::{files, last_and_first, log, policy_kept};
 use crate::policy::folder;
 use crate::running::{Running, program};
 use crate::schema::admitted;
-use crate::serve::organisation::served_from;
 use crate::serve::{LOCAL, SAYINGS, VARIABLE, asked, local, stopped};
 
 /// The schema of `up`, as the repository holds it.
@@ -168,6 +167,32 @@ async fn up_leaves_an_organisation_its_admin_and_a_server() {
     assert_eq!(policy, Some((1, default_policy())));
 }
 
+/// `up` runs every context's migrations itself, bottom-up as `migrate` does: access's, then the board's, then the flow's.
+///
+/// Scenario: `up` runs on an empty database once; the database is asked when each migration of each context was installed.
+///
+/// Expected behavior:
+/// - each context's history holds its migrations;
+/// - every migration of access's was installed before any of the board's, and every one of the board's before any of the flow's.
+#[tokio::test]
+async fn up_runs_each_contexts_migrations_bottom_up() {
+    let test = empty().await;
+    let folder = Folder::repository("migrations");
+    let (access, board, flow) = (
+        access_infrastructure::HISTORY,
+        board_infrastructure::HISTORY,
+        flow_infrastructure::HISTORY,
+    );
+
+    brought_up(&test, &folder, "ada");
+    let below = last_and_first(&test, access, board).await;
+    let above = last_and_first(&test, board, flow).await;
+    test.remove().await.unwrap();
+
+    assert!(below.0 < below.1, "access's, then the board's: {below:?}");
+    assert!(above.0 < above.1, "the board's, then the flow's: {above:?}");
+}
+
 /// The migrations of `up` are told the callers' database role and the platform's by the two names that the chart gives them, and grant to each what it may do, so that the two stay apart.
 ///
 /// Scenario: `up` runs on an empty database once; the database is asked what each of the two roles may read; and the chart's settings are read for the two names.
@@ -241,11 +266,11 @@ async fn a_second_up_makes_nothing_twice() {
 
 /// A policy that changed since `up` made the organisation is left in force by the next `up`.
 ///
-/// Scenario: `ada` runs `up` on an empty database; `serve` then takes another policy there, which the store keeps as number 2; and `ada` runs `up` again.
+/// Scenario: `ada` runs `up` on an empty database; another policy is then kept there, as number 2; and `ada` runs `up` again.
 ///
 /// Expected behavior:
 /// - the last run is ready;
-/// - the policy in force is still number 2, with the files that `serve` took.
+/// - the policy in force is still number 2, with that policy's files.
 #[tokio::test]
 async fn a_policy_that_changed_is_left_in_force() {
     let test = empty().await;
@@ -253,15 +278,11 @@ async fn a_policy_that_changed_is_left_in_force() {
     let changed = folder("up changed", "OPS", "grace@example.com");
 
     brought_up(&test, &repository, "ada");
-    served_from(&test, &changed);
+    policy_kept(&test, &changed).await;
     let (_, ready, _) = brought_up(&test, &repository, "ada");
     let (_, policy) = kept(&test, "ada@localhost").await;
     test.remove().await.unwrap();
 
     assert_eq!(ready, 200);
-    let files = ["board.toml", "people.toml", "tags.toml"].map(|name| {
-        let taken = fs::read_to_string(changed.join(name)).unwrap();
-        (name.to_owned(), taken)
-    });
-    assert_eq!(policy, Some((2, files.into())));
+    assert_eq!(policy, Some((2, files(&changed))));
 }

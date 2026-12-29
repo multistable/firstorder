@@ -9,10 +9,11 @@ use tokio::runtime;
 use wire::Time;
 use wire::board::CardId;
 
+use crate::organisations::made;
 use crate::policy::folder;
 use crate::running::{Running, program};
 use crate::schema::admitted;
-use crate::serve::{LOCAL, LOOPBACK, SCHEMA, VARIABLE, asked, fresh, halted, on, serve, started};
+use crate::serve::{LOCAL, LOOPBACK, SCHEMA, VARIABLE, asked, fresh, halted, serve, started};
 use crate::served_engine::due_long_ago;
 
 /// A log line read, and the engine's expected: one file, which the program's own unit tests reach too.
@@ -21,7 +22,7 @@ mod shared;
 
 pub(crate) use shared::{engine, logged, ours};
 
-/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, of the portion of one in the organisation that `serve` makes, or of a lease that it could not give back: the board's store's, or the flow's.
+/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, of the portion of one in the organisation `local`, or of a lease that it could not give back: the board's store's, or the flow's.
 pub(crate) fn lost(line: &str) -> bool {
     let line = logged(line);
     ["board_lost", "flow_lost"].iter().any(|code| {
@@ -43,7 +44,7 @@ pub(crate) fn untimed(mut line: Value) -> Value {
 
 /// A served program at its loudest logging prints its sayings and its answer on standard output, and nothing else, and each of its log lines is a JSON object on standard error, of its own targets alone.
 ///
-/// Scenario: a test database is brought to the program's tables with a card due long ago that the board does not hold; a program serves a made-up policy on it with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, is asked `/readyz` where it says that it listens, and is sent a request to end.
+/// Scenario: `local` is made on an empty test database with a made-up policy, and a card that the board does not hold is due there since long ago; a program serves on it with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, is asked `/readyz` where it says that it listens, and is sent a request to end.
 ///
 /// Expected behavior:
 /// - it says where it listens first, is ready, and exits 0;
@@ -59,9 +60,10 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
         .unwrap();
     let test = runtime.block_on(fresh());
     let card = CardId::from_str("00000000-0000-0000-0000-000000000098").unwrap();
-    runtime.block_on(due_long_ago(&test, &[(LOCAL, card)]));
     let policy = folder("served at its loudest", "OPS", "grace@example.com");
-    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    made(&test, &policy);
+    runtime.block_on(due_long_ago(&test, &[(LOCAL, card)]));
+    let mut command = serve(&["--listen", LOOPBACK]);
     command.env(LOG_VARIABLE, "trace");
     test.hand_to(&mut command, VARIABLE);
     let (running, listen) = started(&mut command);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine that `serve` runs beside its endpoints: the migrations that it runs over, what it says while another program's holds the lease, how its failures are told, that it works in every organisation, and the platform's actor that it asks for in each.
+//! The engine that `serve` runs beside its endpoints: what it says while another program's holds the lease, how its failures are told, that it works in every organisation, and the platform's actor that it asks for in each.
 
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpListener};
@@ -19,10 +19,11 @@ use wire::board::{ActorId, CardId};
 
 use crate::calls::BETA;
 use crate::logged::{engine, logged, untimed};
+use crate::organisations::made;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::serve::{
-    LOCAL, LOOPBACK, VARIABLE, asked, fresh, heard_out, local, on, serve, signalled, stands_by,
+    LOCAL, LOOPBACK, VARIABLE, asked, fresh, heard_out, local, serve, signalled, stands_by,
     started, stopped, stopped_with_errors,
 };
 use crate::shaped::shaped;
@@ -33,52 +34,24 @@ const PAUSE: Duration = Duration::from_millis(10);
 /// A time long past, in microseconds since the Unix epoch: the start of 2026.
 const LONG_AGO: i64 = 1_767_225_600_000_000;
 
-/// `serve` runs the flow's migrations after the board's, bottom-up, before the engine that runs over both stores begins.
+/// Of two programs that serve one database, the engine of the one that starts first holds the lease, and the other's stands by and says so, after where it listens; both serve and are ready, and both stop with their answer and nothing on standard error. They leave the organisation the platform's actor that it was made with.
 ///
-/// Scenario: the program serves a made-up policy on an empty test database, and is sent a request to end once ready.
-///
-/// Expected behavior:
-/// - it was ready, and exits 0;
-/// - each history holds its migrations, and every migration of the board's was installed before any of the flow's.
-#[tokio::test]
-async fn serve_runs_the_flows_migrations_after_the_boards() {
-    let test = fresh().await;
-    let policy = folder("served after the board", "OPS", "grace@example.com");
-    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
-    test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = started(&mut command);
-    let ready = asked(listen, "/readyz");
-    let (exit, answer) = stopped(running, "TERM");
-    let board = test.installed(board_infrastructure::HISTORY).await.unwrap();
-    let flow = test.installed(flow_infrastructure::HISTORY).await.unwrap();
-    test.remove().await.unwrap();
-
-    assert_eq!(ready, 200);
-    assert_eq!(exit, Some(0), "{answer}");
-    let (Some(board), Some(flow)) = (board.iter().max(), flow.iter().min()) else {
-        panic!("a history holds no migration: {board:?}, {flow:?}");
-    };
-    assert!(board < flow, "the board's at {board}, the flow's at {flow}");
-}
-
-/// Of two programs that serve one database, the engine of the one that starts first holds the lease, and the other's stands by and says so, after where it listens; both serve and are ready, and both stop with their answer and nothing on standard error. They keep one platform's actor between them.
-///
-/// Scenario: a program serves a made-up policy on an empty test database; once its engine holds the first lease, a second program serves the same policy on the same database; each is asked `/readyz`, then the second and the first are sent a request to end; last, the test asks access for the platform's actor with an id of its own.
+/// Scenario: `local` is made on an empty test database with a made-up policy, and a program serves there; once its engine holds the first lease, a second program serves on the same database; each is asked `/readyz`, then the second and the first are sent a request to end; last, the test asks access for the platform's actor with an id of its own.
 ///
 /// Expected behavior:
 /// - the second program says, after where it listens, that its engine stands by, as the committed schema of what `serve` says admits;
 /// - both answer `/readyz` 200, and both exit 0 with their answer and nothing on standard error;
-/// - access answers the platform's actor that the programs kept, and not the test's id.
+/// - access answers the platform's actor that `local` was made with, and not the test's id.
 #[tokio::test]
 async fn of_two_programs_on_one_database_the_second_stands_by() {
     let test = fresh().await;
     let policy = folder("served twice", "OPS", "grace@example.com");
-    let words = on(&policy, LOOPBACK);
-    let mut command = serve(&words.each_ref().map(String::as_str));
+    made(&test, &policy);
+    let mut command = serve(&["--listen", LOOPBACK]);
     test.hand_to(&mut command, VARIABLE);
     let (first, first_at) = started(&mut command);
     held(&test).await;
-    let mut command = serve(&words.each_ref().map(String::as_str));
+    let mut command = serve(&["--listen", LOOPBACK]);
     test.hand_to(&mut command, VARIABLE);
     let (mut second, second_at) = started(&mut command);
 
@@ -98,7 +71,7 @@ async fn of_two_programs_on_one_database_the_second_stands_by() {
 
 /// A program that is sent a request to end as soon as it listens, while another program's engine holds the lease, still says that its engine stands by, before its answer, though its first beat finds that only once its server has ended.
 ///
-/// Scenario: a program serves a made-up policy on an empty test database; once its engine holds the first lease, a unit of the test's own is fenced for that lease, and so holds the fleet's row, which every beat waits for; a second program then serves the same policy on the same database, and is sent a request to end as soon as it says where it listens; once nothing listens there any more, the test finishes its unit, so that the second program's beat goes on; then the first program is sent a request to end.
+/// Scenario: `local` is made on an empty test database with a made-up policy, and a program serves there; once its engine holds the first lease, a unit of the test's own is fenced for that lease, and so holds the fleet's row, which every beat waits for; a second program then serves on the same database, and is sent a request to end as soon as it says where it listens; once nothing listens there any more, the test finishes its unit, so that the second program's beat goes on; then the first program is sent a request to end.
 ///
 /// Expected behavior:
 /// - the second program says once, between where it listens and its answer, that its engine stands by: its first beat is not skipped, and what that beat told is said though the server had ended;
@@ -107,8 +80,8 @@ async fn of_two_programs_on_one_database_the_second_stands_by() {
 async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
     let test = fresh().await;
     let policy = folder("served and ended at once", "OPS", "grace@example.com");
-    let words = on(&policy, LOOPBACK);
-    let mut command = serve(&words.each_ref().map(String::as_str));
+    made(&test, &policy);
+    let mut command = serve(&["--listen", LOOPBACK]);
     test.hand_to(&mut command, VARIABLE);
     let (first, _) = started(&mut command);
     held(&test).await;
@@ -116,7 +89,7 @@ async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
     let flow = flow_infrastructure::PostgresStore::new(local(&test));
     let unit = board.begin().await.unwrap();
     let unit = flow.fence(unit, LeaseNumber::FIRST).await.unwrap();
-    let mut command = serve(&words.each_ref().map(String::as_str));
+    let mut command = serve(&["--listen", LOOPBACK]);
     test.hand_to(&mut command, VARIABLE);
     let (second, second_at) = started(&mut command);
 
@@ -136,7 +109,7 @@ async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
 
 /// A card that the engine fails to advance is told on standard error, in one log line that names its organisation, the card and the failure's code, and nowhere else, whichever organisation it is of: the engine works in each that has work, by the policy kept there, and asks access for its platform's actor there.
 ///
-/// Scenario: a test database is brought to the program's tables, and an engine's lease that ran out long ago kept a due time, long past, for a card that the board does not hold, one in `beta`, which keeps no policy, and another in `local`; then a program serves a made-up policy on it, which it keeps in `local` alone, and is sent a request to end once it listens; last, the test asks access for `beta`'s platform's actor with an id of its own.
+/// Scenario: `local` is made on an empty test database with a made-up policy, and an engine's lease that ran out long ago kept a due time, long past, for a card that the board does not hold, one in `beta`, which keeps no policy, and another in `local`; then a program serves on it, and is sent a request to end once it listens; last, the test asks access for `beta`'s platform's actor with an id of its own.
 ///
 /// Expected behavior:
 /// - its standard error holds one log line for each, at `warn`, of the program's own target: `engine.advance` that `failed`, of the organisation and the card, each by its id, with since when the card has failed, and its time: `beta`'s with the code `board_corrupt`, since the policy of `local` does not judge it and `beta` has none, and `local`'s with the code `no_such_card`. Its first beat claims the lease and advances the cards due, which its stop waits for;
@@ -147,9 +120,10 @@ async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error()
     let test = fresh().await;
     let [theirs, ours] = ["98", "99"]
         .map(|end| CardId::from_str(&format!("00000000-0000-0000-0000-0000000000{end}")).unwrap());
-    due_long_ago(&test, &[(BETA, theirs), (LOCAL, ours)]).await;
     let policy = folder("served with a card due", "OPS", "grace@example.com");
-    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    made(&test, &policy);
+    due_long_ago(&test, &[(BETA, theirs), (LOCAL, ours)]).await;
+    let mut command = serve(&["--listen", LOOPBACK]);
     test.hand_to(&mut command, VARIABLE);
     let (running, _) = started(&mut command);
     let (exit, answer, errors) = stopped_with_errors(running, "TERM");
@@ -172,7 +146,7 @@ async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error()
     assert_eq!(exit, Some(0), "{answer}");
 }
 
-/// The board's use case that gives the engine its actor keeps the platform's actor in a unit that it finishes: the first id that it is asked with stays the platform's, and a later ask, in a unit of its own, answers it, whatever id that ask brings. No organisation's making has kept one before it, as where the policy names no owner.
+/// The board's use case that gives the engine its actor keeps the platform's actor in a unit that it finishes: the first id that it is asked with stays the platform's, and a later ask, in a unit of its own, answers it, whatever id that ask brings. No organisation's making has kept one before it.
 ///
 /// Scenario: a test database is brought to the program's tables, access's, the board's and the flow's; the use case is asked for the platform's actor with an id of the test's own, then again with another.
 ///
