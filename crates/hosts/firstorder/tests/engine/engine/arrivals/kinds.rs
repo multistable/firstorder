@@ -63,6 +63,7 @@ impl Both {
                 Taking::Nothing
                 | Taking::Unknown(_)
                 | Taking::PassedOver(_)
+                | Taking::Newer(_)
                 | Taking::Superseded
                 | Taking::Overtaken,
             )

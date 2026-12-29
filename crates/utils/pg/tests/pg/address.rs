@@ -4,9 +4,11 @@
 use std::net::Ipv6Addr;
 use std::time::Duration;
 
-use firstorder_pg::{Address, Asker, Database, Failure, Timeouts, Unread};
+use firstorder_pg::{Address, Asker, Database, Failure, TestServer, Timeouts, Unread};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
+
+use crate::tls;
 
 /// An address is written as its host and its database's name alone, whatever else its text holds.
 ///
@@ -285,4 +287,61 @@ async fn a_database_whose_socket_is_not_found_is_lost() {
     let opened = Database::open(&address, timeouts).await.err();
 
     assert_eq!(opened, Some(Failure::Lost));
+}
+
+/// An address with another user names the same database, and what is opened there logs in as that user.
+///
+/// Scenario: the address of a stand-in server, whose user is `keeper`, is given the user `front`, and the database is opened there.
+///
+/// Expected behavior:
+/// - the two addresses are written alike, each with the database `served`, and neither holds a password;
+/// - the database opens, and its role is `front`.
+#[tokio::test]
+async fn an_address_with_another_user_opens_the_same_database_as_that_user() {
+    let server = TestServer::start(None).await.unwrap();
+    let given = tls::address(&server, "");
+
+    let front = given.with_user("front").unwrap();
+    let database = tls::opened(&front).await.unwrap();
+
+    assert_eq!(
+        [front.to_string(), given.to_string()],
+        ["db.example/served", "db.example/served"]
+    );
+    assert_eq!(
+        (front.holds_password(), given.holds_password()),
+        (false, false)
+    );
+    assert_eq!(database.role(), "front");
+}
+
+/// An address that names no database is given no other user, since Postgres takes the user's name for the database's, so that the other user would reach another database.
+///
+/// Scenario: addresses of a user `keeper` that name no database, on a host and through a socket's folder, and one that gives its database the empty name, are each asked for with the user `front`.
+///
+/// Expected behavior:
+/// - each is refused as `Unread::NoDatabase`;
+/// - its sentence says that the address names no database and what another user would reach, and its fix says to name the database.
+#[test]
+fn an_address_that_names_no_database_is_given_no_other_user() {
+    let texts = [
+        "postgresql://keeper@127.0.0.1:5433",
+        "postgres://?host=/var/run/postgresql&user=keeper",
+        "postgresql://keeper@db.example/?dbname=",
+    ];
+
+    let refused = texts.map(|text| Address::read(text).unwrap().with_user("front").err());
+
+    let unnamed = Unread::NoDatabase;
+    assert_eq!(refused, [Some(unnamed); 3]);
+    assert_eq!(
+        unnamed.to_string(),
+        "The address names no database, so Postgres takes the user's name for the database's, and the same address with another user would reach another database."
+    );
+    assert_eq!(
+        unnamed.fix(),
+        Some(
+            "Name the database in the database's address, after its host, as `postgresql://<user>@<host>:<port>/<database>` does."
+        )
+    );
 }

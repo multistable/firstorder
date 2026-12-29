@@ -26,8 +26,10 @@ pub enum Taking {
     Taken(Taken),
     /// The next arrival, of this number, is of a kind that this program does not know: it is not taken, and every later one of the organisation waits behind it.
     Unknown(Taken),
-    /// Another unit holds the lock of the next arrival's card, for which the engine does not wait, or the card holds a line that a newer program wrote. Nothing was kept, and the arrival waits for a later look.
+    /// Another unit holds the lock of the next arrival's card, for which the engine does not wait. Nothing was kept, and the arrival waits for a later look.
     PassedOver(CardId),
+    /// The card of the next arrival, of this number, holds a line that a newer program wrote, so this program cannot read what the arrival owes it. It is not taken, and every later one of the organisation waits behind it, as behind one that is [`Taking::Unknown`].
+    Newer(Taken),
     /// The lease is no longer the engine's: a later one was claimed. Nothing of the unit was kept.
     Superseded,
     /// A policy was kept after the taking read the one in force. Nothing was kept, and the arrival waits for a later look.
@@ -88,7 +90,7 @@ where
     };
     let held = match locked(held, card)? {
         Locked::Card(held) => held,
-        Locked::Left(_) => return Ok(Taking::PassedOver(card)),
+        Locked::Left(_) => return Ok(Taking::Newer(last)),
     };
     let locked = attempts.lock_attempts(unit, card).await;
     let (unit, kept) = locked.map_err(Failure::Flow)?;
