@@ -125,6 +125,7 @@ fn filter(method: wire::endpoints::Method) -> MethodFilter {
     match method {
         wire::endpoints::Method::Get => MethodFilter::GET,
         wire::endpoints::Method::Post => MethodFilter::POST,
+        wire::endpoints::Method::Put => MethodFilter::PUT,
     }
 }
 

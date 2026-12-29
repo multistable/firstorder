@@ -140,11 +140,11 @@ fn marks(shape: &Value) -> Vec<(String, &'static str)> {
 
 /// Every object's contract says which of its fields are the server's own, and which fields, its own or its spec's, are fixed when the object is made.
 ///
-/// Scenario: the contracts are written, and each object that one of them holds, as its root or as a definition, is read for its fields' marks and for those of its spec's fields. An object is found by its field `spec`, so that a new collection is read once a contract holds it, and the marks of its spec are then added to the list that the test ends on, as the mark of a board's `prefix` stands there.
+/// Scenario: the contracts are written, and each object that one of them holds, as its root or as a definition, is read for its fields' marks and for those of its spec's fields. An object is found by its fields `spec` and `etag`, which what a write takes does not state, so that a new collection is read once a contract holds it, and the marks of its spec are then added to the list that the test ends on, as the mark of a board's `prefix` stands there.
 ///
 /// Expected behavior:
 /// - each object marks its `id` as `x-fixed`, its `etag`, `generation`, `defaults` and `status` as `readOnly`, and no other field of its own;
-/// - the objects are a board, whose spec marks its `prefix` as `x-fixed` and nothing else, and the settings, whose spec marks nothing.
+/// - the objects are a board, whose spec marks its `prefix` as `x-fixed` and nothing else, and the settings and a pool, whose specs mark nothing.
 #[test]
 fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
     let mut specs = Vec::new();
@@ -152,7 +152,10 @@ fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
         let root = schema(&file.text);
         let definitions = root["$defs"].as_object().into_iter().flatten();
         for object in std::iter::once(&root).chain(definitions.map(|(_, shape)| shape)) {
-            let Some(spec) = object.pointer("/properties/spec/$ref") else {
+            let Some(spec) = object
+                .pointer("/properties/spec/$ref")
+                .filter(|_| object.pointer("/properties/etag").is_some())
+            else {
                 continue;
             };
             let own = [
@@ -181,6 +184,7 @@ fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
                 vec![("prefix".to_owned(), "x-fixed")]
             ),
             ("contracts/settings.json", vec![]),
+            ("contracts/pools.json", vec![]),
         ]
     );
 }

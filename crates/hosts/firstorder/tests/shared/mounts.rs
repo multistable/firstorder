@@ -26,6 +26,7 @@ pub(crate) fn addresses() -> BTreeSet<String> {
             let method = match endpoint.address.method {
                 Method::Get => "get",
                 Method::Post => "post",
+                Method::Put => "put",
             };
             format!("{method} {}", endpoint.address.path)
         })

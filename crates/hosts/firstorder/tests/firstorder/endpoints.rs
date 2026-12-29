@@ -4,6 +4,7 @@
 mod mounted;
 mod organisations;
 mod panicked;
+mod pools;
 mod runners;
 mod settings;
 mod typescript;

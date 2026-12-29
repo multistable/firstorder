@@ -6,11 +6,11 @@
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{runners, settings};
+use super::{pools, runners, settings};
 use crate::access::Permission;
 
 /// The rows of the table, by the collection that they are of.
-const TABLE: &[&[Endpoint]] = &[CARDS, settings::ROWS, runners::ROWS];
+const TABLE: &[&[Endpoint]] = &[CARDS, settings::ROWS, pools::ROWS, runners::ROWS];
 
 /// Returns every endpoint of the table, each once, in the table's order.
 pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
@@ -22,7 +22,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 pub struct Endpoint {
     /// The collection that it is of, as its path says it: `cards`, `settings` or `pools`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `make`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share.
     pub address: Address,
@@ -69,6 +69,7 @@ impl Display for Address {
         let method = match self.method {
             Method::Get => "GET",
             Method::Post => "POST",
+            Method::Put => "PUT",
         };
         write!(formatter, "{method} {}", self.path)
     }
@@ -81,9 +82,11 @@ pub enum Method {
     Get,
     /// `POST`: it sends a command.
     Post,
+    /// `PUT`: it writes the object that its path names.
+    Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and no read is yet: access's page says what else judges who may act. Each endpoint takes one type of token and no other: a pool's own where a pool's runner (of a pool) alone calls it, and a laptop's everywhere else.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and so is each write of an object, and no read is yet: access's page says what else judges who may act. Each endpoint takes one type of token and no other: a pool's own where a pool's runner (of a pool) alone calls it, and a laptop's everywhere else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
@@ -110,6 +113,8 @@ pub enum Takes {
     Command(Shape),
     /// A call of a pool's runner (of a pool): its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since a call made again is told apart by what it says.
     Call(Shape),
+    /// A write of the object that its path names: its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since the object's id tells whether it was made.
+    Write(Shape),
 }
 
 /// A shape that a contract publishes under a name.

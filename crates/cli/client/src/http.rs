@@ -85,6 +85,13 @@ impl Transport for Http {
                 request.send(&body[..])
             }
             Method::Get => self.agent.get(&url).header(TOKEN, &token).call(),
+            // No call of this client writes an object yet.
+            Method::Put => self
+                .agent
+                .put(&url)
+                .header("content-type", "application/json")
+                .header(TOKEN, &token)
+                .send(&body[..]),
         };
         let response = answered.map_err(|error| Box::new(unanswered(&error, call, server)))?;
         let status = response.status().as_u16();

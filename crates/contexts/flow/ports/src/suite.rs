@@ -69,6 +69,7 @@ pub use pools::{
 pub use pools_apart::{
     a_call_of_the_pools_out_of_order_is_misused,
     a_unit_that_is_not_the_pools_organisations_is_misused,
+    an_organisation_has_a_pool_once_one_is_kept_in_it,
     one_pools_id_is_kept_in_each_of_two_organisations_apart,
 };
 pub use stores::Stores;

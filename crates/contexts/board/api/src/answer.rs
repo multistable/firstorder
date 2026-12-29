@@ -255,10 +255,10 @@ const fn known(code: Code, method: Method) -> &'static str {
     }
 }
 
-/// Returns `sent`, the fix where an endpoint of `method` takes a command and its key, or `read`, where it reads: a card, or an organisation's settings.
+/// Returns `sent`, the fix where an endpoint of `method` takes a command and its key, or `read`, where it reads: a card, or an organisation's settings. No endpoint of the board's writes an object, and one that did would read as one that is sent a thing.
 const fn by_method(method: Method, sent: &'static str, read: &'static str) -> &'static str {
     match method {
-        Method::Post => sent,
+        Method::Post | Method::Put => sent,
         Method::Get => read,
     }
 }

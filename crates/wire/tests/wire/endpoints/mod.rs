@@ -10,7 +10,7 @@ use firstorder_wire::endpoints::{Asks, Endpoint, Method, Query, Shape, Takes, de
 use serde_json::{Value, json};
 
 /// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the one permission that it asks, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 33] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 34] = [
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
     ("cards.move", "POST", "/{card}/move", Some("card.move")),
@@ -100,6 +100,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 33] = [
     ("cards.waive", "POST", "/{card}/waive", Some("card.waive")),
     ("cards.read", "GET", "/{card}", Some("card.read")),
     ("settings.read", "GET", "", Some("settings.read")),
+    ("pools.make", "PUT", "/{pool}", Some("pool.manage")),
     (
         "pools.runner-register",
         "POST",
@@ -116,7 +117,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 33] = [
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are the 33 of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are the 34 of the list, in its order, each with its name, its method, its path and its permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()
@@ -124,6 +125,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             let method = match endpoint.address.method {
                 Method::Get => "GET",
                 Method::Post => "POST",
+                Method::Put => "PUT",
             };
             let asks = match endpoint.asks {
                 Asks::Permission(permission) => Some(json!(permission)),
@@ -187,7 +189,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
 fn every_command_has_an_endpoint_of_its_own() {
     let commands: Vec<_> = declared()
         .filter_map(|endpoint| match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) => None,
+            Takes::Nothing | Takes::Call(_) | Takes::Write(_) => None,
             Takes::Command(shape) => Some((endpoint.act, shape, endpoint.query)),
         })
         .collect();
@@ -244,7 +246,7 @@ fn an_endpoint_says_first_what_its_command_says() {
     );
     for endpoint in declared() {
         match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) => {}
+            Takes::Nothing | Takes::Call(_) | Takes::Write(_) => {}
             Takes::Command(_) => {
                 let (act, says) = (endpoint.act, endpoint.says);
                 let sentence = sentences[act];

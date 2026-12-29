@@ -406,6 +406,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/org-create.json",
             "contracts/org-list.json",
             "contracts/settings.json",
+            "contracts/pools.json",
             "contracts/pool-runner.json",
         ]
     );

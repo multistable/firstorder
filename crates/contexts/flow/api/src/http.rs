@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a call of a pool is read from its request, and answered: the envelope that every command answers, with 200 for a result, or the HTTP status of the refusal's class.
+//! How a call of a pool, or the making of one, is read from its request, and answered: the envelope that every command answers, with 200 for a result, or the HTTP status of the refusal's class.
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -13,7 +13,7 @@ use wire::endpoints::{LIMIT, LONGEST_RUNNER, Method};
 use wire::flow::RunnerId;
 use wire::{Code, Envelope, Refusal};
 
-/// A call's refusal, with what to do about it.
+/// The refusal of a call, or of a pool's making, with what to do about it.
 #[derive(Debug)]
 pub(crate) struct Stop {
     /// The refusal.
@@ -24,9 +24,14 @@ pub(crate) struct Stop {
 
 impl Stop {
     /// Returns the refusal of `code` that `message` words, with its `fix`.
-    fn new(code: Code, message: &str, fix: &str) -> Self {
+    pub(crate) fn new(code: Code, message: &str, fix: &str) -> Self {
+        Self::of(Refusal::new(code, message), fix)
+    }
+
+    /// Returns `refusal`, which another judged, with its `fix`.
+    pub(crate) fn of(refusal: Refusal, fix: &str) -> Self {
         Self {
-            refusal: Box::new(Refusal::new(code, message)),
+            refusal: Box::new(refusal),
             fix: fix.to_owned(),
         }
     }
@@ -37,6 +42,7 @@ pub(crate) const fn filter(method: Method) -> MethodFilter {
     match method {
         Method::Get => MethodFilter::GET,
         Method::Post => MethodFilter::POST,
+        Method::Put => MethodFilter::PUT,
     }
 }
 
@@ -60,10 +66,7 @@ pub(crate) fn unproven(none: NoBearer) -> Stop {
         }
         NoBearer::Ended => "Give the runner a new token of its pool's, and make the call with it.",
     };
-    Stop {
-        refusal: Box::new(none.refusal()),
-        fix: fix.to_owned(),
-    }
+    Stop::of(none.refusal(), fix)
 }
 
 /// Holds `runner`, the id that a call's runner (of a pool) gives itself, to [`LONGEST_RUNNER`] characters.
@@ -107,8 +110,23 @@ pub(crate) async fn body(body: Body) -> Result<Bytes, Stop> {
 ///
 /// `bad_request` where the body is no JSON, or is not what the call takes; `holds_nul` where a text of it holds a NUL character, in a field that the call does not read among them.
 pub(crate) fn read<T: DeserializeOwned>(name: &str, body: &[u8]) -> Result<T, Stop> {
-    let value: Value = serde_json::from_slice(body)
-        .map_err(|why| bad_request(&format!("The body of the `{name}` is no JSON: {why}.")))?;
+    let fields = "Send the call's fields as JSON, as the contract of a pool's calls states them.";
+    serde_json::from_value(json(name, body, fields)?).map_err(|why| {
+        let message = format!("The body is not what a `{name}` takes: {why}.");
+        Stop::new(Code::BadRequest, &message, fields)
+    })
+}
+
+/// Reads `body`, that of the request `name`, as JSON, whatever it says.
+///
+/// # Errors
+///
+/// `bad_request` where the body is no JSON, with `fields`, the fix that says what to send; `holds_nul` where a text of it holds a NUL character.
+pub(crate) fn json(name: &str, body: &[u8], fields: &str) -> Result<Value, Stop> {
+    let value: Value = serde_json::from_slice(body).map_err(|why| {
+        let message = format!("The body of the `{name}` is no JSON: {why}.");
+        Stop::new(Code::BadRequest, &message, fields)
+    })?;
     if holds_nul(&value) {
         return Err(Stop::new(
             Code::HoldsNul,
@@ -116,8 +134,7 @@ pub(crate) fn read<T: DeserializeOwned>(name: &str, body: &[u8]) -> Result<T, St
             "Make the call with no NUL character in any text of its body.",
         ));
     }
-    serde_json::from_value(value)
-        .map_err(|why| bad_request(&format!("The body is not what a `{name}` takes: {why}.")))
+    Ok(value)
 }
 
 /// Returns whether a text of `value`, or the name of one of its fields, holds a NUL character.
@@ -178,7 +195,7 @@ pub(crate) fn refused(name: &str, stop: &Stop) -> Response {
 }
 
 /// Returns `envelope` as JSON, with `status`.
-fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response {
+pub(crate) fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response {
     let (status, text) = match serde_json::to_vec(envelope) {
         Ok(text) => (status, text),
         Err(_) => (
@@ -210,14 +227,5 @@ pub(crate) fn bug(message: &str) -> Stop {
         Code::Bug,
         message,
         "Report the refusal, with the call that met it.",
-    )
-}
-
-/// The refusal of a body that was read whole and is not the call's, which `message` words.
-fn bad_request(message: &str) -> Stop {
-    Stop::new(
-        Code::BadRequest,
-        message,
-        "Send the call's fields as JSON, as the contract of a pool's calls states them.",
     )
 }

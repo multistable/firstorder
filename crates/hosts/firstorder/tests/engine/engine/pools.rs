@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The use cases of an organisation's pools: a pool made, its runner (of a pool) registered and retired, and the organisation paused and resumed, each in a unit of the board's store that the test begins and finishes, as their caller does.
+//! The use cases of an organisation's pools: a pool made, its runner (of a pool) registered and retired, and the organisation paused and resumed, each in a unit of the board's store that the test begins and finishes, as their caller does. A pool made for a caller who asks for it is in `making`.
+
+mod making;
 
 use std::sync::Mutex;
 
@@ -67,6 +69,10 @@ impl Pools for Noted {
 
     async fn keep_pool(&self, unit: Unit, pool: &Pool) -> Result<Option<Unit>, Failure> {
         self.real.keep_pool(unit, pool).await
+    }
+
+    async fn has_pool(&self, unit: Unit) -> Result<(Unit, bool), Failure> {
+        self.real.has_pool(unit).await
     }
 
     async fn lock_pool(&self, unit: Unit, id: &Id) -> Result<(Unit, Option<KeptPool>), Failure> {

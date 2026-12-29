@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or access's failed, or the engine has no actor to act by, or a claim no attempt token, or a card's step or the taking of an arrival panicked.
+//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or access's failed, or the engine has no actor to act by, or a claim no attempt token or a pool no token, or a card's step or the taking of an arrival panicked.
 
 use landing_application::Failed;
 use wire::Refusal;
@@ -17,7 +17,7 @@ pub enum Failure {
     HeadBusy,
     /// The flow's store failed.
     Flow(flow_ports::Failure),
-    /// Access's store failed as a pool's token was looked up.
+    /// Access's store failed as a pool's token, or its maker's, was looked up, or as a pool's maker was judged and its token kept.
     Access(access_application::Failure),
     /// The flow's store holds a due time for a card that the board does not hold, or an arrival names one.
     NoSuchCard(CardId),
@@ -25,7 +25,7 @@ pub enum Failure {
     Refused(Box<Refusal>),
     /// The engine has no actor to act by in an organisation: the program could draw no id for the organisation's platform's actor, which it needs where access keeps none yet.
     NoActor,
-    /// A `claim` has no attempt token to hand: the program could draw no bytes at random to write one from.
+    /// A `claim` has no attempt token to hand, or a pool to be made no token of its own: the program could draw no bytes at random to write one from.
     NoToken,
     /// A card's step panicked, the look at it, the reading of its pulls or its advance, or the taking of an arrival did. The engine's loop answers it, where it caught the panic; no use case does. The unit that the step or the taking held then keeps nothing, but where the panic came once the database was asked to keep it, which leaves it unknown whether the unit was kept.
     Panicked,

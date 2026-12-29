@@ -37,8 +37,8 @@ pub(crate) fn address(org: &str, pool: &str, name: &str) -> String {
     format!("/v1/orgs/{org}/pools/{pool}/runner/{name}")
 }
 
-/// Sends to `path` at `listen` the head of a request that shows `shown`, where that is a text, and holds the lines `more`; and `body` after it. Returns the connection, on which the answer comes.
-fn begun(listen: SocketAddr, path: &str, shown: Option<&str>, more: &str, body: &str) -> TcpStream {
+/// Sends to `listen` the head of a request that asks `asks`, its method and its path, shows `shown`, where that is a text, and holds the lines `more`; and `body` after it. Returns the connection, on which the answer comes.
+fn begun(listen: SocketAddr, asks: &str, shown: Option<&str>, more: &str, body: &str) -> TcpStream {
     let mut stream = TcpStream::connect(listen).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     stream.set_write_timeout(Some(WAIT)).unwrap();
@@ -47,7 +47,7 @@ fn begun(listen: SocketAddr, path: &str, shown: Option<&str>, more: &str, body: 
     });
     write!(
         stream,
-        "POST {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\n{shown}{more}\r\n{body}"
+        "{asks} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\n{shown}{more}\r\n{body}"
     )
     .unwrap();
     stream
@@ -56,7 +56,7 @@ fn begun(listen: SocketAddr, path: &str, shown: Option<&str>, more: &str, body: 
 /// Sends `body` to `path` at `listen`, showing `shown`, and returns the connection, on which the answer comes.
 pub(crate) fn sent(listen: SocketAddr, path: &str, shown: Option<&str>, body: &str) -> TcpStream {
     let length = format!("Content-Length: {}\r\n", body.len());
-    begun(listen, path, shown, &length, body)
+    begun(listen, &format!("POST {path}"), shown, &length, body)
 }
 
 /// Sends `body` to `path` at `listen`, showing `shown`, and returns the status and the JSON that it answers.
@@ -66,10 +66,20 @@ pub(crate) fn post(
     shown: Option<&str>,
     body: &str,
 ) -> (u16, Value) {
+    answered(sent(listen, path, shown, body))
+}
+
+/// Sends `body` by a `PUT` of `path` at `listen`, showing `shown`, and returns the status and the JSON that it answers.
+pub(crate) fn put(listen: SocketAddr, path: &str, shown: &str, body: &str) -> (u16, Value) {
+    let length = format!("Content-Length: {}\r\n", body.len());
+    let asks = format!("PUT {path}");
+    answered(begun(listen, &asks, Some(shown), &length, body))
+}
+
+/// Returns the status and the JSON of the answer that comes on `stream`.
+fn answered(mut stream: TcpStream) -> (u16, Value) {
     let mut text = String::new();
-    sent(listen, path, shown, body)
-        .read_to_string(&mut text)
-        .unwrap();
+    stream.read_to_string(&mut text).unwrap();
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
     let (_, body) = text.split_once("\r\n\r\n").unwrap();
     (status, serde_json::from_str(body).unwrap())
@@ -78,7 +88,7 @@ pub(crate) fn post(
 /// Sends to `path` at `listen`, showing `shown`, the head of a request that says that its body comes once the server asks for it, and returns the status that the server says first: 100 where it asks for the body, and its answer's where it answers without.
 pub(crate) fn before_its_body(listen: SocketAddr, path: &str, shown: Option<&str>) -> u16 {
     let expecting = "Content-Length: 2\r\nExpect: 100-continue\r\n";
-    let stream = begun(listen, path, shown, expecting, "");
+    let stream = begun(listen, &format!("POST {path}"), shown, expecting, "");
     let mut first = String::new();
     BufReader::new(stream).read_line(&mut first).unwrap();
     first.split(' ').nth(1).unwrap().parse().unwrap()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of a pool's runner (of a pool), as `serve` answers them: whose token opens them and what that token opens besides; a `claim` that waits as the program stops; and the one answer to a path near them that no endpoint holds. No command makes a pool or a token of one yet, so each test keeps its own on the program's database. What each endpoint reads and refuses, step by step, is in the test target `engine`, in `endpoints.rs`.
+//! The endpoints of a pool's runner (of a pool), as `serve` answers them: whose token opens them and what that token opens besides; a `claim` that waits as the program stops; and the one answer to a path near them that no endpoint holds. A pool and its token are made over HTTP in `pools`; here each test keeps its own on the program's database, as a laptop makes the first pool alone. What each endpoint reads and refuses, step by step, is in the test target `engine`, in `endpoints.rs`.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
@@ -85,13 +85,13 @@ pub(super) fn calls() -> [(&'static str, String); 4] {
 }
 
 /// Makes each of the four calls of `local`'s pool `main` at `listen`, showing `shown`, and returns the status and the JSON that each answers.
-fn at_each(listen: SocketAddr, shown: Option<&str>) -> [(u16, Value); 4] {
+pub(super) fn at_each(listen: SocketAddr, shown: Option<&str>) -> [(u16, Value); 4] {
     let headers = shown.map_or_else(Vec::new, |shown| by(shown, None));
     calls().map(|(name, body)| http(listen, "POST", &path(name), &pairs(&headers), &body))
 }
 
-/// Returns the status and the code of a refusal.
-fn refused((status, answer): &(u16, Value)) -> (u16, &str) {
+/// Returns the status of an answer, and its code where it is a refusal.
+pub(super) fn refused((status, answer): &(u16, Value)) -> (u16, &str) {
     let code = answer["error"]["code"].as_str().unwrap_or_default();
     (*status, code)
 }

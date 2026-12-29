@@ -112,6 +112,21 @@ async fn one_pools_id_is_kept_in_each_of_two_organisations_apart_as_the_migratio
     empty.remove().await.unwrap();
 }
 
+/// An organisation has a pool once one is kept in it, and another organisation's is none of its, as the callers' database role reads it, and by the store's own statement, as the migrations' does, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role, and on another as the migrations'.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists, on both.
+#[tokio::test]
+async fn an_organisation_has_a_pool_once_one_is_kept_in_it_as_either_database_role() {
+    for role in [DatabaseRole::Callers, DatabaseRole::Migrations] {
+        let empty = Empty::create_as(role).await.unwrap();
+        suite::an_organisation_has_a_pool_once_one_is_kept_in_it(&empty).await;
+        empty.remove().await.unwrap();
+    }
+}
+
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of the pools' side, and keeps nothing.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.

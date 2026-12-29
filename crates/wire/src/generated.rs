@@ -138,7 +138,7 @@ pub fn generated() -> Vec<Generated> {
 }
 
 /// Returns the files of the configured objects, one for each collection.
-fn objects() -> [Generated; 2] {
+fn objects() -> [Generated; 3] {
     [
         Generated {
             path: "contracts/boards.json",
@@ -148,6 +148,7 @@ fn objects() -> [Generated; 2] {
             path: "contracts/settings.json",
             text: written(answered::<Object<SettingsSpec>>()),
         },
+        Generated::of("contracts/pools.json", pool::pools()),
     ]
 }
 

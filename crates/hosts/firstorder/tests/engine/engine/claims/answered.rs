@@ -67,6 +67,11 @@ impl<'a> Given<'a> {
         }
     }
 
+    /// Returns the program's database.
+    pub(in crate::engine) const fn both(&self) -> &'a Both {
+        self.of.0
+    }
+
     /// Returns how many seconds passed.
     fn waited(&self) -> u32 {
         self.passed.load(Ordering::Relaxed)

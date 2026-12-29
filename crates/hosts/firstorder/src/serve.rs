@@ -275,7 +275,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; those of a pool's runner (of a pool), which ask `calls`; and the one answer to any other path or method. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; and the one answer to any other path or method. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -290,6 +290,7 @@ fn router(
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
         .merge(board_api::endpoints(stores).with_state::<Database>(()))
+        .merge(flow_api::making(calls.clone()).with_state::<Database>(()))
         .merge(flow_api::endpoints(calls).with_state::<Database>(()))
         .fallback(nowhere::nowhere)
         .method_not_allowed_fallback(nowhere::nowhere)

@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use wire::endpoints::{Asks, Endpoint, Method, REFUSED, Takes, declared};
+use wire::object::PoolMake;
 use wire::{Sample as _, board};
 
 use super::runners::{self, defined};
@@ -48,7 +49,7 @@ fn call_of(endpoint: &Endpoint) -> &'static str {
     endpoint.act.strip_prefix("runner-").unwrap()
 }
 
-/// Returns each request that the table's endpoints take, as its endpoint, the key that it is sent under and its body: of a command, one for each sample of its arguments, of a read, one without a body, and of a pool's runner (of a pool), its one call.
+/// Returns each request that the table's endpoints take, as its endpoint, the key that it is sent under and its body: of a command, one for each sample of its arguments, of a read, one without a body, of the making of a pool, one that states its slots, and of a pool's runner (of a pool), its one call.
 fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
     let commands: Vec<Value> = board::Command::samples()
         .iter()
@@ -66,6 +67,10 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
                     let key = format!("{}-{number}", endpoint.act);
                     all.push((endpoint, key, Some(command["args"].clone())));
                 }
+            }
+            Takes::Write(_) => {
+                let body = serde_json::to_value(PoolMake::samples()[2]).unwrap();
+                all.push((endpoint, String::new(), Some(body)));
             }
             Takes::Call(_) => {
                 let name = call_of(endpoint);
@@ -87,7 +92,7 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
 ///
 /// Expected behavior:
 /// - every endpoint of the table is called;
-/// - each answer is one that the definitions of its row admit, a command's names the command and a runner's the call, and none says that the request could not be read or that its caller is unknown, so each was judged by what it holds;
+/// - each answer is one that the definitions of its row admit, a command's names the command, a pool's making itself and a runner's the call, and none says that the request could not be read or that its caller is unknown, so each was judged by what it holds;
 /// - each is the answer that the same request has when it is written byte by byte, so the client left out none of its path, its key and its body.
 #[tokio::test]
 async fn the_typescript_client_calls_each_endpoint_of_the_table() {
@@ -126,10 +131,11 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
             let method = match endpoint.address.method {
                 Method::Get => "GET",
                 Method::Post => "POST",
+                Method::Put => "PUT",
             };
             let key = match endpoint.takes {
                 Takes::Command(_) => Some(key.as_str()),
-                Takes::Nothing | Takes::Call(_) => None,
+                Takes::Nothing | Takes::Write(_) | Takes::Call(_) => None,
             };
             let path = endpoint
                 .path()
@@ -153,7 +159,9 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
     for (((endpoint, ..), answer), written) in requests.iter().zip(&answers).zip(&written) {
         match endpoint.takes {
             Takes::Nothing => {}
-            Takes::Command(_) => assert_eq!(answer["command"], endpoint.act, "{answer}"),
+            Takes::Command(_) | Takes::Write(_) => {
+                assert_eq!(answer["command"], endpoint.act, "{answer}");
+            }
             Takes::Call(_) => assert_eq!(answer["command"], call_of(endpoint), "{answer}"),
         }
         let contract = fs::read_to_string(contracts.join(endpoint.answers.contract)).unwrap();

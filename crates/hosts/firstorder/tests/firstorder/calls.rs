@@ -41,7 +41,7 @@ pub(crate) const BETA: &str = "beta";
 pub(crate) const LONG_AGO: i64 = 978_307_200_000_000;
 
 /// The fix of a path or a method that no endpoint holds: the address of each endpoint, every command on a card under one.
-pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/settings`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire`.";
+pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/settings`, `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire`.";
 
 /// A program that serves, with where it listens and a token to call it by.
 pub(crate) struct Served {

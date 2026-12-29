@@ -14,7 +14,7 @@ export interface Card {
   card: string;
 }
 
-/** The pool, by its id: the one whose token its runner shows. */
+/** The pool, by its id: the one whose token its runner shows, or the one to make. */
 export interface Pool {
   pool: string;
 }

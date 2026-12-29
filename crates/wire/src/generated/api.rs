@@ -24,6 +24,7 @@ pub(super) fn api() -> Value {
         let method = match endpoint.address.method {
             Method::Get => "get",
             Method::Post => "post",
+            Method::Put => "put",
         };
         if let Value::Object(path) = paths
             .entry(endpoint.path())
@@ -47,7 +48,7 @@ pub(super) fn api() -> Value {
                 SCHEME: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The caller's token, a laptop's: no other type of token is taken under this scheme. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and no read is yet: `docs/spec/access.md` says what else judges who may act on a card.",
+                    "description": "The caller's token, a laptop's: no other type of token is taken under this scheme. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and no read is yet: `docs/spec/access.md` says what else judges who may act on a card.",
                 },
                 POOL: {
                     "type": "http",
@@ -87,22 +88,10 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         .filter_map(|part| part.split_once('}'))
         .map(|(name, _)| name)
         .collect();
-    let body = match endpoint.takes {
-        Takes::Nothing => None,
-        Takes::Command(shape) => {
-            names.push("key");
-            Some(json!({
-                "description": format!("The command's arguments, in {LIMIT} bytes at most: a longer body is refused before it is read whole."),
-                "required": true,
-                "content": content(shape),
-            }))
-        }
-        Takes::Call(shape) => Some(json!({
-            "description": format!("What the call says, in {LIMIT} bytes at most: a longer body is refused before it is read whole. The id that its `runner` gives is {LONGEST_RUNNER} characters at most."),
-            "required": true,
-            "content": content(shape),
-        })),
-    };
+    match endpoint.takes {
+        Takes::Command(_) => names.push("key"),
+        Takes::Nothing | Takes::Call(_) | Takes::Write(_) => {}
+    }
     names.extend(endpoint.query.iter().map(|name| match name {
         Query::Expect => "expect",
     }));
@@ -122,7 +111,7 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
                 .collect(),
         ),
     ]);
-    if let Some(body) = body {
+    if let Some(body) = body(endpoint.takes) {
         operation.insert("requestBody".to_owned(), body);
     }
     operation.insert(
@@ -139,6 +128,25 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         }),
     );
     operation
+}
+
+/// Returns what the document says of the body of a request that takes `takes`, none where it takes none.
+fn body(takes: Takes) -> Option<Value> {
+    let (shape, what, more) = match takes {
+        Takes::Nothing => return None,
+        Takes::Command(shape) => (shape, "The command's arguments", String::new()),
+        Takes::Call(shape) => {
+            let longest =
+                format!(" The id that its `runner` gives is {LONGEST_RUNNER} characters at most.");
+            (shape, "What the call says", longest)
+        }
+        Takes::Write(shape) => (shape, "What the caller writes of the object", String::new()),
+    };
+    Some(json!({
+        "description": format!("{what}, in {LIMIT} bytes at most: a longer body is refused before it is read whole.{more}"),
+        "required": true,
+        "content": content(shape),
+    }))
 }
 
 /// Returns a body of JSON that `shape` is the shape of, by a reference to it.
@@ -175,7 +183,7 @@ fn parameters() -> Value {
             "name": "pool",
             "in": "path",
             "required": true,
-            "description": "The pool, by its id: the one whose token its runner shows.",
+            "description": "The pool, by its id: the one whose token its runner shows, or the one to make.",
             "schema": { "type": "string" },
         },
         "key": {

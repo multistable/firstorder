@@ -12,7 +12,7 @@ use firstorder_wire::flow::{
 };
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::Entry;
-use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
+use firstorder_wire::object::{BoardSpec, Object, PoolMade, PoolMake, SettingsSpec};
 use firstorder_wire::policy::{self, Checked};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Param,
@@ -213,6 +213,15 @@ fn pool_calls() -> Vec<Value> {
     .concat()
 }
 
+/// Returns each sample of what the making of a pool takes, and of its whole answer.
+fn pools() -> Vec<Value> {
+    [
+        json_of(PoolMake::samples()),
+        envelopes(PoolMade::samples(), vec![usage()]),
+    ]
+    .concat()
+}
+
 /// Returns each sample of the bodies of an attempt's arrivals.
 fn arrivals() -> Vec<Value> {
     [
@@ -283,6 +292,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/settings.json",
             envelopes(Object::<SettingsSpec>::samples(), vec![usage()]),
         ),
+        ("contracts/pools.json", pools()),
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),

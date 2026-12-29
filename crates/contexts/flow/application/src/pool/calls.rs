@@ -96,20 +96,20 @@ pub enum Waited {
     Stopping,
 }
 
-/// What the answer to a `claim` takes of the program that gives it: time that passes, whether the program means to stop, and bytes at random.
+/// What the answer to a `claim` takes of the program that gives it: time that passes, whether the program means to stop, and bytes at random, which alone the making of a pool takes too.
 pub trait Means: Send + Sync {
     /// Ends once a second has passed, or at once where the program means to stop, whichever comes first, and says which it was: a stop, where both came.
     fn second(&self) -> impl Future<Output = Waited> + Send;
 
-    /// Returns 32 bytes drawn at random, which an attempt token is written from. None where the program could draw none.
+    /// Returns 32 bytes drawn at random, which an attempt token or a pool's token is written from. None where the program could draw none.
     fn drawn(&self) -> Option<[u8; 32]>;
 }
 
-/// What the calls of one organisation's pools run on: its stores, each bound to it, and what a `claim` takes of the program. The program fills it.
+/// What the calls of one organisation's pools, and the making of one, run on: its stores, each bound to it, and what a `claim` takes of the program. The program fills it.
 pub struct PoolParts<A, B, P, M> {
     /// The organisation, which a log line names.
     pub organisation: OrganisationId,
-    /// Access's store, which says whose a token is.
+    /// Access's store, which says whose a token is and what its bearer is granted, and keeps a pool's token by its hash.
     pub access: A,
     /// The board's store, whose units the calls write in, with the organisation's inbox.
     pub board: B,

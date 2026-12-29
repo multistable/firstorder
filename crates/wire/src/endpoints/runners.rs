@@ -4,9 +4,7 @@
 //! In each path `{org}` is the id of an organisation, and `{pool}` the id of a pool of its own. Each takes `POST`, with the call's body.
 
 use super::table::{Address, Asks, Endpoint, Method, Shape, Takes};
-
-/// The collection of the pools, as their paths say it.
-const COLLECTION: &str = "pools";
+use crate::object::PoolSpec;
 
 /// The contract that publishes what each call takes, and what it answers.
 const CONTRACT: &str = "pool-runner.json";
@@ -74,7 +72,7 @@ const fn called(
     says: &'static str,
 ) -> Endpoint {
     Endpoint {
-        collection: COLLECTION,
+        collection: PoolSpec::COLLECTION,
         act,
         address,
         asks: Asks::Pool,
