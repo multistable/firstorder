@@ -2,6 +2,8 @@
 //! The log's entries and their events against `contracts/events.json`.
 
 #[cfg(test)]
+mod feed;
+#[cfg(test)]
 mod kinds;
 #[cfg(test)]
 mod measures;

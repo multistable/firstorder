@@ -61,7 +61,7 @@ fn a_lock_that_git_ignores_pins_nothing() {
 /// - the second says in one line that `target/xtask` cannot hold the copy, with the machine's words, and to make it a folder that can be written to.
 #[test]
 fn a_file_that_cannot_be_read_is_told_apart_from_a_copy_that_cannot_be_written() {
-    let tree = moduled("modules-unread", |_| {});
+    let tree = moduled("modules-unwritten", |_| {});
     let main = format!("{MODULE}/main.tf");
     // The signal of the limit is passed over, so that the write itself fails.
     tree.write(
