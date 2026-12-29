@@ -22,7 +22,21 @@ pub enum Allowed {
 
 /// What the check hands a command where its caller may act: who, which permission, on what, and what allowed it.
 ///
-/// Only the check makes one: no code outside it can build a permit, so no command that takes one runs unchecked.
+/// Only the check makes one: no code outside it can build a permit, so no command that takes one runs unchecked. Of these two, the first compiles, since it asks a permit for each value that it holds, and the second, which builds one of the same values, is refused:
+///
+/// ```
+/// use firstorder_access_domain::check::{Allowed, Permit, Resource, Target};
+/// use wire::access::Permission;
+///
+/// fn holds(permit: &Permit) -> bool {
+///     permit.actor() == "6f9619ff-8b86-4011-b42d-00c04fc964ff".parse().unwrap()
+///         && permit.cited().is_none()
+///         && permit.permission() == Permission::CardAccept
+///         && *permit.resource()
+///             == Resource { organisation: "acme".parse().unwrap(), target: Target::Organisation }
+///         && *permit.allowed() == Allowed::Kind
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
 /// use firstorder_access_domain::check::{Allowed, Permit, Resource, Target};
