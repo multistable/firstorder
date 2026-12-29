@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's shapes: the events of a card's turns and their attempts, of its hand-on and of its pulls, and the numbers, the amount and the ids that they name; and the four calls of a pool, with the work order that a `claim` hands out.
+//! The flow's shapes: the events of a card's turns and their attempts, of its hand-on and of its pulls, and the numbers, the amount and the ids that they name; the four calls of a pool, with the work order that a `claim` hands out; and the bodies of an attempt's arrivals, which the inbox holds.
 //!
 //! Each file holds one concept: its values, the payloads of its events, and their samples. The log's one sum of events, in [`log`](crate::log), holds each payload as a case of its own.
 
+mod arrival;
 mod attempt;
 mod hand;
 mod numbers;
@@ -12,6 +13,7 @@ mod pull;
 mod spend;
 mod turn;
 
+pub use arrival::{ClaimedArrival, GoneArrival, ReturnArrival};
 pub use attempt::{AttemptClaimed, AttemptStarted, RunnerId};
 pub use hand::CardHandedOn;
 pub use numbers::{AttemptNumber, SessionNumber, TurnNumber};

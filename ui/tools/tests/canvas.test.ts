@@ -75,9 +75,9 @@ function others(row: string, line: string, entry: string): string {
   return `<div class="k-row"><span class="k-mono-key">OR-142</span><span class="k-text-m">${row}</span></div><p><b>landed</b> · <span class="k-mono-key">OR-124</span> · ${line} · Faster sign-in</p><div class="k-entry"><span class="k-text-s"><span class="k-mono-key">session-index</span> ${entry} · <span class="k-mono">OR-124</span></span><span class="k-entry-kind">landed</span></div>`;
 }
 
-/** Returns the closes of a small board, told as given: a tile's clock, a line's person and an entry's kind. */
-function closes(clock: string, by: string, state: string): string {
-  return `<article class="k-tile k-tile--quiet"><span class="k-tile-key">OR-121</span><div class="k-tile-foot"><span>${clock} · 5 of 5</span></div></article><div class="k-outcome-line"><b>dropped</b><span class="k-mono-key">OR-117</span><span class="k-track-who">${by}</span><span class="k-outcome-when">23 Dec 11:20</span></div><div class="k-entry"><span class="k-text-s">remember-me A remember-me box · OR-118</span><span class="k-entry-kind">${state}</span></div>`;
+/** Returns the closes of a small board, told as given: a line's time and its person, and an entry's kind. */
+function closes(when: string, by: string, state: string): string {
+  return `<div class="k-outcome-line"><b>dropped</b><span class="k-mono-key">OR-117</span><span class="k-track-who">${by}</span><span class="k-outcome-when">${when}</span></div><div class="k-entry"><span class="k-text-s">remember-me A remember-me box · OR-118</span><span class="k-entry-kind">${state}</span></div>`;
 }
 
 /** Returns a line of what closed as a project's Delivered draws it, OR-117's: how it closed, and by whom. */
@@ -85,9 +85,9 @@ function delivered(how: string, by: string): string {
   return `<div class="k-outcome-line"><span class="k-outcome-what">${how}<span class="k-mono-key">OR-117</span></span><span class="k-outcome-meta"><span class="k-text-s">by ${by}</span><span class="k-outcome-when">23 Dec 11:20</span></span></div>`;
 }
 
-/** Returns Faster sign-in's progress to its milestone, and its record of two lines and a press for the rest, with the counts given. */
-function counted(landed: number, more: number): string {
-  return `<p>Faster sign-in ${landed} of ${PLANS.signIn.milestone.after} · beta</p><section class="k-outcomes"><div class="k-outcome"></div><div class="k-outcome"></div><button class="k-outcomes-more">and ${more} more</button></section>`;
+/** Returns Faster sign-in's progress to its milestone, with the count given. */
+function counted(landed: number): string {
+  return `<p>Faster sign-in ${landed} of ${PLANS.signIn.milestone.after} · beta</p>`;
 }
 
 /** Returns the link to Delivered, which says how many landed. */
@@ -200,9 +200,9 @@ test("each check of the boards catches the fault planted for it", () => {
  *
  * Scenario: small boards are planted, one fault each: a piece that Orchard's list does not hold, a
  * tile, a row, a line of what closed and a plan's entry with a stale title, a close told at another
- * time, by another person and of another kind than Orchard's record holds it, a plan's progress and
- * a record's "and N more" that count otherwise than its plans hold, and what landed, told so of the
- * project, on a plan's head and row, and in a plan's Brief.
+ * time, by another person and of another kind than Orchard's record holds it, a plan's progress
+ * that counts otherwise than the plan holds, and what landed, told so of the project, on a plan's
+ * head and row, and in a plan's Brief.
  *
  * Expected behavior:
  * - each check finds its fault, and finds none in the same board without it.
@@ -229,29 +229,26 @@ test("each check of Orchard's list catches the fault planted for it", () => {
       small(others(PIECES.atWork.title, PIECES.sessionIndex.title, PIECES.sessionIndex.title)),
     ),
   ).toEqual([]);
-  // a close told another way than the record holds it: another time on a tile, another person on a line, another kind on a plan's entry
-  expect(untrue(small(closes("landed 16:40", "by AM", "landed")))).toEqual([
+  // a close told another way than the record holds it: another person on a line and another kind on a plan's entry, then another time on a line
+  expect(untrue(small(closes("23 Dec 11:20", "by AM", "landed")))).toEqual([
     "OR-117 dropped 23 Dec 11:20 by AM",
-    "OR-121 landed 16:40",
     "OR-118 landed",
   ]);
-  expect(untrue(small(closes("landed 20 Dec 15:00", "by RK", "closed")))).toEqual([
-    "OR-121 landed 20 Dec 15:00",
+  expect(untrue(small(closes("23 Dec 16:40", "by RK", "closed")))).toEqual([
+    "OR-117 dropped 23 Dec 16:40 by RK",
   ]);
-  expect(untrue(small(closes("landed 20 Dec 14:30", "by RK", "closed")))).toEqual([]);
+  expect(untrue(small(closes("23 Dec 11:20", "by RK", "closed")))).toEqual([]);
   // the first release's line: who closed it by name, and a line with no bold word told as landed
   expect(untrue(small(delivered("<b>dropped</b>", PEOPLE.AM)))).toEqual([
     "OR-117 dropped 23 Dec 11:20 by AM",
   ]);
   expect(untrue(small(delivered("", PEOPLE.RK)))).toEqual(["OR-117 landed 23 Dec 11:20 by RK"]);
   expect(untrue(small(delivered("<b>dropped</b>", PEOPLE.RK)))).toEqual([]);
-  // a count of what closed told another way than the content holds it: a plan's progress, a record's length
-  const whole = recordLength("signIn") - 2;
-  expect(miscounted(small(counted(1, whole + 1)))).toEqual([
+  // a count of what closed told another way than the content holds it: a plan's progress
+  expect(miscounted(small(counted(1)))).toEqual([
     `a plan's progress: 1 of ${PLANS.signIn.milestone.after} · beta`,
-    `a record of 2 lines and ${whole + 1} more`,
   ]);
-  expect(miscounted(small(counted(PLANS.signIn.done, whole)))).toEqual([]);
+  expect(miscounted(small(counted(PLANS.signIn.done)))).toEqual([]);
   // a count of what landed told another way: the quiet link, a plan's head and its row, and a plan's Brief
   const done = doneCount();
   expect(
@@ -285,12 +282,11 @@ test("each check of Orchard's list catches the fault planted for it", () => {
  * - every station marked slowest has the oldest piece of its row (DS-LIST-003);
  * - every piece a board names is held in Orchard's one list, open, closed or a decision's, with no
  *   key let off by name; every place that names a piece with its title, tile, row, item, line,
- *   preview or entry, has its title there; and every close told, on a line of what closed, a closed
- *   tile or a plan's entry, is the record's, at its time, by its person, of its kind; and every
- *   count of what closed, what landed, a plan's progress and a record's lines with its "and N more",
- *   is the one worked out from its plans' counts, and each "N landed" that a board draws is among
- *   those read: a part of DS-BOARD-005, whose whole, that everything a board says is invented, a
- *   reader holds;
+ *   preview or entry, has its title there; and every close told, on a line of what closed or a
+ *   plan's entry, is the record's, at its time, by its person, of its kind; and every count of what
+ *   closed, what landed and a plan's progress, is the one worked out from its plans' counts, and
+ *   each "N landed" that a board draws is among those read: a part of DS-BOARD-005, whose whole,
+ *   that everything a board says is invented, a reader holds;
  * - each set of marks, the roles with the tags, the stations, the steps and the acts, has a
  *   glyph of its own for each member (DS-STATE-001).
  */
@@ -440,14 +436,15 @@ test("the canvas that the drawing program wrote is not stale", () => {
  * Scenario: in a small repository whose heights leave out one board's, the program runs.
  *
  * Expected behavior:
- * - it exits 1, writes nothing, and says which board has no height, and where one is written.
+ * - it exits 1, writes nothing, and says which board has no height, and the steps by which the design
+ *   system's README gives it one.
  */
 test("a board with no measured height stops the drawing program", () => {
   const [status, lines, said] = drawnAt({ "02-columns.dc.html": undefined });
 
   expect([status, lines]).toEqual([1, []]);
   expect(said).toContain(
-    "no height for 02-columns.dc.html: measure it in a browser, and write it in `ui/tools/src/draw/heights.json`",
+    "no height for 02-columns.dc.html: write 8000 for it in `ui/tools/src/draw/heights.json`, then run `draw`, `render` and `draw`, each as `pnpm --dir ui run <name>`",
   );
 });
 

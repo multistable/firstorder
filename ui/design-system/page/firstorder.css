@@ -109,7 +109,6 @@
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -186,7 +185,6 @@
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -1092,16 +1090,6 @@
   align-items: flex-end;
   gap: var(--space-8);
 }
-.k-tile--quiet {
-  color: var(--ink-muted);
-}
-.k-tile--out {
-  border-style: dashed;
-  color: var(--ink-muted);
-}
-.k-tile-person {
-  color: var(--lamp-person-text);
-}
 
 /* who: the engineer, with the agent's mark beneath */
 .k-who {
@@ -1285,9 +1273,6 @@
   background: var(--surface);
   border: var(--line-regular) solid var(--frame);
   border-radius: var(--radius-control);
-}
-.k-item--leads {
-  border-left: var(--line-closing) solid var(--item-person-edge);
 }
 .k-item-body {
   display: flex;
@@ -1687,17 +1672,10 @@ h3,
 .k-event--thinking {
   color: var(--ink-muted);
 }
-.k-event-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--ink-muted);
-}
-.k-event--failed .k-event-status {
-  color: var(--ink);
-}
-.k-event--running .k-event-status {
-  color: var(--ink);
+/* a call that failed and the live line are told by their mark and their words, in the ink of any other line (DS-TRACE-001) */
+.k-event--failed,
+.k-event--running {
+  color: inherit;
 }
 .k-event-fold {
   display: flex;
@@ -1716,35 +1694,6 @@ h3,
 }
 [data-size="phone"] .k-event-open {
   padding-left: var(--space-8);
-}
-/* its foot: at a desk one line, its facts apart by the separator; on a phone a fact to a line, the separators hidden */
-.k-event-foot {
-  display: block;
-}
-[data-size="phone"] .k-event-foot {
-  display: flex;
-  flex-direction: column;
-}
-[data-size="phone"] .k-event-sep {
-  display: none;
-}
-.k-boundary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-12) var(--space-8) var(--space-4);
-}
-.k-boundary::before,
-.k-boundary::after {
-  content: "";
-  flex: 1;
-  height: var(--line-hair);
-  background: var(--frame);
-}
-.k-boundary--session::before,
-.k-boundary--session::after {
-  height: var(--line-regular);
-  background: var(--ink);
 }
 .k-terminal {
   display: flex;
@@ -1832,17 +1781,6 @@ h3,
 .k-file > :first-child {
   overflow-wrap: anywhere;
 }
-.k-checklist {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-8) var(--space-12);
-  background: var(--surface);
-  border: var(--line-regular) solid var(--frame);
-  border-radius: var(--radius-control);
-}
 .k-check {
   display: flex;
   align-items: center;
@@ -1851,12 +1789,6 @@ h3,
 }
 .k-check--done {
   color: var(--ink-muted);
-}
-.k-follow {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
 }
 .k-scrubber {
   position: relative;
@@ -1957,12 +1889,6 @@ h3,
   border: var(--line-regular) solid var(--ink);
   border-radius: var(--radius-panel);
 }
-.k-sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
 .k-sheet-grip {
   display: none;
   align-self: center;
@@ -2002,9 +1928,6 @@ h3,
   font-weight: 700;
   text-decoration: underline;
   text-decoration-thickness: var(--line-regular);
-}
-.k-entry-was {
-  color: var(--ink-muted);
 }
 .k-entry--selected {
   background: var(--ground);
@@ -2104,15 +2027,6 @@ h3,
   flex-direction: column;
   min-width: 0;
 }
-.k-outcomes-head {
-  padding: var(--space-8) 0;
-  border-bottom: var(--line-regular) solid var(--ink);
-}
-/* the record's newest lines, then a press for the rest, which says how many it folds: "and 15 more" */
-.k-outcomes-more {
-  align-self: flex-start;
-  margin-top: var(--space-8);
-}
 .k-outcome {
   border-bottom: var(--line-hair) solid var(--rule);
 }
@@ -2146,16 +2060,6 @@ h3,
 }
 .k-outcome-tracks {
   padding-left: calc(var(--target-min) + var(--space-8));
-}
-/* on a plan's page, what the piece taught: one line beneath its line, set in under its words */
-.k-outcome-taught {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-8);
-  margin: 0;
-  padding: 0 0 var(--space-8)
-    calc(var(--target-min) + var(--space-8) + var(--mark) + var(--space-8));
-  color: var(--ink-muted);
 }
 [data-size="phone"] .k-outcome-line {
   grid-template-columns: var(--target-min) auto minmax(0, 1fr);

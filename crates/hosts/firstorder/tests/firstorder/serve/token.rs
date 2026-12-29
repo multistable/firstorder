@@ -16,7 +16,7 @@ use crate::unreached::NOWHERE;
 /// Scenario: the program serves, its database named by an address that cannot be reached, once with `FIRSTORDER_FORGE_TOKEN` set to a made-up token followed by a line feed, as a file of one line gives it, and once to the one byte `0xff`.
 ///
 /// Expected behavior:
-/// - each exits 2 with one line, which the committed schema admits: the refusal `usage`, and not `away`, since it reads the token before it connects;
+/// - each exits 2 with one line, which the committed schema admits: the refusal `usage`, and not `away`, since it judges the token before it connects;
 /// - each message names `FIRSTORDER_FORGE_TOKEN`, and holds nothing of the token;
 /// - each fix is the forge's own, handed on as it came: it says to set `FIRSTORDER_FORGE_TOKEN`.
 #[test]
