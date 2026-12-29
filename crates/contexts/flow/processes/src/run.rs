@@ -29,7 +29,7 @@ pub enum NotTaken {
 pub enum Told {
     /// Another engine's lease stands, and this one stands by: told once each time it begins to.
     StandsBy,
-    /// The organisation's next arrival was not taken: told once each beat that meets it. It is tried again at the next beat, and the later ones wait behind it.
+    /// The organisation's next arrival was not taken: told once each beat that meets it, but where a policy was kept meanwhile, which nobody is told. It is tried again at the next beat, and the later ones wait behind it.
     NotTaken {
         /// The organisation.
         organisation: OrganisationId,
