@@ -322,5 +322,5 @@ fn the_check_answers_every_command_as_the_golden_file_says() {
             answered += 1;
         }
     }
-    assert_eq!(answered, 132 * CALLERS.len());
+    assert_eq!(answered, 134 * CALLERS.len());
 }

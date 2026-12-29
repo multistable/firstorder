@@ -24,6 +24,7 @@ pub(super) fn every() -> Vec<Case> {
         moves(),
         citations(),
         guarded_tags(),
+        guests_words(),
         asks(),
         checks(),
     ]
@@ -296,6 +297,31 @@ fn guarded_tags() -> Vec<Case> {
                 tags,
             ),
         ]
+    })
+    .collect()
+}
+
+/// Returns the edit and the withdrawal of a comment that the guest wrote, on the marked bug, which they neither reported nor own.
+fn guests_words() -> Vec<Case> {
+    let mut card = marked();
+    let mut said = card.comments.get(&comment(32)).unwrap().clone();
+    said.author = id(4);
+    card.comments.insert(comment(33), said);
+    [
+        (
+            "edit",
+            json!({ "comment": comment(33), "body": "Still needed." }),
+        ),
+        ("withdraw", json!({ "comment": comment(33) })),
+    ]
+    .into_iter()
+    .map(|(act, args)| {
+        case(
+            &format!("{act}_comment, the guest's own"),
+            Some(card.clone()),
+            command(&format!("{act}-comment"), &args),
+            BTreeMap::new(),
+        )
     })
     .collect()
 }

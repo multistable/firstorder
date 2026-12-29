@@ -3,7 +3,7 @@
 #
 # A case opens with its name and its facts: whether it is asked on a card, on the board where the callers hold what they hold, or on `another_board`, where only the owner holds anything and no turn's card is; who owns the card, to whom the ask that it is about is put, and whose words it cites. The reporter reported every card, and the engineer is the engineer of the card that a sign-off is about. A line that opens with `#` says why the check refuses what the board allows, or refuses it by another code where that is not plain. Under it, each line is the callers whom it answers alike; what is asked of them; the board's answer, `ok` or the code of its refusal; the check's; and how the two differ, or `-`.
 #
-# The callers hold at the card's board the role of their name, the owner `admin` at the organisation, the connector's person an engineer's role and the extension a reporter's; a laptop is its person's; a turn declares what its kind does, and the extension a create and a comment. A turn alone is judged as the person whom it cites, for an acceptance, a waiver or a withdrawal.
+# The callers hold at the card's board the role of their name, the owner `admin` at the organisation, the connector's person an engineer's role and the extension a reporter's; a laptop is its person's; a turn declares what its kind does, and the extension a create and a comment. The program hands the check neither a grant nor a declaration of an extension's yet, so that it refuses an extension every command: the lines say what the check answers one that holds and declares these. A turn alone is judged as the person whom it cites, for an acceptance, a waiver or a withdrawal.
 #
 # How they differ: `the check allows, the board refuses` is a rule that the board keeps for itself, with its own code, and no fault of the check; `the check refuses, the board allows` is a right that the board's tables would give and the check does not, so that the command is refused, unless the reason above the line says of the caller that their act comes in by a door of its own; `another code` is a refusal by both. `a connector alone` asks no permission, by a door of its own. An answer to an ask of a sort that the program does not know asks what it cannot say, so whoever sends it is refused `newer_card`, or `no_card` where the card is hidden from them. A turn on a card that a person holds is refused `taken` by its guard, which comes before the check.
 #
@@ -629,6 +629,18 @@ platform | card.comment | not_yours | not_permitted | another code
 engineer engineers_laptop | card.comment | ok | ok | -
 owner reporter reporters_laptop build investigation extension connector | card.comment | not_yours | ok | the check allows, the board refuses
 guest | card.comment | not_yours | no_card | another code
+platform | card.comment | not_yours | not_permitted | another code
+
+[edit_comment, the guest's own] on=card owner=reporter addressed=nobody cited=nobody
+# A guest sees the cards that they reported alone, so what they said on another's before is no more theirs to change.
+engineer owner reporter engineers_laptop reporters_laptop build investigation extension connector | card.comment | not_yours | ok | the check allows, the board refuses
+guest | card.comment | ok | no_card | the check refuses, the board allows
+platform | card.comment | not_yours | not_permitted | another code
+
+[withdraw_comment, the guest's own] on=card owner=reporter addressed=nobody cited=nobody
+# A guest sees the cards that they reported alone, so what they said on another's before is no more theirs to change.
+engineer owner reporter engineers_laptop reporters_laptop build investigation extension connector | card.comment | not_yours | ok | the check allows, the board refuses
+guest | card.comment | ok | no_card | the check refuses, the board allows
 platform | card.comment | not_yours | not_permitted | another code
 
 [note] on=card owner=reporter addressed=nobody cited=nobody
