@@ -87,10 +87,10 @@ async function planted(browser: Browser, blank: Page): Promise<string[]> {
     if (caught === undefined) {
       wrong.push(said(PLANTED, "screen-check", `not refused: ${fault} (found: ${brief(found)})`));
     } else {
-      const picture = found.find((one) => one.title === "screen-picture")?.says;
-      say(
-        `screens: planted, ${fault}: ${title}, ${caught.says} (${picture ?? (theme === "dark" ? "no picture is compared" : "no pixel differs")})`,
-      );
+      const none = theme === "dark" ? "no picture is compared" : "no pixel differs";
+      const picture = found.find((one) => one.title === "screen-picture")?.says ?? none;
+      const more = title === "screen-picture" ? "" : ` (${picture})`;
+      say(`screens: planted, ${fault}: ${title}, ${caught.says}${more}`);
     }
   }
   say(`screens: ${PLANTS.length} faults planted, ${wrong.length} not refused`);

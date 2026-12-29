@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The faults that the check `screens` plants, so that each thing that it holds is seen to be refused.
+// The faults that the check `screens` plants, so that each kind of finding is seen to refuse what it
+// is for, but the kinds that `UNPLANTED` names.
 //
 // Each is planted in a stand-in: a signed board drawn as a page would draw it, with the design
 // system's present sheet and with the markup of the departures. The stand-in itself has no fault, so
@@ -66,6 +67,14 @@ export function standInOf(
 ): readonly [readonly Change[], string, string] {
   return [changes, LAYOUT, theme];
 }
+
+/** The titles that no plant is refused by, each with its reason. */
+export const UNPLANTED = {
+  "screen-state":
+    "said of a state of a page: that it does not start, or that no board is named as it says; a plant stands in a signed board, which is no state",
+  "screen-check":
+    "said of the check itself: that a plant was not refused, or that a board drawn twice differs",
+} as const satisfies Partial<Record<Title, string>>;
 
 /** Every fault planted. */
 export const PLANTS: readonly Plant[] = [
@@ -159,6 +168,24 @@ export const PLANTS: readonly Plant[] = [
     theme: "dark",
     title: "screen-raw",
     names: "`background` is written raw in a `<style>`",
+  },
+  {
+    fault: "a corner of another radius, which the picture alone tells",
+    plant: () => {
+      document
+        .querySelector<HTMLElement>(".k-button--person")
+        ?.style.setProperty("border-radius", "0");
+    },
+    title: "screen-picture",
+    names: "pixels differ",
+  },
+  {
+    fault: "a page that does not say its language, which the accessibility checker alone tells",
+    plant: () => {
+      document.documentElement.removeAttribute("lang");
+    },
+    title: "screen-access",
+    names: "`html-has-lang`",
   },
   {
     fault: "a departure that the list does not name",
