@@ -165,6 +165,37 @@ impl Attempts for PostgresAttempts {
         Ok(unit)
     }
 
+    async fn remove_gone(
+        &self,
+        mut unit: Transaction,
+        attempt: AttemptRef,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        locked(
+            &unit,
+            attempt.card,
+            "`remove_gone` came in a unit that has not locked the card's attempts.",
+        )?;
+        fenced(&unit, "`remove_gone` came in a unit that was not fenced.")?;
+        let removed = sqlx::query!(
+            "DELETE FROM attempts
+            WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 AND runner IS NOT NULL",
+            org,
+            attempt.card.as_uuid(),
+            i64::from(attempt.turn.get().get()),
+            i64::from(attempt.attempt.get().get())
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        if removed.rows_affected() == 0 {
+            return Err(Failure::Misused(
+                "`remove_gone` came for an attempt that the store does not keep as one that a pool claimed.",
+            ));
+        }
+        Ok(unit)
+    }
+
     async fn keep_stopped(
         &self,
         mut unit: Transaction,

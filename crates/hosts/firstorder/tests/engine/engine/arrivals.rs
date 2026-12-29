@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. A test keeps an arrival by the board's port, since no door keeps one yet.
+//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`. A test keeps an arrival by the board's port, since no door keeps one yet.
+
+mod kinds;
 
 use std::num::{NonZeroU32, NonZeroU64};
 
@@ -87,6 +89,7 @@ impl Both {
         take_once(
             &self.board(seconds),
             &self.flow(),
+            &self.attempts(),
             &self.access(),
             platform(),
             lease,
@@ -266,9 +269,9 @@ async fn an_organisations_arrival_is_found_among_all_and_taken_in_its_own_unit_a
     assert_eq!((after, place), (Ok([].into()), 0));
 }
 
-/// An arrival of a kind that the program does not know, or whose lines nothing writes yet, is neither taken nor passed: its organisation's later ones wait behind it, and no other organisation's do.
+/// An arrival of a kind that the program does not know is neither taken nor passed: its organisation's later ones wait behind it, and no other organisation's do.
 ///
-/// Scenario: in `acme` the attempts of two cards are told to be claimed, the first by an arrival whose kind is then written `newer`, `gone` and `return`, one after another; in `beta` that of one card is told to be claimed. The engine takes once in `acme` for each kind, and once in `beta`.
+/// Scenario: in `acme` the attempts of two cards are told to be claimed, the first by an arrival whose kind is then written `newer`; in `beta` that of one card is told to be claimed. The engine takes twice in `acme`, and once in `beta`.
 ///
 /// Expected behavior:
 /// - each taking in `acme` answers that the arrival 1 is not known; neither card has a line of a claim, the arrival 1 is still the inbox's next, and the place is at none;
@@ -285,16 +288,12 @@ async fn an_arrival_of_a_kind_not_known_holds_back_its_organisations_later_ones_
             both.arrived(n, 1).await;
         }
     }
+    both.empty
+        .kept("UPDATE inbox SET kind = 'newer' WHERE org = 'acme' AND number = 1")
+        .await
+        .unwrap();
 
-    let mut takings = Vec::new();
-    for kind in [
-        "UPDATE inbox SET kind = 'newer' WHERE org = 'acme' AND number = 1",
-        "UPDATE inbox SET kind = 'gone' WHERE org = 'acme' AND number = 1",
-        "UPDATE inbox SET kind = 'return' WHERE org = 'acme' AND number = 1",
-    ] {
-        both.empty.kept(kind).await.unwrap();
-        takings.push(both.takes(11, lease).await);
-    }
+    let takings = [both.takes(11, lease).await, both.takes(12, lease).await];
     let first = both.entries(card(1)).await.len();
     let second = both.entries(card(2)).await.len();
     let left = (both.next().await, both.last_taken().await);
@@ -303,7 +302,7 @@ async fn an_arrival_of_a_kind_not_known_holds_back_its_organisations_later_ones_
     both.remove().await;
 
     let unknown = Ok(Taking::Unknown(Taken::new(NonZeroU64::MIN)));
-    assert_eq!(takings, [unknown.clone(), unknown.clone(), unknown]);
+    assert_eq!(takings, [unknown.clone(), unknown]);
     assert_eq!((first, second, left), (4, 4, (Some(1), 0)));
     assert_eq!(other, Ok(taken(1)));
 }

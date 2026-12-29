@@ -26,6 +26,7 @@ impl flow_application::Organisations for Organisations {
     type Parts = EngineParts<
         PostgresStore,
         flow_infrastructure::PostgresStore,
+        flow_infrastructure::PostgresAttempts,
         access_infrastructure::PostgresStore,
     >;
 
@@ -40,7 +41,8 @@ impl flow_application::Organisations for Organisations {
             .map_err(Failure::Board)?;
         Ok(EngineParts {
             board,
-            flow: flow_infrastructure::PostgresStore::new(bound),
+            flow: flow_infrastructure::PostgresStore::new(bound.clone()),
+            attempts: flow_infrastructure::PostgresAttempts::new(bound),
             access,
             landing: Arc::clone(&self.landing),
             actor,
