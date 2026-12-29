@@ -292,8 +292,6 @@ spec:
             - /etc/firstorder/secrets/client-secret
             - --database
             - "postgres://firstorder_engine@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
-            - --database-login
-            - password
           resources:
             requests:
               cpu: "100m"
@@ -399,8 +397,6 @@ spec:
             - /etc/firstorder/secrets/delivery-secret
             - --database
             - "postgres://firstorder_front@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
-            - --database-login
-            - password
           ports:
             - name: http
               containerPort: 7171
@@ -649,8 +645,6 @@ spec:
             - migrate
             - --database
             - "postgres://firstorder_migrations@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
-            - --database-login
-            - password
             - --callers-role
             - "firstorder_front"
             - --platform-role

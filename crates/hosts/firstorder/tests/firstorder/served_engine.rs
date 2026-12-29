@@ -171,7 +171,7 @@ async fn the_platforms_actor_keeps_the_first_id_that_the_engines_use_case_is_ask
     clippy::disallowed_methods,
     reason = "the engine is waited for within one `WAIT` from the start, as every other wait on a program is bounded by `WAIT`"
 )]
-async fn held(test: &TestDatabase) {
+pub(crate) async fn held(test: &TestDatabase) {
     let board = PostgresStore::new(local(test));
     let flow = flow_infrastructure::PostgresStore::new(local(test));
     let start = Instant::now();

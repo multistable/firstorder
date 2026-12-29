@@ -65,7 +65,7 @@ case = "crates/cli/cli/src/answers/tests.rs::a_line_is_read_by_its_commands_form
 unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; and how close a guess must be, which is a number of the reader's."
 
 [CLI-002]
-rule = "No usage refusal writes back a value that a word of its line gave: its message, its details and its fix name a flag of the command by its name alone, and one that it lacks up to the first character that is no lower-case letter and no `-`, refuse a flag joined to its value as such, and say that a value is outside its choice without writing it."
+rule = "No usage refusal writes back a value that a word of its line gave, but one that the form itself names: its message, its details and its fix name a flag of the command by its name alone, and one that it lacks up to the first character that is no lower-case letter and no `-`, refuse a flag joined to its value as such, and say that a value is outside its choice without writing it."
 because = "since a value may be a secret, as a database's address with its password, and a refusal is printed where others read it"
 fix = "Name the flag, or the word by place by what it names, and say what is wrong with its value; never write the value."
 held = ["crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers.rs"]
