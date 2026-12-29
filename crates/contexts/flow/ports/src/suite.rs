@@ -14,6 +14,7 @@ mod order;
 mod pools;
 mod pools_apart;
 mod stores;
+mod taken;
 mod waits;
 
 pub use apart::{
@@ -68,6 +69,10 @@ pub use pools_apart::{
     one_pools_id_is_kept_in_each_of_two_organisations_apart,
 };
 pub use stores::Stores;
+pub use taken::{
+    an_attempt_that_is_gone_is_removed_by_its_number,
+    what_the_engine_has_taken_moves_only_forward_beside_what_it_followed,
+};
 pub use waits::{
     a_place_at_none_holds_no_lock_and_a_later_move_goes_only_past_another_writers,
     a_second_fence_waits_for_the_first_and_reads_what_it_kept,

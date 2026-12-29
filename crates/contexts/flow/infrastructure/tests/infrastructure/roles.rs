@@ -18,7 +18,7 @@ use wire::access::OrganisationId;
 use crate::empty::{DatabaseRole, Empty, bound};
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 32] = [
+const GRANTED: [(&str, &str, &str); 34] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order; and `keep_listed`, which finds each attempt.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
@@ -53,6 +53,10 @@ const GRANTED: [(&str, &str, &str); 32] = [
         "organisation_flow.paused_why",
         "UPDATE",
     ),
+    // The read of what the engine has taken, by its organisation: `taken`, as a call of a
+    // pool's is to make it, to learn that what it told was acted on.
+    (TestDatabase::ROLES.callers, "places.org", "SELECT"),
+    (TestDatabase::ROLES.callers, "places.taken", "SELECT"),
     // `keep_pool`, which makes a pool.
     (TestDatabase::ROLES.callers, "pools", "INSERT"),
     // `lock_pool`, which reads it.
@@ -70,11 +74,11 @@ const GRANTED: [(&str, &str, &str); 32] = [
     (TestDatabase::ROLES.callers, "runners.build", "UPDATE"),
     (TestDatabase::ROLES.callers, "runners.heard_at", "UPDATE"),
     (TestDatabase::ROLES.callers, "runners.version", "UPDATE"),
-    // `remove_offer`, which removes an offer.
+    // `remove_offer` and `remove_gone`, which remove an offer and an attempt that is gone.
     (TestDatabase::ROLES.platform, "attempts", "DELETE"),
     // `keep_offer`, which makes an attempt's row.
     (TestDatabase::ROLES.platform, "attempts", "INSERT"),
-    // `lock_attempts`, which reads a card's; and the other three, which find a turn's.
+    // `lock_attempts`, which reads a card's; and the other four, which find a turn's.
     (TestDatabase::ROLES.platform, "attempts", "SELECT"),
     // `keep_stopped`, which writes it; and `lock_attempts`'s lock, which asks it.
     (
@@ -92,12 +96,13 @@ const GRANTED: [(&str, &str, &str); 32] = [
     (TestDatabase::ROLES.platform, "flow_migrations", "SELECT"),
     // The cell's `claim`, which draws the lease's number.
     (TestDatabase::ROLES.platform, "leases", "USAGE"),
-    // `mark_due`, which makes an organisation's place where it has none.
+    // `mark_due` and `take_to`, which make an organisation's place where it has none.
     (TestDatabase::ROLES.platform, "places", "INSERT"),
-    // `place`, which reads it under its lock; `mark_due`, which reads it as it moves it;
+    // `place`, which reads it under its lock; `taken`, which reads what is taken;
+    // `mark_due` and `take_to`, which read each as they move it;
     // and the cell's `places`, which reads every organisation's.
     (TestDatabase::ROLES.platform, "places", "SELECT"),
-    // `mark_due`, which moves it; and `place`'s lock, which asks it.
+    // `mark_due` and `take_to`, which move it; and `place`'s lock, which asks it.
     (TestDatabase::ROLES.platform, "places", "UPDATE"),
     // `mark_due`, `keep_due` and `keep_failing`, which make a card's due time where it
     // has none.

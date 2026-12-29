@@ -8,8 +8,7 @@ use wire::flow::{AttemptRef, ClaimAnswer, Claims, NotActive};
 
 use super::super::{LAPSE, stopped};
 use super::{
-    Given, Meanwhile, answered, begun, claimed, claiming, handing, hands, inbox, named, offered,
-    order,
+    Given, Meanwhile, answered, begun, claimed, claiming, handing, hands, inbox, offered, order,
 };
 
 /// Returns the answer that hands nothing, and says that `stopped` and `lapsed` are to be removed.
@@ -25,20 +24,20 @@ fn removes(stopped: &[AttemptRef], lapsed: &[AttemptRef]) -> ClaimAnswer {
 async fn told_next(comes: Meanwhile) -> (AttemptRef, [(ClaimAnswer, u32); 2]) {
     let (both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     let given = Given {
         meanwhile: Some((2, comes)),
         ..Given::new(&both, lease)
     };
     let taken = answered(&both, &given, &claiming("one", Some(&[]), 1)).await;
     assert_eq!(taken, Ok(Some(hands(vec![handing(&first, 1)]))));
-    let call = claiming("one", Some(&[named(&first)]), 4);
+    let call = claiming("one", Some(&[first.attempt_ref()]), 4);
     let told = answered(&both, &given, &call).await.unwrap().unwrap();
     let told = (told, given.waited());
     let next = answered(&both, &given, &call).await.unwrap().unwrap();
     let next = (next, given.waited());
     both.remove().await;
-    (named(&first), [told, next])
+    (first.attempt_ref(), [told, next])
 }
 
 /// A `claim` that is handed nothing waits, and is handed an offer (of an attempt) that comes meanwhile, at the second at which it comes.
@@ -77,14 +76,14 @@ async fn a_claim_that_waits_is_handed_an_offer_that_comes_meanwhile() {
 async fn a_claim_that_waits_is_judged_again_with_what_it_named() {
     let (both, lease) = begun(2).await;
     let [first, second] = [1, 2].map(|n| order(&both, n, 1));
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     let given = Given {
         meanwhile: Some((3, Meanwhile::Offered(2))),
         ..Given::new(&both, lease)
     };
 
     let taken = answered(&both, &given, &claiming("one", Some(&[]), 1)).await;
-    let names = [named(&first)];
+    let names = [first.attempt_ref()];
     let answer = answered(&both, &given, &claiming("one", Some(&names), 30)).await;
     let (waited, held) = (given.waited(), inbox(&both).await);
     both.remove().await;
@@ -155,10 +154,10 @@ async fn a_claim_waits_thirty_seconds_at_most_and_only_where_it_may_be_handed_on
         let answer = answered(&both, &given, &claiming("one", names, wait)).await;
         seen.push((answer.unwrap(), given.waited()));
     }
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     let given = Given::new(&both, lease);
     let taken = answered(&both, &given, &claiming("one", Some(&[]), 1)).await;
-    let names = [named(&first)];
+    let names = [first.attempt_ref()];
     let call = claiming("one", Some(&names), 30);
     both.empty.kept(LAPSE).await.unwrap();
     let told = answered(&both, &given, &call).await;
@@ -191,7 +190,7 @@ async fn a_claim_waits_thirty_seconds_at_most_and_only_where_it_may_be_handed_on
 #[tokio::test]
 async fn a_claim_while_the_organisation_is_paused_hands_nothing() {
     let (both, lease) = begun(1).await;
-    assert!(offered(&both, 2, lease, &order(&both, 1, 1)).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &order(&both, 1, 1)).await);
     let (board, pools) = (both.board(3), both.pools());
     let unit = board.begin().await.unwrap();
     let pausing = pause(&board, &pools, unit, ActorId::numbered(1), "A bill.");

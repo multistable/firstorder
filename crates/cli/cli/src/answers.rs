@@ -312,8 +312,13 @@ pub(crate) fn unread_by<R>(
         Unread::NotOneOf { what, valid: _ } => format!(
             "Give `{words}` one of the values of `{what}` that the refusal's details list under `valid`."
         ),
-        Unread::NotWritten { what, written } => {
-            format!("Give `{words}` each `{what}` written `{written}`.")
+        Unread::NotWritten {
+            what,
+            written,
+            found,
+        } => {
+            let found = found.map_or_else(String::new, |found| format!(", {found}"));
+            format!("Give `{words}` each `{what}` written `{written}`{found}.")
         }
         Unread::Missing(flag) => format!("Give `{words}` `{flag}` and its value."),
         Unread::NoneOf {

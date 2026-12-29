@@ -13,7 +13,9 @@ use wire::{Open, Time};
 use crate::attempt::LoggedAttempt;
 use crate::loss::counts;
 
-pub use lines::{GoneLine, StopLine, claim_line, gone_line, limit_line, start_line, stop_line};
+pub use lines::{
+    GoneLine, StopLine, claim_line, gone_line, limit_line, lost_line, start_line, stop_line,
+};
 
 /// How many minutes a turn may run, from its first claim, before it reaches its limit.
 pub const TURN_MINUTES: u32 = 240;

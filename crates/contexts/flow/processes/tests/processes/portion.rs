@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU16;
 
-use firstorder_flow_processes::{Beat, Rotation, beat};
+use firstorder_flow_processes::{Beat, NotWorked, Rotation, beat};
 use flow_application::{Advanced, Failure, Following};
 use wire::access::OrganisationId;
 use wire::board::CardId;
@@ -57,6 +57,7 @@ async fn a_beat_is_divided_in_equal_parts_among_the_organisations_that_have_work
                 Call::Hold(_)
                 | Call::Renew(_)
                 | Call::Working
+                | Call::Take(_)
                 | Call::Advance(_, _)
                 | Call::Keep(_, _)
                 | Call::GiveBack(_) => false,
@@ -262,11 +263,15 @@ async fn a_portion_that_fails_stops_no_other_organisations() {
         .into_iter()
         .map(|(organisation, did)| (organisation, did.map(|worked| worked.advanced)))
         .collect();
+    let failed = NotWorked {
+        taken: Vec::new(),
+        failure: BUSY,
+    };
     assert_eq!(
         answers,
         [
             (numbered(1), Ok(vec![(card(1), Ok(Advanced::Retired))])),
-            (numbered(2), Err(BUSY)),
+            (numbered(2), Err(failed)),
             (numbered(3), Ok(vec![(card(3), Ok(Advanced::Retired))])),
         ]
     );

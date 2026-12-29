@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use wire::access::OrganisationId;
 
 use super::super::super::micros;
-use super::{begun, claimed, claiming, handing, inbox, named, offered, order, runner};
+use super::{begun, claimed, claiming, handing, inbox, offered, order, runner};
 use crate::asking::{address, post, served};
 
 /// Seconds that pass at once, and the same bytes at each draw.
@@ -49,7 +49,7 @@ fn by(id: &str, more: &[(&str, Value)]) -> String {
 async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
     let (both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     let database = both.empty.database().clone();
     let endpoints = flow_api::endpoints(move |organisation: &OrganisationId| {
         let bound = bound_to(database.clone(), organisation);
@@ -61,7 +61,7 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
         }
     });
     let claim = |id, names| json!(claiming(id, Some(names), 1)).to_string();
-    let (nothing, held) = ([], [named(&first)]);
+    let (nothing, held) = ([], [first.attempt_ref()]);
     let back = [
         ("card", json!(first.card)),
         ("turn", json!(first.turn)),

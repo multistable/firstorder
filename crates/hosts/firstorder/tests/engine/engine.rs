@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, those of a pool's claims and returns in `claims`, and a turn's lines written and read back in `turns`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
+//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, those of a pool's claims and returns in `claims`, what arrived for an attempt taken in `arrivals`, and a turn's lines written and read back in `turns`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
+mod arrivals;
 mod attempts;
 mod claims;
 mod locks;
+mod offers;
 mod organisations;
 mod pools;
 mod stalled;
@@ -27,6 +29,7 @@ use flow_infrastructure::{
 };
 use flow_processes::{Beat, Worked};
 use landing_application::testing::Scripted;
+use offers::{POOL, offered, order, stopped};
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::access::OrganisationId;

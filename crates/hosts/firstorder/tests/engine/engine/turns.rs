@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. Nothing in the program writes them yet, so the test does what a unit of the engine's is to do: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board.
+//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. The engine writes the claim and the loss as it takes what arrived, and nothing in the program writes the others yet, so the test does what a unit of the engine's does: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board.
 
 use board_application::{Act, Read, TurnLine, act, begin, finish, lines, lock, read_judging};
 use flow_application::{Advanced, LeaseNumber, Step, Unable};
 use flow_domain::{
-    Afterwards, Attempt, Begin, GoneLine, Run, StopLine, Turn, claim_line, fold, gone_line,
-    limit_line, start_line, stop_line,
+    Afterwards, Attempt, Begin, GoneLine, KeptAttempt, Run, StopLine, Turn, claim_line, fold,
+    gone_line, limit_line, start_line, stop_line,
 };
 use wire::Time;
 use wire::access::Kind;
 use wire::board::CardId;
 use wire::flow::{
-    AttemptClaimed, AttemptNumber, Loss, Occasion, SessionNumber, Spend, TurnNumber, UsdMicros,
+    AttemptClaimed, AttemptNumber, AttemptRef, Loss, Occasion, SessionNumber, Spend, TurnNumber,
+    UsdMicros,
 };
 
 use super::advance::platform;
@@ -73,7 +74,19 @@ fn line_of(run: &Run, happens: &Happens) -> Option<TurnLine> {
             GoneLine::Lost(lost) => TurnLine::Lost(lost),
             GoneLine::Ended(ended) => TurnLine::Ended(ended),
         }),
-        Happens::Stopped(is) => stop_line(running(), *is, None).map(|line| match line {
+        Happens::Stopped(is) => stop_line(
+            running(),
+            &KeptAttempt {
+                attempt: AttemptRef {
+                    card: super::card(1),
+                    turn,
+                    attempt: running().attempt,
+                },
+                is: *is,
+                stopped: None,
+            },
+        )
+        .map(|line| match line {
             StopLine::Stopping(line) => TurnLine::Stopping { line, cause: None },
             StopLine::Ended(ended) => TurnLine::Ended(ended),
         }),

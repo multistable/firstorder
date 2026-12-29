@@ -5,13 +5,13 @@
 
 use wire::Open;
 use wire::flow::{
-    AttemptClaimed, AttemptLost, AttemptNumber, Ending, Spend, TurnEnded, TurnNumber, TurnStarted,
-    TurnStopping, UsdMicros,
+    AttemptClaimed, AttemptLost, AttemptNumber, Ending, Loss, Spend, TurnEnded, TurnNumber,
+    TurnStarted, TurnStopping, UsdMicros,
 };
 
-use crate::attempt::{Afterwards, Attempt, ClaimLine, LoggedAttempt};
+use crate::attempt::{Afterwards, Attempt, ClaimLine, KeptAttempt, LoggedAttempt};
 use crate::begin::Begin;
-use crate::loss::{AfterLoss, judge_loss};
+use crate::loss::{AfterLoss, judge_open_loss};
 use crate::turn::{Phase, Running, Turn};
 
 /// The line that an attempt which is gone writes.
@@ -57,7 +57,7 @@ pub fn claim_line(turn: &Turn, claimed: AttemptClaimed) -> Option<AttemptClaimed
     }
 }
 
-/// Returns the line that `afterwards`, what the program learned of the attempt `attempt` of the turn `number`, writes, where `turn` runs that attempt; `spend` is what the attempt had spent when it was last heard of, where that is known. An attempt that is not gone writes none, and one that is handed out again none, since its turn goes on with the same attempt.
+/// Returns the line that `afterwards`, what the program learned of the attempt `attempt` of the turn `number`, writes, where `turn` runs that attempt; `spend` is what the attempt had spent when it was last heard of, where that is known. An attempt that is not gone writes none, and one that is handed out again none, since its turn goes on with the same attempt. One that is withdrawn (of an offer) writes none here: the stop that withdrew it writes its turn's end, as [`stop_line`] says.
 #[must_use]
 pub fn gone_line(
     turn: &Turn,
@@ -67,27 +67,42 @@ pub fn gone_line(
     spend: Option<Spend>,
 ) -> Option<GoneLine> {
     let running = runs(turn, number, attempt)?;
-    let ends = |how, spend| Some(GoneLine::Ended(end(running, how, spend)));
     match afterwards {
-        Afterwards::Is(_) | Afterwards::HandedAgain => None,
-        Afterwards::Withdrawn | Afterwards::Stopped => ends(Ending::Stopped, spend),
-        Afterwards::Gone(how) => match judge_loss(running, how) {
-            AfterLoss::GoesOn => Some(GoneLine::Lost(AttemptLost {
-                turn: number,
-                attempt,
-                how: Open::Known(how),
-                spend,
-            })),
-            AfterLoss::Ends(ending) => ends(ending, spend),
-        },
+        Afterwards::Is(_) | Afterwards::HandedAgain | Afterwards::Withdrawn => None,
+        Afterwards::Stopped => Some(GoneLine::Ended(end(running, Ending::Stopped, spend))),
+        Afterwards::Gone(how) => lost_line(turn, number, attempt, Open::Known(how), spend),
     }
 }
 
-/// Returns the line that a stop of `running` writes, whose attempt that runs is `is`, as the caller reads it where the attempt itself is kept: a pool may have claimed it before the line of the claim is written, and a claimed attempt is never withdrawn (of an offer). `spend` is what the attempt had spent when it was last heard of, where that is known, which an end counts: an attempt that is offered may have spent, where it was handed out again. A stop of a claimed attempt whose turn is stopping already writes none.
+/// Returns the line of the loss of the attempt `attempt` of the turn `number`, taken as `how` says, as [`gone_line`] does: a way that the program does not know is written as it came, and counts none.
 #[must_use]
-pub fn stop_line(running: &Running, is: Attempt, spend: Option<Spend>) -> Option<StopLine> {
-    match is {
-        Attempt::Offered => Some(StopLine::Ended(end(running, Ending::Stopped, spend))),
+pub fn lost_line(
+    turn: &Turn,
+    number: TurnNumber,
+    attempt: AttemptNumber,
+    how: Open<Loss>,
+    spend: Option<Spend>,
+) -> Option<GoneLine> {
+    let running = runs(turn, number, attempt)?;
+    Some(match judge_open_loss(running, &how) {
+        AfterLoss::GoesOn => GoneLine::Lost(AttemptLost {
+            turn: number,
+            attempt,
+            how,
+            spend,
+        }),
+        AfterLoss::Ends(ending) => GoneLine::Ended(end(running, ending, spend)),
+    })
+}
+
+/// Returns the line that a stop of `running` writes, whose attempt that runs is `kept`, as the caller reads it where the attempt itself is kept: a pool may have claimed it before the line of the claim is written, and a claimed attempt is never withdrawn (of an offer). None where `kept` is not the attempt that `running` runs, since the two were then not read together. An attempt that is offered has spent nothing. A stop of a claimed attempt whose turn is stopping already writes none.
+#[must_use]
+pub fn stop_line(running: &Running, kept: &KeptAttempt) -> Option<StopLine> {
+    if !running.named(kept.attempt.turn, kept.attempt.attempt) {
+        return None;
+    }
+    match kept.is {
+        Attempt::Offered => Some(StopLine::Ended(end(running, Ending::Stopped, None))),
         Attempt::Claimed | Attempt::Started | Attempt::Leaving => match running.phase {
             Phase::Going => Some(StopLine::Stopping(TurnStopping {
                 turn: running.turn,
