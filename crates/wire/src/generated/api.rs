@@ -111,17 +111,6 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         Query::After => "after",
         Query::OfCard => "of-card",
     }));
-    let refused = Shape {
-        contract: endpoint.answers.contract(),
-        definition: REFUSED,
-    };
-    let (did, result) = match endpoint.answers {
-        Answers::Envelope(shape) => ("It did what was asked.", content(JSON, shape)),
-        Answers::Lines(shape) => (
-            "It did what was asked: lines, each one object of the shape, ended by a line feed.",
-            content(LINES, shape),
-        ),
-    };
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
         ("description".to_owned(), says.into()),
@@ -137,20 +126,33 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
     if let Some(body) = body {
         operation.insert("requestBody".to_owned(), body);
     }
-    operation.insert(
-        "responses".to_owned(),
-        json!({
-            "200": {
-                "description": did,
-                "content": result,
-            },
-            "default": {
-                "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
-                "content": content(JSON, refused),
-            },
-        }),
-    );
+    operation.insert("responses".to_owned(), responses(endpoint.answers));
     operation
+}
+
+/// Returns what the document says of an endpoint that answers `answers`: its one answer where it did what was asked, and its refusal, a shape of the same contract.
+fn responses(answers: Answers) -> Value {
+    let refused = Shape {
+        contract: answers.contract(),
+        definition: REFUSED,
+    };
+    let (did, result) = match answers {
+        Answers::Envelope(shape) => ("It did what was asked.", content(JSON, shape)),
+        Answers::Lines(shape) => (
+            "It did what was asked: lines, each one object of the shape, ended by a line feed.",
+            content(LINES, shape),
+        ),
+    };
+    json!({
+        "200": {
+            "description": did,
+            "content": result,
+        },
+        "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": content(JSON, refused),
+        },
+    })
 }
 
 /// Returns a body of the media type `media` that `shape` is the shape of, by a reference to it.

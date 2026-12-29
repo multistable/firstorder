@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Every endpoint of the table, asked by a live token of another organisation than the one that its address names, of the type that the endpoint takes: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`.
 
+use pg::Bound;
 use wire::Sample as _;
 use wire::access::Permission;
 use wire::board::Command;
@@ -38,6 +39,13 @@ struct Tokens {
 }
 
 impl Tokens {
+    /// Returns `laptop` beside the token of a pool `main` that it makes in the organisation `org`, to which `bound` is bound: that token's random bytes are each `byte`.
+    async fn made(bound: &Bound, org: &str, laptop: String, byte: u8) -> Self {
+        runners::pool(bound, "main").await;
+        let pool = runners::token(bound, org, "main", byte).await;
+        Self { laptop, pool }
+    }
+
     /// Returns the one that an endpoint takes that asks `asks` of its caller.
     fn taken(&self, asks: Asks) -> &str {
         match asks {
@@ -193,19 +201,10 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
         "fo",
         "Export the log",
     );
-    let bound = local(&test);
-    runners::pool(&bound, "main").await;
-    let ours = Tokens {
-        laptop: server.token.clone(),
-        pool: runners::token(&bound, LOCAL, "main", 1).await,
-    };
+    let ours = Tokens::made(&local(&test), LOCAL, server.token.clone(), 1).await;
     let laptop = beta(&test, &policy).await;
     let bound = access_infrastructure::bound(test.database().clone(), &BETA.parse().unwrap());
-    runners::pool(&bound, "main").await;
-    let theirs = Tokens {
-        laptop,
-        pool: runners::token(&bound, BETA, "main", 2).await,
-    };
+    let theirs = Tokens::made(&bound, BETA, laptop, 2).await;
     let [(register, body), ..] = runners::calls();
     let live = [
         settings_of(BETA, listen, &theirs.laptop),
