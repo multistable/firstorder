@@ -9,13 +9,15 @@ use board_ports::Facts;
 use wire::Open;
 use wire::access::Role as PersonRole;
 use wire::board::{ActorId, BoardId, PolicyNumber, TagName, Via};
-use wire::policy::Board;
+use wire::policy::{Board, People};
 
 /// What a command is judged by besides its card, its caller and the given facts that the store reads: the policy that judges it, as its caller holds it, with ids throughout. Each line that the command writes carries the policy's number.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judging {
     /// The number of the policy.
     pub policy: PolicyNumber,
+    /// The policy's people as it lists them, by which a write of the policy's objects tells whether [`Judging::listed`] is still of the policy in force.
+    pub people: People,
     /// The policy's boards, in its order.
     pub boards: Vec<Board>,
     /// The declared tags, each with the effects that the board judges.

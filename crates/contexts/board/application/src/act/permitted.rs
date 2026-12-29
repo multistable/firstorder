@@ -10,6 +10,7 @@ use access_application::{Asker, Board, Failure, Grants, Missing, Refused, Relati
 use access_application::{Card as Checked, Step, Target};
 use board_domain::{Asked, Author, Card, Standing, asked, decide, guard};
 use board_ports::{Facts, Read};
+use serde_json::Value;
 use wire::access::{Caller, OrganisationId, Permission};
 use wire::board::{ActorId, BoardId, CardId, Command, Holder, SIGNOFF};
 use wire::{Code, Open, Refusal, Time};
@@ -334,9 +335,7 @@ fn refusal(checking: &Checking<'_>, sent: Permitted<'_>, refused: &Refused) -> B
         Missing::OwnAct => (true, String::new()),
         Missing::Ceiling => (
             door(sent.caller) == Door::Laptop && permission.personal(),
-            format!(
-                "their credential does not hold `{permission}`, whatever its person is granted."
-            ),
+            unheld(permission),
         ),
         Missing::Resource
         | Missing::OwnCard
@@ -346,25 +345,59 @@ fn refusal(checking: &Checking<'_>, sent: Permitted<'_>, refused: &Refused) -> B
         | Missing::Place => {
             let cited = sent.cited_person(checking.judging);
             let whose = cited.map_or("theirs", |_| "the person whose words they cite");
-            (
-                false,
-                format!("no grant or relation of {whose} gives `{permission}` here."),
-            )
+            (false, ungranted(whose, permission))
         }
     };
-    let facts = [
-        ("step".to_owned(), refused.step.to_string().into()),
-        ("permission".to_owned(), permission.to_string().into()),
-    ];
     if own_act {
         return citation(checking, sent).unwrap_or_else(|| {
             let sentence = format!(
                 "Only a person may do this, never an agent: `{permission}` is a person's own act."
             );
             let refusal = Refusal::new(Code::PersonOnly, &sentence);
-            Box::new(refusal.with_details(facts.into_iter().collect()))
+            Box::new(refusal.with_details(facts(refused).into_iter().collect()))
         });
     }
+    not_permitted(refused, &why)
+}
+
+/// Returns what the check's refusal `refused` answers a caller who acts by their own right on what is no card and no board, as the organisation's settings are, and whom nothing is hidden from: `not_permitted`.
+pub(crate) fn unpermitted(refused: &Refused) -> Box<Refusal> {
+    let why = match refused.missing {
+        Missing::Ceiling => unheld(refused.permission),
+        Missing::Resource
+        | Missing::OwnCard
+        | Missing::NotLive
+        | Missing::OwnAct
+        | Missing::Grant
+        | Missing::Exceeds
+        | Missing::Place => ungranted("theirs", refused.permission),
+    };
+    not_permitted(refused, &why)
+}
+
+/// Returns why a caller whose credential does not hold `permission` may not act.
+fn unheld(permission: Permission) -> String {
+    format!("their credential does not hold `{permission}`, whatever its person is granted.")
+}
+
+/// Returns why a caller may not act where nothing of `whose` gives `permission`.
+fn ungranted(whose: &str, permission: Permission) -> String {
+    format!("no grant or relation of {whose} gives `{permission}` here.")
+}
+
+/// Returns what every refusal of the check tells a program: the step that refused, and the permission.
+fn facts(refused: &Refused) -> [(String, Value); 2] {
+    [
+        ("step".to_owned(), refused.step.to_string().into()),
+        (
+            "permission".to_owned(),
+            refused.permission.to_string().into(),
+        ),
+    ]
+}
+
+/// Returns the refusal `not_permitted` of the check's `refused`, for the reason `why`, with what is missing and the roles whose holders can give it.
+fn not_permitted(refused: &Refused, why: &str) -> Box<Refusal> {
     let ask: Vec<&str> = refused.ask.iter().map(|role| role.id()).collect();
     let more = [
         ("missing".to_owned(), refused.missing.to_string().into()),
@@ -374,7 +407,7 @@ fn refusal(checking: &Checking<'_>, sent: Permitted<'_>, refused: &Refused) -> B
         Code::NotPermitted,
         &format!("This caller may not do this: {why}"),
     );
-    Box::new(refusal.with_details(facts.into_iter().chain(more).collect()))
+    Box::new(refusal.with_details(facts(refused).into_iter().chain(more).collect()))
 }
 
 /// Returns the board's own refusal of the words that `sent` cites, where it cites some: the command decided as it stands, on given facts that no citation reads.
