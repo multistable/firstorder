@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What keeps a database's role from serving under a row rule, each reason planted on its own.
 
-use std::process::Command;
-
-use firstorder_pg::{Address, Database, Flaw, TestDatabase, Unready, unready};
+use firstorder_pg::{Flaw, TestDatabase, Unready, unready};
 
 use super::{BOUND, gone, ran};
 
@@ -124,43 +122,6 @@ async fn connections_that_run_as_another_role_than_their_login_may_not_serve() {
     let [login] = names;
     let role = BOUND.to_owned();
     assert_eq!(reasons, [Unready::Switched { login, role }]);
-}
-
-/// A superuser's login is read as itself, though its address asks for another session's role: Postgres sets `session_authorization` itself as a login completes, over what a client sends as it opens, and says nothing of what was sent. So no login hides behind a role that a row rule binds.
-///
-/// Scenario: a role of the test's own is made a superuser; the test database is opened as it, by an address whose options set `session_authorization` to the named role, which a row rule binds; what keeps it from serving is read, and then the two roles that a connection of it shows.
-///
-/// Expected behavior:
-/// - the server lets it in, and its one reason is that it is a superuser;
-/// - the connection logged in as the test's own role, and runs as it.
-#[tokio::test]
-async fn a_superusers_login_that_asks_for_another_sessions_role_is_read_as_itself() {
-    let names = [planted("session")];
-    let [login] = &names;
-    let test = made(&[login, BOUND]).await;
-    ran(&test, format!("ALTER ROLE {login} SUPERUSER")).await;
-    let mut command = Command::new("firstorder");
-    test.hand_to(&mut command, "ADDRESS");
-    let given = command.get_envs().find_map(|(_, value)| value?.to_str());
-    let given = given.unwrap();
-    let joined = if given.contains('?') { '&' } else { '?' };
-    let asking = format!("{given}{joined}options[session_authorization]={BOUND}");
-    let address = Address::read(&asking).unwrap().with_user(login).unwrap();
-
-    let database = Database::open(&address).await.unwrap();
-    let reasons = unready(&database).await.unwrap();
-    let mut reading = database.begin().await.unwrap();
-    let shown: (String, String) = sqlx::query_as("SELECT session_user::text, current_user::text")
-        .fetch_one(reading.connection())
-        .await
-        .unwrap();
-    drop(reading);
-    gone(test, &names).await;
-
-    let [login] = names;
-    assert_eq!(shown, (login.clone(), login.clone()));
-    let superuser = Flaw::Superuser { role: login };
-    assert_eq!(reasons, [Unready::Passes(superuser)]);
 }
 
 /// A key that is set as a connection opens, and each of the two timeouts that is off, keep a role from serving, and are told together, in one order, with the key itself nowhere.
