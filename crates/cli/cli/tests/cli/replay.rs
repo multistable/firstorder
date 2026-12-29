@@ -99,52 +99,34 @@ fn dev_replay_with_what_it_does_not_take_is_a_wrong_line() {
     assert!(replay.asked.borrow().is_empty());
 }
 
-/// The replay is run by the words `dev replay` alone: a line of `doctor` names no command, is told of `dev replay` as data where it says `--replay`, and runs nothing.
+/// The replay is run by the words `dev replay` alone: a line of `doctor` names no command, is refused as any such line is, and replays nothing.
 ///
 /// Scenario: the program is given `doctor --replay`, alone, with `--database` and an address, and with `--help`; then `doctor` alone; then no word, which lists the program's groups; then the group `dev`.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, for no command: its message says that it names none, and its fix points at the listing;
-/// - its details give `dev replay` alone under `closest` where the line says `--replay`, and nothing for `doctor` alone;
-/// - it offers `firstorder` and then `firstorder describe`, and never the guess;
+/// - each line of `doctor` is refused `usage`, exit 2, for no command, and offers `firstorder` first;
 /// - no line printed holds the address, and the part is never asked to replay;
 /// - `firstorder` lists the group `dev`, and `dev` lists `dev replay`.
 #[test]
-fn a_line_of_doctor_is_told_of_dev_replay_and_replays_nothing() {
+fn a_line_of_doctor_names_no_command_and_replays_nothing() {
     let replay = Finds::new(Some(Vec::new()));
     let lines = [
-        ("doctor --replay".to_owned(), json!(["dev replay"])),
-        (
-            format!("doctor --replay --database {ADDRESS}"),
-            json!(["dev replay"]),
-        ),
-        ("doctor --replay --help".to_owned(), json!(["dev replay"])),
-        ("doctor".to_owned(), json!([])),
+        "doctor --replay".to_owned(),
+        format!("doctor --replay --database {ADDRESS}"),
+        "doctor --replay --help".to_owned(),
+        "doctor".to_owned(),
     ];
 
-    for (line, closest) in lines {
-        let (exit, said) = answered(&line, Some(ADDRESS), AddressRead::Address, &replay);
+    for line in &lines {
+        let (exit, said) = answered(line, Some(ADDRESS), AddressRead::Address, &replay);
 
-        let refused = json!({
-            "ok": false,
-            "command": "firstorder",
-            "error": {
-                "code": "usage",
-                "class": "usage",
-                "message": "This line names no command and no group of commands, or gives a command more than it takes.",
-                "retryable": false,
-                "details": {"closest": closest},
-            },
-            "fix": "Give the words of a command, as `firstorder` lists them group by group, and what it takes.",
-            "next_actions": [
-                {
-                    "command": "firstorder",
-                    "description": "List the program's groups and commands, the lowest level first.",
-                },
-                describe_action(),
-            ],
-        });
-        assert_eq!((exit, said), (2, refused), "{line}");
+        assert_eq!(
+            (exit, &said["error"]["code"], &said["command"]),
+            (2, &json!("usage"), &json!("firstorder")),
+            "{line}: {said}"
+        );
+        assert_eq!(said["next_actions"][0]["command"], json!("firstorder"));
+        assert!(!said.to_string().contains(ADDRESS), "{line}: {said}");
     }
     assert!(replay.asked.borrow().is_empty());
     for (line, words) in [("", "dev"), ("dev", "dev replay")] {

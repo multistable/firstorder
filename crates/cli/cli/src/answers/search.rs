@@ -48,7 +48,7 @@ fn found(list: &[Command], intent: &str) -> Listing {
     }
 }
 
-/// Returns the words of the commands of `list` closest to those that open `line`, which should name one, the best first and at most three: those that fit the words before the first flag, as many as a command has at most, by a word of their own; or, where none does, those that fit the first flag so, since a command may be typed as one. The rest of a line is what a command would take, and says nothing of which.
+/// Returns the words of the commands of `list` closest to those that open `line`, which should name one, the best first and at most three: those that fit the words before the first flag, as many as a command has at most, by a word of their own. The rest of a line is what a command would take, and says nothing of which.
 pub(crate) fn nearest(list: &[Command], line: &[&str]) -> Vec<&'static str> {
     let most = list.iter().map(|command| command.words.split(' ').count());
     let opening: Vec<&str> = line
@@ -57,19 +57,12 @@ pub(crate) fn nearest(list: &[Command], line: &[&str]) -> Vec<&'static str> {
         .take(most.max().unwrap_or_default())
         .copied()
         .collect();
-    let named = |text: &str| -> Vec<&'static str> {
-        ranked(list, text)
-            .iter()
-            .filter(|fit| fit.named)
-            .take(MOST_CLOSE)
-            .map(|fit| fit.command.words)
-            .collect()
-    };
-    let close = named(&opening.join(" "));
-    match line.iter().find(|word| word.starts_with("--")) {
-        Some(flag) if close.is_empty() => named(flag),
-        Some(_) | None => close,
-    }
+    ranked(list, &opening.join(" "))
+        .iter()
+        .filter(|fit| fit.named)
+        .take(MOST_CLOSE)
+        .map(|fit| fit.command.words)
+        .collect()
 }
 
 /// Returns each command of `list` that fits `text`, the best first; those that fit as well keep the list's order.
