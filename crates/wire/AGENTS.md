@@ -13,11 +13,12 @@ The row `wire`: this crate, the package `firstorder-wire`.
 - **A field that a shape may leave out is absent, never null,** in what is written and its schema. Held by `every_published_root_writes_no_null` and `a_field_that_may_be_left_out_is_never_null`.
 - **This crate imports nothing of the workspace,** so that whatever speaks the language needs nothing else. Held by MAP-001.
 - **The rows, contexts and layers that the program answers are the map's, with the map's sentences,** so that it answers no part the map lacks. Held by `the_answer_and_the_map_agree`.
-- **A shape's name and each of its fields enter `## Language` below, and the object's in its hub, before the code says them,** so that a word has one definition. Held by review.
+- **A shape's name and each of its fields enter `## Language` below, and the object's and the log's in their module's hub, before the code says them,** so that a word has one definition. Held by review.
 
 ## Map
 
 <!-- begin generated map -->
+- [`src/log/`](src/log/AGENTS.md): the log as it leaves the program: its entries, and the feed's lines and page.
 - [`src/object/`](src/object/AGENTS.md): the configured objects of the published language: the shape that every object has, whatever its collection, and a client's write of one.
 <!-- end generated map -->
 - [`src/lib.rs`](src/lib.rs): its modules, each saying what it holds; `examples/schemas.rs` writes `contracts/`.
@@ -36,11 +37,6 @@ Owns:
 - **reason (of a refusal)**: a finer cause where the code groups several.
 - **problem**: one thing wrong with what a judge refused: any `file`; its `location`: `whole`, `text` with a `line` and a `column`, or `value` with a `pointer`; a `message`; and its `code`, where its judge has one for each. `Problem`, `Location`; and `Problems`, the `problems` that one refusal says together, as its `details`.
 - **class (of a refusal)**: the group of codes that a caller treats alike, from a set that may grow, `Class`, which follows from the code; from it follow the exit and HTTP statuses and whether to retry.
-- **entry**: one line of the log as it leaves the program: its `seq` in the whole log; its spot; `at`; the `actor`; `via`; its event's `kind` and `payload`; the number of the `policy` that judged it; and its `cause`, the `seq` of the line that led to it.
-- **spot (of an entry)**: the card a line is about and its revision after it, `card` and `revision`: both, or neither on one about the organisation. `Spot`.
-- **payload (of an entry)**: the fields of what happened, which the definition named for its kind states.
-- **v (of a stored payload)**: which shape of its kind the store wrote a payload in, from 1; `Event::KINDS` gives it to the store, and no entry carries it.
-- **line (of the feed)**: `FeedLine`: an `item`, `FeedItem`: an entry as its reader may see it, and `to`, whom words left out are for, if known; or a page's `end`, `FeedEnd`: `why`, `limit` or `closed`, `FeedWhy`, and `after`. `FeedAnswer`: lines, or a refusal.
 - **via**: the door an act came through, from a set that may grow.
 - **open value**: a value of a set that may grow, as a reader keeps it: a case that the program knows, or a newer program's, as it came. `Open`, read as the set's `Grows` says.
 - **sample**: a value that a type gives through `Sample`: one or more for each case, which together leave out each optional field.

@@ -13,7 +13,7 @@ use crate::access::{
 use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
-use crate::log::{Entry, FeedAnswer};
+use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::object::{BoardSpec, Object, SettingsSpec};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
@@ -27,7 +27,7 @@ mod shared;
 
 use bounds::{bounded, own_bounded};
 use nulls::absent;
-use shared::{REFUSAL, refusal, shared};
+use shared::{REFUSAL, referred, refusal, shared};
 
 /// A file that is written from a type, or from the table of the endpoints.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,6 +103,7 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/card-view.json", answered::<CardView>()),
         Generated::of("contracts/committed.json", answered::<Committed>()),
         Generated::of("contracts/feed.json", feed()),
+        Generated::of("contracts/feed-page.json", feed_page()),
         Generated {
             path: "contracts/dev-replay.json",
             text: written(replayed()),
@@ -206,6 +207,13 @@ fn feed() -> Map<String, Value> {
     let mut root = schema::<FeedAnswer>();
     own_bounded(&mut root);
     said(root, KEPT)
+}
+
+/// Returns the schema of what `feed` answers, a page of the feed as one object, its item and its end written as references to `feed.json`, which states them.
+fn feed_page() -> Map<String, Value> {
+    let mut root = answered::<FeedPage>();
+    referred(&mut root, &feed(), "feed.json", &["FeedItem", "FeedEnd"]);
+    root
 }
 
 /// Returns the schema of a permission, a set that may grow, and under `x-permissions`, for each known permission, whether it is `personal`, of the `configuration`, and given `by_relation`.

@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use access_application::{Store as _, Token, TokenType};
+use access_application::{Bearer, Store as _, Token};
 use access_infrastructure::bound;
 use access_ports::Found;
 use board_infrastructure::PostgresStore;
@@ -91,13 +91,7 @@ async fn org_create_writes_its_first_admins_token_to_a_file_alone() {
     assert_eq!((mode, credentials.url.as_str()), (0o600, SERVER));
     assert_eq!(token.organisation(), &acme());
     let admin = serde_json::from_value(answer["result"]["admin"].clone()).unwrap();
-    assert_eq!(
-        found,
-        Found::Live {
-            actor: admin,
-            r#type: TokenType::Laptop
-        }
-    );
+    assert_eq!(found, Found::Live(Bearer::Laptop(admin)));
     assert!(!err.is_empty(), "no log line was written");
     for (stream, text) in [("output", &out), ("error", &err)] {
         assert!(

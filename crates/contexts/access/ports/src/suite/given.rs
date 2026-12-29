@@ -4,11 +4,12 @@
 use std::fmt::Debug;
 use std::str::FromStr;
 
-use access_domain::{Email, Token, TokenType};
+use access_domain::{Bearer, Email, Token, TokenType};
 use jiff::Timestamp;
 use wire::Time;
 use wire::access::{At, GrantGiven, GrantId, OrganisationId, To};
 use wire::board::ActorId;
+use wire::object::Id;
 use wire::policy;
 
 use crate::suite::Stores;
@@ -101,12 +102,30 @@ pub(super) async fn kept<S: Stores>(stores: &S, at: Time, address: &str, id: u8,
     let (unit, holder) = sure(store.actor(unit, &owner, actor(id)).await, "actor");
     let unit = sure(
         store
-            .keep_token(unit, &token(n).hash(), holder, TokenType::Laptop)
+            .keep_token(unit, &token(n).hash(), &Bearer::Laptop(holder))
             .await,
         "keep_token",
     );
     stores.finish(unit).await;
     true
+}
+
+/// Returns the pool's id `text`.
+pub(super) fn pool(text: &str) -> Id {
+    sure(text.parse(), "a pool's id")
+}
+
+/// Keeps a token of the hash of the token `n` for the pool `id`, in a unit whose time is `at`, and keeps the unit.
+pub(super) async fn kept_for_pool<S: Stores>(stores: &S, at: Time, id: &str, n: u8) {
+    let store = stores.store();
+    let unit = stores.begin(at).await;
+    let (unit, _) = sure(store.live(unit, &[]).await, "live");
+    let bearer = Bearer::Pool(pool(id));
+    let unit = sure(
+        store.keep_token(unit, &token(n).hash(), &bearer).await,
+        "keep_token",
+    );
+    stores.finish(unit).await;
 }
 
 /// Keeps each of `actors` in the organisation `id`, by an address that its id makes, and makes them members of it. A store's own tests take it too.
