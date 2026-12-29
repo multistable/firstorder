@@ -148,6 +148,29 @@ fn the_tool_s_tests_owe_each_member_that_runs_a_part_of_them() {
     );
 }
 
+/// A lock that is not of its form is a failure that names it, and nothing is owed by what it says.
+///
+/// Scenario: a change writes a lock that is a table that never closes.
+///
+/// Expected behavior:
+/// - it exits 2, with nothing on its output, and says in one line that the lock is not of its form, with the parser's words, and to have cargo keep it and commit it.
+#[test]
+fn a_lock_of_a_wrong_form_is_a_failure() {
+    let tree = repository("owed-lock");
+    let from = tree.run("git rev-parse HEAD").out.trim().to_owned();
+    tree.write("Cargo.lock", "[open\n");
+    let to = commit(&tree);
+
+    let said = tree.xtask(&format!("ci owed --between {from} {to}"));
+
+    let (exit, out, err) = said.whole();
+    assert_eq!((exit, out.as_str()), (Some(2), ""), "{err}");
+    let opening = "tool `xtask` failed: `Cargo.lock` is not of its form: TOML parse error at ";
+    assert!(err.starts_with(opening), "{err}");
+    let fix = " — fix: Run `cargo metadata --locked`, and commit the lock that it keeps.\n";
+    assert!(err.ends_with(fix), "{err}");
+}
+
 /// `ci owed` reads a change only between two commits that it is given by their ids.
 ///
 /// Scenario: `ci owed` with no `--between`.

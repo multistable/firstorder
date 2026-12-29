@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, and that a call and what it tells the inbox are kept together in `together`.
+//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
 
+mod served;
 mod together;
 mod waiting;
 

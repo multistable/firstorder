@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // This product's own, beside kinegraph's tools (ORIGIN.md). What asks a person: an ask by the one pattern,
 // the second step of an act, a short form, a value shown once, and an empty page's one act.
-import { esc, idsHeld } from "../html.ts";
+import { esc, flagsHeld } from "../html.ts";
 import { mark } from "../marks.ts";
 import { facts, QUIET } from "./said.ts";
 
@@ -109,30 +109,6 @@ export interface AskNow {
   readonly takes?: { readonly answer: string; readonly label: string; readonly value: string };
 }
 
-/** Whether a word of a command is a flag. */
-function flag(word: string | undefined): boolean {
-  return word !== undefined && /^--?[a-z]/iu.test(word);
-}
-
-/** Returns a command to copy, in one line of mono that breaks only between its words, each flag held whole with its value. */
-function commandHeld(command: string): string {
-  const words = command.split(" ");
-  const out: string[] = [];
-  for (let at = 0; at < words.length; at += 1) {
-    const word = words[at] ?? "";
-    const next = words[at + 1];
-    if (!flag(word)) {
-      out.push(idsHeld(esc(word)));
-    } else if (next !== undefined && !flag(next)) {
-      out.push(`<span class="k-code-flag">${esc(word)} ${esc(next)}</span>`);
-      at += 1;
-    } else {
-      out.push(`<span class="k-code-flag">${esc(word)}</span>`);
-    }
-  }
-  return out.join(" ");
-}
-
 /** Returns an ask by the one pattern; at a desk its thing, what it wants and its wait are one run of facts, on a phone the thing stands above them and the answers beneath. */
 export function askNow(a: AskNow, phone: boolean): string {
   const mine = a.to === undefined;
@@ -164,7 +140,7 @@ export function askNow(a: AskNow, phone: boolean): string {
     .map((button) => (mine && out ? `<span class="k-out">${button}</span>` : button))
     .join("");
   if (a.answers.length === 0 && a.command !== undefined) {
-    acts = `<span class="k-inline"><code class="k-mono-s">${commandHeld(a.command)}</code><button class="k-button k-button--quiet${small}" type="button">Copy</button></span>`;
+    acts = `<span class="k-inline"><code class="k-mono-s">${flagsHeld(a.command)}</code><button class="k-button k-button--quiet${small}" type="button">Copy</button></span>`;
   }
   if (a.takes !== undefined) {
     const field = `<div class="k-field"><label class="k-field-label k-text-s" for="takes">${esc(a.takes.label)}</label><input class="k-input" id="takes" type="text" inputmode="decimal" value="${esc(a.takes.value)}"></div>`;
