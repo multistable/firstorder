@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use super::{Either, Flag, Form, Given, Written};
 
-/// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password, but in one case: a value that nothing, a lower-case letter or `-` joins to a flag that the form lacks cannot be told from the flag's name, and is said back. A flag of the form is named by its name alone, whatever joins a value to it, and a value outside its choice is said to be so, never written again.
+/// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password, but in two cases: a value that nothing, a lower-case letter or `-` joins to a flag that the form lacks cannot be told from the flag's name, and is said back; and a value that the form itself names, as [`Unread::Barred`] holds one, is written as the form has it. A flag of the form is named by its name alone, whatever joins a value to it, and a value outside its choice is said to be so, never written again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Unread {
     /// A word is no UTF-8 text.
