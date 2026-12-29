@@ -15,7 +15,7 @@ use super::cards::answered;
 ///
 /// Expected behavior:
 /// - each exits 0, says the command asked about under `args`, and says the program's name as `describe` alone does;
-/// - `card move` holds its words, its card and its role by place, each by the name that an answer prints it under, its flags, of which a line may leave out each, its effect `writes`, and its first example as a whole line; it offers `firstorder card` alone;
+/// - `card move` holds its words, its card and its role by place, each by the name that an answer prints it under, its flags, of which a line may leave out each, with how a comment's id and a revision are written, its effect `writes`, and its first example as a whole line; it offers `firstorder card` alone;
 /// - `serve`, which stands beside the groups, offers nothing.
 #[test]
 fn describe_with_a_commands_words_says_it_whole() {
@@ -37,6 +37,8 @@ fn describe_with_a_commands_words_says_it_whole() {
     assert_eq!(names("places"), ["card", "to"]);
     assert_eq!(names("flags"), ["--cites", "--expect", "--key"]);
     assert_eq!(command["flags"][0]["required"], false);
+    assert_eq!(command["flags"][0]["written"], "a UUID");
+    assert_eq!(command["flags"][1]["written"], "a whole number from 1");
     assert_eq!(command["effect"], "writes");
     assert_eq!(command["examples"][0], "firstorder card move ABC-1 working");
     assert_eq!(testing::next_lines(&moved), ["firstorder card"]);

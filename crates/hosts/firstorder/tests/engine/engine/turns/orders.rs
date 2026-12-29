@@ -8,6 +8,7 @@ use wire::board::CardId;
 use wire::flow::{AttemptRef, ReturnedLoss};
 
 use super::whole::{Program, handed};
+use Happens::{Claims, Lapses, Returns, Stops};
 
 /// One thing that happens to a card's turn.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -20,28 +21,6 @@ enum Happens {
     Lapses,
     /// A person holds the card's turns, the engine advances the card, and the person lets them go on.
     Stops,
-}
-
-/// The things that happen, in each order.
-const EACH: [Happens; 4] = [
-    Happens::Claims,
-    Happens::Returns,
-    Happens::Lapses,
-    Happens::Stops,
-];
-
-/// Returns every order of `rest`, each after `before`.
-fn orders(before: &[Happens], rest: &[Happens]) -> Vec<Vec<Happens>> {
-    if rest.is_empty() {
-        return vec![before.to_vec()];
-    }
-    let mut all = Vec::new();
-    for place in 0..rest.len() {
-        let (mut before, mut rest) = (before.to_vec(), rest.to_vec());
-        before.push(rest.remove(place));
-        all.extend(orders(&before, &rest));
-    }
-    all
 }
 
 /// Has `happens` happen to `card` in `program`, whose pool runs `jobs`, each a pod at work; the engine then takes what arrived, and advances the card.
@@ -76,201 +55,303 @@ async fn play(
             program.untagged(card, "paused").await;
         }
     }
-    program.takes(card).await;
+    program.takes_all().await;
     program.advances(card).await;
 }
 
-/// Plays each order of [`EACH`] that `first` and then `second` begin, each on a card of its own whose turn the engine began, and returns how many it played and each fault that it found: a time at which two Jobs stood, and an order after which the attempt that the store keeps of the card was not at work, alone, within three more claims.
-async fn walked(first: Happens, second: Happens) -> (usize, Vec<String>) {
+/// What [`walked`] returns of an order in which it found no fault.
+const NONE: [&str; 0] = [];
+
+/// Plays `order` on a card whose turn the engine began, and returns each fault that it found: a time at which two Jobs stood, and an end at which the attempt that the store keeps of the card was not at work, alone, within three more claims. Each of the 24 orders is a test of its own, so that none pays for another's.
+async fn walked(order: [Happens; 4]) -> Vec<String> {
     let mut program = Program::begun().await;
-    let mut rest = EACH.to_vec();
-    rest.retain(|happens| ![first, second].contains(happens));
-    let played = orders(&[first, second], &rest);
-    let mut faults = Vec::new();
-    for all in &played {
-        // The slots of the card before are free again.
-        let emptied = program.both.empty.kept("DELETE FROM attempts").await;
-        emptied.unwrap();
-        let card = program.waiting().await;
-        program.advances(card).await;
-        let mut jobs = BTreeSet::new();
-        for happens in all {
-            play(&mut program, card, &mut jobs, *happens).await;
-            if jobs.len() > 1 {
-                faults.push(format!("{all:?}: {jobs:?} after {happens:?}"));
-            }
-        }
-        let mut works = false;
-        for _ in 0..3 {
-            play(&mut program, card, &mut jobs, Happens::Claims).await;
-            let kept = program.kept(card).await;
-            let kept: Vec<_> = kept.iter().map(|kept| (kept.attempt, kept.is)).collect();
-            let at_work: Vec<_> = jobs.iter().map(|job| (*job, Attempt::Claimed)).collect();
-            works = jobs.len() == 1 && kept == at_work;
-            if works {
-                break;
-            }
-        }
-        if !works {
-            faults.push(format!("{all:?}: {jobs:?} at the end"));
+    let card = program.waiting().await;
+    program.advances(card).await;
+    let (mut jobs, mut faults) = (BTreeSet::new(), Vec::new());
+    for happens in order {
+        play(&mut program, card, &mut jobs, happens).await;
+        if jobs.len() > 1 {
+            faults.push(format!("{jobs:?} after {happens:?}"));
         }
     }
+    let mut works = false;
+    for _ in 0..3 {
+        play(&mut program, card, &mut jobs, Claims).await;
+        let kept = program.kept(card).await;
+        let kept: Vec<_> = kept.iter().map(|kept| (kept.attempt, kept.is)).collect();
+        let at_work: Vec<_> = jobs.iter().map(|job| (*job, Attempt::Claimed)).collect();
+        works = jobs.len() == 1 && kept == at_work;
+        if works {
+            break;
+        }
+    }
+    if !works {
+        faults.push(format!("{jobs:?} at the end"));
+    }
     program.both.remove().await;
-    (played.len(), faults)
+    faults
 }
 
-/// Two attempts of a card are never at work at once where a claim and then a return come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a claim, a return, a lapse and a stop come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a claim and a return come, and then a lapse and a stop, in each of their two orders, as [`walked`] says; the claim is handed the card's first offer.
+/// Scenario: a claim, a return, a lapse and a stop come to a card whose turn began, as [`walked`] says; the claim is handed the card's first offer.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_claim_and_a_return_come_first() {
-    let walked = walked(Happens::Claims, Happens::Returns).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_claim_a_return_a_lapse_and_a_stop_come() {
+    assert_eq!(walked([Claims, Returns, Lapses, Stops]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a claim and then a lapse come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a claim, a return, a stop and a lapse come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a claim and a lapse come, and then a return and a stop, in each of their two orders, as [`walked`] says; the claim is handed the card's first offer.
+/// Scenario: a claim, a return, a stop and a lapse come to a card whose turn began, as [`walked`] says; the claim is handed the card's first offer.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_claim_and_a_lapse_come_first() {
-    let walked = walked(Happens::Claims, Happens::Lapses).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_claim_a_return_a_stop_and_a_lapse_come() {
+    assert_eq!(walked([Claims, Returns, Stops, Lapses]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a claim and then a stop come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a claim, a lapse, a return and a stop come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a claim and a stop come, and then a return and a lapse, in each of their two orders, as [`walked`] says; the claim is handed the card's first offer.
+/// Scenario: a claim, a lapse, a return and a stop come to a card whose turn began, as [`walked`] says; the claim is handed the card's first offer.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_claim_and_a_stop_come_first() {
-    let walked = walked(Happens::Claims, Happens::Stops).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_claim_a_lapse_a_return_and_a_stop_come() {
+    assert_eq!(walked([Claims, Lapses, Returns, Stops]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a return and then a claim come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a claim, a lapse, a stop and a return come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a return and a claim come, and then a lapse and a stop, in each of their two orders, as [`walked`] says; the return finds no Job yet.
+/// Scenario: a claim, a lapse, a stop and a return come to a card whose turn began, as [`walked`] says; the claim is handed the card's first offer.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_return_and_a_claim_come_first() {
-    let walked = walked(Happens::Returns, Happens::Claims).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_claim_a_lapse_a_stop_and_a_return_come() {
+    assert_eq!(walked([Claims, Lapses, Stops, Returns]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a return and then a lapse come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a claim, a stop, a return and a lapse come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a return and a lapse come, and then a claim and a stop, in each of their two orders, as [`walked`] says; the return finds no Job yet.
+/// Scenario: a claim, a stop, a return and a lapse come to a card whose turn began, as [`walked`] says; the claim is handed the card's first offer.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_return_and_a_lapse_come_first() {
-    let walked = walked(Happens::Returns, Happens::Lapses).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_claim_a_stop_a_return_and_a_lapse_come() {
+    assert_eq!(walked([Claims, Stops, Returns, Lapses]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a return and then a stop come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a claim, a stop, a lapse and a return come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a return and a stop come, and then a claim and a lapse, in each of their two orders, as [`walked`] says; the return finds no Job yet.
+/// Scenario: a claim, a stop, a lapse and a return come to a card whose turn began, as [`walked`] says; the claim is handed the card's first offer.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_return_and_a_stop_come_first() {
-    let walked = walked(Happens::Returns, Happens::Stops).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_claim_a_stop_a_lapse_and_a_return_come() {
+    assert_eq!(walked([Claims, Stops, Lapses, Returns]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a lapse and then a claim come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a return, a claim, a lapse and a stop come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a lapse and a claim come, and then a return and a stop, in each of their two orders, as [`walked`] says; the lapse finds no claim yet.
+/// Scenario: a return, a claim, a lapse and a stop come to a card whose turn began, as [`walked`] says; the return finds no Job yet.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_lapse_and_a_claim_come_first() {
-    let walked = walked(Happens::Lapses, Happens::Claims).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_return_a_claim_a_lapse_and_a_stop_come() {
+    assert_eq!(walked([Returns, Claims, Lapses, Stops]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a lapse and then a return come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a return, a claim, a stop and a lapse come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a lapse and a return come, and then a claim and a stop, in each of their two orders, as [`walked`] says; the lapse finds no claim yet.
+/// Scenario: a return, a claim, a stop and a lapse come to a card whose turn began, as [`walked`] says; the return finds no Job yet.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_lapse_and_a_return_come_first() {
-    let walked = walked(Happens::Lapses, Happens::Returns).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_return_a_claim_a_stop_and_a_lapse_come() {
+    assert_eq!(walked([Returns, Claims, Stops, Lapses]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a lapse and then a stop come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a return, a lapse, a claim and a stop come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a lapse and a stop come, and then a claim and a return, in each of their two orders, as [`walked`] says; the lapse finds no claim yet.
+/// Scenario: a return, a lapse, a claim and a stop come to a card whose turn began, as [`walked`] says; the return finds no Job yet.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_lapse_and_a_stop_come_first() {
-    let walked = walked(Happens::Lapses, Happens::Stops).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_return_a_lapse_a_claim_and_a_stop_come() {
+    assert_eq!(walked([Returns, Lapses, Claims, Stops]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a stop and then a claim come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a return, a lapse, a stop and a claim come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a stop and a claim come, and then a return and a lapse, in each of their two orders, as [`walked`] says; the stop is of an offer that no pool claimed.
+/// Scenario: a return, a lapse, a stop and a claim come to a card whose turn began, as [`walked`] says; the return finds no Job yet.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_stop_and_a_claim_come_first() {
-    let walked = walked(Happens::Stops, Happens::Claims).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_return_a_lapse_a_stop_and_a_claim_come() {
+    assert_eq!(walked([Returns, Lapses, Stops, Claims]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a stop and then a return come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a return, a stop, a claim and a lapse come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a stop and a return come, and then a claim and a lapse, in each of their two orders, as [`walked`] says; the stop is of an offer that no pool claimed.
+/// Scenario: a return, a stop, a claim and a lapse come to a card whose turn began, as [`walked`] says; the return finds no Job yet.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_stop_and_a_return_come_first() {
-    let walked = walked(Happens::Stops, Happens::Returns).await;
-
-    assert_eq!(walked, (2, vec![]));
+async fn two_attempts_of_a_card_are_never_at_work_where_a_return_a_stop_a_claim_and_a_lapse_come() {
+    assert_eq!(walked([Returns, Stops, Claims, Lapses]).await, NONE);
 }
 
-/// Two attempts of a card are never at work at once where a stop and then a lapse come first; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once where a return, a stop, a lapse and a claim come, in that order; and one is at work within three more claims.
 ///
-/// Scenario: a stop and a lapse come, and then a claim and a return, in each of their two orders, as [`walked`] says; the stop is of an offer that no pool claimed.
+/// Scenario: a return, a stop, a lapse and a claim come to a card whose turn began, as [`walked`] says; the return finds no Job yet.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_where_a_stop_and_a_lapse_come_first() {
-    let walked = walked(Happens::Stops, Happens::Lapses).await;
+async fn two_attempts_of_a_card_are_never_at_work_where_a_return_a_stop_a_lapse_and_a_claim_come() {
+    assert_eq!(walked([Returns, Stops, Lapses, Claims]).await, NONE);
+}
 
-    assert_eq!(walked, (2, vec![]));
+/// Two attempts of a card are never at work at once where a lapse, a claim, a return and a stop come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a lapse, a claim, a return and a stop come to a card whose turn began, as [`walked`] says; the lapse finds no claim yet.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_lapse_a_claim_a_return_and_a_stop_come() {
+    assert_eq!(walked([Lapses, Claims, Returns, Stops]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a lapse, a claim, a stop and a return come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a lapse, a claim, a stop and a return come to a card whose turn began, as [`walked`] says; the lapse finds no claim yet.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_lapse_a_claim_a_stop_and_a_return_come() {
+    assert_eq!(walked([Lapses, Claims, Stops, Returns]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a lapse, a return, a claim and a stop come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a lapse, a return, a claim and a stop come to a card whose turn began, as [`walked`] says; the lapse finds no claim yet.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_lapse_a_return_a_claim_and_a_stop_come() {
+    assert_eq!(walked([Lapses, Returns, Claims, Stops]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a lapse, a return, a stop and a claim come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a lapse, a return, a stop and a claim come to a card whose turn began, as [`walked`] says; the lapse finds no claim yet.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_lapse_a_return_a_stop_and_a_claim_come() {
+    assert_eq!(walked([Lapses, Returns, Stops, Claims]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a lapse, a stop, a claim and a return come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a lapse, a stop, a claim and a return come to a card whose turn began, as [`walked`] says; the lapse finds no claim yet.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_lapse_a_stop_a_claim_and_a_return_come() {
+    assert_eq!(walked([Lapses, Stops, Claims, Returns]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a lapse, a stop, a return and a claim come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a lapse, a stop, a return and a claim come to a card whose turn began, as [`walked`] says; the lapse finds no claim yet.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_lapse_a_stop_a_return_and_a_claim_come() {
+    assert_eq!(walked([Lapses, Stops, Returns, Claims]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a stop, a claim, a return and a lapse come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a stop, a claim, a return and a lapse come to a card whose turn began, as [`walked`] says; the stop is of an offer that no pool claimed.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_stop_a_claim_a_return_and_a_lapse_come() {
+    assert_eq!(walked([Stops, Claims, Returns, Lapses]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a stop, a claim, a lapse and a return come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a stop, a claim, a lapse and a return come to a card whose turn began, as [`walked`] says; the stop is of an offer that no pool claimed.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_stop_a_claim_a_lapse_and_a_return_come() {
+    assert_eq!(walked([Stops, Claims, Lapses, Returns]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a stop, a return, a claim and a lapse come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a stop, a return, a claim and a lapse come to a card whose turn began, as [`walked`] says; the stop is of an offer that no pool claimed.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_stop_a_return_a_claim_and_a_lapse_come() {
+    assert_eq!(walked([Stops, Returns, Claims, Lapses]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a stop, a return, a lapse and a claim come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a stop, a return, a lapse and a claim come to a card whose turn began, as [`walked`] says; the stop is of an offer that no pool claimed.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_stop_a_return_a_lapse_and_a_claim_come() {
+    assert_eq!(walked([Stops, Returns, Lapses, Claims]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a stop, a lapse, a claim and a return come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a stop, a lapse, a claim and a return come to a card whose turn began, as [`walked`] says; the stop is of an offer that no pool claimed.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_stop_a_lapse_a_claim_and_a_return_come() {
+    assert_eq!(walked([Stops, Lapses, Claims, Returns]).await, NONE);
+}
+
+/// Two attempts of a card are never at work at once where a stop, a lapse, a return and a claim come, in that order; and one is at work within three more claims.
+///
+/// Scenario: a stop, a lapse, a return and a claim come to a card whose turn began, as [`walked`] says; the stop is of an offer that no pool claimed.
+///
+/// Expected behavior:
+/// - after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_where_a_stop_a_lapse_a_return_and_a_claim_come() {
+    assert_eq!(walked([Stops, Lapses, Returns, Claims]).await, NONE);
 }
